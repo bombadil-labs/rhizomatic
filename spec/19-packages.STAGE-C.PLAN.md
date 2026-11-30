@@ -105,8 +105,14 @@ The leaked helpers that the survey found are the input of the first PK-12 review
 owner. Stage C moves them as they are. It promotes none and relocates none.
 
 **C-8. The compatibility forwarding files are deleted.** Tests, tools and the demo import the
-defining module by its new relative path (`../packages/algebra/src/delta/set.js`). The 480
-inventory rows whose source is one of the 29 forwarding files are removed, and no other row is.
+defining module by its new relative path (`../packages/algebra/src/delta/set.js`). The
+inventory changes in two steps, and the evidence script refuses any other lost id:
+
+- In commit 1 of C2, only the 480 rows whose source is one of the 29 forwarding files disappear.
+- In commit 2, the 101 ids of the 44 names that move to `./internal`, members included, change
+  their entry key to the `-internal` key: 34 in algebra, 65 in store and two in peer. The script
+  pairs each old id with its new id and proves that each pair names the same binding or member.
+- The facade rows that C-13 adds are listed apart.
 
 The three package-name entries keep their export map and their frozen names. One thing changes
 for a consumer: the installed source and build paths. A consumer that loads an installed file by
@@ -122,13 +128,17 @@ they may import the 68 test-only names that way. The graph check does not scan t
 executable bucket: `algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` or
 `integration`.
 
-- The rule follows the imports of support, tool and demo files. During C1 it follows a
-  compatibility forwarding file to its target.
-- A subprocess entry, a bundle input or a computed load is recorded with a reason, even when the
-  test also has static imports.
-- Only an import of one of the three aggregate entries counts as `aggregate`.
-- The bucket is a package that the test actually reaches and that covers all its dependencies.
-- A test that reaches both `peer` and the SQLite driver is `integration`.
+- A subprocess entry, a bundle input or a computed load is a recorded runtime input, with a
+  reason, even when the test also has static imports.
+- For each test, support, tool or demo file, and for each recorded runtime input, the rule counts
+  the first production module or entry that it reaches. During C1 it follows a compatibility
+  forwarding file to its target, and then it stops.
+- Each of the three aggregate entries counts as `aggregate`. The rule does not follow an
+  aggregate entry into the packages that it forwards.
+- If the counted packages include both `peer` and `store-sqlite`, the bucket is `integration`.
+  Otherwise the bucket is the counted package that covers all the others.
+- Two fixed points: `package-entries.test.ts` is `aggregate`, and `sqlite-store.test.ts` is
+  `integration`.
 
 A check derives the buckets from the imports and refuses a record that differs.
 `npm run test:package -- <bucket>` runs one bucket. CI runs each bucket as a step, and the whole
@@ -157,6 +167,11 @@ aggregate. It is a development dependency of the workspace root.
     `resolve/evidence.ts`.
   - The storage-owned compare-and-set type gets a federation-owned type alias for `command`,
     under `peer`'s `./internal`. Its original public name stays in `store`.
+  - `HView` has two callers with two routes: `command` reaches it through `resolve`, and
+    `derivation` reaches it through `algebra`. The public `HView` stays exported through
+    `algebra/hview.ts`. `resolve/evidence.ts` defines `EvidenceHView` as a type alias of `HView`,
+    and algebra's `./internal` exports that alias for `command`. It is recorded as an additional
+    facade binding. A test proves both legal imports and both refused routes.
   - For each route, one test proves that the facade import passes and that the direct import is
     refused.
 - **PK-4.** The reach rule follows the runtime entry and all its runtime re-exports, in source.
