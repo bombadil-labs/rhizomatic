@@ -1,0 +1,17 @@
+[package]
+name = "rhizomatic-algebra"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Rhizomatic (Rust), the algebra tier: deltas, canonical bytes, hashes, signatures and the evaluation of terms and schemas."
+# This package has no integration tests: they stay in the facade (SPEC-19 D-11).
+autotests = false
+
+[dependencies]
+blake3.workspace = true
+curve25519-dalek.workspace = true
+ed25519-dalek.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

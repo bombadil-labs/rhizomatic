@@ -700,18 +700,63 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 name = "rhizomatic"
 version = "0.1.0"
 dependencies = [
- "blake3",
  "curve25519-dalek",
- "ed25519-dalek",
  "hex",
  "proptest",
  "rhizomatic",
+ "rhizomatic-algebra",
+ "rhizomatic-command",
+ "rhizomatic-peer",
+ "rhizomatic-store",
  "serde_json",
  "sha2",
  "syn",
  "tempfile",
  "tiny_http",
+]
+
+[[package]]
+name = "rhizomatic-algebra"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "curve25519-dalek",
+ "ed25519-dalek",
+ "hex",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "rhizomatic-command"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "rhizomatic-algebra",
+ "rhizomatic-peer",
+ "serde_json",
+]
+
+[[package]]
+name = "rhizomatic-peer"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "rhizomatic-algebra",
+ "rhizomatic-store",
+ "serde_json",
+ "tempfile",
+ "tiny_http",
  "ureq",
+]
+
+[[package]]
+name = "rhizomatic-store"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "rhizomatic-algebra",
+ "serde_json",
 ]
 
 [[package]]

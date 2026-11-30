@@ -1,81 +1,107 @@
 //! Rhizomatic reference implementation (Rust) — one of two parallel witnesses to the spec.
 //! Module names mirror `../ts/src` to aid cross-reading. See the root CLAUDE.md.
+//!
+//! SPEC-19 stage D: this crate is the facade. The modules live in the four tier crates
+//! (`rhizomatic-algebra`, `-store`, `-peer` and `-command`). The facade re-exports each public
+//! module whole, so every path `rhizomatic::<module>::<item>` keeps its meaning (D-5). It
+//! re-exports no `internal` module (D-6). Only `wasm` is its own.
 
 // Nothing in the crate may call a deprecated item: the whole-set `Reactor` methods stay for
 // consumers until slice 5, and the crate reads through the store or `pub(crate)` accessors.
 // `tests/reactor_deprecations.rs` measures that this holds for every way a call can be written.
 #![forbid(deprecated)]
 
-pub mod alias;
-pub mod anchored;
-pub mod arrival;
-pub mod b64u;
-pub mod cbor;
-pub mod command;
-pub mod command_data;
+// The algebra tier.
+pub use rhizomatic_algebra::alias;
+pub use rhizomatic_algebra::anchored;
+pub use rhizomatic_algebra::b64u;
+pub use rhizomatic_algebra::cbor;
 #[doc(hidden)]
-pub mod delta;
-pub mod derivation;
+pub use rhizomatic_algebra::delta;
+pub use rhizomatic_algebra::eval;
+pub use rhizomatic_algebra::evaluation_budget;
+pub use rhizomatic_algebra::evidence_codec;
+pub use rhizomatic_algebra::hash;
+pub use rhizomatic_algebra::hview;
+pub use rhizomatic_algebra::hview_envelope;
+pub use rhizomatic_algebra::json_profile;
+pub use rhizomatic_algebra::lens_binding;
+pub use rhizomatic_algebra::parse_error;
+pub use rhizomatic_algebra::pred;
+pub use rhizomatic_algebra::reading_appearance;
 #[doc(hidden)]
-pub mod durable_state;
-pub mod entry;
+pub use rhizomatic_algebra::resolution;
+pub use rhizomatic_algebra::resolve_evidence;
+pub use rhizomatic_algebra::schema;
+pub use rhizomatic_algebra::schema_deltas;
+pub use rhizomatic_algebra::set;
+pub use rhizomatic_algebra::sign;
+pub use rhizomatic_algebra::strict;
+pub use rhizomatic_algebra::term_io;
+pub use rhizomatic_algebra::term_json;
+pub use rhizomatic_algebra::types;
+
+// The store tier.
+pub use rhizomatic_store::materialization_store;
+pub use rhizomatic_store::memory_store;
+pub use rhizomatic_store::pack;
+pub use rhizomatic_store::store;
+pub use rhizomatic_store::store_admission;
+pub use rhizomatic_store::store_conformance;
+pub use rhizomatic_store::store_digest;
+pub use rhizomatic_store::store_follow;
+pub use rhizomatic_store::store_fresh;
+pub use rhizomatic_store::store_held;
+pub use rhizomatic_store::store_open;
+pub use rhizomatic_store::store_with_snapshot;
+
+// The peer tier.
+pub use rhizomatic_peer::arrival;
 #[doc(hidden)]
-pub mod erasure_filter;
-pub mod eval;
-pub mod hash;
+pub use rhizomatic_peer::durable_state;
+pub use rhizomatic_peer::entry;
 #[doc(hidden)]
-#[doc(hidden)]
-#[doc(hidden)]
-#[doc(hidden)]
-pub mod ordinary_journal;
-pub mod ordinary_journal_peer;
-#[doc(hidden)]
-pub mod signed_loose_admission;
+pub use rhizomatic_peer::erasure_filter;
 // The HTTP binding is host-only (tiny_http/ureq do not build on wasm32).
 #[cfg(not(target_arch = "wasm32"))]
-pub mod http;
-pub mod hview;
-pub mod json_profile;
-pub mod lens_binding;
-pub mod materialize;
-pub mod memory_store;
+pub use rhizomatic_peer::http;
+
+pub use rhizomatic_peer::materialization_control;
+pub use rhizomatic_peer::materialization_peer;
+pub use rhizomatic_peer::materialization_source;
+pub use rhizomatic_peer::materialize;
 #[doc(hidden)]
-pub mod ordinary_quota;
-pub mod pack;
-pub mod parse_error;
-pub mod peer;
+pub use rhizomatic_peer::ordinary_journal;
+pub use rhizomatic_peer::ordinary_journal_peer;
 #[doc(hidden)]
-pub mod peer_identity;
+pub use rhizomatic_peer::ordinary_quota;
+pub use rhizomatic_peer::peer;
 #[doc(hidden)]
-pub mod peer_state;
-pub mod permanent_journal;
-pub mod pred;
-pub mod preflight;
+pub use rhizomatic_peer::peer_identity;
 #[doc(hidden)]
-pub mod principal;
-pub mod reactor;
+pub use rhizomatic_peer::peer_state;
+pub use rhizomatic_peer::permanent_journal;
+pub use rhizomatic_peer::preflight;
 #[doc(hidden)]
-pub mod resolution;
-pub mod schema;
-pub mod schema_deltas;
-pub mod set;
-pub mod sign;
-pub mod single_peer;
-pub mod store;
-pub mod store_admission;
-pub mod store_conformance;
-pub mod store_digest;
-pub mod store_follow;
-pub mod store_fresh;
-pub mod store_held;
-pub mod store_open;
-pub mod store_read;
-pub mod store_views;
-pub mod store_with_snapshot;
-pub mod strict;
-pub mod term_io;
-pub mod term_json;
-pub mod types;
+pub use rhizomatic_peer::principal;
+pub use rhizomatic_peer::reactor;
+#[doc(hidden)]
+pub use rhizomatic_peer::signed_loose_admission;
+pub use rhizomatic_peer::single_peer;
+pub use rhizomatic_peer::store_read;
+pub use rhizomatic_peer::store_views;
+
+// The command tier.
+pub use rhizomatic_command::command;
+pub use rhizomatic_command::command_data;
+pub use rhizomatic_command::derivation;
+pub use rhizomatic_command::materialization_command;
+pub use rhizomatic_command::materialization_data;
+pub use rhizomatic_command::materialization_input;
+pub use rhizomatic_command::materialization_lifecycle;
+pub use rhizomatic_command::materialization_result;
+
+// The WASM transport adapter is the facade's own module.
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
@@ -159,11 +185,6 @@ pub use term_io::{
 pub use term_json::{parse_pred, parse_pred_diagnostic, parse_term, parse_term_diagnostic};
 pub use types::{Claims, Delta, DeltaRef, EntityRef, Pointer, Primitive, Target};
 
-pub mod evidence_codec;
-pub mod hview_envelope;
-pub mod reading_appearance;
-mod reading_budget;
-mod reading_wire_budget;
 pub use evidence_codec::{
     EvidenceCodecError, ReadingAppearanceLimits, DEFAULT_READING_APPEARANCE_LIMITS,
 };
@@ -173,25 +194,6 @@ pub use hview_envelope::{
 };
 pub use reading_appearance::{decode_reading_appearance, encode_reading_appearance};
 
-pub mod materialization_data;
-
-pub mod materialization_source;
-
-mod materialization_basis;
-mod materialization_values;
-pub mod resolve_evidence;
-
-pub mod materialization_input;
-
-pub mod materialization_command;
-mod materialization_evidence;
-
-pub mod materialization_result;
-
-pub mod materialization_control;
-pub mod materialization_lifecycle;
-pub mod materialization_peer;
-pub mod materialization_store;
 pub use materialization_command::{
     preflight_materialization_input, MaterializationDiagnostic, MaterializationEndpoint,
     MaterializationInputPreflight, MaterializationSigner,
@@ -218,11 +220,3 @@ pub use materialization_source::{
     MaterializationSourceCapability, MaterializationSourceError, MaterializationSourceFailure,
     MaterializationSourceLimits, MaterializationSourceSnapshot,
 };
-
-pub mod evaluation_budget;
-
-// The cross-tier items of SPEC-19 PK-13. They are not public and the facade re-exports none of
-// them; `contracts/command/rust-internal.json` names the owners that may import each function.
-pub(crate) mod algebra_internal;
-pub(crate) mod peer_internal;
-pub(crate) mod store_internal;

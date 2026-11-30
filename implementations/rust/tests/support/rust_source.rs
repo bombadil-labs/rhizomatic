@@ -3,10 +3,22 @@
 //! (SPEC-19 D-13).
 
 /// The source directory of every crate.
-pub const SOURCE_DIRS: &[&str] = &[concat!(env!("CARGO_MANIFEST_DIR"), "/src")];
+pub const SOURCE_DIRS: &[&str] = &[
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/algebra/src"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/command/src"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/peer/src"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/store/src"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src"),
+];
 
 /// The root file of every package.
-pub const CRATE_ROOTS: &[&str] = &[concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")];
+pub const CRATE_ROOTS: &[&str] = &[
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/algebra/src/lib.rs"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/command/src/lib.rs"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/peer/src/lib.rs"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/crates/store/src/lib.rs"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs"),
+];
 
 /// The module `reactor`.
-pub const REACTOR_RS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/reactor.rs");
+pub const REACTOR_RS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/crates/peer/src/reactor.rs");

@@ -210,6 +210,35 @@ test('a consumer of rhizomatic names CaptureBasisChecker, calls validate and rea
   assert.deepEqual(errors, []);
   assert.equal(status, 0);
 });
+// SPEC-19 stage D §5, types and traits: a consumer that names a type by a facade path and by the
+// path of its tier package names one type, and a trait bound holds across both. Each line pairs a
+// tier path with a facade path. The control names two different types and must fail with E0308,
+// so the probe can tell one type from two.
+const oneTypeLines = layout => {
+  const tier = module => `${layout.packageOf(module).replace(/-/g, '_')}::${module}`;
+  return [
+    `pub fn delta(d: ${tier('types')}::Delta) -> rhizomatic::types::Delta { d }`,
+    `pub fn root_delta(d: rhizomatic::Delta) -> ${tier('types')}::Delta { d }`,
+    `pub fn store(s: ${tier('memory_store')}::MemoryStore) -> rhizomatic::MemoryStore { s }`,
+    `pub fn reactor(r: ${tier('reactor')}::Reactor) -> rhizomatic::reactor::Reactor { r }`,
+    `pub fn boot(b: ${tier('materialization_input')}::MaterializationInputBoot) -> rhizomatic::MaterializationInputBoot { b }`,
+    `pub fn manifest() -> [fn(&rhizomatic::Delta) -> Vec<String>; 2] { [rhizomatic::reactor::manifest_member_ids, ${tier('delta')}::manifest_member_ids as fn(&${tier('types')}::Delta) -> Vec<String>] }`,
+    'fn facade_store<S: rhizomatic::Store>(_: &S) {}',
+    `fn tier_store<S: ${tier('store')}::Store>(_: &S) {}`,
+    `pub fn stores(t: &${tier('memory_store')}::MemoryStore, f: &rhizomatic::MemoryStore) { facade_store(t); tier_store(f); }`,
+    'fn facade_source<T: rhizomatic::DeltaSource>(_: &T) {}',
+    `fn tier_source<T: ${tier('set')}::DeltaSource>(_: &T) {}`,
+    `pub fn sources(t: &${tier('reactor')}::Reactor, f: &rhizomatic::Reactor) { facade_source(t); tier_source(f); }`,
+  ];
+};
+test('a type by a facade path and by its tier path is one type, and a trait bound holds across both (stage D §5)', async () => {
+  const library = await facadeLibrary();
+  const lines = oneTypeLines(rustSource);
+  const { status, errors } = probeRust(library, lines.join('\n') + '\n');
+  assert.deepEqual(errors, []);
+  assert.equal(status, 0);
+  refusedLines(library, [lines[0].replace('-> rhizomatic::types::Delta', '-> rhizomatic::types::Pointer')], ['E0308']);
+});
 // The diagnostics that a consumer of the facade gets for an internal name, by layout. In one crate
 // the internal modules are private modules of the facade. In a workspace the facade has no such
 // module (rustc 1.100.0, confirmed on the workspace fixture below): an import through it gives

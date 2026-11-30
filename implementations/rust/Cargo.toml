@@ -1,14 +1,14 @@
 [package]
 name = "rhizomatic"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 # In-repo conformance witness: independent validation of the TypeScript implementation, plus the
 # WASM witness for the docs tour. Deliberately NOT published to crates.io — nothing depends on it and
 # there are no plans to. The metadata below is kept accurate anyway; flip `publish` if that changes.
 publish = false
 description = "Rhizomatic (Rust) — a portable format for arbitrarily-relational data: signed, content-addressed deltas; union merge (grow-only CRDT); truth resolved per-reader. One of two parallel witnesses to the spec."
 authors = ["Mykola Bilokonsky"]
-license = "MIT OR Apache-2.0"
+license.workspace = true
 repository = "https://github.com/bombadil-labs/rhizomatic"
 homepage = "https://bombadil-labs.github.io/rhizomatic/"
 readme = "README.md"
@@ -18,12 +18,20 @@ categories = ["data-structures", "encoding", "cryptography"]
 # links its own copy of the crate and every dependency (AGENTS.md, "Build size").
 autotests = false
 
-[lib]
-# cdylib is for the WASM build of the witness (src/wasm.rs, used by the docs/ tour);
-# rlib keeps normal tests/examples working.
-crate-type = ["rlib", "cdylib"]
+# SPEC-19 stage D: this package is the facade, and the four tier crates are its members (D-1).
+# `default-members` names every package, so a plain `cargo test`, `cargo clippy` or `cargo fmt`
+# covers the whole workspace (D-3).
+[workspace]
+members = ["crates/algebra", "crates/store", "crates/peer", "crates/command"]
+default-members = ["crates/algebra", "crates/store", "crates/peer", "crates/command", "."]
+resolver = "2"
 
-[dependencies]
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
 blake3 = "1"
 # curve25519-dalek + sha2 implement the SPEC-1 §5.1 strict acceptance criterion check by check
 # (ERRATA D13) — the spec text, not any library's "strict" default, is the criterion.
@@ -35,23 +43,42 @@ sha2 = "0.10"
 # numbers up to 1 ULP off, which fractures canonical-bytes parity with JS (caught by the
 # float-f16-min-subnormal vector). See ERRATA "JSON debug profile".
 serde_json = { version = "1", features = ["float_roundtrip"] }
-
-# The HTTP binding is host-only: these crates do not build on wasm32-unknown-unknown.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tiny_http = "0.12"
 ureq = { version = "2", default-features = false }
 tempfile = "3"
 
+[lib]
+# cdylib is for the WASM build of the witness (src/wasm.rs, used by the docs/ tour);
+# rlib keeps normal tests/examples working. The facade has no unit tests of its own (D-11).
+crate-type = ["rlib", "cdylib"]
+test = false
+
+[dependencies]
+rhizomatic-algebra = { path = "crates/algebra" }
+rhizomatic-store = { path = "crates/store" }
+rhizomatic-peer = { path = "crates/peer" }
+rhizomatic-command = { path = "crates/command" }
+# wasm.rs reads and writes the JSON of the WASM ABI.
+serde_json.workspace = true
+
 [features]
-# The wrong holders of the views rails (`vectors/store/README.md` §11.6): `ViewQuirk`,
-# `StoreViews::with_quirk` and `StoreViewsReader::quirk`. Off by default, so no public item of
-# the crate accepts a quirk. The tests turn it on through the dev-dependency on this crate below.
-wrong-holders = []
+# The wrong holders of the views rails (`vectors/store/README.md` §11.6) are items of
+# rhizomatic-peer, which declares the feature (D-10). The facade forwards it. Off by default, so
+# no public item accepts a quirk. The tests turn it on through the dev-dependency below.
+wrong-holders = ["rhizomatic-peer/wrong-holders"]
 
 [dev-dependencies]
 rhizomatic = { path = ".", features = ["wrong-holders"] }
+# The tests, examples and tools import these crates directly (D-2).
+curve25519-dalek.workspace = true
+hex.workspace = true
+sha2.workspace = true
 proptest = "1"
 syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tiny_http.workspace = true
+tempfile.workspace = true
 
 [profile.dev]
 # Backtraces keep file and line; variable debug info is dropped. The test profile inherits this.
