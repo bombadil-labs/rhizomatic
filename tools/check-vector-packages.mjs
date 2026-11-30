@@ -2,7 +2,13 @@
 // Check contracts/vector-packages.json, the SPEC-19 §4 record: every vector JSON file has
 // exactly one accountable package, and every entry names a file that exists. `--record <file>`
 // checks another record.
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageTiers } from "./package-boundary-scan.mjs";
@@ -12,6 +18,14 @@ const packages = Object.keys(packageTiers).filter((p) => p !== "aggregate");
 const programs = [...packages, "integration"];
 const witnesses = ["ts", "rust", "each", "ts-to-rust", "rust-to-ts", "mixed"];
 const backends = ["memory", "sqlite", "none"];
+const isFile = (at) =>
+  typeof at === "string" &&
+  existsSync(join(root, at)) &&
+  statSync(join(root, at)).isFile();
+const validAt = (run) =>
+  run.status === "existing"
+    ? Array.isArray(run.at) && run.at.length > 0 && run.at.every(isFile)
+    : run.status === "pending" && run.at === undefined;
 
 export function vectorFiles(dir = join(root, "vectors")) {
   const walk = (d) =>
@@ -45,11 +59,7 @@ export function checkVectorPackages(record, files) {
         (run.program !== undefined && !programs.includes(run.program)) ||
         (run.witness !== undefined && !witnesses.includes(run.witness)) ||
         (run.backend !== undefined && !backends.includes(run.backend)) ||
-        (run.at !== undefined &&
-          (!Array.isArray(run.at) ||
-            run.at.some(
-              (at) => typeof at !== "string" || !existsSync(join(root, at)),
-            )))
+        !validAt(run)
       )
         throw new Error(`invalid run for ${entry.file}: ${JSON.stringify(run)}`);
     for (const part of entry.supplies ?? [])

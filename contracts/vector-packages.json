@@ -1,7 +1,7 @@
 {
   "format": "rhizomatic-vector-packages/1",
   "source": "spec/19-packages.PROPOSAL.md section 4",
-  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists the runs that section 4 states, and the runs that exist today and stay: memory, SQLite, the store-backed read and the mixed-witness runs. program is the package that runs it, or integration for the shared integration program. witness is ts, rust, each, ts-to-rust, rust-to-ts or mixed. backend is memory, sqlite or none. at names the test or tool files of the run. supplies names a part that another package provides to the run.",
+  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists the runs that section 4 states, and the runs that exist today and stay: memory, SQLite, the store-backed read and the mixed-witness runs. program is the package that runs it, or integration for the shared integration program. witness is ts, rust, each, ts-to-rust, rust-to-ts or mixed. backend is memory, sqlite or none. status is existing for a run that runs today, with at naming its test or tool files, or pending for a run that section 4 requires and that no test runs yet, with no at. supplies names a part that another package provides to the run.",
   "vectors": [
     {
       "file": "vectors/command/descriptions.json",
@@ -12,6 +12,7 @@
       "package": "command",
       "runs": [
         {
+          "status": "existing",
           "program": "command",
           "witness": "mixed",
           "covers": "mixed-witness towers",
@@ -26,6 +27,7 @@
       "package": "command",
       "runs": [
         {
+          "status": "existing",
           "program": "command",
           "witness": "ts-to-rust",
           "covers": "description round trip",
@@ -34,6 +36,7 @@
           ]
         },
         {
+          "status": "existing",
           "program": "command",
           "witness": "rust-to-ts",
           "covers": "description round trip",
@@ -100,6 +103,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -117,11 +121,13 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "pending",
           "program": "algebra",
           "source": "tier-1 delta source",
           "covers": "anchored cases"
         },
         {
+          "status": "existing",
           "program": "peer",
           "reader": "reactor",
           "covers": "anchored cases",
@@ -132,6 +138,7 @@
           "witness": "each"
         },
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -141,6 +148,17 @@
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
           ]
+        },
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "rust",
+          "backend": "memory",
+          "reader": "fetched scope",
+          "covers": "read cases evaluated over the scope that a memory store fetches",
+          "at": [
+            "implementations/rust/tests/store_open.rs"
+          ]
         }
       ]
     },
@@ -149,6 +167,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -166,6 +185,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -183,6 +203,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -200,6 +221,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -217,6 +239,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -234,6 +257,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -255,6 +279,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -272,6 +297,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -289,6 +315,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -306,6 +333,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -327,6 +355,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -348,6 +377,7 @@
       "package": "peer",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -373,6 +403,7 @@
       "package": "command",
       "runs": [
         {
+          "status": "existing",
           "program": "command",
           "witness": "mixed",
           "covers": "mixed-witness towers",
@@ -391,6 +422,7 @@
       "package": "algebra",
       "runs": [
         {
+          "status": "existing",
           "program": "algebra",
           "witness": "mixed",
           "covers": "mixed-witness towers",
@@ -409,6 +441,7 @@
       "package": "command",
       "runs": [
         {
+          "status": "existing",
           "program": "command",
           "witness": "mixed",
           "covers": "mixed-witness towers",
@@ -503,6 +536,7 @@
       "package": "peer",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -520,6 +554,7 @@
       "package": "store",
       "runs": [
         {
+          "status": "existing",
           "backend": "none",
           "covers": "parsing",
           "at": [
@@ -540,6 +575,7 @@
       ],
       "runs": [
         {
+          "status": "existing",
           "backend": "none",
           "covers": "parsing and round trips",
           "at": [
@@ -548,6 +584,7 @@
           ]
         },
         {
+          "status": "existing",
           "backend": "memory",
           "witness": "each",
           "covers": "byte-exact production",
@@ -563,6 +600,7 @@
       "package": "store",
       "runs": [
         {
+          "status": "existing",
           "program": "store",
           "witness": "each",
           "backend": "memory",
@@ -572,6 +610,7 @@
           ]
         },
         {
+          "status": "existing",
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
@@ -586,6 +625,7 @@
       "package": "store",
       "runs": [
         {
+          "status": "existing",
           "program": "store",
           "witness": "each",
           "backend": "memory",
@@ -595,6 +635,7 @@
           ]
         },
         {
+          "status": "existing",
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
@@ -615,7 +656,8 @@
       ],
       "runs": [
         {
-          "program": "store",
+          "status": "existing",
+          "program": "integration",
           "witness": "each",
           "backend": "memory",
           "at": [
@@ -624,6 +666,7 @@
           ]
         },
         {
+          "status": "existing",
           "program": "integration",
           "witness": "ts",
           "backend": "sqlite",
@@ -639,12 +682,24 @@
       "package": "peer",
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
           "at": [
             "implementations/ts/test/store-rounds.test.ts",
             "implementations/rust/tests/store_rounds.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "ts",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "the capture window: since, expiresAt and rawMembers",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts"
           ]
         }
       ]
@@ -654,6 +709,7 @@
       "package": "store",
       "runs": [
         {
+          "status": "existing",
           "program": "store",
           "witness": "each",
           "backend": "memory",
@@ -663,6 +719,7 @@
           ]
         },
         {
+          "status": "existing",
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
@@ -677,6 +734,7 @@
       "package": "store",
       "runs": [
         {
+          "status": "existing",
           "program": "store",
           "witness": "each",
           "backend": "memory",
@@ -686,6 +744,7 @@
           ]
         },
         {
+          "status": "existing",
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
@@ -706,6 +765,7 @@
       ],
       "runs": [
         {
+          "status": "existing",
           "program": "peer",
           "witness": "each",
           "backend": "memory",
@@ -715,6 +775,7 @@
           ]
         },
         {
+          "status": "existing",
           "program": "integration",
           "witness": "ts",
           "backend": "sqlite",

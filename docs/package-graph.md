@@ -96,15 +96,19 @@ refused. A file may import its own package and lower tiers. The driver `store-sq
 import `store`. The owner rules above still apply to every import.
 
 The check reads only `.ts` files that are not `.d.ts`, and it refuses any other file under `src`.
-It reads `createRequire(...)("name")` as a runtime import. The name must be a string or a
-file-level constant string. `tools/package-boundary-scan.mjs` holds the tier order.
+The only module loader is pinned in `hostModules` by exact source text: its import, its calls,
+its constants and the modules it loads. Any other use of `node:module` or `createRequire` is
+refused, also forms that TypeScript accepts, such as a namespace import. A change to loader code
+needs a change to the pin, and that is the review point. `tools/package-boundary-scan.mjs`
+holds the tier order.
 `tools/check-package-graph.test.mjs` plants each refusal.
 
 [vector-packages.json](../contracts/vector-packages.json) gives every vector file one accountable
 package. It records the runs that SPEC-19 §4 states, and the memory, SQLite, store-backed read
-and mixed-witness runs that exist today, with the test or tool files of each.
-`node tools/check-vector-packages.mjs` refuses a vector file with no entry, an entry that names a
-missing file, and a run that names a missing test or tool file.
+and mixed-witness runs that exist today. An `existing` run names its test or tool files. A
+`pending` run is one that §4 requires and no test runs yet. `node tools/check-vector-packages.mjs`
+refuses a vector file with no entry, an entry that names a missing file, an existing run with no
+test or tool file, and a pending run that names one.
 
 ## Command profile boundaries
 

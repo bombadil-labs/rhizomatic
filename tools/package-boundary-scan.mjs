@@ -44,6 +44,12 @@ export const hostModules = {
       setImmediate: true,
     },
     location: true,
+    loader: {
+      import: 'import { createRequire } from "node:module";',
+      calls: ["createRequire(location())(DRIVER)"],
+      constants: ['const DRIVER = "better-sqlite3";'],
+      loads: ["better-sqlite3"],
+    },
     reason:
       "The SQLite store: its file through better-sqlite3 (loaded by createRequire from import.meta.url, or from __filename in a CommonJS bundle, so a host without it gets an error that names it), the size of its log (a proof of erasure needs an empty log), random histories, file URLs, the platform that sets its erasure class, and a clock and a pause between tries of the open's first statements, because the journal mode switch answers busy without the engine's wait, and a turn of the host's event loop between the steps of fsck, so that no step holds a transaction while other work runs.",
   },
@@ -170,44 +176,6 @@ export function scanBoundarySource(ts, ast, file, owner) {
       );
     return undefined;
   };
-  const declared = new Map();
-  const declare = (node) => {
-    if (
-      (ts.isVariableDeclaration(node) ||
-        ts.isParameter(node) ||
-        ts.isBindingElement(node) ||
-        ts.isFunctionDeclaration(node) ||
-        ts.isClassDeclaration(node) ||
-        ts.isImportSpecifier(node) ||
-        ts.isImportClause(node) ||
-        ts.isNamespaceImport(node)) &&
-      node.name &&
-      ts.isIdentifier(node.name)
-    )
-      declared.set(node.name.text, (declared.get(node.name.text) ?? 0) + 1);
-    ts.forEachChild(node, declare);
-  };
-  declare(ast);
-  const constants = new Map();
-  for (const statement of ast.statements)
-    if (
-      ts.isVariableStatement(statement) &&
-      statement.declarationList.flags & ts.NodeFlags.Const
-    )
-      for (const d of statement.declarationList.declarations)
-        if (
-          ts.isIdentifier(d.name) &&
-          d.initializer &&
-          ts.isStringLiteral(d.initializer) &&
-          declared.get(d.name.text) === 1
-        )
-          constants.set(d.name.text, d.initializer.text);
-  const literal = (node) =>
-    ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
-      ? node.text
-      : ts.isIdentifier(node)
-        ? constants.get(node.text)
-        : undefined;
   const reference = (node) => {
     const p = node.parent;
     if (ts.isPropertyAccessExpression(p) && p.name === node) return false;
@@ -222,6 +190,61 @@ export function scanBoundarySource(ts, ast, file, owner) {
     if (ts.isImportSpecifier(p) && p.propertyName === node) return false;
     return true;
   };
+  // A loader is pinned by its exact source text, not analyzed. A change to it changes the pin.
+  const loader = host?.loader;
+  const pinned = loader
+    ? ast.statements.filter((s) => s.getText(ast) === loader.import)
+    : [];
+  if (loader && (pinned.length !== 1 || !ts.isImportDeclaration(pinned[0])))
+    fail("loader import does not match its pin");
+  const declarations = new Map();
+  const loaderCalls = [];
+  function walkLoader(node) {
+    if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      ["node:module", "module"].includes(node.text) &&
+      node !== pinned[0]?.moduleSpecifier
+    )
+      fail(`${node.text} outside a pinned loader import`);
+    if (
+      ts.isIdentifier(node) &&
+      node.parent?.name === node &&
+      !ts.isPropertyAccessExpression(node.parent)
+    )
+      declarations.set(node.text, (declarations.get(node.text) ?? 0) + 1);
+    if (
+      ts.isIdentifier(node) &&
+      node.text === "createRequire" &&
+      !(pinned[0] && node.parent?.parent?.parent?.parent === pinned[0])
+    ) {
+      if (!loader) fail("createRequire outside a declared loader");
+      const outer = node.parent?.parent;
+      if (!outer || !loader.calls.includes(outer.getText(ast)))
+        fail("createRequire call does not match its pin");
+      loaderCalls.push(outer);
+    }
+    ts.forEachChild(node, walkLoader);
+  }
+  walkLoader(ast);
+  if (loader) {
+    if (
+      loaderCalls.map((c) => c.getText(ast)).sort().join("\n") !==
+      [...loader.calls].sort().join("\n")
+    )
+      fail("createRequire calls do not match their pin");
+    for (const constant of loader.constants)
+      if (ast.statements.filter((s) => s.getText(ast) === constant).length !== 1)
+        fail(`loader constant does not match its pin: ${constant}`);
+    const names = (node) =>
+      ts.isIdentifier(node)
+        ? [node.text]
+        : node.getChildren(ast).flatMap((child) => names(child));
+    for (const call of loaderCalls)
+      for (const name of names(call))
+        if (name !== "createRequire" && declarations.get(name) !== 1)
+          fail(`loader name ${name} is not declared exactly once`);
+    for (const load of loader.loads) add(load, "runtime", undefined);
+  }
   function visit(node) {
     if (ts.isImportEqualsDeclaration(node))
       fail("unsupported import-equals form");
@@ -231,42 +254,6 @@ export function scanBoundarySource(ts, ast, file, owner) {
       node.expression.text === "require"
     )
       fail("unsupported require import form");
-    if (
-      (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) &&
-      (node.propertyName ?? node.name).text === "createRequire" &&
-      node.propertyName
-    )
-      fail("unsupported renamed createRequire");
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      ["node:module", "module"].includes(node.moduleSpecifier.text) &&
-      (node.importClause?.name ||
-        (node.importClause?.namedBindings &&
-          !ts.isNamedImports(node.importClause.namedBindings)))
-    )
-      fail("unsupported node:module import form");
-    if (
-      ts.isIdentifier(node) &&
-      node.text === "createRequire" &&
-      reference(node) &&
-      !ts.isImportSpecifier(node.parent) &&
-      !ts.isExportSpecifier(node.parent)
-    ) {
-      const call = node.parent;
-      const outer = call.parent;
-      if (
-        !ts.isCallExpression(call) ||
-        call.expression !== node ||
-        !ts.isCallExpression(outer) ||
-        outer.expression !== call ||
-        outer.arguments.length !== 1
-      )
-        fail("unsupported createRequire form");
-      const specifier = literal(outer.arguments[0]);
-      if (specifier === undefined) fail("unresolved createRequire import");
-      add(specifier, "runtime", undefined);
-    }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier) {
         if (!ts.isStringLiteral(node.moduleSpecifier))

@@ -6,8 +6,8 @@
 // `--partial-source` (with `--source`) marks a fixture tree that holds only some files, so an
 // override for a file that it does not hold is not refused.
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   hostModules,
@@ -23,10 +23,13 @@ function option(name, fallback) {
   if (!process.argv[index + 1]) throw new Error(`missing ${name} path`);
   return resolve(process.argv[index + 1]);
 }
-const src = option("--source", join(root, "implementations", "ts", "src"));
+const production = join(root, "implementations", "ts", "src");
+const src = option("--source", production);
 const partialSource = process.argv.includes("--partial-source");
 if (partialSource && !process.argv.includes("--source"))
   throw new Error("--partial-source needs --source");
+if (partialSource && realpathSync(src) === realpathSync(production))
+  throw new Error("--partial-source may not name the production source tree");
 const require = createRequire(
   join(root, "implementations", "ts", "package.json"),
 );
@@ -45,7 +48,9 @@ if (
   throw new Error("invalid boundary owner inventory");
 const owners = new Set(cards.map((c) => c.id));
 const isPackage = (name) =>
-  name !== "aggregate" && Object.hasOwn(packageTiers, name);
+  typeof name === "string" &&
+  name !== "aggregate" &&
+  Object.hasOwn(packageTiers, name);
 for (const card of cards) {
   if (
     !Array.isArray(card.allowed_dependencies) ||
@@ -56,7 +61,7 @@ for (const card of cards) {
     throw new Error("a card may not be named aggregate");
   if (card.package === undefined)
     throw new Error(`card ${card.id} declares no package`);
-  if (typeof card.package !== "string" || !isPackage(card.package))
+  if (!isPackage(card.package))
     throw new Error(`invalid package: ${card.id}`);
   if (
     card.package_files !== undefined &&
@@ -68,9 +73,9 @@ for (const card of cards) {
     throw new Error(`invalid package files: ${card.id}`);
   for (const { file } of card.package_files ?? [])
     if (
-      file !== posix.normalize(file) ||
-      file.startsWith("../") ||
-      file.startsWith("/") ||
+      file
+        .split("/")
+        .some((part) => part === "" || part === "." || part === "..") ||
       file.includes("\\")
     )
       throw new Error(

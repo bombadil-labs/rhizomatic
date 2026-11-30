@@ -110,11 +110,43 @@ test("the command refuses the same record when it is run through a symlink", () 
   );
 });
 
-test("a run that names a missing test or tool file fails", () => {
+const existingRun = (r) =>
+  r.vectors
+    .find((v) => v.file === "vectors/command/execution.json")
+    .runs.find((x) => x.status === "existing");
+
+test("an existing run must name at least one test or tool file that exists", () => {
+  for (const at of [
+    undefined,
+    [],
+    ["tools"],
+    [""],
+    ["tools/no-such-tool.mjs"],
+  ]) {
+    const r = record();
+    if (at === undefined) delete existingRun(r).at;
+    else existingRun(r).at = at;
+    assert.throws(
+      () => checkVectorPackages(r, vectorFiles()),
+      /invalid run for vectors\/command\/execution\.json/,
+      JSON.stringify(at),
+    );
+  }
+});
+
+test("a pending run that names a file fails", () => {
   const r = record();
-  r.vectors.find((v) => v.runs).runs[0].at = ["tools/no-such-tool.mjs"];
-  assert.throws(
-    () => checkVectorPackages(r, vectorFiles()),
-    /invalid run for/,
-  );
+  const pending = r.vectors
+    .flatMap((v) => v.runs ?? [])
+    .find((x) => x.status === "pending");
+  pending.at = ["tools/check-vector-packages.mjs"];
+  assert.throws(() => checkVectorPackages(r, vectorFiles()), /invalid run for/);
+});
+
+test("a run with no status fails", () => {
+  const r = record();
+  const run = existingRun(r);
+  delete run.status;
+  delete run.at;
+  assert.throws(() => checkVectorPackages(r, vectorFiles()), /invalid run for/);
 });

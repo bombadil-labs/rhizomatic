@@ -23,7 +23,7 @@ const boundaries = () =>
   );
 const card = (b, id) => b.cards.find((c) => c.id === id);
 
-function run({ files, edit, partial = true }) {
+function run({ files, edit, partial = true, extra = [] }) {
   const dir = mkdtempSync(join(tmpdir(), "rhz-package-graph-"));
   try {
     const args = [checker];
@@ -41,7 +41,9 @@ function run({ files, edit, partial = true }) {
       writeFileSync(join(dir, "BOUNDARIES.json"), JSON.stringify(b));
       args.push("--boundaries", join(dir, "BOUNDARIES.json"));
     }
-    return spawnSync(process.execPath, args, { encoding: "utf8" });
+    return spawnSync(process.execPath, [...args, ...extra], {
+      encoding: "utf8",
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -115,6 +117,31 @@ test("a card with no package fails even when overrides cover all its files", () 
   );
 });
 
+test("an override whose package is not one known name fails", () => {
+  for (const value of [["aggregate"], "aggregate", ["store-sqlite"]])
+    refused(
+      run({
+        edit: (b) => (card(b, "storage").package_files[0].package = value),
+      }),
+      /invalid package files: storage/,
+    );
+});
+
+test("--partial-source may not name the production source tree", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      checker,
+      "--source",
+      fileURLToPath(new URL("../implementations/ts/src/", import.meta.url)),
+      "--partial-source",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(result.stderr, /--partial-source may not name the production source tree/);
+});
+
 test("a card whose package is not one known name fails", () => {
   for (const value of [["command"], "commands", "aggregate"])
     refused(
@@ -171,6 +198,9 @@ test("two overrides for one file on the same card fail", () => {
 
 test("an override that is not an exact normalized path fails", () => {
   for (const file of [
+    "..",
+    "storage/./sqlite-store.ts",
+    "storage//sqlite-store.ts",
     "storage/no-such-dir/../sqlite-statements.ts",
     "./storage/sqlite-store.ts",
     "../src/storage/sqlite-store.ts",
@@ -246,67 +276,11 @@ test("a source file of a kind that the scan does not read fails", () => {
     );
 });
 
-test("a createRequire load of a local file is an edge that the owner rules check", () => {
-  refused(
-    run({
-      files: {
-        "storage/sqlite-store.ts":
-          'import { createRequire } from "node:module"; export const m = createRequire(import.meta.url)("../command/b.js");',
-        "command/b.ts": "export const x = 1;",
-      },
-    }),
-    /undeclared runtime owner edge: storage -> command/,
-  );
-});
-
-test("a createRequire load through a named constant is the same edge", () => {
-  refused(
-    run({
-      files: {
-        "storage/sqlite-store.ts":
-          'import { createRequire } from "node:module"; const TARGET = "../command/b.js"; export const m = createRequire(import.meta.url)(TARGET);',
-        "command/b.ts": "export const x = 1;",
-      },
-    }),
-    /undeclared runtime owner edge: storage -> command/,
-  );
-});
-
-test("a createRequire load of a name that is not a constant string fails", () => {
-  refused(
-    run({
-      files: {
-        "storage/sqlite-store.ts":
-          'import { createRequire } from "node:module"; const name = ["x"].join(""); export const m = createRequire(import.meta.url)(name);',
-      },
-    }),
-    /unresolved createRequire import/,
-  );
-});
-
-test("a createRequire that is renamed or not called at once fails", () => {
-  for (const [source, pattern] of [
-    [
-      'import { createRequire as load } from "node:module"; export const m = load(import.meta.url)("x");',
-      /unsupported renamed createRequire/,
-    ],
-    [
-      'import { createRequire } from "node:module"; const r = createRequire(import.meta.url); export const m = r("x");',
-      /unsupported createRequire form/,
-    ],
-    [
-      'import * as m from "node:module"; export const x = m.createRequire;',
-      /unsupported node:module import form/,
-    ],
-  ])
-    refused(run({ files: { "storage/sqlite-store.ts": source } }), pattern);
-});
-
 test("a require call fails", () => {
   refused(
     run({
       files: {
-        "storage/sqlite-store.ts": 'export const m = require("../command/b.js");',
+        "delta/a.ts": 'export const m = require("../command/b.js");',
         "command/b.ts": "export const x = 1;",
       },
     }),
@@ -323,5 +297,118 @@ test("a directory named aggregate is not the source root and fails", () => {
       },
     }),
     /undeclared owner: aggregate \(aggregate\/leak\.ts\)/,
+  );
+});
+
+const LOADER = [
+  'import { createRequire } from "node:module";',
+  'const DRIVER = "better-sqlite3";',
+  "function location(): string {",
+  "  return import.meta.url;",
+  "}",
+  "export const driver = createRequire(location())(DRIVER);",
+].join("\n");
+const loader = (source) => run({ files: { "storage/sqlite-store.ts": source } });
+
+test("the pinned loader passes", () => {
+  const result = loader(LOADER);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+const loaderRefusals = [
+  [
+    "a dynamic import of node:module in the loader file",
+    LOADER + '\nexport const m = import("node:module");',
+    /node:module outside a pinned loader import/,
+  ],
+  [
+    "a re-export of createRequire from node:module",
+    LOADER + '\nexport { createRequire } from "node:module";',
+    /createRequire call does not match its pin|node:module outside a pinned loader import/,
+  ],
+  [
+    "a namespace import of node:module",
+    LOADER.replace(
+      'import { createRequire } from "node:module";',
+      'import * as mod from "node:module";',
+    ).replace("createRequire(location())", "mod.createRequire(location())"),
+    /loader import does not match its pin/,
+  ],
+  [
+    "a default import of node:module",
+    LOADER.replace(
+      'import { createRequire } from "node:module";',
+      'import mod from "node:module";',
+    ).replace("createRequire(location())", "mod.createRequire(location())"),
+    /loader import does not match its pin/,
+  ],
+  [
+    "an aliased import of createRequire",
+    LOADER.replace("{ createRequire }", "{ createRequire as load }").replace(
+      "createRequire(location())",
+      "load(location())",
+    ),
+    /loader import does not match its pin/,
+  ],
+  [
+    "a local alias of createRequire",
+    LOADER + "\nconst load = createRequire;",
+    /createRequire call does not match its pin/,
+  ],
+  [
+    "a pinned call with another argument",
+    LOADER.replace("(DRIVER);", '("../command/b.js");'),
+    /createRequire call does not match its pin/,
+  ],
+  [
+    "a second call of the pinned shape",
+    LOADER + "\nexport const again = createRequire(location())(DRIVER);",
+    /createRequire calls do not match their pin/,
+  ],
+  [
+    "the constant's name declared again as an enum member",
+    LOADER + '\nexport enum E { DRIVER = "../command/b.js" }',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant's name declared again as a parameter",
+    LOADER + "\nexport function f(DRIVER: string) { return DRIVER; }",
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant's name declared again by let",
+    LOADER + '\nexport function g() { let DRIVER = "x"; return DRIVER; }',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "a second declaration of createRequire",
+    LOADER + "\nexport function h(createRequire: number) { return 1; }",
+    /createRequire call does not match its pin/,
+  ],
+  [
+    "a second declaration of the base function's name",
+    LOADER + "\nexport function k(location: string) { return location; }",
+    /loader name location is not declared exactly once/,
+  ],
+  [
+    "a changed constant statement",
+    LOADER.replace('"better-sqlite3";', '"../command/b.js";'),
+    /loader constant does not match its pin/,
+  ],
+];
+for (const [name, source, pattern] of loaderRefusals)
+  test(`the loader pin refuses ${name}`, () => refused(loader(source), pattern));
+
+test("a dynamic import of node:module in a file with no loader fails", () => {
+  refused(
+    run({ files: { "delta/a.ts": 'export const m = import("node:module");' } }),
+    /node:module outside a pinned loader import/,
+  );
+});
+
+test("createRequire in a file with no loader fails", () => {
+  refused(
+    run({ files: { "delta/a.ts": "export const createRequire = 1;" } }),
+    /createRequire outside a declared loader/,
   );
 });

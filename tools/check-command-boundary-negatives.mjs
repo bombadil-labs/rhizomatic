@@ -308,7 +308,7 @@ try {
       "declared module location",
       {
         "storage/sqlite-store.ts":
-          'export const source=typeof import.meta.url==="string"?import.meta.url:typeof __filename;',
+          'import { createRequire } from "node:module";\nconst DRIVER = "better-sqlite3";\nfunction location(): string { return import.meta.url; }\nexport const driver = createRequire(location())(DRIVER);\nexport const source=typeof import.meta.url==="string"?import.meta.url:typeof __filename;',
       },
     ],
     [
