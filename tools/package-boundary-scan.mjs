@@ -349,24 +349,33 @@ function commandLines(name, text) {
   if (!/\.ya?ml$/.test(name)) return [];
   const out = [];
   let block = null;
+  let inline = null;
   for (const line of text.split("\n")) {
     const indent = line.length - line.trimStart().length;
     if (block !== null && (line.trim() === "" || indent > block)) {
       out.push(line);
       continue;
     }
+    // A line deeper than the key of an inline `run:` continues its command (a plain multi-line
+    // scalar). The gate reads one line of an inline command, so it refuses the continuation.
+    if (inline !== null && line.trim() !== "" && indent > inline)
+      throw new Error(`${name}: an inline run: command that continues on the next line, a form that the Rust path check does not read; write it as a block (run: |): ${line.trim()}`);
+    if (line.trim() !== "") inline = null;
     block = null;
-    const run = /^(\s*)(?:- )?run:(.*)$/.exec(line);
+    const run = /^(\s*)(- )?run:(.*)$/.exec(line);
     if (!run) continue;
     // A YAML block scalar header: `|` or `>`, an optional chomping (`-`, `+`) and indentation
     // digit in either order, and an optional comment. An empty value (the `run:` of `defaults`,
     // or a plain scalar on the next lines) is read like a block. A plain command is read as one
     // line. A header that starts with `|`, `>` or `#` in another form is refused, because the
     // gate does not know where its command is.
-    const value = run[2].trim();
+    const value = run[3].trim();
     if (value === "" || /^[|>]([-+][1-9]?|[1-9][-+]?)?(\s+#.*)?$/.test(value)) block = run[1].length;
     else if (/^[|>#]/.test(value)) throw new Error(`${name}: a run: header in a form that the Rust path check does not read: ${line.trim()}`);
-    else out.push(value);
+    else {
+      out.push(value);
+      inline = run[1].length + (run[2] ? 2 : 0);
+    }
   }
   return out;
 }

@@ -105,7 +105,8 @@ whose package is not the map's package of that module.
 - a shell word `src`, `./src` or `src/...` in a command: a line of a `run:` step of a workflow,
   inline or in its block. A block header is `|` or `>`, with a chomping indicator (`-`, `+`), an
   indentation digit, or both in either order, and an optional comment; an empty `run:` value is
-  read like a block. Any other header that starts with `|`, `>` or `#` is refused; a line of a shell script; or a quoted string of a tool or a Rust test
+  read like a block. Any other header that starts with `|`, `>` or `#` is refused. A line deeper
+  than the key of an inline `run:` continues that command, and is refused: write it as a block; a line of a shell script; or a quoted string of a tool or a Rust test
   that also names `cargo` or `implementations/rust`. `find src -type f` is such a word. A word
   that ends with a TypeScript or JavaScript extension is not read. No line is pinned today.
 
@@ -211,7 +212,9 @@ agent rules do so for the cost rails and for `store_cost::`, with the number of 
 `tools/cargo-test-count.test.mjs` proves that a filter on the wrong package of a two-package
 workspace passes cargo with zero tests and fails the count. It sweeps the tools: the line of each
 `['test', ...]` array with `--lib` or `--test` must name `-p` from the map and hold one count call.
-The sweep splits that call's arguments: the first is the run (or the name given to it on the
+The sweep parses each array as tokens: it splits at top-level commas and trims whitespace, tabs
+and newlines included, and it refuses an element that is not a quoted string, a name, a spread
+`...name` or a call `name('text')`. It splits the count call's arguments the same way: the first is the run (or the name given to it on the
 line), and the second, its own name list, must equal the filters of the array: the same spread
 list, or an array literal of the same strings in order. A call with `--exact` counts
 one pass per filter; a call without it counts module filters. It checks that the CI and
@@ -221,8 +224,9 @@ count equals the tests of `tests/store_cost.rs`. The sweep reads `['test', ...]`
 
 ## The wrong-holders manifests
 
-In every manifest, the text `wrong-holders` may appear only in pinned lines, each once in its
-section. In one crate: the facade's `wrong-holders = []` in `[features]`. In the workspace form
+In every manifest of the layout (the root and every member), the text `wrong-holders` may appear
+only in pinned lines, each once in its section. A manifest with no pinned line, such as
+`command`'s, may not contain the text at all. In one crate: the facade's `wrong-holders = []` in `[features]`. In the workspace form
 of D-10: `rhizomatic-peer`'s `wrong-holders = []` and the facade's
 `wrong-holders = ["rhizomatic-peer/wrong-holders"]`, each in `[features]`. In both: the facade's
 `rhizomatic = { path = ".", features = ["wrong-holders"] }` in `[dev-dependencies]`. Any other
@@ -271,5 +275,9 @@ edits, which a dry run cannot show:
 7. `rust-exports.json` regenerated in its own commit.
 8. The three `include_str!` depths (`eval.rs:1269`, `eval.rs:1478`,
    `materialization_source.rs:878`).
-9. The build observation of D-10 (the features of `rhizomatic-peer` in the feature-off clippy and
-   in the `witness` build). The text rules above do not replace it.
+9. The build observation of D-10: the features of `rhizomatic-peer` in the feature-off clippy and
+   in the `witness` build, and a planted dependency in `command` that enables `wrong-holders`,
+   which must turn the feature-off gate red. The text rules above do not replace it.
+10. Each member manifest passes the member-manifest checks: `autotests = false` under
+    `[package]`, no `tests` directory, no forbidden dependency of any kind, and no line with
+    `wrong-holders` outside the pinned lines.

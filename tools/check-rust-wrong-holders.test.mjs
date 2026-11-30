@@ -47,10 +47,13 @@ const pinnedManifest = (label, text, pins) => {
     if (seen.get(name) !== 1) problems.push(`${label} must hold \`${line}\` once in ${name}`);
   return problems;
 };
-export function checkWrongHolders({ cargo, peerCargo, ci, precheck, views, layout = rustSource }) {
+// `others` maps the path of every other manifest of the layout to its text. It has no pinned line,
+// so any line in it that contains `wrong-holders` is refused.
+export function checkWrongHolders({ cargo, peerCargo, others = {}, ci, precheck, views, layout = rustSource }) {
   const lines = wrongHolderLines(layout);
   const problems = pinnedManifest('Cargo.toml', cargo, lines.facade);
   if (lines.forwards) problems.push(...pinnedManifest(`the manifest of ${lines.peer}`, peerCargo ?? '', lines.member));
+  for (const [path, text] of Object.entries(others)) problems.push(...pinnedManifest(path, text, {}));
   if (!ci.includes(`run: ${FEATURE_OFF}`)) problems.push(`CI must run \`${FEATURE_OFF}\` with the feature off`);
   if (!precheck.includes('cargo clippy -q --lib -- -D warnings')) problems.push('precheck must run the feature-off clippy');
   if (!views.includes(GATED_PUBLIC) || !views.includes(PRIVATE) || views.match(/enum ViewQuirk\b|use [\w:]*ViewQuirk\b/g).length !== 2) problems.push('ViewQuirk must be pub only under the feature and pub(crate) without it');
@@ -66,8 +69,11 @@ const live = {
 };
 
 test('the Rust wrong holders are public only with the feature wrong-holders, which only the tests turn on', () => {
-  const peerCargo = rustSource.map.packages.peer === rustSource.facadePackage ? undefined : read(`../${rustSource.directory}/${rustSource.map.crateDirectory('peer')}/Cargo.toml`);
-  assert.deepEqual(checkWrongHolders({ ...live, peerCargo }), []);
+  const facadeManifest = `${rustSource.directory}/Cargo.toml`;
+  const peerManifest = `${rustSource.directory}/${rustSource.map.crateDirectory('peer')}/Cargo.toml`;
+  const peerCargo = peerManifest === facadeManifest ? undefined : read(`../${peerManifest}`);
+  const others = Object.fromEntries(rustSource.manifests.filter(m => m !== facadeManifest && m !== peerManifest).map(m => [m, read(`../${m}`)]));
+  assert.deepEqual(checkWrongHolders({ ...live, peerCargo, others }), []);
 });
 
 // Both forms run the same refusals: the one-crate form, and the workspace form of D-10 with a
@@ -103,5 +109,8 @@ for (const [form, base] of Object.entries(forms)) test(`${form}: a default featu
   assert.match(broken('peerCargo', 'wrong-holders = []', ''), /the manifest of rhizomatic-peer must hold `wrong-holders = \[\]` once in \[features\]/);
   assert.match(broken('peerCargo', 'wrong-holders = []', 'wrong-holders = []\ndefault = ["wrong-holders"]'), pinned);
   assert.match(broken('peerCargo', 'wrong-holders = []', 'wrong-holders = []\n\n[dependencies]\nrhizomatic-store = { path = "../store", features = ["wrong-holders"] }'), pinned);
+  const command = '[package]\nname = "rhizomatic-command"\n\n[dependencies]\nrhizomatic-peer = { path = "../peer" }\n';
+  assert.deepEqual(checkWrongHolders({ ...base, others: { 'crates/command/Cargo.toml': command } }), []);
+  assert.match(checkWrongHolders({ ...base, others: { 'crates/command/Cargo.toml': command.replace('{ path = "../peer" }', '{ path = "../peer", features = ["wrong-holders"] }') } }).join('\n'), /crates\/command\/Cargo\.toml: `rhizomatic-peer = \{ path = "\.\.\/peer", features = \["wrong-holders"\] \}` in \[dependencies\]; wrong-holders may appear only in the pinned lines/);
   assert.match(checkWrongHolders({ ...forms['one crate'], layout: workspaceLayout, peerCargo: base.peerCargo }).join('\n'), /must hold `wrong-holders = \["rhizomatic-peer\/wrong-holders"\]` once/);
 });
