@@ -81,6 +81,17 @@ export function checkVectorPackages(record, files, tests = testBuckets()) {
     named.add(entry.file);
     if (!packages.includes(entry.package))
       throw new Error(`vector file has no accountable package: ${entry.file}`);
+    for (const run of entry.runs ?? []) {
+      for (const at of run.at ?? [])
+        if (
+          typeof at !== "string" ||
+          at.includes("\\") ||
+          at.split("/").some((part) => ["", ".", ".."].includes(part))
+        )
+          throw new Error(
+            `a run names a path that is not in exact normalized form: ${entry.file}: ${JSON.stringify(at)}`,
+          );
+    }
     for (const run of entry.runs ?? [])
       if (
         (run.program !== undefined && !programs.includes(run.program)) ||

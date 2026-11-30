@@ -219,6 +219,7 @@ export function sourceInputs(repository) {
 
 // C-3: the Rust tests read TypeScript source only through `rustSourceReads.file`, and each path
 // that it names is the file that the map gives the constant's key.
+// Outside that file, no string literal of a Rust test or example ends with `.ts`.
 export function checkRustSourceReads(repository) {
   const ts = join(repository, tsDirectory);
   const rust = join(repository, "implementations/rust");
@@ -255,7 +256,7 @@ export function checkRustSourceReads(repository) {
           : [],
     );
   for (const file of ["tests", "examples"].flatMap((d) => walk(join(rust, d))))
-    if (file !== shared && /"[^"\n]*\.\.\/ts\//.test(readFileSync(file, "utf8")))
+    if (file !== shared && /"[^"\n]*\.ts"/.test(readFileSync(file, "utf8")))
       throw new Error(
         `${relative(repository, file).split(sep).join("/")} reads TypeScript source by a path of its own; read it through ${rustSourceReads.file}`,
       );

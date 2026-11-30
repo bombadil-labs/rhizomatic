@@ -7,8 +7,8 @@
 // counts the first source module or entry that each import reaches. A compatibility forwarding
 // file at the source root counts as its target, and the rule stops there. Each aggregate entry
 // point counts as `aggregate`. A file that starts a process, bundles or loads a computed module
-// (it imports node:child_process, node:worker_threads, esbuild or the TypeScript compiler, or has
-// a dynamic import of a computed specifier) has a `runtime` record: a reason, and the source keys
+// (a runtime import of child_process, worker_threads, esbuild or the TypeScript compiler, with or
+// without the node: prefix, or a dynamic import of a computed specifier) has a `runtime` record: a reason, and the source keys
 // and files that it runs. `allSources` stands for every key of the package map, for a file that
 // reads all production source. The rule follows those the same way. If the counted packages include `peer` and
 // `store-sqlite`, the bucket is `integration`. Otherwise it is the counted package that may
@@ -16,7 +16,7 @@
 // not read. It stops mistakes; it does not prove that a runtime record is complete.
 // `--record <file>` checks another record.
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -43,7 +43,7 @@ const fixedPoints = {
   "test/package-entries.test.ts": "aggregate",
   "test/sqlite-store.test.ts": "integration",
 };
-const sites = new Set(["node:child_process", "node:worker_threads", "esbuild", "typescript"]);
+const sites = new Set(["child_process", "worker_threads", "esbuild", "typescript"]);
 const slash = (path) => path.split(sep).join("/");
 
 // Every *.test.ts file of the TypeScript directory, outside node_modules and dist.
@@ -102,33 +102,45 @@ export function deriveTestPackages(record, repository = root) {
   };
   const packageOf = (row) =>
     aggregateEntries[row.key] ? "aggregate" : counted(row).package;
-  // The local file of a relative specifier: the .ts file for a .js specifier when it exists.
+  // The local file of a relative specifier: the .ts file for a .js specifier when it exists. It
+  // must be a source module, or a regular .ts or .mjs file; the check reads no other kind.
   const target = (from, specifier) => {
     const path = resolve(dirname(from), specifier);
     const ts = path.replace(/\.js$/, ".ts");
-    if (specifier.endsWith(".js") && existsSync(ts)) return ts;
-    if (existsSync(path)) return path;
-    fail(`${slash(relative(repository, from))}: unresolved local import ${specifier}`);
+    const at = specifier.endsWith(".js") && existsSync(ts) ? ts : path;
+    const where = slash(relative(repository, from));
+    if (!existsSync(at)) fail(`${where}: unresolved local import ${specifier}`);
+    if (!map.byPath.has(at) && !(/\.(ts|mjs)$/.test(at) && statSync(at).isFile()))
+      fail(`${where}: a local import of ${specifier}, a file kind that the check does not read`);
+    return at;
   };
-  const reached = new Map();
-  // For a file that is not a source module: the source rows that it reaches, and the runtime
-  // sites among the files that it reaches.
-  function reach(path) {
-    if (reached.has(path)) return reached.get(path);
-    const result = { rows: new Set(), sites: new Set() };
-    reached.set(path, result);
+  // A type-only import or re-export: it starts nothing at runtime.
+  const typeOnly = (node) => {
+    const clause = typescript.isImportDeclaration(node) ? node.importClause : node;
+    const named = typescript.isImportDeclaration(node) ? clause?.namedBindings : node.exportClause;
+    return Boolean(
+      node.isTypeOnly ||
+        clause?.isTypeOnly ||
+        (named?.elements?.length > 0 &&
+          named.elements.every((e) => e.isTypeOnly) &&
+          !node.importClause?.name),
+    );
+  };
+  const direct = new Map();
+  // What one file that is not a source module reaches by itself: the source rows, the local files,
+  // and whether it has a runtime form. With a runtime record, its inputs count too.
+  function directOf(path) {
+    if (direct.has(path)) return direct.get(path);
+    const result = { rows: new Set(), files: new Set(), site: false };
     const name = slash(relative(ts, path));
     const add = (to) => {
       const row = map.byPath.get(to);
-      if (row) return result.rows.add(row);
-      if (!/\.(ts|mts|js|mjs)$/.test(to)) return;
-      const inner = reach(to);
-      for (const r of inner.rows) result.rows.add(r);
-      for (const s of inner.sites) result.sites.add(s);
+      if (row) result.rows.add(row);
+      else result.files.add(to);
     };
-    const specifier = (text) => {
+    const specifier = (text, type) => {
       if (text.startsWith(".")) return add(target(path, text));
-      if (sites.has(text)) result.sites.add(name);
+      if (!type && sites.has(text.replace(/^node:/, ""))) result.site = true;
       if (text.startsWith("@bombadil/") || text.startsWith("/") || text.startsWith("file:"))
         fail(`${name}: an import of ${text}, which the check does not read`);
     };
@@ -137,19 +149,18 @@ export function deriveTestPackages(record, repository = root) {
         (typescript.isImportDeclaration(node) || typescript.isExportDeclaration(node)) &&
         node.moduleSpecifier
       )
-        specifier(node.moduleSpecifier.text);
+        specifier(node.moduleSpecifier.text, typeOnly(node));
       else if (typescript.isImportEqualsDeclaration(node))
         fail(`${name}: an import-equals form, which the check does not read`);
-      else if (typescript.isImportTypeNode(node))
-        specifier(node.argument.literal.text);
+      else if (typescript.isImportTypeNode(node)) specifier(node.argument.literal.text, true);
       else if (
         typescript.isCallExpression(node) &&
         node.expression.kind === typescript.SyntaxKind.ImportKeyword
       ) {
         const [arg] = node.arguments;
         if (typescript.isStringLiteral(arg) || typescript.isNoSubstitutionTemplateLiteral(arg))
-          specifier(arg.text);
-        else result.sites.add(name);
+          specifier(arg.text, false);
+        else result.site = true;
       } else if (
         typescript.isCallExpression(node) &&
         typescript.isIdentifier(node.expression) &&
@@ -159,22 +170,37 @@ export function deriveTestPackages(record, repository = root) {
       typescript.forEachChild(node, visit);
     };
     visit(parse(path));
-    for (const s of result.sites) {
-      const run = runtime[s];
-      if (!run) continue;
+    const run = result.site ? runtime[name] : undefined;
+    if (run) {
       if (run.allSources === true) for (const row of map.files) result.rows.add(row);
       for (const key of run.sources ?? []) {
         const row = map.byKey.get(key);
-        if (!row) fail(`the runtime record of ${s} names ${key}, which is no source key`);
+        if (!row) fail(`the runtime record of ${name} names ${key}, which is no source key`);
         result.rows.add(row);
       }
       for (const file of run.files ?? []) {
         const at = resolve(ts, file);
-        if (!existsSync(at)) fail(`the runtime record of ${s} names a missing file ${file}`);
+        if (!existsSync(at) || !statSync(at).isFile() || !/\.(ts|mjs)$/.test(at))
+          fail(`the runtime record of ${name} names ${file}, which is no .ts or .mjs file`);
         add(at);
       }
     }
+    direct.set(path, result);
     return result;
+  }
+  // Every file that a test reaches, whole, before any union: the result does not depend on the
+  // order in which files are visited.
+  function reach(path) {
+    const rows = new Set();
+    const sites = new Set();
+    const seen = new Set([path]);
+    for (const file of seen) {
+      const d = directOf(file);
+      for (const r of d.rows) rows.add(r);
+      if (d.site) sites.add(slash(relative(ts, file)));
+      for (const f of d.files) seen.add(f);
+    }
+    return { rows, sites };
   }
   const derived = {};
   const used = new Set();

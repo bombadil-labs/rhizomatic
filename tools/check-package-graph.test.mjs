@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -738,6 +739,13 @@ const realCards = boundaries().cards;
 test("the map gives each key of the real tree one file, and each file one key (C-3)", () => {
   const ts = join(repository, scan.tsDirectory);
   const map = scan.sourceMap({ ts, cards: realCards });
+  // Every file under every package root, by a walk of its own.
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+    );
+  const physical = [...new Set(Object.values(scan.packageRoots({ ts })))].flatMap(walk).sort();
+  assert.deepEqual([...map.files.map((f) => f.path)].sort(), physical);
   assert.equal(new Set(map.files.map((f) => f.path)).size, map.files.length);
   assert.equal(map.byPath.size, map.files.length);
   for (const f of map.files) {
@@ -815,6 +823,7 @@ test("the Rust tests read storage/store.ts through one shared constant, at the f
     [`${SHARED}pub const EXTRA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/x.ts");\n`, undefined, /must hold exactly the constants STORE_TS/],
     [`${SHARED}pub const EXTRA: &str = "../ts/src/x.ts";\n`, undefined, /must hold exactly the constants STORE_TS/],
     [SHARED, 'fn f() { let _ = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'fn f() { let _ = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ts").join("src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
   ]) {
     const dir = rustReads({ shared, other });
     try {
@@ -823,7 +832,7 @@ test("the Rust tests read storage/store.ts through one shared constant, at the f
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  const dir = rustReads({ shared: SHARED });
+  const dir = rustReads({ shared: SHARED, other: 'const M: &str = include_str!("../../ts/package.json");\n' });
   try {
     scan.checkRustSourceReads(dir);
   } finally {
@@ -840,14 +849,26 @@ test("the TypeScript build identity of the towers is one ordered list from the m
   for (const f of scan.sourceMap({ ts, cards: realCards }).files) assert.ok(paths.has(f.path), f.key);
   for (const name of ["package.json", "package-lock.json", "tsconfig.json", "tsconfig.build.json"])
     assert.ok(paths.has(join(ts, name)), name);
-  for (const tool of [
-    "check-evidence-towers.mjs",
-    "check-materialization-towers.mjs",
-    "check-materialization-m3-towers.mjs",
-    "check-materialization-m4.mjs",
+  // The whole fingerprint input sequence of each tower and of the M4 replay, pinned by its exact
+  // text: the mapped inputs in map order, then the adapter inputs of M4's recipe, then node.
+  const common = "fingerprint(sourceInputs(root).map(([label,p])=>[label,hash(p)]).concat(";
+  const adapter = "const adapter=join(root,'implementations/ts/tools/materialization-fixture.ts')";
+  for (const [tool, pins] of [
+    ["check-evidence-towers.mjs", [
+      "const fixture=join(root,'implementations/ts/tools/evidence-fixture.ts')",
+      `const sourceDigest=${common}[["adapter",hash(fixture)],["fixture-helper",hash(join(root,'implementations/ts/test/support/evidence-fixture.ts'))],["node",process.version]]));`,
+    ]],
+    ["check-materialization-towers.mjs", [adapter, `const builds={ts:'ts-source:'+${common}[['adapter',hash(adapter)],['node',process.version]])),`]],
+    ["check-materialization-m3-towers.mjs", [adapter, `const builds={ts:'ts-source:'+${common}[['adapter',hash(adapter)],['node',process.version]])),`]],
+    ["check-materialization-m4.mjs", [
+      `const tsSource=extra=>'ts-source:'+${common}extra,[['node',process.version]]));`,
+      "const commandBuilds={ts:tsSource([['adapter',hash(join(root,'implementations/ts/tools/materialization-fixture.ts'))]]),",
+      "M1:{ts:tsSource([['adapter',hash(join(root,'implementations/ts/tools/evidence-fixture.ts'))],['fixture-helper',hash(join(root,'implementations/ts/test/support/evidence-fixture.ts'))]]),",
+    ]],
   ]) {
     const text = readFileSync(join(repository, "tools", tool), "utf8");
-    assert.match(text, /fingerprint\(sourceInputs\(root\)\.map\(/, tool);
+    for (const pin of pins) assert.equal(text.split(pin).length, 2, `${tool}: ${pin}`);
+    assert.equal(text.split("sourceInputs(").length, 2, tool);
     assert.doesNotMatch(text, /implementations\/ts\/src/, tool);
   }
 });
