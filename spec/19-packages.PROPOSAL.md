@@ -375,7 +375,7 @@ that change and its migration. Each tier tarball carries `dist` and `src`, so th
 declaration maps and JavaScript maps name are present.
 
 `tools/check-move-evidence.mjs` is the evidence for the move. It compares the tree before the
-move with the moved tree and refuses on the first difference:
+move with the moved tree and refuses on the first failed check:
 
 - The move map is one to one. Each logical key of the old tree names one file, and the same key
   names one file of the moved tree. An old key with no moved file must be a forwarding file (one

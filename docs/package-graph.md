@@ -278,7 +278,7 @@ root. When a record differs, `check-package-entries.mjs` prints the value that i
    `export { name } from "./<owner>/<file>.js"`.
 2. Forward it from the aggregate file that forwards that entry, by the entry's own package name
    and subpath:
-   - a name of a main entry, or of `peer`'s `./node/http`, goes in `src/index.ts` (the
+   - a name of a main entry other than `store-sqlite`, or of `peer`'s `./node/http`, goes in `src/index.ts` (the
      aggregate's `.`), as `export { name } from "@bombadil/rhizomatic-<package>"` or
      `"@bombadil/rhizomatic-peer/node/http"`;
    - a name of `peer`'s `./node` goes in `src/node.ts` (`./node`), from
