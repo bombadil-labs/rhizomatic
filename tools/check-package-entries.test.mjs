@@ -307,13 +307,18 @@ test("a build that emits nothing fails", () => {
   refused(run({ build: (o) => (o.noEmit = true) }), /the build emits no files/);
 });
 
-test("a target whose declarations lose a name fails the freeze", () => {
+test("a build that strips @internal declarations fails", () => {
   refused(
     run({
       build: (o) => (o.stripInternal = true),
-      files: { "node.ts": (t) => `/** @internal */\n${t}` },
+      files: {
+        "federation/http.ts": replace(
+          "export function servePeer(",
+          "/** @internal */\nexport function servePeer(",
+        ),
+      },
     }),
-    /the types of the aggregate's \.\/node differ from the freeze: lost FileDurablePeerStore; added none/,
+    /the build sets stripInternal; the check reads the forwarding declarations and cannot see a stripped definition/,
   );
 });
 
@@ -443,21 +448,6 @@ test("the export map and the record groups pass in another key order", () => {
           }
       },
     }),
-  );
-});
-
-test("an aggregate target whose declarations lose a value name fails the freeze", () => {
-  refused(
-    run({
-      build: (o) => (o.stripInternal = true),
-      files: {
-        "index.ts": replace(
-          "export { offerFor,",
-          "/** @internal */\nexport { offerFor,",
-        ),
-      },
-    }),
-    /the declarations of the aggregate's \. differ from the freeze: lost offerFor, pullFromUrl, servePeer; added none/,
   );
 });
 

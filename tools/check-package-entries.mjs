@@ -50,6 +50,10 @@ const config = ts.getParsedCommandLineOfConfigFile(
     },
   },
 );
+if (config.options.stripInternal)
+  throw new Error(
+    "the build sets stripInternal; the check reads the forwarding declarations and cannot see a stripped definition",
+  );
 const program = ts.createProgram(config.fileNames, config.options);
 const checker = program.getTypeChecker();
 const emitted = new Map();

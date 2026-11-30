@@ -169,7 +169,8 @@ name in two entries, and an aggregate export that no entry carries.
 and freezes the names and meanings of the three entry points at `edca8e9`, the revision before
 the split. The check refuses another map, a target that the build does not emit, and a surface
 that differs. It compares the complete set of declared names of each target, and its values
-and its types. `--surface` prints the surfaces of the emitted build.
+and its types. It refuses a build that sets `stripInternal`, because it reads the forwarding
+declarations and cannot see a stripped definition. `--surface` prints the surfaces of the emitted build.
 
 The entry check does not compare value declarations. Two modules that each merge their own
 `const` with one type-imported interface of the same name can pass as one binding. Stage C closes
