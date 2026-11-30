@@ -1,6 +1,6 @@
 {
   "format": "rhizomatic-rust-internal-functions/1",
-  "about": "Hand-reviewed. The cross-tier functions of the Rust witness (SPEC-19 PK-13; spec/19-packages.STAGE-D.PLAN.md D-6). Each function is in a pub(crate) module that the facade does not publish, and forwards to the item in `forwards_to`. `owners` are owner names of examples/command_inventory.rs; only rows of those owners may import or call the function. A user in another tier than `forwards_to` must call the function, not the item. node tools/check-rust-command-boundaries.mjs enforces this file; --adopt never writes it.",
+  "about": "Hand-reviewed. The cross-tier functions of the Rust witness (SPEC-19 PK-13; spec/19-packages.PROPOSAL.md §10.3, D-6). Each function is in the #[doc(hidden)] pub module `<tier>_internal` of its tier crate. The facade does not re-export that module. Each function forwards to the item in `forwards_to`. `owners` are owner names of examples/command_inventory.rs; only rows of those owners may import or call the function. A user in another tier than `forwards_to` must call the function, not the item. node tools/check-rust-command-boundaries.mjs enforces this file; --adopt never writes it.",
   "modules": ["algebra_internal", "store_internal", "peer_internal"],
   "functions": [
     { "module": "algebra_internal", "function": "anchored_read", "forwards_to": "crate::anchored::anchored_read", "owners": ["reactor"] },

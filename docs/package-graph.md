@@ -3,6 +3,7 @@
 This document records the TypeScript import graph: the 14 source owners, the five tier packages
 that hold them (SPEC-19), and the rules that the checks enforce. The section
 [The workspace](#the-workspace-spec-19-stage-c) says how to work in the tree.
+[The Rust workspace](#the-rust-workspace-spec-19-stage-d) gives the same for the Rust crates.
 `@bombadil/rhizomatic`, the aggregate, is the public API. It re-exports the tier packages.
 
 Run `node tools/check-package-graph.mjs --report` to print every local import with its runtime or
@@ -56,8 +57,9 @@ store conformance runner. It defines `ArrivalRecord`, which the store keeps per 
 
 `reactor → storage` is the store-backed read (SPEC-18 slice 2): rounds over a `Snapshot`, with a
 fetch cache. In TypeScript the read is `reactor/store-read.ts` and the cache
-`storage/fetch-cache.ts`; in Rust the read is `src/store_read.rs` (owner `reactor`) and the cache
-is the `ScopeSource` of `src/store.rs` (owner `storage`). The memory `Reactor` itself
+`storage/fetch-cache.ts`; in Rust the read is `store_read.rs` of `rhizomatic-peer` (owner
+`reactor`) and the cache is the `ScopeSource` of `store.rs` of `rhizomatic-store` (owner
+`storage`). The memory `Reactor` itself
 imports nothing from `storage`. `storage` sits below `reactor` and never imports it, so the round
 vector model, which needs the evaluator, lives in `implementations/ts/tools/`.
 
@@ -331,6 +333,86 @@ Run one bucket with `npm run test:package -- <bucket>` from `implementations/ts`
 Publishing is closed until stage E (C-14). `npm run release:*` and the publish step of
 `release.yml` refuse to run. No tier package is on npm yet. Stage E publishes all six packages
 together, at one version.
+
+## The Rust workspace (SPEC-19 stage D)
+
+`implementations/rust` is a Cargo workspace. Its `Cargo.toml` is the package `rhizomatic`, the
+facade, and also the workspace root. [spec/19-packages.PROPOSAL.md](../spec/19-packages.PROPOSAL.md)
+§10.3 records the decisions D-1 to D-15 that this section cites.
+[tools/rust-command-boundaries.md](../tools/rust-command-boundaries.md) describes the checks.
+
+### Crates
+
+| Package | Manifest under `implementations/rust/` | Owners |
+| --- | --- | --- |
+| `rhizomatic-algebra` | `crates/algebra/Cargo.toml` | `delta`, `syntax`, `schema`, `algebra`, `resolve-kernel`, `resolve`, `schema-load` |
+| `rhizomatic-store` | `crates/store/Cargo.toml` | `storage` |
+| `rhizomatic-peer` | `crates/peer/Cargo.toml` | `reactor`, `principal`, `federation` |
+| `rhizomatic-command` | `crates/command/Cargo.toml` | `command-data`, `command`, `derivation` |
+| `rhizomatic` | `Cargo.toml` (the workspace root) | the facade: `src/lib.rs` and `src/wasm.rs` |
+
+- A module is one file, `crates/<crate>/src/<module>.rs`. Its owner comes from the owner
+  function of `examples/command_inventory.rs`. Its crate must be the `package` of that owner's
+  card in [BOUNDARIES.json](../contracts/command/BOUNDARIES.json).
+- `rustMap` in `tools/package-boundary-scan.mjs` gives each module its crate. No other tool names
+  a Rust source path (D-13).
+- Each member manifest sets `publish = false` and `autotests = false`, and names only the lower
+  crates that it uses. `command` names `algebra` and `peer`, not `store` (D-8).
+- `[workspace.dependencies]` in the root manifest states each shared third-party version once.
+  The profiles are in the root manifest only.
+- `default-members` names every package, so a plain `cargo` command covers the workspace (D-3).
+- The tests and examples belong to the facade, and use only the facade paths (`rhizomatic::`).
+- The feature `wrong-holders` belongs to `rhizomatic-peer`. The facade forwards it, and its tests
+  turn it on (D-10).
+
+### Imports
+
+- A file names a module of its own crate or of a lower crate as `crate::<module>`. It never
+  names a tier crate (`rhizomatic_algebra`) (D-4).
+- A member root (`crates/<crate>/src/lib.rs`) holds only `mod` lines and private `use` lines. The
+  `use` lines bring the modules of lower crates into the root:
+  `use rhizomatic_algebra::{delta, hash, set, types};`. A `use` line names only modules and items
+  that a file of the crate uses.
+- The facade root re-exports each public module whole: `pub use rhizomatic_algebra::sign;`. It
+  keeps the `#[doc(hidden)]` and `cfg` attributes of the member's `pub mod` line (D-5).
+- A function that a higher crate needs and that the facade does not publish goes in the providing
+  crate's `<tier>_internal` module. That module is a `#[doc(hidden)] pub mod`, and the facade does
+  not re-export it (D-6).
+- The tier order and the owner rules of `BOUNDARIES.json` apply to every use (PK-2, PK-3).
+
+### How to add a Rust module
+
+Each recipe ends green on `node tools/check-package-graph.mjs`,
+`node tools/check-rust-command-boundaries.mjs` and, in `implementations/rust`,
+`node ../../tools/check-rust-workspace.mjs`.
+
+1. Put the file in `crates/<crate>/src/<module>.rs`. The module name must be unique in the
+   workspace.
+2. Add the module to the list of its crate in `rustMap` (`tools/package-boundary-scan.mjs`).
+3. Add `pub mod <module>;` (or `mod <module>;` for a private module) to the member root, with any
+   `#[doc(hidden)]` or `cfg` attribute.
+4. If the owner function of `examples/command_inventory.rs` does not know the module, add it
+   there. A module with no owner is `unclassified`, and the check refuses it.
+5. If a file of a higher crate uses the module, add the module to the `use` line of that crate's
+   root.
+6. If the module is public, add `pub use rhizomatic_<crate>::<module>;` to the facade root
+   (`src/lib.rs`) with the same attributes. A new facade path is a change to the facade, so run
+   `node tools/check-rust-command-boundaries.mjs --adopt-facade` and review the diff of
+   `contracts/command/rust-facade.json`.
+7. Run `node tools/check-rust-command-boundaries.mjs --adopt`. It adds the new rows to
+   `contracts/command/rust-exports.json` with the generator's text. Write the classification and
+   semantics of each new row by hand if that text is not true. `--adopt` keeps hand-written text.
+8. A function for a higher crate goes in `<tier>_internal` and in
+   `contracts/command/rust-internal.json`, with the owners that may import it. `--adopt` never
+   writes that record.
+
+**A Rust test.** Put it in `implementations/rust/tests/` and add a `mod <file>;` line to
+`tests/witness.rs` (AGENTS.md, "Build size"). A unit test stays in its module file.
+
+### Publishing
+
+No Rust package is published. Every package sets `publish = false`. Stage E decides whether the
+crates go to crates.io (§10.2).
 
 ## Command profile boundaries
 
