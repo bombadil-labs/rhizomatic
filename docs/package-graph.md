@@ -222,9 +222,14 @@ C-1 to C-20 that this section cites.
   package's `./internal` entry. `./internal` can change in any release (PK-13).
 - Store's `./driver` entry holds the names that only `store-sqlite` needs (PK-8).
 - The tier order and the owner rules of `BOUNDARIES.json` apply to every import (PK-2, PK-3).
-- Each package declares every bare specifier that its source imports in its own
-  `dependencies` or `peerDependencies` (C-19). An optional peer dependency is imported with
-  `import type` only (C-18).
+- Each package declares, in its own `dependencies` or `peerDependencies`, the package of every
+  bare specifier that its source names (C-19). The check reads imports, re-exports, inline
+  `import("...")` types and literal dynamic imports. It skips Node built-ins. A subpath counts as
+  its package: `@noble/hashes/blake3` needs `@noble/hashes`. The workspace root's
+  `devDependencies` do not count.
+- An optional peer dependency may appear only in a type-only form (`import type`, `export type`,
+  an import of type-only names, or an inline import type). The one exception is the pinned
+  loader of `hostModules` (C-18).
 - Tests, tools and the demo may import any source file by relative path, such as
   `../packages/algebra/src/delta/set.js`.
 
@@ -236,11 +241,13 @@ run with no `dist` (C-4). CI deletes every `dist` before the TypeScript gates.
 
 Every resolver must set the condition:
 
-- `tsconfig.json` sets `customConditions: ["source"]`.
+- `tsconfig.json` sets `customConditions: ["source"]`. A tool that makes its own TypeScript
+  program sets the same option.
 - `vitest.config.ts` sets it for the client and for SSR.
 - Every Node or tsx process that loads TypeScript source gets `--conditions=source`, for example
   `tsx --conditions=source tools/gen-vectors.ts`.
-- Every esbuild call gets `--conditions=source`.
+- The esbuild command line gets `--conditions=source`. The esbuild JavaScript API gets
+  `conditions: ["source"]`.
 
 A launch without the condition reads `dist`, which can be stale or absent.
 `tools/check-source-resolution.test.mjs` runs each resolver with no `dist` and fails if a tier
@@ -252,27 +259,55 @@ packages.
 
 ### How to add
 
-- **A source file.** Put it in the owner directory of its package:
-  `packages/<package>/src/<owner>/`. The map finds it. Run `node tools/check-package-graph.mjs`.
-  A file of an owner that belongs in another package needs a `package_files` override on the
-  owner's card in `BOUNDARIES.json`. Run `node tools/command-inventory.mjs --adopt` to update
-  `contracts/command/ts-exports.json`.
-- **A public export.** Add it to the package's `src/index.ts` (or the subpath file). Forward it
-  from the aggregate file in `implementations/ts/src/` that forwards that entry. The aggregate's
-  names are frozen in `contracts/aggregate-surface.json`, so a new public name changes the public
-  API. Update the `surfaces` of that file from the output of
-  `node tools/check-package-entries.mjs --surface`. Add the name to the `public` part of
-  `contracts/package-entries.json`. Record the change in `CHANGELOG.md`.
-- **An internal name.** Add it to the providing package's `src/internal.ts`, or to
-  `store/src/driver.ts` when only `store-sqlite` needs it. Add it to the `internal` part of
-  `contracts/package-entries.json`. The check refuses an internal name that no other package
-  imports.
-- **A test file.** Put it in `implementations/ts/test/`. Add it to the `tests` map of
-  `contracts/test-packages.json` with its bucket. When the bucket is wrong,
-  `node tools/check-test-packages.mjs` names the bucket that the imports give. A test that starts
-  a process, bundles or loads a computed module also needs a `runtime` record.
-- `node tools/check-package-entries.mjs` names the expected value of a `package-entries.json` part
-  that differs.
+Each recipe ends green on `node tools/check-package-graph.mjs`,
+`node tools/check-package-entries.mjs` and `node tools/command-inventory.mjs`, from the repository
+root. When a record differs, `check-package-entries.mjs` prints the value that it expects.
+
+**A source file.**
+
+1. Put it in the owner directory of its package: `packages/<package>/src/<owner>/`. The map
+   finds it. A file of an owner that belongs in another package needs a `package_files` override
+   on the owner's card in `BOUNDARIES.json`.
+2. `contracts/command/ts-exports.json` lists every export of every source file, not only the
+   public ones. Run `node tools/command-inventory.mjs --adopt` to add the new rows.
+
+**A public export.**
+
+1. Export it from the package's `src/index.ts` (or the subpath file) with
+   `export { name } from "./<owner>/<file>.js"`.
+2. Forward it from the aggregate file in `implementations/ts/src/` that forwards that entry, with
+   `export { name } from "@bombadil/rhizomatic-<package>"`.
+3. `contracts/aggregate-surface.json` holds PK-10's record of the aggregate's names. It started
+   as the surface of `edca8e9`, and the check refuses any added or lost name. A new public name
+   is a change to the public API, so it changes this record. Add the name to `values` or `types`
+   (both for a class) of its subpath under `surfaces`.
+   `node tools/check-package-entries.mjs --surface` prints the live surfaces. Add a sentence to
+   the file's `rule` that names the added name, so that the record no longer claims to be only
+   the surface of `edca8e9`.
+4. In `contracts/package-entries.json`, under the entry's key, add the name to the `public` part
+   (by the owner of the defining module, in `values` or `types`). Add a `routes` entry: the name,
+   mapped to the logical key of the defining module, such as `"delta/vocab.ts"`.
+5. Run `node tools/command-inventory.mjs --adopt`.
+6. Record the change in `CHANGELOG.md`.
+
+**An internal name.**
+
+1. Export it from the providing package's `src/internal.ts`, or from `store/src/driver.ts` when
+   only `store-sqlite` needs it.
+2. Import it in the other package by `@bombadil/rhizomatic-<package>/internal` (or
+   `@bombadil/rhizomatic-store/driver`). The check refuses an internal name that no other package
+   imports.
+3. In `contracts/package-entries.json`, under the internal entry's key, add the name to the
+   `internal` part and add its `routes` entry, as for a public export.
+4. Run `node tools/command-inventory.mjs --adopt`.
+
+**A test file.**
+
+1. Put it in `implementations/ts/test/`.
+2. Add it to the `tests` map of `contracts/test-packages.json` with its bucket. When the bucket is
+   wrong, `node tools/check-test-packages.mjs` names the bucket that the imports give.
+3. A test that starts a process, bundles or loads a computed module also needs a `runtime`
+   record, with a reason.
 
 Run one bucket with `npm run test:package -- <bucket>` from `implementations/ts`. The buckets are
 `algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` and `integration`.
