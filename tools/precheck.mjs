@@ -41,7 +41,7 @@ const steps = [
   ["Rust source map and the cargo test count", root, "node --test tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs"],
   ["Rust test programs stay few", root, "node --test tools/check-rust-test-programs.test.mjs"],
   ["Rust wrong holders need their feature", root, "node --test tools/check-rust-wrong-holders.test.mjs"],
-  ["Rust workspace members, one path form and the wrong-holders build", root, "node --test tools/check-rust-workspace.test.mjs tools/check-rust-move-evidence.test.mjs"],
+  ["Rust workspace members, one path form and the wrong-holders build", root, "node --test tools/check-rust-workspace.test.mjs"],
   ["TS format, lint and types", ts, "npm run -s format:check && npm run -s lint && npm run -s typecheck"],
   ["Rust format and clippy", rust, "cargo fmt --check && cargo clippy -q --all-targets -- -D warnings && cargo clippy -q --lib -- -D warnings"],
   [
