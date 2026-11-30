@@ -62,8 +62,14 @@ export function validateRustInternals(actual, record, boundaries, sources, layou
     entries.set(`${e.module}::${e.function}`, e);
   }
   const inModule = (path, module) => under(path ?? '', `crate::${module}`);
+  // D-6 in a workspace: the root of the provider package, not the facade, declares the internal
+  // module as `#[doc(hidden)] pub mod`. Every other public module or re-export of it is refused.
+  const providerRoot = (x, module) => {
+    const name = layout.packageOf(module), root = layout.packageRoots[name];
+    return name !== layout.facadePackage && x.crate === name && x.source === root && new RegExp(`#\\[doc\\(hidden\\)\\]\\s*pub mod ${module};`).test(sources[root] ?? '');
+  };
   for (const x of actual.exports) {
-    const exposed = (x.definition === 'module' && modules.has(x.symbol)) || (x.definition === 'reexport' && record.modules.some(m => inModule(x.target, m)));
+    const exposed = (x.definition === 'module' && modules.has(x.symbol) && !providerRoot(x, x.symbol)) || (x.definition === 'reexport' && record.modules.some(m => inModule(x.target, m)));
     assert(!exposed, `a public item exposes a Rust internal module or function: ${x.id} (${x.source})`);
     const module = sourceName(x);
     if (x.source !== sourceOf(module) || !modules.has(module)) continue;
@@ -86,6 +92,9 @@ export function validateRustInternals(actual, record, boundaries, sources, layou
     const module = record.modules.find(m => inModule(target, m));
     if (module && d.source !== sourceOf(module)) {
       const fn = target.split('::')[2];
+      // A member root brings the internal module of a lower crate into its crate (D-4); each
+      // file still imports each function by name.
+      if (!fn && d.sourceRegion === 'crate-root' && d.form === 'syn-import') continue;
       assert(fn, `${location(d)} imports the Rust internal module ${module}. Import each function by name.`);
       const e = entries.get(`${module}::${fn}`);
       assert(e, `${location(d)} names ${target}, which the Rust internal record does not list`);
@@ -111,8 +120,12 @@ export function validateRustInternals(actual, record, boundaries, sources, layou
 // SPEC-19 D-13 and D-14: the crates of the live inventory against the Rust source map, the tier
 // rule and the crate graph. A crate is a key of the map. A package holds one crate, or, in the
 // one crate of D2, all of them. Each refusal names the row or the manifest that breaks the rule.
+// The modules of the facade crate, pinned here and not read from the map: its root and the WASM
+// adapter. Every other module has an owner whose card package is its crate.
+const facadeModules = ['lib', 'wasm'];
 export function validateRustCrates(actual, boundaries, layout = rustSource) {
   const cards = new Map(boundaries.cards.map(c => [c.id, c]));
+  for (const module of layout.map.modules.facade ?? []) assert(facadeModules.includes(module), `the Rust map gives ${module} to the facade. Only ${facadeModules.join(' and ')} are facade modules; ${module} belongs to the crate of its owner`);
   assert(Array.isArray(actual.crates) && actual.crates.length > 0, 'the live Rust inventory has no crate table');
   const packages = [...new Set(Object.values(layout.map.packages))].sort();
   assert(stable(actual.crates.map(c => c.package).sort()) === stable(packages), `the Rust workspace packages ${actual.crates.map(c => c.package).join(', ')} are not the packages of the map (${packages.join(', ')})`);
@@ -130,10 +143,10 @@ export function validateRustCrates(actual, boundaries, layout = rustSource) {
   const declared = new Map(actual.crates.map(c => [c.package, new Set(c.dependencies)]));
   for (const c of actual.crates) {
     const from = crateOfPackage(c.package);
-    for (const dependency of c.dependencies) {
+    for (const dependency of c.allDependencies ?? c.dependencies) {
       const to = crateOfPackage(dependency);
       assert(rustTiers[to] < rustTiers[from], `the manifest of ${c.package} declares ${dependency}, which goes upward or sideways: ${to} is not in a lower tier than ${from} (PK-2)`);
-      assert(rustCrateDependencies[from].includes(to), `the manifest of ${c.package} declares ${dependency}, which PK-2 forbids: ${from} may depend on ${rustCrateDependencies[from].join(', ') || 'no crate'} (D-8). The check refuses it also when no file uses it`);
+      assert(rustCrateDependencies[from].includes(to), `the manifest of ${c.package} declares ${dependency}, which PK-2 forbids: ${from} may depend on ${rustCrateDependencies[from].join(', ') || 'no crate'} (D-8). The check refuses it also when no file uses it, and for every kind of dependency`);
     }
   }
   const roots = new Map(Object.entries(layout.packageRoots).map(([name, path]) => [path, name]));
@@ -153,21 +166,29 @@ export function validateRustCrates(actual, boundaries, layout = rustSource) {
     const card = cards.get(row.owner);
     assert(card?.package === crate, `${row.source}: the owner ${row.owner} of ${row.symbol ?? row.id} is in the ${card?.package} tier, but the map gives ${module} to ${crate}. The owner function of examples/command_inventory.rs and the map disagree`);
   };
+  // The crate of a row's file: a root file belongs to the crate of its package.
+  const crateOfRow = (row, module) => module === 'lib' ? crateOfPackage(row.crate) : crateOfModule(module);
   for (const x of actual.exports) {
     const module = moduleOf(x);
     if (x.definition !== 'reexport' && x.definition !== 'module') ownedRow(x, module);
+    // D-4: a member root's `use` lines are private. It re-exports only items of its own crate.
+    const from = crateOfRow(x, module);
+    if (module === 'lib' && from !== 'facade' && x.definition === 'reexport') {
+      const to = crateOfModule(x.target?.replace(/^crate::/, '').split('::')[0]);
+      assert(to === from, `the root of ${x.crate} re-exports ${x.target} of the ${to} crate. A member root brings lower items into its crate with a private use line only (D-4)`);
+    }
   }
   for (const d of actual.dependencies) {
     const module = moduleOf(d);
     ownedRow(d, module);
-    if (!d.targetOwner || module === 'lib' || d.sourceRegion === 'crate-root') continue;
-    const from = crateOfModule(module), route = crateOfModule(d.route);
+    if (!d.targetOwner) continue;
+    const from = crateOfRow(d, module), route = crateOfModule(d.route);
     const definedIn = crateOfModule(d.definedAt?.replace(/^crate::/, '').split('::')[0]);
     const at = `${d.source} (${d.symbol})`;
     assert(rustTiers[route] <= rustTiers[from], `${at} uses ${d.target} of the ${route} tier from the ${from} tier. A module uses no module of a higher tier`);
     const allowed = crate => crate === from || from === 'facade' || rustCrateDependencies[from].includes(crate);
     assert(allowed(route), `${at} uses the module ${d.route} of the ${route} crate, which the ${from} crate may not depend on (PK-2, D-8)`);
-    if (definedIn !== from && from !== 'facade') {
+    if (definedIn !== from && from !== 'facade' && module !== 'lib') {
       const exception = rustRoutes[d.route]?.from.includes(from) && rustRoutes[d.route].defines.includes(d.definitionOwner);
       assert(exception || allowed(definedIn), `${at} reaches ${d.definedAt} of the ${definedIn} crate through ${d.route}. The ${from} crate may not depend on ${definedIn}, and ${d.route} is not a route of rustRoutes for it (PK-3)`);
       assert(exception || d.owner === d.definitionOwner || cards.get(d.owner)?.allowed_dependencies.includes(d.definitionOwner), `${at} reaches ${d.definedAt}, which the owner ${d.definitionOwner} defines, through ${d.route}. The owner ${d.owner} may not depend on ${d.definitionOwner}, and ${d.route} is not a route of rustRoutes for it (PK-3)`);
@@ -175,10 +196,16 @@ export function validateRustCrates(actual, boundaries, layout = rustSource) {
     if (layout.map.packages[route] !== d.crate)
       assert(declared.get(d.crate)?.has(layout.map.packages[route]), `${at} uses ${d.route} of the package ${layout.map.packages[route]}, which the manifest of ${d.crate} does not declare`);
   }
+  // A member root's `use` of a lower module is used when a file of the crate names that module.
+  // Its `use` of a lower item is used when a file names the item by its crate-root name.
   for (const d of actual.dependencies) {
     if (d.sourceRegion !== 'crate-root' || d.form !== 'syn-import' || !d.route) continue;
     if (layout.map.packages[crateOfModule(d.route)] === d.crate) continue;
-    assert(actual.dependencies.some(r => r.crate === d.crate && r.sourceRegion !== 'crate-root' && r.route === d.route), `the root of ${d.crate} brings the module ${d.route} into the crate, but no file of the crate uses it`);
+    const files = actual.dependencies.filter(r => r.crate === d.crate && r.sourceRegion !== 'crate-root' && r.route === d.route);
+    if (d.target === `crate::${d.route}`)
+      assert(files.some(r => under(r.rawTarget ?? '', d.target)), `the root of ${d.crate} brings the module ${d.route} into the crate, but no file of the crate uses it`);
+    else
+      assert(files.some(r => under(r.target, d.target) && !under(r.rawTarget ?? '', `crate::${d.route}`)), `the root of ${d.crate} brings the item ${d.target} into the crate, but no file of the crate names it by its crate-root name`);
   }
 }
 export function validateRustBoundaries(actual, inventory, boundaries, { compareInventory = true, api = [], internals, layout = rustSource } = {}) {
@@ -312,11 +339,17 @@ export async function buildRustInventoryGenerator(repository = root) {
 // that compile a consumer against it.
 export async function buildRustFacadeLibrary(repository = root) {
   const artifacts = await inventoryBuild(repository);
+  return rustLibraries(artifacts, rustSource.facadePackage);
+}
+// The rlib of the facade, the rlib of each workspace package by library name, and the directories
+// of every library that the build made.
+export function rustLibraries(artifacts, facadePackage) {
   const rlibs = m => m.filenames.filter(f => f.endsWith('.rlib'));
-  const name = rustSource.facadePackage.replace(/-/g, '_');
-  const facade = artifacts.filter(m => m.target?.name === name && m.target.kind?.includes('rlib')).flatMap(rlibs);
+  const name = facadePackage.replace(/-/g, '_');
+  const facade = artifacts.filter(m => m.target?.name === name && m.target.kind?.some(k => k === 'rlib' || k === 'lib')).flatMap(rlibs);
   assert(facade.length === 1, `Cargo must report one ${name} rlib`);
-  return { rlib: facade[0], dependencies: [...new Set(artifacts.flatMap(m => m.filenames).map(f => dirname(f)))].sort() };
+  const crates = Object.fromEntries(artifacts.filter(m => m.target?.name?.startsWith('rhizomatic') && m.target.kind?.some(k => k === 'rlib' || k === 'lib') && rlibs(m).length === 1).map(m => [m.target.name, rlibs(m)[0]]));
+  return { rlib: facade[0], crates, dependencies: [...new Set(artifacts.flatMap(m => m.filenames).map(f => dirname(f)))].sort() };
 }
 export async function generateRustInventory(binary, repository = root) { return JSON.parse(await processOutput(binary, [repository], { cwd: repository })); }
 export function readRustInternals(repository = root, layout = rustSource) {

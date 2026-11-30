@@ -72,6 +72,9 @@ A crate's source root is the directory `src` under `<directory>/<crateDirectory(
 D2 every crate is in the package `rhizomatic`, with one source root. D3 changes the four package
 names and `crateDirectory`, and nothing else in the map.
 
+The facade crate holds `lib` and `wasm` only. The check pins that list itself; it does not read
+it from the map. A map that gives another module to the facade is refused.
+
 The map is the source of truth for the assignment. The boundary gate checks it against the other
 source: each row of the live inventory has an owner from the owner function of
 `examples/command_inventory.rs`, and that owner's card in `contracts/command/BOUNDARIES.json`
@@ -98,9 +101,14 @@ whose package is not the map's package of that module.
   `src/<module>.rs` for a module of the map; and a quoted string that is `src`, starts with
   `src/`, `/src` or `../src`, or ends with `/src`, unless it ends with a TypeScript or JavaScript
   extension. Two exact lines that join a TypeScript root are pinned. The map, the shared read file
-  and `tools/check-rust-source-map.test.mjs` are exempt.
+  and `tools/check-rust-source-map.test.mjs` are exempt;
+- a shell word `src`, `./src` or `src/...` in a command: a line of a `run:` step of a workflow,
+  inline or in its block; a line of a shell script; or a quoted string of a tool or a Rust test
+  that also names `cargo` or `implementations/rust`. `find src -type f` is such a word. A word
+  that ends with a TypeScript or JavaScript extension is not read. No line is pinned today.
 
-The scan does not read a path built from smaller parts, such as `'sr' + 'c'`, or a path held in a
+The scan does not read a path built from smaller parts, such as `'sr' + 'c'`, a command string
+that names neither `cargo` nor `implementations/rust`, or a path held in a
 file outside its scope: the Rust production source, the manifests, the documents of
 `implementations/rust`, `docs/package-graph.md` and the history. It stops an honest mistake. It
 does not stop deception.
@@ -121,11 +129,13 @@ workspace crate (`rhizomatic_algebra::types`) is the same edge as `crate::types`
 name is unique in the workspace. The generator refuses a module that two crates declare.
 
 The generator also reports a crate table: each package, its root file, whether it is the facade
-(the package at the workspace root), and the workspace packages that its manifest declares as
-ordinary dependencies. The gate keys each root by package and path, not by the base name `lib`.
-Only the facade root has the region `compatibility-aggregate`. A member root has the region
-`crate-root`; its import rows may cross owners, but each lower module in them must be the route of
-a row of another file of the same crate.
+(the package at the workspace root), the workspace packages that its manifest declares as
+ordinary dependencies, and those of every kind (ordinary, build and dev). The gate keys each root
+by package and path, not by the base name `lib`. Only the facade root has the region
+`compatibility-aggregate`. A member root has the region `crate-root`. The import rows of a root
+may cross owners. The owner rules do not apply to a root, because a root has no owner of its own.
+Every other rule applies to the rows of a root: the tier rule, the crate rules of its routes and
+the declared manifest edge. A file that uses a name of the root is checked by the owner rules.
 
 The gate refuses:
 
@@ -139,20 +149,38 @@ The gate refuses:
   is `rustRoutes`: through `materialization_peer`, `command` may reach items that `reactor` and
   `storage` define, and through `resolve_evidence`, items that `algebra` defines (SPEC-16 MR-22,
   the C-16 aliases of TypeScript). Inside one crate the owner rules apply hop by hop, as before;
-- a manifest dependency that goes upward or sideways, or that PK-2 forbids, also when no file uses
-  it;
-- a route into another package that the file's manifest does not declare;
-- a lower module in a member root's `use` line that no file of the crate uses.
+- a manifest dependency that goes upward or sideways, or that PK-2 forbids, of any kind (ordinary,
+  build or dev), also when no file uses it. The facade may depend on every tier crate;
+- a route into another package that the file's or the root's manifest does not declare, a facade
+  re-export included;
+- a public re-export in a member root of an item of another crate. A member root brings lower
+  names into its crate with private `use` lines only (D-4);
+- a lower module in a member root's `use` line that no file of the crate names by its module
+  path, and a lower item in that line that no file names by its crate-root name (`crate::Delta`).
+  A file that uses another item of the same module does not count.
 
-The D1 rules for the internal modules stay as they are. The workspace layout is tested in
-fixtures only: four member crates under `crates/` and the facade at the root.
+The D1 rules for the internal modules stay. In a workspace, the root of the provider package may
+declare its internal module as `#[doc(hidden)] pub mod <x>_internal`, and a member root may bring
+it in with a private `use` line. Each file still imports each function by name. A facade module or
+re-export of an internal module is refused, and so is a provider declaration without
+`#[doc(hidden)]`. The compile-fail probes take the place of each internal module from the map: in
+one crate a facade import of it is private (E0603); in a workspace the facade has no such name
+(E0432), and a consumer of the tier package reaches it. A workspace fixture that cargo builds
+proves the second case.
+
+The workspace layout is tested in fixtures only: four member crates under `crates/` and the
+facade at the root.
 
 ## The frozen facade record
 
-`contracts/command/rust-facade.json` lists every path of the facade: each public module of the
-facade root, each public item of that module with its methods and trait items, and each root
-item. For each path it records the item that defines it, its kind, its cfg and whether it is
-`doc(hidden)`. The methods of a type that another path re-exports are not listed; the type is.
+`contracts/command/rust-facade.json` lists every path of the facade whose every segment is
+public: each public module of the facade root; each public item of that module; each variant of a
+public enum; each item of a public trait; each public method, associated constant and associated
+type of an inherent impl of a public type of the same file; each root re-export; and each public
+item declared in the root. For each path it records the item that defines it, its kind, its cfg
+and whether it is `doc(hidden)`. It does not list a trait impl, which adds no path, or the methods
+and variants of a type that another path re-exports; the type is listed. A macro definition in a
+production file is refused, because the record does not read macro paths; there is none today.
 The gate compares the live facade with the file and refuses any difference. D3 must leave the file
 unchanged. `node tools/check-rust-command-boundaries.mjs --adopt-facade` rewrites it, only for a
 reviewed change of the facade.
@@ -162,10 +190,54 @@ reviewed change of the facade.
 A tool that runs `cargo test` with a filter names the package with `-p` and calls
 `requireNamedPasses` of `tools/cargo-test-count.mjs` on the output. The package comes from the
 map: the facade holds the test programs, and a unit test is in the package of its module. A
-filter that names one test must match exactly one started test. A filter that names a module
-must match at least one. In both, the passes that cargo reports must equal the started tests, and
-every started test must match a filter. `tools/cargo-test-count.test.mjs` proves that a filter on
-the wrong package of a two-package workspace passes cargo with zero tests and fails the count. It
-also sweeps the tools for a `cargo test` call with `--lib` or `--test` and no `-p`, and checks the
-`-p` of the CI and agent-rules lines. The sweep reads `['test', ...]` arrays in `tools/*.mjs`; a
-call built another way is not read.
+filter for one test is its full path, run with `--exact`, and exactly one started test must have
+that name. A filter that names a module must match at least one started test. In both, the passes
+that cargo reports must equal the started tests, and every started test must match a filter.
+
+A shell step pipes the output into `node tools/cargo-test-count.mjs --exact <path>...` or
+`--some <filter>... --passes <n>`. The CI cost rails do so with their two exact names, and the
+agent rules do so for the cost rails and for `store_cost::`, with the number of its tests.
+
+`tools/cargo-test-count.test.mjs` proves that a filter on the wrong package of a two-package
+workspace passes cargo with zero tests and fails the count. It sweeps the tools: the line of each
+`['test', ...]` array with `--lib` or `--test` must name `-p` from the map and hold the count call
+of that run, and the count call must name every filter of the array. A call with `--exact` counts
+one pass per filter; a call without it counts module filters. It checks that the CI and
+agent-rules lines name the facade package and pipe into the count, and that the `store_cost::`
+count equals the tests of `tests/store_cost.rs`. The sweep reads `['test', ...]` arrays in
+`tools/*.mjs`; a call built another way is not read.
+
+## The D3 handoff, measured
+
+A dry run set `rustMap` to its D3 values (the four tier packages renamed, `crateDirectory` giving
+`crates/<crate>`), with the files not moved, and ran every Rust-side tool test and gate. Every
+fixture test passed. Each failure that remained was caused by a file that is not moved yet:
+
+- `check-package-graph.mjs` and `check-rust-source-map.test.mjs` (live tree): the source root
+  of `algebra` under `crates/` does not exist;
+- `check-rust-command-boundaries.mjs`, `rust-inventory-adopt.test.mjs` (the two live tests): the
+  workspace has one package, and the file that the map gives `algebra_internal` does not exist;
+- `check-rust-command-boundaries.test.mjs`, the internal-module probe: the facade still holds the
+  internal modules privately (E0603 where the workspace gives E0432);
+- `check-rust-test-programs.test.mjs` and `check-rust-wrong-holders.test.mjs`: the member manifests
+  do not exist;
+- `check-command-acceptance.test.mjs`, the `#[ignore]` scan: the member source roots do not exist.
+
+No tool failed for another reason. D3 must still do what a dry run cannot show:
+
+1. In `rustMap`: the four package names and `crateDirectory`, as in the dry run.
+2. `tests/support/rust_source.rs`: five `SOURCE_DIRS`, five `CRATE_ROOTS`, and `REACTOR_RS` at the file
+   that the map gives `reactor`.
+3. The five `#[path]` literals of `tests/private_source.rs`.
+4. The manifests: each member sets `autotests = false` under `[package]` and has no `tests`
+   directory; `peer` declares `wrong-holders = []` and the facade forwards it with
+   `wrong-holders = ["rhizomatic-peer/wrong-holders"]`; no member declares a dependency, of any
+   kind, that PK-2 or D-8 forbids.
+5. The member roots: each provider root declares `#[doc(hidden)] pub mod <x>_internal`; each
+   root's private `use` lines name exactly the lower modules and items that its files use, and
+   no root re-exports a lower name.
+6. The facade root re-exports whole modules and keeps `rust-facade.json` unchanged.
+7. `rust-exports.json` regenerated in its own commit.
+8. The three `include_str!` depths (`eval.rs:1269`, `eval.rs:1478`,
+   `materialization_source.rs:878`).
+

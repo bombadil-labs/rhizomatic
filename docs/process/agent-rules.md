@@ -59,8 +59,9 @@ paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
 2. In `implementations/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    `cargo test`, `cargo clippy --lib -- -D warnings`.
 3. In `implementations/rust`, the two release cost rails:
-   `cargo test --release -p rhizomatic --test witness -- --ignored --exact store_views::a_per_view_scan_in_the_release_turns_rail_four_red store_views::a_per_view_scan_turns_the_held_views_rail_red`.
-   Two tests must pass. Then `cargo test --release -p rhizomatic --test witness store_cost::`.
+   `cargo test --release -p rhizomatic --test witness -- --ignored --exact store_views::a_per_view_scan_in_the_release_turns_rail_four_red store_views::a_per_view_scan_turns_the_held_views_rail_red 2>&1 | node ../../tools/cargo-test-count.mjs --exact store_views::a_per_view_scan_in_the_release_turns_rail_four_red store_views::a_per_view_scan_turns_the_held_views_rail_red`.
+   Then the cost rail, nine tests:
+   `cargo test --release -p rhizomatic --test witness store_cost:: 2>&1 | node ../../tools/cargo-test-count.mjs --some store_cost:: --passes 9`.
 4. The WASM clippy and build, as the Rust witness job of `.github/workflows/ci.yml` runs them.
 5. At the root: `node tools/precheck.mjs` and `node tools/check-rust-command-boundaries.mjs`.
 6. At the root: the `node --test` line of the `contracts` job of `ci.yml`.

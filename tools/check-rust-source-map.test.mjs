@@ -19,16 +19,27 @@ test('the live tree matches the Rust source map', () => {
   assert.equal(rustSource.crateOf('pack'), 'store');
 });
 
-// A small tree in the one-crate layout: three modules, the shared read file and one test.
-const small = rustLayout({ ...rustMap, modules: { algebra: ['delta'], store: [], peer: ['reactor'], command: [], facade: ['lib'] } });
-const own = readFileSync(join(repository, rustOwnSourceReads.file), 'utf8');
-const at = (key) => key === 'root' ? small.facadeRoot : small.modules.includes(key) ? small.sourcePath(key) : key;
-const tree = (changes = {}) => {
+// Small trees: three modules, the shared read file and one test, in the one-crate layout and in
+// the workspace layout of D3 (four members under crates/, the facade at the root). Each tree has
+// the root file of every package and a shared read file written from its own map.
+const smallModules = { algebra: ['delta'], store: [], peer: ['reactor'], command: [], facade: ['lib'] };
+const small = rustLayout({ ...rustMap, packages: Object.fromEntries(Object.keys(rustMap.packages).map(c => [c, 'rhizomatic'])), crateDirectory: () => '.', modules: smallModules });
+const smallWorkspace = rustLayout({ ...rustMap, packages: { algebra: 'rhizomatic-algebra', store: 'rhizomatic-store', peer: 'rhizomatic-peer', command: 'rhizomatic-command', facade: 'rhizomatic' }, crateDirectory: c => c === 'facade' ? '.' : `crates/${c}`, modules: smallModules });
+const concat = (layout, path) => `concat!(env!("CARGO_MANIFEST_DIR"), "/${rustRelative(path, layout)}")`;
+const ownText = layout => [
+  `pub const SOURCE_DIRS: &[&str] = &[${layout.sourceRoots.map(r => concat(layout, r)).join(', ')}];`,
+  `pub const CRATE_ROOTS: &[&str] = &[${[...new Set(Object.values(layout.packageRoots))].sort().map(r => concat(layout, r)).join(', ')}];`,
+  `pub const REACTOR_RS: &str = ${concat(layout, layout.sourcePath('reactor'))};`,
+].join('\n') + '\n';
+const own = ownText(small);
+const treeOf = layout => (changes = {}) => {
+  const at = (key) => layout.modules.includes(key) ? layout.sourcePath(key) : key;
   const dir = mkdtempSync(join(tmpdir(), 'rhz-rust-map-'));
   const files = {
-    root: '', delta: '', reactor: '',
-    [rustOwnSourceReads.file]: own,
-    [`${small.directory}/tests/private.rs`]: `#[path = "../${rustRelative(small.sourcePath('delta'))}"]\nmod delta;\n`,
+    ...Object.fromEntries(Object.values(layout.packageRoots).map(r => [r, ''])),
+    delta: '', reactor: '',
+    [rustOwnSourceReads.file]: ownText(layout),
+    [`${layout.directory}/tests/private.rs`]: `#[path = "../${rustRelative(layout.sourcePath('delta'), layout)}"]\nmod delta;\n`,
     'tools/ok.mjs': "const where = 'implementations/rust';\n",
     ...changes,
   };
@@ -39,13 +50,22 @@ const tree = (changes = {}) => {
   }
   return dir;
 };
-const refuses = (changes, error) => {
-  const dir = tree(changes);
-  try { assert.throws(() => checkRustSourceMap(dir, small), error); } finally { rmSync(dir, { recursive: true, force: true }); }
+const tree = treeOf(small);
+const refuses = (changes, error, layout = small) => {
+  const dir = treeOf(layout)(changes);
+  try { assert.throws(() => checkRustSourceMap(dir, layout), error); } finally { rmSync(dir, { recursive: true, force: true }); }
 };
-test('a small tree in the layout of the map passes', () => {
-  const dir = tree();
-  try { checkRustSourceMap(dir, small); } finally { rmSync(dir, { recursive: true, force: true }); }
+test('a small tree passes in the one-crate layout and in the workspace layout of D3', () => {
+  for (const layout of [small, smallWorkspace]) {
+    const dir = treeOf(layout)();
+    try { checkRustSourceMap(dir, layout); } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+  assert.equal(Object.keys(smallWorkspace.packageRoots).length, 5);
+});
+test('in the workspace layout, the check refuses a missing member root, a shared read file of the one crate, and a #[path] into the old root', () => {
+  refuses({ [smallWorkspace.packageRoots['rhizomatic-peer']]: null }, /crates\/peer\/src\/lib\.rs: the Rust map names a file that does not exist/, smallWorkspace);
+  refuses({ [rustOwnSourceReads.file]: own }, /SOURCE_DIRS reads .*, but the map gives .*crates\/algebra\/src/, smallWorkspace);
+  refuses({ [`${smallWorkspace.directory}/tests/private.rs`]: '#[path = "../src/delta.rs"]\nmod delta;\n' }, /names implementations\/rust\/src\/delta\.rs, but the Rust map puts delta at implementations\/rust\/crates\/algebra\/src\/delta\.rs/, smallWorkspace);
 });
 const srcRoot = small.sourceRoots[0];
 for (const [name, changes, error] of [
@@ -63,8 +83,12 @@ for (const [name, changes, error] of [
   ['a source root in a Rust test', { [`${small.directory}/tests/other.rs`]: 'const D: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src");\n' }, /tests\/other\.rs names a source root in a string/],
   ['a module file in CI', { '.github/workflows/x.yml': 'run: cat implementations/rust/crates/peer/src/reactor.rs\n' }, /x\.yml names a Rust module file/],
   ['a module file in the agent rules', { 'docs/process/rules.md': 'Read `src/delta.rs` first.\n' }, /rules\.md names a Rust module file/],
+  ['a bare src word in a block run step', { '.github/workflows/x.yml': 'jobs:\n  rust:\n    steps:\n      - run: |\n          cargo test\n          find src -type f\n' }, /x\.yml names a source root as a shell word: find src -type f/],
+  ['a bare src word in an inline run step', { '.github/workflows/x.yml': 'jobs:\n  rust:\n    steps:\n      - run: ls ./src/delta.rs\n' }, /x\.yml names a source root as a shell word: ls \.\/src\/delta\.rs/],
+  ['a bare src word in a shell script', { 'tools/x.sh': 'cd implementations/rust && wc -l src/*\n' }, /x\.sh names a source root as a shell word/],
+  ['a bare src word in a command string of a tool', { 'tools/bad.mjs': "execSync('cd implementations/rust && find src -name x');\n" }, /bad\.mjs names a source root as a shell word of a command string/],
 ]) test(`the Rust map check refuses ${name}`, () => refuses(changes, error));
-test('TypeScript paths and prose in Markdown are not Rust source paths', () => {
-  const dir = tree({ 'tools/ts.mjs': 'const a = "../src/index.js"; const b = join(ts, "src/storage/store.ts");\n', 'docs/process/ts.md': 'Put no test hook in `src`.\n' });
+test('TypeScript paths, prose and a src word outside a command are not Rust source paths', () => {
+  const dir = tree({ 'tools/ts.mjs': 'const a = "../src/index.js"; const b = join(ts, "src/storage/store.ts"); test("a file outside its src fails");\nexecSync("cd implementations/ts && tsc src/index.ts");\n', 'docs/process/ts.md': 'Put no test hook in `src`.\n', '.github/workflows/x.yml': 'jobs:\n  ts:\n    name: src checks\n    steps:\n      - run: npm run check\n' });
   try { checkRustSourceMap(dir, small); } finally { rmSync(dir, { recursive: true, force: true }); }
 });

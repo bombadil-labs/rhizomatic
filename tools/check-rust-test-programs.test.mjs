@@ -19,7 +19,9 @@ const HOW = 'Each test target is a full link of the crate and its dependencies. 
 export function checkTestPrograms(manifests, files, { memberTests = [] } = {}) {
   const problems = [];
   if (typeof manifests === 'string') manifests = { 'Cargo.toml': manifests };
-  for (const [path, text] of Object.entries(manifests)) if (!/^autotests\s*=\s*false\s*$/m.test(text)) problems.push(`${path} must set \`autotests = false\`, or every tests/*.rs becomes its own program`);
+  // Cargo reads `autotests` under [package] only.
+  const section = (text, name) => text.split(/^(?=\[)/m).find(part => part.split('\n')[0].trim() === name) ?? '';
+  for (const [path, text] of Object.entries(manifests)) if (!/^autotests\s*=\s*false\s*$/m.test(section(text, '[package]'))) problems.push(`${path} must set \`autotests = false\` under [package], or every tests/*.rs becomes its own program`);
   for (const dir of memberTests) problems.push(`${dir} is a tests directory of a member; the test programs stay in the facade`);
   const cargoToml = Object.values(manifests).join('\n');
   const roots = [...cargoToml.matchAll(/^\[\[test\]\]\s*\n((?:(?!\[).*\n?)*)/gm)].map(m => (m[1].match(/^path\s*=\s*"([^"]+)"/m) ?? [])[1]);
@@ -90,4 +92,6 @@ test('the workspace form: the [[test]] targets of every manifest count, each set
   assert.match(checkTestPrograms({ 'Cargo.toml': cargo, 'crates/peer/Cargo.toml': member + '[[test]]\nname = "peer"\npath = "tests/peer.rs"\n' }, files).join('\n'), /declares 3 test programs/);
   assert.match(checkTestPrograms({ 'Cargo.toml': cargo, 'crates/peer/Cargo.toml': '[package]\nname = "rhizomatic-peer"\n' }, files).join('\n'), /crates\/peer\/Cargo\.toml must set `autotests = false`/);
   assert.match(checkTestPrograms({ 'Cargo.toml': cargo }, files, { memberTests: ['crates/peer/tests'] }).join('\n'), /crates\/peer\/tests is a tests directory of a member/);
+  assert.match(checkTestPrograms({ 'Cargo.toml': cargo, 'crates/peer/Cargo.toml': '[package]\nname = "rhizomatic-peer"\n[lib]\nautotests = false\n' }, files).join('\n'), /crates\/peer\/Cargo\.toml must set `autotests = false` under \[package\]/);
+  assert.match(checkTestPrograms(cargo.replace(/^autotests = false\n/m, '') + '\n[badges]\nautotests = false\n', files).join('\n'), /under \[package\]/);
 });

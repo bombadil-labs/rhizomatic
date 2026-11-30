@@ -4,8 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { validateRustBoundaries, validateRustCrates, compareRustFacade, rustFacadeRecord, buildRustInventoryGenerator, generateRustInventory, buildRustFacadeLibrary } from './check-rust-command-boundaries.mjs';
-import { rustLayout, rustMap } from './package-boundary-scan.mjs';
+import { validateRustBoundaries, validateRustCrates, compareRustFacade, rustFacadeRecord, rustLibraries, buildRustInventoryGenerator, generateRustInventory, buildRustFacadeLibrary } from './check-rust-command-boundaries.mjs';
+import { rustLayout, rustMap, rustRelative, rustSource } from './package-boundary-scan.mjs';
 const boundaries = JSON.parse(readFileSync(new URL('../contracts/command/BOUNDARIES.json', import.meta.url)));
 // The one-crate layout of the map: every module in the package rhizomatic, in one source root.
 // The fixtures of one crate use it, whatever the live layout is.
@@ -170,11 +170,13 @@ for (const [name, changes, error, record] of [
 
 // Compile-fail probes: consumers of the facade library that the inventory build already compiled.
 // rustc compiles each probe crate to metadata only, against that rlib and its dependencies.
-const probeRust = ({ rlib, dependencies }, source) => {
+// A probe sees the facade as `rhizomatic` and each workspace library by its own name.
+const probeRust = ({ rlib, crates = {}, dependencies }, source) => {
   const dir = mkdtempSync(join(tmpdir(), 'rhz-rust-probe-'));
   try {
     writeFileSync(join(dir, 'probe.rs'), source);
-    const run = spawnSync('rustc', ['--edition', '2021', '--crate-type', 'lib', '--crate-name', 'probe', '--emit', 'metadata', '--error-format', 'json', '-o', join(dir, 'probe.rmeta'), '--extern', `rhizomatic=${rlib}`, ...dependencies.flatMap(d => ['-L', `dependency=${d}`]), join(dir, 'probe.rs')], { encoding: 'utf8', env: { ...process.env, PATH: join(homedir(), '.cargo/bin') + delimiter + process.env.PATH } });
+    const externs = Object.entries({ ...crates, rhizomatic: rlib }).flatMap(([name, path]) => ['--extern', `${name}=${path}`]);
+    const run = spawnSync('rustc', ['--edition', '2021', '--crate-type', 'lib', '--crate-name', 'probe', '--emit', 'metadata', '--error-format', 'json', '-o', join(dir, 'probe.rmeta'), ...externs, ...dependencies.flatMap(d => ['-L', `dependency=${d}`]), join(dir, 'probe.rs')], { encoding: 'utf8', env: { ...process.env, PATH: join(homedir(), '.cargo/bin') + delimiter + process.env.PATH } });
     const errors = run.stderr.split('\n').filter(l => l.startsWith('{')).map(JSON.parse).filter(m => m.level === 'error' && m.spans?.length);
     return { status: run.status, errors: errors.map(m => ({ code: m.code?.code, line: m.spans.find(s => s.is_primary)?.line_start, message: m.message, labels: m.spans.map(s => s.label).filter(Boolean) })) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -217,8 +219,18 @@ test('a consumer of rhizomatic cannot import advance_capture by any facade path'
   const absent = e => e.code === 'E0603' || (e.code === 'E0432' && e.labels.length > 0 && e.labels.every(l => /^no `advance_capture` in /.test(l)));
   refusedLines(await facadeLibrary(), paths.map((p, i) => `#[allow(unused_imports)] use ${p} as probe_${i};`), ['E0603', 'E0432'], absent);
 });
-test('a consumer of rhizomatic cannot import an internal module', async () => {
-  refusedLines(await facadeLibrary(), internalModules().map(m => `#[allow(unused_imports)] use rhizomatic::${m};`), ['E0603']);
+// PK-13: the facade has no internal module. In one crate the module is private (E0603); when the
+// layout puts it in a tier package, the facade has no such name (E0432), and the tier path works.
+test('a consumer of rhizomatic cannot import an internal module, and reaches it through its tier package only', async () => {
+  const library = await facadeLibrary();
+  for (const m of internalModules()) {
+    const own = rustSource.packageOf(m) === rustSource.facadePackage;
+    refusedLines(library, [`#[allow(unused_imports)] use rhizomatic::${m};`], [own ? 'E0603' : 'E0432']);
+    if (own) continue;
+    const tier = rustSource.packageOf(m).replace(/-/g, '_');
+    const { errors } = probeRust(library, `#[allow(unused_imports)] use ${tier}::${m};\n`);
+    assert.deepEqual(errors, [], `${tier}::${m} resolves for a consumer of the tier package`);
+  }
 });
 for (const [name, line, code] of [
   ['with its fields', `pub fn probe() -> ${checker} { ${checker} { expected: Vec::new(), maximum: 0 } }`, 'E0451'],
@@ -246,7 +258,7 @@ test('the map and the owner function must agree on the crate of each module', as
 
 // SPEC-19 D-14: the workspace layout, in fixtures only. Four member crates under crates/ and the
 // facade at the root. Each member root brings the lower modules that its files use into the crate.
-const workspaceMap = { directory: 'implementations/rust', packages: { algebra: 'rhizomatic-algebra', store: 'rhizomatic-store', peer: 'rhizomatic-peer', command: 'rhizomatic-command', facade: 'rhizomatic' }, crateDirectory: c => c === 'facade' ? '.' : `crates/${c}`, modules: { algebra: ['types'], store: ['materialization_store'], peer: ['materialization_peer', 'peer', 'reactor'], command: ['command'], facade: ['lib'] } };
+const workspaceMap = { directory: 'implementations/rust', packages: { algebra: 'rhizomatic-algebra', store: 'rhizomatic-store', peer: 'rhizomatic-peer', command: 'rhizomatic-command', facade: 'rhizomatic' }, crateDirectory: c => c === 'facade' ? '.' : `crates/${c}`, modules: { algebra: ['types'], store: ['materialization_store', 'store_fresh', 'store_internal'], peer: ['materialization_peer', 'peer', 'reactor', 'store_views'], command: ['command'], facade: ['lib'] } };
 const workspace = rustLayout(workspaceMap);
 const manifest = (name, dependencies) => `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n[dependencies]\n${dependencies.map(d => `rhizomatic-${d} = { path = "${d === 'algebra' || d === 'store' || d === 'peer' || d === 'command' ? `crates/${d}` : d}" }`).join('\n')}\n`;
 const member = (name, dependencies) => manifest(`rhizomatic-${name}`, dependencies).replace(/path = "crates\//g, 'path = "../');
@@ -350,4 +362,72 @@ test('the frozen facade record refuses a removed re-export, a changed item and a
     const changed = await fixture({ ...files, lib });
     assert.throws(() => compareRustFacade(changed, record), error);
   }
+});
+
+// Review round 1 of D2.
+test('the facade record lists enum variants and items of the root, and no path through a private type', async () => {
+  const live = await fixture({ lib: 'pub mod types;\npub fn root_function() {}\n', types: 'pub enum Target { Bytes, Entity }\npub(crate) struct Hidden;\nimpl Hidden { pub fn bounded() {} }\npub struct Open;\nimpl Open { pub fn new() {} }\n' });
+  assert.deepEqual(live.facade.map(p => [p.path, p.kind]), [['rhizomatic::root_function', 'function'], ['rhizomatic::types', 'module'], ['rhizomatic::types::Open', 'struct'], ['rhizomatic::types::Open::new', 'method'], ['rhizomatic::types::Target', 'enum'], ['rhizomatic::types::Target::Bytes', 'variant'], ['rhizomatic::types::Target::Entity', 'variant']]);
+  await assert.rejects(() => fixture({ lib: 'pub mod types;', types: 'macro_rules! hidden { () => {} }' }), /unsupported macro definition|unsupported/);
+});
+test('the facade crate holds only lib and wasm: a module of another owner given to the facade is refused', async () => {
+  const actual = await fixture({ http: 'pub fn pull_from_url() {}' });
+  const moved = rustLayout({ ...oneCrate.map, modules: { ...rustMap.modules, peer: rustMap.modules.peer.filter(m => m !== 'http'), facade: [...rustMap.modules.facade, 'http'] } });
+  assert.throws(() => validateRustCrates(actual, boundaries, moved), /the Rust map gives http to the facade\. Only lib and wasm are facade modules/);
+});
+for (const [name, changes, error] of [
+  ['a facade re-export whose crate the facade manifest does not declare', { 'Cargo.toml': manifest('rhizomatic', ['algebra', 'store', 'peer']) + '[workspace]\nmembers = ["crates/algebra", "crates/store", "crates/peer", "crates/command"]\n' }, /lib\.rs \(<import>\) uses command of the package rhizomatic-command, which the manifest of rhizomatic does not declare/],
+  ['a member root that re-exports an item of a lower crate', { peer: 'pub struct Peer;\npub use crate::reactor::Reactor;\n', 'root:command': 'pub mod command;\nuse rhizomatic_peer::{materialization_peer, peer};\npub use rhizomatic_peer::peer::Reactor;\n', command: 'use crate::materialization_peer::{MaterializationControlStore, Reactor};\npub fn run(_: MaterializationControlStore, _: Reactor, _: crate::peer::Peer) {}\n' }, /the root of rhizomatic-command re-exports crate::peer::Reactor of the peer crate\. A member root brings lower items into its crate with a private use line only \(D-4\)/],
+  ['a member root item import that no file names by its crate-root name', { peer: 'pub struct Peer;\npub use crate::reactor::Reactor;\n', 'root:command': 'pub mod command;\nuse rhizomatic_peer::{materialization_peer, peer};\nuse rhizomatic_peer::peer::Reactor;\n', command: 'use crate::materialization_peer::{MaterializationControlStore, Reactor};\npub fn run(_: MaterializationControlStore, _: Reactor, _: crate::peer::Peer) {}\n' }, /the root of rhizomatic-command brings the item crate::peer::Reactor into the crate, but no file of the crate names it by its crate-root name/],
+  ['an unused build-dependency of command on store', { 'manifest:command': member('command', ['algebra', 'peer']) + '[build-dependencies]\nrhizomatic-store = { path = "../store" }\n' }, /the manifest of rhizomatic-command declares rhizomatic-store, which PK-2 forbids/],
+  ['an unused dev-dependency of store on peer', { 'manifest:store': member('store', ['algebra']) + '[dev-dependencies]\nrhizomatic-peer = { path = "../peer" }\n' }, /the manifest of rhizomatic-store declares rhizomatic-peer, which goes upward or sideways/],
+]) test(`workspace layout, round 1: the check refuses ${name}`, async () => { await assert.rejects(async () => checkWorkspace(await generate(workspaceTree(changes))), error); });
+test('workspace layout, round 1: a member root item import is used when a file names it by its crate-root name (D-4)', async () => {
+  checkWorkspace(await generate(workspaceTree({ 'root:store': 'pub mod materialization_store;\nuse rhizomatic_algebra::types::Delta;\n', materialization_store: 'pub struct MaterializationControlStore;\npub fn hold(_: crate::Delta) {}\n' })));
+});
+// D-6 in the workspace: the provider root declares `#[doc(hidden)] pub mod store_internal`, the
+// user root brings it in with a private use line, and the facade does not re-export it.
+const internalWorkspace = {
+  'root:store': 'pub mod materialization_store;\nmod store_fresh;\n#[doc(hidden)]\npub mod store_internal;\nuse rhizomatic_algebra::types;\n',
+  store_fresh: 'pub(crate) fn advance_capture() {}\n',
+  store_internal: 'pub fn advance_capture() { crate::store_fresh::advance_capture() }\n',
+  'root:peer': 'pub mod materialization_peer;\npub mod peer;\npub mod reactor;\npub mod store_views;\nuse rhizomatic_store::{materialization_store, store_internal};\n',
+  store_views: 'use crate::store_internal::advance_capture;\npub fn hold() { advance_capture() }\n',
+};
+const workspaceRecord = { format: 'rhizomatic-rust-internal-functions/1', modules: ['store_internal'], functions: [{ module: 'store_internal', function: 'advance_capture', forwards_to: 'crate::store_fresh::advance_capture', owners: ['reactor'] }], hidden_exports: { exports: [] } };
+const checkWorkspaceInternals = async changes => {
+  const tree = workspaceTree({ ...internalWorkspace, ...changes });
+  const sources = Object.fromEntries(Object.entries(tree).filter(([path]) => path.endsWith('.rs')));
+  validateRustBoundaries(await generate(tree), null, boundaries, { compareInventory: false, layout: workspace, internals: { record: workspaceRecord, sources } });
+};
+test('workspace layout: the provider root declares its internal module, and a user root brings it in', () => checkWorkspaceInternals({}));
+for (const [name, changes, error] of [
+  ['a facade re-export of the internal module', { 'root:facade': 'pub use rhizomatic_algebra::types;\npub use rhizomatic_peer::materialization_peer;\npub use rhizomatic_command::command;\npub use rhizomatic_store::store_internal;\n' }, /a public item exposes a Rust internal module or function: rust:lib:store_internal/],
+  ['an internal module that the provider root does not hide', { 'root:store': 'pub mod materialization_store;\nmod store_fresh;\npub mod store_internal;\nuse rhizomatic_algebra::types;\n' }, /a public item exposes a Rust internal module or function: rust:store_internal:store_internal/],
+  ['a user root that declares the internal module of another crate public', { 'root:peer': 'pub mod materialization_peer;\npub mod peer;\npub mod reactor;\npub mod store_views;\nuse rhizomatic_store::materialization_store;\npub use rhizomatic_store::store_internal;\n' }, /a public item exposes a Rust internal module or function/],
+]) test(`workspace layout: the internal check refuses ${name}`, async () => { await assert.rejects(() => checkWorkspaceInternals(changes), error); });
+
+// The same rule on a workspace fixture that cargo builds: the provider package declares
+// `#[doc(hidden)] pub mod store_internal`, and the facade re-exports only `store_fresh`.
+test('workspace layout: a consumer of the facade cannot reach store_internal, and a consumer of the tier package can', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rhz-rust-probe-ws-'));
+  const files = {
+    'Cargo.toml': '[package]\nname = "rhizomatic"\nversion = "0.0.0"\nedition = "2021"\n[dependencies]\nrhizomatic-store = { path = "crates/store" }\n[workspace]\nmembers = ["crates/store"]\n',
+    [rustRelative(workspace.facadeRoot, workspace)]: 'pub use rhizomatic_store::store_fresh;\n',
+    'crates/store/Cargo.toml': '[package]\nname = "rhizomatic-store"\nversion = "0.0.0"\nedition = "2021"\n',
+    [rustRelative(workspace.packageRoots['rhizomatic-store'], workspace)]: 'pub mod store_fresh;\n#[doc(hidden)]\npub mod store_internal;\n',
+    [rustRelative(workspace.sourcePath('store_fresh'), workspace)]: 'pub(crate) fn advance_capture() {}\npub fn open() {}\n',
+    [rustRelative(workspace.sourcePath('store_internal'), workspace)]: 'pub fn advance_capture() { crate::store_fresh::advance_capture() }\n',
+  };
+  try {
+    for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); }
+    const env = { ...process.env, CARGO_TARGET_DIR: join(dir, 'target'), PATH: join(homedir(), '.cargo/bin') + delimiter + process.env.PATH };
+    const build = spawnSync(process.env.CARGO ?? 'cargo', ['build', '--quiet', '--manifest-path', join(dir, 'Cargo.toml'), '--message-format=json'], { encoding: 'utf8', env });
+    assert.equal(build.status, 0, build.stderr);
+    const library = rustLibraries(build.stdout.trim().split('\n').map(JSON.parse).filter(m => m.reason === 'compiler-artifact'), 'rhizomatic');
+    assert.deepEqual(Object.keys(library.crates).sort(), ['rhizomatic', 'rhizomatic_store']);
+    refusedLines(library, ['#[allow(unused_imports)] use rhizomatic::store_internal::advance_capture;', '#[allow(unused_imports)] use rhizomatic::store_fresh::advance_capture;'], ['E0432', 'E0603']);
+    const { errors } = probeRust(library, '#[allow(unused_imports)] use rhizomatic_store::store_internal::advance_capture;\npub use rhizomatic::store_fresh::open;\n');
+    assert.deepEqual(errors, []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -753,14 +753,15 @@ fn dependency_record(
     Ok(())
 }
 // A package of the workspace: its name, its library name and root file, whether it is the facade
-// (the package at the workspace root), the workspace packages it depends on, and its external
-// crates.
+// (the package at the workspace root), the workspace packages it depends on (ordinary ones, and
+// those of every kind: ordinary, build and dev), and its external crates.
 struct Crate {
     package: String,
     lib: String,
     root: std::path::PathBuf,
     facade: bool,
     dependencies: Vec<String>,
+    every_kind: Vec<String>,
     external: BTreeSet<String>,
 }
 struct Source {
@@ -788,12 +789,46 @@ fn hidden(attrs: &[syn::Attribute]) -> bool {
 }
 // One public item of a module: its name, the item that defines it, its kind, cfg and doc(hidden).
 type Public = (String, String, String, Vec<String>, bool);
+// The public items of one file, each reachable by a path whose every segment is public: an item,
+// an enum variant, a trait item of a public trait, an item of an inherent impl of a public type
+// of the same file (defined or re-exported there), and a public re-export. The root of the facade
+// gives its own items; its `pub mod` and `pub use` lines are read by `facade_record`. A trait
+// impl adds no path. A macro definition is refused: the record does not read macro paths.
 fn module_items(
     s: &Source,
     names: &Names,
     reexports: &BTreeMap<(String, String), String>,
 ) -> Result<Vec<Public>, String> {
     let module = s.module.as_str();
+    let root = module == "lib";
+    let base = if root {
+        "crate".to_string()
+    } else {
+        format!("crate::{module}")
+    };
+    let mut types = BTreeSet::new();
+    for i in &s.ast.items {
+        match i {
+            Item::Struct(x) if public(&x.vis) => {
+                types.insert(x.ident.to_string());
+            }
+            Item::Enum(x) if public(&x.vis) => {
+                types.insert(x.ident.to_string());
+            }
+            Item::Union(x) if public(&x.vis) => {
+                types.insert(x.ident.to_string());
+            }
+            Item::Type(x) if public(&x.vis) => {
+                types.insert(x.ident.to_string());
+            }
+            Item::Use(x) if public(&x.vis) && !root => {
+                let mut paths = Vec::new();
+                uses(&x.tree, String::new(), &mut paths);
+                types.extend(paths.into_iter().map(|(alias, _)| alias));
+            }
+            _ => {}
+        }
+    }
     let mut out = Vec::new();
     let mut reexported = Vec::new();
     let mut item = |name: String, kind: &str, attrs: &[&[syn::Attribute]]| {
@@ -801,7 +836,7 @@ fn module_items(
         let hide = attrs.iter().any(|a| hidden(a));
         out.push((
             name.clone(),
-            format!("crate::{module}::{name}"),
+            format!("{base}::{name}"),
             kind.to_string(),
             cfgs,
             hide,
@@ -811,11 +846,26 @@ fn module_items(
         match i {
             Item::Fn(x) if public(&x.vis) => item(x.sig.ident.to_string(), "function", &[&x.attrs]),
             Item::Struct(x) if public(&x.vis) => item(x.ident.to_string(), "struct", &[&x.attrs]),
-            Item::Enum(x) if public(&x.vis) => item(x.ident.to_string(), "enum", &[&x.attrs]),
+            Item::Enum(x) if public(&x.vis) => {
+                item(x.ident.to_string(), "enum", &[&x.attrs]);
+                for v in &x.variants {
+                    item(
+                        format!("{}::{}", x.ident, v.ident),
+                        "variant",
+                        &[&x.attrs, &v.attrs],
+                    );
+                }
+            }
             Item::Union(x) if public(&x.vis) => item(x.ident.to_string(), "union", &[&x.attrs]),
             Item::Const(x) if public(&x.vis) => item(x.ident.to_string(), "constant", &[&x.attrs]),
             Item::Static(x) if public(&x.vis) => item(x.ident.to_string(), "static", &[&x.attrs]),
             Item::Type(x) if public(&x.vis) => item(x.ident.to_string(), "type", &[&x.attrs]),
+            Item::Macro(x) if x.ident.is_some() => {
+                return Err(format!(
+                    "unsupported macro definition in {} for the facade record",
+                    s.source
+                ));
+            }
             Item::Trait(x) if public(&x.vis) => {
                 item(x.ident.to_string(), "trait", &[&x.attrs]);
                 for t in &x.items {
@@ -832,13 +882,16 @@ fn module_items(
                     item(format!("{}::{name}", x.ident), kind, &[&x.attrs, attrs]);
                 }
             }
-            Item::Impl(x) => {
+            Item::Impl(x) if x.trait_.is_none() => {
                 let syn::Type::Path(p) = x.self_ty.as_ref() else {
                     continue;
                 };
                 let Some(ty) = p.path.segments.last() else {
                     continue;
                 };
+                if p.path.segments.len() != 1 || !types.contains(&ty.ident.to_string()) {
+                    continue;
+                }
                 for i in &x.items {
                     let (member, kind, attrs, vis) = match i {
                         syn::ImplItem::Fn(f) => {
@@ -857,7 +910,7 @@ fn module_items(
                     }
                 }
             }
-            Item::Use(x) if public(&x.vis) => {
+            Item::Use(x) if public(&x.vis) && !root => {
                 let mut paths = Vec::new();
                 uses(&x.tree, String::new(), &mut paths);
                 for (alias, path) in paths {
@@ -879,9 +932,9 @@ fn module_items(
 }
 // SPEC-19 stage D §5: every path of the facade, the item that defines it, its kind, its cfg and
 // whether it is doc(hidden). A path is a public module of the facade root (`pub mod m`, or a
-// `pub use` of a module), each public item of that module with its methods and trait items, or
-// a root item (`pub use` of an item). The methods of a type re-exported by another path are not
-// listed; the type is.
+// `pub use` of a module), each path of that module that `module_items` gives, a root item (`pub
+// use` of an item), or an item declared in the root. The methods and variants of a type that
+// another path re-exports are not listed; the type is.
 fn facade_record(
     sources: &[Source],
     crates: &[Crate],
@@ -889,7 +942,10 @@ fn facade_record(
     reexports: &BTreeMap<(String, String), String>,
 ) -> Result<Vec<Value>, String> {
     let mut items = BTreeMap::new();
-    for s in sources.iter().filter(|s| s.module != "lib") {
+    for s in sources
+        .iter()
+        .filter(|s| s.module != "lib" || s.region == "compatibility-aggregate")
+    {
         items.insert(s.module.clone(), module_items(s, names, reexports)?);
     }
     let mut kinds: BTreeMap<String, String> = names
@@ -936,6 +992,9 @@ fn facade_record(
         }
         Ok(())
     };
+    for (symbol, defined, k, c, h) in items.get("lib").map(Vec::as_slice).unwrap_or_default() {
+        out.push(json!({"path":format!("{name}::{symbol}"),"defines":defined,"kind":k,"cfg":c,"hidden":h}));
+    }
     for i in &root.ast.items {
         match i {
             Item::Mod(x) if public(&x.vis) => module(
@@ -1023,6 +1082,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(str::to_string)
             .collect();
         let mut dependencies = Vec::new();
+        let mut every_kind = Vec::new();
         for dependency in p["dependencies"]
             .as_array()
             .ok_or("Cargo dependencies missing")?
@@ -1034,6 +1094,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if dependency["kind"].is_null() {
                     dependencies.push(name.to_string());
                 }
+                every_kind.push(name.to_string());
                 continue;
             }
             external.insert(
@@ -1045,6 +1106,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         dependencies.sort();
         dependencies.dedup();
+        every_kind.sort();
+        every_kind.dedup();
         crates.push(Crate {
             package: package.to_string(),
             lib: lib["name"]
@@ -1058,6 +1121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )?,
             facade: manifest == workspace_root.join("Cargo.toml"),
             dependencies,
+            every_kind,
             external,
         });
     }
@@ -1452,7 +1516,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let crates: Vec<Value> = crates
         .iter()
         .map(|c| {
-            Ok(json!({"package":c.package,"root":relative(&root, &c.root)?,"facade":c.facade,"dependencies":c.dependencies}))
+            Ok(json!({"package":c.package,"root":relative(&root, &c.root)?,"facade":c.facade,"dependencies":c.dependencies,"allDependencies":c.every_kind}))
         })
         .collect::<Result<_, String>>()?;
     println!(

@@ -335,6 +335,34 @@ export const rustPathForms = (layout = rustSource) => [
   [/(['"])(src|src\/[^'"]*|\.\.\/src[^'"]*|\/src[^'"]*|[^'"]*\/src)(?<!\.[cm]?[jt]sx?)\1/, "names a source root in a string"],
   [/`(src|src\/[^`]*|\.\.\/src[^`]*|\/src[^`]*|[^`]*\/src)(?<!\.[cm]?[jt]sx?)`/, "names a source root in a string", "code"],
 ];
+// 4. A shell word `src`, `./src` or `src/...` in a command: a line of a `run:` step of a workflow
+//    (inline or in its block), a line of a shell script, or a quoted string of a tool or a Rust
+//    file that also names `cargo` or `implementations/rust`. A command run from the Rust directory
+//    names its source root this way. The scan refuses it in every such command, because it cannot
+//    tell where a command runs. A word that ends with a TypeScript or JavaScript extension is not
+//    read. A command string without `cargo` or `implementations/rust` is not read.
+const shellWord = /(^|[\s;&|(=])(\.\/)?src(\/[^\s;&|)]*)?(?<!\.[cm]?[jt]sx?)(?=$|[\s;&|)])/;
+const commandStrings = (line) =>
+  [...line.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map((m) => m[2]).filter((t) => /cargo|implementations\/rust/i.test(t));
+function commandLines(name, text) {
+  if (name.endsWith(".sh")) return text.split("\n");
+  if (!/\.ya?ml$/.test(name)) return [];
+  const out = [];
+  let block = null;
+  for (const line of text.split("\n")) {
+    const indent = line.length - line.trimStart().length;
+    if (block !== null && (line.trim() === "" || indent > block)) {
+      out.push(line);
+      continue;
+    }
+    block = null;
+    const run = /^(\s*)(?:- )?run:\s*(.*)$/.exec(line);
+    if (!run) continue;
+    if (/^[|>][-+]?\s*$/.test(run[2])) block = run[1].length;
+    else out.push(run[2]);
+  }
+  return out;
+}
 export function checkRustPathLiterals(repository, layout = rustSource, allowed = new Set()) {
   const label = (path) => relative(repository, path).split(sep).join("/");
   const pinned = new Set(rustPathScope.typescript);
@@ -343,9 +371,15 @@ export function checkRustPathLiterals(repository, layout = rustSource, allowed =
     const name = label(file);
     if (rustPathScope.exempt.includes(name) || !/\.(m?js|rs|ya?ml|md|json|toml|sh)$/.test(name)) continue;
     const markdown = name.endsWith(".md");
-    for (const line of readFileSync(file, "utf8").split("\n")) {
+    const text = readFileSync(file, "utf8");
+    for (const line of commandLines(name, text))
+      if (!pinned.has(`${name}\n${line}`) && shellWord.test(line))
+        throw new Error(`${name} names a source root as a shell word: ${line.trim()}. Read a Rust source path from rustMap in tools/package-boundary-scan.mjs (SPEC-19 D-13)`);
+    for (const line of text.split("\n")) {
       const key = `${name}\n${line}`;
       if (allowed.has(key) || pinned.has(key)) continue;
+      if (/\.(m?js|rs)$/.test(name) && commandStrings(line).some((t) => shellWord.test(t)))
+        throw new Error(`${name} names a source root as a shell word of a command string: ${line.trim()}. Read a Rust source path from rustMap in tools/package-boundary-scan.mjs (SPEC-19 D-13)`);
       for (const [form, what, kind] of forms)
         if (!(kind === "code" && markdown) && form.test(line))
           throw new Error(`${name} ${what}: ${line.trim()}. Read a Rust source path from rustMap in tools/package-boundary-scan.mjs (SPEC-19 D-13)`);
