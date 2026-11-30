@@ -826,6 +826,8 @@ test("the Rust tests read storage/store.ts through one shared constant, at the f
     [SHARED, 'fn f() { let _ = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ts").join("src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
     [SHARED, 'const S: &str = include_str!("../../ts/src/storage/store.\\\n    ts");\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
     [SHARED, 'fn f() { let _a = "http://x"; let _b = "../ts/src/storage/store.ts"; }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'const PREFIX: &std::ffi::CStr = cr#"C:\\temp\\"#;\nconst S: &str = include_str!("../../ts/src/storage/store.ts");\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'const S: &std::ffi::CStr = c"../ts/src/storage/store.ts";\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
   ]) {
     const dir = rustReads({ shared, other });
     try {
@@ -891,5 +893,21 @@ test("the source fixture is built from the map: the copy has every key at the pa
       assert.equal(readFileSync(join(fixture.ts, name), "utf8"), readFileSync(join(repository, scan.tsDirectory, name), "utf8"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unterminated raw string or block comment in a Rust file is refused at once, with the file's name", () => {
+  for (const [text, pattern] of [
+    ['const S: &str = r#"abc";\n', /other\.rs: unterminated raw string literal/],
+    ["/* open\nfn main() {}\n", /other\.rs: unterminated block comment/],
+  ]) {
+    const script = `import { rustStringLiterals } from ${JSON.stringify(new URL("./package-boundary-scan.mjs", import.meta.url).href)};
+try { rustStringLiterals(${JSON.stringify(text)}, "other.rs"); console.log("accepted"); } catch (e) { console.log(e.message); }`;
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    assert.equal(result.status, 0, `the scan did not finish: ${result.signal ?? result.stderr}`);
+    assert.match(result.stdout, pattern);
   }
 });

@@ -218,11 +218,19 @@ export function sourceInputs(repository) {
 }
 
 // The string literals of a Rust source, outside comments, as Rust reads them: a backslash, a newline
-// and the leading whitespace that follows inside a literal are removed. Raw strings count.
-export function rustStringLiterals(text) {
+// and the leading whitespace that follows inside a literal are removed. Every prefix counts: none,
+// b, c, r, br and cr, with any number of # for the raw forms; a raw form has no escapes. An
+// unterminated literal or block comment is refused with the file's name, and the cursor always
+// advances.
+export function rustStringLiterals(text, name) {
   const out = [];
+  const fail = (what) => {
+    throw new Error(`${name}: unterminated ${what}`);
+  };
   for (let i = 0; i < text.length; ) {
+    const at = i;
     const rest = text.slice(i, i + 260);
+    const literal = /^([bc]?)(r(#*))?"/.exec(rest);
     if (rest.startsWith("//")) {
       const end = text.indexOf("\n", i);
       i = end === -1 ? text.length : end;
@@ -233,25 +241,32 @@ export function rustStringLiterals(text) {
         else if (text.startsWith("*/", i)) (depth--, (i += 2));
         else i++;
       } while (depth > 0 && i < text.length);
-    } else if (/^b?r#*"/.test(rest) && !/[\w]/.test(text[i - 1] ?? "")) {
-      const [open, hashes] = /^b?r(#*)"/.exec(rest);
-      const end = text.indexOf(`"${hashes}`, i + open.length);
-      out.push(text.slice(i + open.length, end));
-      i = end + 1 + hashes.length;
-    } else if (text[i] === '"') {
-      let literal = "";
-      for (i++; i < text.length && text[i] !== '"'; ) {
-        const continued = /^\\\r?\n\s*/.exec(text.slice(i, i + 200));
-        if (continued) i += continued[0].length;
-        else if (text[i] === "\\") (literal += text.slice(i, i + 2)), (i += 2);
-        else literal += text[i++];
+      if (depth > 0) fail("block comment");
+    } else if (literal && !/\w/.test(text[i - 1] ?? "")) {
+      i += literal[0].length;
+      if (literal[2] !== undefined) {
+        const end = text.indexOf(`"${literal[3]}`, i);
+        if (end === -1) fail("raw string literal");
+        out.push(text.slice(i, end));
+        i = end + 1 + literal[3].length;
+      } else {
+        let value = "";
+        while (i < text.length && text[i] !== '"') {
+          const continued = /^\\\r?\n\s*/.exec(text.slice(i, i + 200));
+          if (continued) i += continued[0].length;
+          else if (text[i] === "\\") (value += text.slice(i, i + 2)), (i += 2);
+          else value += text[i++];
+        }
+        if (i >= text.length) fail("string literal");
+        out.push(value);
+        i++;
       }
-      out.push(literal);
-      i++;
-    } else {
-      const char = /^'(?:\\.[^']*|[^\\'\n])'/.exec(rest);
+    } else if (text[i] === "'") {
+      const char = /^'(?:\\.[^'\n]*|[^\\'\n])'/.exec(rest);
+      if (!char && text[i + 1] === "\\") fail("char literal");
       i += char ? char[0].length : 1;
-    }
+    } else i++;
+    if (i <= at) throw new Error(`${name}: the Rust scan did not advance at offset ${at}`);
   }
   return out;
 }
@@ -295,7 +310,10 @@ export function checkRustSourceReads(repository) {
           : [],
     );
   for (const file of ["tests", "examples"].flatMap((d) => walk(join(rust, d))))
-    if (file !== shared && rustStringLiterals(readFileSync(file, "utf8")).some((l) => l.endsWith(".ts")))
+    if (file !== shared && rustStringLiterals(
+        readFileSync(file, "utf8"),
+        relative(repository, file).split(sep).join("/"),
+      ).some((l) => l.endsWith(".ts")))
       throw new Error(
         `${relative(repository, file).split(sep).join("/")} reads TypeScript source by a path of its own; read it through ${rustSourceReads.file}`,
       );
