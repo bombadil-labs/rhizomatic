@@ -72,8 +72,10 @@ resolves package names and subpaths for runtime, type-only and re-export edges.
 
 **PK-4.** The four main tier entry points load without evaluating a declared host module
 (`hostModules` in `tools/package-boundary-scan.mjs`). An entry point may accept a callback from
-the host and call it through a declared interface. The `peer` package puts its Node bindings
-under `./node`. The SQLite driver's entry point is a host entry: it loads the native module and
+the host and call it through a declared interface. The `peer` package exposes its Node bindings
+under `./node`. It also exposes `./node/http`, which forwards only `offerFor`, `pullFromUrl` and
+`servePeer` from `federation/http.ts`, so that a browser build of the aggregate never reaches a
+file adapter. The SQLite driver's entry point is a host entry: it loads the native module and
 registers `sqlite:` on import. The check follows imports from each built entry point, and it
 loads the aggregate without `better-sqlite3` installed.
 
@@ -110,7 +112,7 @@ is missing.
 |---|---|---|
 | `algebra` | 1, 2, 3, 5, 9; 17 R1a | `l0-delta`, `l1-eval`, `l3-schema`, `keys`; from `materialization`: `evidence-envelope`, `independent-empty-oracles` |
 | `store` | 8, 18 | `l0-pack`; from `store`: `scripts`, `scope`, `freshness`, `follow`, `digest`, `capture-*` |
-| `store-sqlite` | 18 (driver duties, §5.1) | none of its own; it owes runs of the `store` files |
+| `store-sqlite` | 18 (driver duties, §5.1) | No files of its own. The TypeScript SQLite backend runs `scripts`, `scope`, `freshness`, `follow`, `digest` and `views`. Rust SQLite takes its runs from SPEC-18 step 4e. |
 | `peer` | 4, 6 and its admission proposal, 14; 17 R1b and the R2 source | `l2-reactor`, `peer`, `principal`; from `store`: `rounds`, `views`; from `materialization`: `source-snapshot`, `scoped-source`, `control-image` |
 | `command` | 7, 15, 16; 17 R2 endpoint checks | `command`; from `materialization`: `command-descriptions`, `commands`, `scoped-commands`, `lifecycle` |
 
@@ -120,6 +122,9 @@ Runs that cross tiers, as they are today:
   the same cases stay, in `peer`.
 - `store` owns the freshness runner and the capture codec. `peer` supplies the real capture
   function for `freshness` and for `capture-interchange`, and the holder for `views`.
+- `capture-defects` parsing, and `capture-interchange` parsing and round trips, are recorded with
+  no backend. Byte-exact `capture-interchange` production is recorded against memory, for each
+  witness.
 - The SQLite driver runs `freshness` and `views` against the `peer` reader and holder. That run
   is in the shared integration program.
 
@@ -176,7 +181,7 @@ connection point of its own, and this proposal does not change it.
 ### 5.3 Transport (tier 3): not defined here
 
 SPEC-6 and its erratum F5 govern the v0 HTTP binding: the messages, the method, the path and the
-signature handling. `federation/http.ts` implements it and stays in the `peer` host entry. What
+signature handling. `federation/http.ts` implements it and stays in `peer`, under the `./node/http` entry. What
 does not exist is an interface on the host side that lets one transport replace another. That
 interface must say how a peer asks a remote peer for its offer, how it hands over loose deltas or
 an atomic bundle, and how the sender is identified or marked unattributed. The signed envelope
@@ -190,8 +195,8 @@ place: a transport is a package beside `peer`, it imports tiers 1 to 3, and noth
 
 **PK-10.** `@bombadil/rhizomatic` keeps its three entry points with the same exported names:
 `.`, `./node` and `./store/sqlite`. Each re-exports from the tier packages. The aggregate `.`
-keeps its three HTTP exports (`offerFor`, `pullFromUrl`, `servePeer`) through the `peer` host
-entry. A consumer that imports the aggregate today needs no change, Loam's slice-5 use of
+keeps its three HTTP exports (`offerFor`, `pullFromUrl`, `servePeer`) through `peer`'s
+`./node/http` entry, and the browser build test of the aggregate stays green. A consumer that imports the aggregate today needs no change, Loam's slice-5 use of
 `./store/sqlite` included. Stage B freezes the three surfaces, runtime and type names, against
 the revision before the split.
 
@@ -225,7 +230,7 @@ Each stage is one pull request or a short stack, and each leaves every gate gree
 | Stage | Change | Moves files |
 |---|---|---|
 | A | PK-1 data on every card; PK-2 and PK-3 in the graph check, with tests that a planted upward import and a planted missing assignment fail; the vector accountability record of §4. | no |
-| B | One entry module per package inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no |
+| B | Create each package root and its specified subpath entries inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no |
 | C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. | yes |
 | D | Rust: the interfaces of §7, then the workspace. | yes |
 | E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. | no |
