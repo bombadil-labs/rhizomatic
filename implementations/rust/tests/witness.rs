@@ -11,6 +11,8 @@ mod move_snapshot;
 mod refused;
 #[path = "support/timed.rs"]
 mod timed;
+#[path = "support/ts_source.rs"]
+mod ts_source;
 
 mod aliased;
 mod anchored;

@@ -7,15 +7,17 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
+import {boundaryCards,sourcePath,tsDirectory} from './package-boundary-scan.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),out=resolve(process.env.M2_ARTIFACT_DIR??join(root,'artifacts/materialization-m2'));
 const fixtures=join(out,'measurement-fixtures'),build=join(out,'measurement-build');mkdirSync(build,{recursive:true});
 const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
 const run=(cmd,args,options={})=>{const p=spawnSync(cmd,args,{cwd:root,encoding:'utf8',maxBuffer:100*1024*1024,...options});assert.equal(p.status,0,p.stdout+'\n'+p.stderr);return p;};
 run(join(root,'implementations/ts/node_modules/.bin/tsx'),['implementations/ts/tools/gen-materialization-command-vectors.ts'],{env:{...process.env,M2_MEASUREMENT_DIR:fixtures}});
+const signSource=sourcePath('delta/sign.ts',{ts:join(root,tsDirectory),cards:boundaryCards(root)});
 const require=createRequire(join(root,'implementations/ts/package.json')),esbuild=require('esbuild');
 const tsBinary=join(build,'ts-measure.mjs'),tsFixture=join(build,'ts-fixture.mjs');
 await esbuild.build({entryPoints:[join(root,'implementations/ts/tools/materialization-fixture.ts')],outfile:tsFixture,bundle:true,platform:'node',format:'esm'});
-await esbuild.build({entryPoints:[join(root,'implementations/ts/tools/materialization-measure.ts')],outfile:tsBinary,bundle:true,platform:'node',format:'esm',plugins:[{name:'strict-verification-counter',setup(b){b.onLoad({filter:/\/delta\/sign\.ts$/},args=>{
+await esbuild.build({entryPoints:[join(root,'implementations/ts/tools/materialization-measure.ts')],outfile:tsBinary,bundle:true,platform:'node',format:'esm',plugins:[{name:'strict-verification-counter',setup(b){b.onLoad({filter:new RegExp('^'+signSource.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$')},args=>{
  let source=readFileSync(args.path,'utf8');const marker='export function verifySigStrict(sig: Uint8Array, msg: Uint8Array, pub: Uint8Array): boolean {';
  assert.equal(source.split(marker).length,2,'unique real strict verifier');source=source.replace(marker,marker+'\n measurementCalls++;');
  source+='\nlet measurementCalls=0;export function measurementReset(){measurementCalls=0}export function measurementCount(){return measurementCalls}\n';

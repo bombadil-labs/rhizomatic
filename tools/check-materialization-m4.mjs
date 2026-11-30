@@ -4,12 +4,13 @@
 // independent oracle over agreeing towers, exact replay against a mutated bundle, and each
 // runner's named harness failure proofs. It runs no witness semantics except the replay probe.
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,mkdirSync,cpSync,rmSync,existsSync,readdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,cpSync,rmSync,existsSync} from 'node:fs';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {planTowers,validateReplayPlan,canonicalJson,fingerprint} from './command-tower-plan.mjs';
+import {sourceInputs} from './package-boundary-scan.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=p=>JSON.parse(readFileSync(p,'utf8'));
 const packet=read(join(root,'contracts/materialization/TOWERS.json'));
@@ -122,9 +123,7 @@ const recordsOf=(M,run)=>M==='M1'?m1Records(run):run;
 // ---- Build identity. The builds a bundle pins must equal builds made here, from this checkout, by
 // each runner's own recipe. Replay plans are validated against these, never against the bundle's
 // own claim of what was available.
-const filesUnder=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?filesUnder(join(dir,e.name)):[join(dir,e.name)]).sort();
-const tsSrc=join(root,'implementations/ts/src');
-const tsSource=extra=>'ts-source:'+fingerprint(filesUnder(tsSrc).map(p=>[p.slice(tsSrc.length+1),hash(p)]).concat(extra,[['lock',hash(join(root,'implementations/ts/package-lock.json'))],['node',process.version]]));
+const tsSource=extra=>'ts-source:'+fingerprint(sourceInputs(root).map(([label,p])=>[label,hash(p)]).concat(extra,[['node',process.version]]));
 const rustBinary=example=>{
  const built=spawnSync(process.env.CARGO??'cargo',['build','--locked','--manifest-path',join(root,'implementations/rust/Cargo.toml'),'--example',example,'--message-format=json'],{cwd:root,encoding:'utf8',maxBuffer:20*1024*1024});
  assert.equal(built.status,0,built.stderr);

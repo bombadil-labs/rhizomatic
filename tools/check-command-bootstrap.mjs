@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { processOutput } from './command-tower-process.mjs';
+import { boundaryCards, sourcePath, tsDirectory } from './package-boundary-scan.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const assert = (ok, message) => { if (!ok) throw Error(message); };
@@ -30,14 +31,14 @@ export async function nativeBootstrap(repository = root) {
   const output = await processOutput('cargo', ['build', '--locked', '--quiet', '--manifest-path', join(repository, 'implementations/rust/Cargo.toml'), '--target', target, '--example', 'command_bootstrap', '--message-format=json'], { cwd: repository, timeout: 600000 });
   const artifacts = output.trim().split('\n').filter(Boolean).map(JSON.parse).filter(m => m.reason === 'compiler-artifact' && m.target?.name === 'command_bootstrap' && m.target.kind?.includes('example') && m.executable);
   assert(artifacts.length === 1, 'Cargo must report one bootstrap executable');
-  const tsDirectory = join(repository, 'implementations/ts');
-  const schema = pathToFileURL(join(tsDirectory, 'src/schema-load/schema-deltas.ts')).href;
-  const syntax = pathToFileURL(join(tsDirectory, 'src/syntax/term-io.ts')).href;
+  const ts = join(repository, tsDirectory), cards = boundaryCards(repository);
+  const schema = pathToFileURL(sourcePath('schema-load/schema-deltas.ts', { ts, cards })).href;
+  const syntax = pathToFileURL(sourcePath('syntax/term-io.ts', { ts, cards })).href;
   // This invokes the actual exported constants and canonicalizers, without
   // requiring a generated inventory or parsing source text with regexes.
   const program = `import {HYPER_SCHEMA_SCHEMA,SCHEMA_SCHEMA} from ${JSON.stringify(schema)}; import {termHash,termCanonicalHex} from ${JSON.stringify(syntax)}; console.log(JSON.stringify(Object.fromEntries(Object.entries({HyperSchemaSchema:HYPER_SCHEMA_SCHEMA,SchemaSchema:SCHEMA_SCHEMA}).map(([name,value])=>[name,{name:value.name,alg:value.alg,termHash:termHash(value.body),canonicalCborHex:termCanonicalHex(value.body)}]))));`;
   const results = await Promise.allSettled([
-    processOutput(process.execPath, ['--import', join(tsDirectory, 'node_modules/tsx/dist/loader.mjs'), '--input-type=module', '-e', program], { cwd: repository }),
+    processOutput(process.execPath, ['--import', join(ts, 'node_modules/tsx/dist/loader.mjs'), '--input-type=module', '-e', program], { cwd: repository }),
     processOutput(artifacts[0].executable, [], { cwd: repository }),
   ]);
   for (const result of results) if (result.status === 'rejected') throw result.reason;

@@ -1,11 +1,12 @@
 // M2 fresh-process boundaries. Goldens are independent hand-constructed native views, not wrapper agreement.
-import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {planTowers,validateReplayPlan,canonicalJson,fingerprint} from './command-tower-plan.mjs';
+import {sourceInputs} from './package-boundary-scan.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const corpus=JSON.parse(readFileSync(join(root,'vectors/materialization/commands.json')));
 const packet=JSON.parse(readFileSync(join(root,'contracts/materialization/TOWERS.json')));
@@ -15,9 +16,7 @@ const built=spawnSync(process.env.CARGO??'cargo',['build','--locked','--manifest
 const binaries=built.stdout.trim().split('\n').filter(Boolean).map(JSON.parse).filter(m=>m.reason==='compiler-artifact'&&m.target?.name==='materialization_fixture'&&m.executable);
 assert.equal(binaries.length,1,'exact Cargo executable');const rust=binaries[0].executable;
 const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
-const files=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]).sort();
-const src=join(root,'implementations/ts/src');
-const builds={ts:'ts-source:'+fingerprint(files(src).map(p=>[p.slice(src.length+1),hash(p)]).concat([['adapter',hash(adapter)],['lock',hash(join(root,'implementations/ts/package-lock.json'))],['node',process.version]])),rust:'rust-binary:'+hash(rust)};
+const builds={ts:'ts-source:'+fingerprint(sourceInputs(root).map(([label,p])=>[label,hash(p)]).concat([['adapter',hash(adapter)],['node',process.version]])),rust:'rust-binary:'+hash(rust)};
 const selection={cmd_gather_resolve_fresh:'plant',cmd_three_times:'three_times_definition_900',cmd_nested_local_bindings:'nested_local',cmd_source_authority_change:'same_rows_changed_authority',cmd_error_priority:'request_pointers_exact',cmd_resolve_embedded_closure:'embedded_three_originals',cmd_authority_capture_validity:'new_observation_same_revision',cmd_public_basis_privacy:'private_provenance'};
 assert.deepEqual(Object.keys(selection).sort(),packet.required_scenarios.M2.slice().sort());
 const capabilities={format:'rhizomatic-command-capabilities/1',witnesses:['ts','rust'].map(id=>({id,state:'supported',buildId:builds[id],profiles:[],stages:[...new Set(stages.map(s=>s.contract))],stage_evidence:Object.fromEntries(stages.map(s=>[s.contract,Object.keys(selection)]))})).concat(['elixir','haskell'].map(id=>({id,state:'not_implemented',stages:[],profiles:[]})))};

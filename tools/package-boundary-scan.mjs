@@ -1,5 +1,7 @@
 // Direct source-boundary enforcement. This is not a proof of transitive purity:
 // declared crypto intrinsics and capability adapters still require review.
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 
 // SPEC-19 §3: the tier of each package. A package imports its own package and lower tiers only.
 // A driver may also import the main package of its own tier.
@@ -17,15 +19,36 @@ export const packageDrivers = { "store-sqlite": "store" };
 // names of its own package. A host entry may reach a host module; no other entry may, at
 // runtime. contracts/package-entries.json lists the names of each entry. A needed name that only
 // the package named by `for` imports goes to that entry; other needed names go to the root.
+// `file` is the entry's path under its package's source root.
 export const packageEntries = {
-  "packages/algebra.ts": { package: "algebra", subpath: "." },
-  "packages/store.ts": { package: "store", subpath: "." },
-  "packages/store-driver.ts": { package: "store", subpath: "./driver", for: "store-sqlite" },
-  "packages/store-sqlite.ts": { package: "store-sqlite", subpath: ".", host: true },
-  "packages/peer.ts": { package: "peer", subpath: "." },
-  "packages/peer-node.ts": { package: "peer", subpath: "./node", host: true },
-  "packages/peer-node-http.ts": { package: "peer", subpath: "./node/http", host: true },
-  "packages/command.ts": { package: "command", subpath: "." },
+  "packages/algebra.ts": { package: "algebra", subpath: ".", file: "packages/algebra.ts" },
+  "packages/store.ts": { package: "store", subpath: ".", file: "packages/store.ts" },
+  "packages/store-driver.ts": {
+    package: "store",
+    subpath: "./driver",
+    for: "store-sqlite",
+    file: "packages/store-driver.ts",
+  },
+  "packages/store-sqlite.ts": {
+    package: "store-sqlite",
+    subpath: ".",
+    host: true,
+    file: "packages/store-sqlite.ts",
+  },
+  "packages/peer.ts": { package: "peer", subpath: ".", file: "packages/peer.ts" },
+  "packages/peer-node.ts": {
+    package: "peer",
+    subpath: "./node",
+    host: true,
+    file: "packages/peer-node.ts",
+  },
+  "packages/peer-node-http.ts": {
+    package: "peer",
+    subpath: "./node/http",
+    host: true,
+    file: "packages/peer-node-http.ts",
+  },
+  "packages/command.ts": { package: "command", subpath: ".", file: "packages/command.ts" },
 };
 // SPEC-19 PK-10: the aggregate's entry points, the entries each forwards, and the host modules
 // that each may reach at runtime. `.` keeps the three HTTP exports and reaches no other host.
@@ -44,6 +67,199 @@ export const aggregateEntries = {
   "node.ts": { subpath: "./node", forwards: ["packages/peer-node.ts"] },
   "store-sqlite.ts": { subpath: "./store/sqlite", forwards: ["packages/store-sqlite.ts"] },
 };
+
+// SPEC-19 C-2 and C-3: where the files of each package are. A logical key is a path under the old
+// `src`: an owner file (`storage/sqlite-store.ts`), an entry key or an aggregate key. Each key
+// has one package and one physical file, and each physical file has one key. A package directory
+// is relative to `tsDirectory`, and the package's source root is `<directory>/src`. Stage C1
+// keeps every package in the aggregate's directory. Stage C2 changes `packageDirectories` and the
+// entries' `file`, and every tool that reads through this map follows.
+export const tsDirectory = "implementations/ts";
+export const packageDirectories = {
+  algebra: ".",
+  store: ".",
+  "store-sqlite": ".",
+  peer: ".",
+  command: ".",
+  aggregate: ".",
+};
+// The one place where Rust tests read TypeScript source by path, and the key of each constant.
+export const rustSourceReads = {
+  file: "implementations/rust/tests/support/ts_source.rs",
+  keys: { STORE_TS: "storage/store.ts" },
+};
+
+export const boundaryCards = (repository) =>
+  JSON.parse(
+    readFileSync(join(repository, "contracts/command/BOUNDARIES.json"), "utf8"),
+  ).cards;
+
+// The source root of each package. `source` is one root that holds every package: a fixture in
+// the C1 layout. `directories` replaces `packageDirectories` in a test of another layout.
+export function packageRoots({ ts, source, directories = packageDirectories }) {
+  return Object.fromEntries(
+    Object.entries(directories).map(([name, directory]) => [
+      name,
+      resolve(source ?? join(ts, directory, "src")),
+    ]),
+  );
+}
+
+// The package of a key: its entry's, the aggregate's for a file at the top, or else its owner
+// card's, with the card's file override.
+export function packageOfKey(key, cards) {
+  if (packageEntries[key]) return packageEntries[key].package;
+  if (!key.includes("/")) return "aggregate";
+  const owner = key.split("/")[0];
+  const card = cards.find((c) => c.id === owner);
+  if (!card) throw new Error(`undeclared owner: ${owner}`);
+  return card.package_files?.find((o) => o.file === key)?.package ?? card.package;
+}
+
+// The physical file of a key, whether or not it exists.
+export function sourcePath(key, { ts, source, cards, directories }) {
+  return join(
+    packageRoots({ ts, source, directories })[packageOfKey(key, cards)],
+    ...(packageEntries[key]?.file ?? key).split("/"),
+  );
+}
+
+// Every source file of every package root, with its key, package and owner, in key order. It
+// refuses a file of another kind, a file that is not where the map puts its key (PK-1: its card,
+// its override or its entry gives another package), an override that matches no file or names a
+// file of another card, and an entry with no file. `partial` marks a fixture that holds only
+// some files.
+export function sourceMap({ ts, source, cards, partial = false, directories }) {
+  const roots = packageRoots({ ts, source, directories });
+  const shared = new Map();
+  for (const [name, at] of Object.entries(roots))
+    shared.set(at, [...(shared.get(at) ?? []), name]);
+  const byKey = new Map();
+  const byPath = new Map();
+  const walk = (dir, at) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) return walk(path, at);
+      if (!e.name.endsWith(".ts") || e.name.endsWith(".d.ts"))
+        throw new Error(
+          `${relative(at, path).split(sep).join("/")}: a source file of a kind that the graph check does not read; only .ts files that are not .d.ts may sit under src`,
+        );
+      return [path];
+    });
+  for (const [at, names] of shared) {
+    if (!existsSync(at)) {
+      if (partial) continue;
+      throw new Error(`the source root of ${names.join(", ")} does not exist`);
+    }
+    for (const path of walk(at, at)) {
+      const rel = relative(at, path).split(sep).join("/");
+      const parts = rel.split("/");
+      const entry = Object.keys(packageEntries).find(
+        (k) => names.includes(packageEntries[k].package) && packageEntries[k].file === rel,
+      );
+      if (!entry && parts.length > 1 && parts[0] === "aggregate")
+        throw new Error(
+          `undeclared owner: aggregate (${rel}); only files directly in src belong to the aggregate`,
+        );
+      if (!entry && parts[0] === "packages")
+        throw new Error(`undeclared package entry: ${rel}`);
+      const key = entry ?? rel;
+      const name = packageOfKey(key, cards);
+      if (sourcePath(key, { ts, source, cards, directories }) !== path)
+        throw new Error(
+          `${rel}: a file in the source root of ${names.join(", ")}, but the map gives its key ${key} to ${name}`,
+        );
+      const owner = key.includes("/") ? key.split("/")[0] : "aggregate";
+      const row = { key, package: name, owner, path };
+      byKey.set(key, row);
+      byPath.set(path, row);
+    }
+  }
+  const overridden = new Set();
+  for (const c of cards)
+    for (const { file } of c.package_files ?? []) {
+      if (!byKey.has(file)) {
+        if (partial) continue;
+        throw new Error(`package override matches no file: ${c.id} ${file}`);
+      }
+      if (byKey.get(file).owner !== c.id || overridden.has(file))
+        throw new Error(
+          `${file}: two packages (owner ${byKey.get(file).owner}, override in card ${c.id})`,
+        );
+      overridden.add(file);
+    }
+  for (const key of Object.keys(packageEntries))
+    if (!partial && !byKey.has(key))
+      throw new Error(`declared package entry matches no file: ${key}`);
+  const files = [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+  return { roots, files, byKey, byPath };
+}
+
+// The inputs of a TypeScript build identity, in order: each source file under its physical path,
+// each package manifest and configuration, and the lockfile. The towers and the M4 replay all
+// fingerprint this one list (C-15).
+export function sourceInputs(repository) {
+  const ts = join(repository, tsDirectory);
+  const label = (path) => relative(repository, path).split(sep).join("/");
+  const configuration = [
+    ...new Set(Object.values(packageDirectories).map((d) => join(ts, d))),
+  ].flatMap((dir) =>
+    readdirSync(dir)
+      .filter((n) => n === "package.json" || /^tsconfig.*\.json$/.test(n))
+      .map((n) => join(dir, n)),
+  );
+  return [
+    ...sourceMap({ ts, cards: boundaryCards(repository) }).files.map((f) => f.path),
+    ...configuration,
+    join(ts, "package-lock.json"),
+  ]
+    .map((path) => [label(path), path])
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
+// C-3: the Rust tests read TypeScript source only through `rustSourceReads.file`, and each path
+// that it names is the file that the map gives the constant's key.
+export function checkRustSourceReads(repository) {
+  const ts = join(repository, tsDirectory);
+  const rust = join(repository, "implementations/rust");
+  const shared = join(repository, rustSourceReads.file);
+  const text = readFileSync(shared, "utf8");
+  const found = [
+    ...text.matchAll(
+      /pub const (\w+): &str =\s*concat!\(\s*env!\("CARGO_MANIFEST_DIR"\),\s*"([^"]*)",?\s*\);/g,
+    ),
+  ];
+  const names = found.map((m) => m[1]).sort();
+  if (
+    (text.match(/\bconst\b/g) ?? []).length !== found.length ||
+    names.join() !== Object.keys(rustSourceReads.keys).sort().join()
+  )
+    throw new Error(
+      `${rustSourceReads.file} must hold exactly the constants ${Object.keys(rustSourceReads.keys).join(", ")}, each as concat!(env!("CARGO_MANIFEST_DIR"), "<path>")`,
+    );
+  const cards = boundaryCards(repository);
+  for (const [, name, path] of found) {
+    const key = rustSourceReads.keys[name];
+    const want = sourcePath(key, { ts, cards });
+    if (resolve(rust + path) !== want)
+      throw new Error(
+        `${rustSourceReads.file}: ${name} reads ${path}, but the map puts ${key} at ${relative(rust, want).split(sep).join("/")}`,
+      );
+  }
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory()
+        ? walk(join(dir, e.name))
+        : e.name.endsWith(".rs")
+          ? [join(dir, e.name)]
+          : [],
+    );
+  for (const file of ["tests", "examples"].flatMap((d) => walk(join(rust, d))))
+    if (file !== shared && /"[^"\n]*\.\.\/ts\//.test(readFileSync(file, "utf8")))
+      throw new Error(
+        `${relative(repository, file).split(sep).join("/")} reads TypeScript source by a path of its own; read it through ${rustSourceReads.file}`,
+      );
+}
 
 export const hostModules = {
   "federation/file-peer-state.ts": {

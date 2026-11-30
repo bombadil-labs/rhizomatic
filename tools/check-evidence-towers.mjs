@@ -1,11 +1,12 @@
 // Composition gate: JSON only across fresh processes; exact existing planner/replay.
-import { readFileSync,writeFileSync,mkdirSync,readdirSync } from 'node:fs';
+import { readFileSync,writeFileSync,mkdirSync } from 'node:fs';
 import { resolve,dirname,join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { planTowers,validateReplayPlan,canonicalJson,fingerprint } from './command-tower-plan.mjs';
+import { sourceInputs } from './package-boundary-scan.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const vectors=JSON.parse(readFileSync(join(root,'vectors/materialization/evidence-envelope.json')));
 const packet=JSON.parse(readFileSync(join(root,'contracts/materialization/TOWERS.json')));
@@ -19,9 +20,7 @@ const executableArtifacts=build.stdout.trim().split('\n').filter(Boolean).map(JS
 assert.equal(executableArtifacts.length,1,'Cargo must report exactly one evidence fixture executable');
 const rust=executableArtifacts[0].executable;
 const hash=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
-const tsSrc=join(root,'implementations/ts/src');
-const files=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]).sort();
-const sourceDigest=fingerprint(files(tsSrc).map(p=>[p.slice(tsSrc.length+1),hash(p)]).concat([["adapter",hash(fixture)],["fixture-helper",hash(join(root,'implementations/ts/test/support/evidence-fixture.ts'))],["lock",hash(join(root,'implementations/ts/package-lock.json'))],["node",process.version]]));
+const sourceDigest=fingerprint(sourceInputs(root).map(([label,p])=>[label,hash(p)]).concat([["adapter",hash(fixture)],["fixture-helper",hash(join(root,'implementations/ts/test/support/evidence-fixture.ts'))],["node",process.version]]));
 const ids={ts:`ts-source:${sourceDigest}`,rust:`rust-binary:${hash(rust)}`};
 const executedCases=['env_original_appearance','env_reading_metadata','env_legacy_missing_reading','env_fixed_mixed_routes'];
 const capabilities={format:'rhizomatic-command-capabilities/1',witnesses:['ts','rust'].map(id=>({id,state:'supported',buildId:ids[id],stages:stages.map(s=>s.contract),profiles:[],stage_evidence:Object.fromEntries(stages.map(s=>[s.contract,executedCases]))})).concat(['elixir','haskell'].map(id=>({id,state:'not_implemented',stages:[],profiles:[]})))};

@@ -4,18 +4,24 @@
 // that escape an owner through another owner's barrel, and checks the tier packages of
 // SPEC-19 (PK-1, PK-2), and its package entries (PK-4, PK-10). `--source` scans another source root; `--boundaries` reads other cards.
 // `--partial-source` (with `--source`) marks a fixture tree that holds only some files, so an
-// override for a file that it does not hold is not refused.
+// override for a file that it does not hold is not refused. `--source` is one root that holds
+// every package, in the C1 layout. The files, their keys and their packages come from the map in
+// package-boundary-scan.mjs, which also proves that each file has one key (SPEC-19 C-3).
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   aggregateEntries,
+  checkRustSourceReads,
   hostModules,
   packageDrivers,
   packageEntries,
+  packageRoots,
   packageTiers,
   scanBoundarySource,
+  sourceMap,
+  tsDirectory,
 } from "./package-boundary-scan.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,17 +31,20 @@ function option(name, fallback) {
   if (!process.argv[index + 1]) throw new Error(`missing ${name} path`);
   return resolve(process.argv[index + 1]);
 }
-const production = join(root, "implementations", "ts", "src");
-const src = option("--source", production);
+const ts = join(root, tsDirectory);
+const source = option("--source", undefined);
 const partialSource = process.argv.includes("--partial-source");
-if (partialSource && !process.argv.includes("--source"))
+if (partialSource && !source)
   throw new Error("--partial-source needs --source");
-if (partialSource && realpathSync(src) === realpathSync(production))
+if (
+  partialSource &&
+  Object.values(packageRoots({ ts })).some(
+    (at) => existsSync(at) && realpathSync(source) === realpathSync(at),
+  )
+)
   throw new Error("--partial-source may not name the production source tree");
-const require = createRequire(
-  join(root, "implementations", "ts", "package.json"),
-);
-const ts = require("typescript");
+const require = createRequire(join(ts, "package.json"));
+const typescript = require("typescript");
 const report = process.argv.includes("--report");
 const cards = JSON.parse(
   readFileSync(
@@ -88,31 +97,11 @@ const allowedDependencies = Object.fromEntries(
   cards.map((c) => [c.id, c.allowed_dependencies]),
 );
 
-function sourceFiles(dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return sourceFiles(path);
-    if (!entry.name.endsWith(".ts") || entry.name.endsWith(".d.ts"))
-      throw new Error(
-        `${fileName(path)}: a source file of a kind that the graph check does not read; only .ts files that are not .d.ts may sit under src`,
-      );
-    return [path];
-  });
-}
-
-function ownerOf(path) {
-  const parts = relative(src, path).split(sep);
-  if (parts.length > 1 && parts[0] === "aggregate")
-    throw new Error(
-      `undeclared owner: aggregate (${fileName(path)}); only files directly in src belong to the aggregate`,
-    );
-  if (parts[0] === "packages" && !packageEntries[parts.join("/")])
-    throw new Error(`undeclared package entry: ${fileName(path)}`);
-  return parts.length === 1 ? "aggregate" : parts[0];
-}
+const map = sourceMap({ ts, source, cards, partial: partialSource });
+if (!source) checkRustSourceReads(root);
+const ownerOf = (path) => map.byPath.get(path).owner;
 const entryOf = (path) => packageEntries[fileName(path)];
-
-const fileName = (path) => relative(src, path).split(sep).join("/");
+const fileName = (path) => map.byPath.get(path)?.key ?? path;
 
 function localTarget(from, specifier) {
   if (!specifier.startsWith(".")) return undefined;
@@ -121,20 +110,19 @@ function localTarget(from, specifier) {
     resolve(dirname(from), specifier)
   )
     throw new Error(
-      `${relative(src, from)}: unsupported local import specifier ${specifier}`,
+      `${fileName(from)}: unsupported local import specifier ${specifier}`,
     );
   const path = resolve(dirname(from), specifier.replace(/\.js$/, ".ts"));
-  if (!path.startsWith(src + sep) || !existsSync(path) || !scanned.has(path)) {
+  if (!scanned.has(path)) {
     throw new Error(
-      `${relative(src, from)}: unresolved local import ${specifier}`,
+      `${fileName(from)}: unresolved local import ${specifier}`,
     );
   }
   return path;
 }
 
-const files = sourceFiles(src).sort();
+const files = map.files.map((f) => f.path);
 const scanned = new Set(files);
-for (const f of files) ownerOf(f);
 const sourceOwners = new Set(
   files.map(ownerOf).filter((p) => p !== "aggregate" && p !== "packages"),
 );
@@ -142,49 +130,22 @@ for (const owner of sourceOwners) {
   if (!(owner in allowedDependencies))
     throw new Error(`undeclared owner: ${owner}`);
 }
-const card = new Map(cards.map((c) => [c.id, c]));
-const packageOf = new Map(
-  files.map((f) => [
-    f,
-    ownerOf(f) === "aggregate"
-      ? "aggregate"
-      : (entryOf(f)?.package ?? card.get(ownerOf(f)).package),
-  ]),
-);
-const overridden = new Set();
-for (const c of cards) {
-  for (const { file, package: name } of c.package_files ?? []) {
-    const path = join(src, ...file.split("/"));
-    if (!packageOf.has(path)) {
-      if (partialSource) continue;
-      throw new Error(`package override matches no file: ${c.id} ${file}`);
-    }
-    if (ownerOf(path) !== c.id || overridden.has(path))
-      throw new Error(
-        `${fileName(path)}: two packages (owner ${ownerOf(path)}, override in card ${c.id})`,
-      );
-    overridden.add(path);
-    packageOf.set(path, name);
-  }
-}
-for (const entry of Object.keys(packageEntries))
-  if (!partialSource && !scanned.has(join(src, ...entry.split("/"))))
-    throw new Error(`declared package entry matches no file: ${entry}`);
+const packageOf = new Map(map.files.map((f) => [f.path, f.package]));
 const edges = [];
 for (const from of files) {
-  const ast = ts.createSourceFile(
+  const ast = typescript.createSourceFile(
     from,
     readFileSync(from, "utf8"),
-    ts.ScriptTarget.Latest,
+    typescript.ScriptTarget.Latest,
     true,
   );
   if (ownerOf(from) === "aggregate" && !aggregateEntries[fileName(from)]) {
     if (
       ast.statements.length !== 1 ||
-      !ts.isExportDeclaration(ast.statements[0])
+      !typescript.isExportDeclaration(ast.statements[0])
     ) {
       throw new Error(
-        `${relative(src, from)} must only re-export its internal package module`,
+        `${fileName(from)} must only re-export its internal package module`,
       );
     }
   }
@@ -192,11 +153,11 @@ for (const from of files) {
     (entryOf(from) || aggregateEntries[fileName(from)]) &&
     !ast.statements.every(
       (s) =>
-        ts.isExportDeclaration(s) &&
+        typescript.isExportDeclaration(s) &&
         !s.isTypeOnly &&
         s.moduleSpecifier &&
         s.exportClause &&
-        ts.isNamedExports(s.exportClause) &&
+        typescript.isNamedExports(s.exportClause) &&
         s.exportClause.elements.every(
           (e) => !e.propertyName && e.name.text !== "default",
         ),
@@ -206,15 +167,15 @@ for (const from of files) {
       `${fileName(from)}: an entry module only re-exports names, with export { a, type B } from, and renames none`,
     );
   for (const edge of scanBoundarySource(
-    ts,
+    typescript,
     ast,
-    relative(src, from).split(sep).join("/"),
+    fileName(from),
     ownerOf(from),
   )) {
     const to = localTarget(from, edge.specifier);
     if (to) {
-      const fromFile = relative(src, from).split(sep).join("/");
-      const toFile = relative(src, to).split(sep).join("/");
+      const fromFile = fileName(from);
+      const toFile = fileName(to);
       const entry = entryOf(from);
       if (entry && packageOf.get(to) !== entry.package)
         throw new Error(
@@ -274,7 +235,7 @@ const runtimeCycle = findCycle(
 );
 if (runtimeCycle)
   throw new Error(
-    `runtime module cycle: ${runtimeCycle.map((f) => relative(src, f)).join(" -> ")}`,
+    `runtime module cycle: ${runtimeCycle.map((f) => fileName(f)).join(" -> ")}`,
   );
 const declarationCycle = findCycle(
   files,
@@ -290,12 +251,12 @@ const ownerEdges = edges.filter(
 for (const e of ownerEdges) {
   if (ownerOf(e.to) === "aggregate") {
     throw new Error(
-      `${relative(src, e.from)} imports aggregate ${relative(src, e.to)}`,
+      `${fileName(e.from)} imports aggregate ${fileName(e.to)}`,
     );
   }
   if (!allowedDependencies[ownerOf(e.from)]?.includes(ownerOf(e.to))) {
     throw new Error(
-      `undeclared ${e.kind} owner edge: ${ownerOf(e.from)} -> ${ownerOf(e.to)} (${relative(src, e.from)} -> ${relative(src, e.to)})`,
+      `undeclared ${e.kind} owner edge: ${ownerOf(e.from)} -> ${ownerOf(e.to)} (${fileName(e.from)} -> ${fileName(e.to)})`,
     );
   }
 }
@@ -331,8 +292,8 @@ for (const [file, permitted] of [
     .filter(([, entry]) => entry.hosts)
     .map(([file, entry]) => [file, entry.hosts]),
 ]) {
-  const start = join(src, ...file.split("/"));
-  if (!scanned.has(start)) continue;
+  const start = map.byKey.get(file)?.path;
+  if (!start) continue;
   const path = new Map([[start, [file]]]);
   for (const at of path.keys())
     for (const to of runtimeFrom.get(at)) {
@@ -348,7 +309,7 @@ for (const [file, permitted] of [
 if (report) {
   for (const e of edges) {
     console.log(
-      `${relative(src, e.from)} -> ${relative(src, e.to)} [${e.kind}]`,
+      `${fileName(e.from)} -> ${fileName(e.to)} [${e.kind}]`,
     );
   }
   console.log("Owner edges:");
@@ -362,7 +323,7 @@ if (report) {
     console.log(e);
   if (declarationCycle)
     console.log(
-      `Existing declaration cycle: ${declarationCycle.map((f) => relative(src, f)).join(" -> ")}`,
+      `Existing declaration cycle: ${declarationCycle.map((f) => fileName(f)).join(" -> ")}`,
     );
 }
 console.log(

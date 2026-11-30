@@ -1,46 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { copySourceTree } from "./source-fixture.mjs";
 
 const checker = fileURLToPath(
   new URL("./check-package-entries.mjs", import.meta.url),
 );
-const pkg = fileURLToPath(new URL("../implementations/ts", import.meta.url));
 const contract = (name) =>
   JSON.parse(
     readFileSync(new URL(`../contracts/${name}`, import.meta.url), "utf8"),
   );
 
-// Runs the check on a copy of the package: its sources, manifest and build config. `files` edits
-// source files, `build` the build options, `manifest` the package.json, `record` the record's
+// Runs the check on a copy of the package that the map builds: its sources, manifest and build
+// config. `files` edits source files by key, `build` the build options, `manifest` the package.json, `record` the record's
 // entries, `frozen` the freeze.
 function run({ files = {}, build, manifest, record, frozen } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "rhz-package-entries-"));
   try {
-    const copy = join(dir, "ts");
-    mkdirSync(copy);
-    cpSync(join(pkg, "src"), join(copy, "src"), { recursive: true });
-    for (const f of ["package.json", "tsconfig.json", "tsconfig.build.json"])
-      cpSync(join(pkg, f), join(copy, f));
-    symlinkSync(
-      join(pkg, "node_modules"),
-      join(copy, "node_modules"),
-      "junction",
-    );
+    const fixture = copySourceTree(dir, { contracts: [] });
+    const copy = fixture.ts;
     for (const [path, change] of Object.entries(files)) {
-      const at = join(copy, "src", path);
+      const at = fixture.path(path);
       writeFileSync(at, change(readFileSync(at, "utf8")));
     }
     const b = JSON.parse(

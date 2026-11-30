@@ -730,3 +730,140 @@ test("an aggregate entry point may forward one entry in several named lists, and
     /store-sqlite\.ts: an entry module only re-exports names/,
   );
 });
+
+const scan = await import("./package-boundary-scan.mjs");
+const repository = fileURLToPath(new URL("..", import.meta.url));
+const realCards = boundaries().cards;
+
+test("the map gives each key of the real tree one file, and each file one key (C-3)", () => {
+  const ts = join(repository, scan.tsDirectory);
+  const map = scan.sourceMap({ ts, cards: realCards });
+  assert.equal(new Set(map.files.map((f) => f.path)).size, map.files.length);
+  assert.equal(map.byPath.size, map.files.length);
+  for (const f of map.files) {
+    assert.equal(scan.sourcePath(f.key, { ts, cards: realCards }), f.path, f.key);
+    assert.equal(f.package, scan.packageOfKey(f.key, realCards), f.key);
+  }
+  assert.equal(map.byKey.get("storage/sqlite-store.ts").package, "store-sqlite");
+  assert.equal(map.byKey.get("packages/store-driver.ts").package, "store");
+  assert.equal(map.byKey.get("index.ts").package, "aggregate");
+});
+
+// A tree in the layout of stage C2: one directory per package.
+function laidOut(files) {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-package-map-"));
+  const directories = {
+    ...Object.fromEntries(Object.keys(scan.packageDirectories).map((p) => [p, `packages/${p}`])),
+    aggregate: ".",
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return { dir, directories };
+}
+
+test("in a layout with one directory per package, each file must sit in the root of the package that its card gives it (PK-1, C-3)", () => {
+  const { dir, directories } = laidOut({
+    "packages/algebra/src/delta/a.ts": "export const x = 1;",
+    "packages/store/src/storage/b.ts": "export const y = 1;",
+    "packages/store-sqlite/src/storage/sqlite-store.ts": "export const z = 1;",
+  });
+  try {
+    const map = (extra = {}) => {
+      for (const [path, text] of Object.entries(extra)) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), text);
+      }
+      return scan.sourceMap({ ts: dir, cards: realCards, partial: true, directories });
+    };
+    assert.equal(map().byKey.get("storage/sqlite-store.ts").path, join(dir, "packages/store-sqlite/src/storage/sqlite-store.ts"));
+    assert.throws(
+      () => map({ "packages/algebra/src/storage/c.ts": "export const w = 1;" }),
+      /storage\/c\.ts: a file in the source root of algebra, but the map gives its key storage\/c\.ts to store/,
+    );
+    rmSync(join(dir, "packages/algebra/src/storage"), { recursive: true });
+    assert.throws(
+      () => map({ "packages/store/src/storage/sqlite-statements.ts": "export const w = 1;" }),
+      /storage\/sqlite-statements\.ts: a file in the source root of store, but the map gives its key storage\/sqlite-statements\.ts to store-sqlite/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A repository with the cards, a shared Rust read file and one other Rust test.
+function rustReads({ shared, other = "fn main() {}\n" }) {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-rust-reads-"));
+  for (const [path, text] of Object.entries({
+    "contracts/command/BOUNDARIES.json": JSON.stringify(boundaries()),
+    [scan.rustSourceReads.file]: shared,
+    "implementations/rust/tests/other.rs": other,
+    "implementations/rust/examples/example.rs": "fn main() {}\n",
+  })) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+}
+const SHARED = readFileSync(join(repository, scan.rustSourceReads.file), "utf8");
+
+test("the Rust tests read storage/store.ts through one shared constant, at the file that the map names (C-3)", () => {
+  scan.checkRustSourceReads(repository);
+  for (const [shared, other, pattern] of [
+    [SHARED.replace("/../ts/src/storage/store.ts\"", "/../ts/src/storage/store-old.ts\""), undefined, /STORE_TS reads \/\.\.\/ts\/src\/storage\/store-old\.ts, but the map puts storage\/store\.ts at \.\.\/ts\/src\/storage\/store\.ts/],
+    [`${SHARED}pub const EXTRA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/x.ts");\n`, undefined, /must hold exactly the constants STORE_TS/],
+    [`${SHARED}pub const EXTRA: &str = "../ts/src/x.ts";\n`, undefined, /must hold exactly the constants STORE_TS/],
+    [SHARED, 'fn f() { let _ = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+  ]) {
+    const dir = rustReads({ shared, other });
+    try {
+      assert.throws(() => scan.checkRustSourceReads(dir), pattern);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  const dir = rustReads({ shared: SHARED });
+  try {
+    scan.checkRustSourceReads(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the TypeScript build identity of the towers is one ordered list from the map: sources, manifests, configurations and the lockfile (C-15)", () => {
+  const inputs = scan.sourceInputs(repository);
+  const labels = inputs.map(([label]) => label);
+  assert.deepEqual(labels, [...labels].sort());
+  const ts = join(repository, scan.tsDirectory);
+  const paths = new Set(inputs.map(([, path]) => path));
+  for (const f of scan.sourceMap({ ts, cards: realCards }).files) assert.ok(paths.has(f.path), f.key);
+  for (const name of ["package.json", "package-lock.json", "tsconfig.json", "tsconfig.build.json"])
+    assert.ok(paths.has(join(ts, name)), name);
+  for (const tool of [
+    "check-evidence-towers.mjs",
+    "check-materialization-towers.mjs",
+    "check-materialization-m3-towers.mjs",
+    "check-materialization-m4.mjs",
+  ]) {
+    const text = readFileSync(join(repository, "tools", tool), "utf8");
+    assert.match(text, /fingerprint\(sourceInputs\(root\)\.map\(/, tool);
+    assert.doesNotMatch(text, /implementations\/ts\/src/, tool);
+  }
+});
+
+test("the source fixture is built from the map: the copy has every key at the path that the map gives it (C-15)", async () => {
+  const { copySourceTree } = await import("./source-fixture.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "rhz-source-fixture-"));
+  try {
+    const fixture = copySourceTree(dir);
+    const real = scan.sourceMap({ ts: join(repository, scan.tsDirectory), cards: realCards });
+    const copy = scan.sourceMap({ ts: fixture.ts, cards: scan.boundaryCards(dir) });
+    assert.deepEqual([...copy.byKey.keys()], [...real.byKey.keys()]);
+    for (const f of copy.files) assert.equal(fixture.path(f.key), f.path);
+    for (const name of ["package.json", "tsconfig.json", "tsconfig.build.json"])
+      assert.equal(readFileSync(join(fixture.ts, name), "utf8"), readFileSync(join(repository, scan.tsDirectory, name), "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -333,8 +333,7 @@ fn the_six_store_fault_rules_have_the_names_of_the_typescript_union() {
             | StoreFault::MalformedMember { .. } => {}
         }
     }
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/storage/store.ts");
-    let source = std::fs::read_to_string(path).unwrap();
+    let source = std::fs::read_to_string(crate::ts_source::STORE_TS).unwrap();
     let start = source.find("export type StoreFaultRule =").unwrap();
     let union = &source[start..start + source[start..].find(';').unwrap()];
     let names: Vec<&str> = union.split('"').skip(1).step_by(2).collect();

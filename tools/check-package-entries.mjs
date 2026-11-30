@@ -13,13 +13,21 @@
 //   what a module of another package imports and the aggregate does not forward.
 // It reads only the forms that it names and refuses every other form. It is scaffolding until
 // stage C, where separate packages let Node and the compiler enforce the entries.
-// `--package` reads another package directory, `--record` another record, `--frozen` another
-// freeze. `--surface` prints the export map and its surfaces, and checks nothing more.
+// `--package` reads another TypeScript directory, `--record` another record, `--frozen` another
+// freeze. The source files, their keys and their packages come from the map in
+// package-boundary-scan.mjs (SPEC-19 C-3). `--surface` prints the export map and its surfaces,
+// and checks nothing more.
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { aggregateEntries, packageEntries } from "./package-boundary-scan.mjs";
+import {
+  aggregateEntries,
+  boundaryCards,
+  packageEntries,
+  sourceMap,
+  tsDirectory,
+} from "./package-boundary-scan.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 function option(name, fallback) {
@@ -28,14 +36,14 @@ function option(name, fallback) {
   if (!process.argv[index + 1]) throw new Error(`missing ${name} path`);
   return resolve(process.argv[index + 1]);
 }
-const pkg = option("--package", join(root, "implementations", "ts"));
-const src = join(pkg, "src");
-const ts = createRequire(join(root, "implementations", "ts", "package.json"))(
-  "typescript",
-);
+const pkg = option("--package", join(root, tsDirectory));
+const map = sourceMap({ ts: pkg, cards: boundaryCards(root) });
+const ts = createRequire(join(root, tsDirectory, "package.json"))("typescript");
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
-const fileName = (path) => relative(src, path).split(sep).join("/");
-const inSrc = (d) => !fileName(d.getSourceFile().fileName).startsWith("..");
+const fileName = (path) =>
+  map.byPath.get(resolve(path))?.key ?? relative(pkg, path).split(sep).join("/");
+const inSrc = (d) => map.byPath.has(resolve(d.getSourceFile().fileName));
+const pathOf = (key) => map.byKey.get(key).path;
 const sorted = (list) => [...list].sort();
 const sameKeys = (a, b) =>
   sorted(Object.keys(a)).join("\n") === sorted(Object.keys(b)).join("\n");
@@ -82,12 +90,12 @@ function emittedNames(path) {
 const outputOf = (file, extension) =>
   resolve(
     ts
-      .getOutputFileNames(config, join(src, ...file.split("/")), false)
+      .getOutputFileNames(config, pathOf(file), false)
       .find((o) => o.endsWith(extension)),
   );
 
-// The final symbol of a binding, the module under src that defines it (for an outside name, the
-// last module under src that forwards it), whether any symbol on the way is a type, and whether
+// The final symbol of a binding, the source module that defines it (for an outside name, the
+// last source module that forwards it), whether any symbol on the way is a type, and whether
 // the final declaration is a value.
 function meaning(symbol) {
   let at = symbol;
@@ -108,7 +116,7 @@ function meaning(symbol) {
   if (own.size > 1)
     throw new Error(`${symbol.name} is declared in two modules`);
   const file = [...own][0] ?? forwarder;
-  if (!file) throw new Error(`${symbol.name} has no defining module under src`);
+  if (!file) throw new Error(`${symbol.name} has no defining source module`);
   const value = (at.flags & ts.SymbolFlags.Value) !== 0;
   return { symbol: at, file: fileName(file), type, value };
 }
@@ -119,7 +127,7 @@ function namesOf(
   js = outputOf(file, ".js"),
   dts = outputOf(file, ".d.ts"),
 ) {
-  const source = program.getSourceFile(join(src, ...file.split("/")));
+  const source = program.getSourceFile(pathOf(file));
   const module = source && checker.getSymbolAtLocation(source);
   if (!module) throw new Error(`${file} is not a module of the build`);
   const symbols = new Map(
@@ -198,15 +206,10 @@ for (const [subpath, names] of Object.entries(frozen.surfaces))
       );
   }
 
-const cards = json(join(root, "contracts", "command", "BOUNDARIES.json")).cards;
 function packageOf(file) {
-  if (!file.includes("/")) return "aggregate";
-  if (packageEntries[file]) return packageEntries[file].package;
-  const card = cards.find((c) => c.id === file.split("/")[0]);
-  if (!card) throw new Error(`${file} has no owner card`);
-  return (
-    card.package_files?.find((o) => o.file === file)?.package ?? card.package
-  );
+  const row = map.byKey.get(file);
+  if (!row) throw new Error(`${file} is not a source file of the map`);
+  return row.package;
 }
 
 const record = json(
@@ -240,7 +243,7 @@ for (const [file, names] of entries)
 // What the aggregate forwards, by entry and spelling. Its entry points hold only named lists.
 const published = new Set();
 for (const file of Object.keys(aggregateEntries))
-  for (const s of program.getSourceFile(join(src, file)).statements) {
+  for (const s of program.getSourceFile(pathOf(file)).statements) {
     if (
       !ts.isExportDeclaration(s) ||
       !s.exportClause ||
@@ -249,9 +252,11 @@ for (const file of Object.keys(aggregateEntries))
       throw new Error(
         `${file}: an aggregate entry point holds only export { ... } from`,
       );
-    const entry = join(
-      dirname(file),
-      s.moduleSpecifier.text.replace(/\.js$/, ".ts"),
+    const entry = fileName(
+      resolve(
+        dirname(pathOf(file)),
+        s.moduleSpecifier.text.replace(/\.js$/, ".ts"),
+      ),
     );
     for (const e of s.exportClause.elements) {
       if (!entries.get(entry)?.has(e.name.text))
@@ -270,7 +275,7 @@ const uses = new Map();
 for (const source of program.getSourceFiles()) {
   const from = fileName(source.fileName);
   if (
-    from.startsWith("..") ||
+    !map.byPath.has(resolve(source.fileName)) ||
     packageOf(from) === "aggregate" ||
     packageEntries[from]
   )
