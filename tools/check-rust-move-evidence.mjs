@@ -72,6 +72,26 @@ export function compareModuleFile(module, before, after) {
   return out;
 }
 
+// The Rust source files of a tree: every `.rs` file under the facade's source directory and under
+// the source directory of every directory in `crates`, at any depth, whether the map names it or
+// not.
+export function rustSourceFiles(dir, layout) {
+  const walk = rel => !existsSync(join(dir, rel)) ? [] : readdirSync(join(dir, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${rel}/${e.name}`) : e.name.endsWith('.rs') ? [`${rel}/${e.name}`] : []);
+  const crates = `${layout.directory}/crates`, sourceDirectory = layout.sourceRoots[0].split('/').at(-1);
+  const members = existsSync(join(dir, crates)) ? readdirSync(join(dir, crates), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => posix.join(crates, e.name, sourceDirectory)) : [];
+  return [...new Set([layout.sourcePath('lib').replace(/\/lib\.rs$/, ''), ...members].flatMap(walk))].sort();
+}
+
+// The head holds exactly the map's files and the package roots: no stale copy at an old path.
+export function checkHeadFiles(head, headLayout) {
+  const want = new Set([...headLayout.modules.map(headLayout.sourcePath), ...Object.values(headLayout.packageRoots)]);
+  const got = rustSourceFiles(head, headLayout);
+  const problems = [];
+  for (const f of got) if (!want.has(f)) problems.push(`${f}: a Rust source file at the head that the map does not name (a stale copy at an old path?)`);
+  for (const f of want) if (!got.includes(f)) problems.push(`${f}: the map names a file that the head does not have`);
+  return { problems, count: got.length };
+}
+
 // 1. Files.
 export function checkFiles(base, head, baseLayout, headLayout) {
   const baseModules = baseLayout.sourceRoots.flatMap(r => files(base, r)).map(n => n.replace(/\.rs$/, '')).filter(m => m !== 'lib' && m !== 'wasm').sort();
@@ -84,13 +104,34 @@ export function checkFiles(base, head, baseLayout, headLayout) {
     out.push(...compareModuleFile(m, readFileSync(join(base, baseLayout.sourcePath(m))), readFileSync(join(head, headLayout.sourcePath(m)))));
   }
   for (const m of moved) if (!baseModules.includes(m)) out.push(`${m}: a module file at the head that the base does not have`);
-  return { problems: out, count: baseModules.length };
+  const exact = checkHeadFiles(head, headLayout);
+  return { problems: [...out, ...exact.problems], count: baseModules.length, headFiles: exact.count };
 }
 
 // 3. The inventory.
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value;
 const keyOf = row => JSON.stringify(stable(row));
 const moduleOf = path => path.split('/').at(-1).replace(/\.rs$/, '');
+// The owner that defines each item, as the base inventory records it: the owner of each module
+// row, and the definition owner of each dependency row by its `definedAt`.
+export function definitionOwners(baseInventory) {
+  const owners = new Map();
+  for (const r of baseInventory.exports) if (r.definition === 'module') owners.set(`crate::${r.symbol}`, r.owner);
+  for (const r of baseInventory.dependencies) if (r.definedAt) owners.set(r.definedAt, r.definitionOwner);
+  return owners;
+}
+// A new import row of a root names one item of the map: its target is the item itself, its route
+// is the module of the item, and the owners are those that the base records for that item.
+export function importRowProblems(r, headLayout, owners) {
+  const module = r.target?.split('::')[1];
+  const out = [];
+  if (!headLayout.modules.includes(module)) out.push(`names ${r.target}, whose module is not in the map`);
+  for (const key of ['definedAt', 'rawTarget', 'resolvedTarget']) if (r[key] !== r.target) out.push(`${key} ${r[key]} is not its target ${r.target}`);
+  if (r.route !== module) out.push(`route ${r.route} is not the module ${module} of its target`);
+  if (!owners.has(r.target)) out.push(`the base records no owner of ${r.target}`);
+  else for (const key of ['definitionOwner', 'targetOwner']) if (r[key] !== owners.get(r.target)) out.push(`${key} ${r[key]} is not ${owners.get(r.target)}, the owner that the base records for ${r.target}`);
+  return out;
+}
 export function expectedRows(baseInventory, headLayout) {
   const facadeRoot = headLayout.facadeRoot;
   const map = row => {
@@ -124,6 +165,14 @@ export function checkInventory(baseInventory, headInventory, headLayout, roots) 
   const out = [];
   const internals = headLayout.modules.filter(m => m.endsWith('_internal'));
   const expected = expectedRows(baseInventory, headLayout);
+  const owners = definitionOwners(baseInventory);
+  // An internal module was private at the base, so it has no module row there. Its owner is the
+  // owner of its new module row in its member root, which the export check below admits.
+  for (const r of headInventory.exports) if (r.definition === 'module' && internals.includes(r.symbol) && !owners.has(`crate::${r.symbol}`)) owners.set(`crate::${r.symbol}`, r.owner);
+  const baseModuleRows = new Map(baseInventory.exports.filter(r => r.definition === 'module').map(r => [r.symbol, r]));
+  // Every dependency row of the head names an item of a module of the map, or an external path.
+  for (const r of headInventory.dependencies)
+    if (r.definedAt?.startsWith('crate::') && !headLayout.modules.includes(r.definedAt.split('::')[1])) out.push(`dependencies: ${r.source} defines ${r.definedAt} in a module that the map does not name`);
   const report = {};
   for (const kind of ['exports', 'dependencies']) {
     const lost = difference(expected[kind], headInventory[kind]);
@@ -133,7 +182,10 @@ export function checkInventory(baseInventory, headInventory, headLayout, roots) 
     for (const r of added) {
       const fromFacade = r.source === headLayout.facadeRoot && r.crate === headLayout.facadePackage;
       const memberRoot = Object.entries(headLayout.packageRoots).find(([pkg, path]) => pkg !== headLayout.facadePackage && path === r.source)?.[0];
-      if (kind === 'exports' && fromFacade && r.definition === 'reexport' && r.id === `rust:lib:${r.symbol}` && r.target === `crate::${r.symbol}` && roots.reexports.includes(r.symbol)) forwarding.push(r);
+      const imported = kind === 'dependencies' ? importRowProblems(r, headLayout, owners) : [];
+      if (imported.length && (fromFacade || memberRoot)) { out.push(`dependencies: the root row ${keyOf(r)}: ${imported.join('; ')}`); continue; }
+      const moduleRow = baseModuleRows.get(r.symbol);
+      if (kind === 'exports' && fromFacade && r.definition === 'reexport' && r.id === `rust:lib:${r.symbol}` && r.target === `crate::${r.symbol}` && roots.reexports.includes(r.symbol) && moduleRow && r.owner === moduleRow.owner && keyOf(r.cfg) === keyOf(moduleRow.cfg)) forwarding.push(r);
       else if (kind === 'dependencies' && fromFacade && r.form === 'syn-import' && r.target === `crate::${r.route}` && roots.reexports.includes(r.route)) forwarding.push(r);
       else if (kind === 'exports' && memberRoot === r.crate && r.definition === 'module' && internals.includes(r.symbol) && headLayout.packageOf(r.symbol) === r.crate) member.push(r);
       else if (kind === 'dependencies' && memberRoot === r.crate && r.sourceRegion === 'crate-root' && r.form === 'syn-import' && roots.uses[r.crate].includes(r.target)) member.push(r);
@@ -166,8 +218,16 @@ export function checkPaths(base, head, baseLayout, headLayout) {
     const x = readFileSync(join(base, f), 'utf8'), y = readFileSync(join(head, f), 'utf8');
     if (x === y) continue;
     changed.push(f);
-    if (f === `${rustDir}/tests/support/rust_source.rs`) continue;
     const xs = x.split('\n'), ys = y.split('\n');
+    if (f === `${rustDir}/tests/support/rust_source.rs`) {
+      // Only the path constants may change: each removed or added line is a constant's header,
+      // one `concat!(env!("CARGO_MANIFEST_DIR"), "<path>")` element, or the slice's close. The
+      // map check (tools/check-rust-source-map.test.mjs) checks the values.
+      const constant = /^(pub const (SOURCE_DIRS|CRATE_ROOTS): &\[&str\] = &\[(concat!\(env!\("CARGO_MANIFEST_DIR"\), "[^"]*"\)\];)?|pub const REACTOR_RS: &str =( concat!\(env!\("CARGO_MANIFEST_DIR"\), "[^"]*"\);)?|\s+concat!\(env!\("CARGO_MANIFEST_DIR"\), "[^"]*"\)[,;]?|\];)$/;
+      const removed = difference(xs, ys), added = difference(ys, xs);
+      for (const line of [...removed, ...added]) if (!constant.test(line)) out.push(`${f}: a changed line that is not a path constant: ${JSON.stringify(line)}`);
+      continue;
+    }
     const lines = xs.map((l, i) => [l, ys[i]]).filter(([l, m]) => l !== m);
     // A changed line is a `#[path]` literal that names the file of one module in each tree.
     const target = (line, layout) => {
@@ -206,11 +266,11 @@ export function checkTestsThatRan(baseLog, headLog, headLayout) {
     const module = t.name.split('::')[0];
     return t.program === `unit ${facadeLib}` ? `unit ${headLayout.packageOf(module).replaceAll('-', '_')}` : t.program;
   };
-  const key = t => `${t.program}\t${t.name}`;
+  const key = t => `${t.program}\t${t.name}\t${t.result}`;
   const want = base.map(t => ({ ...t, program: program(t) }));
   const a = new Set(want.map(key)), b = new Set(head.map(key));
-  for (const k of a) if (!b.has(k)) out.push(`lost or renamed: ${k}`);
-  for (const k of b) if (!a.has(k)) out.push(`new at the head: ${k}`);
+  for (const k of a) if (!b.has(k)) out.push(`lost, renamed or a changed result: ${k}`);
+  for (const k of b) if (!a.has(k)) out.push(`new at the head, or a changed result: ${k}`);
   for (const t of [...base, ...head]) if (t.result !== 'ok' && t.result !== 'ignored') out.push(`${t.program} ${t.name}: ${t.result}`);
   const units = Object.fromEntries(['algebra', 'store', 'peer'].map(c => [c, head.filter(t => t.program === `unit ${headLayout.map.packages[c].replaceAll('-', '_')}`).length]));
   for (const [c, n] of Object.entries({ algebra: 2, store: 26, peer: 1 })) if (units[c] !== n) out.push(`${n} unit tests are required in ${c}; the head ran ${units[c]}`);
@@ -221,7 +281,24 @@ export function checkTestsThatRan(baseLog, headLog, headLayout) {
 // 7. The receipts that the tests print for the vector cases (the acceptance tools read them):
 // with `--nocapture`, each line from its first receipt prefix to its end. Both runs give the same
 // multiset of receipt lines, and the same number of prefixes anywhere in the output.
-export const receiptPrefixes = ['command-case', 'materialization-case', 'materialization-native', 'memo-count', 'wrong-memo', 'routing'];
+// The families are every `"<family>:` string that a print macro of the Rust tests, examples or
+// sources emits; `receiptEmitters` reads them, and the evidence refuses a list that differs.
+export const receiptPrefixes = ['command-case', 'materialization-assertion', 'materialization-case', 'materialization-m2-assertion', 'materialization-m3-assertion', 'materialization-native', 'materialization-visitation', 'memo-count', 'routing', 'wrong-memo'];
+export function receiptEmitters(dir, layout) {
+  const walk = rel => !existsSync(join(dir, rel)) ? [] : readdirSync(join(dir, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${rel}/${e.name}`) : e.name.endsWith('.rs') ? [`${rel}/${e.name}`] : []);
+  const files = [...walk(`${layout.directory}/tests`), ...walk(`${layout.directory}/examples`), ...rustSourceFiles(dir, layout)];
+  const found = new Set();
+  for (const f of files) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/\bprintln!\(\s*"([a-z0-9]+(?:-[a-z0-9]+)*):/g)) found.add(m[1]);
+  return [...found].sort();
+}
+// A family-shaped word that ends with `:` in a log (`<word>-<word>:`): a receipt of an unknown
+// family, unless it ends with a known family (the harness may have written `ok` before it).
+export function unknownFamilies(log) {
+  const unknown = new Set();
+  for (const m of log.matchAll(/(?:^|[^a-z0-9_-])([a-z0-9]+(?:-[a-z0-9]+)+):/gm))
+    if (!receiptPrefixes.some(p => m[1] === p || m[1].endsWith(p))) unknown.add(m[1]);
+  return [...unknown].sort();
+}
 export function receipts(log) {
   // A receipt is one println!, so it runs whole to the end of its line. With parallel tests, the
   // harness may have written `test <name> ... ` or a result before it on the same line.
@@ -236,6 +313,7 @@ export function checkReceipts(baseLog, headLog) {
   if (a.lines.join('\n') !== b.lines.join('\n')) out.push(`the receipt lines differ: ${a.lines.length} at the base, ${b.lines.length} at the head`);
   for (const p of receiptPrefixes) if (a.anywhere[p] !== b.anywhere[p]) out.push(`${p}: ${a.anywhere[p]} at the base, ${b.anywhere[p]} at the head`);
   if (a.lines.length === 0) out.push('the base log has no receipt; run the tests with --nocapture');
+  for (const [label, log] of [['base', baseLog], ['head', headLog]]) for (const f of unknownFamilies(log)) out.push(`the ${label} log has receipts of the family ${f}, which the receipt list does not name`);
   return { problems: out, count: b.lines.length, anywhere: b.anywhere };
 }
 
@@ -248,7 +326,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 
     const files1 = checkFiles(base, head, baseLayout, headLayout);
     files1.problems.forEach(refuse);
-    console.log(`1. files: ${files1.count} module files of the base compared with the head; the permitted differences are ${Object.entries(permittedLiterals).map(([m, n]) => `${n} in ${m}.rs`).join(' and ')}; ${files1.problems.length} refusals.`);
+    console.log(`1. files: ${files1.count} module files of the base compared with the head; the head has ${files1.headFiles} Rust source files, exactly the map's; the permitted differences are ${Object.entries(permittedLiterals).map(([m, n]) => `${n} in ${m}.rs`).join(' and ')}; ${files1.problems.length} refusals.`);
 
     const facadeA = readFileSync(join(base, 'contracts/command/rust-facade.json')), facadeB = readFileSync(join(head, 'contracts/command/rust-facade.json'));
     if (!facadeA.equals(facadeB)) refuse('contracts/command/rust-facade.json differs between the base and the head');
@@ -294,6 +372,10 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     }
     if (option('--base-receipts') && option('--head-receipts')) {
       const r = checkReceipts(readFileSync(option('--base-receipts'), 'utf8'), readFileSync(option('--head-receipts'), 'utf8'));
+      for (const [label, dir, layout] of [['base', base, baseLayout], ['head', head, headLayout]]) {
+        const emitted = receiptEmitters(dir, layout);
+        if (emitted.join() !== receiptPrefixes.join()) r.problems.push(`the ${label} tree emits the receipt families ${emitted.join(', ')}; the list names ${receiptPrefixes.join(', ')}`);
+      }
       r.problems.forEach(refuse);
       console.log(`7. receipts: ${r.count} receipt lines, the same multiset at the base and the head (${Object.entries(r.anywhere).map(([p, n]) => `${p} ${n}`).join(', ')}); ${r.problems.length} refusals.`);
     }
