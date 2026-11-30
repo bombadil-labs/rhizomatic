@@ -96,11 +96,17 @@ refused. A file may import its own package and lower tiers. The driver `store-sq
 import `store`. The owner rules above still apply to every import.
 
 The check reads only `.ts` files that are not `.d.ts`, and it refuses any other file under `src`.
+It refuses a local import specifier with `#` or `?`, or one that a URL resolves to another path.
 The only module loader is pinned in `hostModules` by exact source text: its import, its calls,
-its constants and the modules it loads. Any other use of `node:module` or `createRequire` is
-refused, also forms that TypeScript accepts, such as a namespace import. A change to loader code
-needs a change to the pin, and that is the review point. `tools/package-boundary-scan.mjs`
-holds the tier order.
+and the top-level statements that declare each name in a call. Any other use of `node:module`
+or `createRequire` is refused, also forms that TypeScript accepts, such as a namespace import.
+A change to loader code needs a change to the pin, and that is the review point.
+`tools/package-boundary-scan.mjs` holds the tier order.
+
+The check stops an import across a tier boundary that a developer writes by mistake. It is not a
+proof against code that is written to deceive it. A declared host module still needs review by a
+person, and the loader pin marks where.
+
 `tools/check-package-graph.test.mjs` plants each refusal.
 
 [vector-packages.json](../contracts/vector-packages.json) gives every vector file one accountable

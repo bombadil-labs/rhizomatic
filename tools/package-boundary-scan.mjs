@@ -47,7 +47,19 @@ export const hostModules = {
     loader: {
       import: 'import { createRequire } from "node:module";',
       calls: ["createRequire(location())(DRIVER)"],
-      constants: ['const DRIVER = "better-sqlite3";'],
+      statements: [
+        'const DRIVER = "better-sqlite3";',
+        [
+          "function location(): string {",
+          '  if (typeof import.meta.url === "string" && /^file:/i.test(import.meta.url))',
+          "    return import.meta.url;",
+          '  if (typeof __filename === "string" && isAbsolute(__filename)) return __filename;',
+          "  throw new Error(",
+          "    `@bombadil/rhizomatic/store/sqlite cannot find its own module location, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,",
+          "  );",
+          "}",
+        ].join("\n"),
+      ],
       loads: ["better-sqlite3"],
     },
     reason:
@@ -206,12 +218,18 @@ export function scanBoundarySource(ts, ast, file, owner) {
       node !== pinned[0]?.moduleSpecifier
     )
       fail(`${node.text} outside a pinned loader import`);
+    const declared = ts.isComputedPropertyName(node) ? node.expression : node;
     if (
-      ts.isIdentifier(node) &&
+      (ts.isIdentifier(declared) ||
+        ts.isStringLiteral(declared) ||
+        ts.isNoSubstitutionTemplateLiteral(declared)) &&
       node.parent?.name === node &&
       !ts.isPropertyAccessExpression(node.parent)
     )
-      declarations.set(node.text, (declarations.get(node.text) ?? 0) + 1);
+      declarations.set(declared.text, [
+        ...(declarations.get(declared.text) ?? []),
+        node.parent,
+      ]);
     if (
       ts.isIdentifier(node) &&
       node.text === "createRequire" &&
@@ -232,17 +250,24 @@ export function scanBoundarySource(ts, ast, file, owner) {
       [...loader.calls].sort().join("\n")
     )
       fail("createRequire calls do not match their pin");
-    for (const constant of loader.constants)
-      if (ast.statements.filter((s) => s.getText(ast) === constant).length !== 1)
-        fail(`loader constant does not match its pin: ${constant}`);
+    const topLevel = (node) =>
+      node.parent === ast ? node : node.parent && topLevel(node.parent);
     const names = (node) =>
       ts.isIdentifier(node)
         ? [node.text]
         : node.getChildren(ast).flatMap((child) => names(child));
     for (const call of loaderCalls)
-      for (const name of names(call))
-        if (name !== "createRequire" && declarations.get(name) !== 1)
-          fail(`loader name ${name} is not declared exactly once`);
+      for (const name of names(call)) {
+        if (name === "createRequire") continue;
+        const found = declarations.get(name) ?? [];
+        if (
+          found.length !== 1 ||
+          !loader.statements.includes(topLevel(found[0])?.getText(ast))
+        )
+          fail(
+            `loader name ${name} is not declared exactly once, by a pinned statement`,
+          );
+      }
     for (const load of loader.loads) add(load, "runtime", undefined);
   }
   function visit(node) {

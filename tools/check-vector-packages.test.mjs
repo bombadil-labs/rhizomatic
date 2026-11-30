@@ -122,6 +122,7 @@ test("an existing run must name at least one test or tool file that exists", () 
     ["tools"],
     [""],
     ["tools/no-such-tool.mjs"],
+    ["tools/check-vector-packages.mjs", "tools"],
   ]) {
     const r = record();
     if (at === undefined) delete existingRun(r).at;
@@ -140,6 +141,20 @@ test("a pending run that names a file fails", () => {
     .flatMap((v) => v.runs ?? [])
     .find((x) => x.status === "pending");
   pending.at = ["tools/check-vector-packages.mjs"];
+  assert.throws(() => checkVectorPackages(r, vectorFiles()), /invalid run for/);
+});
+
+test("a pending run with an empty at fails", () => {
+  const r = record();
+  r.vectors
+    .flatMap((v) => v.runs ?? [])
+    .find((x) => x.status === "pending").at = [];
+  assert.throws(() => checkVectorPackages(r, vectorFiles()), /invalid run for/);
+});
+
+test("a run with no status fails even when its at is valid", () => {
+  const r = record();
+  delete existingRun(r).status;
   assert.throws(() => checkVectorPackages(r, vectorFiles()), /invalid run for/);
 });
 

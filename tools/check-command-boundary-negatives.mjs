@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { hostModules } from "./package-boundary-scan.mjs";
+const loader = hostModules["storage/sqlite-store.ts"].loader;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = mkdtempSync(join(tmpdir(), "command-boundary-"));
 try {
@@ -308,7 +310,13 @@ try {
       "declared module location",
       {
         "storage/sqlite-store.ts":
-          'import { createRequire } from "node:module";\nconst DRIVER = "better-sqlite3";\nfunction location(): string { return import.meta.url; }\nexport const driver = createRequire(location())(DRIVER);\nexport const source=typeof import.meta.url==="string"?import.meta.url:typeof __filename;',
+          [
+            loader.import,
+            'import { isAbsolute } from "node:path";',
+            ...loader.statements,
+            `export const driver = ${loader.calls[0]};`,
+            'export const source=typeof import.meta.url==="string"?import.meta.url:typeof __filename;',
+          ].join("\n"),
       },
     ],
     [

@@ -6,11 +6,13 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hostModules } from "./package-boundary-scan.mjs";
 
 const checker = fileURLToPath(
   new URL("./check-package-graph.mjs", import.meta.url),
@@ -125,6 +127,54 @@ test("an override whose package is not one known name fails", () => {
       }),
       /invalid package files: storage/,
     );
+});
+
+test("--partial-source may not name the production source tree through a symlink", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-package-graph-link-"));
+  try {
+    const link = join(dir, "src");
+    symlinkSync(
+      fileURLToPath(new URL("../implementations/ts/src", import.meta.url)),
+      link,
+    );
+    const result = spawnSync(
+      process.execPath,
+      [checker, "--source", link, "--partial-source"],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.match(result.stderr, /--partial-source may not name the production source tree/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a local import specifier with a fragment or a query fails", () => {
+  for (const specifier of [
+    "../command/materialization-basis.js#/../../storage/store.js",
+    "./store.js?x",
+  ])
+    refused(
+      run({
+        files: {
+          "storage/audit-probe.ts": `import "${specifier}";`,
+          "storage/store.ts": "export const x = 1;",
+        },
+      }),
+      /unsupported local import specifier/,
+    );
+});
+
+test("a local import specifier that a URL resolves elsewhere fails", () => {
+  refused(
+    run({
+      files: {
+        "storage/audit-probe.ts": 'import "./%73tore.js";',
+        "storage/store.ts": "export const x = 1;",
+      },
+    }),
+    /unsupported local import specifier/,
+  );
 });
 
 test("--partial-source may not name the production source tree", () => {
@@ -300,13 +350,14 @@ test("a directory named aggregate is not the source root and fails", () => {
   );
 });
 
+const pin = hostModules["storage/sqlite-store.ts"].loader;
+const [CONSTANT, LOCATION] = pin.statements;
 const LOADER = [
-  'import { createRequire } from "node:module";',
-  'const DRIVER = "better-sqlite3";',
-  "function location(): string {",
-  "  return import.meta.url;",
-  "}",
-  "export const driver = createRequire(location())(DRIVER);",
+  pin.import,
+  'import { isAbsolute } from "node:path";',
+  CONSTANT,
+  LOCATION,
+  `export const driver = ${pin.calls[0]};`,
 ].join("\n");
 const loader = (source) => run({ files: { "storage/sqlite-store.ts": source } });
 
@@ -393,7 +444,51 @@ const loaderRefusals = [
   [
     "a changed constant statement",
     LOADER.replace('"better-sqlite3";', '"../command/b.js";'),
-    /loader constant does not match its pin/,
+    /loader name DRIVER is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "the constant's name declared again as a quoted enum member",
+    LOADER +
+      '\nexport enum Probe { "DRIVER" = "../command/b.js", Count = 1 }',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant's name declared again as a computed property",
+    LOADER + '\nexport const o = { ["DRIVER"]: 1 };',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant moved inside a function",
+    LOADER.replace(CONSTANT, `export function g() {\n  ${CONSTANT}\n  return DRIVER;\n}`),
+    /loader name DRIVER is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "a base function with a changed body",
+    LOADER.replace(
+      "    return import.meta.url;",
+      '    return new URL("../command/base.js", import.meta.url).href;',
+    ),
+    /loader name location is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "a base function that is not declared",
+    LOADER.replace(LOCATION, ""),
+    /loader name location is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "a file with no pinned call",
+    LOADER.replace(`export const driver = ${pin.calls[0]};`, ""),
+    /createRequire calls do not match their pin/,
+  ],
+  [
+    "a dynamic import of the bare module spelling",
+    LOADER + '\nexport const m = import("module");',
+    /module outside a pinned loader import/,
+  ],
+  [
+    "a template literal node:module",
+    LOADER + "\nexport const m = import(`node:module`);",
+    /node:module outside a pinned loader import/,
   ],
 ];
 for (const [name, source, pattern] of loaderRefusals)

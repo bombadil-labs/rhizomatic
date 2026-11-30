@@ -8,7 +8,7 @@
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   hostModules,
   packageDrivers,
@@ -111,6 +111,13 @@ const fileName = (path) => relative(src, path).split(sep).join("/");
 
 function localTarget(from, specifier) {
   if (!specifier.startsWith(".")) return undefined;
+  if (
+    fileURLToPath(new URL(specifier, pathToFileURL(from))) !==
+    resolve(dirname(from), specifier)
+  )
+    throw new Error(
+      `${relative(src, from)}: unsupported local import specifier ${specifier}`,
+    );
   const path = resolve(dirname(from), specifier.replace(/\.js$/, ".ts"));
   if (!path.startsWith(src + sep) || !existsSync(path) || !scanned.has(path)) {
     throw new Error(
