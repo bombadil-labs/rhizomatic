@@ -5,9 +5,13 @@
 
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeDelta } from "../../src/delta/set.js";
-import { openSqliteStore } from "../../src/storage/sqlite-store.js";
-import { StoreError, type AppendResult, type PeerStore } from "../../src/storage/store.js";
+import { makeDelta } from "../../packages/algebra/src/delta/set.js";
+import { openSqliteStore } from "../../packages/store-sqlite/src/storage/sqlite-store.js";
+import {
+  StoreError,
+  type AppendResult,
+  type PeerStore,
+} from "../../packages/store/src/storage/store.js";
 
 export const BATCH = 8;
 export const CRASH_PEER = "peer:crash";

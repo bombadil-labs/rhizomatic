@@ -12,13 +12,13 @@ import {
   map,
   tstr,
   type CborValue,
-} from "../src/delta/cbor.js";
-import { canonicalBytes, claimsToCbor } from "../src/delta/delta.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
+} from "../packages/algebra/src/delta/cbor.js";
+import { canonicalBytes, claimsToCbor } from "../packages/algebra/src/delta/delta.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import { hexToBytes } from "@noble/hashes/utils";
-import { bytesToHex, contentAddress } from "../src/delta/hash.js";
-import { claimsToJson, parseClaims } from "../src/delta/json-profile.js";
+import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { claimsToJson, parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 function serializeCommandDelta(d: Delta) {
   return {
     id: d.id,
@@ -31,10 +31,10 @@ import {
   termHash,
   schemaCanonicalHex,
   schemaHash,
-} from "../src/syntax/term-io.js";
-import { hviewCanonicalHex, type HView } from "../src/algebra/hview.js";
-import type { Delta, Target } from "../src/delta/types.js";
-import type { Schema, Term } from "../src/syntax/model.js";
+} from "../packages/algebra/src/syntax/term-io.js";
+import { hviewCanonicalHex, type HView } from "../packages/algebra/src/algebra/hview.js";
+import type { Delta, Target } from "../packages/algebra/src/delta/types.js";
+import type { Schema, Term } from "../packages/algebra/src/syntax/model.js";
 const C_EMPTY = encode(map([]));
 const prefix = "rhizomatic.materialization.";
 const seeds = {

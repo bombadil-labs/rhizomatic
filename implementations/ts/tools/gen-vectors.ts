@@ -5,15 +5,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { canonicalHex, computeId } from "../src/delta.js";
-import { bytesToHex } from "../src/hash.js";
-import { packId, packSet } from "../src/pack.js";
-import { makeManifestClaims } from "../src/reactor.js";
-import { aliasClosure, evalTerm, resultCanonicalHex, type AliasedSpec } from "../src/eval.js";
-import { relationSignature, relationSignatureCanonicalHex } from "../src/alias.js";
-import { VOCAB_PREFIX } from "../src/vocab.js";
-import { b64uEncode } from "../src/b64u.js";
-import { claimsToJson, parseClaims } from "../src/json-profile.js";
+import { canonicalHex, computeId } from "../packages/algebra/src/delta/delta.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import { packId, packSet } from "../packages/store/src/storage/pack.js";
+import { makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
+import {
+  aliasClosure,
+  evalTerm,
+  resultCanonicalHex,
+  type AliasedSpec,
+} from "../packages/algebra/src/resolve/eval.js";
+import {
+  relationSignature,
+  relationSignatureCanonicalHex,
+} from "../packages/algebra/src/delta/alias.js";
+import { VOCAB_PREFIX } from "../packages/algebra/src/delta/vocab.js";
+import { b64uEncode } from "../packages/algebra/src/delta/b64u.js";
+import { claimsToJson, parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 import {
   HYPER_SCHEMA_SCHEMA,
   SCHEMA_SCHEMA,
@@ -21,17 +29,31 @@ import {
   loadSchema,
   publishHyperSchemaClaims,
   publishSchemaClaims,
-} from "../src/schema-deltas.js";
-import { SchemaRegistry } from "../src/schema.js";
-import { viewCanonicalHex, viewToJson, type View } from "../src/resolution.js";
-import { schemaCanonicalHex, termCanonicalHex, termHash, termToJson } from "../src/term-io.js";
+} from "../packages/algebra/src/schema-load/schema-deltas.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import {
+  viewCanonicalHex,
+  viewToJson,
+  type View,
+} from "../packages/algebra/src/resolve-kernel/resolution.js";
+import {
+  schemaCanonicalHex,
+  termCanonicalHex,
+  termHash,
+  termToJson,
+} from "../packages/algebra/src/syntax/term-io.js";
 import { ED25519_TORSION_SUBGROUP, ed25519 } from "@noble/curves/ed25519";
 import { sha512 } from "@noble/hashes/sha2";
 import { concatBytes, hexToBytes } from "@noble/hashes/utils";
-import { DeltaSet, makeDelta } from "../src/set.js";
-import { authorForSeed, publicKeyFromSeed, signClaims, verifyDelta } from "../src/sign.js";
-import { parsePred, parseSchema, parseTerm } from "../src/term-json.js";
-import { ParseError } from "../src/delta/parse-error.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import {
+  authorForSeed,
+  publicKeyFromSeed,
+  signClaims,
+  verifyDelta,
+} from "../packages/algebra/src/delta/sign.js";
+import { parsePred, parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { ParseError } from "../packages/algebra/src/delta/parse-error.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(here, "../../../vectors/l0-delta");

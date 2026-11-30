@@ -24,8 +24,11 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, expect, it } from "vitest";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
-import type { PeerStore, PurgeReport } from "../src/storage/store.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import type { PeerStore, PurgeReport } from "../packages/store/src/storage/store.js";
 import {
   appearance,
   deadMarkers,
@@ -69,10 +72,14 @@ function generator(seed: number) {
 
 /** The child, serving purges; one line at a time from its output. */
 function server() {
-  const proc = spawn(process.execPath, ["--import", "tsx", childScript, "-", "-", "serve", "[]"], {
-    cwd: resolve(here, ".."),
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", childScript, "-", "-", "serve", "[]"],
+    {
+      cwd: resolve(here, ".."),
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   let errors = "";
   proc.stderr.on("data", (chunk: Buffer) => (errors += chunk.toString()));
   const lines: string[] = [];

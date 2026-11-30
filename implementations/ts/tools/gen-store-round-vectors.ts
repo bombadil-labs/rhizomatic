@@ -6,11 +6,11 @@
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { Reactor } from "../src/reactor/reactor.js";
-import { resultCanonicalHex } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import { parseTerm } from "../src/syntax/term-json.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { roundVectors } from "./store-round-vectors.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

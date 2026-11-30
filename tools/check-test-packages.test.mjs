@@ -93,7 +93,7 @@ test("the bucket is integration for peer with store-sqlite, else the package tha
   assert.equal(b(), undefined);
 });
 
-test("the rule follows support files, counts a forwarding file as its target, stops at an aggregate entry, and refuses forms that it does not read", () => {
+test("the rule follows support files, counts the first source module that it reaches, stops at an aggregate entry, and refuses forms that it does not read", () => {
   const dir = mkdtempSync(join(tmpdir(), "rhz-test-packages-"));
   try {
     const { ts } = copySourceTree(dir);
@@ -108,18 +108,29 @@ test("the rule follows support files, counts a forwarding file as its target, st
     assert.deepEqual(
       plant({
         "test/a.test.ts": 'import { x } from "./support/s.js"; export { x };',
-        "test/support/s.ts": 'export { ReactorX as x } from "../../src/reactor.js";',
-        "test/b.test.ts": 'import type { X } from "../src/set.js"; export type Y = X;',
-        "test/c.test.ts": 'import "../src/index.js"; import "../src/storage/sqlite-store.js";',
+        "test/support/s.ts": 'export { ReactorX as x } from "../../packages/peer/src/reactor/reactor.js";',
+        "test/b.test.ts": 'import type { X } from "../packages/algebra/src/delta/set.js"; export type Y = X;',
+        "test/c.test.ts": 'import "../src/index.js"; import "../packages/store-sqlite/src/storage/sqlite-store.js";',
       }),
       { "test/a.test.ts": "peer", "test/b.test.ts": "algebra", "test/c.test.ts": "aggregate" },
     );
+    // A tier package name counts as the entry that it names.
+    assert.deepEqual(
+      plant({
+        "test/e.test.ts": 'import { openStore } from "@bombadil/rhizomatic-store"; void openStore;',
+        "test/f.test.ts": 'import type { X } from "@bombadil/rhizomatic-store/driver"; import "@bombadil/rhizomatic-store-sqlite"; export type Y = X;',
+        "test/g.test.ts": 'import "@bombadil/rhizomatic-peer/node/http"; import "@bombadil/rhizomatic-store-sqlite";',
+      }),
+      { "test/e.test.ts": "store", "test/f.test.ts": "store-sqlite", "test/g.test.ts": "integration" },
+    );
     for (const [text, pattern] of [
-      ['const m = require("../src/set.js");', /test\/d\.test\.ts: a require call, which the check does not read/],
+      ['const m = require("../packages/algebra/src/delta/set.js");', /test\/d\.test\.ts: a require call, which the check does not read/],
       ['import "@bombadil/rhizomatic";', /test\/d\.test\.ts: an import of @bombadil\/rhizomatic, which the check does not read/],
-      ['import x = require("../src/set.js");', /test\/d\.test\.ts: an import-equals form/],
+      ['import "@bombadil/rhizomatic/node";', /test\/d\.test\.ts: an import of @bombadil\/rhizomatic\/node, which the check does not read/],
+      ['import "@bombadil/rhizomatic-peer/nothing";', /@bombadil\/rhizomatic-peer has no entry \.\/nothing/],
+      ['import x = require("../packages/algebra/src/delta/set.js");', /test\/d\.test\.ts: an import-equals form/],
       ['import "./missing.js";', /test\/d\.test\.ts: unresolved local import \.\/missing\.js/],
-      ['const p = "../src/set.js"; await import(p);', /test\/d\.test\.ts starts a process, bundles or loads a computed module, and has no runtime record/],
+      ['const p = "../packages/algebra/src/delta/set.js"; await import(p);', /test\/d\.test\.ts starts a process, bundles or loads a computed module, and has no runtime record/],
       ['import { spawnSync } from "node:child_process"; spawnSync("x");', /test\/d\.test\.ts starts a process/],
       ['import ts from "typescript"; export const t = ts;', /test\/d\.test\.ts starts a process/],
     ])
@@ -150,12 +161,12 @@ function planted(run) {
 test("a runtime import of child_process under either spelling needs a runtime record, and a type-only import does not", () =>
   planted((plant, dir) => {
     for (const spelling of ["child_process", "node:child_process"]) {
-      plant({ "test/d.test.ts": `import { spawnSync } from "${spelling}"; import "../src/set.js"; spawnSync("x");` });
+      plant({ "test/d.test.ts": `import { spawnSync } from "${spelling}"; import "../packages/algebra/src/delta/set.js"; spawnSync("x");` });
       assert.throws(() => deriveTestPackages({ runtime: {} }, dir), /test\/d\.test\.ts starts a process/);
     }
     for (const text of [
-      'import type { ChildProcess } from "node:child_process"; import "../src/set.js"; export type C = ChildProcess;',
-      'import { type ChildProcess } from "child_process"; import "../src/set.js"; export type C = ChildProcess;',
+      'import type { ChildProcess } from "node:child_process"; import "../packages/algebra/src/delta/set.js"; export type C = ChildProcess;',
+      'import { type ChildProcess } from "child_process"; import "../packages/algebra/src/delta/set.js"; export type C = ChildProcess;',
     ]) {
       plant({ "test/d.test.ts": text });
       assert.deepEqual(deriveTestPackages({ runtime: {} }, dir), { "test/d.test.ts": "algebra" });
@@ -165,9 +176,9 @@ test("a runtime import of child_process under either spelling needs a runtime re
 test("a support barrel and a helper that import each other give every test the same packages, in either order of visit", () =>
   planted((plant, dir) => {
     const support = {
-      "test/support/barrel.ts": 'export { helper } from "./helper.js"; export type { Reactor } from "../../src/reactor.js";',
+      "test/support/barrel.ts": 'export { helper } from "./helper.js"; export type { Reactor } from "../../packages/peer/src/reactor/reactor.js";',
       "test/support/helper.ts":
-        'import type { Reactor } from "./barrel.js"; import type { Delta } from "../../src/types.js"; export const helper = (r?: Reactor, d?: Delta) => [r, d];',
+        'import type { Reactor } from "./barrel.js"; import type { Delta } from "../../packages/algebra/src/delta/types.js"; export const helper = (r?: Reactor, d?: Delta) => [r, d];',
     };
     plant({ ...support, "test/a.test.ts": 'import { helper } from "./support/barrel.js"; helper();', "test/b.test.ts": 'import { helper } from "./support/helper.js"; helper();' });
     assert.deepEqual(deriveTestPackages({ runtime: {} }, dir), { "test/a.test.ts": "peer", "test/b.test.ts": "peer" });
@@ -178,25 +189,25 @@ test("a support barrel and a helper that import each other give every test the s
 test("a local import of a file kind that the check does not read fails", () =>
   planted((plant, dir) => {
     for (const [file, text] of [
-      ["test/support/h.cjs", 'module.exports = require("../../src/reactor.js");'],
+      ["test/support/h.cjs", 'module.exports = require("../../packages/peer/src/reactor/reactor.js");'],
       ["test/support/h.json", "{}"],
-      ["test/support/h.js", 'export * from "../../src/reactor.js";'],
+      ["test/support/h.js", 'export * from "../../packages/peer/src/reactor/reactor.js";'],
     ]) {
       const name = file.split("/").pop();
-      plant({ [file]: text, "test/d.test.ts": `import "./support/${name}"; import "../src/set.js";` });
+      plant({ [file]: text, "test/d.test.ts": `import "./support/${name}"; import "../packages/algebra/src/delta/set.js";` });
       assert.throws(
         () => deriveTestPackages({ runtime: {} }, dir),
         new RegExp(`test/d\\.test\\.ts: a local import of \\./support/${name.replace(".", "\\.")}, a file kind that the check does not read`),
       );
     }
-    plant({ "test/support/dir/x.ts": "", "test/d.test.ts": 'import "./support/dir"; import "../src/set.js";' });
+    plant({ "test/support/dir/x.ts": "", "test/d.test.ts": 'import "./support/dir"; import "../packages/algebra/src/delta/set.js";' });
     assert.throws(() => deriveTestPackages({ runtime: {} }, dir), /a file kind that the check does not read/);
   }));
 
 test("the fixed point of sqlite-store.test.ts holds", () =>
   planted((plant, dir) => {
     plant({
-      "test/sqlite-store.test.ts": 'import "../src/delta/set.js";',
+      "test/sqlite-store.test.ts": 'import "../packages/algebra/src/delta/set.js";',
       "test/package-entries.test.ts": 'import "../src/index.js";',
     });
     assert.throws(

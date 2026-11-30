@@ -13,16 +13,19 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { SQLITE_STATEMENTS } from "../src/storage/sqlite-statements.js";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { SQLITE_STATEMENTS } from "../packages/store-sqlite/src/storage/sqlite-statements.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   type PeerStore,
   type ProofReport,
   type PurgeReport,
   type Store,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { marked, markersOf, scan, space, writerOf, type Marked } from "./support/sqlite-erasure.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -172,10 +175,14 @@ function watch(
 
 /** A child running one job; a wait for each whole line it prints, and its end. */
 function child(job: Record<string, unknown>) {
-  const proc = spawn(process.execPath, ["--import", "tsx", childScript, JSON.stringify(job)], {
-    cwd: pkg,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+    {
+      cwd: pkg,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   children.push(proc);
   let out = "";
   let errors = "";
@@ -492,8 +499,8 @@ describe.skipIf(!PROVEN_HERE)("prove on the SQLite store (Linux)", () => {
 });
 
 describe("prove on a store that cannot prove", () => {
-  type Module = typeof import("../src/storage/sqlite-store.js");
-  const SUBPATH = "../src/storage/sqlite-store.js";
+  type Module = typeof import("../packages/store-sqlite/src/storage/sqlite-store.js");
+  const SUBPATH = "../packages/store-sqlite/src/storage/sqlite-store.js";
   /** The store module evaluated anew while the platform reads `name`. */
   async function on(name: string): Promise<Module> {
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;

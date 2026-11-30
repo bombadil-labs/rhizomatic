@@ -18,34 +18,40 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { captureScope } from "../src/reactor/store-read.js";
-import { StoreViews } from "../src/reactor/store-views.js";
-import { runViewsConformance, type StoreViewsDocument } from "../src/reactor/views-conformance.js";
-import { runFollowConformance } from "../src/storage/follow-conformance.js";
-import { followFeed, positionOf } from "../src/storage/follow.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { captureScope } from "../packages/peer/src/reactor/store-read.js";
+import { StoreViews } from "../packages/peer/src/reactor/store-views.js";
+import {
+  runViewsConformance,
+  type StoreViewsDocument,
+} from "../packages/peer/src/reactor/views-conformance.js";
+import { runFollowConformance } from "../packages/store/src/storage/follow-conformance.js";
+import { followFeed, positionOf } from "../packages/store/src/storage/follow.js";
 import {
   runFreshnessConformance,
   type FreshnessWitness,
-} from "../src/storage/freshness-conformance.js";
-import { checkFresh, touching } from "../src/storage/freshness.js";
-import { openStore } from "../src/storage/open-store.js";
-import { SQLITE_STORE_FORMAT, openSqliteStore } from "../src/storage/sqlite-store.js";
-import { runStoreConformance } from "../src/storage/store-conformance.js";
+} from "../packages/store/src/storage/freshness-conformance.js";
+import { checkFresh, touching } from "../packages/store/src/storage/freshness.js";
+import { openStore } from "../packages/store/src/storage/open-store.js";
+import {
+  SQLITE_STORE_FORMAT,
+  openSqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import { runStoreConformance } from "../packages/store/src/storage/store-conformance.js";
 import type {
   StoreFollowDocument,
   StoreFreshnessDocument,
   StoreScopeDocument,
   StoreScriptsDocument,
-} from "../src/storage/store-vector-format.js";
+} from "../packages/store/src/storage/store-vector-format.js";
 import {
   StoreError,
   type PeerStore,
   type Store,
   type StoreErrorCode,
   type VerifiedDelta,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 import { moveByPurge, sacrificial } from "./support/move-snapshot.js";
 

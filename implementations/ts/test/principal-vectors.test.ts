@@ -3,24 +3,28 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { computeId } from "../src/delta.js";
-import { parseClaims } from "../src/json-profile.js";
-import { associatedKeys, authorsForPrincipal, resolvePrincipal } from "../src/principal.js";
+import { computeId } from "../packages/algebra/src/delta/delta.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import {
+  associatedKeys,
+  authorsForPrincipal,
+  resolvePrincipal,
+} from "../packages/peer/src/principal/principal.js";
 import {
   evalPrincipalTerm,
   principalResolver,
   principalResolverForReactor,
   registerPrincipalMaterialization,
-} from "../src/principal.js";
-import { Reactor } from "../src/reactor.js";
-import { verifyDelta } from "../src/sign.js";
-import { evalTerm, resultCanonicalHex } from "../src/eval.js";
-import type { Term } from "../src/eval.js";
-import { parseTerm } from "../src/term-json.js";
-import { termToJson } from "../src/term-io.js";
-import { termHash } from "../src/term-io.js";
-import { SchemaRegistry } from "../src/schema.js";
-import type { Delta } from "../src/types.js";
+} from "../packages/peer/src/principal/principal.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { verifyDelta } from "../packages/algebra/src/delta/sign.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import type { Term } from "../packages/algebra/src/resolve/eval.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { termToJson } from "../packages/algebra/src/syntax/term-io.js";
+import { termHash } from "../packages/algebra/src/syntax/term-io.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vector = JSON.parse(

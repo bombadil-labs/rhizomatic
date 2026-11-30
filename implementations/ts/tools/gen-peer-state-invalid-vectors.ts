@@ -11,7 +11,7 @@ import {
   map,
   tstr,
   type CborValue,
-} from "../src/cbor.js";
+} from "../packages/algebra/src/delta/cbor.js";
 
 const root = resolve(import.meta.dirname, "../../..");
 const state = JSON.parse(readFileSync(resolve(root, "vectors/peer/state.json"), "utf8")) as {

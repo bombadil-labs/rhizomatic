@@ -13,10 +13,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compareUtf8 } from "../src/delta/cbor.js";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { DeltaSet, makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
+import { compareUtf8 } from "../packages/algebra/src/delta/cbor.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet, makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import {
   CACHED_ROUNDS,
   STANDARD_ROUNDS,
@@ -35,27 +35,27 @@ import {
   type StoreRead,
   type StoreReadRequest,
   type StoreRoundReport,
-} from "../src/reactor/store-read.js";
-import { anchorAnalysis, hviewAnchors } from "../src/resolve/anchored.js";
-import type { HView } from "../src/algebra/hview.js";
+} from "../packages/peer/src/reactor/store-read.js";
+import { anchorAnalysis, hviewAnchors } from "../packages/algebra/src/resolve/anchored.js";
+import type { HView } from "../packages/algebra/src/algebra/hview.js";
 import {
   evalTerm,
   evalTermWithHooks,
   resultCanonicalHex,
   type ChildMemo,
   type EvalResult,
-} from "../src/resolve/eval.js";
-import { EvaluationBudget } from "../src/resolve/evaluation-budget.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import { createFetchCache } from "../src/storage/fetch-cache.js";
-import { validityWindow } from "../src/storage/freshness.js";
-import { createMemoryStore, type StoreMeter } from "../src/storage/memory-store.js";
+} from "../packages/algebra/src/resolve/eval.js";
+import { EvaluationBudget } from "../packages/algebra/src/resolve/evaluation-budget.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { createFetchCache } from "../packages/store/src/storage/fetch-cache.js";
+import { validityWindow } from "../packages/store/src/storage/freshness.js";
+import { createMemoryStore, type StoreMeter } from "../packages/store/src/storage/memory-store.js";
 import {
   PUSHDOWN_FIELDS,
   passesSelection,
   scopeOver,
   type PushdownField,
-} from "../src/storage/store-vector-format.js";
+} from "../packages/store/src/storage/store-vector-format.js";
 import {
   StoreError,
   StoreFaultError,
@@ -66,10 +66,10 @@ import {
   type Snapshot,
   type Store,
   type VerifiedDelta,
-} from "../src/storage/store.js";
-import type { SchemaRefT, Term } from "../src/syntax/model.js";
-import type { Bindings } from "../src/syntax/pred.js";
-import { parseTerm } from "../src/syntax/term-json.js";
+} from "../packages/store/src/storage/store.js";
+import type { SchemaRefT, Term } from "../packages/algebra/src/syntax/model.js";
+import type { Bindings } from "../packages/algebra/src/syntax/pred.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import {
   roundVectors,
   type RoundsAdmission,

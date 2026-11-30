@@ -1,16 +1,16 @@
 /** Pin canonical ordinary journal frames, their digest chain, and reconstructed image. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { bstr, encode, float, map, tstr } from "../src/delta/cbor.js";
-import { parseClaims } from "../src/delta/json-profile.js";
-import type { Delta } from "../src/delta/types.js";
-import { encodeDurablePeerState } from "../src/federation/durable-state.js";
+import { bstr, encode, float, map, tstr } from "../packages/algebra/src/delta/cbor.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { encodeDurablePeerState } from "../packages/peer/src/federation/durable-state.js";
 import {
   encodeOrdinaryJournalCheckpoint,
   encodeOrdinaryPeerFrame,
   ordinaryPeerFrameId,
   replayOrdinaryPeerFrames,
-} from "../src/federation/ordinary-journal.js";
+} from "../packages/peer/src/federation/ordinary-journal.js";
 
 const evidence = JSON.parse(
   readFileSync(

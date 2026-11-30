@@ -8,17 +8,20 @@
 
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   type ErasurePosture,
   type IntegrityFault,
   type PeerStore,
   StoreIntegrityError,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const fixture = sqliteFixture("rhizomatic-purge-damaged");

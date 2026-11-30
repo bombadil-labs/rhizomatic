@@ -1,8 +1,8 @@
 // Test/serialized adapter only: explicit debug model, never imported by the core.
-import { parseClaims, claimsToJson } from "../../src/delta/json-profile.js";
-import { parseSchema } from "../../src/syntax/term-json.js";
-import { schemaToJson } from "../../src/syntax/term-io.js";
-import type { HView, HVEntry } from "../../src/algebra/hview.js";
+import { parseClaims, claimsToJson } from "../../packages/algebra/src/delta/json-profile.js";
+import { parseSchema } from "../../packages/algebra/src/syntax/term-json.js";
+import { schemaToJson } from "../../packages/algebra/src/syntax/term-io.js";
+import type { HView, HVEntry } from "../../packages/algebra/src/algebra/hview.js";
 export function fixtureView(input: unknown): HView {
   const n = input as {
     id: string;

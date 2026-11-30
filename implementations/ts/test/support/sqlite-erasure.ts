@@ -13,9 +13,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { makeDelta } from "../../src/delta/set.js";
-import type { Delta } from "../../src/delta/types.js";
-import type { PeerStore, VerifiedDelta } from "../../src/storage/store.js";
+import { makeDelta } from "../../packages/algebra/src/delta/set.js";
+import type { Delta } from "../../packages/algebra/src/delta/types.js";
+import type { PeerStore, VerifiedDelta } from "../../packages/store/src/storage/store.js";
 
 export type Marked = {
   readonly delta: Delta;

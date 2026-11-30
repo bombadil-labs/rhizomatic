@@ -4,9 +4,9 @@
 // entry and an entry with no file.
 //
 // The rule. From a test file it follows every import of a test, support, tool or demo file. It
-// counts the first source module or entry that each import reaches. A compatibility forwarding
-// file at the source root counts as its target, and the rule stops there. Each aggregate entry
-// point counts as `aggregate`. A file that starts a process, bundles or loads a computed module
+// counts the first source module or entry that each import reaches, and the rule stops there. A
+// tier package name counts as the entry that it names.
+// Each aggregate entry point counts as `aggregate`. A file that starts a process, bundles or loads a computed module
 // (a runtime import of child_process, worker_threads, esbuild or the TypeScript compiler, with or
 // without the node: prefix, or a dynamic import of a computed specifier) has a `runtime` record: a reason, and the source keys
 // and files that it runs. `allSources` stands for every key of the package map, for a file that
@@ -20,11 +20,12 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "n
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  aggregateEntries,
   boundaryCards,
+  entryOfSpecifier,
   packageDrivers,
   packageTiers,
   sourceMap,
+  sourcePath,
   tsDirectory,
 } from "./package-boundary-scan.mjs";
 
@@ -72,7 +73,8 @@ export function bucketOf(counted) {
 export function deriveTestPackages(record, repository = root) {
   const ts = join(repository, tsDirectory);
   const typescript = createRequire(join(ts, "package.json"))("typescript");
-  const map = sourceMap({ ts, cards: boundaryCards(repository) });
+  const cards = boundaryCards(repository);
+  const map = sourceMap({ ts, cards });
   const runtime = record.runtime ?? {};
   const fail = (message) => {
     throw new Error(message);
@@ -84,24 +86,7 @@ export function deriveTestPackages(record, repository = root) {
       typescript.ScriptTarget.Latest,
       true,
     );
-  // A forwarding file counts as the module that it forwards.
-  const counted = (row) => {
-    if (row.owner !== "aggregate" || aggregateEntries[row.key]) return row;
-    const [statement, ...rest] = parse(row.path).statements;
-    if (
-      rest.length > 0 ||
-      !typescript.isExportDeclaration(statement) ||
-      !statement.moduleSpecifier
-    )
-      fail(`${row.key}: a forwarding file holds one export ... from`);
-    const target = map.byPath.get(
-      resolve(dirname(row.path), statement.moduleSpecifier.text.replace(/\.js$/, ".ts")),
-    );
-    if (!target) fail(`${row.key} forwards no source module`);
-    return target;
-  };
-  const packageOf = (row) =>
-    aggregateEntries[row.key] ? "aggregate" : counted(row).package;
+  const packageOf = (row) => row.package;
   // The local file of a relative specifier: the .ts file for a .js specifier when it exists. It
   // must be a source module, or a regular .ts or .mjs file; the check reads no other kind.
   const target = (from, specifier) => {
@@ -141,6 +126,9 @@ export function deriveTestPackages(record, repository = root) {
     const specifier = (text, type) => {
       if (text.startsWith(".")) return add(target(path, text));
       if (!type && sites.has(text.replace(/^node:/, ""))) result.site = true;
+      // A package name counts as the entry that it names (C-4 resolves it to source).
+      const entry = entryOfSpecifier(text);
+      if (entry) return add(sourcePath(entry, { ts, cards }));
       if (text.startsWith("@bombadil/") || text.startsWith("/") || text.startsWith("file:"))
         fail(`${name}: an import of ${text}, which the check does not read`);
     };

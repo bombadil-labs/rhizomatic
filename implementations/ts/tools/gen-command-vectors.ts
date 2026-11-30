@@ -1,11 +1,20 @@
 import { writeFileSync, readFileSync } from "node:fs";
-import { encode, map, tstr, bstr, float, array, bool, type CborValue } from "../src/delta/cbor.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import { claimsToJson } from "../src/delta/json-profile.js";
-import { canonicalHex } from "../src/delta/delta.js";
-import { contentAddress } from "../src/delta/hash.js";
-import { bytesToHex } from "../src/delta/hash.js";
-import type { Target, Delta } from "../src/delta/types.js";
+import {
+  encode,
+  map,
+  tstr,
+  bstr,
+  float,
+  array,
+  bool,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import { canonicalHex } from "../packages/algebra/src/delta/delta.js";
+import { contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import type { Target, Delta } from "../packages/algebra/src/delta/types.js";
 const seed = "01".repeat(32),
   receiver = authorForSeed(seed),
   id = "1e20" + "11".repeat(32),

@@ -34,7 +34,7 @@
       "allowed_dependencies": [],
       "package": "algebra",
       "source_mapping": {
-        "ts": "implementations/ts/src/delta",
+        "ts": "implementations/ts/packages/algebra/src/delta",
         "rust_candidate_modules": [
           "types.rs",
           "cbor.rs",
@@ -88,7 +88,7 @@
       ],
       "package": "algebra",
       "source_mapping": {
-        "ts": "implementations/ts/src/syntax",
+        "ts": "implementations/ts/packages/algebra/src/syntax",
         "rust_candidate_modules": [
           "types.rs",
           "term_json.rs",
@@ -134,7 +134,7 @@
       ],
       "package": "algebra",
       "source_mapping": {
-        "ts": "implementations/ts/src/schema",
+        "ts": "implementations/ts/packages/algebra/src/schema",
         "rust_candidate_modules": [
           "schema.rs"
         ]
@@ -179,7 +179,7 @@
       ],
       "package": "algebra",
       "source_mapping": {
-        "ts": "implementations/ts/src/algebra",
+        "ts": "implementations/ts/packages/algebra/src/algebra",
         "rust_candidate_modules": [
           "hview.rs"
         ]
@@ -221,7 +221,7 @@
       ],
       "package": "algebra",
       "source_mapping": {
-        "ts": "implementations/ts/src/resolve-kernel",
+        "ts": "implementations/ts/packages/algebra/src/resolve-kernel",
         "rust_candidate_modules": [
           "resolution.rs"
         ]
@@ -267,7 +267,7 @@
       ],
       "package": "algebra",
       "source_mapping": {
-        "ts": "implementations/ts/src/resolve",
+        "ts": "implementations/ts/packages/algebra/src/resolve",
         "rust_candidate_modules": [
           "eval.rs",
           "anchored.rs"
@@ -313,7 +313,7 @@
       ],
       "package": "algebra",
       "source_mapping": {
-        "ts": "implementations/ts/src/schema-load",
+        "ts": "implementations/ts/packages/algebra/src/schema-load",
         "rust_candidate_modules": [
           "schema_deltas.rs",
           "lens_binding.rs"
@@ -364,7 +364,7 @@
       ],
       "package": "peer",
       "source_mapping": {
-        "ts": "implementations/ts/src/reactor",
+        "ts": "implementations/ts/packages/peer/src/reactor",
         "rust_candidate_modules": [
           "reactor.rs",
           "materialize.rs",
@@ -412,7 +412,7 @@
       ],
       "package": "peer",
       "source_mapping": {
-        "ts": "implementations/ts/src/principal",
+        "ts": "implementations/ts/packages/peer/src/principal",
         "rust_candidate_modules": [
           "principal.rs"
         ]
@@ -465,7 +465,7 @@
         }
       ],
       "source_mapping": {
-        "ts": "implementations/ts/src/storage",
+        "ts": "implementations/ts/packages/store/src/storage (the two SQLite files: implementations/ts/packages/store-sqlite/src/storage)",
         "rust_candidate_modules": [
           "pack.rs",
           "store.rs",
@@ -516,7 +516,7 @@
       ],
       "package": "peer",
       "source_mapping": {
-        "ts": "implementations/ts/src/federation",
+        "ts": "implementations/ts/packages/peer/src/federation",
         "rust_candidate_modules": [
           "arrival.rs",
           "durable_state.rs",
@@ -577,7 +577,7 @@
       ],
       "package": "command",
       "source_mapping": {
-        "ts": "implementations/ts/src/derivation",
+        "ts": "implementations/ts/packages/command/src/derivation",
         "rust_candidate_modules": [
           "derivation.rs"
         ]

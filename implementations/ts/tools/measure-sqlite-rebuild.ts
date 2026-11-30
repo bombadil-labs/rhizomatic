@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   marked,
   markersOf,
@@ -84,7 +84,7 @@ async function main(rounds: number): Promise<void> {
 
     const proc = spawn(
       process.execPath,
-      ["--import", "tsx", fileURLToPath(import.meta.url), "child", path],
+      ["--conditions=source", "--import", "tsx", fileURLToPath(import.meta.url), "child", path],
       { stdio: ["ignore", "pipe", "inherit"] },
     );
     let out = "";

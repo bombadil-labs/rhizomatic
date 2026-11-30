@@ -14,16 +14,19 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { digestOf } from "../src/storage/digest.js";
-import { SQLITE_STATEMENTS } from "../src/storage/sqlite-statements.js";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
+import { digestOf } from "../packages/store/src/storage/digest.js";
+import { SQLITE_STATEMENTS } from "../packages/store-sqlite/src/storage/sqlite-statements.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   type DeleteReport,
   type PeerStore,
   type Snapshot,
   type VerifiedDelta,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import {
   appearance,
   marked,
@@ -84,10 +87,14 @@ async function open(path: string): Promise<SqliteStore> {
 
 /** A child running one job; a wait for each whole line it prints, and its end. */
 function child(job: Record<string, unknown>) {
-  const proc = spawn(process.execPath, ["--import", "tsx", childScript, JSON.stringify(job)], {
-    cwd: pkg,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+    {
+      cwd: pkg,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   children.push(proc);
   let out = "";
   let errors = "";
@@ -861,6 +868,7 @@ describe.skipIf(!PROVEN_HERE)("a purge across a delete and a re-create (Linux)",
           other = spawnSync(
             process.execPath,
             [
+              "--conditions=source",
               "--import",
               "tsx",
               childScript,
@@ -1201,10 +1209,14 @@ describe("fsck beside a running delete", () => {
         other === undefined
       ) {
         const job = { op: "recreate", path, peer: "peer:z", posture: "unproven", fill: 300 };
-        other = spawnSync(process.execPath, ["--import", "tsx", childScript, JSON.stringify(job)], {
-          cwd: pkg,
-          encoding: "utf8",
-        });
+        other = spawnSync(
+          process.execPath,
+          ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+          {
+            cwd: pkg,
+            encoding: "utf8",
+          },
+        );
       }
       return call();
     });
@@ -1285,7 +1297,10 @@ describe("the statements that read a peer", () => {
     fsckPeers:
       "fsck names a peer marked at this read as one fault; each later step of a peer reads its live row and stops without it",
   };
-  const source = readFileSync(resolve(here, "../src/storage/sqlite-store.ts"), "utf8");
+  const source = readFileSync(
+    resolve(here, "../packages/store-sqlite/src/storage/sqlite-store.ts"),
+    "utf8",
+  );
   /** The method of the store class that holds the text at `at`. */
   const methodAt = (at: number): string =>
     [...source.slice(0, at).matchAll(/^ {2}(?:async )?(#?\w+)\(/gm)].at(-1)![1]!;

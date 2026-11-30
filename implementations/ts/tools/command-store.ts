@@ -10,15 +10,18 @@ import {
   renameSync,
 } from "node:fs";
 import { dirname } from "node:path";
-import type { Delta } from "../src/delta/types.js";
-import { parseCommandDelta, serializeCommandDelta } from "../src/command-data/codec.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import {
+  parseCommandDelta,
+  serializeCommandDelta,
+} from "../packages/command/src/command-data/codec.js";
 import type {
   DurableOrdinaryJournalStore,
   OrdinaryJournalRead,
   OrdinaryJournalHead,
   ErasureJournalWrite,
-} from "../src/federation/ordinary-journal-peer.js";
-import type { PeerImageWrite } from "../src/federation/single-peer.js";
+} from "../packages/peer/src/federation/ordinary-journal-peer.js";
+import type { PeerImageWrite } from "../packages/peer/src/federation/single-peer.js";
 export type CommandStoreFault =
   | "conflict"
   | "committed-unconfirmed-persist"

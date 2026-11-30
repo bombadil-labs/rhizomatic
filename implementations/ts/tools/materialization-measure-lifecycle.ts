@@ -5,18 +5,18 @@
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import assert from "node:assert/strict";
-import * as sign from "../src/delta/sign.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
+import * as sign from "../packages/algebra/src/delta/sign.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
 import {
   parseCommandDelta,
   serializeCommandDelta,
   commandBytes,
-} from "../src/command-data/codec.js";
-import { readMaterializationDescription } from "../src/command-data/materialization-codec.js";
-import type { MaterializationSourceCapability } from "../src/federation/materialization-source.js";
+} from "../packages/command/src/command-data/codec.js";
+import { readMaterializationDescription } from "../packages/command/src/command-data/materialization-codec.js";
+import type { MaterializationSourceCapability } from "../packages/peer/src/federation/materialization-source.js";
 import type { MaterializationControlStore } from "../src/index.js";
-import { canonicalBytes } from "../src/delta/delta.js";
-import { bytesToHex } from "../src/delta/hash.js";
+import { canonicalBytes } from "../packages/algebra/src/delta/delta.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
 const counter = sign as unknown as { measurementReset(): void; measurementCount(): number };
 const f = JSON.parse(readFileSync(0, "utf8"));
 const hex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16));

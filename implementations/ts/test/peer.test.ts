@@ -1,11 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { Peer, syncBoth } from "../src/peer.js";
-import { makeManifestClaims } from "../src/reactor.js";
-import { makeDelta } from "../src/set.js";
-import { parseTerm } from "../src/term-json.js";
-import { parsePred } from "../src/term-json.js";
-import type { Claims } from "../src/types.js";
+import { Peer, syncBoth } from "../packages/peer/src/federation/peer.js";
+import { makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { parsePred } from "../packages/algebra/src/syntax/term-json.js";
+import type { Claims } from "../packages/algebra/src/delta/types.js";
 
 const seedA = "0a".repeat(32);
 const seedB = "0b".repeat(32);

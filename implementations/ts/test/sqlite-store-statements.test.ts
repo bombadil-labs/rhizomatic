@@ -7,10 +7,13 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
-import { makeDelta } from "../src/delta/set.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
 import { afterAll, describe, expect, it } from "vitest";
-import { SQLITE_SCHEMA, SQLITE_STATEMENTS } from "../src/storage/sqlite-statements.js";
-import { runStoreConformance } from "../src/storage/store-conformance.js";
+import {
+  SQLITE_SCHEMA,
+  SQLITE_STATEMENTS,
+} from "../packages/store-sqlite/src/storage/sqlite-statements.js";
+import { runStoreConformance } from "../packages/store/src/storage/store-conformance.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -126,7 +129,10 @@ describe("the statements a snapshot runs", () => {
   // and the last rail here shows that the snapshot runs them only after that comparison.
   const BOUND = "holding.seq <= @bound";
   const STRICT: readonly string[] = ["digestHeld", "digestRows"];
-  const source = readFileSync(resolve(here, "../src/storage/sqlite-store.ts"), "utf8");
+  const source = readFileSync(
+    resolve(here, "../packages/store-sqlite/src/storage/sqlite-store.ts"),
+    "utf8",
+  );
   const body = source.slice(source.indexOf("  #snapshot("), source.indexOf("  #changes("));
   const used = [...new Set([...body.matchAll(/this\.#s\.(\w+)/g)].map((m) => m[1]!))].sort();
 

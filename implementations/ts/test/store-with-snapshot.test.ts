@@ -6,18 +6,18 @@
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
 import { makeDelta, parseTerm } from "../src/index.js";
-import type { Delta } from "../src/delta/types.js";
-import { fetchScope, readAnchored } from "../src/reactor/store-read.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { fetchScope, readAnchored } from "../packages/peer/src/reactor/store-read.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   StoreFaultError,
   type PeerStore,
   type Snapshot,
   type Store,
-} from "../src/storage/store.js";
-import { withSnapshot, type SnapshotRetry } from "../src/storage/with-snapshot.js";
+} from "../packages/store/src/storage/store.js";
+import { withSnapshot, type SnapshotRetry } from "../packages/store/src/storage/with-snapshot.js";
 import { SACRIFICIAL, moveByPurge, sacrificial } from "./support/move-snapshot.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 

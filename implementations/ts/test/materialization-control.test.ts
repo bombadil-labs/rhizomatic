@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { bytesToHex } from "../src/delta/hash.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
 import {
   decodeMaterializationControl,
   encodeMaterializationControl,
@@ -14,7 +14,7 @@ import {
   MaterializationControlError,
   type MaterializationControlEntry,
   type MaterializationControlLimits,
-} from "../src/federation/materialization-control.js";
+} from "../packages/peer/src/federation/materialization-control.js";
 const url = new URL("../../../vectors/materialization/control-image.json", import.meta.url);
 const corpus = readFileSync(url);
 const vectors = JSON.parse(corpus.toString("utf8")) as {

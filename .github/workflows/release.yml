@@ -62,7 +62,13 @@ jobs:
       - name: publish (OIDC trusted publishing)
         # --provenance is spelled out despite docs claiming it's automatic (field reports differ).
         # Verified 2026-07-10: token exchange 201 against the package's Trusted Publisher config.
+        # SPEC-19 C-14: this step refuses until stage E, which removes the refusal.
         run: |
+          echo "Publishing is closed until SPEC-19 stage E."
+          echo "Stage C split @bombadil/rhizomatic into six workspace packages that share one version."
+          echo "This step publishes only the aggregate, whose dependencies would not be on npm."
+          echo "Stage E publishes all six in order (spec/19-packages.STAGE-C.PLAN.md, C-14)."
+          exit 1
           VERSION="$(node -p "require('./package.json').version")"
           if [[ "$VERSION" == *-* ]]; then
             npm publish --provenance --tag next

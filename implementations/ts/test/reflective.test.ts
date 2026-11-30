@@ -6,14 +6,18 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { evalTerm, resultCanonicalHex, type EvalResult } from "../src/eval.js";
-import { hviewCanonicalHex } from "../src/hview.js";
-import { parseClaims } from "../src/json-profile.js";
-import { evalPred } from "../src/pred.js";
-import { Reactor } from "../src/reactor.js";
-import { DeltaSet, makeDelta } from "../src/set.js";
-import { parsePred, parseTerm } from "../src/term-json.js";
-import { termToJson } from "../src/term-io.js";
+import {
+  evalTerm,
+  resultCanonicalHex,
+  type EvalResult,
+} from "../packages/algebra/src/resolve/eval.js";
+import { hviewCanonicalHex } from "../packages/algebra/src/algebra/hview.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { evalPred } from "../packages/algebra/src/syntax/pred.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import { parsePred, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { termToJson } from "../packages/algebra/src/syntax/term-io.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const doc = JSON.parse(

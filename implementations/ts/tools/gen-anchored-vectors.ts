@@ -5,14 +5,14 @@
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claimsToJson } from "../src/delta/json-profile.js";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Claims, Delta, Pointer } from "../src/delta/types.js";
-import { Reactor } from "../src/reactor/reactor.js";
-import { anchorAnalysis, scopeIds } from "../src/resolve/anchored.js";
-import { evalTerm, resultCanonicalHex } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import { parseTerm } from "../src/syntax/term-json.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Claims, Delta, Pointer } from "../packages/algebra/src/delta/types.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { anchorAnalysis, scopeIds } from "../packages/algebra/src/resolve/anchored.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, "../../../vectors/l1-eval/eval-anchored.json");

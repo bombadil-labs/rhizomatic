@@ -134,7 +134,7 @@ export {
   type View,
   viewCanonicalHex,
   VOCAB_PREFIX,
-} from "./packages/algebra.js";
+} from "@bombadil/rhizomatic-algebra";
 export {
   type Admission,
   admissionOf,
@@ -250,7 +250,7 @@ export {
   type ValidityWindow,
   type VerifiedDelta,
   withSnapshot,
-} from "./packages/store.js";
+} from "@bombadil/rhizomatic-store";
 export {
   admitSinglePeerTransfer,
   type AdmittedRowRead,
@@ -399,8 +399,8 @@ export {
   type ViewsConformanceReport,
   type ViewsStoreRequest,
   type ViewWitness,
-} from "./packages/peer.js";
-export { offerFor, pullFromUrl, servePeer } from "./packages/peer-node-http.js";
+} from "@bombadil/rhizomatic-peer";
+export { offerFor, pullFromUrl, servePeer } from "@bombadil/rhizomatic-peer/node/http";
 export {
   type BindingSpec,
   COMMAND_PREFIX,
@@ -446,4 +446,4 @@ export {
   verifyCommandAppearance,
   verifyPureDerivation,
   writeCommandDescription,
-} from "./packages/command.js";
+} from "@bombadil/rhizomatic-command";

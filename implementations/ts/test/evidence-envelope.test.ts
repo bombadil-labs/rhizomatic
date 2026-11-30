@@ -5,32 +5,32 @@ import {
   decodeHViewEnvelope,
   encodeHViewEnvelope,
   type HViewEnvelopeLimits,
-} from "../src/algebra/hview-envelope.js";
-import { EvidenceCodecError } from "../src/syntax/evidence-codec.js";
+} from "../packages/algebra/src/algebra/hview-envelope.js";
+import { EvidenceCodecError } from "../packages/algebra/src/syntax/evidence-codec.js";
 import {
   decodeReadingAppearance,
   encodeReadingAppearance,
-} from "../src/syntax/reading-appearance.js";
-import { bytesToHex, contentAddress } from "../src/delta/hash.js";
-import { hviewCanonicalHex, type HView } from "../src/algebra/hview.js";
-import { resolveView } from "../src/resolve-kernel/resolution.js";
-import { parseSchema } from "../src/syntax/term-json.js";
+} from "../packages/algebra/src/syntax/reading-appearance.js";
+import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { hviewCanonicalHex, type HView } from "../packages/algebra/src/algebra/hview.js";
+import { resolveView } from "../packages/algebra/src/resolve-kernel/resolution.js";
+import { parseSchema } from "../packages/algebra/src/syntax/term-json.js";
 import {
   schemaHash,
   schemaToJson,
   cborToJson,
   jsonToCbor,
   termToJson,
-} from "../src/syntax/term-io.js";
+} from "../packages/algebra/src/syntax/term-io.js";
 import { fixtureView, inspectView } from "./support/evidence-fixture.js";
-import { DeltaSet } from "../src/delta/set.js";
-import { checkReadingSyntax } from "../src/syntax/reading-budget.js";
-import { checkReadingWireSyntax } from "../src/syntax/reading-wire-budget.js";
-import { verifyDelta } from "../src/delta/sign.js";
-import { bindReadingVariables } from "../src/syntax/bind-reading.js";
-import { evalTermRaw } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import type { Policy, Term } from "../src/syntax/model.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import { checkReadingSyntax } from "../packages/algebra/src/syntax/reading-budget.js";
+import { checkReadingWireSyntax } from "../packages/algebra/src/syntax/reading-wire-budget.js";
+import { verifyDelta } from "../packages/algebra/src/delta/sign.js";
+import { bindReadingVariables } from "../packages/algebra/src/syntax/bind-reading.js";
+import { evalTermRaw } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import type { Policy, Term } from "../packages/algebra/src/syntax/model.js";
 const vectors = JSON.parse(
   readFileSync(
     new URL("../../../vectors/materialization/evidence-envelope.json", import.meta.url),

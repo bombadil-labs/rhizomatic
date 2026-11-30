@@ -1,12 +1,16 @@
-import { signClaims } from "../src/delta/sign.js";
-import { decode, encode, bstr } from "../src/delta/cbor.js";
-import { readCommandResult } from "../src/command/read-result.js";
+import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import { decode, encode, bstr } from "../packages/algebra/src/delta/cbor.js";
+import { readCommandResult } from "../packages/command/src/command/read-result.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hexToBytes } from "@noble/hashes/utils";
-import { canonicalHex } from "../src/delta/delta.js";
-import { claimsToJson } from "../src/delta/json-profile.js";
-import { decodeView, viewCanonicalHex, viewToJson } from "../src/resolve-kernel/resolution.js";
+import { canonicalHex } from "../packages/algebra/src/delta/delta.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import {
+  decodeView,
+  viewCanonicalHex,
+  viewToJson,
+} from "../packages/algebra/src/resolve-kernel/resolution.js";
 import {
   commandFields,
   commandText,
@@ -21,7 +25,7 @@ import {
   readRequestArguments,
   verifyCommandAppearance,
   writeCommandDescription,
-} from "../src/command-data/codec.js";
+} from "../packages/command/src/command-data/codec.js";
 interface Case {
   id: string;
   scenario: string;

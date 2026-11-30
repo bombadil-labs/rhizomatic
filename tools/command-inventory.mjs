@@ -10,7 +10,7 @@ const map=sourceMap({ts:join(root,tsDirectory),cards:boundaryCards(root)});
 const keyOf=file=>map.byPath.get(resolve(file))?.key;
 const inSource=d=>keyOf(d.getSourceFile().fileName)!==undefined;
 const files=map.files.map(f=>f.path);
-const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,skipLibCheck:true});
+const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,skipLibCheck:true,customConditions:['source']});
 const checker=program.getTypeChecker();
 const actual=[];
 for(const file of files){
@@ -54,6 +54,7 @@ for(const file of files){
 const path=join(root,'contracts/command/ts-exports.json');
 const api=JSON.parse(readFileSync(join(root,'contracts/command/API.json'),'utf8')).contracts;
 const documents={delta:'SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership',syntax:'SPEC-2 serializable grammar and explicit binding rules',algebra:'SPEC-2 HView algebra',schema:'SPEC-3 registry name/hash lookup',resolve:'SPEC-2 evaluation and explicit governance', 'resolve-kernel':'SPEC-5 resolution policies and canonical View', 'schema-load':'SPEC-3 self-hosted definition loading',reactor:'SPEC-4 explicit reactor/materialization lifecycle and the SPEC-18 store-backed read',principal:'SPEC-14 explicit principal evidence/suppression',federation:'SPEC-6 explicit admission/durability/transport capabilities',storage:'SPEC-8 physical pack representation and the SPEC-18 store interface',derivation:'SPEC-13 caller-selected derivation/binding functions','command-data':'SPEC-15 closed signed description grammar',command:'SPEC-15 selected endpoint invocation'};
+const facadeAliases=[{name:'MaterializationControlCasStore',module:'federation/materialization-control.ts'},{name:'EvidenceHView',module:'resolve/evidence.ts'}];
 function classification(e){
  let contract;
  if(e.definition.endsWith('/command-data/codec.ts'))contract=['writeCommandDescription','commandDescriptionClaims'].includes(e.symbol)?'rhizomatic.command/1/request-construction':'rhizomatic.command/1/description-validation';
@@ -82,6 +83,9 @@ function classification(e){
  const nativeMaterialization=(e.symbol.startsWith('MaterializationSourceCapability')||e.symbol.startsWith('MaterializationBoot')||contract==='rhizomatic.materialization/1/host-boot');
  const helperMaterialization=e.symbol==='decodeMaterializationSnapshotEvidence'||e.definition.includes('/command/materialization-')&&!['materialization-endpoint.ts','materialization-result.ts','materialization-preflight.ts'].some(n=>e.definition.endsWith(n))&& !e.symbol.startsWith('MaterializationInputBoot');
  const reexport=e.source!==e.definition;
+ // A facade alias (SPEC-19 C-13) has the owner of its own module, so a contract that its members' definitions
+ // give does not name it. Only the pinned aliases fall back to their owner's native contract.
+ if(facadeAliases.some(f=>e.owner===f.module.split('/')[0]&&e.id.split(':')[2].split('#')[0]===f.name&&actual.some(r=>r.symbol===f.name&&r.definition.endsWith('/'+f.module))))contract=undefined;
  const named=api.find(c=>c.id===contract);
  return {...e,contract:contract??`rhizomatic.${e.owner}/native-api/1`,classification:reexport?'compatibility_reexport':nativeMaterialization||contract==='rhizomatic.command/1/host-boot'?'host_capability':helperMaterialization?'implementation_helper':named?'portable_contract':'native_extension',semantics:named?`${e.symbol}: ${named.semantics} ${named.requirements.join(', ')}; definition ${e.definition}.`:`Native ${e.owner} API ${e.symbol} implements ${documents[e.owner]??'aggregate owner-preserving exports'} at ${e.definition}. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract.${reexport?' Reexport preserves the defining owner.':''}`};
 }

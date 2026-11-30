@@ -1,16 +1,20 @@
 // Release triage: the running example of the landing page, with no DOM. Two tools that never
 // agreed on a schema, a third party's mapping, a reader's policy, and a late-comer that reads
-// only the published pack. Every answer here comes from the library in src/.
+// only the published pack. Every answer here comes from the library in packages/.
 
-import { evalTerm } from "../../src/eval.js";
-import type { HView } from "../../src/hview.js";
-import { packId, packSet, unpackSet } from "../../src/pack.js";
-import { firstByOrder, resolveView, type View } from "../../src/resolution.js";
-import type { HyperSchema } from "../../src/schema.js";
-import { DeltaSet } from "../../src/set.js";
-import { authorForSeed, signClaims } from "../../src/sign.js";
-import { parseSchema, parseTerm } from "../../src/term-json.js";
-import type { Delta } from "../../src/types.js";
+import { evalTerm } from "../../packages/algebra/src/resolve/eval.js";
+import type { HView } from "../../packages/algebra/src/algebra/hview.js";
+import { packId, packSet, unpackSet } from "../../packages/store/src/storage/pack.js";
+import {
+  firstByOrder,
+  resolveView,
+  type View,
+} from "../../packages/algebra/src/resolve-kernel/resolution.js";
+import type { HyperSchema } from "../../packages/algebra/src/schema/schema.js";
+import { DeltaSet } from "../../packages/algebra/src/delta/set.js";
+import { authorForSeed, signClaims } from "../../packages/algebra/src/delta/sign.js";
+import { parseSchema, parseTerm } from "../../packages/algebra/src/syntax/term-json.js";
+import type { Delta } from "../../packages/algebra/src/delta/types.js";
 
 interface Author {
   readonly name: string;

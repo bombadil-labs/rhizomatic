@@ -1,0 +1,65 @@
+{
+  "name": "@bombadil/rhizomatic-peer",
+  "version": "0.11.0-next.12",
+  "type": "module",
+  "description": "Rhizomatic tier 3: the reactor, principals, peer admission, durable journals and the v0 HTTP binding.",
+  "license": "MIT OR Apache-2.0",
+  "author": "Mykola Bilokonsky",
+  "homepage": "https://github.com/bombadil-labs/rhizomatic#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bombadil-labs/rhizomatic.git",
+    "directory": "implementations/ts/packages/peer"
+  },
+  "bugs": {
+    "url": "https://github.com/bombadil-labs/rhizomatic/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "internal": [
+        "./dist/internal.d.ts"
+      ],
+      "node": [
+        "./dist/node.d.ts"
+      ],
+      "node/http": [
+        "./dist/node-http.d.ts"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "source": "./src/internal.ts",
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
+    "./node": {
+      "source": "./src/node.ts",
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./node/http": {
+      "source": "./src/node-http.ts",
+      "types": "./dist/node-http.d.ts",
+      "default": "./dist/node-http.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@bombadil/rhizomatic-algebra": "0.11.0-next.12",
+    "@bombadil/rhizomatic-store": "0.11.0-next.12"
+  }
+}

@@ -30,13 +30,19 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { runDigestConformance } from "../src/storage/digest-conformance.js";
-import type { DigestStep, StoreDigestDocument } from "../src/storage/digest-vectors.js";
-import { EMPTY_DIGEST } from "../src/storage/digest.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { runStoreConformance, StoreConformanceError } from "../src/storage/store-conformance.js";
-import type { StoreVectors } from "../src/storage/store-vector-format.js";
-import { storeVectors } from "../src/storage/store-vectors.js";
+import { runDigestConformance } from "../packages/store/src/storage/digest-conformance.js";
+import type {
+  DigestStep,
+  StoreDigestDocument,
+} from "../packages/store/src/storage/digest-vectors.js";
+import { EMPTY_DIGEST } from "../packages/store/src/storage/digest.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import {
+  runStoreConformance,
+  StoreConformanceError,
+} from "../packages/store/src/storage/store-conformance.js";
+import type { StoreVectors } from "../packages/store/src/storage/store-vector-format.js";
+import { storeVectors } from "../packages/store/src/storage/store-vectors.js";
 import type {
   AppendResult,
   ChangePage,
@@ -51,9 +57,9 @@ import type {
   StoreErrorCode,
   StoreProfile,
   VerifiedDelta,
-} from "../src/storage/store.js";
-import { StoreError, StoreIntegrityError } from "../src/storage/store.js";
-import type { Delta } from "../src/delta/types.js";
+} from "../packages/store/src/storage/store.js";
+import { StoreError, StoreIntegrityError } from "../packages/store/src/storage/store.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import {
   broken,
   sparse,

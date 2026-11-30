@@ -1,10 +1,18 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { parseCommandDelta, commandBytes } from "../src/command-data/codec.js";
-import { readMaterializationDescription } from "../src/command-data/materialization-codec.js";
-import { bytesToHex, contentAddress } from "../src/delta/hash.js";
-import { encode, decode, map, bstr, tstr, array, type CborValue } from "../src/delta/cbor.js";
+import { parseCommandDelta, commandBytes } from "../packages/command/src/command-data/codec.js";
+import { readMaterializationDescription } from "../packages/command/src/command-data/materialization-codec.js";
+import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
+import {
+  encode,
+  decode,
+  map,
+  bstr,
+  tstr,
+  array,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
 import {
   decodeMaterializationSnapshot,
   decodeMaterializationSnapshotEvidence,
@@ -13,7 +21,7 @@ import {
   validateMaterializationCaptureBasis,
   DEFAULT_MATERIALIZATION_SOURCE_LIMITS,
   type MaterializationSourceLimits,
-} from "../src/federation/materialization-source.js";
+} from "../packages/peer/src/federation/materialization-source.js";
 const vectors = JSON.parse(
   readFileSync(
     new URL("../../../vectors/materialization/source-snapshot.json", import.meta.url),
@@ -147,7 +155,7 @@ it("snapshot evidence checker owns basis and source independently of returned mu
   );
 });
 it("snapshot evidence verifies each appearance once per process (MR-09b), never for its basis", async () => {
-  const sign = await import("../src/delta/sign.js");
+  const sign = await import("../packages/algebra/src/delta/sign.js");
   const spy = vi.spyOn(sign, "verifyCanonicalDelta");
   // Limits no other test uses: the memo keys on them, so this decode is the process's first.
   const limits = { ...DEFAULT_MATERIALIZATION_SOURCE_LIMITS, artifactBytes: 16777215 };

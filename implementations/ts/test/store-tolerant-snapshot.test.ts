@@ -6,15 +6,23 @@
 // sqlite-store-processes.test.ts.
 
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import { parseTerm, resultCanonicalHex } from "../src/index.js";
-import { captureScope, readAnchored } from "../src/reactor/store-read.js";
-import { followFeed, positionOf } from "../src/storage/follow.js";
-import { checkFresh } from "../src/storage/freshness.js";
-import { createMemoryStore, type MemoryStoreOptions } from "../src/storage/memory-store.js";
-import { StoreError, type PeerStore, type Snapshot, type Store } from "../src/storage/store.js";
-import { withSnapshot } from "../src/storage/with-snapshot.js";
+import { captureScope, readAnchored } from "../packages/peer/src/reactor/store-read.js";
+import { followFeed, positionOf } from "../packages/store/src/storage/follow.js";
+import { checkFresh } from "../packages/store/src/storage/freshness.js";
+import {
+  createMemoryStore,
+  type MemoryStoreOptions,
+} from "../packages/store/src/storage/memory-store.js";
+import {
+  StoreError,
+  type PeerStore,
+  type Snapshot,
+  type Store,
+} from "../packages/store/src/storage/store.js";
+import { withSnapshot } from "../packages/store/src/storage/with-snapshot.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const fixture = sqliteFixture("rhizomatic-tolerant-snapshot");

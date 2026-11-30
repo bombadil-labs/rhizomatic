@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isCanonicalPeerId, samePeerId } from "../src/federation/peer-identity.js";
+import { isCanonicalPeerId, samePeerId } from "../packages/peer/src/federation/peer-identity.js";
 
 const vector = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../../../vectors/peer/peer-identity.json"), "utf8"),

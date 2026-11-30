@@ -2,10 +2,10 @@ import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { CommandEndpoint } from "../src/command/endpoint.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
+import { CommandEndpoint } from "../packages/command/src/command/endpoint.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
 import { CommandFixtureStore } from "../tools/command-store.js";
-import { OrdinaryJournalPeer } from "../src/federation/ordinary-journal-peer.js";
+import { OrdinaryJournalPeer } from "../packages/peer/src/federation/ordinary-journal-peer.js";
 import {
   parseCommandDelta,
   serializeCommandDelta,
@@ -13,8 +13,8 @@ import {
   commandRef,
   commandFields,
   readOutcome,
-} from "../src/command-data/codec.js";
-import { signClaims, authorForSeed } from "../src/delta/sign.js";
+} from "../packages/command/src/command-data/codec.js";
+import { signClaims, authorForSeed } from "../packages/algebra/src/delta/sign.js";
 const v = JSON.parse(
   readFileSync(new URL("../../../vectors/materialization/commands.json", import.meta.url), "utf8"),
 );

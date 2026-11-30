@@ -1,26 +1,34 @@
 // Independent SPEC-15 scenario oracles: no endpoint, evaluator, or result-reader invocation.
 import { readFileSync, writeFileSync } from "node:fs";
-import { signClaims, authorForSeed } from "../src/delta/sign.js";
-import { claimsToJson } from "../src/delta/json-profile.js";
-import { encode, map, float, tstr, bstr, array, type CborValue } from "../src/delta/cbor.js";
-import { contentAddress, bytesToHex } from "../src/delta/hash.js";
-import type { Delta, Target, Primitive } from "../src/delta/types.js";
-import { DeltaSet } from "../src/delta/set.js";
-import { packSet } from "../src/storage/pack.js";
+import { signClaims, authorForSeed } from "../packages/algebra/src/delta/sign.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import {
+  encode,
+  map,
+  float,
+  tstr,
+  bstr,
+  array,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { contentAddress, bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import type { Delta, Target, Primitive } from "../packages/algebra/src/delta/types.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import { packSet } from "../packages/store/src/storage/pack.js";
 import {
   parseCommandDelta,
   serializeCommandDelta,
   encodeBindings,
   COMMAND_PREFIX,
-} from "../src/command-data/codec.js";
+} from "../packages/command/src/command-data/codec.js";
 import {
   publishHyperSchemaClaims,
   publishSchemaClaims,
   HYPER_SCHEMA_SCHEMA,
-} from "../src/schema-load/schema-deltas.js";
-import { termHash, schemaHash } from "../src/syntax/term-io.js";
-import { viewToCbor } from "../src/resolve-kernel/resolution.js";
-import type { Schema, Term, View } from "../src/syntax/model.js";
+} from "../packages/algebra/src/schema-load/schema-deltas.js";
+import { termHash, schemaHash } from "../packages/algebra/src/syntax/term-io.js";
+import { viewToCbor } from "../packages/algebra/src/resolve-kernel/resolution.js";
+import type { Schema, Term, View } from "../packages/algebra/src/syntax/model.js";
 const executionPath = new URL("../../../vectors/command/execution.json", import.meta.url);
 const execution = JSON.parse(readFileSync(executionPath, "utf8"));
 const base = execution.cases.find((c: { milestone: string }) => c.milestone === "M2").context;

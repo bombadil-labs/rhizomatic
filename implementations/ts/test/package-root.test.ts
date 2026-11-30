@@ -24,12 +24,16 @@ registerHooks({
 });`,
 )}`;
 
-/** Imports one module in a process where `better-sqlite3` cannot be resolved. */
+/**
+ * Imports one module in a process where `better-sqlite3` cannot be resolved: a tier package by
+ * its name, which the `source` condition resolves to its source, or an aggregate file by its path.
+ */
 function load(module: string): { status: number | null; output: string } {
-  const url = pathToFileURL(resolve(pkg, module)).href;
+  const url = module.startsWith("@") ? module : pathToFileURL(resolve(pkg, module)).href;
   const run = spawnSync(
     process.execPath,
     [
+      "--conditions=source",
       "--import",
       "tsx",
       "--import",
@@ -51,11 +55,14 @@ describe("the package root without better-sqlite3", () => {
   }, 120_000);
 
   it.each([
-    "src/packages/algebra.ts",
-    "src/packages/store.ts",
-    "src/packages/store-driver.ts",
-    "src/packages/peer.ts",
-    "src/packages/command.ts",
+    "@bombadil/rhizomatic-algebra",
+    "@bombadil/rhizomatic-algebra/internal",
+    "@bombadil/rhizomatic-store",
+    "@bombadil/rhizomatic-store/internal",
+    "@bombadil/rhizomatic-store/driver",
+    "@bombadil/rhizomatic-peer",
+    "@bombadil/rhizomatic-peer/internal",
+    "@bombadil/rhizomatic-command",
   ])(
     "the tier entry %s loads (SPEC-19 PK-4)",
     (entry) => {
@@ -66,7 +73,7 @@ describe("the package root without better-sqlite3", () => {
     120_000,
   );
 
-  it.each(["src/store-sqlite.ts", "src/packages/store-sqlite.ts"])(
+  it.each(["src/store-sqlite.ts", "@bombadil/rhizomatic-store-sqlite"])(
     "the SQLite entry %s does not: its error names better-sqlite3 and npm install, with the resolver's error as its cause",
     (entry) => {
       const sqlite = load(entry);

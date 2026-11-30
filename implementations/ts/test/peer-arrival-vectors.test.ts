@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { planArrivals, type ArrivalCursor, type ArrivalPlan } from "../src/federation/arrival.js";
+import {
+  planArrivals,
+  type ArrivalCursor,
+  type ArrivalPlan,
+} from "../packages/peer/src/federation/arrival.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vector = JSON.parse(

@@ -3,10 +3,14 @@
 // malformed, whatever it throws; and -0 answers as +0, the value the canonical encoding writes.
 
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { StoreError, type Store, type StoreErrorCode } from "../src/storage/store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import {
+  StoreError,
+  type Store,
+  type StoreErrorCode,
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const fixture = sqliteFixture("rhizomatic-admission");

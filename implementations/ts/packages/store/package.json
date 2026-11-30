@@ -1,0 +1,53 @@
+{
+  "name": "@bombadil/rhizomatic-store",
+  "version": "0.11.0-next.12",
+  "type": "module",
+  "description": "Rhizomatic tier 2: the store interface, the memory reference store, packs and the store conformance runner.",
+  "license": "MIT OR Apache-2.0",
+  "author": "Mykola Bilokonsky",
+  "homepage": "https://github.com/bombadil-labs/rhizomatic#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bombadil-labs/rhizomatic.git",
+    "directory": "implementations/ts/packages/store"
+  },
+  "bugs": {
+    "url": "https://github.com/bombadil-labs/rhizomatic/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "internal": [
+        "./dist/internal.d.ts"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "source": "./src/internal.ts",
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
+    "./driver": {
+      "source": "./src/driver.ts",
+      "types": "./dist/driver.d.ts",
+      "default": "./dist/driver.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@bombadil/rhizomatic-algebra": "0.11.0-next.12"
+  }
+}

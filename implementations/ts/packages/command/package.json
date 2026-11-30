@@ -1,0 +1,37 @@
+{
+  "name": "@bombadil/rhizomatic-command",
+  "version": "0.11.0-next.12",
+  "type": "module",
+  "description": "Rhizomatic tier 4: signed command descriptions, the command and materialization endpoints, and derivation.",
+  "license": "MIT OR Apache-2.0",
+  "author": "Mykola Bilokonsky",
+  "homepage": "https://github.com/bombadil-labs/rhizomatic#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bombadil-labs/rhizomatic.git",
+    "directory": "implementations/ts/packages/command"
+  },
+  "bugs": {
+    "url": "https://github.com/bombadil-labs/rhizomatic/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@bombadil/rhizomatic-algebra": "0.11.0-next.12",
+    "@bombadil/rhizomatic-peer": "0.11.0-next.12"
+  }
+}

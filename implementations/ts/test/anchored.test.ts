@@ -6,14 +6,18 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { anchorAnalysis, evalAnchored, scopeIds } from "../src/resolve/anchored.js";
-import { evalTerm, resultCanonicalHex } from "../src/resolve/eval.js";
-import { Reactor } from "../src/reactor/reactor.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import { parseTerm } from "../src/syntax/term-json.js";
-import { parseClaims } from "../src/delta/json-profile.js";
-import type { Delta, Pointer } from "../src/delta/types.js";
+import {
+  anchorAnalysis,
+  evalAnchored,
+  scopeIds,
+} from "../packages/algebra/src/resolve/anchored.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import type { Delta, Pointer } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 

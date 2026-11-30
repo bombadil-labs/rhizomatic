@@ -6,14 +6,17 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { runStoreConformance, StoreConformanceError } from "../src/storage/store-conformance.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import {
+  runStoreConformance,
+  StoreConformanceError,
+} from "../packages/store/src/storage/store-conformance.js";
 import type {
   StoreScopeDocument,
   StoreScriptsDocument,
   StoreVectors,
-} from "../src/storage/store-vector-format.js";
-import { storeVectors } from "../src/storage/store-vectors.js";
+} from "../packages/store/src/storage/store-vector-format.js";
+import { storeVectors } from "../packages/store/src/storage/store-vectors.js";
 import type {
   PeerStore,
   PurgeReport,
@@ -21,8 +24,8 @@ import type {
   Snapshot,
   Store,
   StoreProfile,
-} from "../src/storage/store.js";
-import { StoreError } from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
+import { StoreError } from "../packages/store/src/storage/store.js";
 import { broken, stale, type Break } from "./support/broken-store.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -5,12 +5,15 @@
 // are in sqlite-store-peer-delete.test.ts.
 
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { EMPTY_DIGEST, digestOf } from "../src/storage/digest.js";
-import { createMemoryStore, type MemoryStoreOptions } from "../src/storage/memory-store.js";
-import type { SqliteStoreOptions } from "../src/storage/sqlite-store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { EMPTY_DIGEST, digestOf } from "../packages/store/src/storage/digest.js";
+import {
+  createMemoryStore,
+  type MemoryStoreOptions,
+} from "../packages/store/src/storage/memory-store.js";
+import type { SqliteStoreOptions } from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   StoreIntegrityError,
@@ -19,7 +22,7 @@ import {
   type PeerStore,
   type Snapshot,
   type Store,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const fixture = sqliteFixture("rhizomatic-peer-delete");

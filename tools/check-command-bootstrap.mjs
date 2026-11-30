@@ -38,7 +38,7 @@ export async function nativeBootstrap(repository = root) {
   // requiring a generated inventory or parsing source text with regexes.
   const program = `import {HYPER_SCHEMA_SCHEMA,SCHEMA_SCHEMA} from ${JSON.stringify(schema)}; import {termHash,termCanonicalHex} from ${JSON.stringify(syntax)}; console.log(JSON.stringify(Object.fromEntries(Object.entries({HyperSchemaSchema:HYPER_SCHEMA_SCHEMA,SchemaSchema:SCHEMA_SCHEMA}).map(([name,value])=>[name,{name:value.name,alg:value.alg,termHash:termHash(value.body),canonicalCborHex:termCanonicalHex(value.body)}]))));`;
   const results = await Promise.allSettled([
-    processOutput(process.execPath, ['--import', join(ts, 'node_modules/tsx/dist/loader.mjs'), '--input-type=module', '-e', program], { cwd: repository }),
+    processOutput(process.execPath, ['--conditions=source', '--import', join(ts, 'node_modules/tsx/dist/loader.mjs'), '--input-type=module', '-e', program], { cwd: repository }),
     processOutput(artifacts[0].executable, [], { cwd: repository }),
   ]);
   for (const result of results) if (result.status === 'rejected') throw result.reason;

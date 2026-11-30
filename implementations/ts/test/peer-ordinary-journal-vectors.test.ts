@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/delta/json-profile.js";
-import type { Delta } from "../src/delta/types.js";
-import { encodeDurablePeerState } from "../src/federation/durable-state.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { encodeDurablePeerState } from "../packages/peer/src/federation/durable-state.js";
 import {
   decodeOrdinaryJournalCheckpoint,
   encodeOrdinaryJournalCheckpoint,
@@ -11,7 +11,7 @@ import {
   encodeOrdinaryPeerFrame,
   ordinaryPeerFrameId,
   replayOrdinaryPeerFrames,
-} from "../src/federation/ordinary-journal.js";
+} from "../packages/peer/src/federation/ordinary-journal.js";
 
 const vector = JSON.parse(
   readFileSync(

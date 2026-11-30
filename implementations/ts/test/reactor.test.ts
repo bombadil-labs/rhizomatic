@@ -3,13 +3,13 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { resultCanonicalHex } from "../src/eval.js";
-import { parseClaims } from "../src/json-profile.js";
-import { Reactor } from "../src/reactor.js";
-import { DeltaSet, makeDelta } from "../src/set.js";
-import { authorForSeed, signClaims } from "../src/sign.js";
-import { parseTerm } from "../src/term-json.js";
-import type { Delta } from "../src/types.js";
+import { resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) =>

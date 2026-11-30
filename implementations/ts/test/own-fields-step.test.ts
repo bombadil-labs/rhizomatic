@@ -9,11 +9,23 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hexToBytes } from "@noble/hashes/utils";
 import { afterAll, describe, expect, it } from "vitest";
-import { parseCommandDelta, serializeCommandDelta } from "../src/command-data/codec.js";
-import { array, bool, bstr, type CborValue, encode, float, map, tstr } from "../src/delta/cbor.js";
-import { verifyCanonicalDelta } from "../src/delta/sign.js";
-import { verifyPureDerivation } from "../src/derivation/derivation.js";
-import type { Claims, Delta } from "../src/delta/types.js";
+import {
+  parseCommandDelta,
+  serializeCommandDelta,
+} from "../packages/command/src/command-data/codec.js";
+import {
+  array,
+  bool,
+  bstr,
+  type CborValue,
+  encode,
+  float,
+  map,
+  tstr,
+} from "../packages/algebra/src/delta/cbor.js";
+import { verifyCanonicalDelta } from "../packages/algebra/src/delta/sign.js";
+import { verifyPureDerivation } from "../packages/command/src/derivation/derivation.js";
+import type { Claims, Delta } from "../packages/algebra/src/delta/types.js";
 import {
   assertValidClaims,
   authorForSeed,
@@ -40,10 +52,10 @@ import {
   unpackSet,
   verifyDelta,
 } from "../src/index.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
-import type { Store } from "../src/storage/store.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import type { Store } from "../packages/store/src/storage/store.js";
 
 const dir = mkdtempSync(join(tmpdir(), "rhizomatic-own-step-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

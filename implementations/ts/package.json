@@ -51,33 +51,39 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node ../../tools/clean-dist.mjs --ts . && tsc -p packages/algebra/tsconfig.build.json && tsc -p packages/store/tsconfig.build.json && tsc -p packages/store-sqlite/tsconfig.build.json && tsc -p packages/peer/tsconfig.build.json && tsc -p packages/command/tsconfig.build.json && tsc -p tsconfig.build.json",
     "prepare": "npm run build",
     "preversion": "npm run check",
     "version": "npm run build",
-    "release:patch": "tsx tools/release.ts patch",
-    "release:minor": "tsx tools/release.ts minor",
-    "release:major": "tsx tools/release.ts major",
+    "release:patch": "tsx --conditions=source tools/release.ts patch",
+    "release:minor": "tsx --conditions=source tools/release.ts minor",
+    "release:major": "tsx --conditions=source tools/release.ts major",
     "test": "vitest run",
     "test:package": "node ../../tools/test-package.mjs",
-    "bench:store": "tsx tools/bench-store.ts",
+    "bench:store": "tsx --conditions=source tools/bench-store.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "node ../../tools/check-package-graph.mjs && npm run format:check && npm run lint && npm run typecheck && npm test",
-    "gen-vectors": "tsx tools/gen-vectors.ts && tsx tools/gen-anchored-vectors.ts && tsx tools/gen-store-vectors.ts && tsx tools/gen-store-round-vectors.ts && tsx tools/gen-store-freshness-vectors.ts && tsx tools/gen-store-follow-vectors.ts && tsx tools/gen-store-views-vectors.ts && tsx tools/gen-store-digest-vectors.ts && tsx tools/gen-principal-vectors.ts && tsx tools/gen-pack-invalid-index-vectors.ts && tsx tools/gen-peer-durable-state-vectors.ts && tsx tools/gen-peer-single-peer-api-vectors.ts && tsx tools/gen-peer-ordinary-journal-vectors.ts && tsx tools/gen-peer-permanent-journal-vectors.ts",
-    "gen-command-vectors": "tsx tools/gen-command-vectors.ts && tsx tools/gen-command-execution-vectors.ts && tsx tools/gen-command-tower-vectors.ts",
-    "demo": "tsx demo/demo.ts",
-    "playground:build": "esbuild demo/playground/playground.ts --bundle --format=iife --outfile=demo/playground/bundle.js",
-    "docs:build": "esbuild demo/tour/tour.ts --bundle --format=iife --outfile=../../docs/tour.bundle.js && esbuild demo/playground/playground.ts --bundle --format=iife --outfile=../../docs/playground.bundle.js && esbuild demo/site/landing.ts --bundle --format=iife --outfile=../../docs/landing.bundle.js && tsx tools/build-vision-page.ts",
-    "gen-evidence-vectors": "tsx tools/gen-evidence-vectors.ts",
-    "gen-materialization-vectors": "cd ../.. && python3 vectors/materialization/description-oracle.py && implementations/ts/node_modules/.bin/tsx implementations/ts/tools/gen-materialization-source-vectors.ts && implementations/ts/node_modules/.bin/tsx implementations/ts/tools/gen-scoped-source-vectors.ts && implementations/ts/node_modules/.bin/tsx implementations/ts/tools/gen-scoped-command-vectors.ts && implementations/ts/node_modules/.bin/tsx implementations/ts/tools/gen-materialization-command-vectors.ts"
+    "gen-vectors": "tsx --conditions=source tools/gen-vectors.ts && tsx --conditions=source tools/gen-anchored-vectors.ts && tsx --conditions=source tools/gen-store-vectors.ts && tsx --conditions=source tools/gen-store-round-vectors.ts && tsx --conditions=source tools/gen-store-freshness-vectors.ts && tsx --conditions=source tools/gen-store-follow-vectors.ts && tsx --conditions=source tools/gen-store-views-vectors.ts && tsx --conditions=source tools/gen-store-digest-vectors.ts && tsx --conditions=source tools/gen-principal-vectors.ts && tsx --conditions=source tools/gen-pack-invalid-index-vectors.ts && tsx --conditions=source tools/gen-peer-durable-state-vectors.ts && tsx --conditions=source tools/gen-peer-single-peer-api-vectors.ts && tsx --conditions=source tools/gen-peer-ordinary-journal-vectors.ts && tsx --conditions=source tools/gen-peer-permanent-journal-vectors.ts",
+    "gen-command-vectors": "tsx --conditions=source tools/gen-command-vectors.ts && tsx --conditions=source tools/gen-command-execution-vectors.ts && tsx --conditions=source tools/gen-command-tower-vectors.ts",
+    "demo": "tsx --conditions=source demo/demo.ts",
+    "playground:build": "esbuild --conditions=source demo/playground/playground.ts --bundle --format=iife --outfile=demo/playground/bundle.js",
+    "docs:build": "esbuild --conditions=source demo/tour/tour.ts --bundle --format=iife --outfile=../../docs/tour.bundle.js && esbuild --conditions=source demo/playground/playground.ts --bundle --format=iife --outfile=../../docs/playground.bundle.js && esbuild --conditions=source demo/site/landing.ts --bundle --format=iife --outfile=../../docs/landing.bundle.js && tsx --conditions=source tools/build-vision-page.ts",
+    "gen-evidence-vectors": "tsx --conditions=source tools/gen-evidence-vectors.ts",
+    "gen-materialization-vectors": "cd ../.. && python3 vectors/materialization/description-oracle.py && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-materialization-source-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-scoped-source-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-scoped-command-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-materialization-command-vectors.ts"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "dependencies": {
-    "@noble/curves": "^1.6.0",
-    "@noble/hashes": "^1.5.0"
+    "@bombadil/rhizomatic-algebra": "0.11.0-next.12",
+    "@bombadil/rhizomatic-store": "0.11.0-next.12",
+    "@bombadil/rhizomatic-store-sqlite": "0.11.0-next.12",
+    "@bombadil/rhizomatic-peer": "0.11.0-next.12",
+    "@bombadil/rhizomatic-command": "0.11.0-next.12"
   },
   "peerDependencies": {
     "better-sqlite3": "^12.0.0"
@@ -89,6 +95,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.15.0",
+    "@noble/curves": "^1.6.0",
+    "@noble/hashes": "^1.5.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.0.0",
     "better-sqlite3": "^12.11.1",

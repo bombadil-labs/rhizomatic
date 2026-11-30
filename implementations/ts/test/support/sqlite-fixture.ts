@@ -10,9 +10,9 @@ import {
   openSqliteStore,
   type SqliteStore,
   type SqliteStoreOptions,
-} from "../../src/storage/sqlite-store.js";
-import { EMPTY_DIGEST, digestRows } from "../../src/storage/digest.js";
-import type { PeerStore, Snapshot, Store } from "../../src/storage/store.js";
+} from "../../packages/store-sqlite/src/storage/sqlite-store.js";
+import { EMPTY_DIGEST, digestRows } from "../../packages/store/src/storage/digest.js";
+import type { PeerStore, Snapshot, Store } from "../../packages/store/src/storage/store.js";
 
 export type SqliteFixture = {
   readonly dir: string;

@@ -11,13 +11,13 @@ import {
   bstr,
   float,
   bool,
-} from "../src/delta/cbor.js";
-import { bytesToHex, contentAddress } from "../src/delta/hash.js";
-import { parseClaims, claimsToJson } from "../src/delta/json-profile.js";
-import { canonicalBytes, computeId } from "../src/delta/delta.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import { jsonToCbor } from "../src/syntax/term-io.js";
-import type { Delta } from "../src/delta/types.js";
+} from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { parseClaims, claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import { canonicalBytes, computeId } from "../packages/algebra/src/delta/delta.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { jsonToCbor } from "../packages/algebra/src/syntax/term-io.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 const seed = "00".repeat(32),
   pick = { pick: { order: "lexById" } },
   reading = { props: {}, default: pick };

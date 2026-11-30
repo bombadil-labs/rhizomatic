@@ -28,17 +28,23 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { SQLITE_SCHEMA, SQLITE_STATEMENTS } from "../src/storage/sqlite-statements.js";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import {
+  SQLITE_SCHEMA,
+  SQLITE_STATEMENTS,
+} from "../packages/store-sqlite/src/storage/sqlite-statements.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   type PeerStore,
   type PurgeReport,
   type Store,
   type StoreErrorCode,
-} from "../src/storage/store.js";
-import { makeDelta } from "../src/delta/set.js";
+} from "../packages/store/src/storage/store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
 import {
   appearance,
   batchOf,
@@ -191,7 +197,16 @@ function child(
   limit?: number,
   wait?: number,
 ) {
-  const args = ["--import", "tsx", childScript, path, peer, mode, JSON.stringify(purge)];
+  const args = [
+    "--conditions=source",
+    "--import",
+    "tsx",
+    childScript,
+    path,
+    peer,
+    mode,
+    JSON.stringify(purge),
+  ];
   const env =
     wait === undefined ? process.env : { ...process.env, SQLITE_CHILD_WAIT_MS: String(wait) };
   const proc =
@@ -256,10 +271,14 @@ function child(
  * waits for the whole line that starts with `head` and the process's pid.
  */
 function connection(path: string, ...args: string[]) {
-  const proc = spawn(process.execPath, ["--import", "tsx", connectionScript, path, ...args], {
-    cwd: pkg,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", connectionScript, path, ...args],
+    {
+      cwd: pkg,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   children.push(proc);
   const lines: string[] = [];
   let errors = "";
@@ -1706,8 +1725,8 @@ describe.skipIf(!PROVEN_HERE)("proven erasure on the SQLite store (plan §7)", (
 });
 
 describe("the erasure class on Windows and macOS is unprovable, and its reports never say proven", () => {
-  type Module = typeof import("../src/storage/sqlite-store.js");
-  const SUBPATH = "../src/storage/sqlite-store.js";
+  type Module = typeof import("../packages/store-sqlite/src/storage/sqlite-store.js");
+  const SUBPATH = "../packages/store-sqlite/src/storage/sqlite-store.js";
   /** The store module evaluated anew while the platform reads `name`. */
   async function on(name: string): Promise<Module> {
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;

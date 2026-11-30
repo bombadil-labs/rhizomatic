@@ -1,9 +1,12 @@
 // Measurement only: no CI wall-time threshold and no semantic golden updates.
 import { performance } from "node:perf_hooks";
-import { encodeHViewEnvelope, decodeHViewEnvelope } from "../src/algebra/hview-envelope.js";
-import { contentAddress } from "../src/delta/hash.js";
-import { signClaims, authorForSeed } from "../src/delta/sign.js";
-import { parseClaims } from "../src/delta/json-profile.js";
+import {
+  encodeHViewEnvelope,
+  decodeHViewEnvelope,
+} from "../packages/algebra/src/algebra/hview-envelope.js";
+import { contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { signClaims, authorForSeed } from "../packages/algebra/src/delta/sign.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 const seed = "00".repeat(32);
 const delta = signClaims(
   parseClaims({

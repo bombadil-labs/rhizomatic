@@ -4,12 +4,15 @@ import {
   encodeHViewEnvelope,
   decodeHViewEnvelope,
   type HViewEnvelopeLimits,
-} from "../src/algebra/hview-envelope.js";
-import { hviewCanonicalHex } from "../src/algebra/hview.js";
-import { bytesToHex, contentAddress } from "../src/delta/hash.js";
-import { EvidenceCodecError } from "../src/syntax/evidence-codec.js";
-import { parseSchema } from "../src/syntax/term-json.js";
-import { resolveView, viewCanonicalHex } from "../src/resolve-kernel/resolution.js";
+} from "../packages/algebra/src/algebra/hview-envelope.js";
+import { hviewCanonicalHex } from "../packages/algebra/src/algebra/hview.js";
+import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { EvidenceCodecError } from "../packages/algebra/src/syntax/evidence-codec.js";
+import { parseSchema } from "../packages/algebra/src/syntax/term-json.js";
+import {
+  resolveView,
+  viewCanonicalHex,
+} from "../packages/algebra/src/resolve-kernel/resolution.js";
 import { fixtureView, inspectView } from "../test/support/evidence-fixture.js";
 const input = JSON.parse(readFileSync(0, "utf8")) as {
   mode: "encode" | "decode";

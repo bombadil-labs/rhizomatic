@@ -10,7 +10,7 @@
 // `Reactor` method, or when its receiver's type is one a `Reactor` is assignable to: that catches
 // a call through an interface the class satisfies, or through `Pick<Reactor, ...>`. It sees
 // property access, a string-like element key (quoted or template) and object destructuring. It
-// reads `src/` only: tests, tools and demos may still call the deprecated methods.
+// reads the source roots only: tests, tools and demos may still call the deprecated methods.
 //
 // It does not follow a method pulled off by computed key from a variable (`r[name]()`), nor a
 // receiver typed `any`; both are lint-visible elsewhere and rare enough to leave.
@@ -22,8 +22,16 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = resolve(here, "../src");
-const reactorFile = join(src, "reactor", "reactor.ts");
+const tsDirectory = resolve(here, "..");
+const roots = [
+  join(tsDirectory, "src"),
+  ...readdirSync(join(tsDirectory, "packages")).map((name) =>
+    join(tsDirectory, "packages", name, "src"),
+  ),
+];
+const rootOf = (file: string): string | undefined =>
+  roots.find((root) => file.startsWith(`${root}/`));
+const reactorFile = join(tsDirectory, "packages", "peer", "src", "reactor", "reactor.ts");
 const DEPRECATED = ["snapshot", "arrivalLog", "digest", "eval", "legacyHoldings"] as const;
 const isDeprecatedName = (name: string): boolean =>
   (DEPRECATED as readonly string[]).includes(name);
@@ -41,15 +49,54 @@ const walk = (dir: string): string[] =>
         : [],
   );
 
-const program = ts.createProgram(walk(src).sort(), {
-  module: ts.ModuleKind.NodeNext,
-  moduleResolution: ts.ModuleResolutionKind.NodeNext,
-  target: ts.ScriptTarget.ES2022,
-  strict: true,
-  skipLibCheck: true,
-  noEmit: true,
-});
+// The gates' own compiler options, `source` condition included (SPEC-19 C-4), so that each
+// package name resolves to its source and no workspace type degrades to `any`.
+const config = ts.getParsedCommandLineOfConfigFile(
+  join(tsDirectory, "tsconfig.json"),
+  {},
+  {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic: (d) => {
+      throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    },
+  },
+)!;
+const program = ts.createProgram(roots.flatMap(walk).sort(), { ...config.options, noEmit: true });
 const checker = program.getTypeChecker();
+
+describe("the deprecation scan reads the sources whole", () => {
+  it("resolves each workspace import to source, with no diagnostic, so no type becomes any", () => {
+    expect(config.options.customConditions).toEqual(["source"]);
+    const diagnostics = ts
+      .getPreEmitDiagnostics(program)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    expect(diagnostics).toEqual([]);
+    let imports = 0;
+    for (const file of program.getSourceFiles()) {
+      if (rootOf(file.fileName) === undefined) continue;
+      for (const statement of file.statements) {
+        if (
+          !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) ||
+          !statement.moduleSpecifier ||
+          !ts.isStringLiteral(statement.moduleSpecifier) ||
+          !statement.moduleSpecifier.text.startsWith("@bombadil/")
+        )
+          continue;
+        const resolved = ts.resolveModuleName(
+          statement.moduleSpecifier.text,
+          file.fileName,
+          program.getCompilerOptions(),
+          ts.sys,
+        ).resolvedModule?.resolvedFileName;
+        expect(resolved, `${file.fileName}: ${statement.moduleSpecifier.text}`).toMatch(
+          /\/packages\/[a-z-]+\/src\/[a-z-]+\.ts$/,
+        );
+        imports++;
+      }
+    }
+    expect(imports).toBeGreaterThan(100);
+  });
+});
 
 /** The class declaration of `Reactor`. */
 function reactorClass(): ts.ClassDeclaration {
@@ -96,7 +143,10 @@ function reactorAccesses(
   const hits: { name: string; at: string }[] = [];
   const record = (node: ts.Node, name: string): void => {
     const { line } = file.getLineAndCharacterOfPosition(node.getStart());
-    hits.push({ name, at: `${relative(src, file.fileName)}:${line + 1} ${node.getText()}` });
+    hits.push({
+      name,
+      at: `${relative(tsDirectory, file.fileName)}:${line + 1} ${node.getText()}`,
+    });
   };
   const visit = (node: ts.Node): void => {
     let key: ts.Node | undefined;
@@ -149,8 +199,9 @@ describe("the deprecated whole-set methods of Reactor", () => {
     const examined = { n: 0 };
     let allowed = 0;
     for (const file of program.getSourceFiles()) {
-      if (!file.fileName.startsWith(src) || file.fileName === reactorFile) continue;
-      const rel = relative(src, file.fileName);
+      const root = rootOf(file.fileName);
+      if (root === undefined || file.fileName === reactorFile) continue;
+      const rel = relative(root, file.fileName);
       for (const hit of reactorAccesses(file, examined))
         if (LEGACY_ALLOWED[hit.name]?.includes(rel) === true) allowed += 1;
         else calls.push(hit.at);

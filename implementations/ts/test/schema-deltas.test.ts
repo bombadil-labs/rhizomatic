@@ -3,9 +3,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hexToBytes } from "@noble/hashes/utils";
 import { describe, expect, it } from "vitest";
-import { decode, encode } from "../src/cbor.js";
-import { evalTerm, resultCanonicalHex } from "../src/eval.js";
-import { parseClaims } from "../src/json-profile.js";
+import { decode, encode } from "../packages/algebra/src/delta/cbor.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 import {
   HYPER_SCHEMA_SCHEMA,
   SCHEMA_SCHEMA,
@@ -13,11 +13,16 @@ import {
   loadSchema,
   publishHyperSchemaClaims,
   publishSchemaClaims,
-} from "../src/schema-deltas.js";
-import { SchemaRegistry } from "../src/schema.js";
-import { DeltaSet, makeDelta, merge } from "../src/set.js";
-import { schemaCanonicalHex, termCanonicalHex, termHash, termToJson } from "../src/term-io.js";
-import { parseSchema, parseTerm } from "../src/term-json.js";
+} from "../packages/algebra/src/schema-load/schema-deltas.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { DeltaSet, makeDelta, merge } from "../packages/algebra/src/delta/set.js";
+import {
+  schemaCanonicalHex,
+  termCanonicalHex,
+  termHash,
+  termToJson,
+} from "../packages/algebra/src/syntax/term-io.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) =>

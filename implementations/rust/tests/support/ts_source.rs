@@ -3,4 +3,7 @@
 //! the package map (SPEC-19 C-3).
 
 /// The key `storage/store.ts`: the store interface, with its fault unions.
-pub const STORE_TS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/storage/store.ts");
+pub const STORE_TS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../ts/packages/store/src/storage/store.ts"
+);

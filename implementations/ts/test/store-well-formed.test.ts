@@ -5,17 +5,17 @@
 // refuses such a key, in the memory store and in the SQLite store alike.
 
 import { afterAll, describe, expect, it } from "vitest";
-import { computeId } from "../src/delta/delta.js";
-import { makeDelta } from "../src/delta/set.js";
-import type { Claims, Delta, Target } from "../src/delta/types.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
+import { computeId } from "../packages/algebra/src/delta/delta.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Claims, Delta, Target } from "../packages/algebra/src/delta/types.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
 import {
   StoreError,
   type Admission,
   type Store,
   type StoreErrorCode,
   type VerifiedDelta,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const fixture = sqliteFixture("rhizomatic-well-formed");

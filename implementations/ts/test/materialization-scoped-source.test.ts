@@ -1,8 +1,15 @@
 // Scoped source snapshots (SPEC-17 §7): the shared corpus both witnesses must decode alike.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { bstr, compareUtf8, encode, map, tstr, type CborValue } from "../src/delta/cbor.js";
-import { bytesToHex } from "../src/delta/hash.js";
+import {
+  bstr,
+  compareUtf8,
+  encode,
+  map,
+  tstr,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
 import {
   decodeMaterializationBindingSpec,
   decodeMaterializationCaptureBasis,
@@ -11,7 +18,7 @@ import {
   materializationCaptureBasis,
   MaterializationSourceError,
   produceMaterializationSnapshot,
-} from "../src/federation/materialization-source.js";
+} from "../packages/peer/src/federation/materialization-source.js";
 
 const vectors = JSON.parse(
   readFileSync(

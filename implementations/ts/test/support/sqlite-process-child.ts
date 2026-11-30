@@ -49,12 +49,12 @@
 
 import { existsSync, readFileSync, writeSync } from "node:fs";
 import Database from "better-sqlite3";
-import { makeDelta } from "../../src/delta/set.js";
-import type { Delta } from "../../src/delta/types.js";
-import { followFeed } from "../../src/storage/follow.js";
-import { SQLITE_STATEMENTS } from "../../src/storage/sqlite-statements.js";
-import { openSqliteStore } from "../../src/storage/sqlite-store.js";
-import { StoreError, type VerifiedDelta } from "../../src/storage/store.js";
+import { makeDelta } from "../../packages/algebra/src/delta/set.js";
+import type { Delta } from "../../packages/algebra/src/delta/types.js";
+import { followFeed } from "../../packages/store/src/storage/follow.js";
+import { SQLITE_STATEMENTS } from "../../packages/store-sqlite/src/storage/sqlite-statements.js";
+import { openSqliteStore } from "../../packages/store-sqlite/src/storage/sqlite-store.js";
+import { StoreError, type VerifiedDelta } from "../../packages/store/src/storage/store.js";
 
 type Job = {
   op: "write" | "follow" | "open" | "read" | "append" | "create" | "pairs";

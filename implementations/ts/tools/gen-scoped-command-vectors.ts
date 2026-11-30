@@ -3,29 +3,36 @@
 // endpoint; the TypeScript test also checks their meaning (a completed scoped read equals a
 // whole-set read), and the Rust witness must reproduce every outcome byte for byte.
 import { writeFileSync } from "node:fs";
-import { bstr, encode, float, map, tstr, type CborValue } from "../src/delta/cbor.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import { makeNegationClaims } from "../src/delta/set.js";
-import type { Delta, Target } from "../src/delta/types.js";
-import { contentAddress } from "../src/delta/hash.js";
-import { claimsToJson } from "../src/delta/json-profile.js";
+import {
+  bstr,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Delta, Target } from "../packages/algebra/src/delta/types.js";
+import { contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
 import {
   MATERIALIZATION_MAX_LIMITS,
   encodeMaterializationLimits,
   materializationDescriptionClaims,
   type MaterializationDescriptionKind,
-} from "../src/command-data/materialization-codec.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
-import { produceMaterializationSnapshot } from "../src/federation/materialization-source.js";
-import { Reactor } from "../src/reactor/reactor.js";
-import { scopeIds } from "../src/resolve/anchored.js";
-import { parseSchema, parseTerm } from "../src/syntax/term-json.js";
+} from "../packages/command/src/command-data/materialization-codec.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
+import { produceMaterializationSnapshot } from "../packages/peer/src/federation/materialization-source.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { scopeIds } from "../packages/algebra/src/resolve/anchored.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import {
   schemaCanonicalHex,
   schemaHash,
   termCanonicalHex,
   termHash,
-} from "../src/syntax/term-io.js";
+} from "../packages/algebra/src/syntax/term-io.js";
 
 const PREFIX = "rhizomatic.materialization.";
 const seeds = { receiver: "11".repeat(32), definition: "22".repeat(32), gardener: "33".repeat(32) };

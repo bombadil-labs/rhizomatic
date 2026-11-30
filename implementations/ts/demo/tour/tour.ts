@@ -1,27 +1,35 @@
 // The Rhizomatic tour: a narrated, interactive walk through the format. Every widget on this
 // page runs the real, tested library — the same code that passes the conformance vectors.
-// This file is DOM glue only; all semantics come from src/.
+// This file is DOM glue only; all semantics come from the packages under packages/.
 
-import { canonicalHex, computeId } from "../../src/delta.js";
+import { canonicalHex, computeId } from "../../packages/algebra/src/delta/delta.js";
 import {
   DerivationHost,
   verifyPureDerivation,
   type BindingSpec,
   type DerivedFn,
-} from "../../src/derivation.js";
-import { evalTerm, resultCanonicalHex } from "../../src/eval.js";
-import type { HView } from "../../src/hview.js";
-import { claimsToJson, parseClaims } from "../../src/json-profile.js";
-import { packId, packSet, unpackSet } from "../../src/pack.js";
-import { Peer, syncBoth } from "../../src/peer.js";
-import { resolveView, type Schema, type View } from "../../src/resolution.js";
-import { Reactor } from "../../src/reactor.js";
-import { SchemaRegistry } from "../../src/schema.js";
-import { VOCAB_PREFIX } from "../../src/schema-deltas.js";
-import { DeltaSet, makeDelta, makeNegationClaims } from "../../src/set.js";
-import { publicKeyFromSeed, signClaims, verifyDelta } from "../../src/sign.js";
-import { parseSchema, parseTerm } from "../../src/term-json.js";
-import type { Claims, Delta, Pointer } from "../../src/types.js";
+} from "../../packages/command/src/derivation/derivation.js";
+import { evalTerm, resultCanonicalHex } from "../../packages/algebra/src/resolve/eval.js";
+import type { HView } from "../../packages/algebra/src/algebra/hview.js";
+import { claimsToJson, parseClaims } from "../../packages/algebra/src/delta/json-profile.js";
+import { packId, packSet, unpackSet } from "../../packages/store/src/storage/pack.js";
+import { Peer, syncBoth } from "../../packages/peer/src/federation/peer.js";
+import {
+  resolveView,
+  type Schema,
+  type View,
+} from "../../packages/algebra/src/resolve-kernel/resolution.js";
+import { Reactor } from "../../packages/peer/src/reactor/reactor.js";
+import { SchemaRegistry } from "../../packages/algebra/src/schema/schema.js";
+import { VOCAB_PREFIX } from "../../packages/algebra/src/schema-load/schema-deltas.js";
+import { DeltaSet, makeDelta, makeNegationClaims } from "../../packages/algebra/src/delta/set.js";
+import {
+  publicKeyFromSeed,
+  signClaims,
+  verifyDelta,
+} from "../../packages/algebra/src/delta/sign.js";
+import { parseSchema, parseTerm } from "../../packages/algebra/src/syntax/term-json.js";
+import type { Claims, Delta, Pointer } from "../../packages/algebra/src/delta/types.js";
 
 // The committed conformance vectors, bundled in at build time. CI's docs-freshness gate
 // rebuilds this bundle, so the page can never drift from the vectors the witnesses pass.

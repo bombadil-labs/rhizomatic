@@ -26,15 +26,19 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { negationPredicate, negationWitnesses } from "../src/delta/negation.js";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { fetchScope, readAnchored, readFullSurface } from "../src/reactor/store-read.js";
-import { anchorAnalysis } from "../src/resolve/anchored.js";
-import { resultCanonicalHex } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import { parseSchema, parseTerm } from "../src/syntax/term-json.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { negationPredicate, negationWitnesses } from "../packages/algebra/src/delta/negation.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import {
+  fetchScope,
+  readAnchored,
+  readFullSurface,
+} from "../packages/peer/src/reactor/store-read.js";
+import { anchorAnalysis } from "../packages/algebra/src/resolve/anchored.js";
+import { resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { FIXTURE_PEER, loadPeer, type LoadedPeer } from "./support/store-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

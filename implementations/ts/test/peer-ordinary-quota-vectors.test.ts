@@ -6,7 +6,7 @@ import {
   ordinaryUnitKey,
   planOrdinaryQuota,
   type OrdinaryQuotaUnit,
-} from "../src/federation/ordinary-quota.js";
+} from "../packages/peer/src/federation/ordinary-quota.js";
 
 interface Case {
   name: string;

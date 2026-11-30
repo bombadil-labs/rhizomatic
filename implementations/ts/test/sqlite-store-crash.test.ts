@@ -10,8 +10,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
-import type { ChangeRecord } from "../src/storage/store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import type { ChangeRecord } from "../packages/store/src/storage/store.js";
 import { BATCH, CRASH_PEER, batchDelta } from "./support/sqlite-crash-child.js";
 import { audit, sqliteFixture } from "./support/sqlite-fixture.js";
 
@@ -29,7 +29,7 @@ const KILLS = 50;
  * for its end. Answers the last revision the child printed as committed.
  */
 async function killDuringAppends(path: string, delay: number): Promise<number> {
-  const proc = spawn(process.execPath, ["--import", "tsx", child, path], {
+  const proc = spawn(process.execPath, ["--conditions=source", "--import", "tsx", child, path], {
     cwd: pkg,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -113,7 +113,7 @@ describe("a commit that fails", () => {
         "sh",
         [
           "-c",
-          'ulimit -f 2048 && exec "$0" --import tsx "$1" "$2" full',
+          'ulimit -f 2048 && exec "$0" --conditions=source --import tsx "$1" "$2" full',
           process.execPath,
           child,
           path,

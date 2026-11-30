@@ -1,9 +1,17 @@
 // Independent SPEC-16 MR-10 formulas over existing L0 primitives. Never imports the source codec.
 import { writeFileSync } from "node:fs";
-import { array, bstr, encode, float, map, tstr, type CborValue } from "../src/delta/cbor.js";
-import { canonicalBytes } from "../src/delta/delta.js";
-import { contentAddress, bytesToHex } from "../src/delta/hash.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
+import {
+  array,
+  bstr,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { canonicalBytes } from "../packages/algebra/src/delta/delta.js";
+import { contentAddress, bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
 const seed = "01".repeat(32),
   p = authorForSeed(seed),
   q = authorForSeed("02".repeat(32));

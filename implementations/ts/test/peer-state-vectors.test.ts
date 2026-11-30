@@ -2,13 +2,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/json-profile.js";
-import { computeId } from "../src/delta/delta.js";
-import { DeltaSet } from "../src/set.js";
-import { decodePeerState, encodePeerState, type PeerState } from "../src/federation/peer-state.js";
-import { readPeerState, writePeerState } from "../src/federation/file-peer-state.js";
-import type { ArrivalRecord } from "../src/federation/arrival.js";
-import type { Delta } from "../src/types.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { computeId } from "../packages/algebra/src/delta/delta.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import {
+  decodePeerState,
+  encodePeerState,
+  type PeerState,
+} from "../packages/peer/src/federation/peer-state.js";
+import { readPeerState, writePeerState } from "../packages/peer/src/federation/file-peer-state.js";
+import type { ArrivalRecord } from "../packages/peer/src/federation/arrival.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 interface StateCase {
   name: string;

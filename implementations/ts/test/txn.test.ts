@@ -2,12 +2,16 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/json-profile.js";
-import { Reactor, makeManifestClaims, manifestMemberIds } from "../src/reactor.js";
-import { SchemaRegistry } from "../src/schema.js";
-import { makeDelta, makeNegationClaims } from "../src/set.js";
-import { parseSchema, parseTerm } from "../src/term-json.js";
-import type { Delta } from "../src/types.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import {
+  Reactor,
+  makeManifestClaims,
+  manifestMemberIds,
+} from "../packages/peer/src/reactor/reactor.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const expandDoc = JSON.parse(

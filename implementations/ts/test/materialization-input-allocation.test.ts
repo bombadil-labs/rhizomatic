@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { expect, it, vi } from "vitest";
-import * as base64 from "../src/delta/b64u.js";
-import * as delta from "../src/delta/delta.js";
+import * as base64 from "../packages/algebra/src/delta/b64u.js";
+import * as delta from "../packages/algebra/src/delta/delta.js";
 import {
   encode,
   float,
@@ -10,16 +10,19 @@ import {
   cborHeadByteLength,
   cborFloatByteLength,
   cborTextByteLength,
-} from "../src/delta/cbor.js";
-import { captureDeltaDebugDelivery } from "../src/delta/json-profile.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
-import { signClaims } from "../src/delta/sign.js";
-import { serializeCommandDelta, parseCommandDelta } from "../src/command-data/codec.js";
+} from "../packages/algebra/src/delta/cbor.js";
+import { captureDeltaDebugDelivery } from "../packages/algebra/src/delta/json-profile.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
+import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import {
+  serializeCommandDelta,
+  parseCommandDelta,
+} from "../packages/command/src/command-data/codec.js";
 import {
   materializationInputCatalog,
   prepareMaterializationInput,
-} from "../src/command/materialization-input.js";
-import { preflightMaterializationInput } from "../src/command/materialization-preflight.js";
+} from "../packages/command/src/command/materialization-input.js";
+import { preflightMaterializationInput } from "../packages/command/src/command/materialization-preflight.js";
 const fixture = JSON.parse(
   readFileSync(new URL("../../../vectors/materialization/commands.json", import.meta.url), "utf8"),
 );

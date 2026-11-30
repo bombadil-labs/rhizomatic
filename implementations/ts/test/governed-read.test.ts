@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { governedDeltas } from "../src/eval.js";
-import { Reactor } from "../src/reactor.js";
-import { applyPolicy } from "../src/resolution.js";
-import { DeltaSet, makeDelta, makeNegationClaims } from "../src/set.js";
-import type { Delta } from "../src/types.js";
+import { governedDeltas } from "../packages/algebra/src/resolve/eval.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { applyPolicy } from "../packages/algebra/src/resolve-kernel/resolution.js";
+import { DeltaSet, makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const claim = (author: string, validFrom: number, validUntil?: number): Delta =>
   makeDelta({

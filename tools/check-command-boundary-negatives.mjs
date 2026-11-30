@@ -1,11 +1,13 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { hostModules } from "./package-boundary-scan.mjs";
+import { boundaryCards, hostModules } from "./package-boundary-scan.mjs";
+import { placeSources } from "./source-fixture.mjs";
 const loader = hostModules["storage/sqlite-store.ts"].loader;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const cards = boundaryCards(root);
 const dir = mkdtempSync(join(tmpdir(), "command-boundary-"));
 try {
   for (const [name, files, pattern] of [
@@ -115,11 +117,21 @@ try {
     [
       "aggregate import",
       {
-        "delta/a.ts": 'import { x } from "../alias.js";',
-        "alias.ts": 'export { x } from "./delta/b.js";',
+        "delta/a.ts": 'import { x } from "../index.js";',
+        "index.ts": 'export { x } from "@bombadil/rhizomatic-algebra";',
+        "packages/algebra.ts": 'export { x } from "../delta/b.js";',
         "delta/b.ts": "export const x=1;",
       },
-      /imports aggregate/,
+      /leaves the source root of algebra/,
+    ],
+    [
+      "stray aggregate file",
+      {
+        "alias.ts": 'export { x } from "@bombadil/rhizomatic-algebra";',
+        "packages/algebra.ts": 'export { x } from "../delta/b.js";',
+        "delta/b.ts": "export const x=1;",
+      },
+      /only the aggregate's entry points/,
     ],
     [
       "dynamic unresolved",
@@ -257,10 +269,7 @@ try {
     ],
   ]) {
     const fixture = join(dir, name);
-    for (const [path, source] of Object.entries(files)) {
-      mkdirSync(dirname(join(fixture, path)), { recursive: true });
-      writeFileSync(join(fixture, path), source);
-    }
+    placeSources(fixture, files, cards);
     const result = spawnSync(
       process.execPath,
       [
@@ -330,10 +339,7 @@ try {
     ],
   ]) {
     const fixture = join(dir, name);
-    for (const [path, source] of Object.entries(files)) {
-      mkdirSync(dirname(join(fixture, path)), { recursive: true });
-      writeFileSync(join(fixture, path), source);
-    }
+    placeSources(fixture, files, cards);
     const result = spawnSync(
       process.execPath,
       [

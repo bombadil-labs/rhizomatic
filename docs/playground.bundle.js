@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  // src/delta/cbor.ts
+  // packages/algebra/src/delta/cbor.ts
   var tstr = (v) => ({ t: "tstr", v });
   var bstr = (v) => ({ t: "bstr", v });
   var float = (v) => ({ t: "float", v });
@@ -864,7 +864,7 @@
   };
   var blake3 = /* @__PURE__ */ createXOFer((opts) => new BLAKE3(opts));
 
-  // src/delta/hash.ts
+  // packages/algebra/src/delta/hash.ts
   var BLAKE3_MULTICODEC = 30;
   var DIGEST_LEN = 32;
   var OPTIONS = Object.freeze(
@@ -879,7 +879,7 @@
     return bytesToHex(mh);
   }
 
-  // src/delta/own.ts
+  // packages/algebra/src/delta/own.ts
   function validBefore(claims, at) {
     const validUntil = ownField(claims, "validUntil");
     return validUntil === void 0 || at < validUntil;
@@ -1054,7 +1054,7 @@
     };
   }
 
-  // src/syntax/pred.ts
+  // packages/algebra/src/syntax/pred.ts
   function resolveParam(p, bindings) {
     if (typeof p !== "object") return p;
     const bound = bindings?.get(p.name);
@@ -1265,7 +1265,7 @@
     }
   }
 
-  // src/resolve-kernel/resolution.ts
+  // packages/algebra/src/resolve-kernel/resolution.ts
   function isBytesView(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v) && v.value instanceof Uint8Array;
   }
@@ -1461,298 +1461,7 @@
     return obj;
   }
 
-  // src/syntax/term-io.ts
-  function paramToJson(v) {
-    return typeof v === "object" ? { hole: v.name } : v;
-  }
-  function strMatchToJson(m) {
-    switch (m.kind) {
-      case "exact":
-        return { exact: m.value };
-      case "prefix":
-        return { prefix: m.value };
-      case "inSet":
-        return { inSet: [...m.values] };
-      case "aliased": {
-        const a = { name: m.name };
-        if (m.via !== void 0) a["via"] = m.via;
-        if (m.trust !== void 0) a["trust"] = predToJson(m.trust);
-        return { aliased: a };
-      }
-    }
-  }
-  function valMatchToJson(m) {
-    switch (m.kind) {
-      case "vcmp":
-        return { vcmp: { cmp: m.cmp, value: paramToJson(m.value) } };
-      case "between":
-        return { between: [m.lo, m.hi] };
-      case "inSet":
-        return { inSet: [...m.values] };
-    }
-  }
-  function ppredToJson(p) {
-    const out = {};
-    if (p.role !== void 0) out["role"] = strMatchToJson(p.role);
-    if (p.targetEntity !== void 0) {
-      out["targetEntity"] = p.targetEntity.kind === "const" ? p.targetEntity.id : p.targetEntity.kind === "hole" ? { hole: p.targetEntity.name } : { var: "root" };
-    }
-    if (p.targetDelta !== void 0) out["targetDelta"] = p.targetDelta;
-    if (p.context !== void 0) out["context"] = strMatchToJson(p.context);
-    if (p.targetIsPrimitive !== void 0) out["targetIsPrimitive"] = p.targetIsPrimitive;
-    if (p.targetValue !== void 0) out["targetValue"] = valMatchToJson(p.targetValue);
-    return out;
-  }
-  function predToJson(pred) {
-    switch (pred.kind) {
-      case "true":
-        return "true";
-      case "false":
-        return "false";
-      case "match":
-        return {
-          match: {
-            field: pred.field,
-            cmp: pred.cmp,
-            const: Array.isArray(pred.constant) ? [...pred.constant] : paramToJson(pred.constant)
-          }
-        };
-      case "hasPointer":
-        return { hasPointer: ppredToJson(pred.ppred) };
-      case "and":
-        return { and: [predToJson(pred.left), predToJson(pred.right)] };
-      case "or":
-        return { or: [predToJson(pred.left), predToJson(pred.right)] };
-      case "not":
-        return { not: predToJson(pred.pred) };
-      case "actsFor":
-        return { actsFor: { root: pred.root, policy: pred.policy } };
-      case "inView":
-        return {
-          inView: {
-            term: termToJson(pred.term),
-            field: pred.field,
-            extract: pred.extract.kind === "field" ? { field: pred.extract.field } : { role: pred.extract.role }
-          }
-        };
-    }
-  }
-  function orderToJson(o) {
-    switch (o.kind) {
-      case "byTimestamp":
-        return { byTimestamp: o.dir };
-      case "byValidFrom":
-        return { byValidFrom: o.dir };
-      case "byAuthorRank":
-        return { byAuthorRank: [...o.authors] };
-      case "byPred":
-        return { byPred: { pred: predToJson(o.pred), then: orderToJson(o.then) } };
-      case "chain":
-        return { chain: o.orders.map(orderToJson) };
-      case "lexById":
-        return "lexById";
-    }
-  }
-  function policyToJson(pp) {
-    switch (pp.kind) {
-      case "pick":
-        return { pick: { order: orderToJson(pp.order) } };
-      case "all":
-        return pp.distinct === true ? { all: { order: orderToJson(pp.order), distinct: true } } : { all: { order: orderToJson(pp.order) } };
-      case "merge":
-        return { merge: pp.fn };
-      case "conflicts":
-        return { conflicts: { order: orderToJson(pp.order) } };
-      case "absentAs":
-        return { absentAs: { const: pp.constant, then: policyToJson(pp.then) } };
-    }
-  }
-  function schemaToJson(p) {
-    const props = Object.fromEntries(
-      [...p.props].map(([key, policy]) => [key, policyToJson(policy)])
-    );
-    const out = { props, default: policyToJson(p.default) };
-    if (p.name !== void 0) out.name = p.name;
-    if (p.alg !== void 0) out.alg = p.alg;
-    return out;
-  }
-  function termToJson(term) {
-    switch (term.kind) {
-      case "input":
-        return "input";
-      case "select":
-        return { op: "select", pred: predToJson(term.pred), in: termToJson(term.of) };
-      case "union":
-        return { op: "union", left: termToJson(term.left), right: termToJson(term.right) };
-      case "intersect":
-        return { op: "intersect", left: termToJson(term.left), right: termToJson(term.right) };
-      case "difference":
-        return { op: "difference", of: termToJson(term.of), without: termToJson(term.without) };
-      case "mask": {
-        const policy = term.policy.kind === "trust" ? { trust: predToJson(term.policy.pred) } : term.policy.kind;
-        return { op: "mask", policy, in: termToJson(term.of) };
-      }
-      case "group": {
-        const key = term.key.kind === "const" ? { const: term.key.prop } : term.key.kind;
-        return { op: "group", key, in: termToJson(term.of) };
-      }
-      case "prune":
-        return {
-          op: "prune",
-          keep: term.keep === "all" ? "all" : strMatchToJson(term.keep),
-          in: termToJson(term.of)
-        };
-      case "expand": {
-        const out = {
-          op: "expand",
-          role: strMatchToJson(term.role),
-          schema: schemaRefToJson(term.schema)
-        };
-        if (term.reading !== void 0) out["reading"] = schemaRefToJson(term.reading);
-        out["in"] = termToJson(term.of);
-        return out;
-      }
-      case "fix": {
-        const out = {
-          op: "fix",
-          schema: schemaRefToJson(term.schema),
-          entity: term.entity
-        };
-        if (term.bindings !== void 0 && term.bindings.size > 0) {
-          const bindings = Object.fromEntries(
-            [...term.bindings].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-          );
-          out["bindings"] = bindings;
-        }
-        return out;
-      }
-      case "resolve":
-        return { op: "resolve", schema: schemaToJson(term.schema), in: termToJson(term.of) };
-    }
-  }
-  function schemaRefToJson(ref) {
-    return ref.kind === "name" ? ref.name : { pinned: ref.hash };
-  }
-  function jsonToCbor(v) {
-    if (typeof v === "string") return tstr(v);
-    if (typeof v === "number") return float(v);
-    if (typeof v === "boolean") return bool(v);
-    if (Array.isArray(v)) return array(v.map(jsonToCbor));
-    if (typeof v === "object" && v !== null) {
-      return map(
-        Object.entries(v).map(([k, x]) => [
-          k,
-          jsonToCbor(x)
-        ])
-      );
-    }
-    throw new Error("json value outside the CBOR profile (null/undefined are not representable)");
-  }
-  function schemaHash(schema) {
-    const body = schemaToJson({ props: schema.props, default: schema.default });
-    return contentAddress(encode(jsonToCbor(body)));
-  }
-
-  // src/algebra/hview.ts
-  function targetToCborWithExpansion(t, expansion, reading) {
-    if (expansion !== void 0) {
-      const child = hviewToCbor(expansion);
-      if (reading === void 0 || child.t !== "map") return child;
-      return map([...child.v, ["reading", tstr(schemaHash(reading))]]);
-    }
-    switch (t.kind) {
-      case "primitive": {
-        const v = t.value;
-        if (typeof v === "string") return tstr(v);
-        if (typeof v === "boolean") return bool(v);
-        return float(v);
-      }
-      case "entity": {
-        const entries = [["id", tstr(t.entity.id)]];
-        const context2 = ownField(t.entity, "context");
-        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
-        return map(entries);
-      }
-      case "delta": {
-        const entries = [["delta", tstr(t.deltaRef.delta)]];
-        const context2 = ownField(t.deltaRef, "context");
-        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
-        return map(entries);
-      }
-      case "bytes":
-        return map([
-          ["mime", tstr(t.mime)],
-          ["value", bstr(t.value)]
-        ]);
-    }
-  }
-  function claimsToCborWithExpansions(claims, expanded, readings) {
-    return map([
-      ["author", tstr(claims.author)],
-      [
-        "pointers",
-        array(
-          claims.pointers.map(
-            (p, i) => map([
-              ["role", tstr(p.role)],
-              ["target", targetToCborWithExpansion(p.target, expanded?.get(i), readings?.get(i))]
-            ])
-          )
-        )
-      ],
-      ["timestamp", float(claims.timestamp)]
-    ]);
-  }
-  function hvEntryToCbor(e) {
-    const entries = [
-      ["id", tstr(e.delta.id)],
-      ["claims", claimsToCborWithExpansions(e.delta.claims, e.expanded, e.readings)]
-    ];
-    const sig = ownField(e.delta, "sig");
-    if (sig !== void 0) entries.push(["sig", tstr(sig)]);
-    if (e.negated) entries.push(["negated", bool(true)]);
-    return map(entries);
-  }
-  function hviewToCbor(h) {
-    const props = [...h.props.entries()].map(([prop, entries]) => [
-      prop,
-      array(entries.map(hvEntryToCbor))
-    ]);
-    return map([
-      ["id", tstr(h.id)],
-      ["props", map(props)]
-    ]);
-  }
-  function hviewCanonicalHex(h) {
-    return bytesToHex(encode(hviewToCbor(h)));
-  }
-
-  // src/delta/vocab.ts
-  var VOCAB_PREFIX = "rhizomatic";
-
-  // src/syntax/bind-reading.ts
-  function bindReadingVariables(schema, bindings) {
-    if (bindings === void 0) return schema;
-    const order = (value) => {
-      if (value.kind === "byPred")
-        return { ...value, pred: substituteHoles(value.pred, bindings), then: order(value.then) };
-      if (value.kind === "chain") return { ...value, orders: value.orders.map(order) };
-      return value;
-    };
-    const policy = (value) => {
-      if (value.kind === "pick" || value.kind === "all" || value.kind === "conflicts")
-        return { ...value, order: order(value.order) };
-      if (value.kind === "absentAs") return { ...value, then: policy(value.then) };
-      return value;
-    };
-    return {
-      ...schema,
-      props: new Map([...schema.props].map(([name, value]) => [name, policy(value)])),
-      default: policy(schema.default)
-    };
-  }
-
-  // src/delta/delta.ts
+  // packages/algebra/src/delta/delta.ts
   function targetToCbor(t) {
     switch (t.kind) {
       case "primitive": {
@@ -1838,829 +1547,135 @@
     return contentAddress(encodeOwn(own));
   }
 
-  // src/delta/set.ts
-  function makeNegationClaims(author, timestamp, targetDeltaId, reason) {
-    const pointers = [
-      { role: "negates", target: { kind: "delta", deltaRef: { delta: targetDeltaId } } }
-    ];
-    if (reason !== void 0) {
-      pointers.push({ role: "reason", target: { kind: "primitive", value: reason } });
-    }
-    return { timestamp, validFrom: timestamp, author, pointers };
-  }
-  var put;
-  function holdChecked(set, own) {
-    put(set, own);
-  }
-  var DeltaSet = class _DeltaSet {
-    byId = /* @__PURE__ */ new Map();
-    static {
-      put = (set, own) => {
-        if (!set.byId.has(own.id)) set.byId.set(own.id, own);
-      };
-    }
-    static from(deltas) {
-      if (deltas instanceof _DeltaSet) return deltas.copy();
-      const s = new _DeltaSet();
-      for (const d of deltas) s.add(d);
-      return s;
-    }
-    // A set has already checked every member at insertion. Copies between sets may carry those
-    // members directly; only insertion from an arbitrary iterable crosses the validation boundary.
-    // Delta values are immutable by contract (readonly types); mutating one after insertion also
-    // invalidates the original set and the reactor indexes, independent of this copy path.
-    copy() {
-      const s = new _DeltaSet();
-      for (const [id, delta] of this.byId) s.byId.set(id, delta);
-      return s;
-    }
-    filtered(p) {
-      const s = new _DeltaSet();
-      for (const [id, delta] of this.byId) if (p(delta)) s.byId.set(id, delta);
-      return s;
-    }
-    // The members with these ids, carried without re-verification; absent ids are skipped. Cost is
-    // the number of ids, not the size of this set (SPEC-17 §3).
-    subset(ids) {
-      const s = new _DeltaSet();
-      for (const id of ids) {
-        const delta = this.byId.get(id);
-        if (delta !== void 0) s.byId.set(id, delta);
-      }
-      return s;
-    }
-    union(other) {
-      const s = this.copy();
-      for (const [id, delta] of other.byId) if (!s.byId.has(id)) s.byId.set(id, delta);
-      return s;
-    }
-    // Idempotent insert; returns false when the id was already present. Verifies content
-    // addressing on the way in (P6): a delta whose id does not recompute is rejected, never
-    // repaired (SPEC-4 §2) — set semantics depend on true ids. The set holds the own copy of the
-    // delta (`ownDelta`), not the caller's object; `get` answers that copy.
-    add(delta) {
-      const own = ownDelta(delta);
-      if (this.byId.has(own.id)) return false;
-      if (idOfOwn(own.claims) !== own.id) {
-        throw new Error(`delta id ${own.id} does not match its claims (content addressing, P6)`);
-      }
-      this.byId.set(own.id, own);
-      return true;
-    }
-    has(id) {
-      return this.byId.has(id);
-    }
-    get(id) {
-      return this.byId.get(id);
-    }
-    get size() {
-      return this.byId.size;
-    }
-    [Symbol.iterator]() {
-      return this.byId.values();
-    }
-    // Sorted lexicographically — the canonical enumeration order.
-    ids() {
-      return [...this.byId.keys()].sort();
-    }
-    // Canonical membership fingerprint (ERRATA D10, provisional helper — not the SPEC-6 digest).
-    digest() {
-      return contentAddress(encode(array(this.ids().map(tstr))));
+  // packages/algebra/src/delta/parse-error.ts
+  var nodes = /* @__PURE__ */ new WeakMap();
+  var ParseError = class extends Error {
+    kind;
+    /** RFC 6901 JSON Pointer into the input; the empty string names the root. */
+    path;
+    /** The offending field, when the error is tied to an object key. */
+    field;
+    constructor(kind, message, node, field, path = "") {
+      super(message);
+      this.name = "ParseError";
+      this.kind = kind;
+      this.path = path;
+      this.field = field;
+      nodes.set(this, node);
     }
   };
-  function merge(a, b) {
-    return a.union(b);
-  }
-  function fork(a, p) {
-    return a.filtered(p);
-  }
-
-  // src/syntax/term-analysis.ts
-  function termContainsInView(t) {
-    switch (t.kind) {
-      case "input":
-      case "fix":
-        return false;
-      case "select":
-        return predContainsInView(t.pred) || termContainsInView(t.of);
-      case "union":
-      case "intersect":
-        return termContainsInView(t.left) || termContainsInView(t.right);
-      case "difference":
-        return termContainsInView(t.of) || termContainsInView(t.without);
-      case "mask":
-        return t.policy.kind === "trust" && predContainsInView(t.policy.pred) || termContainsInView(t.of);
-      case "group":
-      case "prune":
-      case "expand":
-      case "resolve":
-        return termContainsInView(t.of);
-    }
-  }
-
-  // src/resolve/eval.ts
-  var dsetResult = (set) => ({
-    sort: "dset",
-    set,
-    negated: /* @__PURE__ */ new Set(),
-    annotated: false
-  });
-  function expectDSet(r, op) {
-    if (r.sort !== "dset") throw new Error(`${op} requires a DSet operand (E9)`);
-    return r;
-  }
-  function expectHView(r, op) {
-    if (r.sort !== "hview") throw new Error(`${op} requires an HView operand (E9)`);
-    return r;
-  }
-  function computeNegated(d, trusted) {
-    const negators = /* @__PURE__ */ new Map();
-    for (const n of d) {
-      if (trusted !== void 0 && !trusted(n)) continue;
-      for (const ptr of n.claims.pointers) {
-        if (ptr.role === "negates" && ptr.target.kind === "delta") {
-          const list = negators.get(ptr.target.deltaRef.delta);
-          if (list === void 0) negators.set(ptr.target.deltaRef.delta, [n.id]);
-          else list.push(n.id);
-        }
-      }
-    }
-    const memo = /* @__PURE__ */ new Map();
-    const isNegated = (id) => {
-      const cached = memo.get(id);
-      if (cached !== void 0) return cached;
-      memo.set(id, false);
-      const result = (negators.get(id) ?? []).some((nid) => !isNegated(nid));
-      memo.set(id, result);
-      return result;
-    };
-    const out = /* @__PURE__ */ new Set();
-    for (const delta of d) if (isNegated(delta.id)) out.add(delta.id);
-    return out;
-  }
-  var ALIAS_FRAGMENT = `${VOCAB_PREFIX}.alias.fragment`;
-  var ALIAS_SLOT = `${VOCAB_PREFIX}.alias.slot`;
-  var ALIAS_CONCEPT = `${VOCAB_PREFIX}.alias.concept`;
-  function aliasClosure(input, spec, root) {
-    const trustPred = spec.trust;
-    const trusted = trustPred === void 0 ? void 0 : (n) => evalPredOn(trustPred, n, root);
-    const negated = computeNegated(input, trusted);
-    const mappings = [];
-    const slotConcepts = /* @__PURE__ */ new Map();
-    for (const d of input) {
-      if (trusted !== void 0 && !trusted(d)) continue;
-      if (negated.has(d.id)) continue;
-      const fragments = [];
-      const slots = [];
-      const concepts = [];
-      for (const ptr of d.claims.pointers) {
-        if (ptr.role === ALIAS_FRAGMENT && ptr.target.kind === "primitive") {
-          if (typeof ptr.target.value === "string") fragments.push(ptr.target.value);
-        } else if (ptr.role === ALIAS_SLOT && ptr.target.kind === "entity") {
-          slots.push(ptr.target.entity.id);
-        } else if (ptr.role === ALIAS_CONCEPT && ptr.target.kind === "entity") {
-          concepts.push(ptr.target.entity.id);
-        }
-      }
-      for (const fragment of fragments) for (const slot of slots) mappings.push({ fragment, slot });
-      for (const slot of slots) {
-        for (const concept of concepts) {
-          let set = slotConcepts.get(slot);
-          if (set === void 0) {
-            set = /* @__PURE__ */ new Set();
-            slotConcepts.set(slot, set);
-          }
-          set.add(concept);
-        }
-      }
-    }
-    const eligible = spec.via === void 0 ? mappings : mappings.filter((m) => slotConcepts.get(m.slot)?.has(spec.via) ?? false);
-    const slotsOfName = new Set(eligible.filter((m) => m.fragment === spec.name).map((m) => m.slot));
-    const closure = /* @__PURE__ */ new Set([spec.name]);
-    for (const m of eligible) if (slotsOfName.has(m.slot)) closure.add(m.fragment);
-    return [...closure].sort(comparePrimitives);
-  }
-  function expandStrMatch(m, input, root) {
-    if (m.kind !== "aliased") return m;
-    return { kind: "inSet", values: aliasClosure(input, m, root) };
-  }
-  function expandAliased(pred, input, root) {
-    switch (pred.kind) {
-      case "true":
-      case "false":
-      case "match":
-      case "actsFor":
-        return pred;
-      case "hasPointer": {
-        const p = pred.ppred;
-        const role = p.role === void 0 ? void 0 : expandStrMatch(p.role, input, root);
-        const context2 = p.context === void 0 ? void 0 : expandStrMatch(p.context, input, root);
-        if (role === p.role && context2 === p.context) return pred;
-        return {
-          kind: "hasPointer",
-          ppred: {
-            ...p,
-            ...role === void 0 ? {} : { role },
-            ...context2 === void 0 ? {} : { context: context2 }
-          }
-        };
-      }
-      case "and":
-        return {
-          kind: "and",
-          left: expandAliased(pred.left, input, root),
-          right: expandAliased(pred.right, input, root)
-        };
-      case "or":
-        return {
-          kind: "or",
-          left: expandAliased(pred.left, input, root),
-          right: expandAliased(pred.right, input, root)
-        };
-      case "not":
-        return { kind: "not", pred: expandAliased(pred.pred, input, root) };
-      case "inView":
-        return pred;
-    }
-  }
-  function extractReflected(extract, set) {
-    const out = /* @__PURE__ */ new Set();
-    for (const d of set) {
-      if (extract.kind === "field") {
-        out.add(extract.field === "author" ? d.claims.author : d.id);
-        continue;
-      }
-      for (const ptr of d.claims.pointers) {
-        if (ptr.role !== extract.role) continue;
-        const t = ptr.target;
-        if (t.kind === "entity") out.add(t.entity.id);
-        else if (t.kind === "delta") out.add(t.deltaRef.delta);
-        else if (typeof t.value === "string") out.add(t.value);
-      }
-    }
-    return [...out].sort(comparePrimitives);
-  }
-  function resolveReflective(pred, input, root, registry, bindings, budget, memo) {
-    switch (pred.kind) {
-      case "inView": {
-        const sub = evalTermWithin(pred.term, input, root, registry, bindings, budget, memo);
-        if (sub.sort !== "dset") throw new Error("inView.term must evaluate to a DSet (E9)");
-        return {
-          kind: "match",
-          field: pred.field,
-          cmp: "inSet",
-          constant: extractReflected(pred.extract, sub.set)
-        };
-      }
-      case "and":
-        return {
-          kind: "and",
-          left: resolveReflective(pred.left, input, root, registry, bindings, budget, memo),
-          right: resolveReflective(pred.right, input, root, registry, bindings, budget, memo)
-        };
-      case "or":
-        return {
-          kind: "or",
-          left: resolveReflective(pred.left, input, root, registry, bindings, budget, memo),
-          right: resolveReflective(pred.right, input, root, registry, bindings, budget, memo)
-        };
-      case "not":
-        return {
-          kind: "not",
-          pred: resolveReflective(pred.pred, input, root, registry, bindings, budget, memo)
-        };
-      case "actsFor":
-        throw new Error("actsFor requires an explicit principal resolver (SPEC-14)");
-      default:
-        return pred;
-    }
-  }
-  function evalGroup(key, operand, root, budget) {
-    let entries = 0;
-    const buckets = /* @__PURE__ */ new Map();
-    const file = (prop, d) => {
-      let bucket = buckets.get(prop);
-      if (bucket === void 0) {
-        budget?.check({ nodes: 1, entries, maxBuckets: buckets.size + 1, depth: 1 });
-        bucket = /* @__PURE__ */ new Map();
-        buckets.set(prop, bucket);
-      }
-      if (!bucket.has(d.id)) {
-        budget?.check({ nodes: 1, entries: entries + 1, maxBuckets: buckets.size, depth: 1 });
-        entries++;
-        bucket.set(d.id, { delta: d, negated: operand.negated.has(d.id) });
-      }
-    };
-    for (const d of operand.set) {
-      if (key.kind === "const") {
-        file(key.prop, d);
-        continue;
-      }
-      for (const ptr of d.claims.pointers) {
-        if (ptr.target.kind !== "entity" || ptr.target.entity.id !== root) continue;
-        if (key.kind === "byTargetContext") {
-          const ctx = ownField(ptr.target.entity, "context");
-          if (ctx !== void 0) file(ctx, d);
-        } else {
-          file(ptr.role, d);
-        }
-      }
-    }
-    const props = /* @__PURE__ */ new Map();
-    for (const [prop, bucket] of buckets) {
-      props.set(
-        prop,
-        [...bucket.values()].sort((a, b) => a.delta.id < b.delta.id ? -1 : 1)
-      );
-    }
-    const tree = { id: root, props };
-    return budget ? budget.set(tree, { nodes: 1, entries, maxBuckets: props.size, depth: 1 }) : tree;
-  }
-  function evalTermRaw(term, input, root, registry, bindings) {
-    return evalTermWithin(term, input, root, registry, bindings);
-  }
-  function evalTermWithin(term, input, root, registry, bindings, budget, memo) {
-    switch (term.kind) {
-      case "input":
-        return dsetResult(input);
-      case "select": {
-        const of = expectDSet(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "select"
-        );
-        const pred = resolveReflective(
-          expandAliased(substituteHoles(term.pred, bindings), input, root),
-          input,
-          root,
-          registry,
-          bindings,
-          budget,
-          memo
-        );
-        return dsetResult(fork(of.set, (d) => evalPredOn(pred, d, root)));
-      }
-      case "union": {
-        const left = expectDSet(
-          evalTermWithin(term.left, input, root, registry, bindings, budget, memo),
-          "union"
-        );
-        const right = expectDSet(
-          evalTermWithin(term.right, input, root, registry, bindings, budget, memo),
-          "union"
-        );
-        return dsetResult(merge(left.set, right.set));
-      }
-      case "intersect": {
-        const left = expectDSet(
-          evalTermWithin(term.left, input, root, registry, bindings, budget, memo),
-          "intersect"
-        );
-        const right = expectDSet(
-          evalTermWithin(term.right, input, root, registry, bindings, budget, memo),
-          "intersect"
-        );
-        return dsetResult(fork(left.set, (d) => right.set.has(d.id)));
-      }
-      case "difference": {
-        const of = expectDSet(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "difference"
-        );
-        const without = expectDSet(
-          evalTermWithin(term.without, input, root, registry, bindings, budget, memo),
-          "difference"
-        );
-        return dsetResult(fork(of.set, (d) => !without.set.has(d.id)));
-      }
-      case "mask": {
-        const of = expectDSet(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "mask"
-        );
-        switch (term.policy.kind) {
-          case "drop": {
-            const negated = computeNegated(of.set);
-            return dsetResult(fork(of.set, (d) => !negated.has(d.id)));
-          }
-          case "annotate": {
-            const negated = computeNegated(of.set);
-            return { sort: "dset", set: of.set, negated, annotated: true };
-          }
-          case "trust": {
-            const pred = resolveReflective(
-              expandAliased(substituteHoles(term.policy.pred, bindings), input, root),
-              input,
-              root,
-              registry,
-              bindings,
-              budget,
-              memo
-            );
-            const negated = computeNegated(of.set, (n) => evalPredOn(pred, n, root));
-            return dsetResult(fork(of.set, (d) => !negated.has(d.id)));
-          }
-        }
-        break;
-      }
-      case "group": {
-        if (root === void 0) throw new Error("group requires an ambient root entity (E9)");
-        const of = expectDSet(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "group"
-        );
-        return { sort: "hview", hview: evalGroup(term.key, of, root, budget) };
-      }
-      case "prune": {
-        const of = expectHView(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "prune"
-        );
-        if (term.keep === "all") return of;
-        const keep = expandStrMatch(term.keep, input, root);
-        const props = /* @__PURE__ */ new Map();
-        for (const [prop, entries] of of.hview.props) {
-          if (strMatch(keep, prop)) props.set(prop, entries);
-        }
-        const tree = { id: of.hview.id, props };
-        if (budget) budget.set(tree, summaryOfProps(props, budget));
-        return { sort: "hview", hview: tree };
-      }
-      case "expand": {
-        const of = expectHView(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "expand"
-        );
-        const role = expandStrMatch(term.role, input, root);
-        const reading = term.reading === void 0 ? void 0 : lookupReading(term.reading, registry, bindings);
-        const props = /* @__PURE__ */ new Map();
-        const childSummaries = /* @__PURE__ */ new Map();
-        let ownEntries = 0;
-        if (budget)
-          for (const [prop, entries] of of.hview.props) {
-            ownEntries += entries.length;
-            entries.forEach((e, n) => {
-              for (const [i, h] of e.expanded ?? [])
-                childSummaries.set(JSON.stringify([prop, n, i]), budget.summary(h));
-            });
-          }
-        for (const [prop, entries] of of.hview.props) {
-          props.set(
-            prop,
-            entries.map((e, entryIndex) => {
-              let expanded;
-              let readings;
-              e.delta.claims.pointers.forEach((ptr, i) => {
-                if (ptr.target.kind !== "entity" || !strMatch(role, ptr.role)) return;
-                const childBudget = budget?.descend();
-                const nested = evalSchema(
-                  term.schema,
-                  input,
-                  ptr.target.entity.id,
-                  registry,
-                  bindings,
-                  childBudget,
-                  memo
-                );
-                if (budget && childBudget) {
-                  const key = JSON.stringify([prop, entryIndex, i]);
-                  childSummaries.set(key, childBudget.summary(nested));
-                  budget.check(
-                    combinedSummary(of.hview.props.size, ownEntries, childSummaries.values())
-                  );
-                  budget.summaries.set(nested, childBudget.summary(nested));
-                }
-                expanded = expanded ?? new Map(e.expanded ?? []);
-                expanded.set(i, nested);
-                if (reading !== void 0) {
-                  readings = readings ?? new Map(e.readings ?? []);
-                  readings.set(i, reading);
-                }
-              });
-              return expanded === void 0 ? e : { ...e, expanded, ...readings && { readings } };
-            })
-          );
-        }
-        const tree = { id: of.hview.id, props };
-        if (budget) budget.set(tree, summaryOfProps(props, budget));
-        return { sort: "hview", hview: tree };
-      }
-      case "fix":
-        return {
-          sort: "hview",
-          hview: evalSchema(
-            term.schema,
-            input,
-            term.entity,
-            registry,
-            term.bindings ?? bindings,
-            budget,
-            memo
-          )
-        };
-      case "resolve": {
-        const of = expectHView(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "resolve"
-        );
-        return {
-          sort: "view",
-          view: resolveView(bindReadingVariables(term.schema, bindings), of.hview)
-        };
-      }
-    }
-  }
-  function evalTerm(term, input, now, root, registry, bindings, memo) {
-    return evalTermWithHooks(
-      term,
-      input,
-      now,
-      { ...memo === void 0 ? {} : { memo } },
-      root,
-      registry,
-      bindings
-    );
-  }
-  function evalTermWithHooks(term, input, now, hooks, root, registry, bindings) {
-    if (!Number.isFinite(now)) throw new Error("now must be a finite number");
-    const valid = fork(input, (d) => d.claims.validFrom <= now && validBefore(d.claims, now));
-    return evalTermWithin(term, valid, root, registry, bindings, hooks.budget, hooks.memo);
-  }
-  function evalSchema(ref, input, root, registry, bindings, budget, memo) {
-    const label = ref.kind === "name" ? ref.name : `pinned:${ref.hash.slice(0, 12)}\u2026`;
-    if (registry === void 0)
-      throw new Error(`schema ${label} referenced but no registry supplied (E10)`);
-    const schema = registry.resolve(ref);
-    if (schema === void 0) throw new Error(`unknown schema: ${label} (E10/E13)`);
-    const memoized2 = budget === void 0 ? memo : void 0;
-    const kept = memoized2?.get(ref, bindings, root);
-    if (kept !== void 0) return kept;
-    const result = evalTermWithin(schema.body, input, root, registry, bindings, budget, memoized2);
-    if (result.sort !== "hview") {
-      throw new Error(`schema ${label} body must be an HView-sort term (E10)`);
-    }
-    memoized2?.put(ref, bindings, root, result.hview);
-    return result.hview;
-  }
-  function lookupReading(ref, registry, bindings) {
-    const label = ref.kind === "name" ? ref.name : `pinned:${ref.hash.slice(0, 12)}\u2026`;
-    if (registry === void 0)
-      throw new Error(`reading ${label} referenced but no registry supplied (issue #23)`);
-    const schema = registry.resolveReading(ref);
-    if (schema === void 0) throw new Error(`unknown reading: ${label} (issue #23)`);
-    return bindReadingVariables(schema, bindings);
-  }
-  function summaryOfProps(props, budget) {
-    let nodes2 = 1, entries = 0, maxBuckets = props.size, depth = 1;
-    for (const es of props.values())
-      for (const e of es) {
-        entries++;
-        for (const h of e.expanded?.values() ?? []) {
-          const s = budget.summary(h);
-          nodes2 += s.nodes;
-          entries += s.entries;
-          maxBuckets = Math.max(maxBuckets, s.maxBuckets);
-          depth = Math.max(depth, 1 + s.depth);
-        }
-      }
-    return { nodes: nodes2, entries, maxBuckets, depth };
-  }
-  function combinedSummary(buckets, ownEntries, children) {
-    let nodes2 = 1, entries = ownEntries, maxBuckets = buckets, depth = 1;
-    for (const s of children) {
-      nodes2 += s.nodes;
-      entries += s.entries;
-      maxBuckets = Math.max(maxBuckets, s.maxBuckets);
-      depth = Math.max(depth, 1 + s.depth);
-    }
-    return { nodes: nodes2, entries, maxBuckets, depth };
-  }
-
-  // src/resolve/anchored.ts
-  function scopeIds(source, entities, admits) {
-    const members = /* @__PURE__ */ new Set();
-    const pending = [];
-    const consider = (id) => {
-      if (members.has(id)) return;
-      const delta = source.get(id);
-      if (delta === void 0 || admits !== void 0 && !admits(delta)) return;
-      members.add(id);
-      pending.push(id);
-    };
-    for (const entity of entities) for (const id of source.targets(entity)) consider(id);
-    while (pending.length > 0) {
-      const id = pending.pop();
-      for (const negator of source.negators(id)) consider(negator);
-    }
-    return [...members].sort();
-  }
-  var Unanchored = class extends Error {
-    constructor(reason) {
-      super(`term is not anchored: ${reason}`);
-      this.reason = reason;
-    }
-    reason;
-  };
-  var conjuncts = (pred) => pred.kind === "and" ? [...conjuncts(pred.left), ...conjuncts(pred.right)] : [pred];
-  var AMBIENT = /* @__PURE__ */ Symbol("ambient root");
-  function pinnedEntity(pred, bindings) {
-    for (const c of conjuncts(pred)) {
-      if (c.kind !== "hasPointer" || c.ppred.targetEntity === void 0) continue;
-      const entity = entityOf(c.ppred.targetEntity, bindings);
-      if (entity !== void 0) return entity;
+  function pointerTo(root, target2, path = "", seen = /* @__PURE__ */ new WeakSet()) {
+    if (typeof target2 !== "object" || target2 === null) return void 0;
+    if (root === target2) return path;
+    if (typeof root !== "object" || root === null) return void 0;
+    if (seen.has(root)) return void 0;
+    seen.add(root);
+    for (const [key, value] of Object.entries(root)) {
+      const segment = key.replace(/~/g, "~0").replace(/\//g, "~1");
+      const found = pointerTo(value, target2, `${path}/${segment}`, seen);
+      if (found !== void 0) return found;
     }
     return void 0;
   }
-  function entityOf(m, bindings) {
-    if (m.kind === "const") return m.id;
-    if (m.kind === "root") return AMBIENT;
-    const bound = bindings?.get(m.name);
-    return typeof bound === "string" ? bound : void 0;
-  }
-  var checkStr = (m) => {
-    if (m?.kind === "aliased") throw new Unanchored("aliased");
-  };
-  function anchorAnalysis(term, registry, bindings) {
-    const anchors = /* @__PURE__ */ new Set();
-    const seen = /* @__PURE__ */ new Set();
-    const pred = (p, b) => {
-      switch (p.kind) {
-        case "and":
-        case "or":
-          pred(p.left, b);
-          pred(p.right, b);
-          return;
-        case "not":
-          pred(p.pred, b);
-          return;
-        case "hasPointer":
-          checkStr(p.ppred.role);
-          checkStr(p.ppred.context);
-          return;
-        case "actsFor":
-          throw new Unanchored("acts-for");
-        case "inView": {
-          const sub = p.term;
-          const entity = sub.kind === "select" ? pinnedEntity(sub.pred, b) : void 0;
-          if (entity === void 0) throw new Unanchored("reflection");
-          if (entity !== AMBIENT) anchors.add(entity);
-          walk(sub, b);
-          return;
-        }
-        default:
-          return;
-      }
-    };
-    const schema = (ref, b) => {
-      const body = registry?.resolve(ref)?.body;
-      if (body === void 0) throw new Unanchored("unknown-schema");
-      const key = `${ref.kind === "name" ? ref.name : ref.hash}|${JSON.stringify([...b ?? []])}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      walk(body, b);
-    };
-    const walk = (t, b) => {
-      switch (t.kind) {
-        case "input":
-          return;
-        case "select":
-          pred(t.pred, b);
-          walk(t.of, b);
-          return;
-        case "union":
-        case "intersect":
-          walk(t.left, b);
-          walk(t.right, b);
-          return;
-        case "difference":
-          walk(t.of, b);
-          walk(t.without, b);
-          return;
-        case "mask":
-          if (t.policy.kind === "trust") pred(t.policy.pred, b);
-          walk(t.of, b);
-          return;
-        case "group": {
-          if (t.key.kind === "const") {
-            const entity = t.of.kind === "select" ? pinnedEntity(t.of.pred, b) : void 0;
-            if (entity === void 0) throw new Unanchored("const-group");
-            if (entity !== AMBIENT) anchors.add(entity);
-          }
-          walk(t.of, b);
-          return;
-        }
-        case "prune":
-          if (t.keep !== "all") checkStr(t.keep);
-          walk(t.of, b);
-          return;
-        case "expand":
-          checkStr(t.role);
-          walk(t.of, b);
-          schema(t.schema, b);
-          return;
-        case "fix":
-          anchors.add(t.entity);
-          schema(t.schema, t.bindings ?? b);
-          return;
-        case "resolve":
-          walk(t.of, b);
-          return;
-      }
-    };
-    const top = term.kind === "resolve" ? term.of : term;
-    if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix")
-      return { anchored: false, reason: "result-sort" };
+  function withParseError(raw, parse) {
     try {
-      walk(term, bindings);
-    } catch (e) {
-      if (e instanceof Unanchored) return { anchored: false, reason: e.reason };
-      throw e;
-    }
-    return { anchored: true, anchors: [...anchors].sort(compareUtf8) };
-  }
-  function visibleAnchors(hview, out) {
-    out.add(hview.id);
-    for (const entries of hview.props.values())
-      for (const entry of entries)
-        for (const child of entry.expanded?.values() ?? []) visibleAnchors(child, out);
-  }
-  function evalAnchored(term, source, now, root, registry, bindings, admits) {
-    const analysis = anchorAnalysis(term, registry, bindings);
-    if (!analysis.anchored) throw new Error(`term is not anchored: ${analysis.reason}`);
-    const gather = term.kind === "resolve" ? term.of : term;
-    const scope = /* @__PURE__ */ new Set([root, ...analysis.anchors]);
-    for (; ; ) {
-      const members = scopeIds(source, scope, admits);
-      const set = source.subset?.(members) ?? DeltaSet.from(members.map((id) => source.get(id)).filter((d) => d !== void 0));
-      const gathered = evalTerm(gather, set, now, root, registry, bindings);
-      if (gathered.sort !== "hview") throw new Error("term is not anchored: result-sort");
-      const seen = /* @__PURE__ */ new Set();
-      visibleAnchors(gathered.hview, seen);
-      const missing = [...seen].filter((e) => !scope.has(e));
-      if (missing.length === 0) {
-        const result = gather === term ? gathered : evalTerm(term, set, now, root, registry, bindings);
-        return { result, scope: [...scope].sort(compareUtf8), members };
+      return parse();
+    } catch (cause) {
+      if (cause instanceof ParseError) {
+        const base = pointerTo(raw, nodes.get(cause));
+        const path = base === void 0 ? "" : cause.field === void 0 ? base : `${base}/${cause.field.replace(/~/g, "~0").replace(/\//g, "~1")}`;
+        throw new ParseError(cause.kind, cause.message, nodes.get(cause), cause.field, path);
       }
-      for (const e of missing) scope.add(e);
+      if (cause instanceof Error) throw new ParseError("invalid-shape", cause.message, raw);
+      throw cause;
     }
   }
 
-  // src/delta/negation.ts
-  function negationWitnesses(source, now, suppression, epoch) {
-    if (!Number.isFinite(now)) throw new Error("now must be a finite number");
-    const memo = /* @__PURE__ */ new Map();
-    const visiting = /* @__PURE__ */ new Set();
-    let seen = epoch?.();
-    let inSuppression = false;
-    const valid = (delta) => delta.claims.validFrom <= now && validBefore(delta.claims, now);
-    const witnesses = (id) => {
-      if (epoch !== void 0) {
-        const current = epoch();
-        if (current !== seen) {
-          memo.clear();
-          visiting.clear();
-          seen = current;
-        }
-      }
-      const cached = memo.get(id);
-      if (cached !== void 0) return cached;
-      const target2 = source.get(id);
-      if (target2 === void 0) return [];
-      if (visiting.has(id)) {
-        if (inSuppression) throw new Error("negation reader re-entered during suppression");
-        throw new Error(
-          "negation cycle: the delta source holds deltas that are not content-addressed"
+  // packages/algebra/src/delta/strict.ts
+  function editDistance(a, b) {
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(
+          prev[j] + 1,
+          cur[j - 1] + 1,
+          prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
         );
       }
-      visiting.add(id);
-      const effective = [];
-      try {
-        for (const negationId of source.negators(id)) {
-          const negation = source.get(negationId);
-          if (negation === void 0 || !valid(negation)) continue;
-          const outer = inSuppression;
-          inSuppression = true;
-          let grants;
-          try {
-            grants = suppression(negation, target2);
-          } finally {
-            inSuppression = outer;
-          }
-          if (!grants || witnesses(negationId).length > 0) continue;
-          effective.push(negation);
-        }
-      } finally {
-        visiting.delete(id);
-      }
-      const result = Object.freeze(effective);
-      memo.set(id, result);
-      return result;
-    };
-    return witnesses;
+      prev = cur;
+    }
+    return prev[b.length];
   }
-
-  // src/delta/manifest.ts
-  function memberIdsOf(manifest) {
-    return manifest.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.txn.member` && p.target.kind === "delta").map((p) => p.target.deltaRef.delta);
+  function nearest(key, known) {
+    let best;
+    let bestDist = 3;
+    for (const k of known) {
+      const d = editDistance(key, k);
+      if (d < bestDist) {
+        bestDist = d;
+        best = k;
+      }
+    }
+    return best;
+  }
+  function unknownKeyMessage(key, known, what) {
+    const suggestion = nearest(key, known);
+    if (suggestion !== void 0) {
+      return `unknown key "${key}" on ${what}; did you mean "${suggestion}"?`;
+    }
+    return `unknown key "${key}" on ${what} (expected one of: ${known.join(", ")}) \u2014 this may have been generated by a newer rhizomatic; check whether support shipped in a release you haven't installed`;
+  }
+  function asRecord(x, what) {
+    if (typeof x !== "object" || x === null || Array.isArray(x)) {
+      throw new ParseError("invalid-shape", `expected object for ${what}`, x);
+    }
+    const o = Object.assign(/* @__PURE__ */ Object.create(null), x);
+    for (const key of Reflect.ownKeys(o)) if (o[key] === void 0) delete o[key];
+    if (Object.getOwnPropertySymbols(o).length > 0)
+      throw new ParseError("unknown-key", `a Symbol key on ${what}`, x);
+    return o;
+  }
+  function closed(o, x, what, known) {
+    for (const key of Object.keys(o)) {
+      if (!known.includes(key))
+        throw new ParseError("unknown-key", unknownKeyMessage(key, known, what), x, key);
+    }
+    return o;
+  }
+  function asObject(x, what, known) {
+    return closed(asRecord(x, what), x, what, known);
+  }
+  function asOpenMap(x, what) {
+    return asRecord(x, what);
+  }
+  function asDispatched(x, what, tagKey, table) {
+    const raw = asRecord(x, what);
+    const tag = raw[tagKey];
+    if (typeof tag !== "string" || !Object.prototype.hasOwnProperty.call(table, tag)) {
+      throw new ParseError(
+        "unknown-op",
+        `unknown ${tagKey} ${String(tag)} on ${what} \u2014 this term may have been generated by a newer rhizomatic; check whether support for it shipped in a release you haven't installed`,
+        x,
+        tagKey
+      );
+    }
+    return { o: closed(raw, x, `${what} ${tag}`, table[tag]), tag };
+  }
+  function oneTag(x, tags, what) {
+    const o = asObject(x, what, tags);
+    const present = tags.filter((t) => o[t] !== void 0);
+    if (present.length === 0) {
+      throw new ParseError("invalid-shape", `${what}: must be one of ${tags.join(" | ")}`, x);
+    }
+    if (present.length > 1) {
+      throw new ParseError(
+        "invalid-shape",
+        `${what}: ambiguous \u2014 ${present.map((p) => `"${p}"`).join(" and ")} are both present, but exactly one is allowed`,
+        x
+      );
+    }
+    return { o, tag: present[0] };
   }
 
   // node_modules/@noble/hashes/esm/sha2.js
@@ -4339,7 +3354,7 @@
   _RistrettoPoint.Fp = /* @__PURE__ */ (() => Fp)();
   _RistrettoPoint.Fn = /* @__PURE__ */ (() => Fn)();
 
-  // src/delta/sign.ts
+  // packages/algebra/src/delta/sign.ts
   var AUTHOR_PREFIX = "ed25519:";
   function publicKeyFromSeed(seedHex) {
     return bytesToHex(ed25519.getPublicKey(hexToBytes(seedHex)));
@@ -4410,7 +3425,1612 @@
     return "verified";
   }
 
-  // src/reactor/reactor.ts
+  // packages/algebra/src/syntax/term-io.ts
+  function paramToJson(v) {
+    return typeof v === "object" ? { hole: v.name } : v;
+  }
+  function strMatchToJson(m) {
+    switch (m.kind) {
+      case "exact":
+        return { exact: m.value };
+      case "prefix":
+        return { prefix: m.value };
+      case "inSet":
+        return { inSet: [...m.values] };
+      case "aliased": {
+        const a = { name: m.name };
+        if (m.via !== void 0) a["via"] = m.via;
+        if (m.trust !== void 0) a["trust"] = predToJson(m.trust);
+        return { aliased: a };
+      }
+    }
+  }
+  function valMatchToJson(m) {
+    switch (m.kind) {
+      case "vcmp":
+        return { vcmp: { cmp: m.cmp, value: paramToJson(m.value) } };
+      case "between":
+        return { between: [m.lo, m.hi] };
+      case "inSet":
+        return { inSet: [...m.values] };
+    }
+  }
+  function ppredToJson(p) {
+    const out = {};
+    if (p.role !== void 0) out["role"] = strMatchToJson(p.role);
+    if (p.targetEntity !== void 0) {
+      out["targetEntity"] = p.targetEntity.kind === "const" ? p.targetEntity.id : p.targetEntity.kind === "hole" ? { hole: p.targetEntity.name } : { var: "root" };
+    }
+    if (p.targetDelta !== void 0) out["targetDelta"] = p.targetDelta;
+    if (p.context !== void 0) out["context"] = strMatchToJson(p.context);
+    if (p.targetIsPrimitive !== void 0) out["targetIsPrimitive"] = p.targetIsPrimitive;
+    if (p.targetValue !== void 0) out["targetValue"] = valMatchToJson(p.targetValue);
+    return out;
+  }
+  function predToJson(pred) {
+    switch (pred.kind) {
+      case "true":
+        return "true";
+      case "false":
+        return "false";
+      case "match":
+        return {
+          match: {
+            field: pred.field,
+            cmp: pred.cmp,
+            const: Array.isArray(pred.constant) ? [...pred.constant] : paramToJson(pred.constant)
+          }
+        };
+      case "hasPointer":
+        return { hasPointer: ppredToJson(pred.ppred) };
+      case "and":
+        return { and: [predToJson(pred.left), predToJson(pred.right)] };
+      case "or":
+        return { or: [predToJson(pred.left), predToJson(pred.right)] };
+      case "not":
+        return { not: predToJson(pred.pred) };
+      case "actsFor":
+        return { actsFor: { root: pred.root, policy: pred.policy } };
+      case "inView":
+        return {
+          inView: {
+            term: termToJson(pred.term),
+            field: pred.field,
+            extract: pred.extract.kind === "field" ? { field: pred.extract.field } : { role: pred.extract.role }
+          }
+        };
+    }
+  }
+  function orderToJson(o) {
+    switch (o.kind) {
+      case "byTimestamp":
+        return { byTimestamp: o.dir };
+      case "byValidFrom":
+        return { byValidFrom: o.dir };
+      case "byAuthorRank":
+        return { byAuthorRank: [...o.authors] };
+      case "byPred":
+        return { byPred: { pred: predToJson(o.pred), then: orderToJson(o.then) } };
+      case "chain":
+        return { chain: o.orders.map(orderToJson) };
+      case "lexById":
+        return "lexById";
+    }
+  }
+  function policyToJson(pp) {
+    switch (pp.kind) {
+      case "pick":
+        return { pick: { order: orderToJson(pp.order) } };
+      case "all":
+        return pp.distinct === true ? { all: { order: orderToJson(pp.order), distinct: true } } : { all: { order: orderToJson(pp.order) } };
+      case "merge":
+        return { merge: pp.fn };
+      case "conflicts":
+        return { conflicts: { order: orderToJson(pp.order) } };
+      case "absentAs":
+        return { absentAs: { const: pp.constant, then: policyToJson(pp.then) } };
+    }
+  }
+  function schemaToJson(p) {
+    const props = Object.fromEntries(
+      [...p.props].map(([key, policy]) => [key, policyToJson(policy)])
+    );
+    const out = { props, default: policyToJson(p.default) };
+    if (p.name !== void 0) out.name = p.name;
+    if (p.alg !== void 0) out.alg = p.alg;
+    return out;
+  }
+  function termToJson(term) {
+    switch (term.kind) {
+      case "input":
+        return "input";
+      case "select":
+        return { op: "select", pred: predToJson(term.pred), in: termToJson(term.of) };
+      case "union":
+        return { op: "union", left: termToJson(term.left), right: termToJson(term.right) };
+      case "intersect":
+        return { op: "intersect", left: termToJson(term.left), right: termToJson(term.right) };
+      case "difference":
+        return { op: "difference", of: termToJson(term.of), without: termToJson(term.without) };
+      case "mask": {
+        const policy = term.policy.kind === "trust" ? { trust: predToJson(term.policy.pred) } : term.policy.kind;
+        return { op: "mask", policy, in: termToJson(term.of) };
+      }
+      case "group": {
+        const key = term.key.kind === "const" ? { const: term.key.prop } : term.key.kind;
+        return { op: "group", key, in: termToJson(term.of) };
+      }
+      case "prune":
+        return {
+          op: "prune",
+          keep: term.keep === "all" ? "all" : strMatchToJson(term.keep),
+          in: termToJson(term.of)
+        };
+      case "expand": {
+        const out = {
+          op: "expand",
+          role: strMatchToJson(term.role),
+          schema: schemaRefToJson(term.schema)
+        };
+        if (term.reading !== void 0) out["reading"] = schemaRefToJson(term.reading);
+        out["in"] = termToJson(term.of);
+        return out;
+      }
+      case "fix": {
+        const out = {
+          op: "fix",
+          schema: schemaRefToJson(term.schema),
+          entity: term.entity
+        };
+        if (term.bindings !== void 0 && term.bindings.size > 0) {
+          const bindings = Object.fromEntries(
+            [...term.bindings].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+          );
+          out["bindings"] = bindings;
+        }
+        return out;
+      }
+      case "resolve":
+        return { op: "resolve", schema: schemaToJson(term.schema), in: termToJson(term.of) };
+    }
+  }
+  function schemaRefToJson(ref) {
+    return ref.kind === "name" ? ref.name : { pinned: ref.hash };
+  }
+  function jsonToCbor(v) {
+    if (typeof v === "string") return tstr(v);
+    if (typeof v === "number") return float(v);
+    if (typeof v === "boolean") return bool(v);
+    if (Array.isArray(v)) return array(v.map(jsonToCbor));
+    if (typeof v === "object" && v !== null) {
+      return map(
+        Object.entries(v).map(([k, x]) => [
+          k,
+          jsonToCbor(x)
+        ])
+      );
+    }
+    throw new Error("json value outside the CBOR profile (null/undefined are not representable)");
+  }
+  function schemaHash(schema) {
+    const body = schemaToJson({ props: schema.props, default: schema.default });
+    return contentAddress(encode(jsonToCbor(body)));
+  }
+
+  // packages/algebra/src/syntax/evidence-codec.ts
+  var DEFAULT_READING_APPEARANCE_LIMITS = Object.freeze({
+    artifactBytes: 16777216,
+    syntaxDepth: 64,
+    syntaxNodes: 16384
+  });
+
+  // packages/algebra/src/syntax/term-analysis.ts
+  function termContainsInView(t) {
+    switch (t.kind) {
+      case "input":
+      case "fix":
+        return false;
+      case "select":
+        return predContainsInView(t.pred) || termContainsInView(t.of);
+      case "union":
+      case "intersect":
+        return termContainsInView(t.left) || termContainsInView(t.right);
+      case "difference":
+        return termContainsInView(t.of) || termContainsInView(t.without);
+      case "mask":
+        return t.policy.kind === "trust" && predContainsInView(t.policy.pred) || termContainsInView(t.of);
+      case "group":
+      case "prune":
+      case "expand":
+      case "resolve":
+        return termContainsInView(t.of);
+    }
+  }
+
+  // packages/algebra/src/syntax/term-json.ts
+  var CMPS = ["eq", "neq", "lt", "lte", "gt", "gte", "prefix", "inSet"];
+  var TERM_KEYS = {
+    select: ["op", "pred", "in"],
+    union: ["op", "left", "right"],
+    intersect: ["op", "left", "right"],
+    difference: ["op", "of", "without"],
+    mask: ["op", "policy", "in"],
+    group: ["op", "key", "in"],
+    prune: ["op", "keep", "in"],
+    expand: ["op", "role", "schema", "reading", "in"],
+    fix: ["op", "schema", "entity", "bindings"],
+    resolve: ["op", "schema", "in"]
+  };
+  var STR_MATCH_TAGS = ["exact", "prefix", "inSet", "aliased"];
+  var VAL_MATCH_TAGS = ["vcmp", "between", "inSet"];
+  var PRED_TAGS = ["match", "hasPointer", "and", "or", "not", "inView", "actsFor"];
+  var ORDER_TAGS = ["byTimestamp", "byValidFrom", "byAuthorRank", "byPred", "chain"];
+  var POLICY_TAGS = ["pick", "all", "merge", "conflicts", "absentAs"];
+  var EXTRACT_TAGS = ["field", "role"];
+  function parsePrimitive(v, what) {
+    if (typeof v === "string") return v;
+    if (typeof v === "boolean") return v;
+    if (typeof v === "number") {
+      if (!Number.isFinite(v)) throw new Error(`${what}: numeric constant must be finite`);
+      return v;
+    }
+    throw new Error(`${what}: constant must be string | number | boolean`);
+  }
+  function parseHole(v) {
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return void 0;
+    if (!("hole" in v)) return void 0;
+    const o = asObject(v, "hole", ["hole"]);
+    if (typeof o["hole"] !== "string") throw new Error("hole name must be a string");
+    return { kind: "hole", name: o["hole"] };
+  }
+  function parseParam(v, what) {
+    return parseHole(v) ?? parsePrimitive(v, what);
+  }
+  function parseCmp(v, what) {
+    if (typeof v !== "string" || !CMPS.includes(v)) {
+      throw new Error(`${what}: unknown cmp ${String(v)}`);
+    }
+    return v;
+  }
+  function parseStrMatch(raw, what) {
+    const { o, tag } = oneTag(raw, STR_MATCH_TAGS, what);
+    if (tag === "exact") {
+      if (typeof o["exact"] !== "string") throw new Error(`${what}: exact must be a string`);
+      return { kind: "exact", value: o["exact"] };
+    }
+    if (tag === "prefix") {
+      if (typeof o["prefix"] !== "string") throw new Error(`${what}: prefix must be a string`);
+      return { kind: "prefix", value: o["prefix"] };
+    }
+    if (tag === "inSet") {
+      if (!Array.isArray(o["inSet"])) throw new Error(`${what}: inSet must be an array`);
+      return {
+        kind: "inSet",
+        values: o["inSet"].map((s) => {
+          if (typeof s !== "string") throw new Error(`${what}: inSet members must be strings`);
+          return s;
+        })
+      };
+    }
+    {
+      const a = asObject(o["aliased"], `${what}.aliased`, ["name", "via", "trust"]);
+      if (typeof a["name"] !== "string") throw new Error(`${what}: aliased.name must be a string`);
+      const out = { name: a["name"] };
+      if (a["via"] !== void 0) {
+        if (typeof a["via"] !== "string")
+          throw new Error(`${what}: aliased.via must be an entity id`);
+        out.via = a["via"];
+      }
+      if (a["trust"] !== void 0) {
+        const trust = parsePred(a["trust"]);
+        assertClosedTrustPred(trust, `${what}.aliased.trust`);
+        out.trust = trust;
+      }
+      return { kind: "aliased", ...out };
+    }
+  }
+  function assertClosedTrustPred(p, what) {
+    switch (p.kind) {
+      case "true":
+      case "false":
+        return;
+      case "match":
+        if (typeof p.constant === "object" && !Array.isArray(p.constant)) {
+          throw new Error(`${what}: holes are not allowed inside an aliased trust predicate`);
+        }
+        return;
+      case "hasPointer": {
+        const pp = p.ppred;
+        if (pp.targetEntity?.kind === "hole" || pp.targetValue?.kind === "vcmp" && typeof pp.targetValue.value === "object") {
+          throw new Error(`${what}: holes are not allowed inside an aliased trust predicate`);
+        }
+        if (pp.role?.kind === "aliased" || pp.context?.kind === "aliased") {
+          throw new Error(`${what}: nested aliased is not allowed inside an aliased trust predicate`);
+        }
+        return;
+      }
+      case "and":
+      case "or":
+        assertClosedTrustPred(p.left, what);
+        assertClosedTrustPred(p.right, what);
+        return;
+      case "not":
+        assertClosedTrustPred(p.pred, what);
+        return;
+      case "actsFor":
+        throw new Error(`${what}: actsFor requires a principal resolver`);
+      case "inView":
+        throw new Error(`${what}: inView is not allowed inside an aliased trust predicate`);
+    }
+  }
+  function parseValMatch(raw, what) {
+    const { o, tag } = oneTag(raw, VAL_MATCH_TAGS, what);
+    if (tag === "vcmp") {
+      const v = asObject(o["vcmp"], `${what}.vcmp`, ["cmp", "value"]);
+      const cmp = parseCmp(v["cmp"], `${what}.vcmp`);
+      if (cmp === "inSet")
+        throw new Error(`${what}: vcmp cmp inSet is not allowed; use the inSet arm`);
+      const value = parseParam(v["value"], `${what}.vcmp`);
+      if (cmp === "prefix" && typeof value !== "string" && typeof value !== "object") {
+        throw new Error(`${what}: prefix requires a string constant`);
+      }
+      return { kind: "vcmp", cmp, value };
+    }
+    if (tag === "between") {
+      if (!Array.isArray(o["between"]) || o["between"].length !== 2) {
+        throw new Error(`${what}: between takes [lo, hi]`);
+      }
+      return {
+        kind: "between",
+        lo: parsePrimitive(o["between"][0], `${what}.between`),
+        hi: parsePrimitive(o["between"][1], `${what}.between`)
+      };
+    }
+    if (!Array.isArray(o["inSet"])) throw new Error(`${what}: inSet must be an array`);
+    return { kind: "inSet", values: o["inSet"].map((v) => parsePrimitive(v, `${what}.inSet`)) };
+  }
+  function parsePPred(raw) {
+    const o = asObject(raw, "hasPointer", [
+      "role",
+      "targetEntity",
+      "targetDelta",
+      "context",
+      "targetIsPrimitive",
+      "targetValue"
+    ]);
+    const out = {};
+    if (o["role"] !== void 0) out.role = parseStrMatch(o["role"], "hasPointer.role");
+    if (o["targetEntity"] !== void 0) {
+      const te = o["targetEntity"];
+      if (typeof te === "string") {
+        out.targetEntity = { kind: "const", id: te };
+      } else {
+        const hole = parseHole(te);
+        if (hole !== void 0) {
+          out.targetEntity = hole;
+        } else {
+          const v = asObject(te, "targetEntity", ["var"]);
+          if (v["var"] !== "root") {
+            throw new Error('targetEntity must be a string, {var: "root"}, or {hole: "name"}');
+          }
+          out.targetEntity = { kind: "root" };
+        }
+      }
+    }
+    if (o["targetDelta"] !== void 0) {
+      if (typeof o["targetDelta"] !== "string") throw new Error("targetDelta must be a string");
+      out.targetDelta = o["targetDelta"];
+    }
+    if (o["context"] !== void 0) out.context = parseStrMatch(o["context"], "hasPointer.context");
+    if (o["targetIsPrimitive"] !== void 0) {
+      if (typeof o["targetIsPrimitive"] !== "boolean") {
+        throw new Error("targetIsPrimitive must be a boolean");
+      }
+      out.targetIsPrimitive = o["targetIsPrimitive"];
+    }
+    if (o["targetValue"] !== void 0) {
+      out.targetValue = parseValMatch(o["targetValue"], "hasPointer.targetValue");
+    }
+    if (Object.keys(out).length === 0) throw new Error("hasPointer requires at least one field (E1)");
+    return out;
+  }
+  function parsePred(raw) {
+    return withParseError(raw, () => parsePredImpl(raw));
+  }
+  function parsePredImpl(raw) {
+    if (raw === "true") return { kind: "true" };
+    if (raw === "false") return { kind: "false" };
+    const { o, tag } = oneTag(raw, PRED_TAGS, "pred");
+    if (tag === "match") {
+      const m = asObject(o["match"], "match", ["field", "cmp", "const"]);
+      const field = m["field"];
+      if (field !== "author" && field !== "timestamp" && field !== "id") {
+        throw new Error(`match: unknown field ${String(field)}`);
+      }
+      const cmp = parseCmp(m["cmp"], "match");
+      const rawConst = m["const"];
+      const constant = cmp === "inSet" ? (() => {
+        if (!Array.isArray(rawConst)) throw new Error("match: inSet requires an array const");
+        return rawConst.map((v) => parsePrimitive(v, "match.const"));
+      })() : parseParam(rawConst, "match.const");
+      if (cmp === "prefix" && typeof constant !== "string" && typeof constant !== "object") {
+        throw new Error("match: prefix requires a string const");
+      }
+      return { kind: "match", field, cmp, constant };
+    }
+    if (tag === "hasPointer") return { kind: "hasPointer", ppred: parsePPred(o["hasPointer"]) };
+    if (tag === "and" || tag === "or") {
+      const arr = o[tag];
+      if (!Array.isArray(arr) || arr.length !== 2)
+        throw new Error(`${tag} takes exactly [Pred, Pred] (E1)`);
+      const left = parsePred(arr[0]);
+      const right = parsePred(arr[1]);
+      return tag === "and" ? { kind: "and", left, right } : { kind: "or", left, right };
+    }
+    if (tag === "not") return { kind: "not", pred: parsePred(o["not"]) };
+    if (tag === "actsFor") {
+      const value = asObject(o["actsFor"], "actsFor", ["root", "policy"]);
+      const root = value["root"];
+      if (typeof root !== "string" || !/^ed25519:[0-9a-f]{64}$/.test(root)) {
+        throw new Error("actsFor.root must be a lowercase Ed25519 author id");
+      }
+      const policy = asObject(value["policy"], "actsFor.policy", ["kind", "scope"]);
+      const kind = policy["kind"];
+      const scope = policy["scope"];
+      if (kind !== "exact" && kind !== "prefix") {
+        throw new Error("actsFor.policy.kind must be exact or prefix");
+      }
+      if (typeof scope !== "string" || scope.length === 0) {
+        throw new Error("actsFor.policy.scope must be nonempty");
+      }
+      return { kind: "actsFor", root, policy: { kind, scope } };
+    }
+    {
+      const v = asObject(o["inView"], "inView", ["term", "field", "extract"]);
+      const term = parseTerm(v["term"]);
+      if (term.kind !== "input" && term.kind !== "select" && term.kind !== "union" && term.kind !== "mask") {
+        throw new Error("inView.term must be a DSet-sort term (input | select | union | mask)");
+      }
+      if (termContainsInView(term)) {
+        throw new Error("inView is stratified: no inView inside inView.term (SPEC-2 \xA73.1)");
+      }
+      const field = v["field"];
+      if (field !== "author" && field !== "id") throw new Error("inView.field must be author | id");
+      return { kind: "inView", term, field, extract: parseExtract(v["extract"]) };
+    }
+  }
+  function parseExtract(raw) {
+    const { o, tag } = oneTag(raw, EXTRACT_TAGS, "inView.extract");
+    if (tag === "field") {
+      if (o["field"] !== "author" && o["field"] !== "id") {
+        throw new Error("inView.extract.field must be author | id");
+      }
+      return { kind: "field", field: o["field"] };
+    }
+    if (typeof o["role"] !== "string") throw new Error("inView.extract.role must be a string");
+    return { kind: "role", role: o["role"] };
+  }
+  function parseMaskPolicy(raw) {
+    if (raw === "drop") return { kind: "drop" };
+    if (raw === "annotate") return { kind: "annotate" };
+    const { o } = oneTag(raw, ["trust"], "mask.policy");
+    return { kind: "trust", pred: parsePred(o["trust"]) };
+  }
+  var MERGE_FNS = ["max", "min", "sum", "count", "and", "or", "concatSorted"];
+  function parseOrder(raw) {
+    if (raw === "lexById") return { kind: "lexById" };
+    const { o, tag } = oneTag(raw, ORDER_TAGS, "order");
+    if (tag === "byTimestamp") {
+      if (o["byTimestamp"] !== "desc" && o["byTimestamp"] !== "asc") {
+        throw new Error("byTimestamp must be desc | asc");
+      }
+      return { kind: "byTimestamp", dir: o["byTimestamp"] };
+    }
+    if (tag === "byValidFrom") {
+      if (o["byValidFrom"] !== "desc" && o["byValidFrom"] !== "asc") {
+        throw new Error("byValidFrom must be desc | asc");
+      }
+      return { kind: "byValidFrom", dir: o["byValidFrom"] };
+    }
+    if (tag === "byAuthorRank") {
+      if (!Array.isArray(o["byAuthorRank"])) throw new Error("byAuthorRank must be an array");
+      return {
+        kind: "byAuthorRank",
+        authors: o["byAuthorRank"].map((a) => {
+          if (typeof a !== "string") throw new Error("byAuthorRank entries must be strings");
+          return a;
+        })
+      };
+    }
+    if (tag === "byPred") {
+      const p = asObject(o["byPred"], "byPred", ["pred", "then"]);
+      const pred = parsePred(p["pred"]);
+      if (predContainsInView(pred)) {
+        throw new Error("inView is not allowed inside a policy byPred predicate (SPEC-2 \xA73.1)");
+      }
+      return { kind: "byPred", pred, then: parseOrder(p["then"]) };
+    }
+    if (!Array.isArray(o["chain"])) throw new Error("chain must be an array");
+    if (o["chain"].length === 0) throw new Error("chain must name at least one order");
+    return { kind: "chain", orders: o["chain"].map(parseOrder) };
+  }
+  function parsePolicy(raw) {
+    const { o, tag } = oneTag(raw, POLICY_TAGS, "propPolicy");
+    if (tag === "pick") {
+      return { kind: "pick", order: parseOrder(asObject(o["pick"], "pick", ["order"])["order"]) };
+    }
+    if (tag === "all") {
+      const ao = asObject(o["all"], "all", ["order", "distinct"]);
+      const order = parseOrder(ao["order"]);
+      if (!("distinct" in ao)) return { kind: "all", order };
+      if (ao["distinct"] !== true) {
+        throw new Error(
+          `all.distinct must be the literal true when present; got ${JSON.stringify(ao["distinct"])}`
+        );
+      }
+      return { kind: "all", order, distinct: true };
+    }
+    if (tag === "merge") {
+      if (!MERGE_FNS.includes(o["merge"])) {
+        throw new Error("unknown merge fn " + String(o["merge"]));
+      }
+      return { kind: "merge", fn: o["merge"] };
+    }
+    if (tag === "conflicts") {
+      return {
+        kind: "conflicts",
+        order: parseOrder(asObject(o["conflicts"], "conflicts", ["order"])["order"])
+      };
+    }
+    {
+      const a = asObject(o["absentAs"], "absentAs", ["const", "then"]);
+      return {
+        kind: "absentAs",
+        constant: parsePrimitive(a["const"], "absentAs.const"),
+        then: parsePolicy(a["then"])
+      };
+    }
+  }
+  function parseSchema(raw) {
+    return withParseError(raw, () => parseSchemaImpl(raw));
+  }
+  function parseSchemaImpl(raw) {
+    const o = asObject(raw, "schema", ["props", "default", "name", "alg"]);
+    const props = /* @__PURE__ */ new Map();
+    if (o["props"] !== void 0) {
+      for (const [k, v] of Object.entries(asOpenMap(o["props"], "schema.props"))) {
+        props.set(k, parsePolicy(v));
+      }
+    }
+    const name = typeof o["name"] === "string" ? o["name"] : void 0;
+    const alg = typeof o["alg"] === "number" ? o["alg"] : void 0;
+    return {
+      props,
+      default: parsePolicy(o["default"]),
+      ...name !== void 0 ? { name } : {},
+      ...alg !== void 0 ? { alg } : {}
+    };
+  }
+  function parseGroupKey(raw) {
+    if (raw === "byTargetContext") return { kind: "byTargetContext" };
+    if (raw === "byRole") return { kind: "byRole" };
+    const { o } = oneTag(raw, ["const"], "group.key");
+    if (typeof o["const"] !== "string") throw new Error("group.key const must be a string");
+    return { kind: "const", prop: o["const"] };
+  }
+  function parseSchemaRef(raw) {
+    if (typeof raw === "string") return { kind: "name", name: raw };
+    const { o } = oneTag(raw, ["pinned"], "schemaRef");
+    if (typeof o["pinned"] !== "string") {
+      throw new Error("schema ref must be a name string or {pinned: hash} (E13)");
+    }
+    return { kind: "pinned", hash: o["pinned"] };
+  }
+  function parseTerm(raw) {
+    return withParseError(raw, () => parseTermImpl(raw));
+  }
+  function parseTermImpl(raw) {
+    if (raw === "input") return { kind: "input" };
+    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
+    switch (tag) {
+      case "select":
+        return { kind: "select", pred: parsePred(o["pred"]), of: parseTerm(o["in"]) };
+      case "union":
+        return { kind: "union", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
+      case "intersect":
+        return { kind: "intersect", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
+      case "difference":
+        return { kind: "difference", of: parseTerm(o["of"]), without: parseTerm(o["without"]) };
+      case "mask":
+        return { kind: "mask", policy: parseMaskPolicy(o["policy"]), of: parseTerm(o["in"]) };
+      case "group":
+        return { kind: "group", key: parseGroupKey(o["key"]), of: parseTerm(o["in"]) };
+      case "expand": {
+        const expand = {
+          kind: "expand",
+          role: parseStrMatch(o["role"], "expand.role"),
+          schema: parseSchemaRef(o["schema"]),
+          of: parseTerm(o["in"])
+        };
+        if (o["reading"] === void 0) return expand;
+        return { ...expand, reading: parseSchemaRef(o["reading"]) };
+      }
+      case "fix": {
+        if (typeof o["entity"] !== "string") throw new Error("fix.entity must be a string");
+        const fix = {
+          kind: "fix",
+          schema: parseSchemaRef(o["schema"]),
+          entity: o["entity"]
+        };
+        if (o["bindings"] === void 0) return fix;
+        const bo = asOpenMap(o["bindings"], "fix.bindings");
+        const bindings = /* @__PURE__ */ new Map();
+        for (const key of Object.keys(bo).sort()) {
+          bindings.set(key, parsePrimitive(bo[key], `fix.bindings.${key}`));
+        }
+        return { ...fix, bindings };
+      }
+      case "resolve":
+        return { kind: "resolve", schema: parseSchema(o["schema"]), of: parseTerm(o["in"]) };
+      case "prune": {
+        const keep = o["keep"] === "all" ? "all" : parseStrMatch(o["keep"], "prune.keep");
+        return { kind: "prune", keep, of: parseTerm(o["in"]) };
+      }
+      /* c8 ignore next 2 -- asDispatched already rejected every tag outside TERM_KEYS */
+      default:
+        throw new Error(`unknown term op ${String(tag)}`);
+    }
+  }
+
+  // packages/algebra/src/algebra/hview-envelope.ts
+  var DEFAULT_HVIEW_ENVELOPE_LIMITS = Object.freeze({
+    ...DEFAULT_READING_APPEARANCE_LIMITS,
+    appearances: 4096,
+    entries: 16384,
+    nodes: 4096,
+    depth: 32,
+    pointers: 256,
+    buckets: 256,
+    readings: 256
+  });
+
+  // packages/algebra/src/delta/vocab.ts
+  var VOCAB_PREFIX = "rhizomatic";
+
+  // packages/algebra/src/delta/manifest.ts
+  function memberIdsOf(manifest) {
+    return manifest.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.txn.member` && p.target.kind === "delta").map((p) => p.target.deltaRef.delta);
+  }
+
+  // packages/algebra/src/delta/negation.ts
+  function negationWitnesses(source, now, suppression, epoch) {
+    if (!Number.isFinite(now)) throw new Error("now must be a finite number");
+    const memo = /* @__PURE__ */ new Map();
+    const visiting = /* @__PURE__ */ new Set();
+    let seen = epoch?.();
+    let inSuppression = false;
+    const valid = (delta) => delta.claims.validFrom <= now && validBefore(delta.claims, now);
+    const witnesses = (id) => {
+      if (epoch !== void 0) {
+        const current = epoch();
+        if (current !== seen) {
+          memo.clear();
+          visiting.clear();
+          seen = current;
+        }
+      }
+      const cached = memo.get(id);
+      if (cached !== void 0) return cached;
+      const target2 = source.get(id);
+      if (target2 === void 0) return [];
+      if (visiting.has(id)) {
+        if (inSuppression) throw new Error("negation reader re-entered during suppression");
+        throw new Error(
+          "negation cycle: the delta source holds deltas that are not content-addressed"
+        );
+      }
+      visiting.add(id);
+      const effective = [];
+      try {
+        for (const negationId of source.negators(id)) {
+          const negation = source.get(negationId);
+          if (negation === void 0 || !valid(negation)) continue;
+          const outer = inSuppression;
+          inSuppression = true;
+          let grants;
+          try {
+            grants = suppression(negation, target2);
+          } finally {
+            inSuppression = outer;
+          }
+          if (!grants || witnesses(negationId).length > 0) continue;
+          effective.push(negation);
+        }
+      } finally {
+        visiting.delete(id);
+      }
+      const result = Object.freeze(effective);
+      memo.set(id, result);
+      return result;
+    };
+    return witnesses;
+  }
+
+  // packages/algebra/src/delta/set.ts
+  function makeNegationClaims(author, timestamp, targetDeltaId, reason) {
+    const pointers = [
+      { role: "negates", target: { kind: "delta", deltaRef: { delta: targetDeltaId } } }
+    ];
+    if (reason !== void 0) {
+      pointers.push({ role: "reason", target: { kind: "primitive", value: reason } });
+    }
+    return { timestamp, validFrom: timestamp, author, pointers };
+  }
+  var put;
+  function holdChecked(set, own) {
+    put(set, own);
+  }
+  var DeltaSet = class _DeltaSet {
+    byId = /* @__PURE__ */ new Map();
+    static {
+      put = (set, own) => {
+        if (!set.byId.has(own.id)) set.byId.set(own.id, own);
+      };
+    }
+    static from(deltas) {
+      if (deltas instanceof _DeltaSet) return deltas.copy();
+      const s = new _DeltaSet();
+      for (const d of deltas) s.add(d);
+      return s;
+    }
+    // A set has already checked every member at insertion. Copies between sets may carry those
+    // members directly; only insertion from an arbitrary iterable crosses the validation boundary.
+    // Delta values are immutable by contract (readonly types); mutating one after insertion also
+    // invalidates the original set and the reactor indexes, independent of this copy path.
+    copy() {
+      const s = new _DeltaSet();
+      for (const [id, delta] of this.byId) s.byId.set(id, delta);
+      return s;
+    }
+    filtered(p) {
+      const s = new _DeltaSet();
+      for (const [id, delta] of this.byId) if (p(delta)) s.byId.set(id, delta);
+      return s;
+    }
+    // The members with these ids, carried without re-verification; absent ids are skipped. Cost is
+    // the number of ids, not the size of this set (SPEC-17 §3).
+    subset(ids) {
+      const s = new _DeltaSet();
+      for (const id of ids) {
+        const delta = this.byId.get(id);
+        if (delta !== void 0) s.byId.set(id, delta);
+      }
+      return s;
+    }
+    union(other) {
+      const s = this.copy();
+      for (const [id, delta] of other.byId) if (!s.byId.has(id)) s.byId.set(id, delta);
+      return s;
+    }
+    // Idempotent insert; returns false when the id was already present. Verifies content
+    // addressing on the way in (P6): a delta whose id does not recompute is rejected, never
+    // repaired (SPEC-4 §2) — set semantics depend on true ids. The set holds the own copy of the
+    // delta (`ownDelta`), not the caller's object; `get` answers that copy.
+    add(delta) {
+      const own = ownDelta(delta);
+      if (this.byId.has(own.id)) return false;
+      if (idOfOwn(own.claims) !== own.id) {
+        throw new Error(`delta id ${own.id} does not match its claims (content addressing, P6)`);
+      }
+      this.byId.set(own.id, own);
+      return true;
+    }
+    has(id) {
+      return this.byId.has(id);
+    }
+    get(id) {
+      return this.byId.get(id);
+    }
+    get size() {
+      return this.byId.size;
+    }
+    [Symbol.iterator]() {
+      return this.byId.values();
+    }
+    // Sorted lexicographically — the canonical enumeration order.
+    ids() {
+      return [...this.byId.keys()].sort();
+    }
+    // Canonical membership fingerprint (ERRATA D10, provisional helper — not the SPEC-6 digest).
+    digest() {
+      return contentAddress(encode(array(this.ids().map(tstr))));
+    }
+  };
+  function merge(a, b) {
+    return a.union(b);
+  }
+  function fork(a, p) {
+    return a.filtered(p);
+  }
+
+  // packages/algebra/src/algebra/hview.ts
+  function targetToCborWithExpansion(t, expansion, reading) {
+    if (expansion !== void 0) {
+      const child = hviewToCbor(expansion);
+      if (reading === void 0 || child.t !== "map") return child;
+      return map([...child.v, ["reading", tstr(schemaHash(reading))]]);
+    }
+    switch (t.kind) {
+      case "primitive": {
+        const v = t.value;
+        if (typeof v === "string") return tstr(v);
+        if (typeof v === "boolean") return bool(v);
+        return float(v);
+      }
+      case "entity": {
+        const entries = [["id", tstr(t.entity.id)]];
+        const context2 = ownField(t.entity, "context");
+        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
+        return map(entries);
+      }
+      case "delta": {
+        const entries = [["delta", tstr(t.deltaRef.delta)]];
+        const context2 = ownField(t.deltaRef, "context");
+        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
+        return map(entries);
+      }
+      case "bytes":
+        return map([
+          ["mime", tstr(t.mime)],
+          ["value", bstr(t.value)]
+        ]);
+    }
+  }
+  function claimsToCborWithExpansions(claims, expanded, readings) {
+    return map([
+      ["author", tstr(claims.author)],
+      [
+        "pointers",
+        array(
+          claims.pointers.map(
+            (p, i) => map([
+              ["role", tstr(p.role)],
+              ["target", targetToCborWithExpansion(p.target, expanded?.get(i), readings?.get(i))]
+            ])
+          )
+        )
+      ],
+      ["timestamp", float(claims.timestamp)]
+    ]);
+  }
+  function hvEntryToCbor(e) {
+    const entries = [
+      ["id", tstr(e.delta.id)],
+      ["claims", claimsToCborWithExpansions(e.delta.claims, e.expanded, e.readings)]
+    ];
+    const sig = ownField(e.delta, "sig");
+    if (sig !== void 0) entries.push(["sig", tstr(sig)]);
+    if (e.negated) entries.push(["negated", bool(true)]);
+    return map(entries);
+  }
+  function hviewToCbor(h) {
+    const props = [...h.props.entries()].map(([prop, entries]) => [
+      prop,
+      array(entries.map(hvEntryToCbor))
+    ]);
+    return map([
+      ["id", tstr(h.id)],
+      ["props", map(props)]
+    ]);
+  }
+  function hviewCanonicalHex(h) {
+    return bytesToHex(encode(hviewToCbor(h)));
+  }
+
+  // packages/algebra/src/syntax/bind-reading.ts
+  function bindReadingVariables(schema, bindings) {
+    if (bindings === void 0) return schema;
+    const order = (value) => {
+      if (value.kind === "byPred")
+        return { ...value, pred: substituteHoles(value.pred, bindings), then: order(value.then) };
+      if (value.kind === "chain") return { ...value, orders: value.orders.map(order) };
+      return value;
+    };
+    const policy = (value) => {
+      if (value.kind === "pick" || value.kind === "all" || value.kind === "conflicts")
+        return { ...value, order: order(value.order) };
+      if (value.kind === "absentAs") return { ...value, then: policy(value.then) };
+      return value;
+    };
+    return {
+      ...schema,
+      props: new Map([...schema.props].map(([name, value]) => [name, policy(value)])),
+      default: policy(schema.default)
+    };
+  }
+
+  // packages/algebra/src/resolve/eval.ts
+  var dsetResult = (set) => ({
+    sort: "dset",
+    set,
+    negated: /* @__PURE__ */ new Set(),
+    annotated: false
+  });
+  function expectDSet(r, op) {
+    if (r.sort !== "dset") throw new Error(`${op} requires a DSet operand (E9)`);
+    return r;
+  }
+  function expectHView(r, op) {
+    if (r.sort !== "hview") throw new Error(`${op} requires an HView operand (E9)`);
+    return r;
+  }
+  function computeNegated(d, trusted) {
+    const negators = /* @__PURE__ */ new Map();
+    for (const n of d) {
+      if (trusted !== void 0 && !trusted(n)) continue;
+      for (const ptr of n.claims.pointers) {
+        if (ptr.role === "negates" && ptr.target.kind === "delta") {
+          const list = negators.get(ptr.target.deltaRef.delta);
+          if (list === void 0) negators.set(ptr.target.deltaRef.delta, [n.id]);
+          else list.push(n.id);
+        }
+      }
+    }
+    const memo = /* @__PURE__ */ new Map();
+    const isNegated = (id) => {
+      const cached = memo.get(id);
+      if (cached !== void 0) return cached;
+      memo.set(id, false);
+      const result = (negators.get(id) ?? []).some((nid) => !isNegated(nid));
+      memo.set(id, result);
+      return result;
+    };
+    const out = /* @__PURE__ */ new Set();
+    for (const delta of d) if (isNegated(delta.id)) out.add(delta.id);
+    return out;
+  }
+  var ALIAS_FRAGMENT = `${VOCAB_PREFIX}.alias.fragment`;
+  var ALIAS_SLOT = `${VOCAB_PREFIX}.alias.slot`;
+  var ALIAS_CONCEPT = `${VOCAB_PREFIX}.alias.concept`;
+  function aliasClosure(input, spec, root) {
+    const trustPred = spec.trust;
+    const trusted = trustPred === void 0 ? void 0 : (n) => evalPredOn(trustPred, n, root);
+    const negated = computeNegated(input, trusted);
+    const mappings = [];
+    const slotConcepts = /* @__PURE__ */ new Map();
+    for (const d of input) {
+      if (trusted !== void 0 && !trusted(d)) continue;
+      if (negated.has(d.id)) continue;
+      const fragments = [];
+      const slots = [];
+      const concepts = [];
+      for (const ptr of d.claims.pointers) {
+        if (ptr.role === ALIAS_FRAGMENT && ptr.target.kind === "primitive") {
+          if (typeof ptr.target.value === "string") fragments.push(ptr.target.value);
+        } else if (ptr.role === ALIAS_SLOT && ptr.target.kind === "entity") {
+          slots.push(ptr.target.entity.id);
+        } else if (ptr.role === ALIAS_CONCEPT && ptr.target.kind === "entity") {
+          concepts.push(ptr.target.entity.id);
+        }
+      }
+      for (const fragment of fragments) for (const slot of slots) mappings.push({ fragment, slot });
+      for (const slot of slots) {
+        for (const concept of concepts) {
+          let set = slotConcepts.get(slot);
+          if (set === void 0) {
+            set = /* @__PURE__ */ new Set();
+            slotConcepts.set(slot, set);
+          }
+          set.add(concept);
+        }
+      }
+    }
+    const eligible = spec.via === void 0 ? mappings : mappings.filter((m) => slotConcepts.get(m.slot)?.has(spec.via) ?? false);
+    const slotsOfName = new Set(eligible.filter((m) => m.fragment === spec.name).map((m) => m.slot));
+    const closure = /* @__PURE__ */ new Set([spec.name]);
+    for (const m of eligible) if (slotsOfName.has(m.slot)) closure.add(m.fragment);
+    return [...closure].sort(comparePrimitives);
+  }
+  function expandStrMatch(m, input, root) {
+    if (m.kind !== "aliased") return m;
+    return { kind: "inSet", values: aliasClosure(input, m, root) };
+  }
+  function expandAliased(pred, input, root) {
+    switch (pred.kind) {
+      case "true":
+      case "false":
+      case "match":
+      case "actsFor":
+        return pred;
+      case "hasPointer": {
+        const p = pred.ppred;
+        const role = p.role === void 0 ? void 0 : expandStrMatch(p.role, input, root);
+        const context2 = p.context === void 0 ? void 0 : expandStrMatch(p.context, input, root);
+        if (role === p.role && context2 === p.context) return pred;
+        return {
+          kind: "hasPointer",
+          ppred: {
+            ...p,
+            ...role === void 0 ? {} : { role },
+            ...context2 === void 0 ? {} : { context: context2 }
+          }
+        };
+      }
+      case "and":
+        return {
+          kind: "and",
+          left: expandAliased(pred.left, input, root),
+          right: expandAliased(pred.right, input, root)
+        };
+      case "or":
+        return {
+          kind: "or",
+          left: expandAliased(pred.left, input, root),
+          right: expandAliased(pred.right, input, root)
+        };
+      case "not":
+        return { kind: "not", pred: expandAliased(pred.pred, input, root) };
+      case "inView":
+        return pred;
+    }
+  }
+  function extractReflected(extract, set) {
+    const out = /* @__PURE__ */ new Set();
+    for (const d of set) {
+      if (extract.kind === "field") {
+        out.add(extract.field === "author" ? d.claims.author : d.id);
+        continue;
+      }
+      for (const ptr of d.claims.pointers) {
+        if (ptr.role !== extract.role) continue;
+        const t = ptr.target;
+        if (t.kind === "entity") out.add(t.entity.id);
+        else if (t.kind === "delta") out.add(t.deltaRef.delta);
+        else if (typeof t.value === "string") out.add(t.value);
+      }
+    }
+    return [...out].sort(comparePrimitives);
+  }
+  function resolveReflective(pred, input, root, registry, bindings, budget, memo) {
+    switch (pred.kind) {
+      case "inView": {
+        const sub = evalTermWithin(pred.term, input, root, registry, bindings, budget, memo);
+        if (sub.sort !== "dset") throw new Error("inView.term must evaluate to a DSet (E9)");
+        return {
+          kind: "match",
+          field: pred.field,
+          cmp: "inSet",
+          constant: extractReflected(pred.extract, sub.set)
+        };
+      }
+      case "and":
+        return {
+          kind: "and",
+          left: resolveReflective(pred.left, input, root, registry, bindings, budget, memo),
+          right: resolveReflective(pred.right, input, root, registry, bindings, budget, memo)
+        };
+      case "or":
+        return {
+          kind: "or",
+          left: resolveReflective(pred.left, input, root, registry, bindings, budget, memo),
+          right: resolveReflective(pred.right, input, root, registry, bindings, budget, memo)
+        };
+      case "not":
+        return {
+          kind: "not",
+          pred: resolveReflective(pred.pred, input, root, registry, bindings, budget, memo)
+        };
+      case "actsFor":
+        throw new Error("actsFor requires an explicit principal resolver (SPEC-14)");
+      default:
+        return pred;
+    }
+  }
+  function evalGroup(key, operand, root, budget) {
+    let entries = 0;
+    const buckets = /* @__PURE__ */ new Map();
+    const file = (prop, d) => {
+      let bucket = buckets.get(prop);
+      if (bucket === void 0) {
+        budget?.check({ nodes: 1, entries, maxBuckets: buckets.size + 1, depth: 1 });
+        bucket = /* @__PURE__ */ new Map();
+        buckets.set(prop, bucket);
+      }
+      if (!bucket.has(d.id)) {
+        budget?.check({ nodes: 1, entries: entries + 1, maxBuckets: buckets.size, depth: 1 });
+        entries++;
+        bucket.set(d.id, { delta: d, negated: operand.negated.has(d.id) });
+      }
+    };
+    for (const d of operand.set) {
+      if (key.kind === "const") {
+        file(key.prop, d);
+        continue;
+      }
+      for (const ptr of d.claims.pointers) {
+        if (ptr.target.kind !== "entity" || ptr.target.entity.id !== root) continue;
+        if (key.kind === "byTargetContext") {
+          const ctx = ownField(ptr.target.entity, "context");
+          if (ctx !== void 0) file(ctx, d);
+        } else {
+          file(ptr.role, d);
+        }
+      }
+    }
+    const props = /* @__PURE__ */ new Map();
+    for (const [prop, bucket] of buckets) {
+      props.set(
+        prop,
+        [...bucket.values()].sort((a, b) => a.delta.id < b.delta.id ? -1 : 1)
+      );
+    }
+    const tree = { id: root, props };
+    return budget ? budget.set(tree, { nodes: 1, entries, maxBuckets: props.size, depth: 1 }) : tree;
+  }
+  function evalTermRaw(term, input, root, registry, bindings) {
+    return evalTermWithin(term, input, root, registry, bindings);
+  }
+  function evalTermWithin(term, input, root, registry, bindings, budget, memo) {
+    switch (term.kind) {
+      case "input":
+        return dsetResult(input);
+      case "select": {
+        const of = expectDSet(
+          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
+          "select"
+        );
+        const pred = resolveReflective(
+          expandAliased(substituteHoles(term.pred, bindings), input, root),
+          input,
+          root,
+          registry,
+          bindings,
+          budget,
+          memo
+        );
+        return dsetResult(fork(of.set, (d) => evalPredOn(pred, d, root)));
+      }
+      case "union": {
+        const left = expectDSet(
+          evalTermWithin(term.left, input, root, registry, bindings, budget, memo),
+          "union"
+        );
+        const right = expectDSet(
+          evalTermWithin(term.right, input, root, registry, bindings, budget, memo),
+          "union"
+        );
+        return dsetResult(merge(left.set, right.set));
+      }
+      case "intersect": {
+        const left = expectDSet(
+          evalTermWithin(term.left, input, root, registry, bindings, budget, memo),
+          "intersect"
+        );
+        const right = expectDSet(
+          evalTermWithin(term.right, input, root, registry, bindings, budget, memo),
+          "intersect"
+        );
+        return dsetResult(fork(left.set, (d) => right.set.has(d.id)));
+      }
+      case "difference": {
+        const of = expectDSet(
+          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
+          "difference"
+        );
+        const without = expectDSet(
+          evalTermWithin(term.without, input, root, registry, bindings, budget, memo),
+          "difference"
+        );
+        return dsetResult(fork(of.set, (d) => !without.set.has(d.id)));
+      }
+      case "mask": {
+        const of = expectDSet(
+          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
+          "mask"
+        );
+        switch (term.policy.kind) {
+          case "drop": {
+            const negated = computeNegated(of.set);
+            return dsetResult(fork(of.set, (d) => !negated.has(d.id)));
+          }
+          case "annotate": {
+            const negated = computeNegated(of.set);
+            return { sort: "dset", set: of.set, negated, annotated: true };
+          }
+          case "trust": {
+            const pred = resolveReflective(
+              expandAliased(substituteHoles(term.policy.pred, bindings), input, root),
+              input,
+              root,
+              registry,
+              bindings,
+              budget,
+              memo
+            );
+            const negated = computeNegated(of.set, (n) => evalPredOn(pred, n, root));
+            return dsetResult(fork(of.set, (d) => !negated.has(d.id)));
+          }
+        }
+        break;
+      }
+      case "group": {
+        if (root === void 0) throw new Error("group requires an ambient root entity (E9)");
+        const of = expectDSet(
+          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
+          "group"
+        );
+        return { sort: "hview", hview: evalGroup(term.key, of, root, budget) };
+      }
+      case "prune": {
+        const of = expectHView(
+          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
+          "prune"
+        );
+        if (term.keep === "all") return of;
+        const keep = expandStrMatch(term.keep, input, root);
+        const props = /* @__PURE__ */ new Map();
+        for (const [prop, entries] of of.hview.props) {
+          if (strMatch(keep, prop)) props.set(prop, entries);
+        }
+        const tree = { id: of.hview.id, props };
+        if (budget) budget.set(tree, summaryOfProps(props, budget));
+        return { sort: "hview", hview: tree };
+      }
+      case "expand": {
+        const of = expectHView(
+          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
+          "expand"
+        );
+        const role = expandStrMatch(term.role, input, root);
+        const reading = term.reading === void 0 ? void 0 : lookupReading(term.reading, registry, bindings);
+        const props = /* @__PURE__ */ new Map();
+        const childSummaries = /* @__PURE__ */ new Map();
+        let ownEntries = 0;
+        if (budget)
+          for (const [prop, entries] of of.hview.props) {
+            ownEntries += entries.length;
+            entries.forEach((e, n) => {
+              for (const [i, h] of e.expanded ?? [])
+                childSummaries.set(JSON.stringify([prop, n, i]), budget.summary(h));
+            });
+          }
+        for (const [prop, entries] of of.hview.props) {
+          props.set(
+            prop,
+            entries.map((e, entryIndex) => {
+              let expanded;
+              let readings;
+              e.delta.claims.pointers.forEach((ptr, i) => {
+                if (ptr.target.kind !== "entity" || !strMatch(role, ptr.role)) return;
+                const childBudget = budget?.descend();
+                const nested = evalSchema(
+                  term.schema,
+                  input,
+                  ptr.target.entity.id,
+                  registry,
+                  bindings,
+                  childBudget,
+                  memo
+                );
+                if (budget && childBudget) {
+                  const key = JSON.stringify([prop, entryIndex, i]);
+                  childSummaries.set(key, childBudget.summary(nested));
+                  budget.check(
+                    combinedSummary(of.hview.props.size, ownEntries, childSummaries.values())
+                  );
+                  budget.summaries.set(nested, childBudget.summary(nested));
+                }
+                expanded = expanded ?? new Map(e.expanded ?? []);
+                expanded.set(i, nested);
+                if (reading !== void 0) {
+                  readings = readings ?? new Map(e.readings ?? []);
+                  readings.set(i, reading);
+                }
+              });
+              return expanded === void 0 ? e : { ...e, expanded, ...readings && { readings } };
+            })
+          );
+        }
+        const tree = { id: of.hview.id, props };
+        if (budget) budget.set(tree, summaryOfProps(props, budget));
+        return { sort: "hview", hview: tree };
+      }
+      case "fix":
+        return {
+          sort: "hview",
+          hview: evalSchema(
+            term.schema,
+            input,
+            term.entity,
+            registry,
+            term.bindings ?? bindings,
+            budget,
+            memo
+          )
+        };
+      case "resolve": {
+        const of = expectHView(
+          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
+          "resolve"
+        );
+        return {
+          sort: "view",
+          view: resolveView(bindReadingVariables(term.schema, bindings), of.hview)
+        };
+      }
+    }
+  }
+  function evalTerm(term, input, now, root, registry, bindings, memo) {
+    return evalTermWithHooks(
+      term,
+      input,
+      now,
+      { ...memo === void 0 ? {} : { memo } },
+      root,
+      registry,
+      bindings
+    );
+  }
+  function evalTermWithHooks(term, input, now, hooks, root, registry, bindings) {
+    if (!Number.isFinite(now)) throw new Error("now must be a finite number");
+    const valid = fork(input, (d) => d.claims.validFrom <= now && validBefore(d.claims, now));
+    return evalTermWithin(term, valid, root, registry, bindings, hooks.budget, hooks.memo);
+  }
+  function evalSchema(ref, input, root, registry, bindings, budget, memo) {
+    const label = ref.kind === "name" ? ref.name : `pinned:${ref.hash.slice(0, 12)}\u2026`;
+    if (registry === void 0)
+      throw new Error(`schema ${label} referenced but no registry supplied (E10)`);
+    const schema = registry.resolve(ref);
+    if (schema === void 0) throw new Error(`unknown schema: ${label} (E10/E13)`);
+    const memoized2 = budget === void 0 ? memo : void 0;
+    const kept = memoized2?.get(ref, bindings, root);
+    if (kept !== void 0) return kept;
+    const result = evalTermWithin(schema.body, input, root, registry, bindings, budget, memoized2);
+    if (result.sort !== "hview") {
+      throw new Error(`schema ${label} body must be an HView-sort term (E10)`);
+    }
+    memoized2?.put(ref, bindings, root, result.hview);
+    return result.hview;
+  }
+  function lookupReading(ref, registry, bindings) {
+    const label = ref.kind === "name" ? ref.name : `pinned:${ref.hash.slice(0, 12)}\u2026`;
+    if (registry === void 0)
+      throw new Error(`reading ${label} referenced but no registry supplied (issue #23)`);
+    const schema = registry.resolveReading(ref);
+    if (schema === void 0) throw new Error(`unknown reading: ${label} (issue #23)`);
+    return bindReadingVariables(schema, bindings);
+  }
+  function summaryOfProps(props, budget) {
+    let nodes2 = 1, entries = 0, maxBuckets = props.size, depth = 1;
+    for (const es of props.values())
+      for (const e of es) {
+        entries++;
+        for (const h of e.expanded?.values() ?? []) {
+          const s = budget.summary(h);
+          nodes2 += s.nodes;
+          entries += s.entries;
+          maxBuckets = Math.max(maxBuckets, s.maxBuckets);
+          depth = Math.max(depth, 1 + s.depth);
+        }
+      }
+    return { nodes: nodes2, entries, maxBuckets, depth };
+  }
+  function combinedSummary(buckets, ownEntries, children) {
+    let nodes2 = 1, entries = ownEntries, maxBuckets = buckets, depth = 1;
+    for (const s of children) {
+      nodes2 += s.nodes;
+      entries += s.entries;
+      maxBuckets = Math.max(maxBuckets, s.maxBuckets);
+      depth = Math.max(depth, 1 + s.depth);
+    }
+    return { nodes: nodes2, entries, maxBuckets, depth };
+  }
+
+  // packages/algebra/src/resolve/anchored.ts
+  function scopeIds(source, entities, admits) {
+    const members = /* @__PURE__ */ new Set();
+    const pending = [];
+    const consider = (id) => {
+      if (members.has(id)) return;
+      const delta = source.get(id);
+      if (delta === void 0 || admits !== void 0 && !admits(delta)) return;
+      members.add(id);
+      pending.push(id);
+    };
+    for (const entity of entities) for (const id of source.targets(entity)) consider(id);
+    while (pending.length > 0) {
+      const id = pending.pop();
+      for (const negator of source.negators(id)) consider(negator);
+    }
+    return [...members].sort();
+  }
+  var Unanchored = class extends Error {
+    constructor(reason) {
+      super(`term is not anchored: ${reason}`);
+      this.reason = reason;
+    }
+    reason;
+  };
+  var conjuncts = (pred) => pred.kind === "and" ? [...conjuncts(pred.left), ...conjuncts(pred.right)] : [pred];
+  var AMBIENT = /* @__PURE__ */ Symbol("ambient root");
+  function pinnedEntity(pred, bindings) {
+    for (const c of conjuncts(pred)) {
+      if (c.kind !== "hasPointer" || c.ppred.targetEntity === void 0) continue;
+      const entity = entityOf(c.ppred.targetEntity, bindings);
+      if (entity !== void 0) return entity;
+    }
+    return void 0;
+  }
+  function entityOf(m, bindings) {
+    if (m.kind === "const") return m.id;
+    if (m.kind === "root") return AMBIENT;
+    const bound = bindings?.get(m.name);
+    return typeof bound === "string" ? bound : void 0;
+  }
+  var checkStr = (m) => {
+    if (m?.kind === "aliased") throw new Unanchored("aliased");
+  };
+  function anchorAnalysis(term, registry, bindings) {
+    const anchors = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
+    const pred = (p, b) => {
+      switch (p.kind) {
+        case "and":
+        case "or":
+          pred(p.left, b);
+          pred(p.right, b);
+          return;
+        case "not":
+          pred(p.pred, b);
+          return;
+        case "hasPointer":
+          checkStr(p.ppred.role);
+          checkStr(p.ppred.context);
+          return;
+        case "actsFor":
+          throw new Unanchored("acts-for");
+        case "inView": {
+          const sub = p.term;
+          const entity = sub.kind === "select" ? pinnedEntity(sub.pred, b) : void 0;
+          if (entity === void 0) throw new Unanchored("reflection");
+          if (entity !== AMBIENT) anchors.add(entity);
+          walk(sub, b);
+          return;
+        }
+        default:
+          return;
+      }
+    };
+    const schema = (ref, b) => {
+      const body = registry?.resolve(ref)?.body;
+      if (body === void 0) throw new Unanchored("unknown-schema");
+      const key = `${ref.kind === "name" ? ref.name : ref.hash}|${JSON.stringify([...b ?? []])}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      walk(body, b);
+    };
+    const walk = (t, b) => {
+      switch (t.kind) {
+        case "input":
+          return;
+        case "select":
+          pred(t.pred, b);
+          walk(t.of, b);
+          return;
+        case "union":
+        case "intersect":
+          walk(t.left, b);
+          walk(t.right, b);
+          return;
+        case "difference":
+          walk(t.of, b);
+          walk(t.without, b);
+          return;
+        case "mask":
+          if (t.policy.kind === "trust") pred(t.policy.pred, b);
+          walk(t.of, b);
+          return;
+        case "group": {
+          if (t.key.kind === "const") {
+            const entity = t.of.kind === "select" ? pinnedEntity(t.of.pred, b) : void 0;
+            if (entity === void 0) throw new Unanchored("const-group");
+            if (entity !== AMBIENT) anchors.add(entity);
+          }
+          walk(t.of, b);
+          return;
+        }
+        case "prune":
+          if (t.keep !== "all") checkStr(t.keep);
+          walk(t.of, b);
+          return;
+        case "expand":
+          checkStr(t.role);
+          walk(t.of, b);
+          schema(t.schema, b);
+          return;
+        case "fix":
+          anchors.add(t.entity);
+          schema(t.schema, t.bindings ?? b);
+          return;
+        case "resolve":
+          walk(t.of, b);
+          return;
+      }
+    };
+    const top = term.kind === "resolve" ? term.of : term;
+    if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix")
+      return { anchored: false, reason: "result-sort" };
+    try {
+      walk(term, bindings);
+    } catch (e) {
+      if (e instanceof Unanchored) return { anchored: false, reason: e.reason };
+      throw e;
+    }
+    return { anchored: true, anchors: [...anchors].sort(compareUtf8) };
+  }
+  function visibleAnchors(hview, out) {
+    out.add(hview.id);
+    for (const entries of hview.props.values())
+      for (const entry of entries)
+        for (const child of entry.expanded?.values() ?? []) visibleAnchors(child, out);
+  }
+  function evalAnchored(term, source, now, root, registry, bindings, admits) {
+    const analysis = anchorAnalysis(term, registry, bindings);
+    if (!analysis.anchored) throw new Error(`term is not anchored: ${analysis.reason}`);
+    const gather = term.kind === "resolve" ? term.of : term;
+    const scope = /* @__PURE__ */ new Set([root, ...analysis.anchors]);
+    for (; ; ) {
+      const members = scopeIds(source, scope, admits);
+      const set = source.subset?.(members) ?? DeltaSet.from(members.map((id) => source.get(id)).filter((d) => d !== void 0));
+      const gathered = evalTerm(gather, set, now, root, registry, bindings);
+      if (gathered.sort !== "hview") throw new Error("term is not anchored: result-sort");
+      const seen = /* @__PURE__ */ new Set();
+      visibleAnchors(gathered.hview, seen);
+      const missing = [...seen].filter((e) => !scope.has(e));
+      if (missing.length === 0) {
+        const result = gather === term ? gathered : evalTerm(term, set, now, root, registry, bindings);
+        return { result, scope: [...scope].sort(compareUtf8), members };
+      }
+      for (const e of missing) scope.add(e);
+    }
+  }
+
+  // packages/algebra/src/schema-load/schema-deltas.ts
+  var ROLE_DEFINES = `${VOCAB_PREFIX}.hyperschema.defines`;
+  var ROLE_NAME = `${VOCAB_PREFIX}.hyperschema.name`;
+  var ROLE_ALG = `${VOCAB_PREFIX}.hyperschema.alg`;
+  var ROLE_TERM = `${VOCAB_PREFIX}.hyperschema.term`;
+  var HYPER_SCHEMA_SCHEMA = {
+    name: `${VOCAB_PREFIX}.HyperSchemaSchema`,
+    alg: 1,
+    body: parseTerm({
+      op: "group",
+      key: "byTargetContext",
+      in: {
+        op: "select",
+        pred: { hasPointer: { targetEntity: { var: "root" } } },
+        // mask BEFORE select (ERRATA-3 S5): negations target deltas, not the root, so a
+        // select-first idiom would exclude them before mask could suppress anything.
+        in: { op: "mask", policy: "drop", in: "input" }
+      }
+    })
+  };
+  var SCHEMA_DEFINES = `${VOCAB_PREFIX}.schema.defines`;
+  var SCHEMA_NAME = `${VOCAB_PREFIX}.schema.name`;
+  var SCHEMA_ALG = `${VOCAB_PREFIX}.schema.alg`;
+  var SCHEMA_TERM = `${VOCAB_PREFIX}.schema.term`;
+  var SCHEMA_SCHEMA = {
+    name: `${VOCAB_PREFIX}.SchemaSchema`,
+    alg: 1,
+    body: HYPER_SCHEMA_SCHEMA.body
+  };
+
+  // packages/algebra/src/schema-load/lens-binding.ts
+  var BINDS = `${VOCAB_PREFIX}.lens.binds`;
+  var HYPERSCHEMA = `${VOCAB_PREFIX}.lens.hyperschema`;
+  var SCHEMA = `${VOCAB_PREFIX}.lens.schema`;
+
+  // packages/peer/src/reactor/reactor.ts
   var BROAD = /* @__PURE__ */ Symbol("broad dispatch");
   var height = (node) => node?.height ?? 0;
   var boundaryNode = (at, left, right) => ({
@@ -4970,7 +5590,7 @@
     return [...changed].sort();
   }
 
-  // src/federation/peer.ts
+  // packages/peer/src/federation/peer.ts
   var ALL = { kind: "input" };
   var Peer = class {
     constructor(seedHex, offeredLens = ALL, admission = void 0) {
@@ -5053,572 +5673,6 @@
       };
     }
   };
-
-  // src/delta/parse-error.ts
-  var nodes = /* @__PURE__ */ new WeakMap();
-  var ParseError = class extends Error {
-    kind;
-    /** RFC 6901 JSON Pointer into the input; the empty string names the root. */
-    path;
-    /** The offending field, when the error is tied to an object key. */
-    field;
-    constructor(kind, message, node, field, path = "") {
-      super(message);
-      this.name = "ParseError";
-      this.kind = kind;
-      this.path = path;
-      this.field = field;
-      nodes.set(this, node);
-    }
-  };
-  function pointerTo(root, target2, path = "", seen = /* @__PURE__ */ new WeakSet()) {
-    if (typeof target2 !== "object" || target2 === null) return void 0;
-    if (root === target2) return path;
-    if (typeof root !== "object" || root === null) return void 0;
-    if (seen.has(root)) return void 0;
-    seen.add(root);
-    for (const [key, value] of Object.entries(root)) {
-      const segment = key.replace(/~/g, "~0").replace(/\//g, "~1");
-      const found = pointerTo(value, target2, `${path}/${segment}`, seen);
-      if (found !== void 0) return found;
-    }
-    return void 0;
-  }
-  function withParseError(raw, parse) {
-    try {
-      return parse();
-    } catch (cause) {
-      if (cause instanceof ParseError) {
-        const base = pointerTo(raw, nodes.get(cause));
-        const path = base === void 0 ? "" : cause.field === void 0 ? base : `${base}/${cause.field.replace(/~/g, "~0").replace(/\//g, "~1")}`;
-        throw new ParseError(cause.kind, cause.message, nodes.get(cause), cause.field, path);
-      }
-      if (cause instanceof Error) throw new ParseError("invalid-shape", cause.message, raw);
-      throw cause;
-    }
-  }
-
-  // src/delta/strict.ts
-  function editDistance(a, b) {
-    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-    for (let i = 1; i <= a.length; i++) {
-      const cur = [i];
-      for (let j = 1; j <= b.length; j++) {
-        cur[j] = Math.min(
-          prev[j] + 1,
-          cur[j - 1] + 1,
-          prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-        );
-      }
-      prev = cur;
-    }
-    return prev[b.length];
-  }
-  function nearest(key, known) {
-    let best;
-    let bestDist = 3;
-    for (const k of known) {
-      const d = editDistance(key, k);
-      if (d < bestDist) {
-        bestDist = d;
-        best = k;
-      }
-    }
-    return best;
-  }
-  function unknownKeyMessage(key, known, what) {
-    const suggestion = nearest(key, known);
-    if (suggestion !== void 0) {
-      return `unknown key "${key}" on ${what}; did you mean "${suggestion}"?`;
-    }
-    return `unknown key "${key}" on ${what} (expected one of: ${known.join(", ")}) \u2014 this may have been generated by a newer rhizomatic; check whether support shipped in a release you haven't installed`;
-  }
-  function asRecord(x, what) {
-    if (typeof x !== "object" || x === null || Array.isArray(x)) {
-      throw new ParseError("invalid-shape", `expected object for ${what}`, x);
-    }
-    const o = Object.assign(/* @__PURE__ */ Object.create(null), x);
-    for (const key of Reflect.ownKeys(o)) if (o[key] === void 0) delete o[key];
-    if (Object.getOwnPropertySymbols(o).length > 0)
-      throw new ParseError("unknown-key", `a Symbol key on ${what}`, x);
-    return o;
-  }
-  function closed(o, x, what, known) {
-    for (const key of Object.keys(o)) {
-      if (!known.includes(key))
-        throw new ParseError("unknown-key", unknownKeyMessage(key, known, what), x, key);
-    }
-    return o;
-  }
-  function asObject(x, what, known) {
-    return closed(asRecord(x, what), x, what, known);
-  }
-  function asOpenMap(x, what) {
-    return asRecord(x, what);
-  }
-  function asDispatched(x, what, tagKey, table) {
-    const raw = asRecord(x, what);
-    const tag = raw[tagKey];
-    if (typeof tag !== "string" || !Object.prototype.hasOwnProperty.call(table, tag)) {
-      throw new ParseError(
-        "unknown-op",
-        `unknown ${tagKey} ${String(tag)} on ${what} \u2014 this term may have been generated by a newer rhizomatic; check whether support for it shipped in a release you haven't installed`,
-        x,
-        tagKey
-      );
-    }
-    return { o: closed(raw, x, `${what} ${tag}`, table[tag]), tag };
-  }
-  function oneTag(x, tags, what) {
-    const o = asObject(x, what, tags);
-    const present = tags.filter((t) => o[t] !== void 0);
-    if (present.length === 0) {
-      throw new ParseError("invalid-shape", `${what}: must be one of ${tags.join(" | ")}`, x);
-    }
-    if (present.length > 1) {
-      throw new ParseError(
-        "invalid-shape",
-        `${what}: ambiguous \u2014 ${present.map((p) => `"${p}"`).join(" and ")} are both present, but exactly one is allowed`,
-        x
-      );
-    }
-    return { o, tag: present[0] };
-  }
-
-  // src/syntax/term-json.ts
-  var CMPS = ["eq", "neq", "lt", "lte", "gt", "gte", "prefix", "inSet"];
-  var TERM_KEYS = {
-    select: ["op", "pred", "in"],
-    union: ["op", "left", "right"],
-    intersect: ["op", "left", "right"],
-    difference: ["op", "of", "without"],
-    mask: ["op", "policy", "in"],
-    group: ["op", "key", "in"],
-    prune: ["op", "keep", "in"],
-    expand: ["op", "role", "schema", "reading", "in"],
-    fix: ["op", "schema", "entity", "bindings"],
-    resolve: ["op", "schema", "in"]
-  };
-  var STR_MATCH_TAGS = ["exact", "prefix", "inSet", "aliased"];
-  var VAL_MATCH_TAGS = ["vcmp", "between", "inSet"];
-  var PRED_TAGS = ["match", "hasPointer", "and", "or", "not", "inView", "actsFor"];
-  var ORDER_TAGS = ["byTimestamp", "byValidFrom", "byAuthorRank", "byPred", "chain"];
-  var POLICY_TAGS = ["pick", "all", "merge", "conflicts", "absentAs"];
-  var EXTRACT_TAGS = ["field", "role"];
-  function parsePrimitive(v, what) {
-    if (typeof v === "string") return v;
-    if (typeof v === "boolean") return v;
-    if (typeof v === "number") {
-      if (!Number.isFinite(v)) throw new Error(`${what}: numeric constant must be finite`);
-      return v;
-    }
-    throw new Error(`${what}: constant must be string | number | boolean`);
-  }
-  function parseHole(v) {
-    if (typeof v !== "object" || v === null || Array.isArray(v)) return void 0;
-    if (!("hole" in v)) return void 0;
-    const o = asObject(v, "hole", ["hole"]);
-    if (typeof o["hole"] !== "string") throw new Error("hole name must be a string");
-    return { kind: "hole", name: o["hole"] };
-  }
-  function parseParam(v, what) {
-    return parseHole(v) ?? parsePrimitive(v, what);
-  }
-  function parseCmp(v, what) {
-    if (typeof v !== "string" || !CMPS.includes(v)) {
-      throw new Error(`${what}: unknown cmp ${String(v)}`);
-    }
-    return v;
-  }
-  function parseStrMatch(raw, what) {
-    const { o, tag } = oneTag(raw, STR_MATCH_TAGS, what);
-    if (tag === "exact") {
-      if (typeof o["exact"] !== "string") throw new Error(`${what}: exact must be a string`);
-      return { kind: "exact", value: o["exact"] };
-    }
-    if (tag === "prefix") {
-      if (typeof o["prefix"] !== "string") throw new Error(`${what}: prefix must be a string`);
-      return { kind: "prefix", value: o["prefix"] };
-    }
-    if (tag === "inSet") {
-      if (!Array.isArray(o["inSet"])) throw new Error(`${what}: inSet must be an array`);
-      return {
-        kind: "inSet",
-        values: o["inSet"].map((s) => {
-          if (typeof s !== "string") throw new Error(`${what}: inSet members must be strings`);
-          return s;
-        })
-      };
-    }
-    {
-      const a = asObject(o["aliased"], `${what}.aliased`, ["name", "via", "trust"]);
-      if (typeof a["name"] !== "string") throw new Error(`${what}: aliased.name must be a string`);
-      const out = { name: a["name"] };
-      if (a["via"] !== void 0) {
-        if (typeof a["via"] !== "string")
-          throw new Error(`${what}: aliased.via must be an entity id`);
-        out.via = a["via"];
-      }
-      if (a["trust"] !== void 0) {
-        const trust = parsePred(a["trust"]);
-        assertClosedTrustPred(trust, `${what}.aliased.trust`);
-        out.trust = trust;
-      }
-      return { kind: "aliased", ...out };
-    }
-  }
-  function assertClosedTrustPred(p, what) {
-    switch (p.kind) {
-      case "true":
-      case "false":
-        return;
-      case "match":
-        if (typeof p.constant === "object" && !Array.isArray(p.constant)) {
-          throw new Error(`${what}: holes are not allowed inside an aliased trust predicate`);
-        }
-        return;
-      case "hasPointer": {
-        const pp = p.ppred;
-        if (pp.targetEntity?.kind === "hole" || pp.targetValue?.kind === "vcmp" && typeof pp.targetValue.value === "object") {
-          throw new Error(`${what}: holes are not allowed inside an aliased trust predicate`);
-        }
-        if (pp.role?.kind === "aliased" || pp.context?.kind === "aliased") {
-          throw new Error(`${what}: nested aliased is not allowed inside an aliased trust predicate`);
-        }
-        return;
-      }
-      case "and":
-      case "or":
-        assertClosedTrustPred(p.left, what);
-        assertClosedTrustPred(p.right, what);
-        return;
-      case "not":
-        assertClosedTrustPred(p.pred, what);
-        return;
-      case "actsFor":
-        throw new Error(`${what}: actsFor requires a principal resolver`);
-      case "inView":
-        throw new Error(`${what}: inView is not allowed inside an aliased trust predicate`);
-    }
-  }
-  function parseValMatch(raw, what) {
-    const { o, tag } = oneTag(raw, VAL_MATCH_TAGS, what);
-    if (tag === "vcmp") {
-      const v = asObject(o["vcmp"], `${what}.vcmp`, ["cmp", "value"]);
-      const cmp = parseCmp(v["cmp"], `${what}.vcmp`);
-      if (cmp === "inSet")
-        throw new Error(`${what}: vcmp cmp inSet is not allowed; use the inSet arm`);
-      const value = parseParam(v["value"], `${what}.vcmp`);
-      if (cmp === "prefix" && typeof value !== "string" && typeof value !== "object") {
-        throw new Error(`${what}: prefix requires a string constant`);
-      }
-      return { kind: "vcmp", cmp, value };
-    }
-    if (tag === "between") {
-      if (!Array.isArray(o["between"]) || o["between"].length !== 2) {
-        throw new Error(`${what}: between takes [lo, hi]`);
-      }
-      return {
-        kind: "between",
-        lo: parsePrimitive(o["between"][0], `${what}.between`),
-        hi: parsePrimitive(o["between"][1], `${what}.between`)
-      };
-    }
-    if (!Array.isArray(o["inSet"])) throw new Error(`${what}: inSet must be an array`);
-    return { kind: "inSet", values: o["inSet"].map((v) => parsePrimitive(v, `${what}.inSet`)) };
-  }
-  function parsePPred(raw) {
-    const o = asObject(raw, "hasPointer", [
-      "role",
-      "targetEntity",
-      "targetDelta",
-      "context",
-      "targetIsPrimitive",
-      "targetValue"
-    ]);
-    const out = {};
-    if (o["role"] !== void 0) out.role = parseStrMatch(o["role"], "hasPointer.role");
-    if (o["targetEntity"] !== void 0) {
-      const te = o["targetEntity"];
-      if (typeof te === "string") {
-        out.targetEntity = { kind: "const", id: te };
-      } else {
-        const hole = parseHole(te);
-        if (hole !== void 0) {
-          out.targetEntity = hole;
-        } else {
-          const v = asObject(te, "targetEntity", ["var"]);
-          if (v["var"] !== "root") {
-            throw new Error('targetEntity must be a string, {var: "root"}, or {hole: "name"}');
-          }
-          out.targetEntity = { kind: "root" };
-        }
-      }
-    }
-    if (o["targetDelta"] !== void 0) {
-      if (typeof o["targetDelta"] !== "string") throw new Error("targetDelta must be a string");
-      out.targetDelta = o["targetDelta"];
-    }
-    if (o["context"] !== void 0) out.context = parseStrMatch(o["context"], "hasPointer.context");
-    if (o["targetIsPrimitive"] !== void 0) {
-      if (typeof o["targetIsPrimitive"] !== "boolean") {
-        throw new Error("targetIsPrimitive must be a boolean");
-      }
-      out.targetIsPrimitive = o["targetIsPrimitive"];
-    }
-    if (o["targetValue"] !== void 0) {
-      out.targetValue = parseValMatch(o["targetValue"], "hasPointer.targetValue");
-    }
-    if (Object.keys(out).length === 0) throw new Error("hasPointer requires at least one field (E1)");
-    return out;
-  }
-  function parsePred(raw) {
-    return withParseError(raw, () => parsePredImpl(raw));
-  }
-  function parsePredImpl(raw) {
-    if (raw === "true") return { kind: "true" };
-    if (raw === "false") return { kind: "false" };
-    const { o, tag } = oneTag(raw, PRED_TAGS, "pred");
-    if (tag === "match") {
-      const m = asObject(o["match"], "match", ["field", "cmp", "const"]);
-      const field = m["field"];
-      if (field !== "author" && field !== "timestamp" && field !== "id") {
-        throw new Error(`match: unknown field ${String(field)}`);
-      }
-      const cmp = parseCmp(m["cmp"], "match");
-      const rawConst = m["const"];
-      const constant = cmp === "inSet" ? (() => {
-        if (!Array.isArray(rawConst)) throw new Error("match: inSet requires an array const");
-        return rawConst.map((v) => parsePrimitive(v, "match.const"));
-      })() : parseParam(rawConst, "match.const");
-      if (cmp === "prefix" && typeof constant !== "string" && typeof constant !== "object") {
-        throw new Error("match: prefix requires a string const");
-      }
-      return { kind: "match", field, cmp, constant };
-    }
-    if (tag === "hasPointer") return { kind: "hasPointer", ppred: parsePPred(o["hasPointer"]) };
-    if (tag === "and" || tag === "or") {
-      const arr = o[tag];
-      if (!Array.isArray(arr) || arr.length !== 2)
-        throw new Error(`${tag} takes exactly [Pred, Pred] (E1)`);
-      const left = parsePred(arr[0]);
-      const right = parsePred(arr[1]);
-      return tag === "and" ? { kind: "and", left, right } : { kind: "or", left, right };
-    }
-    if (tag === "not") return { kind: "not", pred: parsePred(o["not"]) };
-    if (tag === "actsFor") {
-      const value = asObject(o["actsFor"], "actsFor", ["root", "policy"]);
-      const root = value["root"];
-      if (typeof root !== "string" || !/^ed25519:[0-9a-f]{64}$/.test(root)) {
-        throw new Error("actsFor.root must be a lowercase Ed25519 author id");
-      }
-      const policy = asObject(value["policy"], "actsFor.policy", ["kind", "scope"]);
-      const kind = policy["kind"];
-      const scope = policy["scope"];
-      if (kind !== "exact" && kind !== "prefix") {
-        throw new Error("actsFor.policy.kind must be exact or prefix");
-      }
-      if (typeof scope !== "string" || scope.length === 0) {
-        throw new Error("actsFor.policy.scope must be nonempty");
-      }
-      return { kind: "actsFor", root, policy: { kind, scope } };
-    }
-    {
-      const v = asObject(o["inView"], "inView", ["term", "field", "extract"]);
-      const term = parseTerm(v["term"]);
-      if (term.kind !== "input" && term.kind !== "select" && term.kind !== "union" && term.kind !== "mask") {
-        throw new Error("inView.term must be a DSet-sort term (input | select | union | mask)");
-      }
-      if (termContainsInView(term)) {
-        throw new Error("inView is stratified: no inView inside inView.term (SPEC-2 \xA73.1)");
-      }
-      const field = v["field"];
-      if (field !== "author" && field !== "id") throw new Error("inView.field must be author | id");
-      return { kind: "inView", term, field, extract: parseExtract(v["extract"]) };
-    }
-  }
-  function parseExtract(raw) {
-    const { o, tag } = oneTag(raw, EXTRACT_TAGS, "inView.extract");
-    if (tag === "field") {
-      if (o["field"] !== "author" && o["field"] !== "id") {
-        throw new Error("inView.extract.field must be author | id");
-      }
-      return { kind: "field", field: o["field"] };
-    }
-    if (typeof o["role"] !== "string") throw new Error("inView.extract.role must be a string");
-    return { kind: "role", role: o["role"] };
-  }
-  function parseMaskPolicy(raw) {
-    if (raw === "drop") return { kind: "drop" };
-    if (raw === "annotate") return { kind: "annotate" };
-    const { o } = oneTag(raw, ["trust"], "mask.policy");
-    return { kind: "trust", pred: parsePred(o["trust"]) };
-  }
-  var MERGE_FNS = ["max", "min", "sum", "count", "and", "or", "concatSorted"];
-  function parseOrder(raw) {
-    if (raw === "lexById") return { kind: "lexById" };
-    const { o, tag } = oneTag(raw, ORDER_TAGS, "order");
-    if (tag === "byTimestamp") {
-      if (o["byTimestamp"] !== "desc" && o["byTimestamp"] !== "asc") {
-        throw new Error("byTimestamp must be desc | asc");
-      }
-      return { kind: "byTimestamp", dir: o["byTimestamp"] };
-    }
-    if (tag === "byValidFrom") {
-      if (o["byValidFrom"] !== "desc" && o["byValidFrom"] !== "asc") {
-        throw new Error("byValidFrom must be desc | asc");
-      }
-      return { kind: "byValidFrom", dir: o["byValidFrom"] };
-    }
-    if (tag === "byAuthorRank") {
-      if (!Array.isArray(o["byAuthorRank"])) throw new Error("byAuthorRank must be an array");
-      return {
-        kind: "byAuthorRank",
-        authors: o["byAuthorRank"].map((a) => {
-          if (typeof a !== "string") throw new Error("byAuthorRank entries must be strings");
-          return a;
-        })
-      };
-    }
-    if (tag === "byPred") {
-      const p = asObject(o["byPred"], "byPred", ["pred", "then"]);
-      const pred = parsePred(p["pred"]);
-      if (predContainsInView(pred)) {
-        throw new Error("inView is not allowed inside a policy byPred predicate (SPEC-2 \xA73.1)");
-      }
-      return { kind: "byPred", pred, then: parseOrder(p["then"]) };
-    }
-    if (!Array.isArray(o["chain"])) throw new Error("chain must be an array");
-    if (o["chain"].length === 0) throw new Error("chain must name at least one order");
-    return { kind: "chain", orders: o["chain"].map(parseOrder) };
-  }
-  function parsePolicy(raw) {
-    const { o, tag } = oneTag(raw, POLICY_TAGS, "propPolicy");
-    if (tag === "pick") {
-      return { kind: "pick", order: parseOrder(asObject(o["pick"], "pick", ["order"])["order"]) };
-    }
-    if (tag === "all") {
-      const ao = asObject(o["all"], "all", ["order", "distinct"]);
-      const order = parseOrder(ao["order"]);
-      if (!("distinct" in ao)) return { kind: "all", order };
-      if (ao["distinct"] !== true) {
-        throw new Error(
-          `all.distinct must be the literal true when present; got ${JSON.stringify(ao["distinct"])}`
-        );
-      }
-      return { kind: "all", order, distinct: true };
-    }
-    if (tag === "merge") {
-      if (!MERGE_FNS.includes(o["merge"])) {
-        throw new Error("unknown merge fn " + String(o["merge"]));
-      }
-      return { kind: "merge", fn: o["merge"] };
-    }
-    if (tag === "conflicts") {
-      return {
-        kind: "conflicts",
-        order: parseOrder(asObject(o["conflicts"], "conflicts", ["order"])["order"])
-      };
-    }
-    {
-      const a = asObject(o["absentAs"], "absentAs", ["const", "then"]);
-      return {
-        kind: "absentAs",
-        constant: parsePrimitive(a["const"], "absentAs.const"),
-        then: parsePolicy(a["then"])
-      };
-    }
-  }
-  function parseSchema(raw) {
-    return withParseError(raw, () => parseSchemaImpl(raw));
-  }
-  function parseSchemaImpl(raw) {
-    const o = asObject(raw, "schema", ["props", "default", "name", "alg"]);
-    const props = /* @__PURE__ */ new Map();
-    if (o["props"] !== void 0) {
-      for (const [k, v] of Object.entries(asOpenMap(o["props"], "schema.props"))) {
-        props.set(k, parsePolicy(v));
-      }
-    }
-    const name = typeof o["name"] === "string" ? o["name"] : void 0;
-    const alg = typeof o["alg"] === "number" ? o["alg"] : void 0;
-    return {
-      props,
-      default: parsePolicy(o["default"]),
-      ...name !== void 0 ? { name } : {},
-      ...alg !== void 0 ? { alg } : {}
-    };
-  }
-  function parseGroupKey(raw) {
-    if (raw === "byTargetContext") return { kind: "byTargetContext" };
-    if (raw === "byRole") return { kind: "byRole" };
-    const { o } = oneTag(raw, ["const"], "group.key");
-    if (typeof o["const"] !== "string") throw new Error("group.key const must be a string");
-    return { kind: "const", prop: o["const"] };
-  }
-  function parseSchemaRef(raw) {
-    if (typeof raw === "string") return { kind: "name", name: raw };
-    const { o } = oneTag(raw, ["pinned"], "schemaRef");
-    if (typeof o["pinned"] !== "string") {
-      throw new Error("schema ref must be a name string or {pinned: hash} (E13)");
-    }
-    return { kind: "pinned", hash: o["pinned"] };
-  }
-  function parseTerm(raw) {
-    return withParseError(raw, () => parseTermImpl(raw));
-  }
-  function parseTermImpl(raw) {
-    if (raw === "input") return { kind: "input" };
-    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
-    switch (tag) {
-      case "select":
-        return { kind: "select", pred: parsePred(o["pred"]), of: parseTerm(o["in"]) };
-      case "union":
-        return { kind: "union", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
-      case "intersect":
-        return { kind: "intersect", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
-      case "difference":
-        return { kind: "difference", of: parseTerm(o["of"]), without: parseTerm(o["without"]) };
-      case "mask":
-        return { kind: "mask", policy: parseMaskPolicy(o["policy"]), of: parseTerm(o["in"]) };
-      case "group":
-        return { kind: "group", key: parseGroupKey(o["key"]), of: parseTerm(o["in"]) };
-      case "expand": {
-        const expand = {
-          kind: "expand",
-          role: parseStrMatch(o["role"], "expand.role"),
-          schema: parseSchemaRef(o["schema"]),
-          of: parseTerm(o["in"])
-        };
-        if (o["reading"] === void 0) return expand;
-        return { ...expand, reading: parseSchemaRef(o["reading"]) };
-      }
-      case "fix": {
-        if (typeof o["entity"] !== "string") throw new Error("fix.entity must be a string");
-        const fix = {
-          kind: "fix",
-          schema: parseSchemaRef(o["schema"]),
-          entity: o["entity"]
-        };
-        if (o["bindings"] === void 0) return fix;
-        const bo = asOpenMap(o["bindings"], "fix.bindings");
-        const bindings = /* @__PURE__ */ new Map();
-        for (const key of Object.keys(bo).sort()) {
-          bindings.set(key, parsePrimitive(bo[key], `fix.bindings.${key}`));
-        }
-        return { ...fix, bindings };
-      }
-      case "resolve":
-        return { kind: "resolve", schema: parseSchema(o["schema"]), of: parseTerm(o["in"]) };
-      case "prune": {
-        const keep = o["keep"] === "all" ? "all" : parseStrMatch(o["keep"], "prune.keep");
-        return { kind: "prune", keep, of: parseTerm(o["in"]) };
-      }
-      /* c8 ignore next 2 -- asDispatched already rejected every tag outside TERM_KEYS */
-      default:
-        throw new Error(`unknown term op ${String(tag)}`);
-    }
-  }
 
   // demo/playground/playground.ts
   var peers = {

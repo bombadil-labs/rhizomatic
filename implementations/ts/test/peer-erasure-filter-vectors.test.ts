@@ -6,7 +6,7 @@ import {
   planErasureFilter,
   type ErasureAuthority,
   type ErasureOrderCandidate,
-} from "../src/federation/erasure-filter.js";
+} from "../packages/peer/src/federation/erasure-filter.js";
 
 interface Case {
   name: string;

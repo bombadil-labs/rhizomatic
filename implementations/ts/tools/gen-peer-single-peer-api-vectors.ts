@@ -1,11 +1,14 @@
 /** Pin canonical empty and admitted images for the typed single-peer host trial. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { authorForSeed } from "../src/delta/sign.js";
-import type { Delta } from "../src/delta/types.js";
-import { emptyDurablePeerState, encodeDurablePeerState } from "../src/federation/durable-state.js";
-import { planSignedLooseOrdinaryTransfer } from "../src/federation/signed-loose-admission.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { authorForSeed } from "../packages/algebra/src/delta/sign.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import {
+  emptyDurablePeerState,
+  encodeDurablePeerState,
+} from "../packages/peer/src/federation/durable-state.js";
+import { planSignedLooseOrdinaryTransfer } from "../packages/peer/src/federation/signed-loose-admission.js";
 
 const evidence = JSON.parse(
   readFileSync(

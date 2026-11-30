@@ -1,12 +1,15 @@
 // F1 work regression, outside the existing semantic golden expectations.
 import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import * as sign from "../src/delta/sign.js";
-import { encodeHViewEnvelope, decodeHViewEnvelope } from "../src/algebra/hview-envelope.js";
-import { EvidenceCodecError } from "../src/syntax/evidence-codec.js";
-import { parseClaims } from "../src/delta/json-profile.js";
+import * as sign from "../packages/algebra/src/delta/sign.js";
+import {
+  encodeHViewEnvelope,
+  decodeHViewEnvelope,
+} from "../packages/algebra/src/algebra/hview-envelope.js";
+import { EvidenceCodecError } from "../packages/algebra/src/syntax/evidence-codec.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 import { fixtureView } from "./support/evidence-fixture.js";
-import type { HVEntry, HView } from "../src/algebra/hview.js";
+import type { HVEntry, HView } from "../packages/algebra/src/algebra/hview.js";
 const vectors = JSON.parse(
   readFileSync(
     new URL("../../../vectors/materialization/evidence-envelope.json", import.meta.url),

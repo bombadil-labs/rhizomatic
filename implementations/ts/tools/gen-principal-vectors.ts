@@ -3,10 +3,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claimsToJson } from "../src/json-profile.js";
-import { makeDelta, makeNegationClaims } from "../src/set.js";
-import { signClaims } from "../src/sign.js";
-import type { Claims, Delta, Pointer, Primitive } from "../src/types.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import type { Claims, Delta, Pointer, Primitive } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");

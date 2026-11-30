@@ -11,11 +11,11 @@
 // `done {appends, purges}` at its end.
 
 import { existsSync, writeSync } from "node:fs";
-import { makeDelta } from "../../src/delta/set.js";
-import type { Delta } from "../../src/delta/types.js";
-import { admissionOf } from "../../src/storage/admission.js";
-import { openSqliteStore } from "../../src/storage/sqlite-store.js";
-import { StoreError } from "../../src/storage/store.js";
+import { makeDelta } from "../../packages/algebra/src/delta/set.js";
+import type { Delta } from "../../packages/algebra/src/delta/types.js";
+import { admissionOf } from "../../packages/store/src/storage/admission.js";
+import { openSqliteStore } from "../../packages/store-sqlite/src/storage/sqlite-store.js";
+import { StoreError } from "../../packages/store/src/storage/store.js";
 
 const [path, peerId] = process.argv.slice(2) as [string, string];
 const print = (word: string, value: unknown): void => {

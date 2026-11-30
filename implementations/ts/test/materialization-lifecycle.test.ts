@@ -3,16 +3,16 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { decode, encode, type CborValue } from "../src/delta/cbor.js";
-import { bytesToHex, contentAddress } from "../src/delta/hash.js";
-import { signClaims } from "../src/delta/sign.js";
-import { claimsToJson } from "../src/delta/json-profile.js";
+import { decode, encode, type CborValue } from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
 const serializeCommandDelta = (d: Delta) => ({
   id: d.id,
   claims: claimsToJson(d.claims),
   ...(d.sig === undefined ? {} : { sig: d.sig }),
 });
-import type { Delta, Target } from "../src/delta/types.js";
+import type { Delta, Target } from "../packages/algebra/src/delta/types.js";
 import {
   parseCommandDelta,
   commandBytes,
@@ -20,7 +20,7 @@ import {
   commandNumber,
   commandRef,
   commandText,
-} from "../src/command-data/codec.js";
+} from "../packages/command/src/command-data/codec.js";
 import {
   materializationDescriptionClaims,
   readMaterializationDescription,
@@ -28,17 +28,17 @@ import {
   MATERIALIZATION_VERBS,
   materializationVerbEffect,
   MATERIALIZATION_PREFIX,
-} from "../src/command-data/materialization-codec.js";
-import type { MaterializationSourceCapability } from "../src/federation/materialization-source.js";
+} from "../packages/command/src/command-data/materialization-codec.js";
+import type { MaterializationSourceCapability } from "../packages/peer/src/federation/materialization-source.js";
 import {
   decodeMaterializationControl,
   type MaterializationControlStore,
-} from "../src/federation/materialization-control.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
-import { Reactor } from "../src/reactor/reactor.js";
-import { initializeMaterializationControl } from "../src/command/materialization-lifecycle.js";
-import { readMaterializationResult } from "../src/command/materialization-result.js";
-import { preflightMaterializationInput } from "../src/command/materialization-preflight.js";
+} from "../packages/peer/src/federation/materialization-control.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { initializeMaterializationControl } from "../packages/command/src/command/materialization-lifecycle.js";
+import { readMaterializationResult } from "../packages/command/src/command/materialization-result.js";
+import { preflightMaterializationInput } from "../packages/command/src/command/materialization-preflight.js";
 
 const fixture = JSON.parse(
   readFileSync(new URL("../../../vectors/materialization/commands.json", import.meta.url), "utf8"),

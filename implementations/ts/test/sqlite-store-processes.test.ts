@@ -20,24 +20,27 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { captureScope, fetchScope } from "../src/reactor/store-read.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { EMPTY_DIGEST, digestOf } from "../src/storage/digest.js";
-import { checkFresh } from "../src/storage/freshness.js";
-import { followFeed, positionOf } from "../src/storage/follow.js";
-import { openStore } from "../src/storage/open-store.js";
-import { SQLITE_STATEMENTS } from "../src/storage/sqlite-statements.js";
-import { openSqliteStore, type SqliteStoreOptions } from "../src/storage/sqlite-store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { captureScope, fetchScope } from "../packages/peer/src/reactor/store-read.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { EMPTY_DIGEST, digestOf } from "../packages/store/src/storage/digest.js";
+import { checkFresh } from "../packages/store/src/storage/freshness.js";
+import { followFeed, positionOf } from "../packages/store/src/storage/follow.js";
+import { openStore } from "../packages/store/src/storage/open-store.js";
+import { SQLITE_STATEMENTS } from "../packages/store-sqlite/src/storage/sqlite-statements.js";
+import {
+  openSqliteStore,
+  type SqliteStoreOptions,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   type PeerStore,
   type PurgeReport,
   type Snapshot,
   type VerifiedDelta,
-} from "../src/storage/store.js";
-import { withSnapshot } from "../src/storage/with-snapshot.js";
+} from "../packages/store/src/storage/store.js";
+import { withSnapshot } from "../packages/store/src/storage/with-snapshot.js";
 import { audit } from "./support/sqlite-fixture.js";
 import { space } from "./support/sqlite-erasure.js";
 
@@ -72,7 +75,7 @@ function child(job: Record<string, unknown>) {
 
 /** A child process of `args`; its printed lines, a wait for each, and the go file of `path`. */
 function running(args: readonly string[], path: string) {
-  const proc = spawn(process.execPath, ["--import", "tsx", ...args], {
+  const proc = spawn(process.execPath, ["--conditions=source", "--import", "tsx", ...args], {
     cwd: pkg,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1175,7 +1178,16 @@ const erasureChild = resolve(here, "support/sqlite-erasure-child.ts");
 async function purgedBy(path: string, peer: string, ids: string[]): Promise<PurgeReport> {
   const proc = spawn(
     process.execPath,
-    ["--import", "tsx", erasureChild, path, peer, "plain", JSON.stringify(ids)],
+    [
+      "--conditions=source",
+      "--import",
+      "tsx",
+      erasureChild,
+      path,
+      peer,
+      "plain",
+      JSON.stringify(ids),
+    ],
     { cwd: pkg, stdio: ["ignore", "pipe", "pipe"] },
   );
   children.push(proc);

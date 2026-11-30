@@ -10,39 +10,50 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compareUtf8 } from "../src/delta/cbor.js";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { DeltaSet, makeDelta } from "../src/delta/set.js";
-import type { Delta, Pointer } from "../src/delta/types.js";
-import { UnanchoredTermError, readAnchored } from "../src/reactor/store-read.js";
-import { StoreViews, storeViewsWithQuirks, type ViewQuirks } from "../src/reactor/store-views.js";
+import { compareUtf8 } from "../packages/algebra/src/delta/cbor.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta, Pointer } from "../packages/algebra/src/delta/types.js";
+import { UnanchoredTermError, readAnchored } from "../packages/peer/src/reactor/store-read.js";
+import {
+  StoreViews,
+  storeViewsWithQuirks,
+  type ViewQuirks,
+} from "../packages/peer/src/reactor/store-views.js";
 import {
   runViewsConformance,
   type StoreViewsDocument,
   type ViewWitness,
   type ViewsStoreRequest,
-} from "../src/reactor/views-conformance.js";
-import { anchorAnalysis, hviewAnchors } from "../src/resolve/anchored.js";
-import { evalTerm, resultCanonicalHex } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import { advanceCapture, checkFresh } from "../src/storage/freshness.js";
-import { followFeed } from "../src/storage/follow.js";
-import { createMemoryStore, type MemoryStoreOptions } from "../src/storage/memory-store.js";
+} from "../packages/peer/src/reactor/views-conformance.js";
+import { anchorAnalysis, hviewAnchors } from "../packages/algebra/src/resolve/anchored.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { advanceCapture, checkFresh } from "../packages/store/src/storage/freshness.js";
+import { followFeed } from "../packages/store/src/storage/follow.js";
+import {
+  createMemoryStore,
+  type MemoryStoreOptions,
+} from "../packages/store/src/storage/memory-store.js";
 import {
   StoreConformanceError,
   type StoreConformanceFailure,
-} from "../src/storage/store-conformance.js";
-import { PUSHDOWN_FIELDS, passesSelection, scopeOver } from "../src/storage/store-vector-format.js";
+} from "../packages/store/src/storage/store-conformance.js";
+import {
+  PUSHDOWN_FIELDS,
+  passesSelection,
+  scopeOver,
+} from "../packages/store/src/storage/store-vector-format.js";
 import {
   StoreError,
   StoreFaultError,
   type PeerStore,
   type Pushdown,
-} from "../src/storage/store.js";
-import type { Term } from "../src/syntax/model.js";
-import { parseTerm } from "../src/syntax/term-json.js";
+} from "../packages/store/src/storage/store.js";
+import type { Term } from "../packages/algebra/src/syntax/model.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { viewsVectors } from "../tools/store-views-vectors.js";
-import type { ArrivalRecord } from "../src/storage/arrival-record.js";
+import type { ArrivalRecord } from "../packages/store/src/storage/arrival-record.js";
 import { broken, forgesScopeArrival, sparse, type Break } from "./support/broken-store.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

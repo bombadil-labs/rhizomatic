@@ -10,20 +10,23 @@ import { pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
 import { makeDelta, parseTerm } from "../src/index.js";
-import type { Delta } from "../src/delta/types.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import {
   OrdinaryJournalPeer,
   type DurableOrdinaryJournalStore,
   type OrdinaryJournalHead,
   type OrdinaryJournalRead,
-} from "../src/federation/ordinary-journal-peer.js";
-import type { PeerImageWrite } from "../src/federation/single-peer.js";
-import { readAnchored } from "../src/reactor/store-read.js";
-import { StoreViews } from "../src/reactor/store-views.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { openStore } from "../src/storage/open-store.js";
-import { SQLITE_STORE_FORMAT, openSqliteStore } from "../src/storage/sqlite-store.js";
-import { StoreError, type PeerStore } from "../src/storage/store.js";
+} from "../packages/peer/src/federation/ordinary-journal-peer.js";
+import type { PeerImageWrite } from "../packages/peer/src/federation/single-peer.js";
+import { readAnchored } from "../packages/peer/src/reactor/store-read.js";
+import { StoreViews } from "../packages/peer/src/reactor/store-views.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { openStore } from "../packages/store/src/storage/open-store.js";
+import {
+  SQLITE_STORE_FORMAT,
+  openSqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import { StoreError, type PeerStore } from "../packages/store/src/storage/store.js";
 import { space } from "./support/sqlite-erasure.js";
 
 const { dir, remove } = space("rhizomatic-own-options");
