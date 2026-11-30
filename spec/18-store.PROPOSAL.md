@@ -3405,6 +3405,10 @@ cache.
 
 ## 9. Packaging
 
+**Superseded in part (2026-11-29).** [SPEC-19](19-packages.PROPOSAL.md) replaces the distribution
+rules of this section: several tier packages take the place of one npm package with subpath
+exports and of Cargo features. The aggregate package keeps the subpaths named here.
+
 - **TypeScript:** one npm package, `@bombadil/rhizomatic`, as today. The store interface, the
   memory store, compositions, `openStore` and the conformance runner live in the `storage`
   package boundary, which depends only on `delta`. Each implementation is a subpath export. The
