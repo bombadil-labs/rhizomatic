@@ -514,3 +514,219 @@ test("createRequire in a file with no loader fails", () => {
     /createRequire outside a declared loader/,
   );
 });
+
+test("the real source tree has its eight package entries", () => {
+  const result = run({});
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /8 package entries/);
+});
+
+test("a package entry that forwards a module of a higher tier fails", () => {
+  refused(
+    run({
+      files: {
+        "packages/store.ts": 'export { x } from "../reactor/a.js";',
+        "reactor/a.ts": "export const x = 1;",
+      },
+    }),
+    /packages\/store\.ts: the entry of store forwards reactor\/a\.ts, a module of peer/,
+  );
+});
+
+test("the command entry may not forward reactor (MR-22), and the peer entry may", () => {
+  const files = { "reactor/a.ts": "export const x = 1;" };
+  refused(
+    run({
+      files: { ...files, "packages/command.ts": 'export { x } from "../reactor/a.js";' },
+    }),
+    /packages\/command\.ts: the entry of command forwards reactor\/a\.ts, a module of peer/,
+  );
+  const result = run({
+    files: { ...files, "packages/peer.ts": 'export { x } from "../reactor/a.js";' },
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("a package entry that forwards a module of a lower tier fails", () => {
+  refused(
+    run({
+      files: {
+        "packages/peer.ts": 'export { x } from "../delta/a.js";',
+        "delta/a.ts": "export const x = 1;",
+      },
+    }),
+    /the entry of peer forwards delta\/a\.ts, a module of algebra/,
+  );
+});
+
+test("a package entry with anything but export { ... } from fails", () => {
+  for (const source of [
+    'export * from "../delta/a.js";',
+    'export * as a from "../delta/a.js";',
+    "export const y = 1;",
+    'import { x } from "../delta/a.js"; export { x };',
+    'export type * from "../delta/a.js";',
+    'export type { x } from "../delta/a.js";',
+    'export { x as y } from "../delta/a.js";',
+    'export { default } from "../delta/a.js";',
+  ])
+    refused(
+      run({
+        files: { "packages/algebra.ts": source, "delta/a.ts": "export const x = 1;" },
+      }),
+      /packages\/algebra\.ts: an entry module only re-exports names, with export \{ a, type B \} from, and renames none/,
+    );
+});
+
+test("an aggregate entry point with anything but a named list fails", () => {
+  for (const [file, source] of [
+    ["node.ts", 'export * from "./packages/peer-node.js";'],
+    ["store-sqlite.ts", 'export type * from "./packages/store-sqlite.js";'],
+    ["index.ts", 'export { x as y } from "./packages/peer.js";'],
+  ])
+    refused(
+      run({
+        files: {
+          [file]: source,
+          "packages/peer.ts": 'export { x } from "../federation/a.js";',
+          "packages/peer-node.ts": 'export { x } from "../federation/a.js";',
+          "federation/a.ts": "export const x = 1;",
+        },
+      }),
+      new RegExp(`${file.replace(".", "\\.")}: an entry module only re-exports names`),
+    );
+});
+
+test("a file under packages that is not a declared entry fails", () => {
+  refused(
+    run({ files: { "packages/extra.ts": 'export { x } from "../delta/a.js";' } }),
+    /undeclared package entry: packages\/extra\.ts/,
+  );
+});
+
+test("a declared entry that matches no file fails under --source without --partial-source", () => {
+  refused(
+    run({
+      files: { "delta/a.ts": "export const x = 1;" },
+      edit: (b) => delete card(b, "storage").package_files,
+      partial: false,
+    }),
+    /declared package entry matches no file: packages\/algebra\.ts/,
+  );
+});
+
+test("a source module that imports a package entry fails", () => {
+  refused(
+    run({
+      files: {
+        "packages/algebra.ts": 'export { x } from "../delta/a.js";',
+        "delta/a.ts": "export const x = 1;",
+        "syntax/b.ts": 'import { x } from "../packages/algebra.js"; export const y = x;',
+      },
+    }),
+    /syntax\/b\.ts imports the package entry packages\/algebra\.ts/,
+  );
+});
+
+test("a source-root file that is not an aggregate entry point and forwards an entry fails", () => {
+  refused(
+    run({
+      files: {
+        "http.ts": 'export * from "./packages/peer-node-http.js";',
+        "packages/peer-node-http.ts": 'export { x } from "../federation/a.js";',
+        "federation/a.ts": "export const x = 1;",
+      },
+    }),
+    /http\.ts imports the package entry packages\/peer-node-http\.ts/,
+  );
+});
+
+test("a main tier entry that reaches a host module at runtime fails (PK-4)", () => {
+  refused(
+    run({
+      files: {
+        "packages/peer.ts": 'export { servePeer } from "../federation/http.js";',
+        "federation/http.ts": "export const servePeer = 1;",
+      },
+    }),
+    /packages\/peer\.ts reaches the host module federation\/http\.ts at runtime \(packages\/peer\.ts -> federation\/http\.ts\)/,
+  );
+});
+
+test("a host entry may reach its host module, and a main entry may forward its types", () => {
+  const result = run({
+    files: {
+      "packages/peer-node-http.ts": 'export { servePeer } from "../federation/http.js";',
+      "packages/peer.ts": 'export { type Offer } from "../federation/http.js";',
+      "federation/http.ts": "export const servePeer = 1; export type Offer = number;",
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("the aggregate root that reaches a host module other than HTTP fails (PK-4)", () => {
+  refused(
+    run({
+      files: {
+        "index.ts": 'export { x } from "./packages/peer-node-http.js";',
+        "packages/peer-node-http.ts": 'export { x } from "../federation/file-single-peer.js";',
+        "federation/file-single-peer.ts": "export const x = 1;",
+      },
+    }),
+    /index\.ts reaches the host module federation\/file-single-peer\.ts at runtime \(index\.ts -> packages\/peer-node-http\.ts -> federation\/file-single-peer\.ts\)/,
+  );
+});
+
+test("an aggregate entry point that forwards a module other than its entries fails (PK-10)", () => {
+  for (const [file, source, pattern] of [
+    [
+      "index.ts",
+      'export { x } from "./packages/peer-node.js";',
+      /index\.ts: the aggregate's \. forwards packages\/peer-node\.ts/,
+    ],
+    [
+      "index.ts",
+      'export { x } from "./delta/a.js";',
+      /index\.ts: the aggregate's \. forwards delta\/a\.ts/,
+    ],
+    [
+      "node.ts",
+      'export { x } from "./packages/peer.js";',
+      /node\.ts: the aggregate's \.\/node forwards packages\/peer\.ts/,
+    ],
+    [
+      "store-sqlite.ts",
+      'export { x } from "./storage/sqlite-store.js";',
+      /store-sqlite\.ts: the aggregate's \.\/store\/sqlite forwards storage\/sqlite-store\.ts/,
+    ],
+  ])
+    refused(
+      run({
+        files: {
+          [file]: source,
+          "packages/peer-node.ts": 'export { x } from "../federation/file-single-peer.js";',
+          "packages/peer.ts": 'export { x } from "../federation/a.js";',
+          "federation/file-single-peer.ts": "export const x = 1;",
+          "federation/a.ts": "export const x = 1;",
+          "delta/a.ts": "export const x = 1;",
+          "storage/sqlite-store.ts": LOADER,
+        },
+      }),
+      pattern,
+    );
+});
+
+test("an aggregate entry point may forward one entry in several named lists, and no other statement", () => {
+  const files = {
+    "packages/store-sqlite.ts": 'export { x, type Y } from "../storage/sqlite-store.js";',
+    "storage/sqlite-store.ts": LOADER,
+  };
+  const lists =
+    'export { x } from "./packages/store-sqlite.js";\nexport { type Y } from "./packages/store-sqlite.js";';
+  const result = run({ files: { ...files, "store-sqlite.ts": lists } });
+  assert.equal(result.status, 0, result.stderr);
+  refused(
+    run({ files: { ...files, "store-sqlite.ts": `${lists}\nexport const z = 1;` } }),
+    /store-sqlite\.ts: an entry module only re-exports names/,
+  );
+});

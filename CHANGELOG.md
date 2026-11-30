@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 
 ## Unreleased
 
+- SPEC-19 stage B: each tier package has an entry module under `src/packages/`. The package
+  root, `./node` and `./store/sqlite` forward those entries. Their exported names do not change.
+  `./node` now resolves to `dist/node.js` and `./store/sqlite` to `dist/store-sqlite.js`. A
+  consumer that imports the subpaths needs no change.
+
 ## 0.11.0-next.12 — 2026-11-20
 
 Follow-ups from the reviews of slice 4 and from the first Loam trial on `0.11.0-next.11`

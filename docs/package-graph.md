@@ -116,6 +116,67 @@ and mixed-witness runs that exist today. An `existing` run names its test or too
 refuses a vector file with no entry, an entry that names a missing file, an existing run with no
 test or tool file, and a pending run that names one.
 
+## Package entries (SPEC-19 stage B)
+
+Each package root and subpath has one entry module under `src/packages/`. `packageEntries` in
+`tools/package-boundary-scan.mjs` declares each one, with its package and subpath:
+
+| Entry module | Package | Subpath | Kind |
+| --- | --- | --- | --- |
+| `packages/algebra.ts` | `algebra` | `.` | main |
+| `packages/store.ts` | `store` | `.` | main |
+| `packages/store-driver.ts` | `store` | `./driver` | the helpers that only the SQLite driver needs |
+| `packages/store-sqlite.ts` | `store-sqlite` | `.` | host: loads `better-sqlite3`, registers `sqlite:` |
+| `packages/peer.ts` | `peer` | `.` | main: `reactor`, `principal`, `federation` |
+| `packages/peer-node.ts` | `peer` | `./node` | host: the file adapter |
+| `packages/peer-node-http.ts` | `peer` | `./node/http` | host: `offerFor`, `pullFromUrl`, `servePeer` only |
+| `packages/command.ts` | `command` | `.` | main |
+
+The graph check holds each entry to these rules:
+
+- An entry, and each of the aggregate's three entry points, holds only
+  `export { a, type B } from` declarations. It renames nothing, and it has no `export *`, no
+  `export type` and no default.
+- An entry forwards only modules of its own package. So the `command` entry cannot forward
+  `reactor` (MR-22), and `reactor`, `principal` and `federation` names leave through `peer`.
+- No source module imports an entry, at the source root or in an owner. Only the aggregate's
+  three entry points do.
+- An entry that is not a host entry reaches no host module at runtime (PK-4).
+- The aggregate's `.` (`src/index.ts`) forwards the four main entries and `peer`'s `./node/http`,
+  and it reaches no host module at runtime other than `federation/http.ts`. `./node`
+  (`src/node.ts`) forwards `peer`'s `./node` entry, and `./store/sqlite` (`src/store-sqlite.ts`)
+  forwards the `store-sqlite` entry (PK-10).
+
+`node tools/check-package-entries.mjs` emits the build in memory and reads what it emits. The
+values of a module are the names that its emitted `.js` exports. Its types are the names of its
+emitted `.d.ts` that the TypeScript checker gives the type meaning. A class is in both. The
+checker also follows each name to the module that defines it.
+
+A module reaches another package only by `import { x, type Y } from`, by `export { x, type Y }
+from`, or by the type `import("...").Name`, and only by the name of the declaration. The check
+refuses every other form, also forms that TypeScript accepts, such as a namespace import or a
+dynamic import. A type-only use needs the type meaning from the entry. Any other use needs every
+meaning of the declaration.
+
+[package-entries.json](../contracts/package-entries.json) lists the names of each entry, by the
+owner of the defining module, in two parts. `public` holds the names that the aggregate
+publishes. `needed` holds every name that a module of one package imports from a module of
+another package and that the aggregate does not publish. The check derives both parts and
+refuses a record that differs. It also refuses an entry export that another package defines, a
+name in two entries, and an aggregate export that no entry carries.
+
+[aggregate-surface.json](../contracts/aggregate-surface.json) pins the `package.json` export map
+and freezes the names and meanings of the three entry points at `edca8e9`, the revision before
+the split. The check refuses another map, a target that the build does not emit, and a surface
+that differs. It compares the complete set of declared names of each target, and its values
+and its types. It refuses a build that sets `stripInternal`, because it reads the forwarding
+declarations and cannot see a stripped definition. `--surface` prints the surfaces of the emitted build.
+
+The entry check does not compare value declarations. Two modules that each merge their own
+`const` with one type-imported interface of the same name can pass as one binding. Stage C closes
+this by construction, because a package then imports only from another package's entry.
+
+
 ## Command profile boundaries
 
 Command descriptions belong to `command-data`, which depends only on `delta`; pure reading does not grant execution authority. `command` composes declared semantic owners and explicit host capabilities. Complete definition closure belongs to `schema`, exact signed definition parsing to `schema-load`, reading variable substitution to `syntax`, canonical View decoding to `resolve-kernel`, and coherent durable source capture to `federation`.

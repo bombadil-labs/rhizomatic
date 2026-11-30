@@ -50,15 +50,35 @@ describe("the package root without better-sqlite3", () => {
     expect(root.status).toBe(0);
   }, 120_000);
 
-  it("the SQLite subpath does not: its error names better-sqlite3 and npm install, with the resolver's error as its cause", () => {
-    const sqlite = load("src/storage/sqlite-store.ts");
-    expect(sqlite.output).toContain(
-      "@bombadil/rhizomatic/store/sqlite needs the package better-sqlite3",
-    );
-    expect(sqlite.output).toContain("npm install better-sqlite3");
-    expect(sqlite.output).toContain("cause: MODULE_NOT_FOUND");
-    expect(sqlite.status).not.toBe(0);
-  }, 120_000);
+  it.each([
+    "src/packages/algebra.ts",
+    "src/packages/store.ts",
+    "src/packages/store-driver.ts",
+    "src/packages/peer.ts",
+    "src/packages/command.ts",
+  ])(
+    "the tier entry %s loads (SPEC-19 PK-4)",
+    (entry) => {
+      const loaded = load(entry);
+      expect(loaded.output).toContain("loaded");
+      expect(loaded.status).toBe(0);
+    },
+    120_000,
+  );
+
+  it.each(["src/store-sqlite.ts", "src/packages/store-sqlite.ts"])(
+    "the SQLite entry %s does not: its error names better-sqlite3 and npm install, with the resolver's error as its cause",
+    (entry) => {
+      const sqlite = load(entry);
+      expect(sqlite.output).toContain(
+        "@bombadil/rhizomatic/store/sqlite needs the package better-sqlite3",
+      );
+      expect(sqlite.output).toContain("npm install better-sqlite3");
+      expect(sqlite.output).toContain("cause: MODULE_NOT_FOUND");
+      expect(sqlite.status).not.toBe(0);
+    },
+    120_000,
+  );
 
   it("the package exports the SQLite store at ./store/sqlite only, and depends on it optionally", () => {
     const manifest = JSON.parse(readFileSync(resolve(pkg, "package.json"), "utf8")) as {
@@ -67,7 +87,7 @@ describe("the package root without better-sqlite3", () => {
       peerDependencies: Record<string, string>;
       peerDependenciesMeta: Record<string, { optional?: boolean }>;
     };
-    expect(manifest.exports["./store/sqlite"]?.default).toBe("./dist/storage/sqlite-store.js");
+    expect(manifest.exports["./store/sqlite"]?.default).toBe("./dist/store-sqlite.js");
     expect(manifest.dependencies["better-sqlite3"]).toBeUndefined();
     expect(manifest.peerDependencies["better-sqlite3"]).toBeDefined();
     expect(manifest.peerDependenciesMeta["better-sqlite3"]?.optional).toBe(true);
