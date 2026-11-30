@@ -1,8 +1,8 @@
 //! The whole-set `Reactor` methods are deprecated (SPEC-18 §12, slice 2 decision b, O1), and nothing
-//! in `src/` calls them.
+//! in the crate calls them.
 //!
-//! The rail is the compiler: `src/lib.rs` carries `#![forbid(deprecated)]`, so any use of a
-//! deprecated item in the crate fails the build, and no inner `#[allow]` can lift it. That covers
+//! The rail is the compiler: each crate root carries `#![forbid(deprecated)]`, so any use of a
+//! deprecated item in a crate fails the build, and no inner `#[allow]` can lift it. That covers
 //! every way a call can be written: a method call, a UFCS call (`Reactor::snapshot(&r)`), a
 //! function pointer (`let f = Reactor::snapshot;`), a call inside a closure or a macro argument.
 //! `Reactor` implements no trait that exposes these methods (only `DeltaSource`). This file holds
@@ -10,32 +10,36 @@
 //! methods carries `#[deprecated]` naming its replacement. The legacy memory `Peer` reads through
 //! `pub(crate)` accessors, which nothing outside the crate can reach.
 
+use crate::rust_source::{CRATE_ROOTS, REACTOR_RS, SOURCE_DIRS};
 use std::fs;
 
-fn source(file: &str) -> String {
-    let path = format!("{}/src/{file}", env!("CARGO_MANIFEST_DIR"));
-    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+fn source(path: &str) -> String {
+    fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
 #[test]
 fn the_crate_forbids_every_use_of_a_deprecated_item() {
-    let lib = source("lib.rs");
-    assert!(
-        lib.lines().any(|l| l.trim() == "#![forbid(deprecated)]"),
-        "src/lib.rs must carry #![forbid(deprecated)]"
-    );
-    for entry in fs::read_dir(format!("{}/src", env!("CARGO_MANIFEST_DIR"))).unwrap() {
-        let path = entry.unwrap().path();
-        let text = fs::read_to_string(&path).unwrap();
-        for lift in ["allow(deprecated", "warn(deprecated", "expect(deprecated"] {
-            assert!(!text.contains(lift), "{}: {lift}", path.display());
+    for root in CRATE_ROOTS {
+        let lib = source(root);
+        assert!(
+            lib.lines().any(|l| l.trim() == "#![forbid(deprecated)]"),
+            "{root} must carry #![forbid(deprecated)]"
+        );
+    }
+    for dir in SOURCE_DIRS {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let text = fs::read_to_string(&path).unwrap();
+            for lift in ["allow(deprecated", "warn(deprecated", "expect(deprecated"] {
+                assert!(!text.contains(lift), "{}: {lift}", path.display());
+            }
         }
     }
 }
 
 #[test]
 fn each_whole_set_method_is_deprecated_and_names_its_replacement() {
-    let reactor = source("reactor.rs");
+    let reactor = source(REACTOR_RS);
     for (method, replacement) in [
         ("snapshot", "read_anchored"),
         ("arrival_log", "Snapshot::arrivals"),

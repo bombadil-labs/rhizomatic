@@ -9,6 +9,8 @@ mod materialization_assertions;
 mod move_snapshot;
 #[path = "support/refused.rs"]
 mod refused;
+#[path = "support/rust_source.rs"]
+mod rust_source;
 #[path = "support/timed.rs"]
 mod timed;
 #[path = "support/ts_source.rs"]

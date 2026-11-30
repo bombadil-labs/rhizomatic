@@ -5,17 +5,25 @@
 //   node --test tools/check-rust-test-programs.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { rustSource } from './package-boundary-scan.mjs';
 
 const MAX_TEST_PROGRAMS = 2;
 const HOW = 'Each test target is a full link of the crate and its dependencies. ' +
   'Add a test as a module of the one program: put the file in implementations/rust/tests/ and add ' +
   '`mod <file>;` to tests/witness.rs. See AGENTS.md, "Build size".';
 
-export function checkTestPrograms(cargoToml, files) {
+// `manifests` maps each manifest of the Rust map to its text; the first is the facade's, whose
+// directory holds `tests`. The limit counts the [[test]] targets of every manifest.
+export function checkTestPrograms(manifests, files, { memberTests = [] } = {}) {
   const problems = [];
-  if (!/^autotests\s*=\s*false\s*$/m.test(cargoToml)) problems.push('Cargo.toml must set `autotests = false`, or every tests/*.rs becomes its own program');
+  if (typeof manifests === 'string') manifests = { 'Cargo.toml': manifests };
+  // Cargo reads `autotests` under [package] only.
+  const section = (text, name) => text.split(/^(?=\[)/m).find(part => part.split('\n')[0].trim() === name) ?? '';
+  for (const [path, text] of Object.entries(manifests)) if (!/^autotests\s*=\s*false\s*$/m.test(section(text, '[package]'))) problems.push(`${path} must set \`autotests = false\` under [package], or every tests/*.rs becomes its own program`);
+  for (const dir of memberTests) problems.push(`${dir} is a tests directory of a member; the test programs stay in the facade`);
+  const cargoToml = Object.values(manifests).join('\n');
   const roots = [...cargoToml.matchAll(/^\[\[test\]\]\s*\n((?:(?!\[).*\n?)*)/gm)].map(m => (m[1].match(/^path\s*=\s*"([^"]+)"/m) ?? [])[1]);
   if (roots.length > MAX_TEST_PROGRAMS) problems.push(`Cargo.toml declares ${roots.length} test programs; the limit is ${MAX_TEST_PROGRAMS}`);
   if (roots.some(r => r === undefined)) problems.push('every [[test]] needs an explicit path');
@@ -55,12 +63,16 @@ function rustTestFiles(dir) {
   return out;
 }
 
-const crate = new URL('../implementations/rust/', import.meta.url).pathname;
+const repository = new URL('../', import.meta.url).pathname;
+const crate = join(repository, rustSource.directory);
 const cargo = readFileSync(join(crate, 'Cargo.toml'), 'utf8');
 const files = rustTestFiles(crate);
 
 test('the Rust witness builds at most two integration test programs, and every test file is in one', () => {
-  assert.deepEqual(checkTestPrograms(cargo, files), []);
+  const manifests = Object.fromEntries(rustSource.manifests.map(m => [m, readFileSync(join(repository, m), 'utf8')]));
+  const memberTests = rustSource.manifests.map(m => join(repository, m, '../tests')).filter(d => d !== join(crate, 'tests') && existsSync(d));
+  assert.deepEqual(checkTestPrograms(manifests, files, { memberTests }), []);
+  assert.deepEqual(Object.keys(manifests)[0], `${rustSource.directory}/Cargo.toml`);
   assert.ok(Object.keys(files).filter(f => /^tests\/[^/]+\.rs$/.test(f)).length > 70, 'the scan reads the real test files');
 });
 
@@ -72,4 +84,14 @@ test('a new test target, an orphan test file or autotests left on is refused wit
   assert.match(checkTestPrograms(cargo, { ...files, 'tests/nested/main.rs': 'fn main() {}' }).join('\n'), /tests\/nested\/main\.rs is not compiled/);
   const twice = { ...files, 'tests/private_source.rs': files['tests/private_source.rs'] + '\nmod store_vectors;\n' };
   assert.match(checkTestPrograms(cargo, twice).join('\n'), /store_vectors\.rs is a module of both/);
+});
+
+test('the workspace form: the [[test]] targets of every manifest count, each sets autotests = false, and a member has no tests directory', () => {
+  const member = '[package]\nname = "rhizomatic-peer"\nautotests = false\n';
+  assert.deepEqual(checkTestPrograms({ 'Cargo.toml': cargo, 'crates/peer/Cargo.toml': member }, files), []);
+  assert.match(checkTestPrograms({ 'Cargo.toml': cargo, 'crates/peer/Cargo.toml': member + '[[test]]\nname = "peer"\npath = "tests/peer.rs"\n' }, files).join('\n'), /declares 3 test programs/);
+  assert.match(checkTestPrograms({ 'Cargo.toml': cargo, 'crates/peer/Cargo.toml': '[package]\nname = "rhizomatic-peer"\n' }, files).join('\n'), /crates\/peer\/Cargo\.toml must set `autotests = false`/);
+  assert.match(checkTestPrograms({ 'Cargo.toml': cargo }, files, { memberTests: ['crates/peer/tests'] }).join('\n'), /crates\/peer\/tests is a tests directory of a member/);
+  assert.match(checkTestPrograms({ 'Cargo.toml': cargo, 'crates/peer/Cargo.toml': '[package]\nname = "rhizomatic-peer"\n[lib]\nautotests = false\n' }, files).join('\n'), /crates\/peer\/Cargo\.toml must set `autotests = false` under \[package\]/);
+  assert.match(checkTestPrograms(cargo.replace(/^autotests = false\n/m, '') + '\n[badges]\nautotests = false\n', files).join('\n'), /under \[package\]/);
 });

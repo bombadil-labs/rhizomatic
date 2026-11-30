@@ -38,6 +38,7 @@ const steps = [
   ["package, entry, vector and test package rules", root, "node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/check-release-closed.test.mjs tools/check-build-clean.test.mjs"],
   ["Rust boundaries and dependency inventory", root, "node tools/check-rust-command-boundaries.mjs"],
   ["Rust inventory adopt rules", root, "node --test tools/rust-inventory-adopt.test.mjs"],
+  ["Rust source map and the cargo test count", root, "node --test tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs"],
   ["Rust test programs stay few", root, "node --test tools/check-rust-test-programs.test.mjs"],
   ["Rust wrong holders need their feature", root, "node --test tools/check-rust-wrong-holders.test.mjs"],
   ["TS format, lint and types", ts, "npm run -s format:check && npm run -s lint && npm run -s typecheck"],

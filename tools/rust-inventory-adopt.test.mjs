@@ -3,15 +3,19 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { adoptRustInventory, adoptInventoryFile, validateRustBoundaries, buildRustInventoryGenerator, generateRustInventory, readRustInternals } from './check-rust-command-boundaries.mjs';
+import { adoptRustInventory, adoptInventoryFile as adoptFile, validateRustBoundaries, buildRustInventoryGenerator, generateRustInventory, readRustInternals } from './check-rust-command-boundaries.mjs';
+import { rustLayout, rustMap } from './package-boundary-scan.mjs';
 const boundaries = JSON.parse(readFileSync(new URL('../contracts/command/BOUNDARIES.json', import.meta.url)));
-const top = { format: 'rhizomatic-semantic-api-inventory/1', witness: 'rust', analysis: 'fixture' };
-const generated = (owner, module, symbol, extra = {}) => ({ id: `rust:${module}:${symbol}`, owner, symbol, source: `implementations/rust/src/${module}.rs`, definition: 'function', contract: `rhizomatic.${owner}/native-api/1`, classification: 'native_extension', semantics: `${owner} owns the existing ${module}::${symbol} function.`, cfg: [], ...extra });
+// The rows of these tests are in the one-crate layout of the map, whatever the live layout is.
+const oneCrate = rustLayout({ ...rustMap, packages: Object.fromEntries(Object.keys(rustMap.packages).map(c => [c, 'rhizomatic'])), crateDirectory: () => '.' });
+const top = { format: 'rhizomatic-semantic-api-inventory/1', witness: 'rust', analysis: 'fixture', crates: [{ package: 'rhizomatic', root: oneCrate.facadeRoot, facade: true, dependencies: [] }] };
+const adoptInventoryFile = (path, live, cards, options = {}) => adoptFile(path, live, cards, { layout: oneCrate, ...options });
+const generated = (owner, module, symbol, extra = {}) => ({ id: `rust:${module}:${symbol}`, owner, symbol, source: oneCrate.sourcePath(module), crate: 'rhizomatic', definition: 'function', contract: `rhizomatic.${owner}/native-api/1`, classification: 'native_extension', semantics: `${owner} owns the existing ${module}::${symbol} function.`, cfg: [], ...extra });
 const written = (row, semantics) => ({ ...row, classification: 'implementation_helper', semantics });
-const dep = (module, symbol, target, owner = 'delta', targetOwner = owner) => ({ form: 'syn-resolved-path', owner, rawTarget: target, resolvedTarget: target, source: `implementations/rust/src/${module}.rs`, sourceRegion: 'semantic-owner', symbol, target, targetOwner });
+const dep = (module, symbol, target, owner = 'delta', targetOwner = owner) => ({ form: 'syn-resolved-path', owner, rawTarget: target, resolvedTarget: target, source: oneCrate.sourcePath(module), crate: 'rhizomatic', sourceRegion: 'semantic-owner', symbol, target, targetOwner, route: target.split('::')[1], definedAt: target, definitionOwner: targetOwner });
 const inventory = (exports, dependencies) => ({ ...top, exports, dependencies });
 const adopt = (recorded, live) => adoptRustInventory(JSON.parse(JSON.stringify(recorded)), JSON.parse(JSON.stringify(live)));
-const accepts = (live, recorded) => validateRustBoundaries(live, recorded, boundaries);
+const accepts = (live, recorded) => validateRustBoundaries(live, recorded, boundaries, { layout: oneCrate });
 const ids = rows => rows.map(e => e.id);
 
 test('a dependency row that the generator emits twice stays twice, and the checker counts the repeat', () => {
@@ -70,13 +74,13 @@ test('a new export takes the generator classification and semantics, after its n
 });
 
 test('an existing export keeps its hand-written text when only its source, target or cfg changed, and the tool names it', () => {
-  const live = generated('delta', 'cbor', 'encode', { source: 'implementations/rust/src/lib.rs', cfg: ['test'] });
+  const live = generated('delta', 'cbor', 'encode', { source: oneCrate.facadeRoot, cfg: ['test'] });
   const recorded = inventory([written(generated('delta', 'cbor', 'encode'), 'Encodes by hand.')], []);
   assert.throws(() => accepts(inventory([live], []), recorded), /stale Rust export rust:cbor:encode: source/);
   const { inventory: out, notes, summary } = adopt(recorded, inventory([live], []));
   assert.equal(out.exports[0].semantics, 'Encodes by hand.');
   assert.equal(out.exports[0].classification, 'implementation_helper');
-  assert.equal(out.exports[0].source, 'implementations/rust/src/lib.rs');
+  assert.equal(out.exports[0].source, oneCrate.facadeRoot);
   assert.deepEqual(out.exports[0].cfg, ['test']);
   assert.deepEqual(notes, ['kept the text of rust:cbor:encode: source, cfg changed; check that its semantics are still true']);
   assert.deepEqual(summary.exports, { added: 0, removed: 0, updated: 1, kept: 0 });
@@ -108,6 +112,8 @@ test('a fresh inventory is a no-op: the second run changes nothing and reports e
 
 const scratch = body => { const dir = mkdtempSync(join(tmpdir(), 'rhz-rust-adopt-')); try { return body(join(dir, 'rust-exports.json')); } finally { rmSync(dir, { recursive: true, force: true }); } };
 const fileText = value => JSON.stringify(value, null, 2) + '\n';
+// The file holds no crate table; the generator's table is checked live.
+const recordable = ({ crates, ...rest }) => rest;
 const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sorted(value[k])])) : value;
 
 test('a dependency row repeated three or four times is kept in place: no row added or removed, and the file is not written', () => {
@@ -116,9 +122,9 @@ test('a dependency row repeated three or four times is kept in place: no row add
     const live = inventory([generated('delta', 'cbor', 'encode')], [...Array(repeats).fill(x), a]);
     const { inventory: out, summary } = adopt(live, live);
     assert.deepEqual(summary.dependencies, { added: 0, removed: 0, updated: 0, kept: repeats + 1 });
-    assert.equal(fileText(out), fileText(sorted(live)));
+    assert.equal(fileText(out), fileText(sorted(recordable(live))));
     scratch(path => {
-      writeFileSync(path, fileText(sorted(live)));
+      writeFileSync(path, fileText(sorted(recordable(live))));
       const bytes = readFileSync(path, 'utf8'), written = statSync(path).mtimeMs;
       const lines = adoptInventoryFile(path, live, boundaries);
       assert.deepEqual(lines.slice(-3), ['exports: 0 added, 0 removed, 0 updated, 1 kept', `dependencies: 0 added, 0 removed, 0 updated, ${repeats + 1} kept`, 'The Rust inventory was already fresh. Nothing changed.']);
@@ -180,7 +186,7 @@ test('--adopt on the committed inventory and the live source finds it already fr
   const committed = readFileSync(new URL('../contracts/command/rust-exports.json', import.meta.url), 'utf8');
   scratch(path => {
     writeFileSync(path, committed);
-    const lines = adoptInventoryFile(path, actual, boundaries);
+    const lines = adoptFile(path, actual, boundaries);
     assert.equal(lines.at(-1), 'The Rust inventory was already fresh. Nothing changed.');
     assert.equal(lines.length, 3, lines.join('\n'));
     assert.equal(readFileSync(path, 'utf8'), committed);
@@ -196,13 +202,13 @@ test('--adopt never writes the hand-reviewed record of internal functions, and i
   const committed = JSON.parse(readFileSync(new URL('../contracts/command/rust-exports.json', import.meta.url), 'utf8'));
   scratch(path => {
     writeFileSync(path, fileText({ ...committed, exports: committed.exports.filter(e => !e.source.endsWith('_internal.rs')) }));
-    assert.match(adoptInventoryFile(path, actual, boundaries, { internals }).at(-1), /^Wrote .*rust-exports\.json\. Review the diff\.$/);
+    assert.match(adoptFile(path, actual, boundaries, { internals }).at(-1), /^Wrote .*rust-exports\.json\. Review the diff\.$/);
     assert.equal(readFileSync(recordFile, 'utf8'), record);
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).exports.filter(e => e.source.endsWith('_internal.rs')).map(e => e.id).sort(), internals.record.functions.map(e => `rust:${e.module}:${e.function}`).sort());
     validateRustBoundaries(actual, JSON.parse(readFileSync(path, 'utf8')), boundaries, { api, internals });
     const bytes = readFileSync(path, 'utf8');
     const intruder = { ...dep('durable_state', '<import>', 'crate::store_internal::advance_capture', 'federation', 'storage'), form: 'syn-import' };
-    assert.throws(() => adoptInventoryFile(path, { ...actual, dependencies: [...actual.dependencies, intruder] }, boundaries, { internals }), /owner federation may not import the Rust internal function store_internal::advance_capture/);
+    assert.throws(() => adoptFile(path, { ...actual, dependencies: [...actual.dependencies, intruder] }, boundaries, { internals }), /owner federation may not import the Rust internal function store_internal::advance_capture/);
     assert.equal(readFileSync(path, 'utf8'), bytes);
   });
 });

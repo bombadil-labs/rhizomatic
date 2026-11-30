@@ -3,7 +3,7 @@
 //! and purge of the shared store scripts; the root and every node against the reference
 //! `digest_of` at every size from 0 to 40 and back; one root for one set in any order; and the
 //! strict call. The memory tests of TypeScript's `store-digest.test.ts`. The damage tests of
-//! `fsck` are in `src/memory_store.rs`, beside the state they damage.
+//! `fsck` are in `memory_store.rs`, beside the state they damage.
 
 use std::cell::Cell;
 use std::collections::BTreeSet;

@@ -4,6 +4,7 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {dirname,resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
+import {requireNamedPasses,rustTestProgramPackage,rustUnitTestPackage} from './cargo-test-count.mjs';
 import {expectedMaterializationAssertions,materializationAssertionReceipts,validateMaterializationAssertions,materializationAccountingSensitivity} from './check-materialization-accounting.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const out=resolve(process.env.M2_ARTIFACT_DIR??join(root,'artifacts/materialization-m2'));mkdirSync(out,{recursive:true});
@@ -17,10 +18,11 @@ const run=(command,args,name)=>{
 };
 const tsLog=run(join(root,'implementations/ts/node_modules/.bin/vitest'),['run','--root','implementations/ts','test/materialization-command.test.ts','test/materialization-source.test.ts','test/materialization-description.test.ts','test/materialization-evaluation-budget.test.ts','test/materialization-retention.test.ts','test/materialization-input-allocation.test.ts','--reporter=default','--reporter=json','--outputFile',join(out,'TS-TESTS.json')],'ts');
 const ts=JSON.parse(readFileSync(join(out,'TS-TESTS.json')));assert.equal(ts.success,true);assert.equal(ts.numFailedTests,0);assert.equal(ts.numPendingTests,0);
-const rustLog=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','--test','witness','--','materialization_command::','materialization_source::','materialization_description::','delta_debug_size::','--nocapture'],'rust');
-const rustNative=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','--test','witness','command_runtime::materialization_retention_is_inert','--','--nocapture'],'rust-retention');
-run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','--lib','deterministic_logical_visitation','--','--nocapture'],'rust-visitation');
-run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','--lib','capture_checker_owns_its_basis_after_native_source_mutation','--','--nocapture'],'rust-reuse');
+const witnessFilters=['materialization_command::','materialization_source::','materialization_description::','delta_debug_size::'];
+const rustLog=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','-p',rustTestProgramPackage,'--test','witness','--',...witnessFilters,'--nocapture'],'rust');requireNamedPasses(rustLog,witnessFilters,{each:'some',label:'rust'});
+const rustNative=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','-p',rustTestProgramPackage,'--test','witness','--','--exact','command_runtime::materialization_retention_is_inert','--nocapture'],'rust-retention');requireNamedPasses(rustNative,['command_runtime::materialization_retention_is_inert'],{label:'rust-retention'});
+requireNamedPasses(run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','-p',rustUnitTestPackage('eval'),'--lib','--','--exact','eval::deterministic_logical_visitation','--nocapture'],'rust-visitation'),['eval::deterministic_logical_visitation'],{label:'rust-visitation'});
+requireNamedPasses(run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','-p',rustUnitTestPackage('materialization_source'),'--lib','--','--exact','materialization_source::capture_checker_owns_its_basis_after_native_source_mutation','--nocapture'],'rust-reuse'),['materialization_source::capture_checker_owns_its_basis_after_native_source_mutation'],{label:'rust-reuse'});
 const corpora=Object.fromEntries(['commands','command-descriptions','source-snapshot'].map(name=>[name,readFileSync(join(root,'vectors/materialization',name+'.json'))]));
 const assertions={format:'rhizomatic.materialization-m2-vector-assertions/1',note:'Counts, corpus identity and missing-evidence probes supplement semantic assertions and independent review, not a proof of arbitrary assertion meaning.'};
 for(const [witness,log] of [['ts',tsLog],['rust',rustLog]]){

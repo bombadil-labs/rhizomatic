@@ -16,7 +16,7 @@
 //! about `applied`, the fetch cache's index and arrival rules, call traces and meter deltas beside
 //! 0 and 4400 unrelated deltas, and an open that reads nothing. For the memo: five wrong memos
 //! that must each fail the case README §5.8 names, and the count of what the memo saves. The
-//! budget rail is in `src/eval.rs`, because a budget is not reachable through a store read.
+//! budget rail is in `eval.rs`, because a budget is not reachable through a store read.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
