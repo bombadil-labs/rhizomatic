@@ -5,9 +5,10 @@
 use crate::cbor::{encode, CborValue};
 use crate::types::{Delta, Target};
 
-/// The [role, context] pairs ([role] when the pointer has no context) of the delta's EntityRef
-/// pointers, sorted bytewise by their canonical CBOR encoding. Primitive and DeltaRef pointers
-/// contribute nothing: primitives are not vertices (SPEC-1 §2.3); delta references are plumbing.
+/// The `[role, context]` pairs (`[role]` when the pointer has no context) of the delta's
+/// EntityRef pointers, sorted bytewise by their canonical CBOR encoding. Primitive and DeltaRef
+/// pointers contribute nothing: primitives are not vertices (SPEC-1 §2.3); delta references are
+/// plumbing.
 pub fn relation_signature(delta: &Delta) -> Vec<Vec<String>> {
     let mut pairs: Vec<(Vec<u8>, Vec<String>)> = delta
         .claims
