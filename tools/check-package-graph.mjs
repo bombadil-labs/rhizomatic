@@ -443,26 +443,6 @@ for (const e of edges)
       `${fileName(e.from)}: pure module reaches undeclared host capability ${fileName(e.to)}`,
     );
 
-// C-3: every source file that the TypeScript configuration of the gates reads under a source
-// root has a key of the map.
-const sourceConfig = join(ts, "tsconfig.json");
-if (existsSync(sourceConfig)) {
-  const parsed = typescript.getParsedCommandLineOfConfigFile(sourceConfig, {}, {
-    ...typescript.sys,
-    onUnRecoverableConfigFileDiagnostic: (d) => {
-      throw new Error(typescript.flattenDiagnosticMessageText(d.messageText, "\n"));
-    },
-  });
-  for (const file of parsed.fileNames.map((f) => resolve(f)))
-    if (
-      [join(ts, "packages") + sep, join(ts, "src") + sep].some((at) => file.startsWith(at)) &&
-      !scanned.has(file)
-    )
-      throw new Error(
-        `${file.slice(ts.length + 1).split(sep).join("/")}: tsconfig.json reads this source file, and the map gives it no key`,
-      );
-} else if (!partialSource) throw new Error("the TypeScript directory has no tsconfig.json");
-
 // C-12: each bare specifier that a package's source names, other than a Node builtin, is in that
 // package's own dependencies or peerDependencies. A type-only use, and a load by the pinned
 // loader, may name an optional peer dependency. The workspace root's devDependencies do not count.
@@ -492,7 +472,7 @@ for (const from of files) {
     const optionalPeer = peer && manifest.peerDependenciesMeta?.[dependency]?.optional === true;
     if (manifest.dependencies?.[dependency] !== undefined || (peer && (!optionalPeer || optional))) continue;
     throw new Error(
-      `${fileName(from)} imports ${specifier}, which ${manifest.name ?? name} does not declare in dependencies or peerDependencies${optionalPeer ? " (an optional peer serves a type-only use only)" : ""}`,
+      `${fileName(from)} imports ${specifier}, which ${manifest.name ?? name} does not declare in dependencies or peerDependencies${optionalPeer ? "; write `import type` for an optional peer" : ""}`,
     );
   }
 }

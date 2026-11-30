@@ -173,6 +173,22 @@ export function sourceMap({ ts, cards, partial = false, directories }) {
     for (const name of readdirSync(packagesDir))
       if (!declared.has(resolve(packagesDir, name)))
         throw new Error(`packages/${name}: a directory that the map does not name as a package`);
+  // A TypeScript file of a package directory sits under its src, its dist or its node_modules.
+  for (const [name, directory] of Object.entries(directories ?? packageDirectories)) {
+    const at = resolve(ts, directory);
+    if (name === "aggregate" || !existsSync(at)) continue;
+    const stray = (dir) =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        const path = join(dir, e.name);
+        if (e.isDirectory())
+          return dir === at && ["src", "dist", "node_modules"].includes(e.name) ? [] : stray(path);
+        return /\.(c|m)?tsx?$/.test(e.name) ? [path] : [];
+      });
+    for (const path of stray(at))
+      throw new Error(
+        `${relative(ts, path).split(sep).join("/")}: a TypeScript file of package ${name} outside its src`,
+      );
+  }
   const shared = new Map();
   for (const [name, at] of Object.entries(roots))
     shared.set(at, [...(shared.get(at) ?? []), name]);

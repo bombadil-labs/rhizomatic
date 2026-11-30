@@ -365,6 +365,17 @@ test("a tier package's main, types and typesVersions must serve a consumer witho
     refused(run({ tier: { [name]: change } }), pattern);
 });
 
+test("a JSDoc example that names a package subpath is no declaration dependency", () => {
+  passed(
+    run({
+      files: {
+        "federation/single-peer.ts": (t) =>
+          `/**\n * Example: import { admit } from "@bombadil/rhizomatic-store/driver";\n */\nexport const exampleNote = 1;\n${t}`,
+      },
+    }),
+  );
+});
+
 test("a tier export map other than source, types and default, in that order, fails (C-4)", () => {
   for (const change of [
     (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, source: m.exports["./internal"].source, default: m.exports["./internal"].default }),

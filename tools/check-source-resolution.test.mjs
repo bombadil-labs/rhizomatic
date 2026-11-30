@@ -190,29 +190,103 @@ export function launchSites(text, file) {
     }
     return refuse(node, "a launch form that the check does not read");
   };
+  // The argument arrays of a launch: the array itself, or each array that a call takes, directly,
+  // in a conditional, or through a constant.
+  const arraysOf = (launch) => {
+    if (ts.isArrayLiteralExpression(launch)) return [launch];
+    const out = [];
+    const take = (n) => {
+      if (ts.isArrayLiteralExpression(n)) out.push(n);
+      else if (ts.isConditionalExpression(n)) (take(n.whenTrue), take(n.whenFalse));
+      else if (ts.isParenthesizedExpression(n)) take(n.expression);
+      else if (ts.isIdentifier(n)) {
+        const visit = (m) => {
+          if (ts.isVariableDeclaration(m) && ts.isIdentifier(m.name) && m.name.text === n.text && m.initializer)
+            take(m.initializer);
+          ts.forEachChild(m, visit);
+        };
+        visit(source);
+      }
+    };
+    for (const a of launch.arguments ?? []) take(a);
+    return out;
+  };
+  // Node reads a flag only before the script: the condition comes before the first argument that
+  // is not a flag, a flag's value, or the launched command itself.
+  const before = (array, command) => {
+    const items = array.elements;
+    for (let i = 0; i < items.length; i++) {
+      const e = items[i];
+      const text = ts.isStringLiteralLike(e) ? e.text : undefined;
+      if (text === "--conditions=source") return true;
+      if (command.pos >= e.pos && command.end <= e.end) continue;
+      if (text === "--import" || text === "--require") {
+        i++;
+        continue;
+      }
+      if (text?.startsWith("-") && text !== "-e" && text !== "--eval") continue;
+      return false;
+    }
+    return false;
+  };
+  const tsxLaunch = (node, launch) =>
+    arraysOf(launch).some((array) => hasCondition(array) && before(array, node));
+  // The bindings of the esbuild module: an import of "esbuild" or a require of it.
+  const esbuildCalls = new Set();
+  const visitBindings = (node) => {
+    if (ts.isImportDeclaration(node) && node.moduleSpecifier.text === "esbuild") {
+      const c = node.importClause;
+      if (c?.name) esbuildCalls.add(`${c.name.text}.build`);
+      if (c?.namedBindings && ts.isNamespaceImport(c.namedBindings))
+        esbuildCalls.add(`${c.namedBindings.name.text}.build`);
+      if (c?.namedBindings && ts.isNamedImports(c.namedBindings))
+        for (const e of c.namedBindings.elements)
+          if ((e.propertyName ?? e.name).text === "build") esbuildCalls.add(e.name.text);
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      /\(\s*["']esbuild["']\s*\)/.test(node.initializer.getText(source))
+    ) {
+      if (ts.isIdentifier(node.name)) esbuildCalls.add(`${node.name.text}.build`);
+      else if (ts.isObjectBindingPattern(node.name))
+        for (const e of node.name.elements)
+          if ((e.propertyName ?? e.name).getText(source) === "build") esbuildCalls.add(e.name.getText(source));
+    }
+    ts.forEachChild(node, visitBindings);
+  };
+  visitBindings(source);
   const visit = (node) => {
     if (ts.isStringLiteralLike(node)) {
       const t = node.text;
+      const parent = node.parent;
+      // The bare command name counts only as the command of a call.
+      const command =
+        ts.isCallExpression(parent) &&
+        parent.arguments[0] === node &&
+        !(ts.isIdentifier(parent.expression) && parent.expression.text === "require") &&
+        parent.expression.kind !== ts.SyntaxKind.ImportKeyword;
       if (/--import tsx\b/.test(t)) {
-        if (!t.includes("--conditions=source")) refuse(node, "a shell launch of tsx with no --conditions=source");
+        const position = t.indexOf("--conditions=source");
+        if (position === -1 || position > t.indexOf("--import tsx"))
+          refuse(node, "a shell launch of tsx with no --conditions=source before it");
+        sites.push(at(node));
+      } else if (t === "esbuild" && command) {
+        if (!arraysOf(parent).some(hasCondition)) refuse(parent, "a launch of esbuild with no --conditions=source");
         sites.push(at(node));
       } else if (t === "tsx" || /(^|\/)tsx\/dist\/[a-z]+\.mjs$|\.bin\/(tsx|esbuild)$/.test(t)) {
-        const parent = node.parent;
         const imported = ts.isImportDeclaration(parent) || (ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword);
         // A comparison with the text, as in this scanner, starts nothing.
         const compared = ts.isBinaryExpression(parent);
         if (!imported && !compared) {
           for (const launch of launchOf(node))
-            if (!hasCondition(launch)) refuse(launch, "a launch of tsx or esbuild with no --conditions=source");
+            if (t.endsWith("esbuild") ? !hasCondition(launch) : !tsxLaunch(node, launch))
+              refuse(launch, "a launch of tsx or esbuild with no --conditions=source before its script");
           sites.push(at(node));
         }
       }
     }
-    if (
-      ts.isCallExpression(node) &&
-      /(^|\.)build$/.test(node.expression.getText(source)) &&
-      /esbuild/.test(text)
-    ) {
+    if (ts.isCallExpression(node) && esbuildCalls.has(node.expression.getText(source))) {
       const options = node.arguments[0];
       const conditions =
         options && ts.isObjectLiteralExpression(options)
@@ -250,6 +324,12 @@ test("every child launch of tsx and every esbuild call of the tools and tests na
 test("the launch scan refuses a launch without the condition and a form that it does not read", () => {
   for (const [text, pattern] of [
     ['spawnSync(process.execPath, ["--import", "tsx", "x.ts"]);', /no --conditions=source/],
+    ['spawnSync(process.execPath, ["--import", "tsx", "fixture.ts", "--conditions=source"]);', /no --conditions=source before its script/],
+    ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts", "--conditions=source"]);', /no --conditions=source before its script/],
+    ['spawnSync("esbuild", ["x.ts", "--bundle"]);', /a launch of esbuild with no --conditions=source/],
+    ['spawnSync("tsx", ["x.ts"]);', /no --conditions=source/],
+    ["exec('node --import tsx --conditions=source x.ts');", /a shell launch of tsx with no --conditions=source before it/],
+    ['const esbuild = require("esbuild"); esbuild.build({ entryPoints: ["x.ts"] });', /an esbuild call with no source condition/],
     ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts"]);', /no --conditions=source/],
     ['const tsx = join(root, "node_modules/.bin/tsx"); spawnSync(tsx, ["x.ts"]);', /no --conditions=source/],
     ['spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "x.ts"]);', /no --conditions=source/],
@@ -262,4 +342,7 @@ test("the launch scan refuses a launch without the condition and a form that it 
   ])
     assert.throws(() => launchSites(text, "probe.mjs"), pattern, text);
   assert.equal(launchSites('spawnSync(process.execPath, ["--conditions=source", "--import", "tsx", "x.ts"]);', "probe.mjs").length, 1);
+  assert.equal(launchSites('import { build } from "esbuild"; const fixture = { build() {} }; fixture.build();', "probe.mjs").length, 0);
+  assert.equal(launchSites('spawnSync("esbuild", ["x.ts", "--bundle", "--conditions=source"]);', "probe.mjs").length, 1);
+  assert.equal(launchSites('spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "--conditions=source", "x.ts"]);', "probe.mjs").length, 1);
 });

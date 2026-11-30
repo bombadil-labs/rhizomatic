@@ -507,6 +507,18 @@ for (const [file, names] of entries) {
     );
 }
 
+function declarationSpecifiers(file, text) {
+  const out = [];
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier)
+      out.push(node.moduleSpecifier.text);
+    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument))
+      out.push(node.argument.literal.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+  return out;
+}
 // The declarations that the builds emit name a package subpath only when that package's
 // typesVersions maps it, so a consumer that resolves by `moduleResolution: node` finds each one.
 // typesVersions maps no other subpath.
@@ -514,8 +526,11 @@ for (const [file, names] of entries) {
   const named = new Map();
   for (const [file, text] of emitted)
     if (file.endsWith(".d.ts"))
-      for (const m of text.matchAll(/(?:from |import\()"(@bombadil\/rhizomatic-[a-z-]+?)(?:\/([a-z/]+))?"/g))
-        if (m[2]) named.set(`${m[1]} ${m[2]}`, relative(pkg, file).split(sep).join("/"));
+      // The parser reads each module reference; a comment or a string names none.
+      for (const spec of declarationSpecifiers(file, text)) {
+        const m = /^(@bombadil\/rhizomatic-[a-z-]+?)(?:\/(.+))?$/.exec(spec);
+        if (m?.[2]) named.set(`${m[1]} ${m[2]}`, relative(pkg, file).split(sep).join("/"));
+      }
   for (const name of order.filter((n) => n !== "aggregate")) {
     const mapped = Object.keys(json(join(directoryOf(name), "package.json")).typesVersions?.["*"] ?? {});
     const wanted = [...named.keys()].filter((k) => k.startsWith(`${packageName(name)} `)).map((k) => k.split(" ")[1]);

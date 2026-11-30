@@ -1191,12 +1191,11 @@ test("a directory under packages that the map does not name fails (C-3)", () =>
     writeFileSync(join(fixture.ts, "packages/peers/src/reactor/helper.ts"), "export const x = 1;\n");
   }, /packages\/peers: a directory that the map does not name as a package/));
 
-test("a source file that tsconfig.json reads and the map gives no key fails (C-3)", () =>
+test("a TypeScript file of a package directory outside its src fails (C-3)", () =>
   wholeCopy((fixture) => {
     mkdirSync(join(fixture.ts, "packages/peer/lib"), { recursive: true });
     writeFileSync(join(fixture.ts, "packages/peer/lib/helper.ts"), "export const x = 1;\n");
-    editJson(join(fixture.ts, "tsconfig.json"), (c) => c.include.push("packages/*/lib"));
-  }, /packages\/peer\/lib\/helper\.ts: tsconfig\.json reads this source file, and the map gives it no key/));
+  }, /packages\/peer\/lib\/helper\.ts: a TypeScript file of package peer outside its src/));
 
 test("a package that imports a dependency it does not declare fails, though the workspace root has it (C-12)", () =>
   wholeCopy((fixture) => {
@@ -1207,7 +1206,7 @@ test("an optional peer serves a type-only import and the pinned loader, not a ru
   wholeCopy((fixture) => {
     const at = fixture.path("storage/sqlite-store.ts");
     writeFileSync(at, `${readFileSync(at, "utf8")}\nimport Driver from "better-sqlite3";\nexport const driverModule = Driver;\n`);
-  }, /storage\/sqlite-store\.ts imports better-sqlite3, which @bombadil\/rhizomatic-store-sqlite does not declare in dependencies or peerDependencies \(an optional peer serves a type-only use only\)/));
+  }, /storage\/sqlite-store\.ts imports better-sqlite3, which @bombadil\/rhizomatic-store-sqlite does not declare in dependencies or peerDependencies; write `import type` for an optional peer/));
 
 test("an unterminated raw string or block comment in a Rust file is refused at once, with the file's name", () => {
   for (const [text, pattern] of [

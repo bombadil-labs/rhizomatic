@@ -84,3 +84,22 @@ test('a misspelled contract name fails adoption; only the pinned facade aliases 
     assert.match(result.stderr, /invalid export contract\/classification: ts:command\/read-result\.ts:readCommandResult/);
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
+
+test('only the pinned facade aliases fall back to their native contract: the pinned ones adopt, and another alias in a facade module fails', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'command-inventory-facade-'));
+  try {
+    const fixture = copySourceTree(scratch, { tools: ['command-inventory.mjs'] });
+    const tool = join(scratch, 'tools/command-inventory.mjs');
+    const record = join(scratch, 'contracts/command/ts-exports.json');
+    const committed = readFileSync(record, 'utf8');
+    const adopt = () => spawnSync(process.execPath, [tool, '--adopt'], { encoding: 'utf8' });
+    const unchanged = adopt();
+    assert.equal(unchanged.status, 0, unchanged.stderr);
+    assert.equal(readFileSync(record, 'utf8'), committed, 'the pinned aliases adopt to the committed rows');
+    const path = fixture.path('federation/materialization-control.ts');
+    writeFileSync(path, `${readFileSync(path, 'utf8')}\nexport type ControlStoreAlias = MaterializationControlStore;\n`);
+    const result = adopt();
+    assert.notEqual(result.status, 0, 'an alias that is not pinned must not fall back');
+    assert.match(result.stderr, /invalid export contract\/classification: ts:federation\/materialization-control\.ts:ControlStoreAlias#/);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
