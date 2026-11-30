@@ -24,8 +24,9 @@ const contract = (name) =>
   );
 
 // Runs the check on a copy of the package: its sources, manifest and build config. `files` edits
-// source files, `manifest` the package.json, `record` the record's entries, `frozen` the freeze.
-function run({ files = {}, manifest, record, frozen } = {}) {
+// source files, `build` the build options, `manifest` the package.json, `record` the record's
+// entries, `frozen` the freeze.
+function run({ files = {}, build, manifest, record, frozen } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "rhz-package-entries-"));
   try {
     const copy = join(dir, "ts");
@@ -42,6 +43,11 @@ function run({ files = {}, manifest, record, frozen } = {}) {
       const at = join(copy, "src", path);
       writeFileSync(at, change(readFileSync(at, "utf8")));
     }
+    const b = JSON.parse(
+      readFileSync(join(copy, "tsconfig.build.json"), "utf8"),
+    );
+    build?.(b.compilerOptions);
+    writeFileSync(join(copy, "tsconfig.build.json"), JSON.stringify(b));
     const m = JSON.parse(readFileSync(join(copy, "package.json"), "utf8"));
     manifest?.(m);
     writeFileSync(join(copy, "package.json"), JSON.stringify(m));
@@ -105,7 +111,7 @@ test("an export target that the build config does not produce fails", () => {
       manifest: (m) => (m.exports["./node"].default = "./dist/missing.js"),
       frozen: (f) => (f.exports["./node"].default = "./dist/missing.js"),
     }),
-    /exports\["\.\/node"\]\.default is \.\/dist\/missing\.js, which the build does not produce/,
+    /exports\["\.\/node"\] names a target that the build does not emit/,
   );
 });
 
@@ -143,9 +149,10 @@ test("an aggregate export that no entry carries fails", () => {
         "index.ts": (t) =>
           `${replace("  canonicalBytes,\n", "")(t)}export { canonicalBytes } from "./delta/delta.js";\n`,
       },
-      record: (e) => take(e["packages/algebra.ts"].public.delta.values, "canonicalBytes"),
+      record: (e) =>
+        take(e["packages/algebra.ts"].public.delta.values, "canonicalBytes"),
     }),
-    /the aggregate's \. exports canonicalBytes, which no entry carries/,
+    /the aggregate's index\.ts exports canonicalBytes, which no entry carries/,
   );
 });
 
@@ -246,7 +253,7 @@ test("a record that does not list an entry export fails", () => {
     run({
       record: (e) => take(e[STORE].needed.storage.values, "createReadCache"),
     }),
-    /the record's needed part of packages\/store\.ts is wrong: it lacks createReadCache \(values of storage\)/,
+    /the record's needed part of packages\/store\.ts is wrong/,
   );
 });
 
@@ -261,7 +268,7 @@ test("a record that lists a name in another meaning or owner fails", () => {
         ].sort();
       },
     }),
-    /lacks createReadCache \(values of storage\); it should not list createReadCache \(types of storage\)/,
+    /the record's needed part of packages\/store\.ts is wrong/,
   );
   refused(
     run({
@@ -270,7 +277,7 @@ test("a record that lists a name in another meaning or owner fails", () => {
         e[STORE].needed.delta = { values: ["createReadCache"], types: [] };
       },
     }),
-    /it should not list createReadCache \(values of delta\)/,
+    /the record's needed part of packages\/store\.ts is wrong/,
   );
 });
 
@@ -285,7 +292,7 @@ test("a record that lists a public name as needed fails", () => {
         ].sort();
       },
     }),
-    /the record's public part of packages\/store\.ts is wrong: it lacks openStore/,
+    /the record's public part of packages\/store\.ts is wrong/,
   );
 });
 
@@ -293,5 +300,145 @@ test("a record whose entries are not the declared entries fails", () => {
   refused(
     run({ record: (e) => delete e["packages/store-driver.ts"] }),
     /the record's entries are not the declared package entries/,
+  );
+});
+
+test("a build that emits nothing fails", () => {
+  refused(run({ build: (o) => (o.noEmit = true) }), /the build emits no files/);
+});
+
+test("a target whose declarations lose a name fails the freeze", () => {
+  refused(
+    run({
+      build: (o) => (o.stripInternal = true),
+      files: { "node.ts": (t) => `/** @internal */\n${t}` },
+    }),
+    /the types of the aggregate's \.\/node differ from the freeze: lost FileDurablePeerStore; added none/,
+  );
+});
+
+test("an export type * target is read from what the build emits, and refused", () => {
+  refused(
+    run({
+      files: {
+        "node.ts": () => 'export type * from "./packages/peer-node.js";\n',
+      },
+    }),
+    /dist\/node\.d\.ts: the build emits a form that the check does not read/,
+  );
+});
+
+const KIND = (kind) => ({
+  "storage/arrival-record.ts": (t) =>
+    `${t}\nexport ${kind} ArrivalKind {\n  Local = 1,\n}\n`,
+  [STORE]: replace(
+    "export { type ArrivalRecord } from",
+    "export { ArrivalKind, type ArrivalRecord } from",
+  ),
+});
+const KIND_RECORD = (e) => {
+  e[STORE].needed.storage.values = [
+    ...e[STORE].needed.storage.values,
+    "ArrivalKind",
+  ].sort();
+  e[STORE].needed.storage.types = [
+    ...e[STORE].needed.storage.types,
+    "ArrivalKind",
+  ].sort();
+};
+
+test("a const enum that a peer module reads as a value fails: the build emits no value", () => {
+  refused(
+    run({
+      files: {
+        ...KIND("const enum"),
+        "federation/single-peer.ts": (t) =>
+          `import { ArrivalKind } from "../storage/arrival-record.js";\nexport const localKind = ArrivalKind.Local;\n${t}`,
+      },
+      record: KIND_RECORD,
+    }),
+    /packages\/store\.ts does not carry the value meaning of ArrivalKind, which peer uses/,
+  );
+});
+
+test("a qualified import type names its top-level binding, and an outside import type is outside the rule", () => {
+  passed(
+    run({
+      files: {
+        ...KIND("enum"),
+        "federation/single-peer.ts": (t) =>
+          `${t}\nexport type LocalKind = import("../storage/arrival-record.js").ArrivalKind.Local;\n`,
+        "delta/hash.ts": (t) =>
+          `${t}\nexport type Hex = typeof import("@noble/hashes/utils").bytesToHex;\n`,
+      },
+      record: KIND_RECORD,
+    }),
+  );
+});
+
+test("a needed name that its entry carries as a type only fails when a peer module constructs it", () => {
+  refused(
+    run({
+      files: { [STORE]: replace("  Run,\n", "  type Run,\n") },
+      record: (e) => take(e[STORE].needed.storage.values, "Run"),
+    }),
+    /packages\/store\.ts does not carry the value meaning of Run, which peer uses/,
+  );
+});
+
+for (const [form, line] of [
+  [
+    "a namespace import",
+    'import * as copying from "../storage/copy.js";\nvoid copying;',
+  ],
+  [
+    "a default import",
+    'import copying, { copyArrival } from "../storage/copy.js";\nvoid copying, copyArrival;',
+  ],
+  ["a side-effect import", 'import "../storage/copy.js";'],
+  [
+    "a dynamic import",
+    'export const load = () => import("../storage/copy.js");',
+  ],
+  [
+    "an indexed import type",
+    'export type Copy = (typeof import("../storage/copy.js"))["copyArrival"];',
+  ],
+  ["export *", 'export * from "../storage/copy.js";'],
+])
+  test(`${form} from another package fails`, () => {
+    refused(
+      run({ files: { "federation/single-peer.ts": (t) => `${line}\n${t}` } }),
+      /federation\/single-peer\.ts: unsupported cross-package import form/,
+    );
+  });
+
+test("a cross-package import of a renamed re-export fails", () => {
+  refused(
+    run({
+      files: {
+        "storage/copy.ts": (t) =>
+          `${t}\nexport { copyArrival as cloneArrival };\n`,
+        "federation/single-peer.ts": (t) =>
+          `import { cloneArrival } from "../storage/copy.js";\nvoid cloneArrival;\n${t}`,
+      },
+    }),
+    /federation\/single-peer\.ts: unsupported cross-package import form \(cloneArrival renames copyArrival\)/,
+  );
+});
+
+test("the export map and the record groups pass in another key order", () => {
+  passed(
+    run({
+      manifest: (m) =>
+        (m.exports = Object.fromEntries(Object.entries(m.exports).reverse())),
+      record: (e) => {
+        for (const part of Object.values(e[STORE]))
+          for (const [owner, g] of Object.entries(part).reverse()) {
+            delete part[owner];
+            part[owner] = { types: g.types, values: g.values };
+          }
+      },
+    }),
   );
 });

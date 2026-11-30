@@ -1,1 +1,1 @@
-export * from "./packages/peer-node.js";
+export { FileDurablePeerStore } from "./packages/peer-node.js";

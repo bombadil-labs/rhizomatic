@@ -39,3 +39,27 @@ test('public type aliases expose base and every variant member to inventory fres
     }
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
+
+test('the inventory rows do not depend on the order in which the compiler visits the sources', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'command-inventory-order-'));
+  try {
+    mkdirSync(join(scratch, 'tools'));
+    cpSync(join(root, 'contracts/command'), join(scratch, 'contracts/command'), { recursive: true });
+    cpSync(join(root, 'implementations/ts/src'), join(scratch, 'implementations/ts/src'), { recursive: true });
+    cpSync(join(root, 'implementations/ts/package.json'), join(scratch, 'implementations/ts/package.json'));
+    symlinkSync(join(root, 'implementations/ts/node_modules'), join(scratch, 'implementations/ts/node_modules'), 'dir');
+    const tool = readFileSync(join(root, 'tools/command-inventory.mjs'), 'utf8');
+    const rows = (order) => {
+      const source = tool.replace('const files=walk(src).sort();', `const files=walk(src).sort()${order};`);
+      writeFileSync(join(scratch, 'tools/command-inventory.mjs'), source);
+      const result = spawnSync(process.execPath, [join(scratch, 'tools/command-inventory.mjs'), '--adopt'], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      return readFileSync(join(scratch, 'contracts/command/ts-exports.json'), 'utf8');
+    };
+    assert.ok(tool.includes('const files=walk(src).sort();'));
+    const sorted = rows('');
+    assert.equal(rows('.reverse()'), sorted);
+    // Visiting the views conformance module first once changed the definitions of its members.
+    assert.equal(rows(".sort((a,b)=>b.endsWith('views-conformance.ts')-a.endsWith('views-conformance.ts'))"), sorted);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});

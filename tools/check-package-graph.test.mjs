@@ -565,12 +565,35 @@ test("a package entry with anything but export { ... } from fails", () => {
     'export * as a from "../delta/a.js";',
     "export const y = 1;",
     'import { x } from "../delta/a.js"; export { x };',
+    'export type * from "../delta/a.js";',
+    'export type { x } from "../delta/a.js";',
+    'export { x as y } from "../delta/a.js";',
+    'export { default } from "../delta/a.js";',
   ])
     refused(
       run({
         files: { "packages/algebra.ts": source, "delta/a.ts": "export const x = 1;" },
       }),
-      /packages\/algebra\.ts: a package entry only re-exports names/,
+      /packages\/algebra\.ts: an entry module only re-exports names, with export \{ a, type B \} from, and renames none/,
+    );
+});
+
+test("an aggregate entry point with anything but a named list fails", () => {
+  for (const [file, source] of [
+    ["node.ts", 'export * from "./packages/peer-node.js";'],
+    ["store-sqlite.ts", 'export type * from "./packages/store-sqlite.js";'],
+    ["index.ts", 'export { x as y } from "./packages/peer.js";'],
+  ])
+    refused(
+      run({
+        files: {
+          [file]: source,
+          "packages/peer.ts": 'export { x } from "../federation/a.js";',
+          "packages/peer-node.ts": 'export { x } from "../federation/a.js";',
+          "federation/a.ts": "export const x = 1;",
+        },
+      }),
+      new RegExp(`${file.replace(".", "\\.")}: an entry module only re-exports names`),
     );
 });
 
@@ -668,12 +691,12 @@ test("an aggregate entry point that forwards a module other than its entries fai
     ],
     [
       "node.ts",
-      'export * from "./packages/peer.js";',
+      'export { x } from "./packages/peer.js";',
       /node\.ts: the aggregate's \.\/node forwards packages\/peer\.ts/,
     ],
     [
       "store-sqlite.ts",
-      'export * from "./storage/sqlite-store.js";',
+      'export { x } from "./storage/sqlite-store.js";',
       /store-sqlite\.ts: the aggregate's \.\/store\/sqlite forwards storage\/sqlite-store\.ts/,
     ],
   ])

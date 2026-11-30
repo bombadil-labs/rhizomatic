@@ -28,10 +28,13 @@ for(const file of files){
    // getProperties on a union returns only common members. Every branch is public API.
    const properties=type=>type.isUnionOrIntersection()?type.types.flatMap(properties):type.getProperties();
    const type=checker.getTypeAtLocation(declaration);
-   const members=ts.isTypeAliasDeclaration(declaration)?[...new Map(properties(type).map(m=>[m.name,m])).values()]:type.getProperties();
-   for(const member of members){
-    // A member that several declarations share takes the first by file name and position.
-    const memberDeclaration=member.declarations?.filter(d=>d.getSourceFile().fileName.startsWith(src)).sort((a,b)=>a.getSourceFile().fileName<b.getSourceFile().fileName?-1:a.getSourceFile().fileName>b.getSourceFile().fileName?1:a.pos-b.pos)[0];
+   // A member name that several branches or declarations share takes, from all of them, the first
+   // declaration by file name and position, so the choice does not depend on visitation order.
+   const members=new Map();
+   for(const m of ts.isTypeAliasDeclaration(declaration)?properties(type):type.getProperties())members.set(m.name,[...(members.get(m.name)??[]),...(m.declarations??[])]);
+   for(const [memberName,declarations] of members){
+    const member={name:memberName};
+    const memberDeclaration=declarations.filter(d=>d.getSourceFile().fileName.startsWith(src)).sort((a,b)=>a.getSourceFile().fileName<b.getSourceFile().fileName?-1:a.getSourceFile().fileName>b.getSourceFile().fileName?1:a.pos-b.pos)[0];
     if(!memberDeclaration || (memberDeclaration.name && ts.isPrivateIdentifier(memberDeclaration.name)) || memberDeclaration.modifiers?.some(m=>[ts.SyntaxKind.PrivateKeyword,ts.SyntaxKind.ProtectedKeyword].includes(m.kind)))continue;
     const name=memberDeclaration.name&&ts.isComputedPropertyName(memberDeclaration.name)?memberDeclaration.name.getText():member.name;
     actual.push({id:`ts:${relative(src,file)}:${symbol.name}#${name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:`${symbol.name}.${name}`,source:relative(root,file),definition:relative(root,memberDeclaration.getSourceFile().fileName)});

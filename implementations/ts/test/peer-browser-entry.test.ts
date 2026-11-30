@@ -44,6 +44,12 @@ async function browserBundle(
   };
 }
 
+/** The tier-bundle assertion: no host module is bundled, and no Node module or driver is imported. */
+function expectNoHost(bundle: { hosts: string[]; modules: string[] }): void {
+  expect(bundle.hosts).toEqual([]);
+  expect(bundle.modules.filter((m) => m.startsWith("node:") || m === "better-sqlite3")).toEqual([]);
+}
+
 describe("typed peer API browser entry", () => {
   it("bundles the public pure API without Node file APIs", async () => {
     const bundle = await browserBundle(
@@ -77,7 +83,7 @@ describe("typed peer API browser entry", () => {
       `const node = { hash: 1 }; const prefix = 2; console.log({ prefix, node: node.hash });`,
     );
     expect(bundle.text).toMatch(/node:/);
-    expect(bundle.modules).toEqual([]);
+    expectNoHost(bundle);
   });
 
   it.each(["algebra", "store", "store-driver", "peer", "command"])(
@@ -86,10 +92,7 @@ describe("typed peer API browser entry", () => {
       const bundle = await browserBundle(
         `import * as all from "./src/packages/${entry}.ts"; console.log(all);`,
       );
-      expect(bundle.hosts).toEqual([]);
-      expect(bundle.modules.filter((m) => m.startsWith("node:") || m === "better-sqlite3")).toEqual(
-        [],
-      );
+      expectNoHost(bundle);
     },
   );
 });

@@ -1,7 +1,7 @@
 {
   "format": "rhizomatic-aggregate-surface/2",
   "revision": "edca8e9",
-  "rule": "SPEC-19 PK-10. surfaces: the names of the three entry points of @bombadil/rhizomatic at edca8e9, the revision before the split, as the TypeScript checker gives them. A name with a value meaning is in values, a name with a type meaning in types, and a class in both. exports: the pinned package.json export map. Stage B moved the ./node and ./store/sqlite targets to forwarding files. tools/check-package-entries.mjs refuses another map, a target that the build config does not produce, and a surface that differs. Regenerate surfaces with: git archive edca8e9 implementations/ts into a temporary directory, then node tools/check-package-entries.mjs --package <dir>/implementations/ts --surface.",
+  "rule": "SPEC-19 PK-10. surfaces: the names of the three entry points of @bombadil/rhizomatic at edca8e9, the revision before the split. A name with a value meaning is in values, a name with a type meaning in types, and a class in both. They were generated from a git archive of edca8e9 with the TypeScript checker, and match its runtime exports. exports: the pinned package.json export map; stage B moved the ./node and ./store/sqlite targets to forwarding files. tools/check-package-entries.mjs emits the build in memory and refuses another map, a target that the build does not emit, and a surface of the emitted output that differs. --surface prints the surfaces of the emitted output.",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

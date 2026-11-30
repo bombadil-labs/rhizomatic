@@ -134,7 +134,9 @@ Each package root and subpath has one entry module under `src/packages/`. `packa
 
 The graph check holds each entry to these rules:
 
-- An entry holds only `export { ... } from` declarations.
+- An entry, and each of the aggregate's three entry points, holds only
+  `export { a, type B } from` declarations. It renames nothing, and it has no `export *`, no
+  `export type` and no default.
 - An entry forwards only modules of its own package. So the `command` entry cannot forward
   `reactor` (MR-22), and `reactor`, `principal` and `federation` names leave through `peer`.
 - No source module imports an entry, at the source root or in an owner. Only the aggregate's
@@ -145,10 +147,16 @@ The graph check holds each entry to these rules:
   (`src/node.ts`) forwards `peer`'s `./node` entry, and `./store/sqlite` (`src/store-sqlite.ts`)
   forwards the `store-sqlite` entry (PK-10).
 
-`node tools/check-package-entries.mjs` asks the TypeScript checker about every export. The
-checker follows each binding through its aliases to the module that defines it, and gives its
-meanings: a value, a type, or both (a class has both). The check does not read the `type`
-keyword.
+`node tools/check-package-entries.mjs` emits the build in memory and reads what it emits. The
+values of a module are the names that its emitted `.js` exports. Its types are the names of its
+emitted `.d.ts` that the TypeScript checker gives the type meaning. A class is in both. The
+checker also follows each name to the module that defines it.
+
+A module reaches another package only by `import { x, type Y } from`, by `export { x, type Y }
+from`, or by the type `import("...").Name`, and only by the name of the declaration. The check
+refuses every other form, also forms that TypeScript accepts, such as a namespace import or a
+dynamic import. A type-only use needs the type meaning from the entry. Any other use needs every
+meaning of the declaration.
 
 [package-entries.json](../contracts/package-entries.json) lists the names of each entry, by the
 owner of the defining module, in two parts. `public` holds the names that the aggregate
@@ -159,8 +167,8 @@ name in two entries, and an aggregate export that no entry carries.
 
 [aggregate-surface.json](../contracts/aggregate-surface.json) pins the `package.json` export map
 and freezes the names and meanings of the three entry points at `edca8e9`, the revision before
-the split. The check refuses another map, a target that the build config does not produce, and
-a surface that differs. `--surface` prints the surfaces of any package directory.
+the split. The check refuses another map, a target that the build does not emit, and a surface
+that differs. `--surface` prints the surfaces of the emitted build.
 `test/package-entries.test.ts` checks that the loaded modules carry exactly the frozen and
 recorded values.
 

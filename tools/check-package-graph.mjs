@@ -189,17 +189,21 @@ for (const from of files) {
     }
   }
   if (
-    entryOf(from) &&
+    (entryOf(from) || aggregateEntries[fileName(from)]) &&
     !ast.statements.every(
       (s) =>
         ts.isExportDeclaration(s) &&
+        !s.isTypeOnly &&
         s.moduleSpecifier &&
         s.exportClause &&
-        ts.isNamedExports(s.exportClause),
+        ts.isNamedExports(s.exportClause) &&
+        s.exportClause.elements.every(
+          (e) => !e.propertyName && e.name.text !== "default",
+        ),
     )
   )
     throw new Error(
-      `${fileName(from)}: a package entry only re-exports names, with export { ... } from`,
+      `${fileName(from)}: an entry module only re-exports names, with export { a, type B } from, and renames none`,
     );
   for (const edge of scanBoundarySource(
     ts,
