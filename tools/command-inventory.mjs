@@ -16,7 +16,9 @@ for(const file of files){
  for(const symbol of checker.getExportsOfModule(mod)){
   const original=symbol.flags&ts.SymbolFlags.Alias?checker.getAliasedSymbol(symbol):symbol;
   const declaration=original.declarations?.find(d=>d.getSourceFile().fileName.startsWith(src));
-  const ownerFile=declaration?relative(src,declaration.getSourceFile().fileName):relative(src,file);
+  // A package entry that forwards an outside name takes the owner of the module it forwards.
+  const forward=symbol.declarations?.[0]?.parent?.parent?.moduleSpecifier?.text;
+  const ownerFile=declaration?relative(src,declaration.getSourceFile().fileName):relative(src,file).startsWith('packages/')&&forward?relative(src,resolve(dirname(file),forward)):relative(src,file);
   const owner=ownerFile.split('/')[0];
   actual.push({id:`ts:${relative(src,file)}:${symbol.name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:symbol.name,source:relative(root,file),definition:declaration?relative(root,declaration.getSourceFile().fileName):relative(root,file)});
   if(declaration && (ts.isClassDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration))) {

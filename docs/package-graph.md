@@ -116,6 +116,46 @@ and mixed-witness runs that exist today. An `existing` run names its test or too
 refuses a vector file with no entry, an entry that names a missing file, an existing run with no
 test or tool file, and a pending run that names one.
 
+## Package entries (SPEC-19 stage B)
+
+Each package root and subpath has one entry module under `src/packages/`. `packageEntries` in
+`tools/package-boundary-scan.mjs` declares each one, with its package and subpath:
+
+| Entry module | Package | Subpath | Kind |
+| --- | --- | --- | --- |
+| `packages/algebra.ts` | `algebra` | `.` | main |
+| `packages/store.ts` | `store` | `.` | main |
+| `packages/store-driver.ts` | `store` | `./driver` | the helpers that only the SQLite driver needs |
+| `packages/store-sqlite.ts` | `store-sqlite` | `.` | host: loads `better-sqlite3`, registers `sqlite:` |
+| `packages/peer.ts` | `peer` | `.` | main: `reactor`, `principal`, `federation` |
+| `packages/peer-node.ts` | `peer` | `./node` | host: the file adapter |
+| `packages/peer-node-http.ts` | `peer` | `./node/http` | host: `offerFor`, `pullFromUrl`, `servePeer` only |
+| `packages/command.ts` | `command` | `.` | main |
+
+The graph check holds each entry to these rules:
+
+- An entry holds only `export { ... } from` declarations.
+- An entry forwards only modules of its own package. So the `command` entry cannot forward
+  `reactor` (MR-22), and `reactor`, `principal` and `federation` names leave through `peer`.
+- No source module imports an entry. Only the aggregate's entry points do.
+- An entry that is not a host entry reaches no host module at runtime (PK-4).
+- The aggregate's `.` (`src/index.ts`) forwards the four main entries and `peer`'s `./node/http`,
+  and it reaches no host module at runtime other than `federation/http.ts`. `./node`
+  (`src/node.ts`) forwards `peer`'s `./node` entry, and `./store/sqlite` (`src/store-sqlite.ts`)
+  forwards the `store-sqlite` entry (PK-10).
+
+[package-entries.json](../contracts/package-entries.json) lists the names of each entry, by the
+owner of the module that it forwards, in two parts. `public` holds the aggregate's present
+exports. `needed` holds the names that another package imports today and the aggregate does not
+publish. `node tools/check-package-entries.mjs` refuses an aggregate export that no entry
+carries, an entry export that the record does not list, and a name in two entries.
+`test/package-entries.test.ts` checks the value and type kind of each name at runtime.
+
+[aggregate-surface.json](../contracts/aggregate-surface.json) holds the runtime and type names of
+the aggregate's three entry points at `edca8e9`, the revision before the split. The same test
+compares the live names with it. `tsx tools/package-surface.ts <files>` prints the names of any
+module.
+
 ## Command profile boundaries
 
 Command descriptions belong to `command-data`, which depends only on `delta`; pure reading does not grant execution authority. `command` composes declared semantic owners and explicit host capabilities. Complete definition closure belongs to `schema`, exact signed definition parsing to `schema-load`, reading variable substitution to `syntax`, canonical View decoding to `resolve-kernel`, and coherent durable source capture to `federation`.
