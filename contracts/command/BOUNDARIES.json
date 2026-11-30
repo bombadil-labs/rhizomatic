@@ -32,6 +32,7 @@
       "status": "specified_not_certified",
       "responsibility": "Own signed atoms, canonical bytes, content identity, and set membership.",
       "allowed_dependencies": [],
+      "package": "algebra",
       "source_mapping": {
         "ts": "implementations/ts/src/delta",
         "rust_candidate_modules": [
@@ -85,6 +86,7 @@
       "allowed_dependencies": [
         "delta"
       ],
+      "package": "algebra",
       "source_mapping": {
         "ts": "implementations/ts/src/syntax",
         "rust_candidate_modules": [
@@ -130,6 +132,7 @@
         "syntax",
         "delta"
       ],
+      "package": "algebra",
       "source_mapping": {
         "ts": "implementations/ts/src/schema",
         "rust_candidate_modules": [
@@ -174,6 +177,7 @@
         "syntax",
         "delta"
       ],
+      "package": "algebra",
       "source_mapping": {
         "ts": "implementations/ts/src/algebra",
         "rust_candidate_modules": [
@@ -215,6 +219,7 @@
         "syntax",
         "delta"
       ],
+      "package": "algebra",
       "source_mapping": {
         "ts": "implementations/ts/src/resolve-kernel",
         "rust_candidate_modules": [
@@ -260,6 +265,7 @@
         "syntax",
         "delta"
       ],
+      "package": "algebra",
       "source_mapping": {
         "ts": "implementations/ts/src/resolve",
         "rust_candidate_modules": [
@@ -305,6 +311,7 @@
         "syntax",
         "delta"
       ],
+      "package": "algebra",
       "source_mapping": {
         "ts": "implementations/ts/src/schema-load",
         "rust_candidate_modules": [
@@ -355,6 +362,7 @@
         "storage",
         "delta"
       ],
+      "package": "peer",
       "source_mapping": {
         "ts": "implementations/ts/src/reactor",
         "rust_candidate_modules": [
@@ -402,6 +410,7 @@
         "syntax",
         "delta"
       ],
+      "package": "peer",
       "source_mapping": {
         "ts": "implementations/ts/src/principal",
         "rust_candidate_modules": [
@@ -443,6 +452,17 @@
       "responsibility": "Own pack bytes, indexes and verified rehydration.",
       "allowed_dependencies": [
         "delta"
+      ],
+      "package": "store",
+      "package_files": [
+        {
+          "file": "storage/sqlite-statements.ts",
+          "package": "store-sqlite"
+        },
+        {
+          "file": "storage/sqlite-store.ts",
+          "package": "store-sqlite"
+        }
       ],
       "source_mapping": {
         "ts": "implementations/ts/src/storage",
@@ -494,6 +514,7 @@
         "storage",
         "delta"
       ],
+      "package": "peer",
       "source_mapping": {
         "ts": "implementations/ts/src/federation",
         "rust_candidate_modules": [
@@ -554,6 +575,7 @@
         "algebra",
         "delta"
       ],
+      "package": "command",
       "source_mapping": {
         "ts": "implementations/ts/src/derivation",
         "rust_candidate_modules": [
@@ -593,6 +615,7 @@
       "allowed_dependencies": [
         "delta"
       ],
+      "package": "command",
       "source_mapping": {
         "ts": null,
         "rust_candidate_modules": []
@@ -644,6 +667,7 @@
         "delta",
         "federation"
       ],
+      "package": "command",
       "source_mapping": {
         "ts": null,
         "rust_candidate_modules": []

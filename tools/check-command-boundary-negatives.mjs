@@ -100,7 +100,7 @@ try {
         "delta/a.ts": 'import type { X } from "../syntax/b.js";',
         "syntax/b.ts": "export type X=string;",
       },
-      /undeclared type package edge/,
+      /undeclared type owner edge/,
     ],
     [
       "runtime upward",
@@ -108,7 +108,7 @@ try {
         "delta/a.ts": 'import { x } from "../syntax/b.js";',
         "syntax/b.ts": "export const x=1;",
       },
-      /undeclared runtime package edge/,
+      /undeclared runtime owner edge/,
     ],
     [
       "aggregate import",
@@ -134,7 +134,7 @@ try {
         "delta/a.ts": 'export type X=import("../syntax/b.js").X;',
         "syntax/b.ts": "export type X=string;",
       },
-      /undeclared type package edge/,
+      /undeclared type owner edge/,
     ],
     [
       "type reexport upward",
@@ -142,7 +142,7 @@ try {
         "delta/a.ts": 'export { type X } from "../syntax/b.js";',
         "syntax/b.ts": "export type X=string;",
       },
-      /undeclared type package edge/,
+      /undeclared type owner edge/,
     ],
     [
       "dynamic literal upward",
@@ -150,7 +150,7 @@ try {
         "delta/a.ts": 'import("../syntax/b.js");',
         "syntax/b.ts": "export const x=1;",
       },
-      /undeclared runtime package edge/,
+      /undeclared runtime owner edge/,
     ],
     [
       "external dynamic aggregate",

@@ -1,0 +1,378 @@
+{
+  "format": "rhizomatic-vector-packages/1",
+  "source": "spec/19-packages.PROPOSAL.md section 4",
+  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists only the runs that section 4 states for the file: program is the package that runs it, or integration for the shared integration program; witness is ts, rust or each; backend is memory, sqlite or none. supplies names a part that another package provides to the run. The runs that exist today stay: memory, SQLite, the store-backed read and the mixed-witness runs.",
+  "vectors": [
+    {
+      "file": "vectors/command/descriptions.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/command/execution.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/command/transport.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/keys/keys.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/cbor-invalid-length.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/cbor-nesting.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/cbor-primitives.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-bytes.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-invalid.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-sig-edge.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-signed.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/set-digest.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-pack/invalid-index.json",
+      "package": "store"
+    },
+    {
+      "file": "vectors/l0-pack/pack-bytes.json",
+      "package": "store"
+    },
+    {
+      "file": "vectors/l0-pack/pack.json",
+      "package": "store"
+    },
+    {
+      "file": "vectors/l1-eval/eval-aliased.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-anchored.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "algebra",
+          "source": "tier-1 delta source",
+          "covers": "anchored cases"
+        },
+        {
+          "program": "peer",
+          "reader": "reactor",
+          "covers": "anchored cases"
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-basic.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-bytes.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-distinct.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-expand.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-holes.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-hview.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-parse-errors.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-reflective.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-relational.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-resolve.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-setalgebra.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-strict-keys.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-time.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/schema-deltas.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l2-reactor/governed.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/l3-schema/governed-bindings.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/materialization/command-descriptions.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/materialization/commands.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/materialization/control-image.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/materialization/evidence-envelope.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/materialization/independent-empty-oracles.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/materialization/lifecycle.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/materialization/scoped-commands.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/materialization/scoped-source.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/materialization/source-snapshot.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/arrival.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/atomic-transfer.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/bundle-entry.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/durable-state.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/durable-writer.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/erasure-filter.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/guarded-transfer.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/loose-entry.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/ordinary-journal.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/ordinary-quota.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/peer-identity.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/permanent-commit.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/permanent-journal.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/signed-loose-admission.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/single-peer-api.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/state-invalid.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/state.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/principal/evidence.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/store/capture-defects.json",
+      "package": "store",
+      "runs": [
+        {
+          "backend": "none",
+          "covers": "parsing"
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/capture-interchange.json",
+      "package": "store",
+      "supplies": [
+        {
+          "package": "peer",
+          "part": "capture function"
+        }
+      ],
+      "runs": [
+        {
+          "backend": "none",
+          "covers": "parsing and round trips"
+        },
+        {
+          "backend": "memory",
+          "witness": "each",
+          "covers": "byte-exact production"
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/digest.json",
+      "package": "store",
+      "runs": [
+        {
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite"
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/follow.json",
+      "package": "store",
+      "runs": [
+        {
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite"
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/freshness.json",
+      "package": "store",
+      "supplies": [
+        {
+          "package": "peer",
+          "part": "capture function"
+        }
+      ],
+      "runs": [
+        {
+          "program": "integration",
+          "witness": "ts",
+          "backend": "sqlite",
+          "uses": "peer reader and holder"
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/rounds.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/store/scope.json",
+      "package": "store",
+      "runs": [
+        {
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite"
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/scripts.json",
+      "package": "store",
+      "runs": [
+        {
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite"
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/views.json",
+      "package": "peer",
+      "supplies": [
+        {
+          "package": "peer",
+          "part": "view holder"
+        }
+      ],
+      "runs": [
+        {
+          "program": "integration",
+          "witness": "ts",
+          "backend": "sqlite",
+          "uses": "peer reader and holder"
+        }
+      ]
+    }
+  ]
+}

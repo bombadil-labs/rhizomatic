@@ -77,6 +77,29 @@ internal source cycles within a package but rejects cycles and undeclared edges 
 The aggregate public barrel is excluded as an entry point and cannot be imported by an internal
 package.
 
+## Tier packages (SPEC-19 stage A)
+
+The 14 directories above are owners. SPEC-19 groups them into tier packages. Each card in
+[BOUNDARIES.json](../contracts/command/BOUNDARIES.json) names its default `package`. Its
+`package_files` list gives exact file overrides: `storage/sqlite-store.ts` and
+`storage/sqlite-statements.ts` belong to `store-sqlite` and keep the `storage` owner. The
+source-root files belong to the aggregate.
+
+```text
+algebra (1) < store, store-sqlite (2) < peer (3) < command (4) < aggregate
+```
+
+The graph check refuses a file with no package, a file with two, and an override that matches no
+file. With `--source` it scans a partial tree, so it does not refuse an override for a file that
+the tree does not hold. A file may import its own package and lower tiers. The driver
+`store-sqlite` may also import `store`. The owner rules above still apply to every import.
+`tools/package-boundary-scan.mjs` holds the tier order. `tools/check-package-graph.test.mjs`
+plants each refusal.
+
+[vector-packages.json](../contracts/vector-packages.json) gives every vector file one accountable
+package, and the runs that SPEC-19 §4 states. `node tools/check-vector-packages.mjs` refuses a
+vector file with no entry and an entry that names a missing file.
+
 ## Command profile boundaries
 
 Command descriptions belong to `command-data`, which depends only on `delta`; pure reading does not grant execution authority. `command` composes declared semantic owners and explicit host capabilities. Complete definition closure belongs to `schema`, exact signed definition parsing to `schema-load`, reading variable substitution to `syntax`, canonical View decoding to `resolve-kernel`, and coherent durable source capture to `federation`.

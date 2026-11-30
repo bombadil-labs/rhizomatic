@@ -1,5 +1,18 @@
 // Direct source-boundary enforcement. This is not a proof of transitive purity:
 // declared crypto intrinsics and capability adapters still require review.
+
+// SPEC-19 §3: the tier of each package. A package imports its own package and lower tiers only.
+// A driver may also import the main package of its own tier.
+export const packageTiers = {
+  algebra: 1,
+  store: 2,
+  "store-sqlite": 2,
+  peer: 3,
+  command: 4,
+  aggregate: 5,
+};
+export const packageDrivers = { "store-sqlite": "store" };
+
 export const hostModules = {
   "federation/file-peer-state.ts": {
     modules: ["node:fs", "node:crypto", "node:path"],
