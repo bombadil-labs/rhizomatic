@@ -1163,6 +1163,52 @@ test("the source fixture links each package name to its own copy and shares only
   }
 });
 
+// A whole copy of the source, checked as a full tree: its manifests and its tsconfig.json too.
+async function wholeCopy(change, pattern) {
+  const { copySourceTree } = await import("./source-fixture.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "rhz-package-graph-copy-"));
+  try {
+    const fixture = copySourceTree(dir);
+    change(fixture);
+    const result = spawnSync(process.execPath, [checker, "--source", fixture.ts], { encoding: "utf8" });
+    if (pattern) refused(result, pattern);
+    else assert.equal(result.status, 0, result.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const editJson = (path, change) => {
+  const value = JSON.parse(readFileSync(path, "utf8"));
+  change(value);
+  writeFileSync(path, JSON.stringify(value, null, 2));
+};
+
+test("a whole copy of the source passes as a full tree", () => wholeCopy(() => {}));
+
+test("a directory under packages that the map does not name fails (C-3)", () =>
+  wholeCopy((fixture) => {
+    mkdirSync(join(fixture.ts, "packages/peers/src/reactor"), { recursive: true });
+    writeFileSync(join(fixture.ts, "packages/peers/src/reactor/helper.ts"), "export const x = 1;\n");
+  }, /packages\/peers: a directory that the map does not name as a package/));
+
+test("a source file that tsconfig.json reads and the map gives no key fails (C-3)", () =>
+  wholeCopy((fixture) => {
+    mkdirSync(join(fixture.ts, "packages/peer/lib"), { recursive: true });
+    writeFileSync(join(fixture.ts, "packages/peer/lib/helper.ts"), "export const x = 1;\n");
+    editJson(join(fixture.ts, "tsconfig.json"), (c) => c.include.push("packages/*/lib"));
+  }, /packages\/peer\/lib\/helper\.ts: tsconfig\.json reads this source file, and the map gives it no key/));
+
+test("a package that imports a dependency it does not declare fails, though the workspace root has it (C-12)", () =>
+  wholeCopy((fixture) => {
+    editJson(join(fixture.ts, "packages/algebra/package.json"), (m) => delete m.dependencies["@noble/curves"]);
+  }, /delta\/sign\.ts imports @noble\/curves\/ed25519, which @bombadil\/rhizomatic-algebra does not declare in dependencies or peerDependencies/));
+
+test("an optional peer serves a type-only import and the pinned loader, not a runtime import (C-12)", () =>
+  wholeCopy((fixture) => {
+    const at = fixture.path("storage/sqlite-store.ts");
+    writeFileSync(at, `${readFileSync(at, "utf8")}\nimport Driver from "better-sqlite3";\nexport const driverModule = Driver;\n`);
+  }, /storage\/sqlite-store\.ts imports better-sqlite3, which @bombadil\/rhizomatic-store-sqlite does not declare in dependencies or peerDependencies \(an optional peer serves a type-only use only\)/));
+
 test("an unterminated raw string or block comment in a Rust file is refused at once, with the file's name", () => {
   for (const [text, pattern] of [
     ['const S: &str = r#"abc";\n', /other\.rs: unterminated raw string literal/],

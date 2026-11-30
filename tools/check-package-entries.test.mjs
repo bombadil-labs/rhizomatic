@@ -354,6 +354,17 @@ test("the later builds read the declarations that the earlier builds emit in mem
   }
 });
 
+test("a tier package's main, types and typesVersions must serve a consumer without the export map", () => {
+  for (const [name, change, pattern] of [
+    ["algebra", (m) => (m.main = "./dist/internal.js"), /@bombadil\/rhizomatic-algebra gives main \.\/dist\/internal\.js/],
+    ["store", (m) => delete m.types, /@bombadil\/rhizomatic-store gives main \.\/dist\/index\.js and types undefined/],
+    ["peer", (m) => delete m.typesVersions["*"]["node/http"], /names @bombadil\/rhizomatic-peer\/node\/http, which the typesVersions of @bombadil\/rhizomatic-peer does not map/],
+    ["store", (m) => (m.typesVersions["*"].driver = ["./dist/driver.d.ts"]), /typesVersions of @bombadil\/rhizomatic-store maps driver, which no emitted declaration names/],
+    ["peer", (m) => (m.typesVersions["*"].node = ["./dist/index.d.ts"]), /typesVersions of @bombadil\/rhizomatic-peer maps node to \["\.\/dist\/index\.d\.ts"\]/],
+  ])
+    refused(run({ tier: { [name]: change } }), pattern);
+});
+
 test("a tier export map other than source, types and default, in that order, fails (C-4)", () => {
   for (const change of [
     (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, source: m.exports["./internal"].source, default: m.exports["./internal"].default }),

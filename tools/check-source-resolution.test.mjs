@@ -135,3 +135,131 @@ test("every tsx and esbuild launch of the npm scripts names --conditions=source"
     }
   assert.ok(sites > 20, `${sites} launches`);
 });
+
+// Every child launch of tsx, and every esbuild call, in the tools and the tests names the source
+// condition. A launch is found by its text: the word tsx as an argument, a path to tsx's command
+// line, loader or .bin file, a shell line with --import tsx, or an esbuild build call. The check
+// refuses a launch in a form that it does not read.
+export function launchSites(text, file) {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const sites = [];
+  const refuse = (node, why) => {
+    const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+    throw new Error(`${file}:${line + 1}: ${why}: ${node.getText(source).slice(0, 80)}`);
+  };
+  const at = (node) => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
+  const hasCondition = (node) => {
+    let found = false;
+    const visit = (n) => {
+      if (ts.isStringLiteralLike(n) && n.text === "--conditions=source") found = true;
+      ts.forEachChild(n, visit);
+    };
+    visit(node);
+    return found;
+  };
+  const pathCall = (n) =>
+    (ts.isCallExpression(n) &&
+      ts.isIdentifier(n.expression) &&
+      ["join", "resolve", "fileURLToPath", "pathToFileURL"].includes(n.expression.text)) ||
+    ts.isNewExpression(n) ||
+    ts.isPropertyAccessExpression(n) ||
+    ts.isParenthesizedExpression(n);
+  // The launch that a value names: the array that holds it, or the call that takes it, through a
+  // path helper or a constant.
+  const launchOf = (node) => {
+    let n = node;
+    while (n.parent && pathCall(n.parent)) n = n.parent;
+    const p = n.parent;
+    if (ts.isArrayLiteralExpression(p)) return [p];
+    if (ts.isConditionalExpression(p) && ts.isCallExpression(p.parent)) return [p.parent];
+    if (ts.isCallExpression(p)) return [p];
+    if (ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) {
+      const uses = [];
+      const visit = (m) => {
+        if (ts.isIdentifier(m) && m.text === p.name.text && m !== p.name) {
+          let u = m;
+          while (u.parent && (ts.isConditionalExpression(u.parent) || ts.isParenthesizedExpression(u.parent))) u = u.parent;
+          if (ts.isCallExpression(u.parent) && u.parent.arguments.includes(u)) uses.push(u.parent);
+          else refuse(m, "a use of a launch constant that the check does not read");
+        }
+        ts.forEachChild(m, visit);
+      };
+      visit(source);
+      if (uses.length === 0) refuse(node, "a launch constant that no call uses");
+      return uses;
+    }
+    return refuse(node, "a launch form that the check does not read");
+  };
+  const visit = (node) => {
+    if (ts.isStringLiteralLike(node)) {
+      const t = node.text;
+      if (/--import tsx\b/.test(t)) {
+        if (!t.includes("--conditions=source")) refuse(node, "a shell launch of tsx with no --conditions=source");
+        sites.push(at(node));
+      } else if (t === "tsx" || /(^|\/)tsx\/dist\/[a-z]+\.mjs$|\.bin\/(tsx|esbuild)$/.test(t)) {
+        const parent = node.parent;
+        const imported = ts.isImportDeclaration(parent) || (ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword);
+        // A comparison with the text, as in this scanner, starts nothing.
+        const compared = ts.isBinaryExpression(parent);
+        if (!imported && !compared) {
+          for (const launch of launchOf(node))
+            if (!hasCondition(launch)) refuse(launch, "a launch of tsx or esbuild with no --conditions=source");
+          sites.push(at(node));
+        }
+      }
+    }
+    if (
+      ts.isCallExpression(node) &&
+      /(^|\.)build$/.test(node.expression.getText(source)) &&
+      /esbuild/.test(text)
+    ) {
+      const options = node.arguments[0];
+      const conditions =
+        options && ts.isObjectLiteralExpression(options)
+          ? options.properties.find((p) => p.name?.getText(source) === "conditions")
+          : undefined;
+      if (!options || !ts.isObjectLiteralExpression(options))
+        refuse(node, "an esbuild call whose options the check does not read");
+      if (!conditions || !/["']source["']/.test(conditions.getText(source)))
+        refuse(node, "an esbuild call with no source condition");
+      sites.push(at(node));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return sites;
+}
+
+test("every child launch of tsx and every esbuild call of the tools and tests names the source condition", () => {
+  const files = [
+    // This file holds refused probes as data, so it is not scanned.
+    ...readdirSync(join(root, "tools"))
+      .filter((f) => /\.mjs$/.test(f) && f !== "check-source-resolution.test.mjs")
+      .map((f) => join(root, "tools", f)),
+    ...["tools", "test", "test/support", "demo"].flatMap((d) =>
+      readdirSync(join(root, tsDirectory, d))
+        .filter((f) => /\.(ts|mjs)$/.test(f))
+        .map((f) => join(root, tsDirectory, d, f)),
+    ),
+  ];
+  const sites = files.flatMap((f) => launchSites(readFileSync(f, "utf8"), relative(root, f).split(sep).join("/")));
+  console.log(`launch sites: ${sites.join(" ")}`);
+  assert.ok(sites.length >= 30, `${sites.length} launch sites`);
+});
+
+test("the launch scan refuses a launch without the condition and a form that it does not read", () => {
+  for (const [text, pattern] of [
+    ['spawnSync(process.execPath, ["--import", "tsx", "x.ts"]);', /no --conditions=source/],
+    ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts"]);', /no --conditions=source/],
+    ['const tsx = join(root, "node_modules/.bin/tsx"); spawnSync(tsx, ["x.ts"]);', /no --conditions=source/],
+    ['spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "x.ts"]);', /no --conditions=source/],
+    ["exec('node --import tsx x.ts');", /a shell launch of tsx/],
+    ['const tsx = join(root, "node_modules/.bin/tsx"); const all = { tsx };', /a use of a launch constant that the check does not read/],
+    ['export const name = "tsx";', /a launch constant that no call uses/],
+    ['run({ command: "tsx" });', /a launch form that the check does not read/],
+    ['import { build } from "esbuild"; await build({ entryPoints: ["x.ts"] });', /an esbuild call with no source condition/],
+    ['import { build } from "esbuild"; await build(options);', /an esbuild call whose options the check does not read/],
+  ])
+    assert.throws(() => launchSites(text, "probe.mjs"), pattern, text);
+  assert.equal(launchSites('spawnSync(process.execPath, ["--conditions=source", "--import", "tsx", "x.ts"]);', "probe.mjs").length, 1);
+});

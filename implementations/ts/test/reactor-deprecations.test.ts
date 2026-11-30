@@ -49,15 +49,54 @@ const walk = (dir: string): string[] =>
         : [],
   );
 
-const program = ts.createProgram(roots.flatMap(walk).sort(), {
-  module: ts.ModuleKind.NodeNext,
-  moduleResolution: ts.ModuleResolutionKind.NodeNext,
-  target: ts.ScriptTarget.ES2022,
-  strict: true,
-  skipLibCheck: true,
-  noEmit: true,
-});
+// The gates' own compiler options, `source` condition included (SPEC-19 C-4), so that each
+// package name resolves to its source and no workspace type degrades to `any`.
+const config = ts.getParsedCommandLineOfConfigFile(
+  join(tsDirectory, "tsconfig.json"),
+  {},
+  {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic: (d) => {
+      throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    },
+  },
+)!;
+const program = ts.createProgram(roots.flatMap(walk).sort(), { ...config.options, noEmit: true });
 const checker = program.getTypeChecker();
+
+describe("the deprecation scan reads the sources whole", () => {
+  it("resolves each workspace import to source, with no diagnostic, so no type becomes any", () => {
+    expect(config.options.customConditions).toEqual(["source"]);
+    const diagnostics = ts
+      .getPreEmitDiagnostics(program)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    expect(diagnostics).toEqual([]);
+    let imports = 0;
+    for (const file of program.getSourceFiles()) {
+      if (rootOf(file.fileName) === undefined) continue;
+      for (const statement of file.statements) {
+        if (
+          !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) ||
+          !statement.moduleSpecifier ||
+          !ts.isStringLiteral(statement.moduleSpecifier) ||
+          !statement.moduleSpecifier.text.startsWith("@bombadil/")
+        )
+          continue;
+        const resolved = ts.resolveModuleName(
+          statement.moduleSpecifier.text,
+          file.fileName,
+          program.getCompilerOptions(),
+          ts.sys,
+        ).resolvedModule?.resolvedFileName;
+        expect(resolved, `${file.fileName}: ${statement.moduleSpecifier.text}`).toMatch(
+          /\/packages\/[a-z-]+\/src\/[a-z-]+\.ts$/,
+        );
+        imports++;
+      }
+    }
+    expect(imports).toBeGreaterThan(100);
+  });
+});
 
 /** The class declaration of `Reactor`. */
 function reactorClass(): ts.ClassDeclaration {

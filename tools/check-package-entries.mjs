@@ -135,6 +135,18 @@ for (const name of order.filter((n) => n !== "aggregate")) {
     throw new Error(
       `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has source, types and default, in that order`,
     );
+  // A consumer that resolves by `moduleResolution: node` reads main, types and typesVersions.
+  if (manifest.main !== want["."].default || manifest.types !== want["."].types)
+    throw new Error(
+      `${packageName(name)} gives main ${manifest.main} and types ${manifest.types}; a consumer that resolves without the export map needs ${want["."].default} and ${want["."].types}`,
+    );
+  for (const [subpath, targets] of Object.entries(manifest.typesVersions?.["*"] ?? {}))
+    if (JSON.stringify(targets) !== JSON.stringify([want[`./${subpath}`]?.types]))
+      throw new Error(
+        `typesVersions of ${packageName(name)} maps ${subpath} to ${JSON.stringify(targets)}, not to the types of its entry ./${subpath}`,
+      );
+  if (Object.keys(manifest.typesVersions ?? {}).some((k) => k !== "*"))
+    throw new Error(`typesVersions of ${packageName(name)} holds a range other than *`);
 }
 const outDirs = Object.values(configs).map((c) => real(c.options.outDir ?? pkg));
 const inDist = (path) => outDirs.some((d) => path === d || path.startsWith(d + sep));
@@ -493,6 +505,31 @@ for (const [file, names] of entries) {
     throw new Error(
       `the record's routes of ${file} are wrong; they should be ${JSON.stringify(Object.fromEntries(Object.entries(routes).sort(([a], [b]) => (a < b ? -1 : 1))))}`,
     );
+}
+
+// The declarations that the builds emit name a package subpath only when that package's
+// typesVersions maps it, so a consumer that resolves by `moduleResolution: node` finds each one.
+// typesVersions maps no other subpath.
+{
+  const named = new Map();
+  for (const [file, text] of emitted)
+    if (file.endsWith(".d.ts"))
+      for (const m of text.matchAll(/(?:from |import\()"(@bombadil\/rhizomatic-[a-z-]+?)(?:\/([a-z/]+))?"/g))
+        if (m[2]) named.set(`${m[1]} ${m[2]}`, relative(pkg, file).split(sep).join("/"));
+  for (const name of order.filter((n) => n !== "aggregate")) {
+    const mapped = Object.keys(json(join(directoryOf(name), "package.json")).typesVersions?.["*"] ?? {});
+    const wanted = [...named.keys()].filter((k) => k.startsWith(`${packageName(name)} `)).map((k) => k.split(" ")[1]);
+    for (const subpath of wanted)
+      if (!mapped.includes(subpath))
+        throw new Error(
+          `${named.get(`${packageName(name)} ${subpath}`)} names ${packageName(name)}/${subpath}, which the typesVersions of ${packageName(name)} does not map`,
+        );
+    for (const subpath of mapped)
+      if (!wanted.includes(subpath))
+        throw new Error(
+          `typesVersions of ${packageName(name)} maps ${subpath}, which no emitted declaration names`,
+        );
+  }
 }
 
 console.log(

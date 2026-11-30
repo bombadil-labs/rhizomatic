@@ -164,6 +164,15 @@ export function sourcePath(key, { ts, cards, directories }) {
 // some files.
 export function sourceMap({ ts, cards, partial = false, directories }) {
   const roots = packageRoots({ ts, directories });
+  // C-3: each directory under packages/ is a package that the map names.
+  const declared = new Set(
+    Object.values(directories ?? packageDirectories).map((d) => resolve(ts, d)),
+  );
+  const packagesDir = join(ts, "packages");
+  if (existsSync(packagesDir))
+    for (const name of readdirSync(packagesDir))
+      if (!declared.has(resolve(packagesDir, name)))
+        throw new Error(`packages/${name}: a directory that the map does not name as a package`);
   const shared = new Map();
   for (const [name, at] of Object.entries(roots))
     shared.set(at, [...(shared.get(at) ?? []), name]);

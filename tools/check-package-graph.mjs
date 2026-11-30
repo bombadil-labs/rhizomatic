@@ -8,7 +8,7 @@
 // override for a file that it does not hold is not refused. The files, their keys and their
 // packages come from the map in package-boundary-scan.mjs, which also proves that each file has
 // one key (SPEC-19 C-3).
-import { createRequire } from "node:module";
+import { builtinModules, createRequire } from "node:module";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,6 +17,7 @@ import {
   checkRustSourceReads,
   entryOfSpecifier,
   hostModules,
+  packageDirectories,
   packageDrivers,
   packageEntries,
   packageRoots,
@@ -190,8 +191,43 @@ function exportTable(ast) {
   return { names, stars };
 }
 
+// The bare specifiers of a module: each import, re-export, import type and dynamic import that
+// names no relative path, with whether its use is type-only.
+function bareSpecifiers(ast) {
+  const out = [];
+  const add = (text, optional) => {
+    if (typeof text === "string" && !text.startsWith(".")) out.push({ specifier: text, optional });
+  };
+  const visit = (node) => {
+    if ((typescript.isImportDeclaration(node) || typescript.isExportDeclaration(node)) && node.moduleSpecifier) {
+      const clause = typescript.isImportDeclaration(node) ? node.importClause : node;
+      const named = typescript.isImportDeclaration(node) ? clause?.namedBindings : node.exportClause;
+      const typeOnly = Boolean(
+        node.isTypeOnly ||
+          clause?.isTypeOnly ||
+          (named?.elements?.length > 0 &&
+            named.elements.every((e) => e.isTypeOnly) &&
+            !node.importClause?.name),
+      );
+      add(node.moduleSpecifier.text, typeOnly);
+    } else if (typescript.isImportTypeNode(node) && typescript.isLiteralTypeNode(node.argument))
+      add(node.argument.literal.text, true);
+    else if (
+      typescript.isCallExpression(node) &&
+      node.expression.kind === typescript.SyntaxKind.ImportKeyword &&
+      node.arguments[0] &&
+      typescript.isStringLiteralLike(node.arguments[0])
+    )
+      add(node.arguments[0].text, false);
+    typescript.forEachChild(node, visit);
+  };
+  visit(ast);
+  return out;
+}
+
 const files = map.files.map((f) => f.path);
 const scanned = new Set(files);
+const bareUses = new Map();
 const sourceOwners = new Set(
   files.map(ownerOf).filter((p) => p !== "aggregate" && p !== "packages"),
 );
@@ -210,6 +246,7 @@ for (const from of files) {
     true,
   );
   tables.set(from, exportTable(ast));
+  bareUses.set(from, bareSpecifiers(ast));
   if (ownerOf(from) === "aggregate" && !aggregateEntries[fileName(from)])
     throw new Error(
       `${fileName(from)}: only the aggregate's entry points (${Object.keys(aggregateEntries).join(", ")}) sit in its source root`,
@@ -405,6 +442,60 @@ for (const e of edges)
     throw new Error(
       `${fileName(e.from)}: pure module reaches undeclared host capability ${fileName(e.to)}`,
     );
+
+// C-3: every source file that the TypeScript configuration of the gates reads under a source
+// root has a key of the map.
+const sourceConfig = join(ts, "tsconfig.json");
+if (existsSync(sourceConfig)) {
+  const parsed = typescript.getParsedCommandLineOfConfigFile(sourceConfig, {}, {
+    ...typescript.sys,
+    onUnRecoverableConfigFileDiagnostic: (d) => {
+      throw new Error(typescript.flattenDiagnosticMessageText(d.messageText, "\n"));
+    },
+  });
+  for (const file of parsed.fileNames.map((f) => resolve(f)))
+    if (
+      [join(ts, "packages") + sep, join(ts, "src") + sep].some((at) => file.startsWith(at)) &&
+      !scanned.has(file)
+    )
+      throw new Error(
+        `${file.slice(ts.length + 1).split(sep).join("/")}: tsconfig.json reads this source file, and the map gives it no key`,
+      );
+} else if (!partialSource) throw new Error("the TypeScript directory has no tsconfig.json");
+
+// C-12: each bare specifier that a package's source names, other than a Node builtin, is in that
+// package's own dependencies or peerDependencies. A type-only use, and a load by the pinned
+// loader, may name an optional peer dependency. The workspace root's devDependencies do not count.
+const builtins = new Set(builtinModules);
+const manifests = new Map();
+const manifestOf = (name) => {
+  if (!manifests.has(name)) {
+    const at = join(ts, packageDirectories[name], "package.json");
+    manifests.set(name, existsSync(at) ? JSON.parse(readFileSync(at, "utf8")) : undefined);
+  }
+  return manifests.get(name);
+};
+for (const from of files) {
+  const name = packageOf.get(from);
+  const manifest = manifestOf(name);
+  if (!manifest) {
+    if (partialSource) continue;
+    throw new Error(`${packageDirectories[name]}/package.json does not exist`);
+  }
+  const uses = [...bareUses.get(from)];
+  for (const load of hostModules[fileName(from)]?.loader?.loads ?? []) uses.push({ specifier: load, optional: true });
+  for (const { specifier, optional } of uses) {
+    if (specifier.startsWith("node:") || builtins.has(specifier)) continue;
+    const parts = specifier.split("/");
+    const dependency = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+    const peer = manifest.peerDependencies?.[dependency] !== undefined;
+    const optionalPeer = peer && manifest.peerDependenciesMeta?.[dependency]?.optional === true;
+    if (manifest.dependencies?.[dependency] !== undefined || (peer && (!optionalPeer || optional))) continue;
+    throw new Error(
+      `${fileName(from)} imports ${specifier}, which ${manifest.name ?? name} does not declare in dependencies or peerDependencies${optionalPeer ? " (an optional peer serves a type-only use only)" : ""}`,
+    );
+  }
+}
 
 const runtimeFrom = new Map(files.map((f) => [f, []]));
 for (const e of edges) if (e.kind === "runtime") runtimeFrom.get(e.from).push(e.to);

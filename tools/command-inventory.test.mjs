@@ -70,3 +70,17 @@ test('a private member of one union branch does not hide a public member of anot
     assert.match(result.stderr, /unclassified public export: ts:delta\/result-probe.ts:Result#code/);
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
+
+test('a misspelled contract name fails adoption; only the pinned facade aliases fall back to the native contract', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'command-inventory-contract-'));
+  try {
+    copySourceTree(scratch, { tools: ['command-inventory.mjs'] });
+    const path = join(scratch, 'tools/command-inventory.mjs');
+    const tool = readFileSync(path, 'utf8');
+    assert.equal(tool.split("'rhizomatic.command/1/outcome-readback'").length, 2);
+    writeFileSync(path, tool.replace("'rhizomatic.command/1/outcome-readback'", "'rhizomatic.command/1/outcome-readbak'"));
+    const result = spawnSync(process.execPath, [path, '--adopt'], { encoding: 'utf8' });
+    assert.notEqual(result.status, 0, 'a misspelled contract must not adopt');
+    assert.match(result.stderr, /invalid export contract\/classification: ts:command\/read-result\.ts:readCommandResult/);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
