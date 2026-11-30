@@ -117,11 +117,21 @@ try {
     [
       "aggregate import",
       {
-        "delta/a.ts": 'import { x } from "../alias.js";',
-        "alias.ts": 'export { x } from "./delta/b.js";',
+        "delta/a.ts": 'import { x } from "../index.js";',
+        "index.ts": 'export { x } from "@bombadil/rhizomatic-algebra";',
+        "packages/algebra.ts": 'export { x } from "../delta/b.js";',
         "delta/b.ts": "export const x=1;",
       },
-      /imports aggregate/,
+      /leaves the source root of algebra/,
+    ],
+    [
+      "stray aggregate file",
+      {
+        "alias.ts": 'export { x } from "@bombadil/rhizomatic-algebra";',
+        "packages/algebra.ts": 'export { x } from "../delta/b.js";',
+        "delta/b.ts": "export const x=1;",
+      },
+      /only the aggregate's entry points/,
     ],
     [
       "dynamic unresolved",

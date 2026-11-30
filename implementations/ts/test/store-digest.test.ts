@@ -456,7 +456,14 @@ describe("the digest on the memory store: fsck", () => {
 function churn(path: string, peer: string) {
   const proc = spawn(
     process.execPath,
-    ["--import", "tsx", resolve(here, "support/sqlite-fsck-child.ts"), path, peer],
+    [
+      "--conditions=source",
+      "--import",
+      "tsx",
+      resolve(here, "support/sqlite-fsck-child.ts"),
+      path,
+      peer,
+    ],
     { cwd: pkg, stdio: ["ignore", "pipe", "pipe"] },
   );
   children.push(proc);

@@ -1,10 +1,5 @@
-export {
-  decodeHViewEnvelope,
-  DEFAULT_HVIEW_ENVELOPE_LIMITS,
-  encodeHViewEnvelope,
-  type HViewEnvelopeLimits,
-} from "./algebra/hview-envelope.js";
-export { type HVEntry, hvEntryToCbor, type HView, hviewCanonicalHex } from "./algebra/hview.js";
+export { DEFAULT_HVIEW_ENVELOPE_LIMITS } from "./algebra/hview-envelope.js";
+export { type HView } from "./algebra/hview.js";
 export { relationSignature, relationSignatureCanonicalHex } from "./delta/alias.js";
 export { b64uDecode, b64uEncode } from "./delta/b64u.js";
 export {
@@ -12,9 +7,7 @@ export {
   bool,
   bstr,
   type CborValue,
-  compareUtf8,
   decode,
-  decodeWithGuard,
   encode,
   float,
   map,
@@ -26,49 +19,22 @@ export {
   canonicalHex,
   claimsToCbor,
   computeId,
-  idOfOwn,
-  validClaims,
 } from "./delta/delta.js";
-export { bytesToHex, contentAddress } from "./delta/hash.js";
-export {
-  captureDeltaDebugDelivery,
-  claimsToJson,
-  DeltaDebugCaptureError,
-  parseClaims,
-} from "./delta/json-profile.js";
-export { manifestMemberIds, memberIdsOf } from "./delta/manifest.js";
+export { contentAddress } from "./delta/hash.js";
+export { claimsToJson, parseClaims } from "./delta/json-profile.js";
+export { manifestMemberIds } from "./delta/manifest.js";
 export { negationPredicate, negationWitnesses, type Suppression } from "./delta/negation.js";
-export {
-  isPlainObject,
-  ownClaims,
-  ownDelta,
-  ownField,
-  sigOf,
-  validBefore,
-  validUntilOf,
-} from "./delta/own.js";
 export { ParseError, type ParseErrorKind } from "./delta/parse-error.js";
-export {
-  DeltaSet,
-  federate,
-  fork,
-  holdChecked,
-  makeDelta,
-  makeNegationClaims,
-  merge,
-} from "./delta/set.js";
+export { DeltaSet, federate, fork, makeDelta, makeNegationClaims, merge } from "./delta/set.js";
 export {
   AUTHOR_PREFIX,
   authorForSeed,
   publicKeyFromSeed,
   signClaims,
   type Verification,
-  verifyCanonicalDelta,
   verifyDelta,
-  verifyOwnDelta,
 } from "./delta/sign.js";
 export { type DeltaSource } from "./delta/source.js";
-export { asObject } from "./delta/strict.js";
 export {
   type Claims,
   type Delta,
@@ -102,7 +68,6 @@ export {
   type AliasedSpec,
   type AuthorSelection,
   type ChildMemo,
-  evalMaterializationTerm,
   type EvalResult,
   evalTerm,
   evalTermRaw,
@@ -111,11 +76,14 @@ export {
   latestByKey,
   resultCanonicalHex,
 } from "./resolve/eval.js";
-export { EvaluationResourceLimit } from "./resolve/evaluation-budget.js";
 export {
-  readCommandDefinition,
-  readMaterializationDefinitions,
-} from "./schema-load/command-definitions.js";
+  decodeHViewEnvelope,
+  encodeHViewEnvelope,
+  type HViewEnvelopeLimits,
+  type HVEntry,
+  hviewCanonicalHex,
+} from "./resolve/evidence.js";
+export { readCommandDefinition } from "./schema-load/command-definitions.js";
 export {
   type LensBinding,
   lensBindingRoles,
@@ -137,8 +105,6 @@ export {
   type CommandProgramDefinition,
   CommandProgramError,
   validateCommandProgram,
-  validateMaterializationProgram,
-  validateMaterializationReading,
 } from "./schema/command-program.js";
 export {
   collectReadingRefs,
@@ -146,7 +112,6 @@ export {
   type HyperSchema,
   SchemaRegistry,
 } from "./schema/schema.js";
-export { bindReadingVariables } from "./syntax/bind-reading.js";
 export {
   DEFAULT_READING_APPEARANCE_LIMITS,
   EvidenceCodecError,
@@ -160,16 +125,13 @@ export {
   type Order,
   type Policy,
   type Schema,
-  type SchemaRefT,
   type Term,
   type View,
 } from "./syntax/model.js";
 export {
-  type Bindings,
   type Cmp,
   comparePrimitives,
   evalPred,
-  evalPredOn,
   type PPred,
   type Pred,
   strMatch,
@@ -177,7 +139,6 @@ export {
   type ValMatch,
 } from "./syntax/pred.js";
 export { decodeReadingAppearance, encodeReadingAppearance } from "./syntax/reading-appearance.js";
-export { termContainsInView } from "./syntax/term-analysis.js";
 export {
   cborToJson,
   jsonToCbor,

@@ -15,17 +15,31 @@ export const packageTiers = {
 };
 export const packageDrivers = { "store-sqlite": "store" };
 
-// SPEC-19 stage B: the entry module of each package root and subpath. An entry only re-exports
-// names of its own package. A host entry may reach a host module; no other entry may, at
-// runtime. contracts/package-entries.json lists the names of each entry. A needed name that only
-// the package named by `for` imports goes to that entry; other needed names go to the root.
-// `file` is the entry's path under its package's source root.
+// SPEC-19 stage B and C-7: the entry module of each package root and subpath. An entry only
+// re-exports names of its own package. A host entry may reach a host module; no other entry may,
+// at runtime. contracts/package-entries.json lists the names of each entry. A name that the
+// aggregate does not publish is internal (PK-13): it goes to the entry whose `for` names every
+// package that imports it, or else to the package's `./internal` entry. `file` is the entry's
+// path under its package's source root. The name of a package is `@bombadil/rhizomatic-<name>`.
 export const packageEntries = {
   "packages/algebra.ts": { package: "algebra", subpath: ".", file: "index.ts" },
+  "packages/algebra-internal.ts": {
+    package: "algebra",
+    subpath: "./internal",
+    internal: true,
+    file: "internal.ts",
+  },
   "packages/store.ts": { package: "store", subpath: ".", file: "index.ts" },
+  "packages/store-internal.ts": {
+    package: "store",
+    subpath: "./internal",
+    internal: true,
+    file: "internal.ts",
+  },
   "packages/store-driver.ts": {
     package: "store",
     subpath: "./driver",
+    internal: true,
     for: "store-sqlite",
     file: "driver.ts",
   },
@@ -36,6 +50,12 @@ export const packageEntries = {
     file: "index.ts",
   },
   "packages/peer.ts": { package: "peer", subpath: ".", file: "index.ts" },
+  "packages/peer-internal.ts": {
+    package: "peer",
+    subpath: "./internal",
+    internal: true,
+    file: "internal.ts",
+  },
   "packages/peer-node.ts": {
     package: "peer",
     subpath: "./node",
@@ -50,6 +70,20 @@ export const packageEntries = {
   },
   "packages/command.ts": { package: "command", subpath: ".", file: "index.ts" },
 };
+export const packageName = (name) => `@bombadil/rhizomatic-${name}`;
+// The entry key that a package-name specifier names, or undefined for another specifier. A
+// specifier of a tier package with no such subpath is refused.
+export function entryOfSpecifier(specifier) {
+  const m = /^@bombadil\/rhizomatic-([a-z-]+?)(\/.+)?$/.exec(specifier);
+  const name = m && Object.keys(packageTiers).find((p) => p !== "aggregate" && p === m[1]);
+  if (!name) return undefined;
+  const subpath = m[2] ? `.${m[2]}` : ".";
+  const key = Object.keys(packageEntries).find(
+    (k) => packageEntries[k].package === name && packageEntries[k].subpath === subpath,
+  );
+  if (!key) throw new Error(`${specifier}: ${packageName(name)} has no entry ${subpath}`);
+  return key;
+}
 // SPEC-19 PK-10: the aggregate's entry points, the entries each forwards, and the host modules
 // that each may reach at runtime. `.` keeps the three HTTP exports and reaches no other host.
 export const aggregateEntries = {
@@ -194,22 +228,28 @@ export function sourceMap({ ts, cards, partial = false, directories }) {
   return { roots, files, byKey, byPath };
 }
 
+// The manifest and the configurations of each package directory under the TypeScript directory
+// `ts`: package.json, every tsconfig and the test runner's configuration, which sets how the
+// gates resolve a package name (C-4).
+export function packageConfigurations(ts) {
+  return [...new Set(Object.values(packageDirectories).map((d) => join(ts, d)))].flatMap((dir) =>
+    readdirSync(dir)
+      .filter(
+        (n) => n === "package.json" || /^tsconfig.*\.json$/.test(n) || n === "vitest.config.ts",
+      )
+      .map((n) => join(dir, n)),
+  );
+}
+
 // The inputs of a TypeScript build identity, in order: each source file under its physical path,
-// each package manifest and configuration, and the lockfile. The towers and the M4 replay all
-// fingerprint this one list (C-15).
+// which names its package, each package manifest and configuration, and the lockfile. The towers
+// and the M4 replay all fingerprint this one list (C-15).
 export function sourceInputs(repository) {
   const ts = join(repository, tsDirectory);
   const label = (path) => relative(repository, path).split(sep).join("/");
-  const configuration = [
-    ...new Set(Object.values(packageDirectories).map((d) => join(ts, d))),
-  ].flatMap((dir) =>
-    readdirSync(dir)
-      .filter((n) => n === "package.json" || /^tsconfig.*\.json$/.test(n))
-      .map((n) => join(dir, n)),
-  );
   return [
     ...sourceMap({ ts, cards: boundaryCards(repository) }).files.map((f) => f.path),
-    ...configuration,
+    ...packageConfigurations(ts),
     join(ts, "package-lock.json"),
   ]
     .map((path) => [label(path), path])
@@ -461,11 +501,13 @@ export function scanBoundarySource(ts, ast, file, owner) {
         permitted.includes(staticName(parent.argumentExpression, true)))
     );
   };
-  const add = (specifier, kind, bindings) => {
-    if (specifier.startsWith("@bombadil/rhizomatic"))
+  // `form` names the shape of a reference to another package: "named" for named imports, named
+  // re-exports and a qualified import type, or the shape that the checks refuse.
+  const add = (specifier, kind, bindings, form) => {
+    if (specifier === "@bombadil/rhizomatic" || specifier.startsWith("@bombadil/rhizomatic/"))
       fail("imports its own aggregate package");
-    if (specifier.startsWith(".")) {
-      imports.push({ specifier, kind });
+    if (specifier.startsWith(".") || entryOfSpecifier(specifier)) {
+      imports.push({ specifier, kind, bindings, form });
       return;
     }
     if (host?.modules.includes(specifier)) return;
@@ -602,10 +644,24 @@ export function scanBoundarySource(ts, ast, file, owner) {
           node.isTypeOnly ||
           clause?.isTypeOnly ||
           (onlyTypes && !node.importClause?.name);
+        const form = ts.isImportDeclaration(node)
+          ? !clause
+            ? "a side-effect import"
+            : clause.name
+              ? "a default import"
+              : ts.isNamespaceImport(clause.namedBindings)
+                ? "a namespace import"
+                : "named"
+          : !node.exportClause
+            ? "export *"
+            : ts.isNamespaceExport(node.exportClause)
+              ? "export * as"
+              : "named";
         add(
           node.moduleSpecifier.text,
           typeOnly ? "type" : "runtime",
           bindingsOf(node),
+          form,
         );
       }
     }
@@ -626,6 +682,7 @@ export function scanBoundarySource(ts, ast, file, owner) {
         node.argument.literal.text,
         "type",
         node.qualifier ? [rootName(node.qualifier)] : undefined,
+        node.qualifier ? "named" : "an import type with no name",
       );
     }
     if (
@@ -635,7 +692,7 @@ export function scanBoundarySource(ts, ast, file, owner) {
       const arg = node.arguments[0];
       if (node.arguments.length !== 1 || !arg || !ts.isStringLiteral(arg))
         fail("unresolved dynamic import");
-      add(arg.text, "runtime", undefined);
+      add(arg.text, "runtime", undefined, "a dynamic import");
     }
     {
       if (

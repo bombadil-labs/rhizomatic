@@ -1,5 +1,5 @@
 // Internal ordinary-only admission path. A classifier keeps erasure candidates out of this path.
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import {
   planPermanentCommit,
   planPermanentCommitFromVerified,

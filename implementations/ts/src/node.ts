@@ -1,1 +1,1 @@
-export { FileDurablePeerStore } from "../packages/peer/src/node.js";
+export { FileDurablePeerStore } from "@bombadil/rhizomatic-peer/node";

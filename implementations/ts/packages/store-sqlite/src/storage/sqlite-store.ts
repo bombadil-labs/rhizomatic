@@ -21,25 +21,27 @@ import { createRequire } from "node:module";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import type BetterSqlite3 from "better-sqlite3";
-import { compareUtf8, decode, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { canonicalBytes } from "../../../algebra/src/delta/delta.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
-import type { Claims, Delta, Pointer, Target } from "../../../algebra/src/delta/types.js";
-import type { ArrivalRecord } from "../../../store/src/storage/arrival-record.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { decode, type CborValue } from "@bombadil/rhizomatic-algebra";
+import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import type { Claims, Delta, Pointer, Target } from "@bombadil/rhizomatic-algebra";
+import type { ArrivalRecord } from "@bombadil/rhizomatic-store";
 import {
   DIGEST_LEAF,
-  EMPTY_DIGEST,
   childrenOf,
   isDigestPrefix,
   leafHash,
   nodeHash,
   updateDigest,
-  type DigestNode,
   type DigestStore,
-} from "../../../store/src/storage/digest.js";
-import { isPlainObject, ownFields } from "../../../store/src/storage/copy.js";
-import { LOCAL_HISTORY_PREFIX } from "../../../store/src/storage/freshness.js";
-import { refuseMissing, registerStoreScheme, type OpenOptions } from "../../../store/src/storage/open-store.js";
+} from "@bombadil/rhizomatic-store/driver";
+import { EMPTY_DIGEST, type DigestNode } from "@bombadil/rhizomatic-store";
+import { isPlainObject } from "@bombadil/rhizomatic-algebra/internal";
+import { ownFields } from "@bombadil/rhizomatic-store/internal";
+import { LOCAL_HISTORY_PREFIX } from "@bombadil/rhizomatic-store";
+import { refuseMissing } from "@bombadil/rhizomatic-store/driver";
+import { registerStoreScheme, type OpenOptions } from "@bombadil/rhizomatic-store";
 import {
   admit,
   strings,
@@ -49,7 +51,7 @@ import {
   wellFormed,
   wellFormedSig,
   type Admitted,
-} from "../../../store/src/storage/request.js";
+} from "@bombadil/rhizomatic-store/driver";
 import { SQLITE_SCHEMA, SQLITE_STATEMENTS } from "./sqlite-statements.js";
 import {
   PURGE_BOUNDARY,
@@ -77,7 +79,7 @@ import {
   type Store,
   type StoreProfile,
   type SurfaceState,
-} from "../../../store/src/storage/store.js";
+} from "@bombadil/rhizomatic-store";
 
 /** The package that this module needs, named in the error when a host has not installed it. */
 const DRIVER = "better-sqlite3";

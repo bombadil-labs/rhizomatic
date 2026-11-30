@@ -10,11 +10,12 @@
 // one key (SPEC-19 C-3).
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   aggregateEntries,
   checkRustSourceReads,
+  entryOfSpecifier,
   hostModules,
   packageDrivers,
   packageEntries,
@@ -115,12 +116,78 @@ function localTarget(from, specifier) {
       `${fileName(from)}: unsupported local import specifier ${specifier}`,
     );
   const path = resolve(dirname(from), specifier.replace(/\.js$/, ".ts"));
+  const own = map.roots[packageOf.get(from)];
+  if (!path.startsWith(own + sep))
+    throw new Error(
+      `${fileName(from)}: the relative import ${specifier} leaves the source root of ${packageOf.get(from)}; another package is imported by its name (SPEC-19 C-6)`,
+    );
   if (!scanned.has(path)) {
     throw new Error(
       `${fileName(from)}: unresolved local import ${specifier}`,
     );
   }
   return path;
+}
+
+// The entry file that a package-name reference names. A module reaches another package only by
+// named imports, named re-exports and qualified import types (C-7), and never its own package.
+function packageTarget(from, edge) {
+  const key = entryOfSpecifier(edge.specifier);
+  if (!key) return undefined;
+  const fromFile = fileName(from);
+  if (packageEntries[key].package === packageOf.get(from))
+    throw new Error(
+      `${fromFile} imports its own package as ${edge.specifier}; inside a package, a module uses a relative path`,
+    );
+  if (edge.form !== "named" || !edge.bindings?.length)
+    throw new Error(
+      `${fromFile}: ${edge.form === "named" ? "an import with no names" : edge.form} of ${edge.specifier}; another package is reached only by named imports, named re-exports and qualified import types (SPEC-19 C-7)`,
+    );
+  const target = map.byKey.get(key);
+  if (!target)
+    throw new Error(`${fromFile}: unresolved package import ${edge.specifier}`);
+  return target.path;
+}
+
+// What each module exports, read from its statements: a name that it declares, or a name that it
+// forwards from a specifier under another name. `export *` lists its specifiers.
+function exportTable(ast) {
+  const imported = new Map();
+  const names = new Map();
+  const stars = [];
+  const exported = (node) =>
+    node.modifiers?.some((m) => m.kind === typescript.SyntaxKind.ExportKeyword);
+  for (const s of ast.statements) {
+    if (typescript.isImportDeclaration(s) && s.importClause?.namedBindings)
+      if (typescript.isNamedImports(s.importClause.namedBindings))
+        for (const e of s.importClause.namedBindings.elements)
+          imported.set(e.name.text, {
+            specifier: s.moduleSpecifier.text,
+            name: (e.propertyName ?? e.name).text,
+          });
+  }
+  for (const s of ast.statements) {
+    if (typescript.isExportDeclaration(s)) {
+      if (!s.exportClause) {
+        if (s.moduleSpecifier) stars.push(s.moduleSpecifier.text);
+        continue;
+      }
+      if (!typescript.isNamedExports(s.exportClause)) continue;
+      for (const e of s.exportClause.elements) {
+        const local = (e.propertyName ?? e.name).text;
+        names.set(
+          e.name.text,
+          s.moduleSpecifier
+            ? { specifier: s.moduleSpecifier.text, name: local }
+            : (imported.get(local) ?? "local"),
+        );
+      }
+    } else if (typescript.isVariableStatement(s) && exported(s)) {
+      for (const d of s.declarationList.declarations)
+        if (typescript.isIdentifier(d.name)) names.set(d.name.text, "local");
+    } else if (s.name && exported(s)) names.set(s.name.text, "local");
+  }
+  return { names, stars };
 }
 
 const files = map.files.map((f) => f.path);
@@ -134,6 +201,7 @@ for (const owner of sourceOwners) {
 }
 const packageOf = new Map(map.files.map((f) => [f.path, f.package]));
 const edges = [];
+const tables = new Map();
 for (const from of files) {
   const ast = typescript.createSourceFile(
     from,
@@ -141,16 +209,11 @@ for (const from of files) {
     typescript.ScriptTarget.Latest,
     true,
   );
-  if (ownerOf(from) === "aggregate" && !aggregateEntries[fileName(from)]) {
-    if (
-      ast.statements.length !== 1 ||
-      !typescript.isExportDeclaration(ast.statements[0])
-    ) {
-      throw new Error(
-        `${fileName(from)} must only re-export its internal package module`,
-      );
-    }
-  }
+  tables.set(from, exportTable(ast));
+  if (ownerOf(from) === "aggregate" && !aggregateEntries[fileName(from)])
+    throw new Error(
+      `${fileName(from)}: only the aggregate's entry points (${Object.keys(aggregateEntries).join(", ")}) sit in its source root`,
+    );
   if (
     (entryOf(from) || aggregateEntries[fileName(from)]) &&
     !ast.statements.every(
@@ -174,7 +237,8 @@ for (const from of files) {
     fileName(from),
     ownerOf(from),
   )) {
-    const to = localTarget(from, edge.specifier);
+    const local = localTarget(from, edge.specifier);
+    const to = local ?? packageTarget(from, edge);
     if (to) {
       const fromFile = fileName(from);
       const toFile = fileName(to);
@@ -183,7 +247,7 @@ for (const from of files) {
         throw new Error(
           `${fromFile}: the entry of ${entry.package} forwards ${toFile}, a module of ${packageOf.get(to)}`,
         );
-      if (entryOf(to) && !aggregateEntries[fromFile])
+      if (local && entryOf(to))
         throw new Error(`${fromFile} imports the package entry ${toFile}`);
       if (aggregateEntries[fromFile] && !aggregateEntries[fromFile].forwards.includes(toFile))
         throw new Error(
@@ -199,8 +263,53 @@ for (const from of files) {
           `${fromFile}: pure module reaches undeclared host capability ${toFile}`,
         );
       }
-      edges.push({ from, to, kind: edge.kind });
+      edges.push({
+        from,
+        to,
+        kind: edge.kind,
+        ...(local ? {} : { specifier: edge.specifier, bindings: edge.bindings }),
+      });
     }
+  }
+}
+
+// PK-3 across packages: each name that a module imports from another package has a route, the
+// modules from the entry to the declaration. The owner edge runs from the importing module to
+// the module through which the entry exposes the name, and each hop of the route is an edge of
+// the graph, so the owner rules check it too.
+const linked = new Set(edges.map((e) => `${e.from}\0${e.to}`));
+function route(at, name, seen = new Set()) {
+  const where = `${fileName(at)} ${name}`;
+  if (seen.has(where)) throw new Error(`the route of ${name} loops at ${fileName(at)}`);
+  seen.add(where);
+  const table = tables.get(at);
+  const found = table.names.get(name);
+  const next = (specifier) => {
+    const to =
+      localTarget(at, specifier) ??
+      map.byKey.get(entryOfSpecifier(specifier) ?? "")?.path;
+    if (!to || !linked.has(`${at}\0${to}`))
+      throw new Error(`the route of ${name} leaves ${fileName(at)} by no edge of the graph (${specifier})`);
+    return to;
+  };
+  if (found === "local") return [at];
+  // A name from outside the repository ends its route at the last module that forwards it.
+  if (found && !found.specifier.startsWith(".") && !entryOfSpecifier(found.specifier)) return [at];
+  if (found) return [at, ...route(next(found.specifier), found.name, seen)];
+  const stars = table.stars
+    .map((specifier) => next(specifier))
+    .filter((to) => tables.get(to).names.has(name) || tables.get(to).stars.length > 0);
+  if (stars.length === 1) return [at, ...route(stars[0], name, seen)];
+  throw new Error(`${fileName(at)} does not export ${name}`);
+}
+const routed = [];
+for (const e of edges) {
+  if (!e.specifier) continue;
+  for (const name of e.bindings) {
+    const hops = route(e.to, name);
+    if (hops.length < 2)
+      throw new Error(`${fileName(e.to)} declares ${name}; an entry only forwards`);
+    routed.push({ from: e.from, to: hops[1], kind: e.kind, through: e.specifier, name });
   }
 }
 
@@ -244,7 +353,7 @@ const declarationCycle = findCycle(
   edges.map((e) => [e.from, e.to]),
 );
 
-const ownerEdges = edges.filter(
+const ownerEdges = [...edges.filter((e) => !e.specifier), ...routed].filter(
   (e) =>
     ownerOf(e.from) !== ownerOf(e.to) &&
     ownerOf(e.from) !== "aggregate" &&
@@ -258,7 +367,7 @@ for (const e of ownerEdges) {
   }
   if (!allowedDependencies[ownerOf(e.from)]?.includes(ownerOf(e.to))) {
     throw new Error(
-      `undeclared ${e.kind} owner edge: ${ownerOf(e.from)} -> ${ownerOf(e.to)} (${fileName(e.from)} -> ${fileName(e.to)})`,
+      `undeclared ${e.kind} owner edge: ${ownerOf(e.from)} -> ${ownerOf(e.to)} (${fileName(e.from)} -> ${fileName(e.to)}${e.through ? `, ${e.name} through ${e.through}` : ""})`,
     );
   }
 }
@@ -283,6 +392,19 @@ for (const e of edges) {
       `${e.kind} package edge against the tier order: ${from} -> ${to} (${fileName(e.from)} -> ${fileName(e.to)})`,
     );
 }
+
+// A pure module does not name a host entry of another package, at runtime or for its types.
+for (const e of edges)
+  if (
+    e.specifier &&
+    ownerOf(e.from) !== "aggregate" &&
+    !entryOf(e.from) &&
+    !hostModules[fileName(e.from)] &&
+    entryOf(e.to)?.host
+  )
+    throw new Error(
+      `${fileName(e.from)}: pure module reaches undeclared host capability ${fileName(e.to)}`,
+    );
 
 const runtimeFrom = new Map(files.map((f) => [f, []]));
 for (const e of edges) if (e.kind === "runtime") runtimeFrom.get(e.from).push(e.to);

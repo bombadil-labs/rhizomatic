@@ -3,8 +3,8 @@
 // cursor. `vectors/store/README.md` §10 is the normative text; this file follows it and must not
 // accept anything the text does not.
 
-import { compareUtf8 } from "../../../algebra/src/delta/cbor.js";
-import { computeId } from "../../../algebra/src/delta/delta.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { computeId } from "@bombadil/rhizomatic-algebra";
 import type { FeedCursor, Position, Pull } from "./follow.js";
 import {
   Run,
@@ -31,7 +31,7 @@ import {
   type Store,
   type VerifiedDelta,
 } from "./store.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 /** What a witness offers for following the feed. TypeScript: `positionOf` and `followFeed`. */
 export interface FeedFollower {

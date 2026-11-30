@@ -1,7 +1,7 @@
-import { memberIdsOf } from "../../../algebra/src/delta/manifest.js";
-import { ownDelta, ownField } from "../../../algebra/src/delta/own.js";
-import { verifyDelta } from "../../../algebra/src/delta/sign.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
+import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { verifyDelta } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 
 export type LooseEntryStatus = "invalid" | "refused" | "duplicate" | "eligible";
 

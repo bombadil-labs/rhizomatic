@@ -136,7 +136,10 @@
         "packages/peer.ts",
         "packages/command.ts",
         "store-sqlite.ts",
-        "packages/store-sqlite.ts"
+        "packages/store-sqlite.ts",
+        "packages/algebra-internal.ts",
+        "packages/store-internal.ts",
+        "packages/peer-internal.ts"
       ]
     },
     "test/peer-browser-entry.test.ts": {
@@ -147,7 +150,10 @@
         "packages/store.ts",
         "packages/store-driver.ts",
         "packages/peer.ts",
-        "packages/command.ts"
+        "packages/command.ts",
+        "packages/algebra-internal.ts",
+        "packages/store-internal.ts",
+        "packages/peer-internal.ts"
       ],
       "files": [
         "../../tools/package-boundary-scan.mjs"

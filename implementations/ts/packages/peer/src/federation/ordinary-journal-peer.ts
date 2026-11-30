@@ -1,10 +1,10 @@
 // Typed signed-loose ordinary and effective-erasure admission over an atomic append journal.
-import type { Delta } from "../../../algebra/src/delta/types.js";
-import { computeId } from "../../../algebra/src/delta/delta.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
-import { verifyCanonicalDelta } from "../../../algebra/src/delta/sign.js";
-import { claimsToJson, parseClaims } from "../../../algebra/src/delta/json-profile.js";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { computeId } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { verifyCanonicalDelta } from "@bombadil/rhizomatic-algebra/internal";
+import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
 import {
   emptyDurablePeerState,
   encodeDurablePeerState,
@@ -31,8 +31,8 @@ import {
 } from "./signed-loose-admission.js";
 import type { ArrivalOrigin, PeerImageWrite, SinglePeerTransferInput } from "./single-peer.js";
 import type { ArrivalRecord } from "./arrival.js";
-import { ownFields } from "../../../store/src/storage/copy.js";
-import { ownField, sigOf } from "../../../algebra/src/delta/own.js";
+import { ownFields } from "@bombadil/rhizomatic-store/internal";
+import { ownField, sigOf } from "@bombadil/rhizomatic-algebra/internal";
 
 export type OrdinaryJournalRead =
   | { readonly status: "empty" }

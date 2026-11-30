@@ -1,0 +1,40 @@
+{
+  "name": "@bombadil/rhizomatic-algebra",
+  "version": "0.11.0-next.12",
+  "type": "module",
+  "description": "Rhizomatic tier 1: deltas, canonical encoding, terms, schemas, HyperViews and their evaluation. Pure, with no host access.",
+  "license": "MIT OR Apache-2.0",
+  "author": "Mykola Bilokonsky",
+  "homepage": "https://github.com/bombadil-labs/rhizomatic#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bombadil-labs/rhizomatic.git",
+    "directory": "implementations/ts/packages/algebra"
+  },
+  "bugs": {
+    "url": "https://github.com/bombadil-labs/rhizomatic/issues"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "source": "./src/internal.ts",
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@noble/curves": "^1.6.0",
+    "@noble/hashes": "^1.5.0"
+  }
+}

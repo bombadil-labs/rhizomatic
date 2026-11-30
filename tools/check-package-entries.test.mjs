@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,10 +15,11 @@ const contract = (name) =>
     readFileSync(new URL(`../contracts/${name}`, import.meta.url), "utf8"),
   );
 
-// Runs the check on a copy of the package that the map builds: its sources, manifest and build
-// config. `files` edits source files by key, `build` the build options, `manifest` the package.json, `record` the record's
-// entries, `frozen` the freeze.
-function run({ files = {}, build, manifest, record, frozen } = {}) {
+// Runs the check on a copy of the packages that the map builds: their sources, manifests and build
+// configs. `files` edits source files by key, `build` the aggregate's build options, `manifest`
+// the aggregate's package.json, `tier` a tier package's package.json by name, `record` the
+// record's entries, `frozen` the freeze.
+function run({ files = {}, build, manifest, tier = {}, record, frozen } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "rhz-package-entries-"));
   try {
     const fixture = copySourceTree(dir, { contracts: [] });
@@ -35,6 +36,12 @@ function run({ files = {}, build, manifest, record, frozen } = {}) {
     const m = JSON.parse(readFileSync(join(copy, "package.json"), "utf8"));
     manifest?.(m);
     writeFileSync(join(copy, "package.json"), JSON.stringify(m));
+    for (const [name, change] of Object.entries(tier)) {
+      const at = join(copy, "packages", name, "package.json");
+      const t = JSON.parse(readFileSync(at, "utf8"));
+      change(t);
+      writeFileSync(at, JSON.stringify(t));
+    }
     const r = contract("package-entries.json");
     record?.(r.entries);
     writeFileSync(join(dir, "record.json"), JSON.stringify(r));
@@ -74,7 +81,11 @@ const take = (list, name) => {
   list.splice(list.indexOf(name), 1);
 };
 const STORE = "packages/store.ts";
+const INTERNAL = "packages/store-internal.ts";
 const PEER = "packages/peer.ts";
+const route = (e, entry, name, module) => {
+  e[entry].routes[name] = module;
+};
 
 test("the real package passes", () => {
   passed(spawnSync(process.execPath, [checker], { encoding: "utf8" }));
@@ -125,18 +136,23 @@ test("a class that becomes a const keeps its value and loses its type, and the f
   );
 });
 
-test("an aggregate export that no entry carries fails", () => {
+test("an aggregate export that no entry carries fails in the build of the aggregate", () => {
   refused(
     run({
       files: {
         "packages/algebra.ts": replace("  canonicalBytes,\n", ""),
-        "index.ts": (t) =>
-          `${replace("  canonicalBytes,\n", "")(t)}export { canonicalBytes } from "./delta/delta.js";\n`,
+        "index.ts": replace("  canonicalBytes,\n", ""),
       },
-      record: (e) =>
-        take(e["packages/algebra.ts"].public.delta.values, "canonicalBytes"),
     }),
-    /the aggregate's index\.ts exports canonicalBytes, which no entry carries/,
+    /the build of [a-z-]+:[\s\S]*canonicalBytes/,
+  );
+  refused(
+    run({
+      files: {
+        "index.ts": (t) => `${t}export { canonicalBytes } from "@bombadil/rhizomatic-store";\n`,
+      },
+    }),
+    /the build of aggregate:[\s\S]*has no exported member[^\n]*canonicalBytes/,
   );
 });
 
@@ -144,14 +160,7 @@ test("an entry export that another package defines fails, through any forwarding
   refused(
     run({
       files: {
-        [STORE]: replace(
-          'export { type ArrivalRecord } from "../storage/arrival-record.js";\n',
-          "",
-        ),
-        [PEER]: (t) =>
-          `${t}export { type ArrivalRecord } from "../federation/arrival.js";\n`,
-        "index.ts": (t) =>
-          `${replace("  type ArrivalRecord,\n", "")(t)}export { type ArrivalRecord } from "./packages/peer.js";\n`,
+        [PEER]: (t) => `${t}export { type ArrivalRecord } from "./federation/arrival.js";\n`,
       },
     }),
     /packages\/peer\.ts exports ArrivalRecord, which storage\/arrival-record\.ts of package store defines/,
@@ -176,68 +185,87 @@ test("a name carried by two entries fails", () => {
     run({
       files: {
         [STORE]: (t) =>
-          `${t}export { refuseMissing } from "../storage/open-store.js";\n`,
+          `${t}export { refuseMissing } from "./storage/open-store.js";\n`,
       },
     }),
     /refuseMissing is carried by two entries: packages\/store\.ts and packages\/store-driver\.ts|refuseMissing is carried by two entries: packages\/store-driver\.ts and packages\/store\.ts/,
   );
 });
 
-const USE = {
+const USE = (specifier) => ({
   "federation/single-peer.ts": (t) =>
     replace(
       "      arrivals: state.base.arrivals.map((row) => ({ ...row })),",
       "      arrivals: state.base.arrivals.map((row) => copyArrival(row)),",
-    )(`import { copyArrival } from "../storage/copy.js";\n${t}`),
+    )(`import { copyArrival } from "${specifier}";\n${t}`),
+});
+const CARRY = (e) => {
+  e[INTERNAL].internal.storage.values = [...e[INTERNAL].internal.storage.values, "copyArrival"].sort();
+  route(e, INTERNAL, "copyArrival", "storage/copy.ts");
 };
 
-test("a new cross-package use that no entry exports fails", () => {
+test("a new cross-package use that no entry exports fails in the build", () => {
   refused(
-    run({ files: USE }),
-    /packages\/store\.ts does not export copyArrival, which peer imports from storage\/copy\.ts/,
+    run({ files: USE("@bombadil/rhizomatic-store/internal") }),
+    /the build of peer:[\s\S]*has no exported member[^\n]*copyArrival/,
   );
 });
 
-test("a new cross-package use passes once the entry and the record carry it", () => {
+test("a new cross-package use passes once the internal entry and the record carry it", () => {
   passed(
     run({
       files: {
-        ...USE,
-        [STORE]: replace(
-          "export { ownFields } from",
-          "export { copyArrival, ownFields } from",
-        ),
+        ...USE("@bombadil/rhizomatic-store/internal"),
+        [INTERNAL]: replace("export { ownFields } from", "export { copyArrival, ownFields } from"),
       },
-      record: (e) => {
-        e[STORE].needed.storage.values = [
-          ...e[STORE].needed.storage.values,
-          "copyArrival",
-        ].sort();
-      },
+      record: CARRY,
     }),
   );
 });
 
-test("an entry export that is neither published nor needed fails", () => {
+test("a name that only another package imports belongs in the internal entry, not the root (C-7)", () => {
   refused(
     run({
       files: {
-        [STORE]: replace(
-          "export { ownFields } from",
-          "export { copyArrival, ownFields } from",
-        ),
+        ...USE("@bombadil/rhizomatic-store"),
+        [STORE]: (t) => `${t}export { copyArrival } from "./storage/copy.js";\n`,
       },
     }),
-    /packages\/store\.ts exports copyArrival, which the aggregate does not publish and no other package imports/,
+    /copyArrival, which peer imports, belongs in packages\/store-internal\.ts, not packages\/store\.ts/,
+  );
+});
+
+test("a public name in an internal entry fails (C-7)", () => {
+  refused(
+    run({
+      files: {
+        [STORE]: replace("  openStore,\n", ""),
+        [INTERNAL]: (t) => `${t}export { openStore } from "./storage/open-store.js";\n`,
+        "index.ts": (t) =>
+          `${replace("  openStore,\n", "")(t)}export { openStore } from "@bombadil/rhizomatic-store/internal";\n`,
+      },
+    }),
+    /packages\/store-internal\.ts exports openStore, which the aggregate publishes; a public name is never internal/,
+  );
+});
+
+test("an entry export that is neither published nor imported by another package fails", () => {
+  refused(
+    run({
+      files: {
+        [INTERNAL]: replace("export { ownFields } from", "export { copyArrival, ownFields } from"),
+      },
+    }),
+    /packages\/store-internal\.ts exports copyArrival, which the aggregate does not publish and no other package imports/,
   );
 });
 
 test("a record that does not list an entry export fails", () => {
   refused(
     run({
-      record: (e) => take(e[STORE].needed.storage.values, "createReadCache"),
+      record: (e) => take(e[INTERNAL].internal.storage.values, "createReadCache"),
     }),
-    /the record's needed part of packages\/store\.ts is wrong/,
+    /the record's internal part of packages\/store-internal\.ts is wrong/,
   );
 });
 
@@ -245,38 +273,49 @@ test("a record that lists a name in another meaning or owner fails", () => {
   refused(
     run({
       record: (e) => {
-        take(e[STORE].needed.storage.values, "createReadCache");
-        e[STORE].needed.storage.types = [
-          ...e[STORE].needed.storage.types,
+        take(e[INTERNAL].internal.storage.values, "createReadCache");
+        e[INTERNAL].internal.storage.types = [
+          ...e[INTERNAL].internal.storage.types,
           "createReadCache",
         ].sort();
       },
     }),
-    /the record's needed part of packages\/store\.ts is wrong/,
+    /the record's internal part of packages\/store-internal\.ts is wrong/,
   );
   refused(
     run({
       record: (e) => {
-        take(e[STORE].needed.storage.values, "createReadCache");
-        e[STORE].needed.delta = { values: ["createReadCache"], types: [] };
+        take(e[INTERNAL].internal.storage.values, "createReadCache");
+        e[INTERNAL].internal.delta = { values: ["createReadCache"], types: [] };
       },
     }),
-    /the record's needed part of packages\/store\.ts is wrong/,
+    /the record's internal part of packages\/store-internal\.ts is wrong/,
   );
 });
 
-test("a record that lists a public name as needed fails", () => {
+test("a record that lists a public name as internal fails", () => {
   refused(
     run({
       record: (e) => {
         take(e[STORE].public.storage.values, "openStore");
-        e[STORE].needed.storage.values = [
-          ...e[STORE].needed.storage.values,
-          "openStore",
-        ].sort();
+        e[STORE].internal.storage = { values: ["openStore"], types: [] };
       },
     }),
     /the record's public part of packages\/store\.ts is wrong/,
+  );
+});
+
+test("a record with a wrong route fails, and so does one that drops the facade module (C-13)", () => {
+  refused(
+    run({ record: (e) => route(e, STORE, "openStore", "storage/memory-store.ts") }),
+    /the record's routes of packages\/store\.ts are wrong/,
+  );
+  refused(
+    run({
+      record: (e) =>
+        route(e, PEER, "planMaterializationControl", "reactor/materialization-control.ts"),
+    }),
+    /the record's routes of packages\/peer\.ts are wrong/,
   );
 });
 
@@ -288,7 +327,45 @@ test("a record whose entries are not the declared entries fails", () => {
 });
 
 test("a build that emits nothing fails", () => {
-  refused(run({ build: (o) => (o.noEmit = true) }), /the build emits no files/);
+  refused(run({ build: (o) => (o.noEmit = true) }), /the build of aggregate emits no files/);
+});
+
+test("a compiler diagnostic in any of the six builds fails", () => {
+  refused(
+    run({ files: { "storage/copy.ts": (t) => `${t}\nexport const broken: number = "text";\n` } }),
+    /the build of store:[\s\S]*Type 'string' is not assignable to type 'number'/,
+  );
+});
+
+test("the later builds read the declarations that the earlier builds emit in memory, not a dist on disk", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-package-entries-stale-"));
+  try {
+    const fixture = copySourceTree(dir, { contracts: [] });
+    for (const name of ["algebra", "store", "peer"]) {
+      mkdirSync(join(fixture.ts, "packages", name, "dist"), { recursive: true });
+      for (const file of ["index", "internal"]) {
+        writeFileSync(join(fixture.ts, "packages", name, "dist", `${file}.d.ts`), "export declare const stale: 1;\n");
+        writeFileSync(join(fixture.ts, "packages", name, "dist", `${file}.js`), "export const stale = 1;\n");
+      }
+    }
+    passed(spawnSync(process.execPath, [checker, "--package", fixture.ts], { encoding: "utf8" }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a tier export map other than source, types and default, in that order, fails (C-4)", () => {
+  for (const change of [
+    (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, source: m.exports["./internal"].source, default: m.exports["./internal"].default }),
+    (m) => delete m.exports["./internal"].source,
+    (m) => (m.exports["./internal"].source = "./src/index.ts"),
+    (m) => delete m.exports["./internal"],
+    (m) => (m.exports["./extra"] = m.exports["."]),
+  ])
+    refused(
+      run({ tier: { store: change } }),
+      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has source, types and default, in that order/,
+    );
 });
 
 test("a build that strips @internal declarations fails", () => {
@@ -310,7 +387,7 @@ test("an export type * target is read from what the build emits, and refused", (
   refused(
     run({
       files: {
-        "node.ts": () => 'export type * from "./packages/peer-node.js";\n',
+        "node.ts": () => 'export type * from "@bombadil/rhizomatic-peer/node";\n',
       },
     }),
     /dist\/node\.d\.ts: the build emits a form that the check does not read/,
@@ -320,20 +397,18 @@ test("an export type * target is read from what the build emits, and refused", (
 const KIND = (kind) => ({
   "storage/arrival-record.ts": (t) =>
     `${t}\nexport ${kind} ArrivalKind {\n  Local = 1,\n}\n`,
-  [STORE]: replace(
-    "export { type ArrivalRecord } from",
-    "export { ArrivalKind, type ArrivalRecord } from",
-  ),
+  [INTERNAL]: (t) => `${t}export { ArrivalKind } from "./storage/arrival-record.js";\n`,
 });
 const KIND_RECORD = (e) => {
-  e[STORE].needed.storage.values = [
-    ...e[STORE].needed.storage.values,
+  e[INTERNAL].internal.storage.values = [
+    ...e[INTERNAL].internal.storage.values,
     "ArrivalKind",
   ].sort();
-  e[STORE].needed.storage.types = [
-    ...e[STORE].needed.storage.types,
+  e[INTERNAL].internal.storage.types = [
+    ...e[INTERNAL].internal.storage.types,
     "ArrivalKind",
   ].sort();
+  route(e, INTERNAL, "ArrivalKind", "storage/arrival-record.ts");
 };
 
 test("a const enum that a peer module reads as a value fails: the build emits no value", () => {
@@ -342,11 +417,11 @@ test("a const enum that a peer module reads as a value fails: the build emits no
       files: {
         ...KIND("const enum"),
         "federation/single-peer.ts": (t) =>
-          `import { ArrivalKind } from "../storage/arrival-record.js";\nexport const localKind = ArrivalKind.Local;\n${t}`,
+          `import { ArrivalKind } from "@bombadil/rhizomatic-store/internal";\nexport const localKind = ArrivalKind.Local;\n${t}`,
       },
       record: KIND_RECORD,
     }),
-    /packages\/store\.ts does not carry the value meaning of ArrivalKind, which peer uses/,
+    /packages\/store-internal\.ts does not carry the value meaning of ArrivalKind, which peer uses/,
   );
 });
 
@@ -356,7 +431,7 @@ test("a qualified import type names its top-level binding, and an outside import
       files: {
         ...KIND("enum"),
         "federation/single-peer.ts": (t) =>
-          `${t}\nexport type LocalKind = import("../storage/arrival-record.js").ArrivalKind.Local;\n`,
+          `${t}\nexport type LocalKind = import("@bombadil/rhizomatic-store/internal").ArrivalKind.Local;\n`,
         "delta/hash.ts": (t) =>
           `${t}\nexport type Hex = typeof import("@noble/hashes/utils").bytesToHex;\n`,
       },
@@ -365,35 +440,32 @@ test("a qualified import type names its top-level binding, and an outside import
   );
 });
 
-test("a needed name that its entry carries as a type only fails when a peer module constructs it", () => {
+test("an internal name that its entry carries as a type only fails when a peer module constructs it", () => {
   refused(
     run({
-      files: { [STORE]: replace("  Run,\n", "  type Run,\n") },
-      record: (e) => take(e[STORE].needed.storage.values, "Run"),
+      files: { [INTERNAL]: replace("missing, Run }", "missing, type Run }") },
+      record: (e) => take(e[INTERNAL].internal.storage.values, "Run"),
     }),
-    /packages\/store\.ts does not carry the value meaning of Run, which peer uses/,
+    /the build of peer:[\s\S]*'Run' cannot be used as a value because it was exported using 'export type'/,
   );
 });
 
 for (const [form, line] of [
   [
     "a namespace import",
-    'import * as copying from "../storage/copy.js";\nvoid copying;',
+    'import * as storing from "@bombadil/rhizomatic-store";\nvoid storing;',
   ],
-  [
-    "a default import",
-    'import copying, { copyArrival } from "../storage/copy.js";\nvoid copying, copyArrival;',
-  ],
-  ["a side-effect import", 'import "../storage/copy.js";'],
+  ["a side-effect import", 'import "@bombadil/rhizomatic-store";'],
   [
     "a dynamic import",
-    'export const load = () => import("../storage/copy.js");',
+    'export const load = () => import("@bombadil/rhizomatic-store");',
   ],
   [
     "an indexed import type",
-    'export type Copy = (typeof import("../storage/copy.js"))["copyArrival"];',
+    'export type Open = (typeof import("@bombadil/rhizomatic-store"))["openStore"];',
   ],
-  ["export *", 'export * from "../storage/copy.js";'],
+  ["export *", 'export * from "@bombadil/rhizomatic-store/driver";'],
+  ["its own package by name", 'import { OrdinaryJournalPeer } from "@bombadil/rhizomatic-peer";\nvoid OrdinaryJournalPeer;'],
 ])
   test(`${form} from another package fails`, () => {
     refused(
@@ -402,14 +474,27 @@ for (const [form, line] of [
     );
   });
 
+test("a default import from another package fails in the build", () => {
+  refused(
+    run({
+      files: {
+        "federation/single-peer.ts": (t) =>
+          `import storing from "@bombadil/rhizomatic-store";\nvoid storing;\n${t}`,
+      },
+    }),
+    /the build of peer:[\s\S]*has no default export/,
+  );
+});
+
 test("a cross-package import of a renamed re-export fails", () => {
   refused(
     run({
       files: {
         "storage/copy.ts": (t) =>
           `${t}\nexport { copyArrival as cloneArrival };\n`,
+        [INTERNAL]: (t) => `${t}export { cloneArrival } from "./storage/copy.js";\n`,
         "federation/single-peer.ts": (t) =>
-          `import { cloneArrival } from "../storage/copy.js";\nvoid cloneArrival;\n${t}`,
+          `import { cloneArrival } from "@bombadil/rhizomatic-store/internal";\nvoid cloneArrival;\n${t}`,
       },
     }),
     /federation\/single-peer\.ts: unsupported cross-package import form \(cloneArrival renames copyArrival\)/,
@@ -423,7 +508,8 @@ test("the export map and the record groups pass in another key order", () => {
         (m.exports = Object.fromEntries(Object.entries(m.exports).reverse())),
       record: (e) => {
         for (const part of [
-          ...Object.values(e[STORE]),
+          e[STORE].public,
+          e[INTERNAL].internal,
           e["packages/algebra.ts"].public,
         ])
           for (const [owner, g] of Object.entries(part).reverse()) {
@@ -440,11 +526,7 @@ test("an aggregate target that declares one more name fails the freeze", () => {
     run({
       files: {
         "index.ts": (t) =>
-          `${t}export { type createReadCache } from "./packages/store.js";\n`,
-      },
-      record: (e) => {
-        take(e[STORE].needed.storage.values, "createReadCache");
-        e[STORE].public.storage.values.push("createReadCache");
+          `${t}export { type createReadCache } from "@bombadil/rhizomatic-store/internal";\n`,
       },
     }),
     /the declarations of the aggregate's \. differ from the freeze: lost none; added createReadCache/,

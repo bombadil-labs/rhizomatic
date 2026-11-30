@@ -6,6 +6,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 
 ## Unreleased
 
+### ⚠️ Breaking: installed file paths (SPEC-19 stage C)
+
+- The TypeScript source moves into five workspace packages: `@bombadil/rhizomatic-algebra`,
+  `-store`, `-store-sqlite`, `-peer` and `-command`. `@bombadil/rhizomatic` re-exports them and
+  depends on each at its own version.
+- The three package-name entries do not change: `@bombadil/rhizomatic`,
+  `@bombadil/rhizomatic/node` and `@bombadil/rhizomatic/store/sqlite` keep their export map and
+  every exported name.
+- The installed source and build paths change. The 29 compatibility forwarding files are gone:
+  `src/set.ts`, `src/cbor.ts`, `src/reactor.ts` and the others at the old source root, with their
+  `dist/*.js` and `dist/*.d.ts`. The owner directories (`src/delta/` and the others) and
+  `src/packages/` are gone from the aggregate's tarball too.
+- Only a consumer that loads an installed file by its path, around the export map, is affected.
+- Migration: import the names from `@bombadil/rhizomatic` (or `./node`, `./store/sqlite`).
+  Each name that the aggregate published before is still there. A forwarding file also carried
+  names that the aggregate does not publish. Those have no stable path. Some are in a tier
+  package's `./internal` subpath, which can change in any release (SPEC-19 PK-13).
+- No release runs until stage E publishes all six packages together.
 - SPEC-19 stage B: each tier package has an entry module under `src/packages/`. The package
   root, `./node` and `./store/sqlite` forward those entries. Their exported names do not change.
   `./node` now resolves to `dist/node.js` and `./store/sqlite` to `dist/store-sqlite.js`. A

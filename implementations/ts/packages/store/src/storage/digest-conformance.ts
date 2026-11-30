@@ -3,9 +3,9 @@
 // store. `vectors/store/README.md` §12 is the normative text; this file follows it and must not
 // accept anything the text does not.
 
-import { computeId } from "../../../algebra/src/delta/delta.js";
-import { parseClaims } from "../../../algebra/src/delta/json-profile.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { computeId } from "@bombadil/rhizomatic-algebra";
+import { parseClaims } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import { admissionOf } from "./admission.js";
 import { digestOf, type DigestNode } from "./digest.js";
 import {

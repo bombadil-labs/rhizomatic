@@ -1,10 +1,19 @@
 // Canonical journal frames for effective erasure and purge reports. Admission policy runs before
 // these frames are formed; replay verifies the signed additions and the durable state transition.
-import { array, bstr, decode, encode, float, map, tstr, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import { verifyDelta } from "../../../algebra/src/delta/sign.js";
-import { packSet, unpackSet } from "../../../store/src/storage/pack.js";
+import {
+  array,
+  bstr,
+  decode,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import { verifyDelta } from "@bombadil/rhizomatic-algebra";
+import { packSet, unpackSet } from "@bombadil/rhizomatic-store";
 import { decodeOrdinaryJournalCheckpoint, decodeOrdinaryPeerFrame } from "./ordinary-journal.js";
 import {
   emptyDurablePeerState,
@@ -16,7 +25,7 @@ import {
   type PermanentCommitInput,
 } from "./durable-state.js";
 import { isCanonicalPeerId } from "./peer-identity.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 const VERSION = 2;
 const DIGEST = /^1e20[0-9a-f]{64}$/;

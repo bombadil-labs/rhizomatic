@@ -84,7 +84,7 @@ async function main(rounds: number): Promise<void> {
 
     const proc = spawn(
       process.execPath,
-      ["--import", "tsx", fileURLToPath(import.meta.url), "child", path],
+      ["--conditions=source", "--import", "tsx", fileURLToPath(import.meta.url), "child", path],
       { stdio: ["ignore", "pipe", "inherit"] },
     );
     let out = "";

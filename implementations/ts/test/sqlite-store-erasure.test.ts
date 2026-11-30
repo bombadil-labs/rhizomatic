@@ -197,7 +197,16 @@ function child(
   limit?: number,
   wait?: number,
 ) {
-  const args = ["--import", "tsx", childScript, path, peer, mode, JSON.stringify(purge)];
+  const args = [
+    "--conditions=source",
+    "--import",
+    "tsx",
+    childScript,
+    path,
+    peer,
+    mode,
+    JSON.stringify(purge),
+  ];
   const env =
     wait === undefined ? process.env : { ...process.env, SQLITE_CHILD_WAIT_MS: String(wait) };
   const proc =
@@ -262,10 +271,14 @@ function child(
  * waits for the whole line that starts with `head` and the process's pid.
  */
 function connection(path: string, ...args: string[]) {
-  const proc = spawn(process.execPath, ["--import", "tsx", connectionScript, path, ...args], {
-    cwd: pkg,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", connectionScript, path, ...args],
+    {
+      cwd: pkg,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   children.push(proc);
   const lines: string[] = [];
   let errors = "";

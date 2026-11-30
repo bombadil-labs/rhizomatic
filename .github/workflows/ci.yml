@@ -98,6 +98,10 @@ jobs:
           cache: npm
           cache-dependency-path: implementations/ts/package-lock.json
       - run: npm ci
+      # SPEC-19 C-4: the gates resolve each workspace package to its source, never to its dist.
+      # npm ci builds every dist (prepare); the gates run without them.
+      - name: remove every workspace dist
+        run: rm -rf dist packages/*/dist
       - name: green-gate (format + lint + typecheck + tests)
         run: npm run check
       - name: test bucket algebra (SPEC-19 C-10)
@@ -242,7 +246,7 @@ jobs:
           node tools/check-rust-command-boundaries.mjs
       - name: Harness, planning and accounting regressions
         run: |
-          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs
+          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/check-release-closed.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs
 
   command:
     name: Command profile and mixed towers

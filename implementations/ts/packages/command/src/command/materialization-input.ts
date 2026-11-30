@@ -1,8 +1,11 @@
 // SPEC-16 MR-21 ordered pure input phases; native source checks are explicit orchestration gaps.
-import { encode } from "../../../algebra/src/delta/cbor.js";
-import { captureDeltaDebugDelivery, DeltaDebugCaptureError } from "../../../algebra/src/delta/json-profile.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { encode } from "@bombadil/rhizomatic-algebra";
+import {
+  captureDeltaDebugDelivery,
+  DeltaDebugCaptureError,
+} from "@bombadil/rhizomatic-algebra/internal";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import {
   parseCommandDelta,
   verifyCommandAppearance,
@@ -25,12 +28,13 @@ import {
 import {
   decodeMaterializationBindingSpec,
   decodeMaterializationAuthoritySpec,
-  decodeMaterializationSnapshotEvidence,
   materializationBindingScoped,
   MaterializationSourceError,
-} from "../../../peer/src/federation/materialization-source.js";
-import { readMaterializationDefinitions } from "../../../algebra/src/schema-load/command-definitions.js";
-import { validateMaterializationProgram, CommandProgramError } from "../../../algebra/src/schema/command-program.js";
+} from "@bombadil/rhizomatic-peer";
+import { decodeMaterializationSnapshotEvidence } from "@bombadil/rhizomatic-peer/internal";
+import { readMaterializationDefinitions } from "@bombadil/rhizomatic-algebra/internal";
+import { validateMaterializationProgram } from "@bombadil/rhizomatic-algebra/internal";
+import { CommandProgramError } from "@bombadil/rhizomatic-algebra";
 import { decodeBindings } from "../command-data/codec.js";
 import { materializationBasisProgram } from "./materialization-basis.js";
 import {
@@ -40,7 +44,7 @@ import {
   mFields,
   MaterializationInputError,
 } from "./materialization-values.js";
-import { ownField, validBefore } from "../../../algebra/src/delta/own.js";
+import { ownField, validBefore } from "@bombadil/rhizomatic-algebra/internal";
 export interface MaterializationInputBoot {
   readonly configuration: Delta;
   readonly declarations: readonly Delta[];

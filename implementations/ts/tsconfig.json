@@ -10,7 +10,8 @@
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "customConditions": ["source"]
   },
   "include": ["src", "packages/*/src", "test", "tools", "demo"]
 }

@@ -2,8 +2,8 @@
 // own layout. Every id list a store returns is ascending by the UTF-8 bytes of the id and holds
 // no duplicate, so two conforming stores answer with the same bytes.
 
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import type { ArrivalRecord } from "./arrival-record.js";
 import type { DigestNode } from "./digest.js";
 

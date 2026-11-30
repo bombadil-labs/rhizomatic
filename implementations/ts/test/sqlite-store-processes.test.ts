@@ -75,7 +75,7 @@ function child(job: Record<string, unknown>) {
 
 /** A child process of `args`; its printed lines, a wait for each, and the go file of `path`. */
 function running(args: readonly string[], path: string) {
-  const proc = spawn(process.execPath, ["--import", "tsx", ...args], {
+  const proc = spawn(process.execPath, ["--conditions=source", "--import", "tsx", ...args], {
     cwd: pkg,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1178,7 +1178,16 @@ const erasureChild = resolve(here, "support/sqlite-erasure-child.ts");
 async function purgedBy(path: string, peer: string, ids: string[]): Promise<PurgeReport> {
   const proc = spawn(
     process.execPath,
-    ["--import", "tsx", erasureChild, path, peer, "plain", JSON.stringify(ids)],
+    [
+      "--conditions=source",
+      "--import",
+      "tsx",
+      erasureChild,
+      path,
+      peer,
+      "plain",
+      JSON.stringify(ids),
+    ],
     { cwd: pkg, stdio: ["ignore", "pipe", "pipe"] },
   );
   children.push(proc);

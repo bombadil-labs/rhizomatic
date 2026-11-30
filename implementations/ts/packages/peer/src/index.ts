@@ -14,9 +14,7 @@ export {
   decodeMaterializationAppearance,
   decodeMaterializationAuthoritySpec,
   decodeMaterializationBindingSpec,
-  decodeMaterializationCaptureBasis,
   decodeMaterializationSnapshot,
-  decodeMaterializationSnapshotEvidence,
   DEFAULT_MATERIALIZATION_SOURCE_LIMITS,
   encodeMaterializationAppearance,
   materializationBindingScoped,
@@ -121,7 +119,7 @@ export {
   type MaterializationControlStatus,
   type MaterializationControlTransition,
   planMaterializationControl,
-} from "./reactor/materialization-control.js";
+} from "./federation/materialization-control.js";
 export {
   type IngestResult,
   isRootAnchored,

@@ -2,11 +2,20 @@
 // image, stage 6 checks the explicit source, stage 7 the stored or supplied program, stage 8
 // computes every root and the prospective transition and image, and stage 9 performs the CAS.
 // Nothing here reaches a store except through the explicit boot capability.
-import { array, bstr, encode, float, map, tstr, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { canonicalBytes } from "../../../algebra/src/delta/delta.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import { bytesToHex, contentAddress } from "../../../algebra/src/delta/hash.js";
-import type { Delta, Target } from "../../../algebra/src/delta/types.js";
+import {
+  array,
+  bstr,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "@bombadil/rhizomatic-algebra";
+import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import type { Delta, Target } from "@bombadil/rhizomatic-algebra";
 import {
   commandBytes,
   commandNumber,
@@ -27,13 +36,15 @@ import {
   decodeMaterializationAuthoritySpec,
   decodeMaterializationBindingSpec,
   materializationBindingScoped,
-  decodeMaterializationSnapshotEvidence,
   encodeMaterializationAppearance,
   MaterializationSourceError,
   type MaterializationSourceCapability,
   type MaterializationSourceSnapshot,
+} from "@bombadil/rhizomatic-peer";
+import {
+  decodeMaterializationSnapshotEvidence,
   decodeMaterializationCaptureBasis,
-} from "../../../peer/src/federation/materialization-source.js";
+} from "@bombadil/rhizomatic-peer/internal";
 import {
   decodeMaterializationControl,
   emptyMaterializationControl,
@@ -47,17 +58,18 @@ import {
   type MaterializationControlImage,
   type MaterializationControlLimits,
   type MaterializationControlSelection,
-  type MaterializationControlStore,
   type MaterializationControlTransition,
-} from "../../../peer/src/federation/materialization-control.js";
-import { readMaterializationDefinitions } from "../../../algebra/src/schema-load/command-definitions.js";
-import { validateMaterializationProgram, CommandProgramError } from "../../../algebra/src/schema/command-program.js";
-import { EvaluationResourceLimit } from "../../../algebra/src/resolve/evaluation-budget.js";
-import { evalMaterializationTerm } from "../../../algebra/src/resolve/eval.js";
-import { encodeHViewEnvelope, hviewCanonicalHex } from "../../../algebra/src/resolve/evidence.js";
-import { EvidenceCodecError } from "../../../algebra/src/syntax/evidence-codec.js";
-import { bindReadingVariables } from "../../../algebra/src/syntax/bind-reading.js";
-import { resolveView, viewCanonicalHex } from "../../../algebra/src/resolve-kernel/resolution.js";
+} from "@bombadil/rhizomatic-peer";
+import { type MaterializationControlCasStore } from "@bombadil/rhizomatic-peer/internal";
+import { readMaterializationDefinitions } from "@bombadil/rhizomatic-algebra/internal";
+import { validateMaterializationProgram } from "@bombadil/rhizomatic-algebra/internal";
+import { CommandProgramError } from "@bombadil/rhizomatic-algebra";
+import { EvaluationResourceLimit } from "@bombadil/rhizomatic-algebra/internal";
+import { evalMaterializationTerm } from "@bombadil/rhizomatic-algebra/internal";
+import { encodeHViewEnvelope, hviewCanonicalHex } from "@bombadil/rhizomatic-algebra";
+import { EvidenceCodecError } from "@bombadil/rhizomatic-algebra";
+import { bindReadingVariables } from "@bombadil/rhizomatic-algebra/internal";
+import { resolveView, viewCanonicalHex } from "@bombadil/rhizomatic-algebra";
 import type { CommandSigner } from "./endpoint.js";
 import { gatherMaterializationBasis } from "./materialization-basis.js";
 import {
@@ -84,7 +96,7 @@ export interface MaterializationLifecycleHost {
   readonly catalog: MaterializationInputCatalog;
   readonly signer: CommandSigner;
   readonly sourceGrants: ReadonlyMap<string, MaterializationSourceCapability>;
-  readonly controlStore: MaterializationControlStore;
+  readonly controlStore: MaterializationControlCasStore;
   readonly hooks: MaterializationLifecycleHooks;
   readonly diagnostic: (fault: unknown) => void;
 }
@@ -922,7 +934,7 @@ export function preflightMaterializationLifecycle(
 }
 /** Explicit host initialization of the empty image (MR-14/15); never lazy. */
 export async function initializeMaterializationControl(
-  store: MaterializationControlStore,
+  store: MaterializationControlCasStore,
   receiver: string,
   configuration: string,
   limits: MaterializationLimits,

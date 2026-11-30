@@ -1,10 +1,18 @@
 // Canonical append records for signed-loose ordinary admissions. Storage CAS is a separate seam.
-import { bstr, decode, encode, float, map, tstr, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import { verifyDelta } from "../../../algebra/src/delta/sign.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
-import { packSet, unpackSet } from "../../../store/src/storage/pack.js";
+import {
+  bstr,
+  decode,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import { verifyDelta } from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { packSet, unpackSet } from "@bombadil/rhizomatic-store";
 import { planArrivals } from "./arrival.js";
 import {
   emptyDurablePeerState,
@@ -14,7 +22,7 @@ import {
 } from "./durable-state.js";
 import { isCanonicalPeerId } from "./peer-identity.js";
 import { rememberVerifiedSignature } from "./peer-state.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 const VERSION = 1;
 const FRAME_ID = /^1e20[0-9a-f]{64}$/;

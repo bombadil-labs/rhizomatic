@@ -87,10 +87,14 @@ async function open(path: string): Promise<SqliteStore> {
 
 /** A child running one job; a wait for each whole line it prints, and its end. */
 function child(job: Record<string, unknown>) {
-  const proc = spawn(process.execPath, ["--import", "tsx", childScript, JSON.stringify(job)], {
-    cwd: pkg,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+    {
+      cwd: pkg,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   children.push(proc);
   let out = "";
   let errors = "";
@@ -864,6 +868,7 @@ describe.skipIf(!PROVEN_HERE)("a purge across a delete and a re-create (Linux)",
           other = spawnSync(
             process.execPath,
             [
+              "--conditions=source",
               "--import",
               "tsx",
               childScript,
@@ -1204,10 +1209,14 @@ describe("fsck beside a running delete", () => {
         other === undefined
       ) {
         const job = { op: "recreate", path, peer: "peer:z", posture: "unproven", fill: 300 };
-        other = spawnSync(process.execPath, ["--import", "tsx", childScript, JSON.stringify(job)], {
-          cwd: pkg,
-          encoding: "utf8",
-        });
+        other = spawnSync(
+          process.execPath,
+          ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+          {
+            cwd: pkg,
+            encoding: "utf8",
+          },
+        );
       }
       return call();
     });

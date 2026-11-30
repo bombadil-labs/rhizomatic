@@ -10,7 +10,7 @@ const map=sourceMap({ts:join(root,tsDirectory),cards:boundaryCards(root)});
 const keyOf=file=>map.byPath.get(resolve(file))?.key;
 const inSource=d=>keyOf(d.getSourceFile().fileName)!==undefined;
 const files=map.files.map(f=>f.path);
-const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,skipLibCheck:true});
+const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,skipLibCheck:true,customConditions:['source']});
 const checker=program.getTypeChecker();
 const actual=[];
 for(const file of files){
@@ -82,6 +82,8 @@ function classification(e){
  const nativeMaterialization=(e.symbol.startsWith('MaterializationSourceCapability')||e.symbol.startsWith('MaterializationBoot')||contract==='rhizomatic.materialization/1/host-boot');
  const helperMaterialization=e.symbol==='decodeMaterializationSnapshotEvidence'||e.definition.includes('/command/materialization-')&&!['materialization-endpoint.ts','materialization-result.ts','materialization-preflight.ts'].some(n=>e.definition.endsWith(n))&& !e.symbol.startsWith('MaterializationInputBoot');
  const reexport=e.source!==e.definition;
+ // A facade alias (SPEC-19 C-13) has the owner of its own module; a contract of another owner does not name it.
+ if(contract&&!api.find(c=>c.id===contract)?.owners.includes(e.owner))contract=undefined;
  const named=api.find(c=>c.id===contract);
  return {...e,contract:contract??`rhizomatic.${e.owner}/native-api/1`,classification:reexport?'compatibility_reexport':nativeMaterialization||contract==='rhizomatic.command/1/host-boot'?'host_capability':helperMaterialization?'implementation_helper':named?'portable_contract':'native_extension',semantics:named?`${e.symbol}: ${named.semantics} ${named.requirements.join(', ')}; definition ${e.definition}.`:`Native ${e.owner} API ${e.symbol} implements ${documents[e.owner]??'aggregate owner-preserving exports'} at ${e.definition}. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract.${reexport?' Reexport preserves the defining owner.':''}`};
 }

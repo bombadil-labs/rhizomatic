@@ -1,9 +1,10 @@
 // Release A: explicit boot and read-only gather/resolve. Retention cannot install this endpoint.
-import { encode, map, tstr, bstr } from "../../../algebra/src/delta/cbor.js";
-import { canonicalBytes } from "../../../algebra/src/delta/delta.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import { contentAddress, bytesToHex } from "../../../algebra/src/delta/hash.js";
-import type { Delta, Target } from "../../../algebra/src/delta/types.js";
+import { encode, map, tstr, bstr } from "@bombadil/rhizomatic-algebra";
+import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
+import type { Delta, Target } from "@bombadil/rhizomatic-algebra";
 import {
   verifyCommandAppearance,
   isCommandId,
@@ -11,14 +12,14 @@ import {
   commandNumber,
 } from "../command-data/codec.js";
 import { materializationDescriptionClaims } from "../command-data/materialization-codec.js";
-import type { MaterializationSourceCapability } from "../../../peer/src/federation/materialization-source.js";
-import { EvaluationResourceLimit } from "../../../algebra/src/resolve/evaluation-budget.js";
-import { evalMaterializationTerm } from "../../../algebra/src/resolve/eval.js";
-import { anchorAnalysis, hviewAnchors } from "../../../algebra/src/resolve/anchored.js";
-import { encodeHViewEnvelope, hviewCanonicalHex } from "../../../algebra/src/resolve/evidence.js";
-import { bindReadingVariables } from "../../../algebra/src/syntax/bind-reading.js";
-import { resolveView, viewCanonicalHex } from "../../../algebra/src/resolve-kernel/resolution.js";
-import { EvidenceCodecError } from "../../../algebra/src/syntax/evidence-codec.js";
+import type { MaterializationSourceCapability } from "@bombadil/rhizomatic-peer";
+import { EvaluationResourceLimit } from "@bombadil/rhizomatic-algebra/internal";
+import { evalMaterializationTerm } from "@bombadil/rhizomatic-algebra/internal";
+import { anchorAnalysis, hviewAnchors } from "@bombadil/rhizomatic-algebra";
+import { encodeHViewEnvelope, hviewCanonicalHex } from "@bombadil/rhizomatic-algebra";
+import { bindReadingVariables } from "@bombadil/rhizomatic-algebra/internal";
+import { resolveView, viewCanonicalHex } from "@bombadil/rhizomatic-algebra";
+import { EvidenceCodecError } from "@bombadil/rhizomatic-algebra";
 import type { CommandSigner } from "./endpoint.js";
 import {
   type MaterializationInputBoot,
@@ -47,20 +48,20 @@ import {
   runMaterializationLifecycle,
   type MaterializationLifecycleHooks,
 } from "./materialization-lifecycle.js";
-import type { MaterializationControlStore } from "../../../peer/src/federation/materialization-control.js";
+import type { MaterializationControlCasStore } from "@bombadil/rhizomatic-peer/internal";
 export interface MaterializationBoot extends MaterializationInputBoot {
   readonly signer: CommandSigner;
   readonly sourceGrants: ReadonlyMap<string, MaterializationSourceCapability>;
   readonly diagnostic: (fault: unknown) => void;
   /** Release B only: the explicitly initialized control store (MR-15). */
-  readonly controlStore?: MaterializationControlStore;
+  readonly controlStore?: MaterializationControlCasStore;
   readonly hooks?: MaterializationLifecycleHooks;
 }
 export class MaterializationEndpoint {
   private readonly catalogInputs;
   private readonly signer: CommandSigner;
   private readonly sourceGrants: ReadonlyMap<string, MaterializationSourceCapability>;
-  private readonly controlStore: MaterializationControlStore | undefined;
+  private readonly controlStore: MaterializationControlCasStore | undefined;
   private constructor(private readonly inputs: MaterializationBoot) {
     this.catalogInputs = materializationInputCatalog(inputs);
     if (

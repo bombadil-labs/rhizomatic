@@ -19,11 +19,12 @@ const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  */
 function bothPaths(order: readonly string[]): { status: number | null; output: string } {
   const dir = mkdtempSync(join(tmpdir(), "rhz-package-entries-"));
-  const url = (file: string) => JSON.stringify(pathToFileURL(resolve(pkg, file)).href);
+  const url = (module: string) =>
+    JSON.stringify(module.startsWith("@") ? module : pathToFileURL(resolve(pkg, module)).href);
   const script = `
     import assert from "node:assert/strict";
     const first = await import(${url(order[0]!)});
-    const store = await import(${url("packages/store/src/index.ts")});
+    const store = await import(${url("@bombadil/rhizomatic-store")});
     const refusal = await store.openStore("sqlite:x").then(() => "opened", (e) => e.code);
     assert.equal(refusal, "invalid-url", "the import did not register sqlite:");
     const second = await import(${url(order[1]!)});
@@ -42,7 +43,7 @@ function bothPaths(order: readonly string[]): { status: number | null; output: s
   try {
     const run = spawnSync(
       process.execPath,
-      ["--import", "tsx", "--input-type=module", "-e", script],
+      ["--conditions=source", "--import", "tsx", "--input-type=module", "-e", script],
       { cwd: pkg, encoding: "utf8", timeout: 120_000 },
     );
     return { status: run.status, output: `${run.stdout}${run.stderr}` };
@@ -53,8 +54,8 @@ function bothPaths(order: readonly string[]): { status: number | null; output: s
 
 describe("one SQLite driver and one registry (SPEC-19 PK-8)", () => {
   it.each([
-    ["src/store-sqlite.ts", "packages/store-sqlite/src/index.ts"],
-    ["packages/store-sqlite/src/index.ts", "src/store-sqlite.ts"],
+    ["src/store-sqlite.ts", "@bombadil/rhizomatic-store-sqlite"],
+    ["@bombadil/rhizomatic-store-sqlite", "src/store-sqlite.ts"],
   ])(
     "importing %s registers sqlite:, then %s gives the same driver, and openStore of the aggregate and of the store entry both open it",
     (...order) => {

@@ -1,10 +1,10 @@
 // An admission built from a snapshot, for a host that keeps no journal (SPEC-18 proposal §4.13
 // reading 133). A journal peer builds its own frame and next head; the store only commits them.
 
-import { compareUtf8 } from "../../../algebra/src/delta/cbor.js";
-import { idOfOwn } from "../../../algebra/src/delta/delta.js";
-import { ownDelta, ownField } from "../../../algebra/src/delta/own.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { idOfOwn } from "@bombadil/rhizomatic-algebra/internal";
+import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import { isPlainObject, ownFields } from "./copy.js";
 import { wellFormed, wellFormedSig } from "./request.js";
 import {

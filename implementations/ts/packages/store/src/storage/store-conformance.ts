@@ -2,10 +2,10 @@
 // any implementation of the store interface. `vectors/store/README.md` specifies the documents;
 // this file follows that text and must not accept anything the text does not.
 
-import { compareUtf8 } from "../../../algebra/src/delta/cbor.js";
-import { computeId } from "../../../algebra/src/delta/delta.js";
-import { parseClaims } from "../../../algebra/src/delta/json-profile.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { computeId } from "@bombadil/rhizomatic-algebra";
+import { parseClaims } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import type { ArrivalRecord } from "./arrival-record.js";
 import {
   PURGE_BOUNDARY,
@@ -38,7 +38,7 @@ import {
   type VectorRequirement,
 } from "./store-vector-format.js";
 import { storeVectors } from "./store-vectors.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 export type StoreConformanceFailure = { readonly name: string; readonly message: string };
 export type StoreConformanceReport = {

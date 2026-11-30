@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, lstatSync } from 'node:fs';
-import { join, delimiter } from 'node:path';
+import { readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
+import { join, delimiter, relative, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fingerprint } from './command-tower-plan.mjs';
+import { packageDirectories, packageName, tsDirectory } from './package-boundary-scan.mjs';
 
 const requireThat = (ok, message) => { if (!ok) throw new Error(message); };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -38,15 +39,28 @@ export function processOutput(command, args, { cwd, input, timeout = 120000 } = 
   });
 }
 
-function directoryDigest(directory) {
+// SPEC-19 C-15: the workspace links of this checkout's install, by their path under
+// node_modules, each with the real path of the package directory that the map declares.
+export function workspaceLinks(root) {
+  return Object.fromEntries(Object.entries(packageDirectories).filter(([name]) => name !== 'aggregate')
+    .map(([name, directory]) => [packageName(name), realpathSync(join(root, tsDirectory, directory))]));
+}
+
+export function directoryDigest(directory, links = {}) {
   const files = [];
-  const visit = (path, relative) => {
+  const visit = (path, at) => {
     for (const name of readdirSync(path).sort()) {
-      const full = join(path, name), key = relative ? relative + '/' + name : name, stat = lstatSync(full);
+      const full = join(path, name), key = at ? at + '/' + name : name, stat = lstatSync(full);
       // npm's .bin symlinks are launch conveniences. Invocation below uses the
       // actual pinned package file; hash every real installed dependency file.
+      // A workspace link counts only when it leads to the package directory that the map
+      // declares in this checkout; the towers fingerprint that package's source apart.
       if (stat.isSymbolicLink()) {
-        requireThat(key.split('/').includes('.bin'), `unpinned symlink dependency: ${key}`);
+        if (key.split('/').includes('.bin')) continue;
+        let target;
+        try { target = realpathSync(full); } catch { target = undefined; }
+        requireThat(Object.hasOwn(links, key) && target === links[key], `unpinned symlink dependency: ${key}`);
+        files.push([key, `workspace:${relative(directory, target).split(sep).join('/')}`]);
         continue;
       }
       if (stat.isDirectory()) visit(full, key);
@@ -73,14 +87,14 @@ export async function prepareWitnesses(root) {
   const binary = rustExecutableFromMessages(buildOutput);
   const metadata = {
     commit, tree, platform: process.platform, architecture: process.arch,
-    ts: { nodeVersion, installedDependencies: directoryDigest(join(tsDirectory, 'node_modules')) },
+    ts: { nodeVersion, installedDependencies: directoryDigest(join(tsDirectory, 'node_modules'), workspaceLinks(root)) },
     rust: { rustVersion, cargoVersion, binary: digest(readFileSync(binary)) },
   };
   const builds = Object.fromEntries(['ts', 'rust'].map(id => [id, fingerprint({ commit, tree, platform: metadata.platform, architecture: metadata.architecture, witness: id, artifact: metadata[id] })]));
   const adapter = async (witness, input) => {
     requireThat(witness === 'ts' || witness === 'rust', `unavailable adapter: ${witness}`);
     const command = witness === 'ts' ? process.execPath : binary;
-    const args = witness === 'ts' ? ['--import', join(tsDirectory, 'node_modules/tsx/dist/loader.mjs'), join(tsDirectory, 'tools/command-fixture.ts')] : [];
+    const args = witness === 'ts' ? ['--conditions=source', '--import', join(tsDirectory, 'node_modules/tsx/dist/loader.mjs'), join(tsDirectory, 'tools/command-fixture.ts')] : [];
     const stdout = await processOutput(command, args, { cwd: root, input: JSON.stringify(input) + '\n' });
     try { return JSON.parse(stdout); } catch { throw Error(`${witness} adapter emitted invalid JSON`); }
   };

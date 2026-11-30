@@ -29,7 +29,7 @@ const KILLS = 50;
  * for its end. Answers the last revision the child printed as committed.
  */
 async function killDuringAppends(path: string, delay: number): Promise<number> {
-  const proc = spawn(process.execPath, ["--import", "tsx", child, path], {
+  const proc = spawn(process.execPath, ["--conditions=source", "--import", "tsx", child, path], {
     cwd: pkg,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -113,7 +113,7 @@ describe("a commit that fails", () => {
         "sh",
         [
           "-c",
-          'ulimit -f 2048 && exec "$0" --import tsx "$1" "$2" full',
+          'ulimit -f 2048 && exec "$0" --conditions=source --import tsx "$1" "$2" full',
           process.execPath,
           child,
           path,

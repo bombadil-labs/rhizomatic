@@ -72,10 +72,14 @@ function generator(seed: number) {
 
 /** The child, serving purges; one line at a time from its output. */
 function server() {
-  const proc = spawn(process.execPath, ["--import", "tsx", childScript, "-", "-", "serve", "[]"], {
-    cwd: resolve(here, ".."),
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", childScript, "-", "-", "serve", "[]"],
+    {
+      cwd: resolve(here, ".."),
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   let errors = "";
   proc.stderr.on("data", (chunk: Buffer) => (errors += chunk.toString()));
   const lines: string[] = [];

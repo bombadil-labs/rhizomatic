@@ -38113,16 +38113,6 @@
       "semantics": "Native algebra API HVEntry.readings implements SPEC-2 HView algebra at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:hvEntryToCbor",
-      "owner": "algebra",
-      "symbol": "hvEntryToCbor",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/algebra/hview.ts",
-      "contract": "rhizomatic.algebra/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native algebra API hvEntryToCbor implements SPEC-2 HView algebra at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/algebra.ts:HView",
       "owner": "algebra",
       "symbol": "HView",
@@ -38263,16 +38253,6 @@
       "semantics": "Native delta API CborValue.v implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/cbor.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:compareUtf8",
-      "owner": "delta",
-      "symbol": "compareUtf8",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/cbor.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API compareUtf8 implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/cbor.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/algebra.ts:decode",
       "owner": "delta",
       "symbol": "decode",
@@ -38281,16 +38261,6 @@
       "contract": "rhizomatic.delta/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native delta API decode implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/cbor.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:decodeWithGuard",
-      "owner": "delta",
-      "symbol": "decodeWithGuard",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/cbor.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API decodeWithGuard implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/cbor.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:encode",
@@ -38383,36 +38353,6 @@
       "semantics": "Native delta API computeId implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/delta.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:idOfOwn",
-      "owner": "delta",
-      "symbol": "idOfOwn",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/delta.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API idOfOwn implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/delta.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:validClaims",
-      "owner": "delta",
-      "symbol": "validClaims",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/delta.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API validClaims implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/delta.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:bytesToHex",
-      "owner": "delta",
-      "symbol": "bytesToHex",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/hash.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API bytesToHex implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/hash.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/algebra.ts:contentAddress",
       "owner": "delta",
       "symbol": "contentAddress",
@@ -38423,16 +38363,6 @@
       "semantics": "Native delta API contentAddress implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/hash.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:captureDeltaDebugDelivery",
-      "owner": "delta",
-      "symbol": "captureDeltaDebugDelivery",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/json-profile.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API captureDeltaDebugDelivery implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/json-profile.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/algebra.ts:claimsToJson",
       "owner": "delta",
       "symbol": "claimsToJson",
@@ -38441,26 +38371,6 @@
       "contract": "rhizomatic.delta/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native delta API claimsToJson implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/json-profile.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:DeltaDebugCaptureError",
-      "owner": "delta",
-      "symbol": "DeltaDebugCaptureError",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/json-profile.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API DeltaDebugCaptureError implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/json-profile.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:DeltaDebugCaptureError#code",
-      "owner": "delta",
-      "symbol": "DeltaDebugCaptureError.code",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/json-profile.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API DeltaDebugCaptureError.code implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/json-profile.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:parseClaims",
@@ -38481,16 +38391,6 @@
       "contract": "rhizomatic.delta/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native delta API manifestMemberIds implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/manifest.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:memberIdsOf",
-      "owner": "delta",
-      "symbol": "memberIdsOf",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/manifest.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API memberIdsOf implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/manifest.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:negationPredicate",
@@ -38521,76 +38421,6 @@
       "contract": "rhizomatic.delta/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native delta API Suppression implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/negation.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:isPlainObject",
-      "owner": "delta",
-      "symbol": "isPlainObject",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API isPlainObject implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:ownClaims",
-      "owner": "delta",
-      "symbol": "ownClaims",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API ownClaims implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:ownDelta",
-      "owner": "delta",
-      "symbol": "ownDelta",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API ownDelta implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:ownField",
-      "owner": "delta",
-      "symbol": "ownField",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API ownField implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:sigOf",
-      "owner": "delta",
-      "symbol": "sigOf",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API sigOf implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:validBefore",
-      "owner": "delta",
-      "symbol": "validBefore",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API validBefore implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:validUntilOf",
-      "owner": "delta",
-      "symbol": "validUntilOf",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API validUntilOf implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:ParseError",
@@ -38793,16 +38623,6 @@
       "semantics": "Native delta API fork implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/set.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:holdChecked",
-      "owner": "delta",
-      "symbol": "holdChecked",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/set.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API holdChecked implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/set.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/algebra.ts:makeDelta",
       "owner": "delta",
       "symbol": "makeDelta",
@@ -38883,16 +38703,6 @@
       "semantics": "Native delta API Verification implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/sign.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:verifyCanonicalDelta",
-      "owner": "delta",
-      "symbol": "verifyCanonicalDelta",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/sign.ts",
-      "contract": "rhizomatic.delta/canonical-appearance/1",
-      "classification": "compatibility_reexport",
-      "semantics": "verifyCanonicalDelta: Additional native verifier requires canonical lowercase author/signature debug spelling while preserving the legacy byte verifier API. It performs no key lookup or observations. R-08, R-18, R-27; definition implementations/ts/packages/algebra/src/delta/sign.ts."
-    },
-    {
       "id": "ts:packages/algebra.ts:verifyDelta",
       "owner": "delta",
       "symbol": "verifyDelta",
@@ -38901,16 +38711,6 @@
       "contract": "rhizomatic.delta/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native delta API verifyDelta implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/sign.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:verifyOwnDelta",
-      "owner": "delta",
-      "symbol": "verifyOwnDelta",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/sign.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API verifyOwnDelta implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/sign.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:DeltaSource",
@@ -38961,16 +38761,6 @@
       "contract": "rhizomatic.delta/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native delta API DeltaSource.subset implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/source.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:asObject",
-      "owner": "delta",
-      "symbol": "asObject",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/delta/strict.ts",
-      "contract": "rhizomatic.delta/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native delta API asObject implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/strict.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:Claims",
@@ -39573,16 +39363,6 @@
       "semantics": "Native resolve API ChildMemo.put implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/resolve/eval.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:evalMaterializationTerm",
-      "owner": "resolve",
-      "symbol": "evalMaterializationTerm",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/resolve/eval.ts",
-      "contract": "rhizomatic.materialization/gather/1",
-      "classification": "compatibility_reexport",
-      "semantics": "evalMaterializationTerm: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/resolve/eval.ts."
-    },
-    {
       "id": "ts:packages/algebra.ts:EvalResult",
       "owner": "resolve",
       "symbol": "EvalResult",
@@ -39713,16 +39493,6 @@
       "semantics": "Native resolve API resultCanonicalHex implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/resolve/eval.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:EvaluationResourceLimit",
-      "owner": "resolve",
-      "symbol": "EvaluationResourceLimit",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/resolve/evaluation-budget.ts",
-      "contract": "rhizomatic.materialization/gather/1",
-      "classification": "compatibility_reexport",
-      "semantics": "EvaluationResourceLimit: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/resolve/evaluation-budget.ts."
-    },
-    {
       "id": "ts:packages/algebra.ts:readCommandDefinition",
       "owner": "schema-load",
       "symbol": "readCommandDefinition",
@@ -39731,16 +39501,6 @@
       "contract": "rhizomatic.schema-load/exact-definition/1",
       "classification": "compatibility_reexport",
       "semantics": "readCommandDefinition: Read one explicitly selected canonical signed SPEC3 definition act with exactly four roles, alg1 and explicit evaluation time. No latest-entity or global registry selection. R-20, R-22; definition implementations/ts/packages/algebra/src/schema-load/command-definitions.ts."
-    },
-    {
-      "id": "ts:packages/algebra.ts:readMaterializationDefinitions",
-      "owner": "schema-load",
-      "symbol": "readMaterializationDefinitions",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/schema-load/command-definitions.ts",
-      "contract": "rhizomatic.materialization/gather/1",
-      "classification": "compatibility_reexport",
-      "semantics": "readMaterializationDefinitions: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/schema-load/command-definitions.ts."
     },
     {
       "id": "ts:packages/algebra.ts:LensBinding",
@@ -39993,26 +39753,6 @@
       "semantics": "validateCommandProgram: Validate top pins, kind-specific duplicate names, complete reachable named/pinned references, cycles, operator sorts, principal predicates and binding environments in deterministic category order; construct only the selected registry. R-22, R-23; definition implementations/ts/packages/algebra/src/schema/command-program.ts."
     },
     {
-      "id": "ts:packages/algebra.ts:validateMaterializationProgram",
-      "owner": "schema",
-      "symbol": "validateMaterializationProgram",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/schema/command-program.ts",
-      "contract": "rhizomatic.materialization/gather/1",
-      "classification": "compatibility_reexport",
-      "semantics": "validateMaterializationProgram: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/schema/command-program.ts."
-    },
-    {
-      "id": "ts:packages/algebra.ts:validateMaterializationReading",
-      "owner": "schema",
-      "symbol": "validateMaterializationReading",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/schema/command-program.ts",
-      "contract": "rhizomatic.materialization/gather/1",
-      "classification": "compatibility_reexport",
-      "semantics": "validateMaterializationReading: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/schema/command-program.ts."
-    },
-    {
       "id": "ts:packages/algebra.ts:collectReadingRefs",
       "owner": "schema",
       "symbol": "collectReadingRefs",
@@ -40151,16 +39891,6 @@
       "contract": "rhizomatic.schema/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native schema API SchemaRegistry.build implements SPEC-3 registry name/hash lookup at implementations/ts/packages/algebra/src/schema/schema.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:bindReadingVariables",
-      "owner": "syntax",
-      "symbol": "bindReadingVariables",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/bind-reading.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API bindReadingVariables implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/bind-reading.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:DEFAULT_READING_APPEARANCE_LIMITS",
@@ -40523,46 +40253,6 @@
       "semantics": "Native syntax API Schema.alg implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:SchemaRefT",
-      "owner": "syntax",
-      "symbol": "SchemaRefT",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API SchemaRefT implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:SchemaRefT#kind",
-      "owner": "syntax",
-      "symbol": "SchemaRefT.kind",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API SchemaRefT.kind implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:SchemaRefT#name",
-      "owner": "syntax",
-      "symbol": "SchemaRefT.name",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API SchemaRefT.name implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:SchemaRefT#hash",
-      "owner": "syntax",
-      "symbol": "SchemaRefT.hash",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API SchemaRefT.hash implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/algebra.ts:Term",
       "owner": "syntax",
       "symbol": "Term",
@@ -40743,16 +40433,6 @@
       "semantics": "Native syntax API View.value implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/algebra.ts:Bindings",
-      "owner": "syntax",
-      "symbol": "Bindings",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/pred.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API Bindings implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/pred.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/algebra.ts:Cmp",
       "owner": "syntax",
       "symbol": "Cmp",
@@ -40781,16 +40461,6 @@
       "contract": "rhizomatic.syntax/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native syntax API evalPred implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/pred.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:evalPredOn",
-      "owner": "syntax",
-      "symbol": "evalPredOn",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/pred.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API evalPredOn implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/pred.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:PPred",
@@ -41161,16 +40831,6 @@
       "contract": "rhizomatic.syntax/reading-appearance/1",
       "classification": "compatibility_reexport",
       "semantics": "encodeReadingAppearance: SPEC-16 lossless canonical full Schema appearances preserve optional name/alg separately from unchanged props/default schemaHash. Strict receiving decode, explicit semantic AST budgets and fixed error categories. Pure evidence codec, no execution/source permission claim. MR-04, MR-05, MR-07; definition implementations/ts/packages/algebra/src/syntax/reading-appearance.ts."
-    },
-    {
-      "id": "ts:packages/algebra.ts:termContainsInView",
-      "owner": "syntax",
-      "symbol": "termContainsInView",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/term-analysis.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API termContainsInView implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/term-analysis.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:cborToJson",
@@ -43053,16 +42713,6 @@
       "semantics": "decodeMaterializationBindingSpec: Exact boot binding plus metadata-only capture/authority testimony and separate full snapshot; host grant required. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/peer/src/federation/materialization-source.ts."
     },
     {
-      "id": "ts:packages/peer.ts:decodeMaterializationCaptureBasis",
-      "owner": "federation",
-      "symbol": "decodeMaterializationCaptureBasis",
-      "source": "implementations/ts/packages/peer/src/index.ts",
-      "definition": "implementations/ts/packages/peer/src/federation/materialization-source.ts",
-      "contract": "rhizomatic.materialization/1/capture",
-      "classification": "compatibility_reexport",
-      "semantics": "decodeMaterializationCaptureBasis: Exact boot binding plus metadata-only capture/authority testimony and separate full snapshot; host grant required. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/peer/src/federation/materialization-source.ts."
-    },
-    {
       "id": "ts:packages/peer.ts:decodeMaterializationSnapshot",
       "owner": "federation",
       "symbol": "decodeMaterializationSnapshot",
@@ -43071,16 +42721,6 @@
       "contract": "rhizomatic.materialization/1/capture",
       "classification": "compatibility_reexport",
       "semantics": "decodeMaterializationSnapshot: Exact boot binding plus metadata-only capture/authority testimony and separate full snapshot; host grant required. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/peer/src/federation/materialization-source.ts."
-    },
-    {
-      "id": "ts:packages/peer.ts:decodeMaterializationSnapshotEvidence",
-      "owner": "federation",
-      "symbol": "decodeMaterializationSnapshotEvidence",
-      "source": "implementations/ts/packages/peer/src/index.ts",
-      "definition": "implementations/ts/packages/peer/src/federation/materialization-source.ts",
-      "contract": "rhizomatic.materialization/1/capture",
-      "classification": "compatibility_reexport",
-      "semantics": "decodeMaterializationSnapshotEvidence: Exact boot binding plus metadata-only capture/authority testimony and separate full snapshot; host grant required. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/peer/src/federation/materialization-source.ts."
     },
     {
       "id": "ts:packages/peer.ts:DEFAULT_MATERIALIZATION_SOURCE_LIMITS",
@@ -49073,16 +48713,6 @@
       "semantics": "Native storage API ArrivalRecord.sender implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/arrival-record.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/store.ts:ownFields",
-      "owner": "storage",
-      "symbol": "ownFields",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/copy.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API ownFields implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/copy.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/store.ts:DigestConformanceReport",
       "owner": "storage",
       "symbol": "DigestConformanceReport",
@@ -49293,16 +48923,6 @@
       "semantics": "Native storage API createFetchCache implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/store.ts:createReadCache",
-      "owner": "storage",
-      "symbol": "createReadCache",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API createReadCache implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/store.ts:FetchCache",
       "owner": "storage",
       "symbol": "FetchCache",
@@ -49391,66 +49011,6 @@
       "contract": "rhizomatic.storage/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native storage API FetchCache.source implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:HeldMembers",
-      "owner": "storage",
-      "symbol": "HeldMembers",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API HeldMembers implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:HeldMembers#get",
-      "owner": "storage",
-      "symbol": "HeldMembers.get",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API HeldMembers.get implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:HeldMembers#arrival",
-      "owner": "storage",
-      "symbol": "HeldMembers.arrival",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API HeldMembers.arrival implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:HeldMembers#targets",
-      "owner": "storage",
-      "symbol": "HeldMembers.targets",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API HeldMembers.targets implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:HeldMembers#negators",
-      "owner": "storage",
-      "symbol": "HeldMembers.negators",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API HeldMembers.negators implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:HeldMembers#subset",
-      "owner": "storage",
-      "symbol": "HeldMembers.subset",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API HeldMembers.subset implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/store.ts:FeedFollower",
@@ -49823,26 +49383,6 @@
       "semantics": "Native storage API freshnessVectors implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness-vectors.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/store.ts:advanceCapture",
-      "owner": "storage",
-      "symbol": "advanceCapture",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/freshness.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API advanceCapture implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:answeredOnly",
-      "owner": "storage",
-      "symbol": "answeredOnly",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/freshness.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API answeredOnly implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/store.ts:Capture",
       "owner": "storage",
       "symbol": "Capture",
@@ -49921,16 +49461,6 @@
       "contract": "rhizomatic.storage/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native storage API Capture.[CAPTURE] implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:checkedThrough",
-      "owner": "storage",
-      "symbol": "checkedThrough",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/freshness.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API checkedThrough implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/store.ts:checkFresh",
@@ -50613,236 +50143,6 @@
       "semantics": "Native storage API ScopeSource.subset implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/algebra/src/delta/source.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:packages/store.ts:missing",
-      "owner": "storage",
-      "symbol": "missing",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API missing implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run",
-      "owner": "storage",
-      "symbol": "Run",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#holdings",
-      "owner": "storage",
-      "symbol": "Run.holdings",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.holdings implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#reference",
-      "owner": "storage",
-      "symbol": "Run.reference",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.reference implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#store",
-      "owner": "storage",
-      "symbol": "Run.store",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.store implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#checkFeeds",
-      "owner": "storage",
-      "symbol": "Run.checkFeeds",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.checkFeeds implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#ownerOf",
-      "owner": "storage",
-      "symbol": "Run.ownerOf",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.ownerOf implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#resolve",
-      "owner": "storage",
-      "symbol": "Run.resolve",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.resolve implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#model",
-      "owner": "storage",
-      "symbol": "Run.model",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.model implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#delta",
-      "owner": "storage",
-      "symbol": "Run.delta",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.delta implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#ids",
-      "owner": "storage",
-      "symbol": "Run.ids",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.ids implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#peerId",
-      "owner": "storage",
-      "symbol": "Run.peerId",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.peerId implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#peer",
-      "owner": "storage",
-      "symbol": "Run.peer",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.peer implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#held",
-      "owner": "storage",
-      "symbol": "Run.held",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.held implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#snapshot",
-      "owner": "storage",
-      "symbol": "Run.snapshot",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.snapshot implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#pushdown",
-      "owner": "storage",
-      "symbol": "Run.pushdown",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.pushdown implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#matches",
-      "owner": "storage",
-      "symbol": "Run.matches",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.matches implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#sameArrival",
-      "owner": "storage",
-      "symbol": "Run.sameArrival",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.sameArrival implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#members",
-      "owner": "storage",
-      "symbol": "Run.members",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.members implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#applied",
-      "owner": "storage",
-      "symbol": "Run.applied",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.applied implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#step",
-      "owner": "storage",
-      "symbol": "Run.step",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.step implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#steps",
-      "owner": "storage",
-      "symbol": "Run.steps",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.steps implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:Run#scopeCase",
-      "owner": "storage",
-      "symbol": "Run.scopeCase",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API Run.scopeCase implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:packages/store.ts:runStoreConformance",
       "owner": "storage",
       "symbol": "runStoreConformance",
@@ -50981,316 +50281,6 @@
       "contract": "rhizomatic.storage/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native storage API StoreVectors.scope implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep",
-      "owner": "storage",
-      "symbol": "StoreVectorStep",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#op",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.op",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.op implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#peer",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.peer",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.peer implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#erasure",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.erasure",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.erasure implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#appFormat",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.appFormat",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.appFormat implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#expect",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.expect",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.expect implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#handle",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.handle",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.handle implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#revisionAs",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.revisionAs",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.revisionAs implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#expectedHead",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.expectedHead",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.expectedHead implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#nextHead",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.nextHead",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.nextHead implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#frame",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.frame",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.frame implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#added",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.added",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.added implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#ids",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.ids",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.ids implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#snapshot",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.snapshot",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.snapshot implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#entities",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.entities",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.entities implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#anchors",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.anchors",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.anchors implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#pushdown",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.pushdown",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.pushdown implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#exclude",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.exclude",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.exclude implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#as",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.as",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.as implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#from",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.from",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.from implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:StoreVectorStep#to",
-      "owner": "storage",
-      "symbol": "StoreVectorStep.to",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API StoreVectorStep.to implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorHeader",
-      "owner": "storage",
-      "symbol": "VectorHeader",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorHeader implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorHeader#note",
-      "owner": "storage",
-      "symbol": "VectorHeader.note",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorHeader.note implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorHeader#reference",
-      "owner": "storage",
-      "symbol": "VectorHeader.reference",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorHeader.reference implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorHeader#peers",
-      "owner": "storage",
-      "symbol": "VectorHeader.peers",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorHeader.peers implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorHeader#deltas",
-      "owner": "storage",
-      "symbol": "VectorHeader.deltas",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorHeader.deltas implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorPushdown",
-      "owner": "storage",
-      "symbol": "VectorPushdown",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorPushdown implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorPushdown#timestampAtMost",
-      "owner": "storage",
-      "symbol": "VectorPushdown.timestampAtMost",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorPushdown.timestampAtMost implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorPushdown#arrivalAtMost",
-      "owner": "storage",
-      "symbol": "VectorPushdown.arrivalAtMost",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorPushdown.arrivalAtMost implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorPushdown#excludeIds",
-      "owner": "storage",
-      "symbol": "VectorPushdown.excludeIds",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorPushdown.excludeIds implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/store.ts:VectorRequirement",
-      "owner": "storage",
-      "symbol": "VectorRequirement",
-      "source": "implementations/ts/packages/store/src/index.ts",
-      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
-      "contract": "rhizomatic.storage/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native storage API VectorRequirement implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/store.ts:storeVectors",
@@ -53141,6 +52131,1156 @@
       "contract": "rhizomatic.storage/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native storage API SqliteStoreOptions.restored implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store-sqlite/src/storage/sqlite-store.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:federation/materialization-control.ts:MaterializationControlCasStore",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore",
+      "source": "implementations/ts/packages/peer/src/federation/materialization-control.ts",
+      "definition": "implementations/ts/packages/peer/src/federation/materialization-control.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "native_extension",
+      "semantics": "Native federation API MaterializationControlCasStore implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/peer/src/federation/materialization-control.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
+    },
+    {
+      "id": "ts:federation/materialization-control.ts:MaterializationControlCasStore#initialize",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore.initialize",
+      "source": "implementations/ts/packages/peer/src/federation/materialization-control.ts",
+      "definition": "implementations/ts/packages/store/src/storage/materialization-store.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native federation API MaterializationControlCasStore.initialize implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/store/src/storage/materialization-store.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:federation/materialization-control.ts:MaterializationControlCasStore#read",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore.read",
+      "source": "implementations/ts/packages/peer/src/federation/materialization-control.ts",
+      "definition": "implementations/ts/packages/store/src/storage/materialization-store.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native federation API MaterializationControlCasStore.read implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/store/src/storage/materialization-store.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:federation/materialization-control.ts:MaterializationControlCasStore#compareAndSet",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore.compareAndSet",
+      "source": "implementations/ts/packages/peer/src/federation/materialization-control.ts",
+      "definition": "implementations/ts/packages/store/src/storage/materialization-store.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native federation API MaterializationControlCasStore.compareAndSet implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/store/src/storage/materialization-store.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:hvEntryToCbor",
+      "owner": "algebra",
+      "symbol": "hvEntryToCbor",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/algebra/hview.ts",
+      "contract": "rhizomatic.algebra/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native algebra API hvEntryToCbor implements SPEC-2 HView algebra at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:compareUtf8",
+      "owner": "delta",
+      "symbol": "compareUtf8",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/cbor.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API compareUtf8 implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/cbor.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:decodeWithGuard",
+      "owner": "delta",
+      "symbol": "decodeWithGuard",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/cbor.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API decodeWithGuard implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/cbor.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:idOfOwn",
+      "owner": "delta",
+      "symbol": "idOfOwn",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/delta.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API idOfOwn implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/delta.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:validClaims",
+      "owner": "delta",
+      "symbol": "validClaims",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/delta.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API validClaims implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/delta.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:bytesToHex",
+      "owner": "delta",
+      "symbol": "bytesToHex",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/hash.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API bytesToHex implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/hash.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:captureDeltaDebugDelivery",
+      "owner": "delta",
+      "symbol": "captureDeltaDebugDelivery",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/json-profile.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API captureDeltaDebugDelivery implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/json-profile.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:DeltaDebugCaptureError",
+      "owner": "delta",
+      "symbol": "DeltaDebugCaptureError",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/json-profile.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API DeltaDebugCaptureError implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/json-profile.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:DeltaDebugCaptureError#code",
+      "owner": "delta",
+      "symbol": "DeltaDebugCaptureError.code",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/json-profile.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API DeltaDebugCaptureError.code implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/json-profile.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:memberIdsOf",
+      "owner": "delta",
+      "symbol": "memberIdsOf",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/manifest.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API memberIdsOf implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/manifest.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:isPlainObject",
+      "owner": "delta",
+      "symbol": "isPlainObject",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API isPlainObject implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:ownClaims",
+      "owner": "delta",
+      "symbol": "ownClaims",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API ownClaims implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:ownDelta",
+      "owner": "delta",
+      "symbol": "ownDelta",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API ownDelta implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:ownField",
+      "owner": "delta",
+      "symbol": "ownField",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API ownField implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:sigOf",
+      "owner": "delta",
+      "symbol": "sigOf",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API sigOf implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:validBefore",
+      "owner": "delta",
+      "symbol": "validBefore",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API validBefore implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:validUntilOf",
+      "owner": "delta",
+      "symbol": "validUntilOf",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/own.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API validUntilOf implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/own.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:holdChecked",
+      "owner": "delta",
+      "symbol": "holdChecked",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/set.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API holdChecked implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/set.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:verifyCanonicalDelta",
+      "owner": "delta",
+      "symbol": "verifyCanonicalDelta",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/sign.ts",
+      "contract": "rhizomatic.delta/canonical-appearance/1",
+      "classification": "compatibility_reexport",
+      "semantics": "verifyCanonicalDelta: Additional native verifier requires canonical lowercase author/signature debug spelling while preserving the legacy byte verifier API. It performs no key lookup or observations. R-08, R-18, R-27; definition implementations/ts/packages/algebra/src/delta/sign.ts."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:verifyOwnDelta",
+      "owner": "delta",
+      "symbol": "verifyOwnDelta",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/sign.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API verifyOwnDelta implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/sign.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:asObject",
+      "owner": "delta",
+      "symbol": "asObject",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/delta/strict.ts",
+      "contract": "rhizomatic.delta/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native delta API asObject implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/strict.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:evalMaterializationTerm",
+      "owner": "resolve",
+      "symbol": "evalMaterializationTerm",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/resolve/eval.ts",
+      "contract": "rhizomatic.materialization/gather/1",
+      "classification": "compatibility_reexport",
+      "semantics": "evalMaterializationTerm: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/resolve/eval.ts."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:EvaluationResourceLimit",
+      "owner": "resolve",
+      "symbol": "EvaluationResourceLimit",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/resolve/evaluation-budget.ts",
+      "contract": "rhizomatic.materialization/gather/1",
+      "classification": "compatibility_reexport",
+      "semantics": "EvaluationResourceLimit: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/resolve/evaluation-budget.ts."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:readMaterializationDefinitions",
+      "owner": "schema-load",
+      "symbol": "readMaterializationDefinitions",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/schema-load/command-definitions.ts",
+      "contract": "rhizomatic.materialization/gather/1",
+      "classification": "compatibility_reexport",
+      "semantics": "readMaterializationDefinitions: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/schema-load/command-definitions.ts."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:validateMaterializationProgram",
+      "owner": "schema",
+      "symbol": "validateMaterializationProgram",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/schema/command-program.ts",
+      "contract": "rhizomatic.materialization/gather/1",
+      "classification": "compatibility_reexport",
+      "semantics": "validateMaterializationProgram: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/schema/command-program.ts."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:validateMaterializationReading",
+      "owner": "schema",
+      "symbol": "validateMaterializationReading",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/schema/command-program.ts",
+      "contract": "rhizomatic.materialization/gather/1",
+      "classification": "compatibility_reexport",
+      "semantics": "validateMaterializationReading: Gather at explicit operand/definition/serving context from granted exact source; complete envelope result. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/algebra/src/schema/command-program.ts."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:bindReadingVariables",
+      "owner": "syntax",
+      "symbol": "bindReadingVariables",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/bind-reading.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API bindReadingVariables implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/bind-reading.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:SchemaRefT",
+      "owner": "syntax",
+      "symbol": "SchemaRefT",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API SchemaRefT implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:SchemaRefT#kind",
+      "owner": "syntax",
+      "symbol": "SchemaRefT.kind",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API SchemaRefT.kind implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:SchemaRefT#name",
+      "owner": "syntax",
+      "symbol": "SchemaRefT.name",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API SchemaRefT.name implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:SchemaRefT#hash",
+      "owner": "syntax",
+      "symbol": "SchemaRefT.hash",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API SchemaRefT.hash implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:Bindings",
+      "owner": "syntax",
+      "symbol": "Bindings",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/pred.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API Bindings implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/pred.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:evalPredOn",
+      "owner": "syntax",
+      "symbol": "evalPredOn",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/pred.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API evalPredOn implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/pred.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:termContainsInView",
+      "owner": "syntax",
+      "symbol": "termContainsInView",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/term-analysis.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native syntax API termContainsInView implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/term-analysis.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:EvidenceHView",
+      "owner": "resolve",
+      "symbol": "EvidenceHView",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/resolve/evidence.ts",
+      "contract": "rhizomatic.resolve/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native resolve API EvidenceHView implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/resolve/evidence.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:EvidenceHView#id",
+      "owner": "resolve",
+      "symbol": "EvidenceHView.id",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/algebra/hview.ts",
+      "contract": "rhizomatic.resolve/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native resolve API EvidenceHView.id implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:EvidenceHView#props",
+      "owner": "resolve",
+      "symbol": "EvidenceHView.props",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/algebra/hview.ts",
+      "contract": "rhizomatic.resolve/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native resolve API EvidenceHView.props implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/peer-internal.ts:decodeMaterializationCaptureBasis",
+      "owner": "federation",
+      "symbol": "decodeMaterializationCaptureBasis",
+      "source": "implementations/ts/packages/peer/src/internal.ts",
+      "definition": "implementations/ts/packages/peer/src/federation/materialization-source.ts",
+      "contract": "rhizomatic.materialization/1/capture",
+      "classification": "compatibility_reexport",
+      "semantics": "decodeMaterializationCaptureBasis: Exact boot binding plus metadata-only capture/authority testimony and separate full snapshot; host grant required. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/peer/src/federation/materialization-source.ts."
+    },
+    {
+      "id": "ts:packages/peer-internal.ts:decodeMaterializationSnapshotEvidence",
+      "owner": "federation",
+      "symbol": "decodeMaterializationSnapshotEvidence",
+      "source": "implementations/ts/packages/peer/src/internal.ts",
+      "definition": "implementations/ts/packages/peer/src/federation/materialization-source.ts",
+      "contract": "rhizomatic.materialization/1/capture",
+      "classification": "compatibility_reexport",
+      "semantics": "decodeMaterializationSnapshotEvidence: Exact boot binding plus metadata-only capture/authority testimony and separate full snapshot; host grant required. MR-08, MR-09, MR-10, MR-11, MR-12, MR-19, MR-20, MR-21, MR-22; definition implementations/ts/packages/peer/src/federation/materialization-source.ts."
+    },
+    {
+      "id": "ts:packages/peer-internal.ts:MaterializationControlCasStore",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore",
+      "source": "implementations/ts/packages/peer/src/internal.ts",
+      "definition": "implementations/ts/packages/peer/src/federation/materialization-control.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native federation API MaterializationControlCasStore implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/peer/src/federation/materialization-control.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/peer-internal.ts:MaterializationControlCasStore#initialize",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore.initialize",
+      "source": "implementations/ts/packages/peer/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/materialization-store.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native federation API MaterializationControlCasStore.initialize implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/store/src/storage/materialization-store.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/peer-internal.ts:MaterializationControlCasStore#read",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore.read",
+      "source": "implementations/ts/packages/peer/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/materialization-store.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native federation API MaterializationControlCasStore.read implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/store/src/storage/materialization-store.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/peer-internal.ts:MaterializationControlCasStore#compareAndSet",
+      "owner": "federation",
+      "symbol": "MaterializationControlCasStore.compareAndSet",
+      "source": "implementations/ts/packages/peer/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/materialization-store.ts",
+      "contract": "rhizomatic.federation/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native federation API MaterializationControlCasStore.compareAndSet implements SPEC-6 explicit admission/durability/transport capabilities at implementations/ts/packages/store/src/storage/materialization-store.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:ownFields",
+      "owner": "storage",
+      "symbol": "ownFields",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/copy.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API ownFields implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/copy.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:createReadCache",
+      "owner": "storage",
+      "symbol": "createReadCache",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API createReadCache implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:HeldMembers",
+      "owner": "storage",
+      "symbol": "HeldMembers",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API HeldMembers implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:HeldMembers#get",
+      "owner": "storage",
+      "symbol": "HeldMembers.get",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API HeldMembers.get implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:HeldMembers#arrival",
+      "owner": "storage",
+      "symbol": "HeldMembers.arrival",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API HeldMembers.arrival implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:HeldMembers#targets",
+      "owner": "storage",
+      "symbol": "HeldMembers.targets",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API HeldMembers.targets implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:HeldMembers#negators",
+      "owner": "storage",
+      "symbol": "HeldMembers.negators",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API HeldMembers.negators implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:HeldMembers#subset",
+      "owner": "storage",
+      "symbol": "HeldMembers.subset",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/fetch-cache.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API HeldMembers.subset implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/fetch-cache.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:advanceCapture",
+      "owner": "storage",
+      "symbol": "advanceCapture",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/freshness.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API advanceCapture implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:answeredOnly",
+      "owner": "storage",
+      "symbol": "answeredOnly",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/freshness.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API answeredOnly implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:checkedThrough",
+      "owner": "storage",
+      "symbol": "checkedThrough",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/freshness.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API checkedThrough implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/freshness.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:missing",
+      "owner": "storage",
+      "symbol": "missing",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API missing implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run",
+      "owner": "storage",
+      "symbol": "Run",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#holdings",
+      "owner": "storage",
+      "symbol": "Run.holdings",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.holdings implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#reference",
+      "owner": "storage",
+      "symbol": "Run.reference",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.reference implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#store",
+      "owner": "storage",
+      "symbol": "Run.store",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.store implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#checkFeeds",
+      "owner": "storage",
+      "symbol": "Run.checkFeeds",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.checkFeeds implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#ownerOf",
+      "owner": "storage",
+      "symbol": "Run.ownerOf",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.ownerOf implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#resolve",
+      "owner": "storage",
+      "symbol": "Run.resolve",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.resolve implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#model",
+      "owner": "storage",
+      "symbol": "Run.model",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.model implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#delta",
+      "owner": "storage",
+      "symbol": "Run.delta",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.delta implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#ids",
+      "owner": "storage",
+      "symbol": "Run.ids",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.ids implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#peerId",
+      "owner": "storage",
+      "symbol": "Run.peerId",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.peerId implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#peer",
+      "owner": "storage",
+      "symbol": "Run.peer",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.peer implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#held",
+      "owner": "storage",
+      "symbol": "Run.held",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.held implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#snapshot",
+      "owner": "storage",
+      "symbol": "Run.snapshot",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.snapshot implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#pushdown",
+      "owner": "storage",
+      "symbol": "Run.pushdown",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.pushdown implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#matches",
+      "owner": "storage",
+      "symbol": "Run.matches",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.matches implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#sameArrival",
+      "owner": "storage",
+      "symbol": "Run.sameArrival",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.sameArrival implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#members",
+      "owner": "storage",
+      "symbol": "Run.members",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.members implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#applied",
+      "owner": "storage",
+      "symbol": "Run.applied",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.applied implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#step",
+      "owner": "storage",
+      "symbol": "Run.step",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.step implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#steps",
+      "owner": "storage",
+      "symbol": "Run.steps",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.steps implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:Run#scopeCase",
+      "owner": "storage",
+      "symbol": "Run.scopeCase",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-conformance.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API Run.scopeCase implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-conformance.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep",
+      "owner": "storage",
+      "symbol": "StoreVectorStep",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#op",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.op",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.op implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#peer",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.peer",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.peer implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#erasure",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.erasure",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.erasure implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#appFormat",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.appFormat",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.appFormat implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#expect",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.expect",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.expect implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#handle",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.handle",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.handle implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#revisionAs",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.revisionAs",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.revisionAs implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#expectedHead",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.expectedHead",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.expectedHead implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#nextHead",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.nextHead",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.nextHead implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#frame",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.frame",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.frame implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#added",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.added",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.added implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#ids",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.ids",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.ids implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#snapshot",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.snapshot",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.snapshot implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#entities",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.entities",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.entities implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#anchors",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.anchors",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.anchors implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#pushdown",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.pushdown",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.pushdown implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#exclude",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.exclude",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.exclude implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#as",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.as",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.as implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#from",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.from",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.from implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:StoreVectorStep#to",
+      "owner": "storage",
+      "symbol": "StoreVectorStep.to",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API StoreVectorStep.to implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorHeader",
+      "owner": "storage",
+      "symbol": "VectorHeader",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorHeader implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorHeader#note",
+      "owner": "storage",
+      "symbol": "VectorHeader.note",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorHeader.note implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorHeader#reference",
+      "owner": "storage",
+      "symbol": "VectorHeader.reference",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorHeader.reference implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorHeader#peers",
+      "owner": "storage",
+      "symbol": "VectorHeader.peers",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorHeader.peers implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorHeader#deltas",
+      "owner": "storage",
+      "symbol": "VectorHeader.deltas",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorHeader.deltas implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorPushdown",
+      "owner": "storage",
+      "symbol": "VectorPushdown",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorPushdown implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorPushdown#timestampAtMost",
+      "owner": "storage",
+      "symbol": "VectorPushdown.timestampAtMost",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorPushdown.timestampAtMost implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorPushdown#arrivalAtMost",
+      "owner": "storage",
+      "symbol": "VectorPushdown.arrivalAtMost",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorPushdown.arrivalAtMost implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorPushdown#excludeIds",
+      "owner": "storage",
+      "symbol": "VectorPushdown.excludeIds",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorPushdown.excludeIds implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/store-internal.ts:VectorRequirement",
+      "owner": "storage",
+      "symbol": "VectorRequirement",
+      "source": "implementations/ts/packages/store/src/internal.ts",
+      "definition": "implementations/ts/packages/store/src/storage/store-vector-format.ts",
+      "contract": "rhizomatic.storage/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native storage API VectorRequirement implements SPEC-8 physical pack representation and the SPEC-18 store interface at implementations/ts/packages/store/src/storage/store-vector-format.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:resolve/evidence.ts:EvidenceHView",
+      "owner": "resolve",
+      "symbol": "EvidenceHView",
+      "source": "implementations/ts/packages/algebra/src/resolve/evidence.ts",
+      "definition": "implementations/ts/packages/algebra/src/resolve/evidence.ts",
+      "contract": "rhizomatic.resolve/native-api/1",
+      "classification": "native_extension",
+      "semantics": "Native resolve API EvidenceHView implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/resolve/evidence.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
+    },
+    {
+      "id": "ts:resolve/evidence.ts:EvidenceHView#id",
+      "owner": "resolve",
+      "symbol": "EvidenceHView.id",
+      "source": "implementations/ts/packages/algebra/src/resolve/evidence.ts",
+      "definition": "implementations/ts/packages/algebra/src/algebra/hview.ts",
+      "contract": "rhizomatic.resolve/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native resolve API EvidenceHView.id implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:resolve/evidence.ts:EvidenceHView#props",
+      "owner": "resolve",
+      "symbol": "EvidenceHView.props",
+      "source": "implementations/ts/packages/algebra/src/resolve/evidence.ts",
+      "definition": "implementations/ts/packages/algebra/src/algebra/hview.ts",
+      "contract": "rhizomatic.resolve/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native resolve API EvidenceHView.props implements SPEC-2 evaluation and explicit governance at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     }
   ]
 }

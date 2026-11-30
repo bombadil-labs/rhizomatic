@@ -12,12 +12,12 @@ import {
   map,
   tstr,
   type CborValue,
-} from "../../../algebra/src/delta/cbor.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
-import { memberIdsOf } from "../../../algebra/src/delta/manifest.js";
-import { DeltaSet, makeDelta } from "../../../algebra/src/delta/set.js";
-import type { Claims, Delta, Pointer, Target } from "../../../algebra/src/delta/types.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+} from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
+import { DeltaSet, makeDelta } from "@bombadil/rhizomatic-algebra";
+import type { Claims, Delta, Pointer, Target } from "@bombadil/rhizomatic-algebra";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 const PACK_VERSION = 2;
 

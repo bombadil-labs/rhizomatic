@@ -1,12 +1,21 @@
 // SPEC-15: pure description codecs. Verification is attribution, never installation.
-import { decode, encode, map, tstr, float, bool, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { canonicalBytes, validClaims } from "../../../algebra/src/delta/delta.js";
-import { ownDelta, ownField } from "../../../algebra/src/delta/own.js";
-import { asObject } from "../../../algebra/src/delta/strict.js";
-import { claimsToJson, parseClaims } from "../../../algebra/src/delta/json-profile.js";
-import { signClaims, verifyDelta, authorForSeed } from "../../../algebra/src/delta/sign.js";
-import { VOCAB_PREFIX } from "../../../algebra/src/delta/vocab.js";
-import type { Claims, Delta, Pointer, Primitive, Target } from "../../../algebra/src/delta/types.js";
+import {
+  decode,
+  encode,
+  map,
+  tstr,
+  float,
+  bool,
+  type CborValue,
+} from "@bombadil/rhizomatic-algebra";
+import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
+import { validClaims } from "@bombadil/rhizomatic-algebra/internal";
+import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { asObject } from "@bombadil/rhizomatic-algebra/internal";
+import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
+import { signClaims, verifyDelta, authorForSeed } from "@bombadil/rhizomatic-algebra";
+import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
+import type { Claims, Delta, Pointer, Primitive, Target } from "@bombadil/rhizomatic-algebra";
 
 export const COMMAND_PREFIX = `${VOCAB_PREFIX}.command.`;
 export const COMMAND_PROFILE = `${VOCAB_PREFIX}.command/1`;

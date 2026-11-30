@@ -3,34 +3,36 @@
 // at a time from one snapshot and evaluates in memory between rounds. It never scans: a term
 // with no anchors is refused, not served some other way.
 
-import { compareUtf8 } from "../../../algebra/src/delta/cbor.js";
-import type { DeltaSet } from "../../../algebra/src/delta/set.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import type { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import {
   anchorAnalysis,
   hviewAnchors,
   scopeIds,
   type AnchoredRead,
   type UnanchoredReason,
-} from "../../../algebra/src/resolve/anchored.js";
-import type { HView } from "../../../algebra/src/algebra/hview.js";
-import { evalTerm, type ChildMemo, type EvalResult } from "../../../algebra/src/resolve/eval.js";
-import type { SchemaRegistry } from "../../../algebra/src/schema/schema.js";
-import type { SchemaRefT, Term } from "../../../algebra/src/syntax/model.js";
-import type { Bindings } from "../../../algebra/src/syntax/pred.js";
-import type { ArrivalRecord } from "../../../store/src/storage/arrival-record.js";
-import { isPlainObject, ownFields } from "../../../store/src/storage/copy.js";
-import { createReadCache, type HeldMembers } from "../../../store/src/storage/fetch-cache.js";
+} from "@bombadil/rhizomatic-algebra";
+import type { HView } from "@bombadil/rhizomatic-algebra";
+import { evalTerm, type ChildMemo, type EvalResult } from "@bombadil/rhizomatic-algebra";
+import type { SchemaRegistry } from "@bombadil/rhizomatic-algebra";
+import type { SchemaRefT } from "@bombadil/rhizomatic-algebra/internal";
+import type { Term } from "@bombadil/rhizomatic-algebra";
+import type { Bindings } from "@bombadil/rhizomatic-algebra/internal";
+import type { ArrivalRecord } from "@bombadil/rhizomatic-store";
+import { isPlainObject } from "@bombadil/rhizomatic-algebra/internal";
+import { ownFields } from "@bombadil/rhizomatic-store/internal";
+import { createReadCache, type HeldMembers } from "@bombadil/rhizomatic-store/internal";
 import {
   makeCapture,
   rawScope,
   validityWindow,
   type Capture,
   type ValidityWindow,
-} from "../../../store/src/storage/freshness.js";
-import { followFeed, positionOf, type FeedCursor, type Position } from "../../../store/src/storage/follow.js";
-import { withSnapshot } from "../../../store/src/storage/with-snapshot.js";
-import type { ScopeSource } from "../../../store/src/storage/scope-source.js";
+} from "@bombadil/rhizomatic-store";
+import { followFeed, positionOf, type FeedCursor, type Position } from "@bombadil/rhizomatic-store";
+import { withSnapshot } from "@bombadil/rhizomatic-store";
+import type { ScopeSource } from "@bombadil/rhizomatic-store";
 import {
   StoreError,
   StoreFaultError,
@@ -45,8 +47,8 @@ import {
   type ScopeRequest,
   type Snapshot,
   type VerifiedDelta,
-} from "../../../store/src/storage/store.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+} from "@bombadil/rhizomatic-store";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 /**
  * Files a `scope` answer in the read's cache. A member the cache refuses came from the store, so

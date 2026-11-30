@@ -1,7 +1,8 @@
 // SPEC-16 MR-20: contextual readback labels attested commitments separately from recomputed bytes.
-import { type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { contentAddress, bytesToHex } from "../../../algebra/src/delta/hash.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { type CborValue } from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import {
   commandText,
   commandRef,
@@ -20,11 +21,9 @@ import {
   type MaterializationLimits,
   type MaterializationVerb,
 } from "../command-data/materialization-codec.js";
-import {
-  decodeMaterializationSnapshotEvidence,
-  type MaterializationSourceSnapshot,
-} from "../../../peer/src/federation/materialization-source.js";
-import { decodeView, viewCanonicalHex, type View } from "../../../algebra/src/resolve-kernel/resolution.js";
+import { decodeMaterializationSnapshotEvidence } from "@bombadil/rhizomatic-peer/internal";
+import { type MaterializationSourceSnapshot } from "@bombadil/rhizomatic-peer";
+import { decodeView, viewCanonicalHex, type View } from "@bombadil/rhizomatic-algebra";
 import {
   MATERIALIZATION_BASIS_FIELDS,
   materializationBasisProgram,
@@ -53,7 +52,7 @@ import {
   mEqual,
   mFail,
 } from "./materialization-values.js";
-import { validBefore } from "../../../algebra/src/delta/own.js";
+import { validBefore } from "@bombadil/rhizomatic-algebra/internal";
 
 export interface MaterializationResultContext {
   readonly receiver: string;

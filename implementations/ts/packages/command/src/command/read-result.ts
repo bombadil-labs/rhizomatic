@@ -9,11 +9,11 @@ import {
   commandNumber,
   type ReadOutcome,
 } from "../command-data/codec.js";
-import { array, encode, tstr, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
-import { decodeView } from "../../../algebra/src/resolve-kernel/resolution.js";
-import type { View } from "../../../algebra/src/syntax/model.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { array, encode, tstr, type CborValue } from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { decodeView } from "@bombadil/rhizomatic-algebra";
+import type { View } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 /** Full result validation: attribution, optional originating request, and strict View reconstruction.
  * It reads the own copy of each delta (`ownDelta`), once. */
 export function readCommandResult(

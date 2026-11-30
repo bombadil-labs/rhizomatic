@@ -7,7 +7,7 @@
 // are one object, which no caller can reach. A delta is copied by the core's own step
 // (`ownDelta`), so a store and the core read one delta object by one rule (issue #133).
 
-import { isPlainObject, ownDelta } from "../../../algebra/src/delta/own.js";
+import { isPlainObject, ownDelta } from "@bombadil/rhizomatic-algebra/internal";
 import type { ArrivalRecord } from "./arrival-record.js";
 import type { VerifiedDelta } from "./store.js";
 

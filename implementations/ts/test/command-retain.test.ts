@@ -676,6 +676,7 @@ describe("shared command durable retain scenarios", () => {
             const run = spawnSync(
               process.execPath,
               [
+                "--conditions=source",
                 "--import",
                 new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url).pathname,
                 new URL("../tools/command-fixture.ts", import.meta.url).pathname,

@@ -1,16 +1,18 @@
 // Complete supplied evidence validation. Structure/attribution do not prove gather execution.
-import { encode } from "../../../algebra/src/delta/cbor.js";
-import { contentAddress } from "../../../algebra/src/delta/hash.js";
+import { encode } from "@bombadil/rhizomatic-algebra";
+import { contentAddress } from "@bombadil/rhizomatic-algebra";
 import type { MaterializationLimits } from "../command-data/materialization-codec.js";
-import { decodeHViewEnvelope, hviewCanonicalHex, type HView } from "../../../algebra/src/resolve/evidence.js";
-import { EvidenceCodecError } from "../../../algebra/src/syntax/evidence-codec.js";
-import { validateMaterializationReading, CommandProgramError } from "../../../algebra/src/schema/command-program.js";
+import { decodeHViewEnvelope, hviewCanonicalHex } from "@bombadil/rhizomatic-algebra";
+import { type EvidenceHView } from "@bombadil/rhizomatic-algebra/internal";
+import { EvidenceCodecError } from "@bombadil/rhizomatic-algebra";
+import { validateMaterializationReading } from "@bombadil/rhizomatic-algebra/internal";
+import { CommandProgramError } from "@bombadil/rhizomatic-algebra";
 import {
   materializationBasisProgram,
   validateMaterializationBasis,
 } from "./materialization-basis.js";
 import { mBytes, mFields, mText, mId, mFail, mLimit } from "./materialization-values.js";
-import type { CborValue } from "../../../algebra/src/delta/cbor.js";
+import type { CborValue } from "@bombadil/rhizomatic-algebra";
 export function validateGatherMaterializationEvidence(
   body: CborValue,
   limits: MaterializationLimits,
@@ -37,8 +39,8 @@ export function validateMaterializationEnvelope(
   transport: string,
   hviewId: string,
   limits: MaterializationLimits,
-): HView {
-  let hview: HView;
+): EvidenceHView {
+  let hview: EvidenceHView;
   try {
     hview = decodeHViewEnvelope(envelope, {
       artifactBytes: limits.artifactBytes,
@@ -58,7 +60,7 @@ export function validateMaterializationEnvelope(
   }
   const hviewBytes = materializationHexBytes(hviewCanonicalHex(hview));
   if (contentAddress(envelope) !== transport || contentAddress(hviewBytes) !== hviewId) mFail();
-  const check = (node: HView): void => {
+  const check = (node: EvidenceHView): void => {
     for (const entries of node.props.values())
       for (const entry of entries) {
         for (const reading of entry.readings?.values() ?? []) {
@@ -75,7 +77,7 @@ export function validateMaterializationEnvelope(
   check(hview);
   return hview;
 }
-export function materializationHasMissingReading(hview: HView): boolean {
+export function materializationHasMissingReading(hview: EvidenceHView): boolean {
   for (const bucket of hview.props.values())
     for (const entry of bucket)
       for (const [index, child] of entry.expanded ?? [])

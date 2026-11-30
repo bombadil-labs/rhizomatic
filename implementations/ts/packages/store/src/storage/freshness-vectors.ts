@@ -10,10 +10,10 @@
 // equals the members, with the same arrival records, and no member left and came back. A case
 // that breaks this fails generation.
 
-import { compareUtf8 } from "../../../algebra/src/delta/cbor.js";
-import { claimsToJson } from "../../../algebra/src/delta/json-profile.js";
-import { makeDelta, makeNegationClaims } from "../../../algebra/src/delta/set.js";
-import type { Claims, Delta, Pointer } from "../../../algebra/src/delta/types.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { claimsToJson } from "@bombadil/rhizomatic-algebra";
+import { makeDelta, makeNegationClaims } from "@bombadil/rhizomatic-algebra";
+import type { Claims, Delta, Pointer } from "@bombadil/rhizomatic-algebra";
 import type { TouchReason } from "./freshness.js";
 import { MEMORY_STORE_FORMAT } from "./memory-store.js";
 import {
@@ -31,7 +31,7 @@ import {
 } from "./store-vector-format.js";
 import { Model, PEERS, type Entry, type ModelPeer, type Named } from "./store-vectors.js";
 import type { ChangeRetention, Pushdown } from "./store.js";
-import { ownField, validBefore } from "../../../algebra/src/delta/own.js";
+import { ownField, validBefore } from "@bombadil/rhizomatic-algebra/internal";
 
 const ALICE = "did:key:zAlice";
 const BOB = "did:key:zBob";

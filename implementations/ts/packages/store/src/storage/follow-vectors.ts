@@ -9,10 +9,10 @@
 // the holdings, with their arrival records, at the end of every pull step. It does so with pages
 // of every size from one to three and with whole pages. A case that breaks this fails generation.
 
-import { compareUtf8 } from "../../../algebra/src/delta/cbor.js";
-import { claimsToJson } from "../../../algebra/src/delta/json-profile.js";
-import { makeDelta, makeNegationClaims } from "../../../algebra/src/delta/set.js";
-import type { Claims, Pointer } from "../../../algebra/src/delta/types.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { claimsToJson } from "@bombadil/rhizomatic-algebra";
+import { makeDelta, makeNegationClaims } from "@bombadil/rhizomatic-algebra";
+import type { Claims, Pointer } from "@bombadil/rhizomatic-algebra";
 import { MEMORY_STORE_FORMAT } from "./memory-store.js";
 import {
   STORE_FOLLOW_FORMAT,

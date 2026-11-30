@@ -6,9 +6,9 @@
 // each member, the id is computed over that copy, and nothing the cache hands out reaches what
 // it keeps.
 
-import { compareUtf8 } from "../../../algebra/src/delta/cbor.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import type { ArrivalRecord } from "./arrival-record.js";
 import { copyArrival, copyMember } from "./copy.js";
 import type { ScopeSource } from "./scope-source.js";

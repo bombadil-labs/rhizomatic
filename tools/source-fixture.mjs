@@ -1,14 +1,16 @@
 // SPEC-19 C-15: a disposable copy of the TypeScript source for a tool test, built from the map in
 // package-boundary-scan.mjs. It copies the scanner, the named tools and contract paths, the
-// manifest and configurations of each package directory, and each package source root. It links
-// node_modules to the install of this checkout. In stage C1 that install holds third-party
-// dependencies only; stage C2 links each workspace name to the copy's own package directory.
+// manifest and configurations of each package directory, and each package source root. It holds
+// no build output. Its node_modules links each workspace name to the copy's own package
+// directory, and shares only the third-party dependencies of this checkout's install.
 import { cpSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   boundaryCards,
+  packageConfigurations,
   packageDirectories,
+  packageName,
   packageRoots,
   sourcePath,
   tsDirectory,
@@ -22,21 +24,23 @@ export function copySourceTree(scratch, { tools = [], contracts = ["contracts/co
     cpSync(join(root, path), join(scratch, path), { recursive: true });
   };
   const ts = join(root, tsDirectory);
-  const directories = [...new Set(Object.values(packageDirectories))].map((d) => join(ts, d));
   for (const path of [
     "tools/package-boundary-scan.mjs",
     ...tools.map((t) => `tools/${t}`),
     ...contracts,
-    ...directories.flatMap((dir) =>
-      readdirSync(dir)
-        .filter((n) => n === "package.json" || /^tsconfig.*\.json$/.test(n))
-        .map((n) => relative(root, join(dir, n))),
-    ),
+    ...packageConfigurations(ts).map((file) => relative(root, file)),
     ...new Set(Object.values(packageRoots({ ts })).map((at) => relative(root, at))),
   ])
     copy(path);
   const copied = join(scratch, tsDirectory);
-  symlinkSync(join(ts, "node_modules"), join(copied, "node_modules"), "junction");
+  const modules = join(copied, "node_modules");
+  mkdirSync(join(modules, "@bombadil"), { recursive: true });
+  for (const name of readdirSync(join(ts, "node_modules")))
+    if (name !== "@bombadil" && (!name.startsWith(".") || name === ".bin"))
+      symlinkSync(join(ts, "node_modules", name), join(modules, name), "junction");
+  for (const [name, directory] of Object.entries(packageDirectories))
+    if (name !== "aggregate")
+      symlinkSync(join(copied, directory), join(modules, packageName(name)), "junction");
   const cards = boundaryCards(root);
   return { ts: copied, path: (key) => sourcePath(key, { ts: copied, cards }) };
 }

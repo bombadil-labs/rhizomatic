@@ -1,6 +1,5 @@
 export { admissionOf, type AdmissionOptions } from "./storage/admission.js";
 export { type ArrivalRecord } from "./storage/arrival-record.js";
-export { ownFields } from "./storage/copy.js";
 export {
   type DigestConformanceReport,
   runDigestConformance,
@@ -11,12 +10,7 @@ export {
   type StoreDigestDocument,
 } from "./storage/digest-vectors.js";
 export { type DigestNode, digestOf, EMPTY_DIGEST } from "./storage/digest.js";
-export {
-  createFetchCache,
-  createReadCache,
-  type FetchCache,
-  type HeldMembers,
-} from "./storage/fetch-cache.js";
+export { createFetchCache, type FetchCache } from "./storage/fetch-cache.js";
 export {
   type FeedFollower,
   type FollowConformanceReport,
@@ -40,10 +34,7 @@ export {
 } from "./storage/freshness-conformance.js";
 export { freshnessVectors } from "./storage/freshness-vectors.js";
 export {
-  advanceCapture,
-  answeredOnly,
   type Capture,
-  checkedThrough,
   checkFresh,
   type Freshness,
   LOCAL_HISTORY_PREFIX,
@@ -77,22 +68,12 @@ export {
 export { packId, packSet, unpackSet } from "./storage/pack.js";
 export { scopeSource, type ScopeSource } from "./storage/scope-source.js";
 export {
-  missing,
-  Run,
   runStoreConformance,
   StoreConformanceError,
   type StoreConformanceFailure,
   type StoreConformanceReport,
 } from "./storage/store-conformance.js";
-export {
-  passesSelection,
-  scopeOver,
-  type StoreVectors,
-  type StoreVectorStep,
-  type VectorHeader,
-  type VectorPushdown,
-  type VectorRequirement,
-} from "./storage/store-vector-format.js";
+export { passesSelection, scopeOver, type StoreVectors } from "./storage/store-vector-format.js";
 export { storeVectors } from "./storage/store-vectors.js";
 export {
   type Admission,

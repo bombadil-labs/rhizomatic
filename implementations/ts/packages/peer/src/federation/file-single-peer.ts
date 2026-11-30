@@ -1,6 +1,6 @@
 // Node-only single-writer adapter for the typed peer storage seam.
 import { existsSync, readFileSync } from "node:fs";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import { decodeDurablePeerState } from "./durable-state.js";
 import { writeDurablePeerState } from "./file-durable-state.js";
 import {

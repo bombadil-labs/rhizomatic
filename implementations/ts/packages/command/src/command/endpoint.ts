@@ -1,15 +1,23 @@
 // SPEC-15 orchestration: boot explicitly grants effects; signed descriptions never self-install.
-import { array, encode, map, tstr, bstr, float, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { authorForSeed, signClaims } from "../../../algebra/src/delta/sign.js";
-import { claimsToJson } from "../../../algebra/src/delta/json-profile.js";
-import { canonicalBytes } from "../../../algebra/src/delta/delta.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import type { Claims, Delta, Target } from "../../../algebra/src/delta/types.js";
+import {
+  array,
+  encode,
+  map,
+  tstr,
+  bstr,
+  float,
+  type CborValue,
+} from "@bombadil/rhizomatic-algebra";
+import { authorForSeed, signClaims } from "@bombadil/rhizomatic-algebra";
+import { claimsToJson } from "@bombadil/rhizomatic-algebra";
+import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import type { Claims, Delta, Target } from "@bombadil/rhizomatic-algebra";
 import {
   OrdinaryJournalPeer,
   captureOrdinaryJournalSource,
   type DurableOrdinaryJournalStore,
-} from "../../../peer/src/federation/ordinary-journal-peer.js";
+} from "@bombadil/rhizomatic-peer";
 import {
   commandEntity,
   commandNumber,
@@ -28,17 +36,17 @@ import {
   commandDescriptionClaims,
   type CommandFields,
 } from "../command-data/codec.js";
-import { readCommandDefinition } from "../../../algebra/src/schema-load/command-definitions.js";
-import { validateCommandProgram, CommandProgramError } from "../../../algebra/src/schema/command-program.js";
-import { evalTerm } from "../../../algebra/src/resolve/eval.js";
-import { bindReadingVariables } from "../../../algebra/src/syntax/bind-reading.js";
-import { resolveView, viewCanonicalHex } from "../../../algebra/src/resolve-kernel/resolution.js";
+import { readCommandDefinition } from "@bombadil/rhizomatic-algebra";
+import { validateCommandProgram, CommandProgramError } from "@bombadil/rhizomatic-algebra";
+import { evalTerm } from "@bombadil/rhizomatic-algebra";
+import { bindReadingVariables } from "@bombadil/rhizomatic-algebra/internal";
+import { resolveView, viewCanonicalHex } from "@bombadil/rhizomatic-algebra";
 import {
   lowerPrincipalTerm,
   lowerPrincipalRegistry,
   principalResolver,
-} from "../../../peer/src/principal/term.js";
-import { ownField, validBefore } from "../../../algebra/src/delta/own.js";
+} from "@bombadil/rhizomatic-peer";
+import { ownField, validBefore } from "@bombadil/rhizomatic-algebra/internal";
 export class CommandTransportError extends Error {}
 /** One governing author and an explicit signing capability; no seed retrieval port. */
 export interface CommandSigner {

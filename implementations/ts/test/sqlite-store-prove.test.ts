@@ -175,10 +175,14 @@ function watch(
 
 /** A child running one job; a wait for each whole line it prints, and its end. */
 function child(job: Record<string, unknown>) {
-  const proc = spawn(process.execPath, ["--import", "tsx", childScript, JSON.stringify(job)], {
-    cwd: pkg,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+    {
+      cwd: pkg,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   children.push(proc);
   let out = "";
   let errors = "";

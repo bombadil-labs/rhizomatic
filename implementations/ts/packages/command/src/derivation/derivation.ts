@@ -1,14 +1,14 @@
 // The derivation layer (SPEC-7, ERRATA-7): everything that computes is an author. Derived
 // authors read materializations and write signed claims back through the ordinary ingest path.
 
-import { computeId } from "../../../algebra/src/delta/delta.js";
-import { ownDelta, ownField } from "../../../algebra/src/delta/own.js";
-import type { HView } from "../../../algebra/src/algebra/hview.js";
-import { Reactor, type IngestResult, type MaterializationChange } from "../../../peer/src/reactor/reactor.js";
-import { VOCAB_PREFIX } from "../../../algebra/src/delta/vocab.js";
-import { makeNegationClaims } from "../../../algebra/src/delta/set.js";
-import { authorForSeed, signClaims, verifyDelta } from "../../../algebra/src/delta/sign.js";
-import type { Claims, Delta, Pointer } from "../../../algebra/src/delta/types.js";
+import { computeId } from "@bombadil/rhizomatic-algebra";
+import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
+import type { HView } from "@bombadil/rhizomatic-algebra";
+import { Reactor, type IngestResult, type MaterializationChange } from "@bombadil/rhizomatic-peer";
+import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
+import { makeNegationClaims } from "@bombadil/rhizomatic-algebra";
+import { authorForSeed, signClaims, verifyDelta } from "@bombadil/rhizomatic-algebra";
+import type { Claims, Delta, Pointer } from "@bombadil/rhizomatic-algebra";
 
 // A v0 derived function: substantive pointer lists, one per claim to emit (G1).
 export type DerivedFn = (view: HView, root: string) => Pointer[][];

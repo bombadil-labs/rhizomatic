@@ -1,7 +1,7 @@
 // Typed, permanent-posture single-peer admission over a host-supplied atomic image store.
-import type { Delta } from "../../../algebra/src/delta/types.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import { claimsToJson, parseClaims } from "../../../algebra/src/delta/json-profile.js";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
 import {
   decodeDurablePeerState,
   emptyDurablePeerState,
@@ -14,7 +14,7 @@ import {
   planSignedLooseOrdinaryTransferFromVerified,
   type SignedLooseOutcome,
 } from "./signed-loose-admission.js";
-import { sigOf } from "../../../algebra/src/delta/own.js";
+import { sigOf } from "@bombadil/rhizomatic-algebra/internal";
 
 export type ArrivalOrigin =
   | { readonly kind: "local" }

@@ -5,14 +5,16 @@ import { describe, expect, it } from "vitest";
 
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const scan = pathToFileURL(resolve(pkg, "../../tools/package-boundary-scan.mjs")).href;
-const entries: Record<string, string> = {
-  algebra: "packages/algebra/src/index.ts",
-  store: "packages/store/src/index.ts",
-  "store-driver": "packages/store/src/driver.ts",
-  peer: "packages/peer/src/index.ts",
-  command: "packages/command/src/index.ts",
-};
-
+const entries = [
+  "@bombadil/rhizomatic-algebra",
+  "@bombadil/rhizomatic-algebra/internal",
+  "@bombadil/rhizomatic-store",
+  "@bombadil/rhizomatic-store/internal",
+  "@bombadil/rhizomatic-store/driver",
+  "@bombadil/rhizomatic-peer",
+  "@bombadil/rhizomatic-peer/internal",
+  "@bombadil/rhizomatic-command",
+];
 /**
  * Bundles `contents` for a browser and reads esbuild's metafile: the declared host modules among
  * the bundled source files, and every import that is not a file (`node:` modules, packages).
@@ -34,6 +36,7 @@ async function browserBundle(
     format: "esm",
     write: false,
     metafile: true,
+    conditions: ["source"],
     external,
   });
   const inputs = Object.entries(result.metafile.inputs);
@@ -97,12 +100,10 @@ describe("typed peer API browser entry", () => {
     expectNoHost(bundle);
   });
 
-  it.each(["algebra", "store", "store-driver", "peer", "command"])(
+  it.each(entries)(
     "bundles the tier entry %s for a browser with no host module and no Node module (SPEC-19 PK-4)",
     async (entry) => {
-      const bundle = await browserBundle(
-        `import * as all from "./${entries[entry]}"; console.log(all);`,
-      );
+      const bundle = await browserBundle(`import * as all from "${entry}"; console.log(all);`);
       expectNoHost(bundle);
     },
   );

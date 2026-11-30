@@ -2,14 +2,14 @@
 // Transport only — partitioning, the signature boundary, and admission all live in Peer (F3/§5).
 
 import { createServer, type Server } from "node:http";
-import { claimsToJson, parseClaims } from "../../../algebra/src/delta/json-profile.js";
+import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
 import { Peer } from "./peer.js";
-import { memberIdsOf } from "../../../algebra/src/delta/manifest.js";
-import { makeDelta } from "../../../algebra/src/delta/set.js";
-import { verifyDelta } from "../../../algebra/src/delta/sign.js";
-import { asObject } from "../../../algebra/src/delta/strict.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
+import { makeDelta } from "@bombadil/rhizomatic-algebra";
+import { verifyDelta } from "@bombadil/rhizomatic-algebra";
+import { asObject } from "@bombadil/rhizomatic-algebra/internal";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 interface WireDelta {
   claims: unknown;

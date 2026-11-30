@@ -2,14 +2,23 @@
 // permanent refusals. This is not the complete SPEC-6 admission transaction: it has no
 // purge obligations, exclusion epochs, quota counters, or re-entry acts.
 
-import { array, bstr, decode, encode, float, map, tstr, type CborValue } from "../../../algebra/src/delta/cbor.js";
-import { computeId } from "../../../algebra/src/delta/delta.js";
-import { DeltaSet } from "../../../algebra/src/delta/set.js";
-import { verifyDelta } from "../../../algebra/src/delta/sign.js";
-import { packSet, unpackSet } from "../../../store/src/storage/pack.js";
-import type { Delta } from "../../../algebra/src/delta/types.js";
+import {
+  array,
+  bstr,
+  decode,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "@bombadil/rhizomatic-algebra";
+import { computeId } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "@bombadil/rhizomatic-algebra";
+import { verifyDelta } from "@bombadil/rhizomatic-algebra";
+import { packSet, unpackSet } from "@bombadil/rhizomatic-store";
+import type { Delta } from "@bombadil/rhizomatic-algebra";
 import type { ArrivalCursor, ArrivalRecord } from "./arrival.js";
-import { ownField } from "../../../algebra/src/delta/own.js";
+import { ownField } from "@bombadil/rhizomatic-algebra/internal";
 
 const VERSION = 1;
 const MAX_SEQUENCE = Number.MAX_SAFE_INTEGER;
