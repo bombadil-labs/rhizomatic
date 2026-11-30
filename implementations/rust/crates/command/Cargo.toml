@@ -1,0 +1,20 @@
+[package]
+name = "rhizomatic-command"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Rhizomatic (Rust), the command tier: command descriptions and the materialization commands."
+# This package has no integration tests: they stay in the facade (SPEC-19 D-11).
+autotests = false
+
+[lib]
+# The command tier has no unit tests (SPEC-19 D-11).
+test = false
+
+[dependencies]
+# command depends on algebra and peer only. It reaches store types through peer (D-8).
+rhizomatic-algebra = { path = "../algebra" }
+rhizomatic-peer = { path = "../peer" }
+hex.workspace = true
+serde_json.workspace = true

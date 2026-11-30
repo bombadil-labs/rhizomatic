@@ -10,16 +10,16 @@ use rhizomatic::{
 };
 #[path = "support/evidence_assertions.rs"]
 mod assertion_evidence;
-#[path = "../src/hview_envelope.rs"]
+#[path = "../crates/algebra/src/hview_envelope.rs"]
 mod envelope;
 #[allow(dead_code)]
-#[path = "../src/evidence_codec.rs"]
+#[path = "../crates/algebra/src/evidence_codec.rs"]
 mod evidence_codec;
-#[path = "../src/reading_appearance.rs"]
+#[path = "../crates/algebra/src/reading_appearance.rs"]
 mod reading_appearance;
-#[path = "../src/reading_budget.rs"]
+#[path = "../crates/algebra/src/reading_budget.rs"]
 mod reading_budget;
-#[path = "../src/reading_wire_budget.rs"]
+#[path = "../crates/algebra/src/reading_wire_budget.rs"]
 mod reading_wire_budget;
 mod sign {
     pub use rhizomatic::sign::Verification;

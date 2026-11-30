@@ -133,13 +133,13 @@ export const rustSourceReads = {
 export const rustMap = {
   directory: "implementations/rust",
   packages: {
-    algebra: "rhizomatic",
-    store: "rhizomatic",
-    peer: "rhizomatic",
-    command: "rhizomatic",
+    algebra: "rhizomatic-algebra",
+    store: "rhizomatic-store",
+    peer: "rhizomatic-peer",
+    command: "rhizomatic-command",
     facade: "rhizomatic",
   },
-  crateDirectory: () => ".",
+  crateDirectory: (crate) => (crate === "facade" ? "." : `crates/${crate}`),
   modules: {
     algebra: [
       "algebra_internal", "alias", "anchored", "b64u", "cbor", "delta", "eval", "evaluation_budget",

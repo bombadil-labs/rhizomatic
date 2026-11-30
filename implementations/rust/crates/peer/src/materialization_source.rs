@@ -881,7 +881,7 @@ pub fn materialization_component_commitments(
 #[test]
 fn capture_checker_owns_its_basis_after_native_source_mutation() {
     let fixtures: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../vectors/materialization/source-snapshot.json"
+        "../../../../../vectors/materialization/source-snapshot.json"
     ))
     .unwrap();
     let f = fixtures["positives"]

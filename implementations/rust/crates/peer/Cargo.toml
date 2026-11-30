@@ -1,0 +1,28 @@
+[package]
+name = "rhizomatic-peer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Rhizomatic (Rust), the peer tier: the reactor, admission, journals, materialization sources and the HTTP binding."
+# This package has no integration tests: they stay in the facade (SPEC-19 D-11).
+autotests = false
+
+[dependencies]
+rhizomatic-algebra = { path = "../algebra" }
+rhizomatic-store = { path = "../store" }
+hex.workspace = true
+serde_json.workspace = true
+
+# The HTTP binding and the durable state are host-only: these crates do not build on
+# wasm32-unknown-unknown.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tiny_http.workspace = true
+ureq.workspace = true
+tempfile.workspace = true
+
+[features]
+# The wrong holders of the views rails (`vectors/store/README.md` §11.6): `ViewQuirk`,
+# `StoreViews::with_quirk` and `StoreViewsReader::quirk`. Off by default, so no public item of
+# the crate accepts a quirk. The facade forwards the feature, and its tests turn it on (D-10).
+wrong-holders = []

@@ -1267,7 +1267,7 @@ pub fn eval_materialization_term_at(
 #[test]
 fn deterministic_logical_visitation() {
     let v: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../vectors/materialization/commands.json"
+        "../../../../../vectors/materialization/commands.json"
     ))
     .unwrap();
     for (id, groups, descents) in [
@@ -1475,7 +1475,7 @@ fn a_budget_turns_the_child_memo_off() {
         }
     }
     let v: serde_json::Value =
-        serde_json::from_str(include_str!("../../../vectors/store/rounds.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../vectors/store/rounds.json")).unwrap();
     let deltas = DeltaSet::from_deltas(v["deltas"].as_array().unwrap().iter().map(|d| {
         crate::set::make_delta(
             crate::json_profile::parse_claims(&d["claims"]).unwrap(),

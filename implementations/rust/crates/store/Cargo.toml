@@ -1,0 +1,14 @@
+[package]
+name = "rhizomatic-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Rhizomatic (Rust), the store tier: the SPEC-18 store interface, the memory reference store and its conformance runner."
+# This package has no integration tests: they stay in the facade (SPEC-19 D-11).
+autotests = false
+
+[dependencies]
+rhizomatic-algebra = { path = "../algebra" }
+hex.workspace = true
+serde_json.workspace = true
