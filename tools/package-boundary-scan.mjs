@@ -217,6 +217,45 @@ export function sourceInputs(repository) {
     .sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
+// The string literals of a Rust source, outside comments, as Rust reads them: a backslash, a newline
+// and the leading whitespace that follows inside a literal are removed. Raw strings count.
+export function rustStringLiterals(text) {
+  const out = [];
+  for (let i = 0; i < text.length; ) {
+    const rest = text.slice(i, i + 260);
+    if (rest.startsWith("//")) {
+      const end = text.indexOf("\n", i);
+      i = end === -1 ? text.length : end;
+    } else if (rest.startsWith("/*")) {
+      let depth = 0;
+      do {
+        if (text.startsWith("/*", i)) (depth++, (i += 2));
+        else if (text.startsWith("*/", i)) (depth--, (i += 2));
+        else i++;
+      } while (depth > 0 && i < text.length);
+    } else if (/^b?r#*"/.test(rest) && !/[\w]/.test(text[i - 1] ?? "")) {
+      const [open, hashes] = /^b?r(#*)"/.exec(rest);
+      const end = text.indexOf(`"${hashes}`, i + open.length);
+      out.push(text.slice(i + open.length, end));
+      i = end + 1 + hashes.length;
+    } else if (text[i] === '"') {
+      let literal = "";
+      for (i++; i < text.length && text[i] !== '"'; ) {
+        const continued = /^\\\r?\n\s*/.exec(text.slice(i, i + 200));
+        if (continued) i += continued[0].length;
+        else if (text[i] === "\\") (literal += text.slice(i, i + 2)), (i += 2);
+        else literal += text[i++];
+      }
+      out.push(literal);
+      i++;
+    } else {
+      const char = /^'(?:\\.[^']*|[^\\'\n])'/.exec(rest);
+      i += char ? char[0].length : 1;
+    }
+  }
+  return out;
+}
+
 // C-3: the Rust tests read TypeScript source only through `rustSourceReads.file`, and each path
 // that it names is the file that the map gives the constant's key.
 // Outside that file, no string literal of a Rust test or example ends with `.ts`.
@@ -256,7 +295,7 @@ export function checkRustSourceReads(repository) {
           : [],
     );
   for (const file of ["tests", "examples"].flatMap((d) => walk(join(rust, d))))
-    if (file !== shared && /"[^"\n]*\.ts"/.test(readFileSync(file, "utf8")))
+    if (file !== shared && rustStringLiterals(readFileSync(file, "utf8")).some((l) => l.endsWith(".ts")))
       throw new Error(
         `${relative(repository, file).split(sep).join("/")} reads TypeScript source by a path of its own; read it through ${rustSourceReads.file}`,
       );

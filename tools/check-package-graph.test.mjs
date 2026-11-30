@@ -824,6 +824,8 @@ test("the Rust tests read storage/store.ts through one shared constant, at the f
     [`${SHARED}pub const EXTRA: &str = "../ts/src/x.ts";\n`, undefined, /must hold exactly the constants STORE_TS/],
     [SHARED, 'fn f() { let _ = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
     [SHARED, 'fn f() { let _ = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ts").join("src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'const S: &str = include_str!("../../ts/src/storage/store.\\\n    ts");\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'fn f() { let _a = "http://x"; let _b = "../ts/src/storage/store.ts"; }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
   ]) {
     const dir = rustReads({ shared, other });
     try {
@@ -832,7 +834,10 @@ test("the Rust tests read storage/store.ts through one shared constant, at the f
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  const dir = rustReads({ shared: SHARED, other: 'const M: &str = include_str!("../../ts/package.json");\n' });
+  const dir = rustReads({
+    shared: SHARED,
+    other: '//! The memory tests of "store-digest.test.ts".\nconst M: &str = include_str!("../../ts/package.json");\n',
+  });
   try {
     scan.checkRustSourceReads(dir);
   } finally {
