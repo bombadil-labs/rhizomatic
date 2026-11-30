@@ -2,6 +2,371 @@
   "analysis": "syn-2 AST; all source cfg regions; crate paths and imported aliases; known macro arguments parsed as Rust/JSON syntax; unknown macro/import forms fail closed; no compiler trait-resolution proof",
   "dependencies": [
     {
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::anchored::AnchoredRead",
+      "resolvedTarget": "crate::anchored::AnchoredRead",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "anchored_read",
+      "target": "crate::anchored::AnchoredRead",
+      "targetOwner": "resolve"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::anchored::DeltaSource",
+      "resolvedTarget": "crate::anchored::DeltaSource",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "anchored_read",
+      "target": "crate::anchored::DeltaSource",
+      "targetOwner": "resolve"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::anchored::anchored_read",
+      "resolvedTarget": "crate::anchored::anchored_read",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "anchored_read",
+      "target": "crate::anchored::anchored_read",
+      "targetOwner": "resolve"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::eval::Term",
+      "resolvedTarget": "crate::eval::Term",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "anchored_read",
+      "target": "crate::eval::Term",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::pred::Bindings",
+      "resolvedTarget": "crate::pred::Bindings",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "anchored_read",
+      "target": "crate::pred::Bindings",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::schema::SchemaRegistry",
+      "resolvedTarget": "crate::schema::SchemaRegistry",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "anchored_read",
+      "target": "crate::schema::SchemaRegistry",
+      "targetOwner": "schema"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::types::Delta",
+      "resolvedTarget": "crate::types::Delta",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "anchored_read",
+      "target": "crate::types::Delta",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::cbor::CborValue",
+      "resolvedTarget": "crate::cbor::CborValue",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical",
+      "target": "crate::cbor::CborValue",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::Result",
+      "resolvedTarget": "crate::evidence_codec::Result",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical",
+      "target": "crate::evidence_codec::Result",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::canonical",
+      "resolvedTarget": "crate::evidence_codec::canonical",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical",
+      "target": "crate::evidence_codec::canonical",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical_guard",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::cbor::CborPathPart",
+      "resolvedTarget": "crate::cbor::CborPathPart",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical_guard",
+      "target": "crate::cbor::CborPathPart",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::cbor::CborValue",
+      "resolvedTarget": "crate::cbor::CborValue",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical_guard",
+      "target": "crate::cbor::CborValue",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::Result",
+      "resolvedTarget": "crate::evidence_codec::Result",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical_guard",
+      "target": "crate::evidence_codec::Result",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::canonical_guard",
+      "resolvedTarget": "crate::evidence_codec::canonical_guard",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical_guard",
+      "target": "crate::evidence_codec::canonical_guard",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::cbor::CborValue",
+      "resolvedTarget": "crate::cbor::CborValue",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "fields",
+      "target": "crate::cbor::CborValue",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::Result",
+      "resolvedTarget": "crate::evidence_codec::Result",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "fields",
+      "target": "crate::evidence_codec::Result",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::fields",
+      "resolvedTarget": "crate::evidence_codec::fields",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "fields",
+      "target": "crate::evidence_codec::fields",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-external-path",
+      "owner": "syntax",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "fields",
+      "target": "std::collections::BTreeMap"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::algebra_internal::fields",
+      "resolvedTarget": "crate::algebra_internal::fields",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "get",
+      "target": "crate::algebra_internal::fields",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::cbor::CborValue",
+      "resolvedTarget": "crate::cbor::CborValue",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "get",
+      "target": "crate::cbor::CborValue",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::Result",
+      "resolvedTarget": "crate::evidence_codec::Result",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "get",
+      "target": "crate::evidence_codec::Result",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::get",
+      "resolvedTarget": "crate::evidence_codec::get",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "get",
+      "target": "crate::evidence_codec::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-external-path",
+      "owner": "syntax",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "get",
+      "target": "std::collections::BTreeMap"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::cbor::CborValue",
+      "resolvedTarget": "crate::cbor::CborValue",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "text",
+      "target": "crate::cbor::CborValue",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::Result",
+      "resolvedTarget": "crate::evidence_codec::Result",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "text",
+      "target": "crate::evidence_codec::Result",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::text",
+      "resolvedTarget": "crate::evidence_codec::text",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "text",
+      "target": "crate::evidence_codec::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::cbor::CborValue",
+      "resolvedTarget": "crate::cbor::CborValue",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "bytes",
+      "target": "crate::cbor::CborValue",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::Result",
+      "resolvedTarget": "crate::evidence_codec::Result",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "bytes",
+      "target": "crate::evidence_codec::Result",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::evidence_codec::bytes",
+      "resolvedTarget": "crate::evidence_codec::bytes",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "bytes",
+      "target": "crate::evidence_codec::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::set::DeltaSet",
+      "resolvedTarget": "crate::set::DeltaSet",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "without_verified_ids",
+      "target": "crate::set::DeltaSet",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::set::DeltaSet::without_verified_ids",
+      "resolvedTarget": "crate::set::DeltaSet::without_verified_ids",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "without_verified_ids",
+      "target": "crate::set::DeltaSet::without_verified_ids",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-external-path",
+      "owner": "delta",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "without_verified_ids",
+      "target": "std::collections::BTreeSet"
+    },
+    {
       "form": "syn-import",
       "owner": "delta",
       "rawTarget": "crate::cbor::CborValue",
@@ -8037,12 +8402,45 @@
     {
       "form": "syn-import",
       "owner": "delta",
+      "rawTarget": "crate::schema_deltas::VOCAB_PREFIX",
+      "resolvedTarget": "crate::schema_deltas::VOCAB_PREFIX",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::schema_deltas::VOCAB_PREFIX",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-import",
+      "owner": "delta",
       "rawTarget": "crate::types::Claims",
       "resolvedTarget": "crate::types::Claims",
       "source": "implementations/rust/src/delta.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
       "target": "crate::types::Claims",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-import",
+      "owner": "delta",
+      "rawTarget": "crate::types::Delta",
+      "resolvedTarget": "crate::types::Delta",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::types::Delta",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-import",
+      "owner": "delta",
+      "rawTarget": "crate::types::DeltaRef",
+      "resolvedTarget": "crate::types::DeltaRef",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::types::DeltaRef",
       "targetOwner": "delta"
     },
     {
@@ -8588,6 +8986,114 @@
       "symbol": "compute_id",
       "target": "crate::types::Claims",
       "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Claims",
+      "resolvedTarget": "crate::types::Claims",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "make_manifest_claims",
+      "target": "crate::types::Claims",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::DeltaRef",
+      "resolvedTarget": "crate::types::DeltaRef",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "make_manifest_claims",
+      "target": "crate::types::DeltaRef",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Pointer",
+      "resolvedTarget": "crate::types::Pointer",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "make_manifest_claims",
+      "target": "crate::types::Pointer",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Primitive::Str",
+      "resolvedTarget": "crate::types::Primitive::Str",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "make_manifest_claims",
+      "target": "crate::types::Primitive::Str",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Target::Delta",
+      "resolvedTarget": "crate::types::Target::Delta",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "make_manifest_claims",
+      "target": "crate::types::Target::Delta",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Target::Primitive",
+      "resolvedTarget": "crate::types::Target::Primitive",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "make_manifest_claims",
+      "target": "crate::types::Target::Primitive",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "macro-region",
+      "macros": [
+        "format"
+      ],
+      "owner": "delta",
+      "source": "implementations/rust/src/delta.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "make_manifest_claims"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Delta",
+      "resolvedTarget": "crate::types::Delta",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "manifest_member_ids",
+      "target": "crate::types::Delta",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Target::Delta",
+      "resolvedTarget": "crate::types::Target::Delta",
+      "source": "implementations/rust/src/delta.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "manifest_member_ids",
+      "target": "crate::types::Target::Delta",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "macro-region",
+      "macros": [
+        "format"
+      ],
+      "owner": "delta",
+      "source": "implementations/rust/src/delta.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "manifest_member_ids"
     },
     {
       "form": "syn-external-import",
@@ -10719,6 +11225,17 @@
       "sourceRegion": "semantic-owner",
       "symbol": "build_permanent_commit",
       "target": "core::primitive::u64::try_from"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::without_verified_ids",
+      "resolvedTarget": "crate::algebra_internal::without_verified_ids",
+      "source": "implementations/rust/src/durable_state.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "build_permanent_commit",
+      "target": "crate::algebra_internal::without_verified_ids",
+      "targetOwner": "delta"
     },
     {
       "form": "syn-resolved-path",
@@ -34240,17 +34757,6 @@
     {
       "form": "syn-import",
       "owner": "command",
-      "rawTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "resolvedTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "source": "implementations/rust/src/materialization_input.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "targetOwner": "federation"
-    },
-    {
-      "form": "syn-import",
-      "owner": "command",
       "rawTarget": "crate::materialization_source::materialization_binding_scoped",
       "resolvedTarget": "crate::materialization_source::materialization_binding_scoped",
       "source": "implementations/rust/src/materialization_input.rs",
@@ -34357,6 +34863,17 @@
       "symbol": "<import>",
       "target": "crate::materialization_values::text",
       "targetOwner": "command"
+    },
+    {
+      "form": "syn-import",
+      "owner": "command",
+      "rawTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "resolvedTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "source": "implementations/rust/src/materialization_input.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "targetOwner": "federation"
     },
     {
       "form": "syn-import",
@@ -35487,17 +36004,6 @@
     {
       "form": "syn-resolved-path",
       "owner": "command",
-      "rawTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "resolvedTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "source": "implementations/rust/src/materialization_input.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "validate_source",
-      "target": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "targetOwner": "federation"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "command",
       "rawTarget": "crate::materialization_source::materialization_binding_scoped",
       "resolvedTarget": "crate::materialization_source::materialization_binding_scoped",
       "source": "implementations/rust/src/materialization_input.rs",
@@ -35538,6 +36044,17 @@
       "symbol": "validate_source",
       "target": "crate::materialization_values::source_limits",
       "targetOwner": "command"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "command",
+      "rawTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "resolvedTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "source": "implementations/rust/src/materialization_input.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "validate_source",
+      "target": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "targetOwner": "federation"
     },
     {
       "form": "syn-resolved-path",
@@ -36301,17 +36818,6 @@
     {
       "form": "syn-import",
       "owner": "command",
-      "rawTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "resolvedTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "source": "implementations/rust/src/materialization_lifecycle.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "targetOwner": "federation"
-    },
-    {
-      "form": "syn-import",
-      "owner": "command",
       "rawTarget": "crate::materialization_source::encode_materialization_appearance",
       "resolvedTarget": "crate::materialization_source::encode_materialization_appearance",
       "source": "implementations/rust/src/materialization_lifecycle.rs",
@@ -36407,6 +36913,17 @@
       "symbol": "<import>",
       "target": "crate::materialization_values::source_limits",
       "targetOwner": "command"
+    },
+    {
+      "form": "syn-import",
+      "owner": "command",
+      "rawTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "resolvedTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "source": "implementations/rust/src/materialization_lifecycle.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "targetOwner": "federation"
     },
     {
       "form": "syn-import",
@@ -37735,17 +38252,6 @@
     {
       "form": "syn-resolved-path",
       "owner": "command",
-      "rawTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "resolvedTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "source": "implementations/rust/src/materialization_lifecycle.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "check_source_structure",
-      "target": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "targetOwner": "federation"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "command",
       "rawTarget": "crate::materialization_source::materialization_binding_scoped",
       "resolvedTarget": "crate::materialization_source::materialization_binding_scoped",
       "source": "implementations/rust/src/materialization_lifecycle.rs",
@@ -37797,6 +38303,17 @@
       "symbol": "check_source_structure",
       "target": "crate::materialization_values::source_limits",
       "targetOwner": "command"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "command",
+      "rawTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "resolvedTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "source": "implementations/rust/src/materialization_lifecycle.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "check_source_structure",
+      "target": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "targetOwner": "federation"
     },
     {
       "form": "macro-region",
@@ -40407,17 +40924,6 @@
     {
       "form": "syn-import",
       "owner": "command",
-      "rawTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "resolvedTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "source": "implementations/rust/src/materialization_result.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "targetOwner": "federation"
-    },
-    {
-      "form": "syn-import",
-      "owner": "command",
       "rawTarget": "crate::materialization_values::Result",
       "resolvedTarget": "crate::materialization_values::Result",
       "source": "implementations/rust/src/materialization_result.rs",
@@ -40557,6 +41063,17 @@
       "symbol": "<import>",
       "target": "crate::materialization_values::text",
       "targetOwner": "command"
+    },
+    {
+      "form": "syn-import",
+      "owner": "command",
+      "rawTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "resolvedTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "source": "implementations/rust/src/materialization_result.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "targetOwner": "federation"
     },
     {
       "form": "syn-import",
@@ -41474,17 +41991,6 @@
     {
       "form": "syn-resolved-path",
       "owner": "command",
-      "rawTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "resolvedTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "source": "implementations/rust/src/materialization_result.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "verify_source_commitments",
-      "target": "crate::materialization_source::decode_materialization_snapshot_evidence",
-      "targetOwner": "federation"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "command",
       "rawTarget": "crate::materialization_values::Result",
       "resolvedTarget": "crate::materialization_values::Result",
       "source": "implementations/rust/src/materialization_result.rs",
@@ -41514,6 +42020,17 @@
       "symbol": "verify_source_commitments",
       "target": "crate::materialization_values::source_limits",
       "targetOwner": "command"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "command",
+      "rawTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "resolvedTarget": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "source": "implementations/rust/src/materialization_result.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "verify_source_commitments",
+      "target": "crate::peer_internal::decode_materialization_snapshot_evidence",
+      "targetOwner": "federation"
     },
     {
       "form": "syn-resolved-path",
@@ -42223,6 +42740,61 @@
     {
       "form": "syn-import",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::canonical_guard",
+      "resolvedTarget": "crate::algebra_internal::canonical_guard",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::canonical_guard",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::fields",
+      "resolvedTarget": "crate::algebra_internal::fields",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::fields",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "federation",
       "rawTarget": "crate::anchored::DeltaSource",
       "resolvedTarget": "crate::anchored::DeltaSource",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -42295,61 +42867,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
       "target": "crate::evidence_codec::EvidenceCodecError",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::bytes",
-      "resolvedTarget": "crate::evidence_codec::bytes",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::bytes",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::canonical_guard",
-      "resolvedTarget": "crate::evidence_codec::canonical_guard",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::canonical_guard",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::fields",
-      "resolvedTarget": "crate::evidence_codec::fields",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::fields",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::text",
       "targetOwner": "syntax"
     },
     {
@@ -43015,6 +43532,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::fields",
+      "resolvedTarget": "crate::algebra_internal::fields",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "exact",
+      "target": "crate::algebra_internal::fields",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -43022,17 +43550,6 @@
       "symbol": "exact",
       "target": "crate::cbor::CborValue",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::fields",
-      "resolvedTarget": "crate::evidence_codec::fields",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "exact",
-      "target": "crate::evidence_codec::fields",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -43188,6 +43705,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "ids",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -43195,17 +43723,6 @@
       "symbol": "ids",
       "target": "crate::cbor::CborValue",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "ids",
-      "target": "crate::evidence_codec::text",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -43265,6 +43782,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::canonical_guard",
+      "resolvedTarget": "crate::algebra_internal::canonical_guard",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "canonical",
+      "target": "crate::algebra_internal::canonical_guard",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -43272,17 +43800,6 @@
       "symbol": "canonical",
       "target": "crate::cbor::CborValue",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::canonical_guard",
-      "resolvedTarget": "crate::evidence_codec::canonical_guard",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "canonical",
-      "target": "crate::evidence_codec::canonical_guard",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -43511,6 +44028,50 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_appearance",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::canonical_guard",
+      "resolvedTarget": "crate::algebra_internal::canonical_guard",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_appearance",
+      "target": "crate::algebra_internal::canonical_guard",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_appearance",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_appearance",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborPathPart::Key",
       "resolvedTarget": "crate::cbor::CborPathPart::Key",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -43518,50 +44079,6 @@
       "symbol": "decode_materialization_appearance",
       "target": "crate::cbor::CborPathPart::Key",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::bytes",
-      "resolvedTarget": "crate::evidence_codec::bytes",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_appearance",
-      "target": "crate::evidence_codec::bytes",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::canonical_guard",
-      "resolvedTarget": "crate::evidence_codec::canonical_guard",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_appearance",
-      "target": "crate::evidence_codec::canonical_guard",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_appearance",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_appearance",
-      "target": "crate::evidence_codec::text",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -43728,23 +44245,23 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
       "source": "implementations/rust/src/materialization_source.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "materialization_binding_scoped",
-      "target": "crate::evidence_codec::get",
+      "target": "crate::algebra_internal::get",
       "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
       "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
       "source": "implementations/rust/src/materialization_source.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "materialization_binding_scoped",
-      "target": "crate::evidence_codec::text",
+      "target": "crate::algebra_internal::text",
       "targetOwner": "syntax"
     },
     {
@@ -43791,6 +44308,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "scope_of",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -43798,17 +44326,6 @@
       "symbol": "scope_of",
       "target": "crate::cbor::CborValue",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "scope_of",
-      "target": "crate::evidence_codec::text",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -44060,6 +44577,39 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_binding_spec",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_binding_spec",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_binding_spec",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue::Map",
       "resolvedTarget": "crate::cbor::CborValue::Map",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -44067,39 +44617,6 @@
       "symbol": "decode_materialization_binding_spec",
       "target": "crate::cbor::CborValue::Map",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::bytes",
-      "resolvedTarget": "crate::evidence_codec::bytes",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_binding_spec",
-      "target": "crate::evidence_codec::bytes",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_binding_spec",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_binding_spec",
-      "target": "crate::evidence_codec::text",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -44202,6 +44719,39 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_authority_spec",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_authority_spec",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_authority_spec",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue::Map",
       "resolvedTarget": "crate::cbor::CborValue::Map",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -44209,39 +44759,6 @@
       "symbol": "decode_materialization_authority_spec",
       "target": "crate::cbor::CborValue::Map",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::bytes",
-      "resolvedTarget": "crate::evidence_codec::bytes",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_authority_spec",
-      "target": "crate::evidence_codec::bytes",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_authority_spec",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_authority_spec",
-      "target": "crate::evidence_codec::text",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -44333,6 +44850,50 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::canonical_guard",
+      "resolvedTarget": "crate::algebra_internal::canonical_guard",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot",
+      "target": "crate::algebra_internal::canonical_guard",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::anchored::scope_ids",
       "resolvedTarget": "crate::anchored::scope_ids",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -44384,50 +44945,6 @@
       "symbol": "decode_materialization_snapshot",
       "target": "crate::cbor::encode",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::bytes",
-      "resolvedTarget": "crate::evidence_codec::bytes",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_snapshot",
-      "target": "crate::evidence_codec::bytes",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::canonical_guard",
-      "resolvedTarget": "crate::evidence_codec::canonical_guard",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_snapshot",
-      "target": "crate::evidence_codec::canonical_guard",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_snapshot",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_snapshot",
-      "target": "crate::evidence_codec::text",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -44820,6 +45337,39 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::canonical_guard",
+      "resolvedTarget": "crate::algebra_internal::canonical_guard",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_capture_basis",
+      "target": "crate::algebra_internal::canonical_guard",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_capture_basis",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::text",
+      "resolvedTarget": "crate::algebra_internal::text",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_capture_basis",
+      "target": "crate::algebra_internal::text",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborPathPart::Key",
       "resolvedTarget": "crate::cbor::CborPathPart::Key",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -44871,39 +45421,6 @@
       "symbol": "decode_materialization_capture_basis",
       "target": "crate::cbor::encode",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::canonical_guard",
-      "resolvedTarget": "crate::evidence_codec::canonical_guard",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_capture_basis",
-      "target": "crate::evidence_codec::canonical_guard",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_capture_basis",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::text",
-      "resolvedTarget": "crate::evidence_codec::text",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "decode_materialization_capture_basis",
-      "target": "crate::evidence_codec::text",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -45420,6 +45937,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "materialization_component_commitments",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -45438,17 +45966,6 @@
       "symbol": "materialization_component_commitments",
       "target": "crate::cbor::CborValue::Array",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "materialization_component_commitments",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -45635,6 +46152,28 @@
     {
       "form": "syn-resolved-path",
       "owner": "federation",
+      "rawTarget": "crate::algebra_internal::bytes",
+      "resolvedTarget": "crate::algebra_internal::bytes",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "produce_materialization_snapshot",
+      "target": "crate::algebra_internal::bytes",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::algebra_internal::fields",
+      "resolvedTarget": "crate::algebra_internal::fields",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "produce_materialization_snapshot",
+      "target": "crate::algebra_internal::fields",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_source.rs",
@@ -45697,28 +46236,6 @@
       "symbol": "produce_materialization_snapshot",
       "target": "crate::cbor::encode",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::bytes",
-      "resolvedTarget": "crate::evidence_codec::bytes",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "produce_materialization_snapshot",
-      "target": "crate::evidence_codec::bytes",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "federation",
-      "rawTarget": "crate::evidence_codec::fields",
-      "resolvedTarget": "crate::evidence_codec::fields",
-      "source": "implementations/rust/src/materialization_source.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "produce_materialization_snapshot",
-      "target": "crate::evidence_codec::fields",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -45924,6 +46441,39 @@
     {
       "form": "syn-import",
       "owner": "command",
+      "rawTarget": "crate::algebra_internal::canonical",
+      "resolvedTarget": "crate::algebra_internal::canonical",
+      "source": "implementations/rust/src/materialization_values.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::canonical",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "command",
+      "rawTarget": "crate::algebra_internal::fields",
+      "resolvedTarget": "crate::algebra_internal::fields",
+      "source": "implementations/rust/src/materialization_values.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::fields",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "command",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_values.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-import",
+      "owner": "command",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_values.rs",
@@ -45952,39 +46502,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
       "target": "crate::evidence_codec::EvidenceCodecError",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "command",
-      "rawTarget": "crate::evidence_codec::canonical",
-      "resolvedTarget": "crate::evidence_codec::canonical",
-      "source": "implementations/rust/src/materialization_values.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::canonical",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "command",
-      "rawTarget": "crate::evidence_codec::fields",
-      "resolvedTarget": "crate::evidence_codec::fields",
-      "source": "implementations/rust/src/materialization_values.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::fields",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-import",
-      "owner": "command",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_values.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::evidence_codec::get",
       "targetOwner": "syntax"
     },
     {
@@ -46061,6 +46578,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "command",
+      "rawTarget": "crate::algebra_internal::fields",
+      "resolvedTarget": "crate::algebra_internal::fields",
+      "source": "implementations/rust/src/materialization_values.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "object",
+      "target": "crate::algebra_internal::fields",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "command",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_values.rs",
@@ -46068,17 +46596,6 @@
       "symbol": "object",
       "target": "crate::cbor::CborValue",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "command",
-      "rawTarget": "crate::evidence_codec::fields",
-      "resolvedTarget": "crate::evidence_codec::fields",
-      "source": "implementations/rust/src/materialization_values.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "object",
-      "target": "crate::evidence_codec::fields",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -46113,6 +46630,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "command",
+      "rawTarget": "crate::algebra_internal::get",
+      "resolvedTarget": "crate::algebra_internal::get",
+      "source": "implementations/rust/src/materialization_values.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "field",
+      "target": "crate::algebra_internal::get",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "command",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_values.rs",
@@ -46120,17 +46648,6 @@
       "symbol": "field",
       "target": "crate::cbor::CborValue",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "command",
-      "rawTarget": "crate::evidence_codec::get",
-      "resolvedTarget": "crate::evidence_codec::get",
-      "source": "implementations/rust/src/materialization_values.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "field",
-      "target": "crate::evidence_codec::get",
-      "targetOwner": "syntax"
     },
     {
       "form": "syn-resolved-path",
@@ -46517,6 +47034,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "command",
+      "rawTarget": "crate::algebra_internal::canonical",
+      "resolvedTarget": "crate::algebra_internal::canonical",
+      "source": "implementations/rust/src/materialization_values.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "cbor",
+      "target": "crate::algebra_internal::canonical",
+      "targetOwner": "syntax"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "command",
       "rawTarget": "crate::cbor::CborValue",
       "resolvedTarget": "crate::cbor::CborValue",
       "source": "implementations/rust/src/materialization_values.rs",
@@ -46534,17 +47062,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "cbor",
       "target": "crate::evidence_codec::EvidenceCodecError::ResourceLimit",
-      "targetOwner": "syntax"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "command",
-      "rawTarget": "crate::evidence_codec::canonical",
-      "resolvedTarget": "crate::evidence_codec::canonical",
-      "source": "implementations/rust/src/materialization_values.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "cbor",
-      "target": "crate::evidence_codec::canonical",
       "targetOwner": "syntax"
     },
     {
@@ -46651,6 +47168,17 @@
     {
       "form": "syn-import",
       "owner": "reactor",
+      "rawTarget": "crate::algebra_internal::anchored_read",
+      "resolvedTarget": "crate::algebra_internal::anchored_read",
+      "source": "implementations/rust/src/materialize.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::algebra_internal::anchored_read",
+      "targetOwner": "resolve"
+    },
+    {
+      "form": "syn-import",
+      "owner": "reactor",
       "rawTarget": "crate::anchored::AnchorAnalysis",
       "resolvedTarget": "crate::anchored::AnchorAnalysis",
       "source": "implementations/rust/src/materialize.rs",
@@ -46679,17 +47207,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
       "target": "crate::anchored::anchor_analysis",
-      "targetOwner": "resolve"
-    },
-    {
-      "form": "syn-import",
-      "owner": "reactor",
-      "rawTarget": "crate::anchored::anchored_read",
-      "resolvedTarget": "crate::anchored::anchored_read",
-      "source": "implementations/rust/src/materialize.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::anchored::anchored_read",
       "targetOwner": "resolve"
     },
     {
@@ -47229,6 +47746,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "reactor",
+      "rawTarget": "crate::algebra_internal::anchored_read",
+      "resolvedTarget": "crate::algebra_internal::anchored_read",
+      "source": "implementations/rust/src/materialize.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "Materialization::refresh",
+      "target": "crate::algebra_internal::anchored_read",
+      "targetOwner": "resolve"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
       "rawTarget": "crate::anchored::AnchorAnalysis::Anchored",
       "resolvedTarget": "crate::anchored::AnchorAnalysis::Anchored",
       "source": "implementations/rust/src/materialize.rs",
@@ -47257,17 +47785,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "Materialization::refresh",
       "target": "crate::anchored::anchor_analysis",
-      "targetOwner": "resolve"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
-      "rawTarget": "crate::anchored::anchored_read",
-      "resolvedTarget": "crate::anchored::anchored_read",
-      "source": "implementations/rust/src/materialize.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "Materialization::refresh",
-      "target": "crate::anchored::anchored_read",
       "targetOwner": "resolve"
     },
     {
@@ -60101,23 +60618,23 @@
     {
       "form": "syn-import",
       "owner": "storage",
+      "rawTarget": "crate::delta::manifest_member_ids",
+      "resolvedTarget": "crate::delta::manifest_member_ids",
+      "source": "implementations/rust/src/pack.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::delta::manifest_member_ids",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-import",
+      "owner": "storage",
       "rawTarget": "crate::hash::content_address",
       "resolvedTarget": "crate::hash::content_address",
       "source": "implementations/rust/src/pack.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
       "target": "crate::hash::content_address",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-import",
-      "owner": "storage",
-      "rawTarget": "crate::reactor::manifest_member_ids",
-      "resolvedTarget": "crate::reactor::manifest_member_ids",
-      "source": "implementations/rust/src/pack.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::reactor::manifest_member_ids",
       "targetOwner": "delta"
     },
     {
@@ -60721,6 +61238,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "storage",
+      "rawTarget": "crate::delta::manifest_member_ids",
+      "resolvedTarget": "crate::delta::manifest_member_ids",
+      "source": "implementations/rust/src/pack.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "pack_set",
+      "target": "crate::delta::manifest_member_ids",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
       "rawTarget": "crate::pack::PACK_VERSION",
       "resolvedTarget": "crate::pack::PACK_VERSION",
       "source": "implementations/rust/src/pack.rs",
@@ -60761,17 +61289,6 @@
       "symbol": "pack_set",
       "target": "crate::pack::strings_of",
       "targetOwner": "storage"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "storage",
-      "rawTarget": "crate::reactor::manifest_member_ids",
-      "resolvedTarget": "crate::reactor::manifest_member_ids",
-      "source": "implementations/rust/src/pack.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "pack_set",
-      "target": "crate::reactor::manifest_member_ids",
-      "targetOwner": "delta"
     },
     {
       "form": "syn-resolved-path",
@@ -63062,6 +63579,61 @@
       "sourceRegion": "semantic-owner",
       "symbol": "same_peer_id",
       "target": "crate::peer_identity::key_hex",
+      "targetOwner": "federation"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::materialization_source::CaptureBasisChecker",
+      "resolvedTarget": "crate::materialization_source::CaptureBasisChecker",
+      "source": "implementations/rust/src/peer_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot_evidence",
+      "target": "crate::materialization_source::CaptureBasisChecker",
+      "targetOwner": "federation"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::materialization_source::MaterializationSourceError",
+      "resolvedTarget": "crate::materialization_source::MaterializationSourceError",
+      "source": "implementations/rust/src/peer_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot_evidence",
+      "target": "crate::materialization_source::MaterializationSourceError",
+      "targetOwner": "federation"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::materialization_source::MaterializationSourceLimits",
+      "resolvedTarget": "crate::materialization_source::MaterializationSourceLimits",
+      "source": "implementations/rust/src/peer_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot_evidence",
+      "target": "crate::materialization_source::MaterializationSourceLimits",
+      "targetOwner": "federation"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::materialization_source::MaterializationSourceSnapshot",
+      "resolvedTarget": "crate::materialization_source::MaterializationSourceSnapshot",
+      "source": "implementations/rust/src/peer_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot_evidence",
+      "target": "crate::materialization_source::MaterializationSourceSnapshot",
+      "targetOwner": "federation"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "federation",
+      "rawTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
+      "resolvedTarget": "crate::materialization_source::decode_materialization_snapshot_evidence",
+      "source": "implementations/rust/src/peer_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "decode_materialization_snapshot_evidence",
+      "target": "crate::materialization_source::decode_materialization_snapshot_evidence",
       "targetOwner": "federation"
     },
     {
@@ -70860,6 +71432,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "reactor",
+      "rawTarget": "crate::delta::manifest_member_ids",
+      "resolvedTarget": "crate::delta::manifest_member_ids",
+      "source": "implementations/rust/src/reactor.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "Reactor::holds_all_members",
+      "target": "crate::delta::manifest_member_ids",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
       "rawTarget": "crate::reactor::Reactor",
       "resolvedTarget": "crate::reactor::Reactor",
       "source": "implementations/rust/src/reactor.rs",
@@ -70867,17 +71450,6 @@
       "symbol": "Reactor::holds_all_members",
       "target": "crate::reactor::Reactor",
       "targetOwner": "reactor"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
-      "rawTarget": "crate::reactor::manifest_member_ids",
-      "resolvedTarget": "crate::reactor::manifest_member_ids",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "Reactor::holds_all_members",
-      "target": "crate::reactor::manifest_member_ids",
-      "targetOwner": "delta"
     },
     {
       "form": "syn-resolved-path",
@@ -71200,6 +71772,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "reactor",
+      "rawTarget": "crate::delta::manifest_member_ids",
+      "resolvedTarget": "crate::delta::manifest_member_ids",
+      "source": "implementations/rust/src/reactor.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "Reactor::ingest_bundle",
+      "target": "crate::delta::manifest_member_ids",
+      "targetOwner": "delta"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
       "rawTarget": "crate::reactor::IngestResult",
       "resolvedTarget": "crate::reactor::IngestResult",
       "source": "implementations/rust/src/reactor.rs",
@@ -71251,17 +71834,6 @@
       "symbol": "Reactor::ingest_bundle",
       "target": "crate::reactor::Reactor",
       "targetOwner": "reactor"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
-      "rawTarget": "crate::reactor::manifest_member_ids",
-      "resolvedTarget": "crate::reactor::manifest_member_ids",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "Reactor::ingest_bundle",
-      "target": "crate::reactor::manifest_member_ids",
-      "targetOwner": "delta"
     },
     {
       "form": "syn-resolved-path",
@@ -71858,154 +72430,24 @@
     {
       "form": "syn-import",
       "owner": "reactor",
-      "rawTarget": "crate::schema_deltas::VOCAB_PREFIX",
-      "resolvedTarget": "crate::schema_deltas::VOCAB_PREFIX",
+      "rawTarget": "crate::delta::make_manifest_claims",
+      "resolvedTarget": "crate::delta::make_manifest_claims",
       "source": "implementations/rust/src/reactor.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
-      "target": "crate::schema_deltas::VOCAB_PREFIX",
+      "target": "crate::delta::make_manifest_claims",
       "targetOwner": "delta"
     },
     {
       "form": "syn-import",
       "owner": "reactor",
-      "rawTarget": "crate::types::Claims",
-      "resolvedTarget": "crate::types::Claims",
+      "rawTarget": "crate::delta::manifest_member_ids",
+      "resolvedTarget": "crate::delta::manifest_member_ids",
       "source": "implementations/rust/src/reactor.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
-      "target": "crate::types::Claims",
+      "target": "crate::delta::manifest_member_ids",
       "targetOwner": "delta"
-    },
-    {
-      "form": "syn-import",
-      "owner": "reactor",
-      "rawTarget": "crate::types::DeltaRef",
-      "resolvedTarget": "crate::types::DeltaRef",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::types::DeltaRef",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-import",
-      "owner": "reactor",
-      "rawTarget": "crate::types::Pointer",
-      "resolvedTarget": "crate::types::Pointer",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::types::Pointer",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::Claims",
-      "resolvedTarget": "crate::types::Claims",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "make_manifest_claims",
-      "target": "crate::types::Claims",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::DeltaRef",
-      "resolvedTarget": "crate::types::DeltaRef",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "make_manifest_claims",
-      "target": "crate::types::DeltaRef",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::Pointer",
-      "resolvedTarget": "crate::types::Pointer",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "make_manifest_claims",
-      "target": "crate::types::Pointer",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::Primitive::Str",
-      "resolvedTarget": "crate::types::Primitive::Str",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "make_manifest_claims",
-      "target": "crate::types::Primitive::Str",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::Target::Delta",
-      "resolvedTarget": "crate::types::Target::Delta",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "make_manifest_claims",
-      "target": "crate::types::Target::Delta",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::Target::Primitive",
-      "resolvedTarget": "crate::types::Target::Primitive",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "make_manifest_claims",
-      "target": "crate::types::Target::Primitive",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "macro-region",
-      "macros": [
-        "format"
-      ],
-      "owner": "delta",
-      "source": "implementations/rust/src/reactor.rs",
-      "status": "parsed-known-macro-arguments",
-      "symbol": "make_manifest_claims"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::Delta",
-      "resolvedTarget": "crate::types::Delta",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "manifest_member_ids",
-      "target": "crate::types::Delta",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "delta",
-      "rawTarget": "crate::types::Target::Delta",
-      "resolvedTarget": "crate::types::Target::Delta",
-      "source": "implementations/rust/src/reactor.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "manifest_member_ids",
-      "target": "crate::types::Target::Delta",
-      "targetOwner": "delta"
-    },
-    {
-      "form": "macro-region",
-      "macros": [
-        "format"
-      ],
-      "owner": "delta",
-      "source": "implementations/rust/src/reactor.rs",
-      "status": "parsed-known-macro-arguments",
-      "symbol": "manifest_member_ids"
     },
     {
       "form": "syn-resolved-path",
@@ -117495,6 +117937,168 @@
       "targetOwner": "storage"
     },
     {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store::Revision",
+      "resolvedTarget": "crate::store::Revision",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "checked_through",
+      "target": "crate::store::Revision",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::StoreFault",
+      "resolvedTarget": "crate::store_fresh::StoreFault",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "checked_through",
+      "target": "crate::store_fresh::StoreFault",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::checked_through",
+      "resolvedTarget": "crate::store_fresh::checked_through",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "checked_through",
+      "target": "crate::store_fresh::checked_through",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::StoreFault",
+      "resolvedTarget": "crate::store_fresh::StoreFault",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "answered_only",
+      "target": "crate::store_fresh::StoreFault",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::answered_only",
+      "resolvedTarget": "crate::store_fresh::answered_only",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "answered_only",
+      "target": "crate::store_fresh::answered_only",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store::Revision",
+      "resolvedTarget": "crate::store::Revision",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "advance_capture",
+      "target": "crate::store::Revision",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store::StoreError",
+      "resolvedTarget": "crate::store::StoreError",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "advance_capture",
+      "target": "crate::store::StoreError",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::Capture",
+      "resolvedTarget": "crate::store_fresh::Capture",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "advance_capture",
+      "target": "crate::store_fresh::Capture",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::advance_capture",
+      "resolvedTarget": "crate::store_fresh::advance_capture",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "advance_capture",
+      "target": "crate::store_fresh::advance_capture",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store::PeerStore",
+      "resolvedTarget": "crate::store::PeerStore",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "on_snapshots",
+      "target": "crate::store::PeerStore",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store::Snapshot",
+      "resolvedTarget": "crate::store::Snapshot",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "on_snapshots",
+      "target": "crate::store::Snapshot",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::FeedError",
+      "resolvedTarget": "crate::store_fresh::FeedError",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "on_snapshots",
+      "target": "crate::store_fresh::FeedError",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::on_snapshots",
+      "resolvedTarget": "crate::store_fresh::on_snapshots",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "on_snapshots",
+      "target": "crate::store_fresh::on_snapshots",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::store_fresh::json_revision",
+      "resolvedTarget": "crate::store_fresh::json_revision",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "json_revision",
+      "target": "crate::store_fresh::json_revision",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-external-path",
+      "owner": "storage",
+      "source": "implementations/rust/src/store_internal.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "json_revision",
+      "target": "serde_json::Value"
+    },
+    {
       "form": "syn-external-import",
       "owner": "reactor",
       "source": "implementations/rust/src/store_views.rs",
@@ -117801,50 +118405,6 @@
     {
       "form": "syn-import",
       "owner": "reactor",
-      "rawTarget": "crate::store_fresh::advance_capture",
-      "resolvedTarget": "crate::store_fresh::advance_capture",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::store_fresh::advance_capture",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-import",
-      "owner": "reactor",
-      "rawTarget": "crate::store_fresh::answered_only",
-      "resolvedTarget": "crate::store_fresh::answered_only",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::store_fresh::answered_only",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-import",
-      "owner": "reactor",
-      "rawTarget": "crate::store_fresh::checked_through",
-      "resolvedTarget": "crate::store_fresh::checked_through",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::store_fresh::checked_through",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-import",
-      "owner": "reactor",
-      "rawTarget": "crate::store_fresh::on_snapshots",
-      "resolvedTarget": "crate::store_fresh::on_snapshots",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "<import>",
-      "target": "crate::store_fresh::on_snapshots",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-import",
-      "owner": "reactor",
       "rawTarget": "crate::store_fresh::touching",
       "resolvedTarget": "crate::store_fresh::touching",
       "source": "implementations/rust/src/store_views.rs",
@@ -117906,6 +118466,50 @@
       "sourceRegion": "semantic-owner",
       "symbol": "<import>",
       "target": "crate::store_held::ViewRead",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-import",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::advance_capture",
+      "resolvedTarget": "crate::store_internal::advance_capture",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::store_internal::advance_capture",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-import",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::answered_only",
+      "resolvedTarget": "crate::store_internal::answered_only",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::store_internal::answered_only",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-import",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::checked_through",
+      "resolvedTarget": "crate::store_internal::checked_through",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::store_internal::checked_through",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-import",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::on_snapshots",
+      "resolvedTarget": "crate::store_internal::on_snapshots",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::store_internal::on_snapshots",
       "targetOwner": "storage"
     },
     {
@@ -118899,34 +119503,34 @@
     {
       "form": "syn-resolved-path",
       "owner": "reactor",
-      "rawTarget": "crate::store_fresh::answered_only",
-      "resolvedTarget": "crate::store_fresh::answered_only",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "StoreViews::feed",
-      "target": "crate::store_fresh::answered_only",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
-      "rawTarget": "crate::store_fresh::checked_through",
-      "resolvedTarget": "crate::store_fresh::checked_through",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "StoreViews::feed",
-      "target": "crate::store_fresh::checked_through",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
       "rawTarget": "crate::store_held::ViewKey",
       "resolvedTarget": "crate::store_held::ViewKey",
       "source": "implementations/rust/src/store_views.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "StoreViews::feed",
       "target": "crate::store_held::ViewKey",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::answered_only",
+      "resolvedTarget": "crate::store_internal::answered_only",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "StoreViews::feed",
+      "target": "crate::store_internal::answered_only",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::checked_through",
+      "resolvedTarget": "crate::store_internal::checked_through",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "StoreViews::feed",
+      "target": "crate::store_internal::checked_through",
       "targetOwner": "storage"
     },
     {
@@ -119121,17 +119725,6 @@
     {
       "form": "syn-resolved-path",
       "owner": "reactor",
-      "rawTarget": "crate::store_fresh::advance_capture",
-      "resolvedTarget": "crate::store_fresh::advance_capture",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "StoreViews::hold",
-      "target": "crate::store_fresh::advance_capture",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
       "rawTarget": "crate::store_held::ViewFrom::Held",
       "resolvedTarget": "crate::store_held::ViewFrom::Held",
       "source": "implementations/rust/src/store_views.rs",
@@ -119171,6 +119764,17 @@
       "sourceRegion": "semantic-owner",
       "symbol": "StoreViews::hold",
       "target": "crate::store_held::ViewRead",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::advance_capture",
+      "resolvedTarget": "crate::store_internal::advance_capture",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "StoreViews::hold",
+      "target": "crate::store_internal::advance_capture",
       "targetOwner": "storage"
     },
     {
@@ -119692,23 +120296,23 @@
     {
       "form": "syn-resolved-path",
       "owner": "reactor",
-      "rawTarget": "crate::store_fresh::on_snapshots",
-      "resolvedTarget": "crate::store_fresh::on_snapshots",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "StoreViews::pass",
-      "target": "crate::store_fresh::on_snapshots",
-      "targetOwner": "storage"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
       "rawTarget": "crate::store_held::ViewKey",
       "resolvedTarget": "crate::store_held::ViewKey",
       "source": "implementations/rust/src/store_views.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "StoreViews::pass",
       "target": "crate::store_held::ViewKey",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
+      "rawTarget": "crate::store_internal::on_snapshots",
+      "resolvedTarget": "crate::store_internal::on_snapshots",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "StoreViews::pass",
+      "target": "crate::store_internal::on_snapshots",
       "targetOwner": "storage"
     },
     {
@@ -121331,6 +121935,17 @@
     {
       "form": "syn-resolved-path",
       "owner": "reactor",
+      "rawTarget": "crate::store_internal::json_revision",
+      "resolvedTarget": "crate::store_internal::json_revision",
+      "source": "implementations/rust/src/store_views.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "StoreViewsReader::holder",
+      "target": "crate::store_internal::json_revision",
+      "targetOwner": "storage"
+    },
+    {
+      "form": "syn-resolved-path",
+      "owner": "reactor",
       "rawTarget": "crate::store_views::Conforming",
       "resolvedTarget": "crate::store_views::Conforming",
       "source": "implementations/rust/src/store_views.rs",
@@ -121935,17 +122550,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "StoreViewsReader::holder",
       "target": "core::primitive::u32::try_from"
-    },
-    {
-      "form": "syn-resolved-path",
-      "owner": "reactor",
-      "rawTarget": "crate::store_fresh::json_revision",
-      "resolvedTarget": "crate::store_fresh::json_revision",
-      "source": "implementations/rust/src/store_views.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "StoreViewsReader::holder",
-      "target": "crate::store_fresh::json_revision",
-      "targetOwner": "storage"
     },
     {
       "form": "syn-import",
@@ -122652,6 +123256,94 @@
     }
   ],
   "exports": [
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.resolve/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:anchored_read",
+      "owner": "resolve",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::anchored::anchored_read. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "anchored_read"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:bytes",
+      "owner": "syntax",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::bytes. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "bytes"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:canonical",
+      "owner": "syntax",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::canonical. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "canonical"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:canonical_guard",
+      "owner": "syntax",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::canonical_guard. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "canonical_guard"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:fields",
+      "owner": "syntax",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::fields. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "fields"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:get",
+      "owner": "syntax",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::get. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "get"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:text",
+      "owner": "syntax",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::text. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "text"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.delta/native-api/1",
+      "definition": "function",
+      "id": "rust:algebra_internal:without_verified_ids",
+      "owner": "delta",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::set::DeltaSet::without_verified_ids. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/algebra_internal.rs",
+      "symbol": "without_verified_ids"
+    },
     {
       "cfg": [],
       "classification": "native_extension",
@@ -123544,6 +124236,28 @@
       "semantics": "delta owns the existing delta::delta module; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
       "source": "implementations/rust/src/lib.rs",
       "symbol": "delta"
+    },
+    {
+      "cfg": [],
+      "classification": "native_extension",
+      "contract": "rhizomatic.delta/native-api/1",
+      "definition": "function",
+      "id": "rust:delta:make_manifest_claims",
+      "owner": "delta",
+      "semantics": "delta owns the existing delta::make_manifest_claims function; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
+      "source": "implementations/rust/src/delta.rs",
+      "symbol": "make_manifest_claims"
+    },
+    {
+      "cfg": [],
+      "classification": "native_extension",
+      "contract": "rhizomatic.delta/native-api/1",
+      "definition": "function",
+      "id": "rust:delta:manifest_member_ids",
+      "owner": "delta",
+      "semantics": "delta owns the existing delta::manifest_member_ids function; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
+      "source": "implementations/rust/src/delta.rs",
+      "symbol": "manifest_member_ids"
     },
     {
       "cfg": [],
@@ -128985,6 +129699,28 @@
       "classification": "native_extension",
       "contract": "rhizomatic.federation/native-api/1",
       "definition": "struct",
+      "id": "rust:materialization_source:CaptureBasisChecker",
+      "owner": "federation",
+      "semantics": "federation owns the existing materialization_source::CaptureBasisChecker struct: a committed capture basis with private fields and no constructor. Only decode_materialization_snapshot_evidence (internal, reached through peer_internal) makes one.",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "symbol": "CaptureBasisChecker"
+    },
+    {
+      "cfg": [],
+      "classification": "native_extension",
+      "contract": "rhizomatic.federation/native-api/1",
+      "definition": "method",
+      "id": "rust:materialization_source:CaptureBasisChecker::validate",
+      "owner": "federation",
+      "semantics": "federation owns the existing materialization_source::CaptureBasisChecker::validate method: it accepts only the canonical capture basis that the checker committed to when it was made.",
+      "source": "implementations/rust/src/materialization_source.rs",
+      "symbol": "CaptureBasisChecker::validate"
+    },
+    {
+      "cfg": [],
+      "classification": "native_extension",
+      "contract": "rhizomatic.federation/native-api/1",
+      "definition": "struct",
       "id": "rust:materialization_source:MaterializationAuthoritySpec",
       "owner": "federation",
       "semantics": "federation owns the existing materialization_source::MaterializationAuthoritySpec struct; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
@@ -130390,6 +131126,17 @@
     },
     {
       "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.federation/native-api/1",
+      "definition": "function",
+      "id": "rust:peer_internal:decode_materialization_snapshot_evidence",
+      "owner": "federation",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::materialization_source::decode_materialization_snapshot_evidence. The module peer_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/peer_internal.rs",
+      "symbol": "decode_materialization_snapshot_evidence"
+    },
+    {
+      "cfg": [],
       "classification": "native_extension",
       "contract": "rhizomatic.federation/native-api/1",
       "definition": "struct",
@@ -131473,25 +132220,27 @@
     },
     {
       "cfg": [],
-      "classification": "native_extension",
+      "classification": "compatibility_reexport",
       "contract": "rhizomatic.delta/native-api/1",
-      "definition": "function",
+      "definition": "reexport",
       "id": "rust:reactor:make_manifest_claims",
       "owner": "delta",
-      "semantics": "delta owns the existing reactor::make_manifest_claims function; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
+      "semantics": "delta owns the existing reactor::make_manifest_claims reexport; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
       "source": "implementations/rust/src/reactor.rs",
-      "symbol": "make_manifest_claims"
+      "symbol": "make_manifest_claims",
+      "target": "crate::delta::make_manifest_claims"
     },
     {
       "cfg": [],
-      "classification": "native_extension",
+      "classification": "compatibility_reexport",
       "contract": "rhizomatic.delta/native-api/1",
-      "definition": "function",
+      "definition": "reexport",
       "id": "rust:reactor:manifest_member_ids",
       "owner": "delta",
-      "semantics": "delta owns the existing reactor::manifest_member_ids function; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
+      "semantics": "delta owns the existing reactor::manifest_member_ids reexport; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
       "source": "implementations/rust/src/reactor.rs",
-      "symbol": "manifest_member_ids"
+      "symbol": "manifest_member_ids",
+      "target": "crate::delta::manifest_member_ids"
     },
     {
       "cfg": [],
@@ -135961,6 +136710,61 @@
       "semantics": "Native lib::store_held implements SPEC-8 physical pack encoding and the SPEC-18 store interface. Native callbacks/options are explicit caller inputs; no additional serialized portability is inferred.",
       "source": "implementations/rust/src/lib.rs",
       "symbol": "store_held"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.storage/native-api/1",
+      "definition": "function",
+      "id": "rust:store_internal:advance_capture",
+      "owner": "storage",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::advance_capture. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/store_internal.rs",
+      "symbol": "advance_capture"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.storage/native-api/1",
+      "definition": "function",
+      "id": "rust:store_internal:answered_only",
+      "owner": "storage",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::answered_only. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/store_internal.rs",
+      "symbol": "answered_only"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.storage/native-api/1",
+      "definition": "function",
+      "id": "rust:store_internal:checked_through",
+      "owner": "storage",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::checked_through. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/store_internal.rs",
+      "symbol": "checked_through"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.storage/native-api/1",
+      "definition": "function",
+      "id": "rust:store_internal:json_revision",
+      "owner": "storage",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::json_revision. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/store_internal.rs",
+      "symbol": "json_revision"
+    },
+    {
+      "cfg": [],
+      "classification": "implementation_helper",
+      "contract": "rhizomatic.storage/native-api/1",
+      "definition": "function",
+      "id": "rust:store_internal:on_snapshots",
+      "owner": "storage",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::on_snapshots. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "source": "implementations/rust/src/store_internal.rs",
+      "symbol": "on_snapshots"
     },
     {
       "cfg": [],
