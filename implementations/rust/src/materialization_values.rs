@@ -1,6 +1,7 @@
 //! Shared pure command values. No host observation or source grant.
+use crate::algebra_internal::{canonical, fields, get};
 use crate::cbor::{encode, CborValue};
-use crate::evidence_codec::{canonical, fields, get, EvidenceCodecError};
+use crate::evidence_codec::EvidenceCodecError;
 use crate::materialization_data::MaterializationLimits;
 use crate::materialization_source::MaterializationSourceLimits;
 use std::collections::BTreeMap;

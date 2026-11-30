@@ -13,12 +13,12 @@ use crate::materialization_data::{
 };
 use crate::materialization_source::{
     decode_materialization_authority_spec, decode_materialization_binding_spec,
-    decode_materialization_snapshot_evidence, materialization_binding_scoped,
-    MaterializationSourceSnapshot,
+    materialization_binding_scoped, MaterializationSourceSnapshot,
 };
 use crate::materialization_values::{
     cbor, field, limit, object, require, s, source_limits, text, Result,
 };
+use crate::peer_internal::decode_materialization_snapshot_evidence;
 use crate::sign::{verify_canonical_delta, Verification};
 use crate::types::{Delta, Primitive, Target};
 use std::collections::{BTreeMap, BTreeSet};

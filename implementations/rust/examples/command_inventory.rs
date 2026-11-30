@@ -119,6 +119,14 @@ fn owner(module: &str, symbol: &str) -> &'static str {
         | "signed_loose_admission"
         | "single_peer"
         | "http" => "federation",
+        // Each internal function has the owner of the item it forwards to.
+        "algebra_internal" => match symbol {
+            "anchored_read" => "resolve",
+            "without_verified_ids" => "delta",
+            _ => "syntax",
+        },
+        "store_internal" => "storage",
+        "peer_internal" => "federation",
         "lib" => "delta",
         "wasm" => "federation",
         _ => "unclassified",

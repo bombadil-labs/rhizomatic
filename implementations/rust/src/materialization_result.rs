@@ -10,11 +10,11 @@ use crate::materialization_data::{
 use crate::materialization_evidence::{validate_envelope, validate_gather_evidence};
 use crate::materialization_lifecycle::{classify_control, descriptor_closure};
 use crate::materialization_peer::MaterializationControlStatus;
-use crate::materialization_source::decode_materialization_snapshot_evidence;
 use crate::materialization_values::{
     bytes, cbor, field, id, list, number, object, ordered, require, same, source_limits, text,
     Result,
 };
+use crate::peer_internal::decode_materialization_snapshot_evidence;
 use crate::resolution::{decode_view, view_canonical_hex, View};
 use crate::sign::{verify_canonical_delta, Verification};
 use crate::types::Delta;

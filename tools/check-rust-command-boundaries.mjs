@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Source-level enforcement, not compiler trait resolution or a transitive purity proof.
-import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve, basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { processOutput } from './command-tower-process.mjs';
@@ -46,8 +46,70 @@ function hostTarget(path) {
   const key = parts.slice(0, 2).join('::');
   return key === 'signed_loose_admission::admit_signed_loose_ordinary_transfer' || key === 'single_peer::FileDurablePeerStore' || fileHosts.has(key) || httpHosts.has(key);
 }
-export function validateRustBoundaries(actual, inventory, boundaries, { compareInventory = true, api = [] } = {}) {
+// The internal functions of SPEC-19 PK-13 (contracts/command/rust-internal.json): who may import
+// each one, that no public item exposes one, and that no other tier reaches the item behind one.
+const sourceOf = module => `implementations/rust/src/${module}.rs`;
+export function validateRustInternals(actual, record, boundaries, sources) {
+  assert(record?.format === 'rhizomatic-rust-internal-functions/1' && Array.isArray(record.modules) && record.modules.length > 0 && Array.isArray(record.functions) && Array.isArray(record.hidden_exports?.exports), 'invalid Rust internal record');
+  assert(sources && typeof sources === 'object', 'the Rust internal check needs the production source text');
+  const cards = new Map(boundaries.cards.map(c => [c.id, c]));
+  const packageOf = owner => cards.get(owner)?.package;
+  const modules = new Set(record.modules), entries = new Map(), tier = new Map();
+  for (const e of record.functions) {
+    assert(modules.has(e.module) && typeof e.function === 'string' && /^crate::\w+(::\w+)+$/.test(e.forwards_to ?? '') && Array.isArray(e.owners) && e.owners.length > 0 && e.owners.every(o => cards.has(o)) && (e.method === undefined || e.method === true), `invalid Rust internal record entry: ${e.module}::${e.function}`);
+    assert(!entries.has(`${e.module}::${e.function}`), `duplicate Rust internal record entry: ${e.module}::${e.function}`);
+    entries.set(`${e.module}::${e.function}`, e);
+  }
+  const inModule = (path, module) => under(path ?? '', `crate::${module}`);
+  for (const x of actual.exports) {
+    const exposed = (x.definition === 'module' && modules.has(x.symbol)) || (x.definition === 'reexport' && record.modules.some(m => inModule(x.target, m)));
+    assert(!exposed, `a public item exposes a Rust internal module or function: ${x.id} (${x.source})`);
+    const module = sourceName(x);
+    if (x.source !== sourceOf(module) || !modules.has(module)) continue;
+    assert(x.definition === 'function' && entries.has(`${module}::${x.symbol}`), `a Rust internal function that the record does not list: ${x.id}. Add it to contracts/command/rust-internal.json with its owners, or remove it.`);
+  }
+  for (const [name, e] of entries) {
+    assert(actual.exports.some(x => x.source === sourceOf(e.module) && x.symbol === e.function && x.definition === 'function'), `the Rust internal record lists ${name}, but ${sourceOf(e.module)} has no such public function`);
+    const forward = actual.dependencies.find(d => d.source === sourceOf(e.module) && d.symbol === e.function && (d.resolvedTarget ?? d.target) === e.forwards_to);
+    assert(forward && packageOf(forward.targetOwner), `the Rust internal function ${name} does not call ${e.forwards_to}`);
+    tier.set(e, packageOf(forward.targetOwner));
+    assert(packageOf(forward.owner) === tier.get(e), `the Rust internal function ${name} is in the ${packageOf(forward.owner)} tier, but ${e.forwards_to} is in the ${tier.get(e)} tier`);
+    const item = e.forwards_to.replace(/^crate::(\w+)::/, 'rust:$1:');
+    const published = actual.exports.find(x => x.id === item || (x.definition === 'reexport' && under(x.target ?? '', e.forwards_to)));
+    assert(!published, `${e.forwards_to} is public (${published?.id}). The item behind ${name} stays pub(crate) or narrower.`);
+  }
+  for (const id of record.hidden_exports.exports) assert(actual.exports.some(x => x.id === id), `the recorded hidden Rust export is gone: ${id}`);
+  for (const d of actual.dependencies) {
+    const target = d.resolvedTarget ?? d.target;
+    if (!target?.startsWith('crate::')) continue;
+    const module = record.modules.find(m => inModule(target, m));
+    if (module && d.source !== sourceOf(module)) {
+      const fn = target.split('::')[2];
+      assert(fn, `${location(d)} imports the Rust internal module ${module}. Import each function by name.`);
+      const e = entries.get(`${module}::${fn}`);
+      assert(e, `${location(d)} names ${target}, which the Rust internal record does not list`);
+      assert(e.owners.includes(d.owner), `the owner ${d.owner} may not import the Rust internal function ${module}::${fn} (${location(d)}). contracts/command/rust-internal.json allows ${e.owners.join(', ')}.`);
+    }
+    for (const e of entries.values()) {
+      if (!under(target, e.forwards_to)) continue;
+      if (modules.has(sourceName(d))) assert(sourceName(d) === e.module && d.symbol === e.function, `${location(d)} uses ${e.forwards_to}. An internal function calls only its own item; call ${e.module}::${e.function} instead.`);
+      assert(packageOf(d.owner) === tier.get(e), `${location(d)} uses ${e.forwards_to} from the ${packageOf(d.owner)} tier. Call ${e.module}::${e.function} instead.`);
+    }
+  }
+  // The inventory has no row for a method call, so the source text is read for it.
+  for (const e of entries.values()) {
+    if (!e.method) continue;
+    const name = e.forwards_to.split('::').at(-1), call = new RegExp(`\\.\\s*${name}\\b`);
+    for (const [source, text] of Object.entries(sources)) {
+      if (!call.test(text)) continue;
+      const owners = new Set(actual.dependencies.filter(d => d.source === source).map(d => d.owner));
+      assert(owners.size > 0 && [...owners].every(o => packageOf(o) === tier.get(e)), `${source} calls the method .${name}( outside the ${tier.get(e)} tier. Call ${e.module}::${e.function} instead.`);
+    }
+  }
+}
+export function validateRustBoundaries(actual, inventory, boundaries, { compareInventory = true, api = [], internals } = {}) {
   assert(actual?.format === 'rhizomatic-semantic-api-inventory/1' && actual.witness === 'rust', 'invalid live Rust inventory');
+  if (internals) validateRustInternals(actual, internals.record, boundaries, internals.sources);
   const cards = new Map(boundaries.cards.map(c => [c.id, c]));
   assert(cards.size === boundaries.cards.length, 'duplicate boundary card');
   for (const c of cards.values()) assert(Array.isArray(c.allowed_dependencies) && c.allowed_dependencies.every(id => cards.has(id)), `invalid dependencies: ${c.id}`);
@@ -142,8 +204,10 @@ export function adoptRustInventory(recorded, actual) {
 }
 // Refuses a live source that the checker refuses, and an empty or malformed file, before it writes.
 // A missing file is created.
-export function adoptInventoryFile(path, actual, boundaries) {
-  validateRustBoundaries(actual, null, boundaries, { compareInventory: false });
+// It never writes the hand-reviewed record of internal functions, and it refuses a live source
+// that breaks that record.
+export function adoptInventoryFile(path, actual, boundaries, { internals } = {}) {
+  validateRustBoundaries(actual, null, boundaries, { compareInventory: false, internals });
   const name = path.startsWith(root) ? relative(root, path) : path;
   const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
   assert(before === null || before.trim(), `${name} is empty. Restore it from git, then run --adopt again.`);
@@ -154,22 +218,40 @@ export function adoptInventoryFile(path, actual, boundaries) {
   if (after !== before) writeFileSync(path, after);
   return [...notes, ...Object.entries(summary).map(([kind, c]) => `${kind}: ${c.added} added, ${c.removed} removed, ${c.updated} updated, ${c.kept} kept`), after === before ? 'The Rust inventory was already fresh. Nothing changed.' : `Wrote ${name}. Review the diff.`];
 }
-export async function buildRustInventoryGenerator(repository = root) {
+async function inventoryBuild(repository) {
   const rust = await processOutput('rustc', ['--version', '--verbose']);
   const target = /^host: (.+)$/m.exec(rust)?.[1];
   assert(target, 'rustc did not report host target');
   const output = await processOutput('cargo', ['build', '--locked', '--quiet', '--manifest-path', join(repository, 'implementations/rust/Cargo.toml'), '--target', target, '--example', 'command_inventory', '--message-format=json'], { cwd: repository, timeout: 600000 });
-  const artifacts = output.trim().split('\n').filter(Boolean).map(JSON.parse).filter(m => m.reason === 'compiler-artifact' && m.target?.name === 'command_inventory' && m.target.kind?.includes('example') && m.executable);
+  return output.trim().split('\n').filter(Boolean).map(JSON.parse).filter(m => m.reason === 'compiler-artifact');
+}
+export async function buildRustInventoryGenerator(repository = root) {
+  const artifacts = (await inventoryBuild(repository)).filter(m => m.target?.name === 'command_inventory' && m.target.kind?.includes('example') && m.executable);
   assert(artifacts.length === 1, 'Cargo must report one inventory executable');
   return artifacts[0].executable;
 }
+// The facade library of the same build and the directories of every library it links, for probes
+// that compile a consumer against it.
+export async function buildRustFacadeLibrary(repository = root) {
+  const artifacts = await inventoryBuild(repository);
+  const rlibs = m => m.filenames.filter(f => f.endsWith('.rlib'));
+  const facade = artifacts.filter(m => m.target?.name === 'rhizomatic' && m.target.kind?.includes('rlib')).flatMap(rlibs);
+  assert(facade.length === 1, 'Cargo must report one rhizomatic rlib');
+  return { rlib: facade[0], dependencies: [...new Set(artifacts.flatMap(m => m.filenames).map(f => dirname(f)))].sort() };
+}
 export async function generateRustInventory(binary, repository = root) { return JSON.parse(await processOutput(binary, [repository], { cwd: repository })); }
+export function readRustInternals(repository = root) {
+  const dir = join(repository, 'implementations/rust/src');
+  const sources = Object.fromEntries(readdirSync(dir).filter(n => n.endsWith('.rs')).sort().map(n => [`implementations/rust/src/${n}`, readFileSync(join(dir, n), 'utf8')]));
+  return { record: read(join(repository, 'contracts/command/rust-internal.json')), sources };
+}
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const binary = await buildRustInventoryGenerator();
   const actual = await generateRustInventory(binary);
   const path = join(root, 'contracts/command/rust-exports.json');
   const boundaries = read(join(root, 'contracts/command/BOUNDARIES.json'));
-  if (process.argv.includes('--adopt')) for (const line of adoptInventoryFile(path, actual, boundaries)) console.log(line);
-  validateRustBoundaries(actual, read(path), boundaries, { api: existsSync(join(root, 'contracts/command/API.json')) ? read(join(root, 'contracts/command/API.json')).contracts : [] });
-  console.log(`Rust boundaries: ${actual.exports.length} classified exports and ${actual.dependencies.length} AST dependency records checked against live source.`);
+  const internals = readRustInternals();
+  if (process.argv.includes('--adopt')) for (const line of adoptInventoryFile(path, actual, boundaries, { internals })) console.log(line);
+  validateRustBoundaries(actual, read(path), boundaries, { internals, api: existsSync(join(root, 'contracts/command/API.json')) ? read(join(root, 'contracts/command/API.json')).contracts : [] });
+  console.log(`Rust boundaries: ${actual.exports.length} classified exports and ${actual.dependencies.length} AST dependency records checked against live source, and ${internals.record.functions.length} internal functions against contracts/command/rust-internal.json.`);
 }

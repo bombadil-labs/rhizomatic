@@ -29,13 +29,13 @@ use crate::materialization_peer::{
 use crate::materialization_source::{
     decode_materialization_appearance, decode_materialization_authority_spec,
     decode_materialization_binding_spec, decode_materialization_capture_basis,
-    decode_materialization_snapshot_evidence, encode_materialization_appearance,
-    materialization_binding_scoped, MaterializationSourceCapability, MaterializationSourceFailure,
-    MaterializationSourceSnapshot,
+    encode_materialization_appearance, materialization_binding_scoped,
+    MaterializationSourceCapability, MaterializationSourceFailure, MaterializationSourceSnapshot,
 };
 use crate::materialization_values::{
     envelope_limits, limit, map, require, s, source_limits, Result,
 };
+use crate::peer_internal::decode_materialization_snapshot_evidence;
 use crate::resolution::{resolve_view, view_canonical_hex};
 use crate::resolve_evidence::{encode_hview_envelope, hview_canonical_hex};
 use crate::set::DeltaSet;

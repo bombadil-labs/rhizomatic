@@ -587,7 +587,8 @@ fn build_permanent_commit(
         &input.sender,
     )?;
     let targets: BTreeSet<&str> = groups.iter().map(|g| g.target_id.as_str()).collect();
-    let mut admitted = before.base.admitted.without_verified_ids(&targets);
+    let mut admitted =
+        crate::algebra_internal::without_verified_ids(&before.base.admitted, &targets);
     for delta in additions.values() {
         admitted.add(delta.clone())?;
     }

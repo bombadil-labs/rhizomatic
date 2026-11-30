@@ -28,10 +28,9 @@ use crate::store::{
 };
 use crate::store_conformance::{RegisterRefusal, ViewHolder, ViewsReader};
 use crate::store_follow::{position_of, Position};
-use crate::store_fresh::{
-    advance_capture, answered_only, checked_through, on_snapshots, touching, Capture, FeedError,
-};
+use crate::store_fresh::{touching, Capture, FeedError};
 use crate::store_held::{Refresh, ViewChange, ViewFrom, ViewKey, ViewRead};
+use crate::store_internal::{advance_capture, answered_only, checked_through, on_snapshots};
 use crate::store_read::{read_anchored, EvalMemo, FetchCache, ReadRequest, Selection};
 use crate::term_json::parse_term;
 use crate::types::Delta;
@@ -1161,7 +1160,7 @@ impl ViewsReader for StoreViewsReader {
                         .as_str()
                         .ok_or("a schema has no name")?
                         .to_string(),
-                    alg: crate::store_fresh::json_revision(&s["alg"])
+                    alg: crate::store_internal::json_revision(&s["alg"])
                         .and_then(|alg| u32::try_from(alg).ok())
                         .ok_or("a schema's alg is not an integer from 0 to 2^32 - 1")?,
                     body: parse_term(&s["body"])?,

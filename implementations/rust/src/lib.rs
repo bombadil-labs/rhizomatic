@@ -220,3 +220,9 @@ pub use materialization_source::{
 };
 
 pub mod evaluation_budget;
+
+// The cross-tier items of SPEC-19 PK-13. They are not public and the facade re-exports none of
+// them; `contracts/command/rust-internal.json` names the owners that may import each function.
+pub(crate) mod algebra_internal;
+pub(crate) mod peer_internal;
+pub(crate) mod store_internal;
