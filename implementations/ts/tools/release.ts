@@ -14,7 +14,7 @@ console.error(
     "The release command is closed until SPEC-19 stage E.",
     "Stage C split @bombadil/rhizomatic into six workspace packages that share one version.",
     "This command bumps, tags and publishes only the aggregate, so it would ship an aggregate whose dependencies are not on npm.",
-    "Stage E teaches it to version all six and publish them in order (spec/19-packages.STAGE-C.PLAN.md, C-14).",
+    "Stage E teaches it to version all six and publish them in order (spec/19-packages.PROPOSAL.md §10.1, C-14).",
   ].join("\n"),
 );
 process.exit(1);

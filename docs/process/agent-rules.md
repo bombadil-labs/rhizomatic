@@ -53,7 +53,9 @@ That covers the Rust steps, the WASM step and `node tools/precheck.mjs`. Install
 To raise the pin, change in one commit the seven `dtolnay/rust-toolchain` lines of `ci.yml`, this
 paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
 
-1. In `implementations/ts`: `npm run gen-vectors`, `npm run docs:build`, then `npm run check`.
+1. In `implementations/ts`: `npm ci`, `npm run gen-vectors`, `npm run docs:build`, then
+   `npm run check`. The TypeScript gates need no `dist`. They read each tier package's source
+   through the `source` export condition (`docs/package-graph.md`).
 2. In `implementations/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    `cargo test`, `cargo clippy --lib -- -D warnings`.
 3. In `implementations/rust`, the two release cost rails:
@@ -64,9 +66,9 @@ paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
 6. At the root: the `node --test` line of the `contracts` job of `ci.yml`.
 7. Run `node tools/check-all.mjs haskell elixir` for a change to `vectors/` or to the Haskell or
    Elixir witness. Run it for a change to the delta, hash or canonical encoding code of the other
-   witnesses: `implementations/ts/src/delta/`, and `delta.rs`, `hash.rs` and `cbor.rs` in
-   `implementations/rust/src/`. Run it where GHC and Elixir are installed. When they are not, say
-   so in the body. CI runs them for a code change.
+   witnesses: `implementations/ts/packages/algebra/src/delta/`, and `delta.rs`, `hash.rs` and
+   `cbor.rs` in `implementations/rust/src/`. Run it where GHC and Elixir are installed. When they
+   are not, say so in the body. CI runs them for a code change.
 
 What a change can skip:
 
@@ -215,7 +217,8 @@ family is more likely to ask whether the rule should exist.
 
 - A merge needs a green fast tier on the reviewed head.
 - It needs a posted review of that head with the verdict MERGE or READY FOR THE OWNER.
-- A release needs a green heavy tier on `main` first.
+- A release needs a green heavy tier on `main` first. Publishing is closed until SPEC-19
+  stage E.
 - A reviewer in a fresh context writes that review.
 - A change to Markdown alone gets no CI run. It needs the review only.
 - Read the conclusion of each CI run before the merge.

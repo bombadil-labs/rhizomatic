@@ -1,6 +1,6 @@
 {
   "format": "rhizomatic-test-packages/1",
-  "source": "spec/19-packages.STAGE-C.PLAN.md, decision C-10",
+  "source": "spec/19-packages.PROPOSAL.md §10.1, decision C-10",
   "note": "tests gives each *.test.ts file of implementations/ts one bucket. tools/check-test-packages.mjs derives each bucket from the imports and refuses a record that differs. runtime records each file that starts a process, bundles or loads a computed module: a reason, the source keys (paths under the old src, as in the package map) and the files (relative to implementations/ts) that it runs; allSources is every key of the package map, for a file that reads all production source. npm run test:package -- <bucket> runs one bucket.",
   "tests": {
     "test/aliased.test.ts": "algebra",

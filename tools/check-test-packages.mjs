@@ -39,7 +39,7 @@ export const buckets = [
   "aggregate",
   "integration",
 ];
-// The two buckets that the plan fixes. The rule must give them.
+// The two buckets that C-10 fixes. The rule must give them.
 const fixedPoints = {
   "test/package-entries.test.ts": "aggregate",
   "test/sqlite-store.test.ts": "integration",
@@ -226,7 +226,7 @@ export function checkTestPackages(record, repository = root) {
   const derived = deriveTestPackages(record, repository);
   for (const [test, bucket] of Object.entries(fixedPoints))
     if (derived[test] !== bucket)
-      throw new Error(`the rule gives ${test} the bucket ${derived[test]}; the plan fixes ${bucket}`);
+      throw new Error(`the rule gives ${test} the bucket ${derived[test]}; C-10 fixes ${bucket}`);
   for (const test of Object.keys(record.tests))
     if (!(test in derived)) throw new Error(`test package entry names no test file: ${test}`);
   for (const [test, bucket] of Object.entries(derived)) {

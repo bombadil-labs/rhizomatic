@@ -24,7 +24,7 @@ test("the local release command refuses before it reads git or the manifest", ()
     );
     assert.equal(run.status, 1, run.stdout);
     assert.match(run.stderr, /^The release command is closed until SPEC-19 stage E\./);
-    assert.match(run.stderr, /spec\/19-packages\.STAGE-C\.PLAN\.md, C-14/);
+    assert.match(run.stderr, /spec\/19-packages\.PROPOSAL\.md §10\.1, C-14/);
     // The refusal is all that it prints: it reached no git command and no npm command.
     assert.equal(run.stderr.trim().split("\n").length, 4, run.stderr);
     assert.equal(run.stdout, "");

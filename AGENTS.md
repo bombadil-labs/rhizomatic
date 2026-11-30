@@ -18,12 +18,19 @@ reference implementation: any codebase that passes the vectors is a first-class 
 spec/                  Normative specification — the source of truth for BEHAVIOR.
 vectors/               Language-agnostic conformance vectors — the source of truth for CORRECTNESS.
 implementations/
-  ts/                  TypeScript implementation (@bombadil/rhizomatic) — full depth.
+  ts/                  TypeScript implementation — full depth. An npm workspace:
+    package.json       @bombadil/rhizomatic, the aggregate and the workspace root.
+    src/               the aggregate's three entry points: index.ts, node.ts, store-sqlite.ts.
+    packages/<name>/   the five tier packages (SPEC-19): algebra, store, store-sqlite, peer, command.
+    test/ tools/ demo/ one shared test tree, generators and demos; not packages.
   rust/                Rust implementation — full depth.
   elixir/              Elixir witness — Level 0 (issue #19).
   haskell/             Haskell witness — Level 0 (issue #29).
 ERRATA.md              (created per spec doc, on demand) recorded spec/impl contradictions.
 ```
+
+[docs/package-graph.md](docs/package-graph.md) says which package owns which source owner, the
+import rules, and how to add a file, an export or a test.
 
 This repo is the **substrate**: normative behavior lives only in spec/ + vectors/ + implementations/.
 Product/application layers consume the witness as a published dependency (`@bombadil/rhizomatic`)
@@ -176,7 +183,12 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
 
 ## Commands
 
-- TypeScript: `cd implementations/ts && npm run check`
+- TypeScript: `cd implementations/ts && npm ci && npm run check`. The gates read each tier
+  package's source through the `source` export condition and need no `dist`.
+- One TypeScript test bucket: `cd implementations/ts && npm run test:package -- <bucket>`. The
+  buckets are `algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` and `integration`.
+- TypeScript build: `cd implementations/ts && npm run build`. It deletes every `dist`, then builds
+  the five tier packages and the aggregate in tier order.
 - Rust: `cd implementations/rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`
 - Parity (every witness, one command): `node tools/check-all.mjs` from the repo root — discovers
   witnesses from `implementations/*/witness.json`; pass names to filter (`node tools/check-all.mjs ts elixir`)
@@ -233,6 +245,10 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   did not commit.
 
 ## Releasing (`@bombadil/rhizomatic` to npm)
+
+Publishing is closed until SPEC-19 stage E. `npm run release:*` and the publish step of
+`release.yml` refuse to run (spec/19-packages.PROPOSAL.md §10.1, C-14). Stage E changes the steps
+below to version and publish all six packages. The steps below are the procedure before stage C.
 
 Publishing is cutting a tag; CI does the rest. When asked to cut a release:
 

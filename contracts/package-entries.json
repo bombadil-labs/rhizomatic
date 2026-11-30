@@ -1,6 +1,6 @@
 {
   "format": "rhizomatic-package-entries/3",
-  "source": "spec/19-packages.PROPOSAL.md section 8, stages B and C; spec/19-packages.STAGE-C.PLAN.md, C-7 and C-13",
+  "source": "spec/19-packages.PROPOSAL.md section 8, stages B and C; spec/19-packages.PROPOSAL.md §10.1, C-7 and C-13",
   "note": "The exports of each tier entry module: the index.ts and the subpath files in the src root of each package under implementations/ts/packages/. tools/package-boundary-scan.mjs declares each module's package and subpath. public holds the exports of the entry that the aggregate publishes. internal holds the exports that a module of another package imports and that the aggregate does not publish (SPEC-19 C-7, PK-13); they are in an internal entry: ./internal, or ./driver for the names that only store-sqlite imports. Both group names by the owner of the module that defines each name, as the TypeScript checker resolves it. A name with a value meaning is in values, a name with a type meaning in types, and a class in both. routes gives each name the module that defines it; when the entry exposes the name through another module, that module comes first, then > (C-13). tools/check-package-entries.mjs derives all three parts and refuses a record that differs, an aggregate export that no entry carries, a name in two entries and a public name in an internal entry.",
   "entries": {
     "packages/algebra.ts": {

@@ -48,8 +48,10 @@ world.add(delta); // deduped by id; merge two DeltaSets and you get their union
 The public surface also covers the operator algebra (`evalTerm`), schemas, resolution policies
 (`resolveView`), packs (`packSet`/`unpackSet`), the reactor, federation (`Peer`), and derivation.
 See the [spec](https://github.com/bombadil-labs/rhizomatic/tree/main/spec) for what each layer means.
-The implementation is organized into [internal source packages](../../docs/package-graph.md);
-the `@bombadil/rhizomatic` import remains the public API.
+The source is in five tier packages: `@bombadil/rhizomatic-algebra`, `-store`, `-store-sqlite`,
+`-peer` and `-command` ([the package graph](https://github.com/bombadil-labs/rhizomatic/blob/main/docs/package-graph.md)).
+`@bombadil/rhizomatic` re-exports them and remains the public API. The tier packages are not on
+npm yet.
 
 ## The SQLite store
 
