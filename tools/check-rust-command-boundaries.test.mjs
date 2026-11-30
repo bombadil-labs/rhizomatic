@@ -109,8 +109,10 @@ test('a public union is inventoried or refused as unsupported syntax', async () 
 // The internal functions of SPEC-19 PK-13 against a small record (contracts/command/rust-internal.json).
 const internalRecord = {
   format: 'rhizomatic-rust-internal-functions/1',
-  modules: ['store_internal', 'algebra_internal'],
+  modules: ['store_internal', 'algebra_internal', 'peer_internal'],
   functions: [
+    { module: 'algebra_internal', function: 'canonical', forwards_to: 'crate::evidence_codec::canonical', owners: ['command'] },
+    { module: 'peer_internal', function: 'decode', forwards_to: 'crate::materialization_source::decode', owners: ['command'] },
     { module: 'store_internal', function: 'advance_capture', forwards_to: 'crate::store_fresh::advance_capture', owners: ['reactor'] },
     { module: 'algebra_internal', function: 'without_verified_ids', forwards_to: 'crate::set::DeltaSet::without_verified_ids', method: true, owners: ['federation'] },
   ],
@@ -120,9 +122,13 @@ const internalFiles = {
   store_fresh: 'pub(crate) fn advance_capture() {}',
   store_internal: 'pub fn advance_capture() { crate::store_fresh::advance_capture() }',
   set: 'pub struct DeltaSet; impl DeltaSet { pub(crate) fn without_verified_ids(&self) -> Self { DeltaSet } }',
-  algebra_internal: 'pub fn without_verified_ids(set: &crate::set::DeltaSet) -> crate::set::DeltaSet { crate::set::DeltaSet::without_verified_ids(set) }',
+  algebra_internal: 'pub fn without_verified_ids(set: &crate::set::DeltaSet) -> crate::set::DeltaSet { crate::set::DeltaSet::without_verified_ids(set) } pub fn canonical() { crate::evidence_codec::canonical() }',
   store_views: 'use crate::store_internal::advance_capture; pub struct ViewSizes; pub fn hold() { advance_capture() }',
   durable_state: 'pub fn copy(s: &crate::set::DeltaSet) -> crate::set::DeltaSet { crate::algebra_internal::without_verified_ids(s) }',
+  evidence_codec: 'pub(crate) fn canonical() {}',
+  materialization_source: 'pub(crate) fn decode() {}',
+  peer_internal: 'pub fn decode() { crate::materialization_source::decode() }',
+  materialization_values: 'pub fn read() { crate::algebra_internal::canonical(); crate::peer_internal::decode() }',
 };
 const checkInternals = async (changes, record = internalRecord) => {
   const files = { ...internalFiles, ...changes };
@@ -139,6 +145,13 @@ for (const [name, changes, error, record] of [
   ['a direct import of the item behind a wrapper from another tier', { store_views: 'use crate::store_fresh::advance_capture; pub struct ViewSizes; pub fn hold() { advance_capture() }' }, /uses crate::store_fresh::advance_capture from the peer tier\. Call store_internal::advance_capture instead/],
   ['a direct path to a method behind a wrapper from another tier', { durable_state: 'pub fn copy(s: &crate::set::DeltaSet) -> crate::set::DeltaSet { crate::set::DeltaSet::without_verified_ids(s) }' }, /uses crate::set::DeltaSet::without_verified_ids from the peer tier/],
   ['a direct method call behind a wrapper from another tier', { durable_state: 'pub fn copy(s: &crate::set::DeltaSet) -> crate::set::DeltaSet { s.without_verified_ids() }' }, /durable_state\.rs calls the method \.without_verified_ids\( outside the algebra tier/],
+  ['an internal module that calls an item of a lower tier past its wrapper', { peer_internal: 'pub fn decode() { crate::materialization_source::decode(); crate::evidence_codec::canonical() }' }, /peer_internal::decode uses crate::evidence_codec::canonical\. An internal function calls only its own item/],
+  ['an internal function that calls the item of another function of its own module', { algebra_internal: 'pub fn without_verified_ids(set: &crate::set::DeltaSet) -> crate::set::DeltaSet { crate::evidence_codec::canonical(); crate::set::DeltaSet::without_verified_ids(set) } pub fn canonical() { crate::evidence_codec::canonical() }' }, /algebra_internal::without_verified_ids uses crate::evidence_codec::canonical\. An internal function calls only its own item/],
+  ['an internal method call from an internal module of another tier', { peer_internal: 'pub fn decode() { crate::materialization_source::decode(); let _ = crate::set::DeltaSet.without_verified_ids(); }' }, /peer_internal\.rs calls the method \.without_verified_ids\( outside the algebra tier/],
+  ['an internal function whose item is in another tier', { store_internal: 'pub fn advance_capture() { crate::store_fresh::advance_capture() } pub fn copy(s: &crate::set::DeltaSet) -> crate::set::DeltaSet { crate::set::DeltaSet::without_verified_ids(s) }' }, /store_internal::copy is in the store tier, but crate::set::DeltaSet::without_verified_ids is in the algebra tier/, { ...internalRecord, functions: [...internalRecord.functions, { module: 'store_internal', function: 'copy', forwards_to: 'crate::set::DeltaSet::without_verified_ids', owners: ['federation'] }] }],
+  ['a public item behind a wrapper', { store_fresh: 'pub fn advance_capture() {}' }, /crate::store_fresh::advance_capture is public \(rust:store_fresh:advance_capture\)\. The item behind store_internal::advance_capture stays pub\(crate\)/],
+  ['a public method behind a wrapper', { set: 'pub struct DeltaSet; impl DeltaSet { pub fn without_verified_ids(&self) -> Self { DeltaSet } }' }, /crate::set::DeltaSet::without_verified_ids is public \(rust:set:DeltaSet::without_verified_ids\)/],
+  ['a public re-export of an item behind a wrapper', { store_fresh: 'pub(crate) fn advance_capture() {} pub use crate::evidence_codec::canonical as codec;' }, /crate::evidence_codec::canonical is public \(rust:store_fresh:codec\)/],
   ['an internal function that the record does not list', { store_internal: 'pub fn advance_capture() { crate::store_fresh::advance_capture() } pub fn extra() {}' }, /a Rust internal function that the record does not list: rust:store_internal:extra/],
   ['a record entry with no function', {}, /lists store_internal::gone, but implementations\/rust\/src\/store_internal\.rs has no such public function/, { ...internalRecord, functions: [...internalRecord.functions, { module: 'store_internal', function: 'gone', forwards_to: 'crate::store_fresh::advance_capture', owners: ['reactor'] }] }],
   ['a wrapper that does not call its item', { store_internal: 'pub fn advance_capture() {}' }, /store_internal::advance_capture does not call crate::store_fresh::advance_capture/],
@@ -153,21 +166,24 @@ const probeRust = ({ rlib, dependencies }, source) => {
     writeFileSync(join(dir, 'probe.rs'), source);
     const run = spawnSync('rustc', ['--edition', '2021', '--crate-type', 'lib', '--crate-name', 'probe', '--emit', 'metadata', '--error-format', 'json', '-o', join(dir, 'probe.rmeta'), '--extern', `rhizomatic=${rlib}`, ...dependencies.flatMap(d => ['-L', `dependency=${d}`]), join(dir, 'probe.rs')], { encoding: 'utf8', env: { ...process.env, PATH: join(homedir(), '.cargo/bin') + delimiter + process.env.PATH } });
     const errors = run.stderr.split('\n').filter(l => l.startsWith('{')).map(JSON.parse).filter(m => m.level === 'error' && m.spans?.length);
-    return { status: run.status, errors: errors.map(m => ({ code: m.code?.code, line: m.spans.find(s => s.is_primary)?.line_start, message: m.message })) };
+    return { status: run.status, errors: errors.map(m => ({ code: m.code?.code, line: m.spans.find(s => s.is_primary)?.line_start, message: m.message, labels: m.spans.map(s => s.label).filter(Boolean) })) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };
-const refusedLines = (rlib, lines, codes) => {
+const refusedLines = (rlib, lines, codes, accepts = () => true) => {
   const { status, errors } = probeRust(rlib, lines.join('\n') + '\n');
   assert.notEqual(status, 0, 'the probe compiled');
   lines.forEach((line, i) => {
     const at = errors.filter(e => e.line === i + 1);
     assert(at.length > 0, `this consumer line compiled: ${line}`);
-    assert(at.every(e => codes.includes(e.code)), `${line}: ${JSON.stringify(at)}`);
+    assert(at.every(e => codes.includes(e.code) && accepts(e)), `${line}: ${JSON.stringify(at)}`);
   });
 };
 let facade;
 const facadeLibrary = async () => (facade ??= await buildRustFacadeLibrary());
-const facadeModules = () => [...readFileSync(new URL('../implementations/rust/src/lib.rs', import.meta.url), 'utf8').matchAll(/^pub mod (\w+);/gm)].map(m => m[1]);
+// The public modules that exist on the host, where the probes compile. `wasm` exists only on
+// wasm32, so a host probe of it proves nothing; the check's export rule covers every target.
+const hostAbsent = /^#\[cfg\(target_arch = "wasm32"\)\]\n/;
+const facadeModules = () => [...readFileSync(new URL('../implementations/rust/src/lib.rs', import.meta.url), 'utf8').matchAll(/^((?:#\[[^\n]*\]\n)*)pub mod (\w+);/gm)].filter(m => !m[1].split(/(?<=\n)/).some(a => hostAbsent.test(a))).map(m => m[2]);
 const internalModules = () => JSON.parse(readFileSync(new URL('../contracts/command/rust-internal.json', import.meta.url))).modules;
 const checker = 'rhizomatic::materialization_source::CaptureBasisChecker';
 test('a consumer of rhizomatic names CaptureBasisChecker, calls validate and reaches the moved manifest functions by all three paths', async () => {
@@ -184,7 +200,11 @@ test('a consumer of rhizomatic names CaptureBasisChecker, calls validate and rea
 test('a consumer of rhizomatic cannot import advance_capture by any facade path', async () => {
   const paths = ['rhizomatic::advance_capture', ...[...facadeModules(), ...internalModules()].map(m => `rhizomatic::${m}::advance_capture`)];
   assert(paths.includes('rhizomatic::store_fresh::advance_capture') && paths.includes('rhizomatic::store_views::advance_capture') && paths.includes('rhizomatic::store_internal::advance_capture'));
-  refusedLines(await facadeLibrary(), paths.map((p, i) => `#[allow(unused_imports)] use ${p} as probe_${i};`), ['E0603', 'E0432']);
+  assert(!facadeModules().includes('wasm') && facadeModules().includes('http'));
+  const modules = probeRust(await facadeLibrary(), facadeModules().map((m, i) => `#[allow(unused_imports)] use rhizomatic::${m} as module_${i};`).join('\n'));
+  assert.deepEqual(modules.errors, [], 'every probed module exists on the host');
+  const absent = e => e.code === 'E0603' || (e.code === 'E0432' && e.labels.length > 0 && e.labels.every(l => /^no `advance_capture` in /.test(l)));
+  refusedLines(await facadeLibrary(), paths.map((p, i) => `#[allow(unused_imports)] use ${p} as probe_${i};`), ['E0603', 'E0432'], absent);
 });
 test('a consumer of rhizomatic cannot import an internal module', async () => {
   refusedLines(await facadeLibrary(), internalModules().map(m => `#[allow(unused_imports)] use rhizomatic::${m};`), ['E0603']);

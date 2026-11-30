@@ -31,7 +31,11 @@ it. The gate refuses:
   that owner is in a permitted tier;
 - a public module or a re-export that exposes an internal module or function;
 - a use of a forwarded item from another tier than its own. For a method, the gate reads the
-  source text, because the inventory has no row for a method call;
+  source text, because the inventory has no row for a method call. An internal module belongs to
+  its tier and gets no exemption: each internal function uses only its own item, and that item
+  is in the same tier;
+- a forwarded item that is public, or a public re-export of one. The item stays `pub(crate)` or
+  narrower;
 - an internal function that the record does not list, a record entry with no function, and a
   function that does not call its item.
 
@@ -40,6 +44,12 @@ stay as they are. Compile-fail probes in the test file compile small consumer cr
 `rustc` against the facade library that the inventory build already made. A consumer cannot
 import `advance_capture` by any facade path, cannot import an internal module, and cannot make a
 `CaptureBasisChecker`. A control probe that names the checker and calls `validate` compiles.
+The probes run on the host target. They skip `wasm`, which exists only on `wasm32`. Each probed
+module must resolve, and an import may fail only because the name is private or absent from a
+module that exists.
+
+The gate and its probes run on Linux and macOS only. The process helper that builds the
+inventory refuses Windows, and CI runs the gate on Ubuntu.
 
 Tests use temporary Rust source trees, processed by the real scanner. They cover
 upward dependencies, aliases, type paths, cfg branches, macro arguments, ambient

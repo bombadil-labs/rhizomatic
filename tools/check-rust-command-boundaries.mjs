@@ -73,6 +73,10 @@ export function validateRustInternals(actual, record, boundaries, sources) {
     const forward = actual.dependencies.find(d => d.source === sourceOf(e.module) && d.symbol === e.function && (d.resolvedTarget ?? d.target) === e.forwards_to);
     assert(forward && packageOf(forward.targetOwner), `the Rust internal function ${name} does not call ${e.forwards_to}`);
     tier.set(e, packageOf(forward.targetOwner));
+    assert(packageOf(forward.owner) === tier.get(e), `the Rust internal function ${name} is in the ${packageOf(forward.owner)} tier, but ${e.forwards_to} is in the ${tier.get(e)} tier`);
+    const item = e.forwards_to.replace(/^crate::(\w+)::/, 'rust:$1:');
+    const published = actual.exports.find(x => x.id === item || (x.definition === 'reexport' && under(x.target ?? '', e.forwards_to)));
+    assert(!published, `${e.forwards_to} is public (${published?.id}). The item behind ${name} stays pub(crate) or narrower.`);
   }
   for (const id of record.hidden_exports.exports) assert(actual.exports.some(x => x.id === id), `the recorded hidden Rust export is gone: ${id}`);
   for (const d of actual.dependencies) {
@@ -87,7 +91,8 @@ export function validateRustInternals(actual, record, boundaries, sources) {
       assert(e.owners.includes(d.owner), `the owner ${d.owner} may not import the Rust internal function ${module}::${fn} (${location(d)}). contracts/command/rust-internal.json allows ${e.owners.join(', ')}.`);
     }
     for (const e of entries.values()) {
-      if (!under(target, e.forwards_to) || modules.has(sourceName(d))) continue;
+      if (!under(target, e.forwards_to)) continue;
+      if (modules.has(sourceName(d))) assert(sourceName(d) === e.module && d.symbol === e.function, `${location(d)} uses ${e.forwards_to}. An internal function calls only its own item; call ${e.module}::${e.function} instead.`);
       assert(packageOf(d.owner) === tier.get(e), `${location(d)} uses ${e.forwards_to} from the ${packageOf(d.owner)} tier. Call ${e.module}::${e.function} instead.`);
     }
   }
@@ -96,7 +101,7 @@ export function validateRustInternals(actual, record, boundaries, sources) {
     if (!e.method) continue;
     const name = e.forwards_to.split('::').at(-1), call = new RegExp(`\\.\\s*${name}\\b`);
     for (const [source, text] of Object.entries(sources)) {
-      if (!call.test(text) || modules.has(sourceName({ source }))) continue;
+      if (!call.test(text)) continue;
       const owners = new Set(actual.dependencies.filter(d => d.source === source).map(d => d.owner));
       assert(owners.size > 0 && [...owners].every(o => packageOf(o) === tier.get(e)), `${source} calls the method .${name}( outside the ${tier.get(e)} tier. Call ${e.module}::${e.function} instead.`);
     }
