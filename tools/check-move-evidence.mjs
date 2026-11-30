@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPEC-19 stage C2: the evidence for the move (spec/19-packages.STAGE-C.PLAN.md §4 and C-8). It
+// SPEC-19 stage C2: the evidence for the move (spec/19-packages.PROPOSAL.md §10.1, C-8). It
 // compares two trees of the repository, each a git revision or a directory:
 //   node tools/check-move-evidence.mjs --base <rev|dir> --move <rev|dir> [--workspace <rev|dir>]
 // For --base and --move it checks:

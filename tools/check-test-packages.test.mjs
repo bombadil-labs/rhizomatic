@@ -64,13 +64,13 @@ test("a runtime input counts: a recorded subprocess source changes the bucket", 
     /the record gives test\/sqlite-store-bundles\.test\.ts the bucket store-sqlite; its imports give integration/,
   ));
 
-test("the plan's two fixed points hold", () =>
+test("the two fixed points of C-10 hold", () =>
   refused(
     (r) => {
       r.runtime["test/package-entries.test.ts"].sources.push("packages/peer.ts");
       r.tests["test/package-entries.test.ts"] = "integration";
     },
-    /the rule gives test\/package-entries\.test\.ts the bucket integration; the plan fixes aggregate/,
+    /the rule gives test\/package-entries\.test\.ts the bucket integration; C-10 fixes aggregate/,
   ));
 
 test("a file that reads all production source counts every package, and a test with no covering package fails", () => {
@@ -212,6 +212,6 @@ test("the fixed point of sqlite-store.test.ts holds", () =>
     });
     assert.throws(
       () => checkTestPackages({ format: "rhizomatic-test-packages/1", tests: {}, runtime: {} }, dir),
-      /the rule gives test\/sqlite-store\.test\.ts the bucket algebra; the plan fixes integration/,
+      /the rule gives test\/sqlite-store\.test\.ts the bucket algebra; C-10 fixes integration/,
     );
   }));

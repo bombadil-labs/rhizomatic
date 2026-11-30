@@ -132,7 +132,7 @@ With §2–§4 in place, the user's whole picture is one primitive at two scales
   lens to a **local aggregator** instance, which subscribes, holds the union, and serves it via
   gql-on-demand over MCP (Chorus's `gql.ts` is already that read surface). "Spin up
   different stores that federate and specialize" = localhost peers syncing over the transport that
-  already exists ([http.ts](../implementations/ts/src/http.ts), or in-process `Peer.pullFrom`).
+  already exists ([http.ts](../implementations/ts/packages/peer/src/federation/http.ts), or in-process `Peer.pullFrom`).
 - **Across machines:** friends clone the repo, run their own instances, and federate by publishing
   queries to one another — *coordination without conscription* (SPEC-6 §1), trust as editable policy
   (SPEC-6 §3), privacy as the closure of what each chooses to publish. The collective rhizome is not

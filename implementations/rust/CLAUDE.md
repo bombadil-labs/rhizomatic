@@ -63,7 +63,7 @@ clippy-checks the wasm target on every push.
 src/
   lib.rs      public surface
   types.rs    Delta, Claims, Pointer, EntityRef, DeltaRef, Primitive
-  cbor.rs     deterministic CBOR encoder (must match ../ts/src/cbor.ts)
+  cbor.rs     deterministic CBOR encoder (must match ../ts/packages/algebra/src/delta/cbor.ts)
   hash.rs     BLAKE3-256 + multihash wrapping
   delta.rs    canonical bytes, id computation, delta-set ops
   store.rs    the SPEC-18 store interface: synchronous traits, profile, errors, `scope_source`

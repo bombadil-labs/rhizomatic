@@ -10,21 +10,26 @@ govern here. This file is only the TS-specific usage patterns.
 - **vitest** as the test runner (handles TS via esbuild — no separate build step for tests).
 - **@noble/hashes** for BLAKE3 and **@noble/curves** for Ed25519. Crypto primitives we
   *consume*; the format, evaluator and peer rules are implemented here.
-- The canonical CBOR encoder is **hand-rolled** (`src/cbor.ts`), not a library — total control over
+- The canonical CBOR encoder is **hand-rolled** (`packages/algebra/src/delta/cbor.ts`), not a library — total control over
   determinism is the whole point, and it must match Rust byte-for-byte.
 
 ## Commands
 
 ```
-npm install          # once
-npm run check        # format:check + lint + typecheck + test (run this before every commit)
-npm test             # vitest run — conformance + property + unit tests
-npm run typecheck    # tsc --noEmit, strict
-npm run lint         # eslint (correctness); lint:fix to autofix
-npm run format       # prettier --write; format:check to verify
+npm ci                              # once; installs the workspace and links the five tier packages
+npm run check                       # package graph + format:check + lint + typecheck + test (before every commit)
+npm test                            # vitest run — conformance + property + unit tests
+npm run test:package -- <bucket>    # one bucket of contracts/test-packages.json
+npm run typecheck                   # tsc --noEmit, strict
+npm run lint                        # eslint (correctness); lint:fix to autofix
+npm run format                      # prettier --write; format:check to verify
+npm run build                       # deletes every dist, then builds the six packages in tier order
 ```
 
-`npm run check` is the green-gate: it must pass before a slice is committed.
+`npm run check` is the green-gate: it must pass before a slice is committed. It needs no `dist`.
+The gates read each tier package's source through the `source` export condition. A new script
+that runs TypeScript source with Node, tsx or the esbuild command line must pass
+`--conditions=source`. A call of the esbuild JavaScript API passes `conditions: ["source"]`.
 
 ## Conventions
 
@@ -39,22 +44,40 @@ npm run format       # prettier --write; format:check to verify
 ## Layout
 
 ```
+package.json          @bombadil/rhizomatic: the aggregate and the workspace root
 src/
-  index.ts          aggregate public barrel; all old root module paths are compatibility re-exports
-  delta/            claims, canonical CBOR, content addresses, signatures, sets, manifest vocabulary, the delta source and negation readers
-  syntax/           term and policy types, JSON and CBOR syntax, predicates
-  schema/           in-memory registry
-  algebra/          HyperView representation
-  resolve-kernel/   pure View policy evaluation
-  resolve/          terminal term evaluation, including resolve composition
-  schema-load/      self-hosted schema delta adapter
-  reactor/          indexed log and materializations; the store-backed read in rounds
-  storage/          pack encoding and rehydration; the store interface, memory store and conformance runner
-  federation/       peer and HTTP bindings
-  derivation/       derived author host
-test/
-  vectors.test.ts  loads shared vectors and asserts byte-exact parity
+  index.ts            the aggregate's `.`; node.ts is `./node`, store-sqlite.ts is `./store/sqlite`
+packages/
+  algebra/src/        @bombadil/rhizomatic-algebra
+    delta/            claims, canonical CBOR, content addresses, signatures, sets, manifest vocabulary, the delta source and negation readers
+    syntax/           term and policy types, JSON and CBOR syntax, predicates
+    schema/           in-memory registry
+    algebra/          HyperView representation
+    resolve-kernel/   pure View policy evaluation
+    resolve/          terminal term evaluation, including resolve composition
+    schema-load/      self-hosted schema delta adapter
+  store/src/          @bombadil/rhizomatic-store
+    storage/          pack encoding and rehydration; the store interface, memory store and conformance runner
+  store-sqlite/src/   @bombadil/rhizomatic-store-sqlite
+    storage/          the SQLite store (sqlite-store.ts, sqlite-statements.ts)
+  peer/src/           @bombadil/rhizomatic-peer
+    reactor/          indexed log and materializations; the store-backed read in rounds
+    principal/        principal reads and terms
+    federation/       peer admission, durable journals and HTTP bindings
+  command/src/        @bombadil/rhizomatic-command
+    command-data/     command descriptions and codecs
+    command/          the command endpoint and materialization commands
+    derivation/       derived author host
+test/                 one shared test tree; vectors.test.ts asserts byte-exact parity
+tools/                vector generators and measurement tools
+demo/                 the demo, the tour, the playground and the site
 ```
 
-`node ../../tools/check-package-graph.mjs` enforces the internal package DAG for runtime and
-declaration imports. See `../../docs/package-graph.md` before changing an edge.
+Each package's `src` root holds its entry modules: `index.ts`, and `internal.ts`, `driver.ts`,
+`node.ts` or `node-http.ts` for a subpath. Inside a package, import by relative path. Across
+packages, import by package name, such as `@bombadil/rhizomatic-store/internal`. Tests and tools
+import source by relative path.
+
+`node ../../tools/check-package-graph.mjs` enforces the tier order and the owner rules for
+runtime and declaration imports. See `../../docs/package-graph.md` before you change an edge, add
+an export or add a test file. Publishing is closed until SPEC-19 stage E.

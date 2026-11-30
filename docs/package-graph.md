@@ -1,10 +1,9 @@
 # vNext TypeScript package graph
 
-This is the first artifact of the vNext restructure. It records the actual import graph before
-source moves and the acyclic package graph that the moves must satisfy. Package names describe
-source boundaries inside the existing `@bombadil/rhizomatic` npm distribution; the aggregate
-`src/index.ts` remains the public entry point. Root module files remain as compatibility
-re-exports for existing source imports; internal packages import one another directly.
+This document records the TypeScript import graph: the 14 source owners, the five tier packages
+that hold them (SPEC-19), and the rules that the checks enforce. The section
+[The workspace](#the-workspace-spec-19-stage-c) says how to work in the tree.
+`@bombadil/rhizomatic`, the aggregate, is the public API. It re-exports the tier packages.
 
 Run `node tools/check-package-graph.mjs --report` to print every local import with its runtime or
 type classification. The checker parses TypeScript import and export declarations, resolves local
@@ -12,6 +11,8 @@ type classification. The checker parses TypeScript import and export declaration
 including edges needed by emitted declarations. The check runs in the TypeScript green gate.
 
 ## Baseline at `50675e9`
+
+This section is history. It records the graph before any source moved.
 
 The 25 source modules have 121 local import/export edges. The runtime module graph has no cycle.
 The combined runtime and declaration graph has cycles, including
@@ -82,20 +83,21 @@ package.
 The 14 directories above are owners. SPEC-19 groups them into tier packages. Each card in
 [BOUNDARIES.json](../contracts/command/BOUNDARIES.json) names its default `package`. Its
 `package_files` list gives exact file overrides: `storage/sqlite-store.ts` and
-`storage/sqlite-statements.ts` belong to `store-sqlite` and keep the `storage` owner. The
-source-root files belong to the aggregate.
+`storage/sqlite-statements.ts` belong to `store-sqlite` and keep the `storage` owner. The three
+files of `implementations/ts/src/` belong to the aggregate.
 
 ```text
 algebra (1) < store, store-sqlite (2) < peer (3) < command (4) < aggregate
 ```
 
 The graph check refuses a card with no package, a file with two, and an override that matches no
-file or is not an exact path under `src`. A fixture tree that holds only some files passes
+file or is not an exact logical key (C-3). A fixture tree that holds only some files passes
 `--partial-source` with `--source`; then an override for a file that it does not hold is not
 refused. A file may import its own package and lower tiers. The driver `store-sqlite` may also
 import `store`. The owner rules above still apply to every import.
 
-The check reads only `.ts` files that are not `.d.ts`, and it refuses any other file under `src`.
+The check reads only `.ts` files that are not `.d.ts`, and it refuses any other file under a
+package's `src`.
 It refuses a local import specifier with `#` or `?`, or one that a URL resolves to another path.
 The only module loader is pinned in `hostModules` by exact source text: its import, its calls,
 and the top-level statements that declare each name in a call. Any other use of `node:module`
@@ -118,19 +120,23 @@ test or tool file, and a pending run that names one.
 
 ## Package entries (SPEC-19 stage B)
 
-Each package root and subpath has one entry module under `src/packages/`. `packageEntries` in
-`tools/package-boundary-scan.mjs` declares each one, with its package and subpath:
+Each package root and subpath has one entry module in the `src` root of its package.
+`packageEntries` in `tools/package-boundary-scan.mjs` declares each one, with its key, package,
+subpath and file. The records name an entry by its key (C-3).
 
-| Entry module | Package | Subpath | Kind |
+| Entry key | File under `implementations/ts/packages/` | Subpath | Kind |
 | --- | --- | --- | --- |
-| `packages/algebra.ts` | `algebra` | `.` | main |
-| `packages/store.ts` | `store` | `.` | main |
-| `packages/store-driver.ts` | `store` | `./driver` | the helpers that only the SQLite driver needs |
-| `packages/store-sqlite.ts` | `store-sqlite` | `.` | host: loads `better-sqlite3`, registers `sqlite:` |
-| `packages/peer.ts` | `peer` | `.` | main: `reactor`, `principal`, `federation` |
-| `packages/peer-node.ts` | `peer` | `./node` | host: the file adapter |
-| `packages/peer-node-http.ts` | `peer` | `./node/http` | host: `offerFor`, `pullFromUrl`, `servePeer` only |
-| `packages/command.ts` | `command` | `.` | main |
+| `packages/algebra.ts` | `algebra/src/index.ts` | `.` | main |
+| `packages/algebra-internal.ts` | `algebra/src/internal.ts` | `./internal` | internal |
+| `packages/store.ts` | `store/src/index.ts` | `.` | main |
+| `packages/store-internal.ts` | `store/src/internal.ts` | `./internal` | internal |
+| `packages/store-driver.ts` | `store/src/driver.ts` | `./driver` | internal: the names that only the SQLite driver needs |
+| `packages/store-sqlite.ts` | `store-sqlite/src/index.ts` | `.` | host: loads `better-sqlite3`, registers `sqlite:` |
+| `packages/peer.ts` | `peer/src/index.ts` | `.` | main: `reactor`, `principal`, `federation` |
+| `packages/peer-internal.ts` | `peer/src/internal.ts` | `./internal` | internal |
+| `packages/peer-node.ts` | `peer/src/node.ts` | `./node` | host: the file adapter |
+| `packages/peer-node-http.ts` | `peer/src/node-http.ts` | `./node/http` | host: `offerFor`, `pullFromUrl`, `servePeer` only |
+| `packages/command.ts` | `command/src/index.ts` | `.` | main |
 
 The graph check holds each entry to these rules:
 
@@ -139,13 +145,13 @@ The graph check holds each entry to these rules:
   `export type` and no default.
 - An entry forwards only modules of its own package. So the `command` entry cannot forward
   `reactor` (MR-22), and `reactor`, `principal` and `federation` names leave through `peer`.
-- No source module imports an entry, at the source root or in an owner. Only the aggregate's
-  three entry points do.
+- A module imports another package only through that package's entries, by package name
+  (C-6). It never imports an entry of its own package, and never an entry by relative path.
 - An entry that is not a host entry reaches no host module at runtime (PK-4).
-- The aggregate's `.` (`src/index.ts`) forwards the four main entries and `peer`'s `./node/http`,
-  and it reaches no host module at runtime other than `federation/http.ts`. `./node`
-  (`src/node.ts`) forwards `peer`'s `./node` entry, and `./store/sqlite` (`src/store-sqlite.ts`)
-  forwards the `store-sqlite` entry (PK-10).
+- The aggregate's `.` (`implementations/ts/src/index.ts`) forwards the four main entries and
+  `peer`'s `./node/http`, and it reaches no host module at runtime other than
+  `federation/http.ts`. `./node` (`src/node.ts`) forwards `peer`'s `./node` entry, and
+  `./store/sqlite` (`src/store-sqlite.ts`) forwards the `store-sqlite` entry (PK-10).
 
 `node tools/check-package-entries.mjs` emits the build in memory and reads what it emits. The
 values of a module are the names that its emitted `.js` exports. Its types are the names of its
@@ -160,9 +166,11 @@ meaning of the declaration.
 
 [package-entries.json](../contracts/package-entries.json) lists the names of each entry, by the
 owner of the defining module, in two parts. `public` holds the names that the aggregate
-publishes. `needed` holds every name that a module of one package imports from a module of
-another package and that the aggregate does not publish. The check derives both parts and
-refuses a record that differs. It also refuses an entry export that another package defines, a
+publishes. `internal` holds every name that a module of one package imports from a module of
+another package and that the aggregate does not publish. `routes` gives the module that defines
+each name, after the facade module when the entry exposes it through one. The check derives all
+three and refuses a record that differs. It also refuses an entry export that is in neither
+part, an entry export that another package defines, a
 name in two entries, and an aggregate export that no entry carries.
 
 [aggregate-surface.json](../contracts/aggregate-surface.json) pins the `package.json` export map
@@ -174,8 +182,155 @@ declarations and cannot see a stripped definition. `--surface` prints the surfac
 
 The entry check does not compare value declarations. Two modules that each merge their own
 `const` with one type-imported interface of the same name can pass as one binding. Stage C closes
-this by construction, because a package then imports only from another package's entry.
+this by construction, because a package imports only from another package's entry.
 
+
+## The workspace (SPEC-19 stage C)
+
+`implementations/ts` is an npm workspace. Its `package.json` is `@bombadil/rhizomatic`, the
+aggregate, and also the workspace root. The tier packages are in `implementations/ts/packages/`.
+[spec/19-packages.PROPOSAL.md](../spec/19-packages.PROPOSAL.md) §10.1 records the decisions
+C-1 to C-20 that this section cites.
+
+### Layout
+
+| Package | Directory under `implementations/ts/` | Owners |
+| --- | --- | --- |
+| `@bombadil/rhizomatic-algebra` | `packages/algebra/` | `delta`, `syntax`, `schema`, `algebra`, `resolve-kernel`, `resolve`, `schema-load` |
+| `@bombadil/rhizomatic-store` | `packages/store/` | `storage`, without the two SQLite files |
+| `@bombadil/rhizomatic-store-sqlite` | `packages/store-sqlite/` | `storage/sqlite-store.ts`, `storage/sqlite-statements.ts` |
+| `@bombadil/rhizomatic-peer` | `packages/peer/` | `reactor`, `principal`, `federation` |
+| `@bombadil/rhizomatic-command` | `packages/command/` | `command-data`, `command`, `derivation` |
+| `@bombadil/rhizomatic` | `.` (the workspace root) | the three files of `src/` |
+
+- Each tier package has `package.json`, `tsconfig.build.json` and `src/`.
+- An owner is a directory under its package's `src`: `packages/algebra/src/delta/`.
+- The entry modules are in the `src` root of each package (see the table above).
+- `test/`, `tools/` and `demo/` are not packages. They are one shared tree (C-9).
+- [BOUNDARIES.json](../contracts/command/BOUNDARIES.json) is the record of which package owns
+  which owner. The map in `tools/package-boundary-scan.mjs` turns it into physical paths.
+
+### Imports
+
+- Inside a package, a module imports by relative path: `./set.js`, `../delta/hash.js`.
+- Across packages, a module imports by package name: `@bombadil/rhizomatic-algebra`, or a subpath
+  such as `@bombadil/rhizomatic-store/internal` (C-6). A relative path that leaves the package
+  is refused.
+- A cross-package import is a named import, a named re-export or a qualified import type. Every
+  other form is refused (C-7).
+- A name that another package needs and that the aggregate does not publish goes in the providing
+  package's `./internal` entry. `./internal` can change in any release (PK-13).
+- Store's `./driver` entry holds the names that only `store-sqlite` needs (PK-8).
+- The tier order and the owner rules of `BOUNDARIES.json` apply to every import (PK-2, PK-3).
+- Each package declares, in its own `dependencies` or `peerDependencies`, the package of every
+  bare specifier that its source names (C-19). The check reads imports, re-exports, inline
+  `import("...")` types and literal dynamic imports. It skips Node built-ins. A subpath counts as
+  its package: `@noble/hashes/blake3` needs `@noble/hashes`. The workspace root's
+  `devDependencies` do not count.
+- A package in `dependencies`, or a peer dependency that is not optional, may be imported in
+  any form. A package that is only an optional peer dependency may appear only in a type-only
+  form (`import type`, `export type`, an import of type-only names, or an inline import type),
+  or as a load of the pinned loader of `hostModules` (C-18).
+- Tests, tools and the demo may import any source file by relative path, such as
+  `../packages/algebra/src/delta/set.js`.
+
+### The `source` condition
+
+Each subpath in a tier package's export map has three conditions, in this order: `source` (the
+`.ts` file), `types` and `default` (the `dist` files). The gates read the `source` file, so they
+run with no `dist` (C-4). CI deletes every `dist` before the TypeScript gates.
+
+Every resolver must set the condition:
+
+- `tsconfig.json` sets `customConditions: ["source"]`. A tool that makes its own TypeScript
+  program sets the same option.
+- `vitest.config.ts` sets it for the client and for SSR.
+- Every Node or tsx process that loads TypeScript source gets `--conditions=source`, for example
+  `tsx --conditions=source tools/gen-vectors.ts`.
+- The esbuild command line gets `--conditions=source`. The esbuild JavaScript API gets
+  `conditions: ["source"]`.
+
+A launch without the condition reads `dist`, which can be stale or absent.
+`tools/check-source-resolution.test.mjs` runs each resolver with no `dist` and fails if a tier
+package resolves to `dist`.
+
+`npm run build` deletes every `dist`, then builds algebra, store, store-sqlite, peer, command and
+the aggregate, in that order (C-5, C-20). Each build reads the emitted declarations of the lower
+packages.
+
+### How to add
+
+Each recipe ends green on `node tools/check-package-graph.mjs`,
+`node tools/check-package-entries.mjs` and `node tools/command-inventory.mjs`, from the repository
+root. When a record differs, `check-package-entries.mjs` prints the value that it expects.
+
+**A source file.**
+
+1. Put it in the owner directory of its package: `packages/<package>/src/<owner>/`. The map
+   finds it. A file of an owner that belongs in another package needs a `package_files` override
+   on the owner's card in `BOUNDARIES.json`.
+2. `contracts/command/ts-exports.json` lists every export of every source file, not only the
+   public ones. Run `node tools/command-inventory.mjs --adopt` to add the new rows.
+
+**A public export.**
+
+1. Export it from the package's `src/index.ts` (or the subpath file) with
+   `export { name } from "./<owner>/<file>.js"`.
+2. Forward it from the aggregate file that forwards that entry, by the entry's own package name
+   and subpath:
+   - a name of a main entry other than `store-sqlite`, or of `peer`'s `./node/http`, goes in `src/index.ts` (the
+     aggregate's `.`), as `export { name } from "@bombadil/rhizomatic-<package>"` or
+     `"@bombadil/rhizomatic-peer/node/http"`;
+   - a name of `peer`'s `./node` goes in `src/node.ts` (`./node`), from
+     `"@bombadil/rhizomatic-peer/node"`;
+   - a name of `store-sqlite` goes in `src/store-sqlite.ts` (`./store/sqlite`), from
+     `"@bombadil/rhizomatic-store-sqlite"`.
+3. `contracts/aggregate-surface.json` holds PK-10's record of the aggregate's names. It started
+   as the surface of `edca8e9`, and the check refuses any added or lost name. A new public name
+   is a change to the public API, so it changes this record. Add the name to `values` or `types`
+   (both for a class) of its subpath under `surfaces`.
+   `node tools/check-package-entries.mjs --surface` prints the live surfaces. Add a sentence to
+   the file's `rule` that names the added name, so that the record no longer claims to be only
+   the surface of `edca8e9`.
+4. In `contracts/package-entries.json`, under the entry's key, add the name to the `public` part
+   (by the owner of the defining module, in `values` or `types`). Add a `routes` entry for the
+   name. Its value names logical keys:
+   - When the entry exports the name from the module that defines it, the value is that module:
+     `"delta/vocab.ts"`.
+   - When the entry exports the name from a facade module that re-exports it from the defining
+     module, the value is the facade, then ` > `, then the defining module. The algebra entry
+     exports `HVEntry` from `resolve/evidence.ts`, which re-exports it from `algebra/hview.ts`, so
+     its route is `"resolve/evidence.ts > algebra/hview.ts"`.
+5. Run `node tools/command-inventory.mjs --adopt`.
+6. Record the change in `CHANGELOG.md`.
+
+**An internal name.**
+
+1. Export it from the providing package's `src/internal.ts`, or from `store/src/driver.ts` when
+   only `store-sqlite` needs it.
+2. Import it in the other package by `@bombadil/rhizomatic-<package>/internal` (or
+   `@bombadil/rhizomatic-store/driver`). The check refuses an internal name that no other package
+   imports.
+3. In `contracts/package-entries.json`, under the internal entry's key, add the name to the
+   `internal` part and add its `routes` entry, as for a public export.
+4. Run `node tools/command-inventory.mjs --adopt`.
+
+**A test file.**
+
+1. Put it in `implementations/ts/test/`.
+2. Add it to the `tests` map of `contracts/test-packages.json` with its bucket. When the bucket is
+   wrong, `node tools/check-test-packages.mjs` names the bucket that the imports give.
+3. A test that starts a process, bundles or loads a computed module also needs a `runtime`
+   record, with a reason.
+
+Run one bucket with `npm run test:package -- <bucket>` from `implementations/ts`. The buckets are
+`algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` and `integration`.
+
+### Publishing
+
+Publishing is closed until stage E (C-14). `npm run release:*` and the publish step of
+`release.yml` refuse to run. No tier package is on npm yet. Stage E publishes all six packages
+together, at one version.
 
 ## Command profile boundaries
 

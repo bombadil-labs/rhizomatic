@@ -1,7 +1,8 @@
 # SPEC-19 proposal: tier packages
 
 Status: PROPOSAL. Decided in outline by Myk on 2026-11-29 (§10). No behavior changes. No vector
-changes.
+changes. Stages A, B and C are done (§8). §10.1 records the stage C decisions, and §10.2 lists
+what stage C owes to stage E.
 
 ## 1. Purpose
 
@@ -67,8 +68,8 @@ this rule beside the owner rules that it enforces today.
 removes none. The check tests two things for each import: the package edge (PK-2) and the owner
 route (`allowed_dependencies`, named facades included). `command` may reach `federation` in
 `peer`. A direct import of `reactor` by `command` through the `peer` entry point is refused, as
-SPEC-16 MR-22 requires today. From stage C the check scans every workspace source root and
-resolves package names and subpaths for runtime, type-only and re-export edges.
+SPEC-16 MR-22 requires today. The check scans every workspace source root and resolves package
+names and subpaths for runtime, type-only and re-export edges (C-13).
 
 **PK-4.** The four main tier entry points load without evaluating a declared host module
 (`hostModules` in `tools/package-boundary-scan.mjs`). An entry point may accept a callback from
@@ -97,8 +98,9 @@ version. The Cargo crates use the same names without the npm scope and stay `pub
   `durable-state.ts`) belongs to `peer`. §5.2 says why it is not in `store`.
 - **`derivation`** belongs to `command`. It imports `reactor` and `algebra`, and nothing below
   tier 4 imports it.
-- **The source-root files.** `src/index.ts`, `src/node.ts` and `src/store-sqlite.ts` belong to the
-  aggregate. Stage C deletes the one-line forwarding files. No export map entry reaches them.
+- **The source-root files.** `implementations/ts/src/` holds three files: `index.ts`, `node.ts`
+  and `store-sqlite.ts`. They belong to the aggregate. Stage C deleted the 29 one-line
+  forwarding files that were beside them (C-8).
 
 ## 4. What each package must pass
 
@@ -198,8 +200,8 @@ place: a transport is a package beside `peer`, it imports tiers 1 to 3, and noth
 `.`, `./node` and `./store/sqlite`. Each re-exports from the tier packages. The aggregate `.`
 keeps its three HTTP exports (`offerFor`, `pullFromUrl`, `servePeer`) through `peer`'s
 `./node/http` entry, and the browser build test of the aggregate stays green. A consumer that imports the aggregate today needs no change, Loam's slice-5 use of
-`./store/sqlite` included. Stage B freezes the three surfaces, runtime and type names, against
-the revision before the split.
+`./store/sqlite` included. `contracts/aggregate-surface.json` freezes the three surfaces, runtime
+and type names, at `edca8e9`, the revision before the split.
 
 **PK-11.** New code in this repository, and new consumers, import the tier packages. The
 aggregate is for existing consumers. Its removal is a separate decision at a stable release.
@@ -228,16 +230,16 @@ the crate of each export. The Elixir and Haskell witnesses declare level 0 and d
 
 Each stage is one pull request or a short stack, and each leaves every gate green.
 
-| Stage | Change | Moves files |
-|---|---|---|
-| A | PK-1 data on every card; PK-2 and PK-3 in the graph check, with tests that a planted upward import and a planted missing assignment fail; the vector accountability record of §4. | no |
-| B | Create each package root and its specified subpath entries inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no |
-| C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. The aggregate is the workspace root. Gates resolve package names to source through a `source` export condition. No release runs between stage C and stage E. [The build plan](19-packages.STAGE-C.PLAN.md) has the decisions. | yes |
-| D | Rust: the interfaces of §7, then the workspace. | yes |
-| E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. | no |
+| Stage | Change | Moves files | Status |
+|---|---|---|---|
+| A | PK-1 data on every card; PK-2 and PK-3 in the graph check, with tests that a planted upward import and a planted missing assignment fail; the vector accountability record of §4. | no | done (#159) |
+| B | Create each package root and its specified subpath entries inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no | done (#163) |
+| C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. The aggregate is the workspace root. Gates resolve package names to source through a `source` export condition. No release runs between stage C and stage E. §10.1 has the decisions. | yes | done (#165, #166, #167, #170), except the items of §10.2 |
+| D | Rust: the interfaces of §7, then the workspace. | yes | not started |
+| E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. The items of §10.2 also come first. | no | not started |
 
-Stages A and B give the boundaries and the entry points with no path churn. Stage C is mechanical
-and large.
+Stages A and B gave the boundaries and the entry points with no path churn. Stage C was
+mechanical and large.
 
 The consumer trial comes after stage C passes its gates and its independent review. The ATProto
 bridge installs tarballs built from that exact commit and imports the §10 names, the paths that a
@@ -253,6 +255,19 @@ SQLite driver alone.
 have its own connection point, or consumers that need it without the rest of its package? If
 yes, it is a candidate for its own package, and the steward records the decision either way.
 Candidates today: `reactor` (out of `peer`), `principal`, and the pack codec.
+
+**First PK-12 review input.** Stage C found helpers that leaked across tiers. They sit in a
+`./internal` subpath. Stage C moved them as they were. It promoted none and relocated none. No
+action is taken here.
+
+- The normalizers of `delta/own.ts` (`ownClaims`, `ownDelta`, `ownField` and the others).
+- `compareUtf8` (`delta/cbor.ts`).
+- `bytesToHex` (`delta/hash.ts`).
+- The vector-format types of `storage/store-vector-format.ts` that `reactor/views-conformance.ts`
+  takes from `store`.
+- Two names that passed through a second owner before the move. `isPlainObject`
+  (`delta/own.ts`) reached `reactor` through `storage/copy.ts`. `termContainsInView`
+  (`syntax/term-analysis.ts`) reached `reactor` through `resolve/eval.ts`.
 
 ## 9. What this proposal does not do
 
@@ -270,6 +285,244 @@ Candidates today: `reactor` (out of `peer`), `principal`, and the pack codec.
 | 2 | How many tiers | Four from the start: `algebra`, `store`, `peer`, `command`. More extractions are considered at intervals (Myk, 2026-11-29; PK-12). |
 | 3 | Names | The `@bombadil` scope: `rhizomatic-algebra`, `rhizomatic-store`, `rhizomatic-store-sqlite`, `rhizomatic-peer`, `rhizomatic-command` (Myk, 2026-11-29). |
 | 4 | The middle tier's name | `peer`, with the word list of §2. "Access" names one of its three jobs: admission, identity and exchange. |
+
+### 10.1 Stage C decisions (settled)
+
+The stage C build plan (#165) decided these points. C2 (#167) added C-16 to C-20. Each states
+what the tree does. Code comments cite them by number.
+
+**C-1. The aggregate is the workspace root.** `implementations/ts/package.json` is
+`@bombadil/rhizomatic`, with `"workspaces": ["packages/*"]`. The install root, the lockfile, the
+CI commands and `release.yml` keep their paths.
+
+**C-2. Layout.** Each tier package is `implementations/ts/packages/<name>/`, with
+`package.json`, `tsconfig.build.json` and `src/`. An owner keeps its directory name under its
+package's `src` (`packages/algebra/src/delta/`). The two SQLite files are in
+`packages/store-sqlite/src/storage/`. The entry modules are in each package's `src` root:
+`index.ts`, and one file per subpath (`internal.ts`, `driver.ts`, `node.ts`, `node-http.ts`).
+The aggregate's `src` holds only `index.ts`, `node.ts` and `store-sqlite.ts`.
+
+**C-3. Logical keys.** A record names a source file by its path under the old `src`, for example
+`storage/sqlite-store.ts` in `hostModules` and in `package_files`, and in the ids of
+`ts-exports.json`. The map in `tools/package-boundary-scan.mjs` gives each key one package and one
+physical file. The check proves that each physical file has one key, and that its package agrees
+with its PK-1 card and file override.
+
+- Entry keys are `packages/<name>.ts` for a main entry and `packages/<name>-internal.ts` for an
+  internal entry. `packages/store-driver.ts`, `packages/peer-node.ts` and
+  `packages/peer-node-http.ts` name the other subpaths. The aggregate's keys are `index.ts`,
+  `node.ts` and `store-sqlite.ts`.
+- The `source` and `definition` fields of the inventory, and both ownership manifests
+  (`contracts/command/BOUNDARIES.json`, `contracts/materialization/BOUNDARIES.json`), hold the
+  physical paths.
+- The Rust tests read `storage/store.ts` through one path in
+  `implementations/rust/tests/support/ts_source.rs`. A check proves that it is the file of the map.
+
+**C-4. The `source` condition.** Each tier package's export map gives every subpath three
+conditions, in this order: `source` (the `.ts` file), `types` and `default` (the `dist` files).
+The aggregate's export map is frozen and has no `source` condition. The gates enter the aggregate
+through its source files. Every resolver sets the condition:
+
+- every TypeScript program that analyses source sets `customConditions: ["source"]`, in
+  `tsconfig.json` and in each tool that makes its own program;
+- `vitest.config.ts` sets it for the client and for SSR, and keeps the workspace packages in the
+  transform pipeline;
+- every Node or tsx process that loads TypeScript source gets `--conditions=source`;
+- every esbuild command line gets `--conditions=source`, and every esbuild API call gets
+  `conditions: ["source"]`.
+
+`tools/check-source-resolution.test.mjs` runs each resolver with no `dist`, and fails if a tier
+package resolves to `dist`. CI deletes every `dist` before the TypeScript gates. The jobs that
+install with scripts disabled run their gates with no `dist`. The tests that open a SQLite
+database run after a normal install, because the native driver has an install script.
+
+**C-5. Build.** `npm run build` deletes every `dist` (C-20). Then it builds algebra, store,
+store-sqlite, peer, command and the aggregate, in that order. Each build uses its own
+`tsconfig.build.json` (`rootDir: src`, `outDir: dist`, `customConditions: []`), so it reads the
+emitted declarations of the lower packages. No project references are used.
+`tools/check-package-entries.mjs` emits the six builds in memory in the same order. Its compiler
+host serves the declarations that an earlier build emitted to the later builds, so it reads no
+file under a `dist`. A separate source program gives the provenance of each binding across all
+six roots. The check refuses a compiler diagnostic and a missing frozen target.
+
+**C-6. Imports.** Inside a package, a module imports by relative path. A module reaches another
+package only as `@bombadil/rhizomatic-<name>` or one of its subpaths. The graph check refuses a
+relative path that leaves its own package directory, and an import of a module's own package by
+name.
+
+**C-7. `./internal` and `./driver`.** A name that one package needs from another, and that the
+aggregate does not publish, ships in the providing package's `./internal` subpath (PK-13).
+Store's `./driver` holds the names that only store-sqlite needs (PK-8). The `internal` part of
+`contracts/package-entries.json` lists them.
+
+- At the move, 60 such names existed. Algebra exposed 30, store 12 and peer 2 through
+  `./internal`. Store exposed the other 16 through `./driver`. The two facade aliases of C-16 are
+  counted apart from these 60.
+- `./internal` makes one promise: it can change in any release. npm lets anyone import an
+  exported subpath, so this is a statement about stability, not a control on access.
+- A name is in exactly one entry of its package. A public name is never in an internal entry.
+- The check compares each internal name with its actual cross-package uses. It refuses an entry
+  export that the aggregate does not publish and that no other package imports.
+- A module reaches another package only by a named import, a named re-export or a qualified
+  import type, because the scanner verifies the routes of those forms. The check refuses every
+  other cross-package form until the scanner can enforce PK-3 for it.
+
+**C-8. The forwarding files are deleted.** The 29 compatibility files of the old source root are
+gone (`src/set.ts` and the others). Tests, tools and the demo import the defining module by its
+relative path (`../packages/algebra/src/delta/set.js`). The export map and the frozen names of the
+aggregate do not change. The installed source and build paths change, and the changelog records
+that change and its migration. Each tier tarball carries `dist` and `src`, so the sources that its
+declaration maps and JavaScript maps name are present.
+
+`tools/check-move-evidence.mjs` is the evidence for the move. It compares the tree before the
+move with the moved tree and refuses on the first failed check:
+
+- The move map is one to one. Each logical key of the old tree names one file, and the same key
+  names one file of the moved tree. An old key with no moved file must be a forwarding file (one
+  `export * from` statement). The moved tree has no key that the old tree lacks.
+- Each moved production file equals its old text outside the parsed spans of its module
+  specifiers, with the same number of specifiers.
+- Each module reference of a production, test, tool or demo file reaches the same target in both
+  trees. A reference to a forwarding file counts as a reference to the module that it forwarded.
+- Each imported or re-exported name resolves to the same declaration, with the same value and
+  type meanings, by the same route: the modules on its alias chain.
+- It lists the test, tool and demo files whose tokens differ outside their specifiers, for a
+  person to review.
+
+It accepted the inventory change only in two steps, and refused any other lost id or changed row.
+
+- Commit 1 removed only the 480 rows whose source was one of the 29 forwarding files.
+- Commit 2 moved the 101 ids of the 44 names that went to `./internal`, members included, to the
+  `-internal` entry key: 34 in algebra, 65 in store and 2 in peer. The 44 names were 30 in
+  algebra, 12 in store and 2 in peer. The script paired each old id with its new id and proved
+  that each pair names the same binding or member.
+- The rows of the C-16 facade aliases were listed apart.
+
+**C-9. One test tree.** `implementations/ts/test/`, `tools/` and `demo/` are not packages. They
+may import any package's source by relative path, also names that no entry carries. The graph
+check does not scan them.
+
+**C-10. Test buckets.** `contracts/test-packages.json` gives each `*.test.ts` file one bucket:
+`algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` or `integration`.
+`tools/check-test-packages.mjs` derives each bucket from the imports and refuses a record that
+differs, a test file with no entry and an entry with no file. The rule:
+
+- From a test file, the rule follows each import of a test, support, tool or demo file.
+- It counts the first production module or entry that each import reaches, and stops there. A
+  tier package name counts as the entry that it names.
+- Each of the three aggregate entries counts as `aggregate`. The rule does not follow an
+  aggregate entry into the packages that it forwards.
+- A file that starts a process, bundles or loads a computed module has a `runtime` record: a
+  reason, the source keys and the files that it runs. This holds also when the file has static
+  imports. The rule follows a recorded runtime input as it follows an import.
+- If the counted packages include both `peer` and `store-sqlite`, the bucket is `integration`.
+  Otherwise the bucket is the counted package that may import every other counted package (PK-2).
+- Two fixed points: `package-entries.test.ts` is `aggregate`, and `sqlite-store.test.ts` is
+  `integration`.
+
+`npm run test:package -- <bucket>` runs one bucket. CI runs each bucket as a step, and the whole
+tree.
+
+**C-11. Vector runs.** Each TypeScript run in `contracts/vector-packages.json` records the bucket
+of its test file from C-10. Its accountable package and its backend do not change. A run with
+`witness: "each"` whose program is not its TypeScript bucket is divided into a Rust run and a
+TypeScript run; `tools/check-vector-packages.mjs` refuses it otherwise. For example, the memory
+run of `vectors/store/digest.json` records Rust in `store` and TypeScript in bucket
+`store-sqlite`. Rust's memory digest run stays in `store`. The algebra-only run of the anchored
+`l1-eval` cases stays `pending` in the record. Its own pull request adds it.
+
+**C-12. Manifests.** Each tier manifest declares `type: module`. Each package declares every
+direct runtime and declaration dependency (C-19). Algebra declares both Noble packages. Sibling
+dependencies name the exact common version (PK-5). `better-sqlite3` is an optional peer
+dependency of `@bombadil/rhizomatic-store-sqlite` and of the aggregate, and a development
+dependency of the workspace root.
+
+**C-13. The checks.**
+
+- The graph check scans every package source root and the aggregate's three files. The owner of
+  a file is its directory under its package's `src`.
+- The entry record holds, for each name, the module that defines it and the module through which
+  the entry exposes it. The graph check tests PK-2 against the target package and PK-3 against
+  that route, hop by hop.
+- `command` keeps its SPEC-16 MR-22 routes: the control names through
+  `federation/materialization-control.ts`, and the evidence names through `resolve/evidence.ts`
+  (C-16). For each route, one test proves that the facade import passes and the direct import is
+  refused.
+- `HView` has two callers with two routes. `command` reaches `EvidenceHView` through `resolve`.
+  `derivation` reaches the public `HView` through `algebra`. A test proves both legal imports and
+  refuses both reversed routes.
+- PK-4 follows each runtime entry and its runtime re-exports in source. The aggregate loads
+  without `better-sqlite3`, in source. Stage E repeats both on the packed tarballs.
+- The entry check keeps the form rule for entry modules, the record of each entry's names, the
+  one-entry rule, the check of internal names (C-7) and the aggregate freeze.
+
+**C-14. No release between C and E.** `implementations/ts/tools/release.ts` and the publish step
+of `release.yml` refuse to run. `tools/check-release-closed.test.mjs` proves both refusals.
+
+**C-15. Towers and copied fixtures.**
+
+- A disposable fixture (`tools/source-fixture.mjs`) copies the manifests, the configurations,
+  the source roots and the scanner. It links each workspace name to the fixture's own package
+  directory. It shares only the third-party dependencies of this checkout's install. A test
+  proves that a mutation in the fixture is visible through a package-name import.
+- The command tower accepts a workspace link only when its real target is the declared package
+  of this checkout. It refuses every other unknown link.
+- The towers fingerprint package-qualified source paths, the manifests and the resolver
+  configuration. The M1 to M3 towers and the M4 replay use the same ordered inputs.
+
+**C-16. Two facade aliases keep the MR-22 routes.** `MaterializationControlCasStore` is a
+federation-owned alias of the storage compare-and-set type, in peer's `./internal`. Its original
+public name stays in `store`. `EvidenceHView` is a `resolve`-owned alias of `HView`, in algebra's
+`./internal`. The public `HView` stays in algebra's main entry. In
+`contracts/package-entries.json`, the route of each alias is the facade module that defines it.
+
+**C-17. Tier manifests carry `main` and `types`, and `typesVersions` where needed.** All five
+tier manifests have `main` (`./dist/index.js`) and `types` (`./dist/index.d.ts`). A manifest has
+`typesVersions` only when the emitted declarations name a subpath of its package, and it maps
+exactly those subpaths. So a consumer that compiles with `moduleResolution: node` finds their
+declarations. Algebra and store map `internal`. Peer maps `internal`, `node` and `node/http`.
+Store-sqlite and command have no `typesVersions`. Store's `./driver` has no mapping, because no
+emitted declaration names it. The entry check refuses a
+subpath that an emitted declaration names and `typesVersions` does not map, and a mapped subpath
+that no emitted declaration names.
+
+**C-18. A package that is only an optional peer dependency is used for types only.** For each
+bare specifier, the graph check accepts the use when the package is in the source package's
+`dependencies`, or in its `peerDependencies` and not marked optional. When the package is only an
+optional peer dependency, it accepts a type-only form (`import type`, an import whose names are
+all type-only, `export type`, or an inline `import("...")` type) and a load of the pinned loader
+of `hostModules`. It refuses every other use. A package listed in `dependencies` is accepted in
+any form, also when it is marked as an optional peer too.
+
+**C-19. Each package declares what its source imports.** The graph check reads each bare
+specifier of a package's source: imports, re-exports, inline import types and dynamic imports
+with a literal specifier. It skips Node built-ins, with or without the `node:` prefix. It takes
+the package name of a subpath specifier: `@noble/hashes/blake3` needs `@noble/hashes`. That name
+must be in the package's own `dependencies` or `peerDependencies`, subject to C-18. The workspace
+root's `devDependencies` do not count.
+
+**C-20. The build deletes `dist` first.** `tools/clean-dist.mjs` deletes the `dist` directory of
+the aggregate and of each tier package before the build. So each `dist` holds only what this
+build emits. `tools/check-build-clean.test.mjs` proves it.
+
+### 10.2 Owed by stage C to stage E
+
+- No tier manifest declares `@types/node`. The source of `peer` and `store-sqlite` imports `node:`
+  modules.
+- The SQLite install message names `@bombadil/rhizomatic/store/sqlite`, also when the driver is
+  loaded as `@bombadil/rhizomatic-store-sqlite`. Its wording must fit both names.
+- The tier packages have no `LICENSE-MIT`, `LICENSE-APACHE` or `README.md`.
+- The `source` condition gets a namespaced name.
+- Stage E removes both release refusals (C-14) and `tools/check-release-closed.test.mjs`.
+- The packed aggregate still says `0.11.0-next.12`, the version of the last published package.
+  Stage E sets the new version before any pack leaves the tree.
+- No tier manifest exports `./package.json`. Stage E decides whether to export it.
+- The aggregate's main entry forwards `servePeer`, `offerFor` and `pullFromUrl` from
+  `@bombadil/rhizomatic-peer/node/http`, as the frozen surface requires. The release notes tell a
+  browser consumer to import `@bombadil/rhizomatic-peer`.
+- A consumer trial ran on the six tarballs of `57834ca`: the `rhizomatic-atp` gates pass with no
+  change, 574 of 574 tests, and one copy of `@bombadil/rhizomatic-store`. Stage E repeats it on the
+  release candidates.
 
 ## 11. Settled in review (Astra, 2026-11-29)
 
