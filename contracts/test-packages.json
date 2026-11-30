@@ -1,0 +1,233 @@
+{
+  "format": "rhizomatic-test-packages/1",
+  "source": "spec/19-packages.STAGE-C.PLAN.md, decision C-10",
+  "note": "tests gives each *.test.ts file of implementations/ts one bucket. tools/check-test-packages.mjs derives each bucket from the imports and refuses a record that differs. runtime records each file that starts a process, bundles or loads a computed module: a reason, the source keys (paths under the old src, as in the package map) and the files (relative to implementations/ts) that it runs. stopped holds a test that the rule gives no package, with the reason; its bucket is null, and only the whole tree runs it. npm run test:package -- <bucket> runs one bucket.",
+  "tests": {
+    "test/aliased.test.ts": "algebra",
+    "test/anchored.test.ts": "peer",
+    "test/bytes-easter-egg.test.ts": "algebra",
+    "test/bytes-resolve.test.ts": "algebra",
+    "test/cbor.test.ts": "algebra",
+    "test/command-description-vectors.test.ts": "command",
+    "test/command-evaluate.test.ts": "command",
+    "test/command-retain.test.ts": "command",
+    "test/command-signer.test.ts": "command",
+    "test/delta-source.test.ts": "peer",
+    "test/demo.test.ts": "aggregate",
+    "test/derivation.test.ts": "aggregate",
+    "test/distinct.test.ts": "algebra",
+    "test/eval.test.ts": "algebra",
+    "test/evidence-envelope.test.ts": "algebra",
+    "test/evidence-verification.test.ts": "algebra",
+    "test/expand.test.ts": "algebra",
+    "test/governed-bindings-vectors.test.ts": "algebra",
+    "test/governed-read.test.ts": "peer",
+    "test/governed-vectors.test.ts": "peer",
+    "test/holes.test.ts": "algebra",
+    "test/http.test.ts": "peer",
+    "test/hview.test.ts": "algebra",
+    "test/materialization-command.test.ts": "command",
+    "test/materialization-control.test.ts": "peer",
+    "test/materialization-description.test.ts": "command",
+    "test/materialization-evaluation-budget.test.ts": "command",
+    "test/materialization-input-allocation.test.ts": "command",
+    "test/materialization-lifecycle.test.ts": "command",
+    "test/materialization-retention.test.ts": "command",
+    "test/materialization-scoped-commands.test.ts": "command",
+    "test/materialization-scoped-source.test.ts": "peer",
+    "test/materialization-source.test.ts": "command",
+    "test/materialize.test.ts": "peer",
+    "test/own-fields-step.test.ts": "aggregate",
+    "test/pack.test.ts": "peer",
+    "test/package-entries.test.ts": "aggregate",
+    "test/package-root.test.ts": "integration",
+    "test/parse-error.test.ts": "aggregate",
+    "test/peer-arrival-vectors.test.ts": "peer",
+    "test/peer-atomic-transfer-vectors.test.ts": "peer",
+    "test/peer-browser-entry.test.ts": "aggregate",
+    "test/peer-bundle-entry-vectors.test.ts": "peer",
+    "test/peer-durable-state-vectors.test.ts": "peer",
+    "test/peer-erasure-filter-vectors.test.ts": "peer",
+    "test/peer-guarded-transfer-vectors.test.ts": "peer",
+    "test/peer-identity-vectors.test.ts": "peer",
+    "test/peer-loose-entry-vectors.test.ts": "peer",
+    "test/peer-ordinary-journal-api-vectors.test.ts": "peer",
+    "test/peer-ordinary-journal-vectors.test.ts": "peer",
+    "test/peer-ordinary-quota-vectors.test.ts": "peer",
+    "test/peer-permanent-journal-api.test.ts": "peer",
+    "test/peer-permanent-journal-vectors.test.ts": "peer",
+    "test/peer-signed-loose-admission-vectors.test.ts": "peer",
+    "test/peer-single-peer-api-vectors.test.ts": "aggregate",
+    "test/peer-state-vectors.test.ts": "peer",
+    "test/peer.test.ts": "peer",
+    "test/principal-store.test.ts": "peer",
+    "test/principal-vectors.test.ts": "peer",
+    "test/reactor-deprecations.test.ts": null,
+    "test/reactor.test.ts": "peer",
+    "test/reflective.test.ts": "peer",
+    "test/resolve.test.ts": "algebra",
+    "test/schema-deltas.test.ts": "algebra",
+    "test/set.test.ts": "algebra",
+    "test/sign.test.ts": "algebra",
+    "test/site-triage.test.ts": "store",
+    "test/sqlite-store-bundles.test.ts": "store-sqlite",
+    "test/sqlite-store-crash.test.ts": "store-sqlite",
+    "test/sqlite-store-erasure-model.test.ts": "store-sqlite",
+    "test/sqlite-store-erasure.test.ts": "store-sqlite",
+    "test/sqlite-store-fsck.test.ts": "store-sqlite",
+    "test/sqlite-store-peer-delete.test.ts": "store-sqlite",
+    "test/sqlite-store-plans.test.ts": "store-sqlite",
+    "test/sqlite-store-processes.test.ts": "integration",
+    "test/sqlite-store-prove.test.ts": "store-sqlite",
+    "test/sqlite-store-register.test.ts": "store-sqlite",
+    "test/sqlite-store-statements.test.ts": "store-sqlite",
+    "test/sqlite-store-timing.test.ts": "store-sqlite",
+    "test/sqlite-store.test.ts": "integration",
+    "test/store-admission-of.test.ts": "store-sqlite",
+    "test/store-admission.test.ts": "store-sqlite",
+    "test/store-digest.test.ts": "store-sqlite",
+    "test/store-faults.test.ts": "store-sqlite",
+    "test/store-feed.test.ts": "store",
+    "test/store-follow.test.ts": "peer",
+    "test/store-freshness.test.ts": "peer",
+    "test/store-integrity.test.ts": "aggregate",
+    "test/store-own-fields.test.ts": "integration",
+    "test/store-own-options.test.ts": "integration",
+    "test/store-peer-delete.test.ts": "store-sqlite",
+    "test/store-purge-damaged.test.ts": "store-sqlite",
+    "test/store-read-families.test.ts": "peer",
+    "test/store-rounds.test.ts": "peer",
+    "test/store-runner-rules.test.ts": "store",
+    "test/store-tolerant-snapshot.test.ts": "integration",
+    "test/store-vectors.test.ts": "store",
+    "test/store-views-surface.test.ts": "aggregate",
+    "test/store-views.test.ts": "peer",
+    "test/store-well-formed.test.ts": "store-sqlite",
+    "test/store-with-snapshot.test.ts": "integration",
+    "test/store.test.ts": "peer",
+    "test/strict-keys.test.ts": "algebra",
+    "test/time.test.ts": "peer",
+    "test/txn.test.ts": "peer",
+    "test/vectors.test.ts": "algebra"
+  },
+  "runtime": {
+    "test/command-retain.test.ts": {
+      "reason": "runs the command fixture tool in a new tsx process, as a crash during a retained command",
+      "files": [
+        "tools/command-fixture.ts"
+      ]
+    },
+    "test/package-entries.test.ts": {
+      "reason": "imports both SQLite entries, the store entry and the aggregate root in a new tsx process (PK-8)",
+      "sources": [
+        "store-sqlite.ts",
+        "packages/store-sqlite.ts",
+        "packages/store.ts",
+        "index.ts"
+      ]
+    },
+    "test/package-root.test.ts": {
+      "reason": "imports the aggregate root, the five tier entries and both SQLite entries, each in a new tsx process with no better-sqlite3 (PK-4)",
+      "sources": [
+        "index.ts",
+        "packages/algebra.ts",
+        "packages/store.ts",
+        "packages/store-driver.ts",
+        "packages/peer.ts",
+        "packages/command.ts",
+        "store-sqlite.ts",
+        "packages/store-sqlite.ts"
+      ]
+    },
+    "test/peer-browser-entry.test.ts": {
+      "reason": "bundles the aggregate root and the five tier entries for a browser with esbuild, and imports the host module list of the scanner by a computed URL",
+      "sources": [
+        "index.ts",
+        "packages/algebra.ts",
+        "packages/store.ts",
+        "packages/store-driver.ts",
+        "packages/peer.ts",
+        "packages/command.ts"
+      ],
+      "files": [
+        "../../tools/package-boundary-scan.mjs"
+      ]
+    },
+    "test/sqlite-store-bundles.test.ts": {
+      "reason": "bundles the SQLite store module with esbuild and runs each bundle in a new node process",
+      "sources": [
+        "storage/sqlite-store.ts"
+      ]
+    },
+    "test/sqlite-store-crash.test.ts": {
+      "reason": "runs test/support/sqlite-crash-child.ts in a new tsx process",
+      "files": [
+        "test/support/sqlite-crash-child.ts"
+      ]
+    },
+    "test/support/sqlite-erasure.ts": {
+      "reason": "scans files in a node -e process that loads no module of this repository",
+      "sources": [],
+      "files": []
+    },
+    "test/sqlite-store-erasure-model.test.ts": {
+      "reason": "runs test/support/sqlite-erasure-child.ts in a new tsx process",
+      "files": [
+        "test/support/sqlite-erasure-child.ts"
+      ]
+    },
+    "test/sqlite-store-erasure.test.ts": {
+      "reason": "runs the erasure and checkpoint children in new tsx processes, checkpoints with better-sqlite3 alone in a node -e process, and imports the SQLite store module by a computed specifier for each platform",
+      "sources": [
+        "storage/sqlite-store.ts"
+      ],
+      "files": [
+        "test/support/sqlite-erasure-child.ts",
+        "test/support/sqlite-checkpoint-child.ts"
+      ]
+    },
+    "test/sqlite-store-fsck.test.ts": {
+      "reason": "runs test/support/sqlite-fsck-child.ts in a new tsx process",
+      "files": [
+        "test/support/sqlite-fsck-child.ts"
+      ]
+    },
+    "test/sqlite-store-peer-delete.test.ts": {
+      "reason": "runs test/support/sqlite-delete-child.ts in a new tsx process",
+      "files": [
+        "test/support/sqlite-delete-child.ts"
+      ]
+    },
+    "test/sqlite-store-processes.test.ts": {
+      "reason": "runs the process and erasure children in new tsx processes, and takes the lock from a worker that loads better-sqlite3 alone",
+      "files": [
+        "test/support/sqlite-process-child.ts",
+        "test/support/sqlite-erasure-child.ts"
+      ]
+    },
+    "test/sqlite-store-prove.test.ts": {
+      "reason": "runs the delete child in a new tsx process, and imports the SQLite store module by a computed specifier for each platform",
+      "sources": [
+        "storage/sqlite-store.ts"
+      ],
+      "files": [
+        "test/support/sqlite-delete-child.ts"
+      ]
+    },
+    "test/sqlite-store-register.test.ts": {
+      "reason": "imports the SQLite store module by a computed specifier with a query, for a new module instance",
+      "sources": [
+        "storage/sqlite-store.ts"
+      ]
+    },
+    "test/store-digest.test.ts": {
+      "reason": "runs test/support/sqlite-fsck-child.ts in a new tsx process for the SQLite digest run",
+      "files": [
+        "test/support/sqlite-fsck-child.ts"
+      ]
+    }
+  },
+  "stopped": {
+    "test/reactor-deprecations.test.ts": "It imports no source module. It reads every file under src with the TypeScript compiler. The rule of C-10 gives it no package, so stage C1 stops on it and asks for a decision."
+  }
+}

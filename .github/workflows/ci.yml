@@ -100,6 +100,20 @@ jobs:
       - run: npm ci
       - name: green-gate (format + lint + typecheck + tests)
         run: npm run check
+      - name: test bucket algebra (SPEC-19 C-10)
+        run: npm run test:package -- algebra
+      - name: test bucket store
+        run: npm run test:package -- store
+      - name: test bucket store-sqlite
+        run: npm run test:package -- store-sqlite
+      - name: test bucket peer
+        run: npm run test:package -- peer
+      - name: test bucket command
+        run: npm run test:package -- command
+      - name: test bucket aggregate
+        run: npm run test:package -- aggregate
+      - name: test bucket integration
+        run: npm run test:package -- integration
       - name: playground bundles
         run: npm run playground:build
       - name: docs are fresh (tour + playground bundles == committed bytes)
@@ -223,11 +237,12 @@ jobs:
           node tools/check-command-contracts.mjs --self-test
           node tools/check-package-graph.mjs
           node tools/check-vector-packages.mjs
+          node tools/check-test-packages.mjs
           node tools/check-package-entries.mjs
           node tools/check-rust-command-boundaries.mjs
       - name: Harness, planning and accounting regressions
         run: |
-          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs
+          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs
 
   command:
     name: Command profile and mixed towers
