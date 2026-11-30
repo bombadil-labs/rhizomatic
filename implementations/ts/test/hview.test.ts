@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { evalTerm, resultCanonicalHex } from "../src/eval.js";
-import { parseClaims } from "../src/json-profile.js";
-import { DeltaSet, makeDelta } from "../src/set.js";
-import { parseTerm } from "../src/term-json.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const doc = JSON.parse(

@@ -1,10 +1,10 @@
 // Regenerate the byte-exact private peer-state images in the shared SPEC-6 vector.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseClaims } from "../src/json-profile.js";
-import { DeltaSet } from "../src/set.js";
-import { encodePeerState } from "../src/federation/peer-state.js";
-import type { Delta } from "../src/types.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import { encodePeerState } from "../packages/peer/src/federation/peer-state.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const root = resolve(import.meta.dirname, "../../..");
 const fixture = JSON.parse(

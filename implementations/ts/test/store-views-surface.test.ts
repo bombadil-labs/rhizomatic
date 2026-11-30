@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as root from "../src/index.js";
 import { StoreViews, createMemoryStore, makeDelta, parseTerm } from "../src/index.js";
 import type { Delta } from "../src/index.js";
-import { VIEW_QUIRK_NAMES } from "../src/reactor/store-views.js";
+import { VIEW_QUIRK_NAMES } from "../packages/peer/src/reactor/store-views.js";
 
 const PEER = `ed25519:${"7e".repeat(32)}`;
 const MARKER = "erase-me-surface-4c1d";

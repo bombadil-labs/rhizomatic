@@ -14,27 +14,27 @@
 import { runInNewContext } from "node:vm";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { computeId } from "../src/delta/delta.js";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import type { Delta, Pointer } from "../src/delta/types.js";
-import { Reactor } from "../src/reactor/reactor.js";
-import { scopeIds, type DeltaSource } from "../src/resolve/anchored.js";
+import { computeId } from "../packages/algebra/src/delta/delta.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import type { Delta, Pointer } from "../packages/algebra/src/delta/types.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { scopeIds, type DeltaSource } from "../packages/algebra/src/resolve/anchored.js";
 import {
   createMemoryStore,
   MEMORY_STORE_FORMAT,
   type StoreMeter,
-} from "../src/storage/memory-store.js";
-import { digestRows } from "../src/storage/digest.js";
-import { openStore, registerStoreScheme } from "../src/storage/open-store.js";
-import { scopeSource } from "../src/storage/scope-source.js";
+} from "../packages/store/src/storage/memory-store.js";
+import { digestRows } from "../packages/store/src/storage/digest.js";
+import { openStore, registerStoreScheme } from "../packages/store/src/storage/open-store.js";
+import { scopeSource } from "../packages/store/src/storage/scope-source.js";
 import {
   missingRequirements,
   StoreError,
   type PeerStore,
   type Store,
   type VerifiedDelta,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { moveByPurge, sacrificial } from "./support/move-snapshot.js";
 
 const A = `ed25519:${"0a".repeat(32)}`;

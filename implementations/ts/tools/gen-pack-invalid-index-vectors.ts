@@ -2,11 +2,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { array, decode, encode, float, map, type CborValue } from "../src/cbor.js";
-import { bytesToHex } from "../src/hash.js";
-import { parseClaims } from "../src/json-profile.js";
-import { packSet } from "../src/pack.js";
-import { DeltaSet } from "../src/set.js";
+import {
+  array,
+  decode,
+  encode,
+  float,
+  map,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { packSet } from "../packages/store/src/storage/pack.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
 
 const vectors = fileURLToPath(new URL("../../../vectors/", import.meta.url));
 const read = (name: string) => JSON.parse(readFileSync(resolve(vectors, name), "utf8")) as never;

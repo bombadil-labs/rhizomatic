@@ -12,15 +12,15 @@
 // holds at every refresh exactly the held views, each equal to a fresh read. A case that breaks
 // any of the three fails generation.
 
-import { compareUtf8 } from "../src/delta/cbor.js";
-import { claimsToJson, parseClaims } from "../src/delta/json-profile.js";
-import { DeltaSet, makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Claims, Pointer } from "../src/delta/types.js";
-import { anchorAnalysis, hviewAnchors } from "../src/resolve/anchored.js";
-import { evalTerm, resultCanonicalHex } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import type { Term } from "../src/syntax/model.js";
-import { parseTerm } from "../src/syntax/term-json.js";
+import { compareUtf8 } from "../packages/algebra/src/delta/cbor.js";
+import { claimsToJson, parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet, makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Claims, Pointer } from "../packages/algebra/src/delta/types.js";
+import { anchorAnalysis, hviewAnchors } from "../packages/algebra/src/resolve/anchored.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import type { Term } from "../packages/algebra/src/syntax/model.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import {
   STORE_VIEWS_FORMAT,
   type StoreViewsCase,
@@ -28,23 +28,23 @@ import {
   type ViewsCaseStep,
   type ViewsKey,
   type ViewsProgram,
-} from "../src/reactor/views-conformance.js";
-import { proveWindow } from "../src/storage/freshness-vectors.js";
-import { MEMORY_STORE_FORMAT } from "../src/storage/memory-store.js";
+} from "../packages/peer/src/reactor/views-conformance.js";
+import { proveWindow } from "../packages/store/src/storage/freshness-vectors.js";
+import { MEMORY_STORE_FORMAT } from "../packages/store/src/storage/memory-store.js";
 import {
   PUSHDOWN_FIELDS,
   passesSelection,
   scopeOver,
   type StoreVectorStep,
-} from "../src/storage/store-vector-format.js";
+} from "../packages/store/src/storage/store-vector-format.js";
 import {
   Model,
   PEERS,
   type Entry,
   type ModelPeer,
   type Named,
-} from "../src/storage/store-vectors.js";
-import type { Pushdown } from "../src/storage/store.js";
+} from "../packages/store/src/storage/store-vectors.js";
+import type { Pushdown } from "../packages/store/src/storage/store.js";
 import { roundVectors } from "./store-round-vectors.js";
 
 const ALICE = "did:key:zAlice";

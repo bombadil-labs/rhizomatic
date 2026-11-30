@@ -2,16 +2,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { DeltaSet } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { planArrivals, type ArrivalRecord } from "../src/federation/arrival.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { planArrivals, type ArrivalRecord } from "../packages/peer/src/federation/arrival.js";
 import {
   encodeDurablePeerState,
   type DurablePeerState,
   type PurgeObligation,
-} from "../src/federation/durable-state.js";
-import type { PeerState } from "../src/federation/peer-state.js";
+} from "../packages/peer/src/federation/durable-state.js";
+import type { PeerState } from "../packages/peer/src/federation/peer-state.js";
 
 const vectors = fileURLToPath(new URL("../../../vectors/", import.meta.url));
 const read = (name: string) => JSON.parse(readFileSync(resolve(vectors, name), "utf8")) as never;

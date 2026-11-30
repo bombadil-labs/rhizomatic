@@ -11,17 +11,17 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { DeltaSource } from "../src/delta/source.js";
-import type { Delta } from "../src/delta/types.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { DeltaSource } from "../packages/algebra/src/delta/source.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import {
   associatedKeys,
   authorsForPrincipal,
   resolvePrincipal,
   type PrincipalReadOptions,
-} from "../src/principal/read.js";
-import { Reactor } from "../src/reactor/reactor.js";
-import { parseClaims } from "../src/delta/json-profile.js";
+} from "../packages/peer/src/principal/read.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 import { fetchEntities, loadPeer, type StoreCalls } from "./support/store-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

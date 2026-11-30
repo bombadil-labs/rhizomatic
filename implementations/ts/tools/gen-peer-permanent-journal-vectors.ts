@@ -1,17 +1,17 @@
 /** Pin mixed ordinary/erasure/purge frame bytes and the reconstructed durable ledger. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { contentAddress } from "../src/delta/hash.js";
-import { parseClaims, claimsToJson } from "../src/delta/json-profile.js";
-import { signClaims, authorForSeed } from "../src/delta/sign.js";
-import type { Delta } from "../src/delta/types.js";
-import { encodeDurablePeerState } from "../src/federation/durable-state.js";
-import { encodeOrdinaryPeerFrame } from "../src/federation/ordinary-journal.js";
+import { contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { parseClaims, claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import { signClaims, authorForSeed } from "../packages/algebra/src/delta/sign.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { encodeDurablePeerState } from "../packages/peer/src/federation/durable-state.js";
+import { encodeOrdinaryPeerFrame } from "../packages/peer/src/federation/ordinary-journal.js";
 import {
   encodePermanentJournalRebase,
   encodePermanentPeerFrame,
   replayPermanentPeerFrames,
-} from "../src/federation/permanent-journal.js";
+} from "../packages/peer/src/federation/permanent-journal.js";
 
 const evidence = JSON.parse(
   readFileSync(

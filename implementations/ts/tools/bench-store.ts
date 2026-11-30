@@ -29,7 +29,7 @@ import {
   type Pointer,
   type PeerStore,
 } from "../src/index.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
 
 type Args = {
   deltas: number;

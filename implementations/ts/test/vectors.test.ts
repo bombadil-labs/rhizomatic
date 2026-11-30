@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { canonicalHex, computeId } from "../src/delta.js";
-import { claimsToJson, parseClaims } from "../src/json-profile.js";
+import { canonicalHex, computeId } from "../packages/algebra/src/delta/delta.js";
+import { claimsToJson, parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const deltasPath = resolve(here, "../../../vectors/l0-delta/deltas.json");

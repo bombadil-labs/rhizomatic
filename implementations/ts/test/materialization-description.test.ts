@@ -1,17 +1,17 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { canonicalBytes, computeId } from "../src/delta/delta.js";
-import { bytesToHex } from "../src/delta/hash.js";
-import type { Claims } from "../src/delta/types.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { canonicalBytes, computeId } from "../packages/algebra/src/delta/delta.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import type { Claims } from "../packages/algebra/src/delta/types.js";
 import {
   materializationDescriptionClaims,
   materializationFields,
   readMaterializationDescription,
   type MaterializationDescriptionKind,
   type MaterializationVerb,
-} from "../src/command-data/materialization-codec.js";
+} from "../packages/command/src/command-data/materialization-codec.js";
 interface Fixture {
   id: string;
   kind: MaterializationDescriptionKind;

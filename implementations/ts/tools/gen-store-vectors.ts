@@ -1,13 +1,13 @@
 // Generates vectors/store/scripts.json and vectors/store/scope.json (SPEC-18 proposal §8) from
-// the model in src/storage/store-vectors.ts. Before writing, the memory reference store must
+// the model in packages/store/src/storage/store-vectors.ts. Before writing, the memory reference store must
 // pass the documents: a vector the reference fails is a defect in the model or in the store.
 
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { runStoreConformance } from "../src/storage/store-conformance.js";
-import { storeVectors } from "../src/storage/store-vectors.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { runStoreConformance } from "../packages/store/src/storage/store-conformance.js";
+import { storeVectors } from "../packages/store/src/storage/store-vectors.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, "../../../vectors/store");

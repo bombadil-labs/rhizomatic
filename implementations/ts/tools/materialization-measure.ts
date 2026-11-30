@@ -3,23 +3,23 @@
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import assert from "node:assert/strict";
-import * as sign from "../src/delta/sign.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
-import { readMaterializationResult } from "../src/command/materialization-result.js";
+import * as sign from "../packages/algebra/src/delta/sign.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
+import { readMaterializationResult } from "../packages/command/src/command/materialization-result.js";
 import {
   parseCommandDelta,
   serializeCommandDelta,
   commandBytes,
-} from "../src/command-data/codec.js";
-import { readMaterializationDescription } from "../src/command-data/materialization-codec.js";
+} from "../packages/command/src/command-data/codec.js";
+import { readMaterializationDescription } from "../packages/command/src/command-data/materialization-codec.js";
 import {
   decodeMaterializationSnapshot,
   validateMaterializationCaptureBasis,
   type MaterializationSourceCapability,
-} from "../src/federation/materialization-source.js";
-import { DeltaSet } from "../src/delta/set.js";
-import { encode } from "../src/delta/cbor.js";
-import { bytesToHex } from "../src/delta/hash.js";
+} from "../packages/peer/src/federation/materialization-source.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import { encode } from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
 const counter = sign as unknown as { measurementReset(): void; measurementCount(): number };
 const input = JSON.parse(readFileSync(0, "utf8")),
   f = input.fixture;
@@ -142,7 +142,7 @@ if (input.expectedStatus === "completed") {
 function encodeCapture(d: ReturnType<typeof parseCommandDelta>): number {
   return signBytes(d.claims).length + (d.sig ? 64 : 0);
 }
-import { canonicalBytes as signBytes } from "../src/delta/delta.js";
+import { canonicalBytes as signBytes } from "../packages/algebra/src/delta/delta.js";
 console.log(
   JSON.stringify({
     witness: "ts",

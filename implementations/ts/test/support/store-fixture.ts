@@ -1,11 +1,14 @@
 // Test fixture loader: fills a memory store peer with a list of deltas in one admission, so a
 // read rail can fetch a scope from it. Nothing outside tests writes a store this way.
 
-import { compareUtf8 } from "../../src/delta/cbor.js";
-import type { Delta } from "../../src/delta/types.js";
-import { createMemoryStore, type StoreMeter } from "../../src/storage/memory-store.js";
-import { scopeSource, type ScopeSource } from "../../src/storage/scope-source.js";
-import type { PeerStore, Snapshot, Store } from "../../src/storage/store.js";
+import { compareUtf8 } from "../../packages/algebra/src/delta/cbor.js";
+import type { Delta } from "../../packages/algebra/src/delta/types.js";
+import {
+  createMemoryStore,
+  type StoreMeter,
+} from "../../packages/store/src/storage/memory-store.js";
+import { scopeSource, type ScopeSource } from "../../packages/store/src/storage/scope-source.js";
+import type { PeerStore, Snapshot, Store } from "../../packages/store/src/storage/store.js";
 
 export const FIXTURE_PEER = `ed25519:${"0a".repeat(32)}`;
 export const FIXTURE_SENDER = "fixture";

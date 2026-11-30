@@ -21,34 +21,34 @@ export const packageDrivers = { "store-sqlite": "store" };
 // the package named by `for` imports goes to that entry; other needed names go to the root.
 // `file` is the entry's path under its package's source root.
 export const packageEntries = {
-  "packages/algebra.ts": { package: "algebra", subpath: ".", file: "packages/algebra.ts" },
-  "packages/store.ts": { package: "store", subpath: ".", file: "packages/store.ts" },
+  "packages/algebra.ts": { package: "algebra", subpath: ".", file: "index.ts" },
+  "packages/store.ts": { package: "store", subpath: ".", file: "index.ts" },
   "packages/store-driver.ts": {
     package: "store",
     subpath: "./driver",
     for: "store-sqlite",
-    file: "packages/store-driver.ts",
+    file: "driver.ts",
   },
   "packages/store-sqlite.ts": {
     package: "store-sqlite",
     subpath: ".",
     host: true,
-    file: "packages/store-sqlite.ts",
+    file: "index.ts",
   },
-  "packages/peer.ts": { package: "peer", subpath: ".", file: "packages/peer.ts" },
+  "packages/peer.ts": { package: "peer", subpath: ".", file: "index.ts" },
   "packages/peer-node.ts": {
     package: "peer",
     subpath: "./node",
     host: true,
-    file: "packages/peer-node.ts",
+    file: "node.ts",
   },
   "packages/peer-node-http.ts": {
     package: "peer",
     subpath: "./node/http",
     host: true,
-    file: "packages/peer-node-http.ts",
+    file: "node-http.ts",
   },
-  "packages/command.ts": { package: "command", subpath: ".", file: "packages/command.ts" },
+  "packages/command.ts": { package: "command", subpath: ".", file: "index.ts" },
 };
 // SPEC-19 PK-10: the aggregate's entry points, the entries each forwards, and the host modules
 // that each may reach at runtime. `.` keeps the three HTTP exports and reaches no other host.
@@ -71,16 +71,15 @@ export const aggregateEntries = {
 // SPEC-19 C-2 and C-3: where the files of each package are. A logical key is a path under the old
 // `src`: an owner file (`storage/sqlite-store.ts`), an entry key or an aggregate key. Each key
 // has one package and one physical file, and each physical file has one key. A package directory
-// is relative to `tsDirectory`, and the package's source root is `<directory>/src`. Stage C1
-// keeps every package in the aggregate's directory. Stage C2 changes `packageDirectories` and the
-// entries' `file`, and every tool that reads through this map follows.
+// is relative to `tsDirectory`, and the package's source root is `<directory>/src`. Each tier
+// package has its own directory; the aggregate is the TypeScript directory itself.
 export const tsDirectory = "implementations/ts";
 export const packageDirectories = {
-  algebra: ".",
-  store: ".",
-  "store-sqlite": ".",
-  peer: ".",
-  command: ".",
+  algebra: "packages/algebra",
+  store: "packages/store",
+  "store-sqlite": "packages/store-sqlite",
+  peer: "packages/peer",
+  command: "packages/command",
   aggregate: ".",
 };
 // The one place where Rust tests read TypeScript source by path, and the key of each constant.
@@ -94,13 +93,13 @@ export const boundaryCards = (repository) =>
     readFileSync(join(repository, "contracts/command/BOUNDARIES.json"), "utf8"),
   ).cards;
 
-// The source root of each package. `source` is one root that holds every package: a fixture in
-// the C1 layout. `directories` replaces `packageDirectories` in a test of another layout.
-export function packageRoots({ ts, source, directories = packageDirectories }) {
+// The source root of each package under the TypeScript directory `ts`, a fixture's included.
+// `directories` replaces `packageDirectories` in a test of another layout.
+export function packageRoots({ ts, directories = packageDirectories }) {
   return Object.fromEntries(
     Object.entries(directories).map(([name, directory]) => [
       name,
-      resolve(source ?? join(ts, directory, "src")),
+      resolve(join(ts, directory, "src")),
     ]),
   );
 }
@@ -117,9 +116,9 @@ export function packageOfKey(key, cards) {
 }
 
 // The physical file of a key, whether or not it exists.
-export function sourcePath(key, { ts, source, cards, directories }) {
+export function sourcePath(key, { ts, cards, directories }) {
   return join(
-    packageRoots({ ts, source, directories })[packageOfKey(key, cards)],
+    packageRoots({ ts, directories })[packageOfKey(key, cards)],
     ...(packageEntries[key]?.file ?? key).split("/"),
   );
 }
@@ -129,8 +128,8 @@ export function sourcePath(key, { ts, source, cards, directories }) {
 // its override or its entry gives another package), an override that matches no file or names a
 // file of another card, and an entry with no file. `partial` marks a fixture that holds only
 // some files.
-export function sourceMap({ ts, source, cards, partial = false, directories }) {
-  const roots = packageRoots({ ts, source, directories });
+export function sourceMap({ ts, cards, partial = false, directories }) {
+  const roots = packageRoots({ ts, directories });
   const shared = new Map();
   for (const [name, at] of Object.entries(roots))
     shared.set(at, [...(shared.get(at) ?? []), name]);
@@ -165,7 +164,7 @@ export function sourceMap({ ts, source, cards, partial = false, directories }) {
         throw new Error(`undeclared package entry: ${rel}`);
       const key = entry ?? rel;
       const name = packageOfKey(key, cards);
-      if (sourcePath(key, { ts, source, cards, directories }) !== path)
+      if (sourcePath(key, { ts, cards, directories }) !== path)
         throw new Error(
           `${rel}: a file in the source root of ${names.join(", ")}, but the map gives its key ${key} to ${name}`,
         );

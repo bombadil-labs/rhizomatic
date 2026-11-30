@@ -24,8 +24,11 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, expect, it } from "vitest";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
-import type { PeerStore, PurgeReport } from "../src/storage/store.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import type { PeerStore, PurgeReport } from "../packages/store/src/storage/store.js";
 import {
   appearance,
   deadMarkers,

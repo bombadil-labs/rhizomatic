@@ -2,7 +2,7 @@ import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CommandEndpoint, type CommandBoot } from "../src/command/endpoint.js";
+import { CommandEndpoint, type CommandBoot } from "../packages/command/src/command/endpoint.js";
 import { CommandFixtureStore } from "../tools/command-store.js";
 import {
   parseCommandDelta,
@@ -11,21 +11,21 @@ import {
   writeCommandDescription,
   commandFields,
   encodeBindings,
-} from "../src/command-data/codec.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import type { Delta, Target } from "../src/delta/types.js";
-import type { Term, Schema } from "../src/syntax/model.js";
-import { termHash, schemaHash } from "../src/syntax/term-io.js";
+} from "../packages/command/src/command-data/codec.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import type { Delta, Target } from "../packages/algebra/src/delta/types.js";
+import type { Term, Schema } from "../packages/algebra/src/syntax/model.js";
+import { termHash, schemaHash } from "../packages/algebra/src/syntax/term-io.js";
 import {
   HYPER_SCHEMA_SCHEMA,
   publishHyperSchemaClaims,
   publishSchemaClaims,
-} from "../src/schema-load/schema-deltas.js";
-import { decodeView, viewCanonicalHex } from "../src/resolve-kernel/resolution.js";
-import { OrdinaryJournalPeer } from "../src/federation/ordinary-journal-peer.js";
-import { evalTerm } from "../src/resolve/eval.js";
-import { DeltaSet } from "../src/delta/set.js";
-import { readCommandResult } from "../src/command/read-result.js";
+} from "../packages/algebra/src/schema-load/schema-deltas.js";
+import { decodeView, viewCanonicalHex } from "../packages/algebra/src/resolve-kernel/resolution.js";
+import { OrdinaryJournalPeer } from "../packages/peer/src/federation/ordinary-journal-peer.js";
+import { evalTerm } from "../packages/algebra/src/resolve/eval.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import { readCommandResult } from "../packages/command/src/command/read-result.js";
 const vector = JSON.parse(
   readFileSync(new URL("../../../vectors/command/execution.json", import.meta.url), "utf8"),
 ) as {
@@ -90,7 +90,7 @@ function query(g = gather, r = reading, extra: Record<string, readonly Target[]>
   return writeCommandDescription(context.callerSeed, 1, "request/1", fields);
 }
 // The helpers above need the owner's exact decoder, never an endpoint-produced program.
-import { readCommandDefinition } from "../src/schema-load/command-definitions.js";
+import { readCommandDefinition } from "../packages/algebra/src/schema-load/command-definitions.js";
 function readTerm(d: Delta): Term {
   const x = readCommandDefinition(d, 10);
   if (x.kind !== "hyper") throw Error();

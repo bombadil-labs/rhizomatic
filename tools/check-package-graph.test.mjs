@@ -11,9 +11,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostModules } from "./package-boundary-scan.mjs";
+import * as scan from "./package-boundary-scan.mjs";
+import { placeSources } from "./source-fixture.mjs";
 
 const checker = fileURLToPath(
   new URL("./check-package-graph.mjs", import.meta.url),
@@ -30,19 +32,19 @@ function run({ files, edit, partial = true, extra = [] }) {
   const dir = mkdtempSync(join(tmpdir(), "rhz-package-graph-"));
   try {
     const args = [checker];
-    if (files) {
-      for (const [path, source] of Object.entries(files)) {
-        mkdirSync(dirname(join(dir, "src", path)), { recursive: true });
-        writeFileSync(join(dir, "src", path), source);
-      }
-      args.push("--source", join(dir, "src"));
-      if (partial) args.push("--partial-source");
-    }
+    const b = boundaries();
     if (edit) {
-      const b = boundaries();
       edit(b);
       writeFileSync(join(dir, "BOUNDARIES.json"), JSON.stringify(b));
       args.push("--boundaries", join(dir, "BOUNDARIES.json"));
+    }
+    if (files) {
+      placeSources(join(dir, "ts"), files, Array.isArray(b.cards) ? b.cards : boundaries().cards);
+      if (!partial)
+        for (const at of Object.values(scan.packageRoots({ ts: join(dir, "ts") })))
+          mkdirSync(at, { recursive: true });
+      args.push("--source", join(dir, "ts"));
+      if (partial) args.push("--partial-source");
     }
     return spawnSync(process.execPath, [...args, ...extra], {
       encoding: "utf8",
@@ -135,7 +137,7 @@ test("--partial-source may not name the production source tree through a symlink
   try {
     const link = join(dir, "src");
     symlinkSync(
-      fileURLToPath(new URL("../implementations/ts/src", import.meta.url)),
+      fileURLToPath(new URL("../implementations/ts", import.meta.url)),
       link,
     );
     const result = spawnSync(
@@ -184,7 +186,7 @@ test("--partial-source may not name the production source tree", () => {
     [
       checker,
       "--source",
-      fileURLToPath(new URL("../implementations/ts/src/", import.meta.url)),
+      fileURLToPath(new URL("../implementations/ts/", import.meta.url)),
       "--partial-source",
     ],
     { encoding: "utf8" },
@@ -732,7 +734,6 @@ test("an aggregate entry point may forward one entry in several named lists, and
   );
 });
 
-const scan = await import("./package-boundary-scan.mjs");
 const repository = fileURLToPath(new URL("..", import.meta.url));
 const realCards = boundaries().cards;
 
@@ -819,7 +820,7 @@ const SHARED = readFileSync(join(repository, scan.rustSourceReads.file), "utf8")
 test("the Rust tests read storage/store.ts through one shared constant, at the file that the map names (C-3)", () => {
   scan.checkRustSourceReads(repository);
   for (const [shared, other, pattern] of [
-    [SHARED.replace("/../ts/src/storage/store.ts\"", "/../ts/src/storage/store-old.ts\""), undefined, /STORE_TS reads \/\.\.\/ts\/src\/storage\/store-old\.ts, but the map puts storage\/store\.ts at \.\.\/ts\/src\/storage\/store\.ts/],
+    [SHARED.replace("/../ts/packages/store/src/storage/store.ts\"", "/../ts/src/storage/store.ts\""), undefined, /STORE_TS reads \/\.\.\/ts\/src\/storage\/store\.ts, but the map puts storage\/store\.ts at \.\.\/ts\/packages\/store\/src\/storage\/store\.ts/],
     [`${SHARED}pub const EXTRA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/x.ts");\n`, undefined, /must hold exactly the constants STORE_TS/],
     [`${SHARED}pub const EXTRA: &str = "../ts/src/x.ts";\n`, undefined, /must hold exactly the constants STORE_TS/],
     [SHARED, 'fn f() { let _ = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],

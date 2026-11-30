@@ -12,20 +12,20 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { canonicalBytes } from "../src/delta/delta.js";
-import { contentAddress } from "../src/delta/hash.js";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { EMPTY_DIGEST, digestRows } from "../src/storage/digest.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
+import { canonicalBytes } from "../packages/algebra/src/delta/delta.js";
+import { contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { EMPTY_DIGEST, digestRows } from "../packages/store/src/storage/digest.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreIntegrityError,
   type FsckReport,
   type IntegrityFault,
   type PeerStore,
   type Store,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

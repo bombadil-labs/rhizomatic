@@ -39,9 +39,12 @@
 import { createInterface } from "node:readline";
 import { existsSync, writeSync } from "node:fs";
 import Database from "better-sqlite3";
-import { SQLITE_STATEMENTS } from "../../src/storage/sqlite-statements.js";
-import { openSqliteStore, type SqliteStore } from "../../src/storage/sqlite-store.js";
-import { StoreError } from "../../src/storage/store.js";
+import { SQLITE_STATEMENTS } from "../../packages/store-sqlite/src/storage/sqlite-statements.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../../packages/store-sqlite/src/storage/sqlite-store.js";
+import { StoreError } from "../../packages/store/src/storage/store.js";
 import { batchOf, writerOf, type BatchSpec } from "./sqlite-erasure.js";
 
 const sleep = (ms: number): void => {

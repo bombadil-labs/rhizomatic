@@ -3,12 +3,17 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { evalTerm, resultCanonicalHex, type EvalResult, type Term } from "../src/eval.js";
-import { parseClaims } from "../src/json-profile.js";
-import { evalPred, type Pred } from "../src/pred.js";
-import { DeltaSet, fork, makeDelta, merge } from "../src/set.js";
-import { parsePred, parseTerm } from "../src/term-json.js";
-import type { Claims, Delta, Pointer } from "../src/types.js";
+import {
+  evalTerm,
+  resultCanonicalHex,
+  type EvalResult,
+  type Term,
+} from "../packages/algebra/src/resolve/eval.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { evalPred, type Pred } from "../packages/algebra/src/syntax/pred.js";
+import { DeltaSet, fork, makeDelta, merge } from "../packages/algebra/src/delta/set.js";
+import { parsePred, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import type { Claims, Delta, Pointer } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const evalBasic = JSON.parse(

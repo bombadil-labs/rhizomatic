@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/delta/json-profile.js";
-import type { Delta } from "../src/delta/types.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import {
   admitSinglePeerTransfer,
   emptyDurablePeerState,
@@ -14,7 +14,7 @@ import {
   type PeerImageRead,
   type PeerImageWrite,
 } from "../src/index.js";
-import { FileDurablePeerStore } from "../src/federation/file-single-peer.js";
+import { FileDurablePeerStore } from "../packages/peer/src/federation/file-single-peer.js";
 
 const vector = JSON.parse(
   readFileSync(

@@ -1,7 +1,7 @@
 {
   "format": "rhizomatic-package-entries/2",
   "source": "spec/19-packages.PROPOSAL.md section 8, stage B",
-  "note": "The exports of each tier entry module under implementations/ts/src/packages/. tools/package-boundary-scan.mjs declares each module's package and subpath. public holds the exports of the entry that the aggregate publishes. needed holds the exports that a module of another package imports today and that the aggregate does not publish. Both group names by the owner of the module that defines each name, as the TypeScript checker resolves it. A name with a value meaning is in values, a name with a type meaning in types, and a class in both. tools/check-package-entries.mjs derives both parts and refuses a record that differs, an aggregate export that no entry carries, and a name in two entries.",
+  "note": "The exports of each tier entry module: the index.ts and the subpath files in the src root of each package under implementations/ts/packages/. tools/package-boundary-scan.mjs declares each module's package and subpath. public holds the exports of the entry that the aggregate publishes. needed holds the exports that a module of another package imports today and that the aggregate does not publish. Both group names by the owner of the module that defines each name, as the TypeScript checker resolves it. A name with a value meaning is in values, a name with a type meaning in types, and a class in both. tools/check-package-entries.mjs derives both parts and refuses a record that differs, an aggregate export that no entry carries, and a name in two entries.",
   "entries": {
     "packages/algebra.ts": {
       "public": {

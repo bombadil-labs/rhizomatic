@@ -2,7 +2,10 @@
 // use it to show that the vectors and the conformance runner can fail. Each hook returns the
 // members it replaces; everything else passes through to the memory store.
 
-import { createMemoryStore, type MemoryStoreOptions } from "../../src/storage/memory-store.js";
+import {
+  createMemoryStore,
+  type MemoryStoreOptions,
+} from "../../packages/store/src/storage/memory-store.js";
 import {
   StoreError,
   type PeerStore,
@@ -11,7 +14,7 @@ import {
   type Store,
   type StoreProfile,
   type VerifiedDelta,
-} from "../../src/storage/store.js";
+} from "../../packages/store/src/storage/store.js";
 
 export type Break = {
   /** The options of the memory store under the wrapper. */

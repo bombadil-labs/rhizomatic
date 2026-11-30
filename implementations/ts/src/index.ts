@@ -134,7 +134,7 @@ export {
   type View,
   viewCanonicalHex,
   VOCAB_PREFIX,
-} from "./packages/algebra.js";
+} from "../packages/algebra/src/index.js";
 export {
   type Admission,
   admissionOf,
@@ -250,7 +250,7 @@ export {
   type ValidityWindow,
   type VerifiedDelta,
   withSnapshot,
-} from "./packages/store.js";
+} from "../packages/store/src/index.js";
 export {
   admitSinglePeerTransfer,
   type AdmittedRowRead,
@@ -399,8 +399,8 @@ export {
   type ViewsConformanceReport,
   type ViewsStoreRequest,
   type ViewWitness,
-} from "./packages/peer.js";
-export { offerFor, pullFromUrl, servePeer } from "./packages/peer-node-http.js";
+} from "../packages/peer/src/index.js";
+export { offerFor, pullFromUrl, servePeer } from "../packages/peer/src/node-http.js";
 export {
   type BindingSpec,
   COMMAND_PREFIX,
@@ -446,4 +446,4 @@ export {
   verifyCommandAppearance,
   verifyPureDerivation,
   writeCommandDescription,
-} from "./packages/command.js";
+} from "../packages/command/src/index.js";

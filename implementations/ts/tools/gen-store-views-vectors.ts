@@ -6,9 +6,9 @@
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { StoreViews } from "../src/reactor/store-views.js";
-import { runViewsConformance } from "../src/reactor/views-conformance.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
+import { StoreViews } from "../packages/peer/src/reactor/store-views.js";
+import { runViewsConformance } from "../packages/peer/src/reactor/views-conformance.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
 import { viewsVectors } from "./store-views-vectors.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

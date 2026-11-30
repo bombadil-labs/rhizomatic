@@ -1,26 +1,26 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DeltaDebugCaptureError } from "../src/delta/json-profile.js";
-import { MaterializationInputError } from "../src/command/materialization-values.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
-import { preflightMaterializationInput } from "../src/command/materialization-preflight.js";
-import { readMaterializationResult } from "../src/command/materialization-result.js";
+import { DeltaDebugCaptureError } from "../packages/algebra/src/delta/json-profile.js";
+import { MaterializationInputError } from "../packages/command/src/command/materialization-values.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
+import { preflightMaterializationInput } from "../packages/command/src/command/materialization-preflight.js";
+import { readMaterializationResult } from "../packages/command/src/command/materialization-result.js";
 import {
   parseCommandDelta,
   serializeCommandDelta,
   commandBytes,
   commandText,
-} from "../src/command-data/codec.js";
-import { signClaims } from "../src/delta/sign.js";
-import { DeltaSet } from "../src/delta/set.js";
+} from "../packages/command/src/command-data/codec.js";
+import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
 import {
   decodeMaterializationSnapshot,
   type MaterializationSourceCapability,
-} from "../src/federation/materialization-source.js";
-import { readMaterializationDescription } from "../src/command-data/materialization-codec.js";
-import { encode } from "../src/delta/cbor.js";
-import { bytesToHex } from "../src/delta/hash.js";
+} from "../packages/peer/src/federation/materialization-source.js";
+import { readMaterializationDescription } from "../packages/command/src/command-data/materialization-codec.js";
+import { encode } from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
 const fixture = JSON.parse(
   readFileSync(new URL("../../../vectors/materialization/commands.json", import.meta.url), "utf8"),
 );

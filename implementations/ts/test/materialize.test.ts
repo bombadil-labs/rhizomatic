@@ -3,13 +3,13 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { evalTerm, resultCanonicalHex, type Term } from "../src/eval.js";
-import { parseClaims } from "../src/json-profile.js";
-import { Reactor } from "../src/reactor.js";
-import { SchemaRegistry } from "../src/schema.js";
-import { DeltaSet, makeDelta, makeNegationClaims } from "../src/set.js";
-import { parseSchema, parseTerm } from "../src/term-json.js";
-import type { Delta } from "../src/types.js";
+import { evalTerm, resultCanonicalHex, type Term } from "../packages/algebra/src/resolve/eval.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { DeltaSet, makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const expandDoc = JSON.parse(
@@ -139,7 +139,7 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
       term: include ? bagTerm : emptyBag,
     }));
     expect(r.ingest(baseDeltas[0]!).status).toBe("accepted");
-    const events: import("../src/reactor.js").MaterializationChange[] = [];
+    const events: import("../packages/peer/src/reactor/reactor.js").MaterializationChange[] = [];
     r.subscribe("external", (change) => events.push(change));
     const before = r.materializedHex("external", "movie:matrix");
     const size = r.size;

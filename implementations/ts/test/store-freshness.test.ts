@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compareUtf8 } from "../src/delta/cbor.js";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Claims, Delta, Pointer } from "../src/delta/types.js";
+import { compareUtf8 } from "../packages/algebra/src/delta/cbor.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Claims, Delta, Pointer } from "../packages/algebra/src/delta/types.js";
 import {
   StoreReactor,
   captureScope,
@@ -21,19 +21,19 @@ import {
   readAnchored,
   type StoreRead,
   type StoreReadRequest,
-} from "../src/reactor/store-read.js";
-import { resultCanonicalHex } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
+} from "../packages/peer/src/reactor/store-read.js";
+import { resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
 import {
   StoreConformanceError,
   type StoreConformanceFailure,
-} from "../src/storage/store-conformance.js";
+} from "../packages/store/src/storage/store-conformance.js";
 import {
   runFreshnessConformance,
   type FreshnessStoreRequest,
   type FreshnessWitness,
-} from "../src/storage/freshness-conformance.js";
-import { freshnessVectors } from "../src/storage/freshness-vectors.js";
+} from "../packages/store/src/storage/freshness-conformance.js";
+import { freshnessVectors } from "../packages/store/src/storage/freshness-vectors.js";
 import {
   checkFresh,
   checkFreshWith,
@@ -44,14 +44,17 @@ import {
   validityWindow,
   type Capture,
   type Freshness,
-} from "../src/storage/freshness.js";
-import { createMemoryStore, type MemoryStoreOptions } from "../src/storage/memory-store.js";
+} from "../packages/store/src/storage/freshness.js";
+import {
+  createMemoryStore,
+  type MemoryStoreOptions,
+} from "../packages/store/src/storage/memory-store.js";
 import {
   PUSHDOWN_FIELDS,
   passesSelection,
   scopeOver,
   type StoreFreshnessDocument,
-} from "../src/storage/store-vector-format.js";
+} from "../packages/store/src/storage/store-vector-format.js";
 import {
   StoreError,
   StoreFaultError,
@@ -60,8 +63,8 @@ import {
   type Pushdown,
   type Snapshot,
   type VerifiedDelta,
-} from "../src/storage/store.js";
-import { parseTerm } from "../src/syntax/term-json.js";
+} from "../packages/store/src/storage/store.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { roundVectors } from "../tools/store-round-vectors.js";
 import { broken, forgesScopeArrival, sparse, type Break } from "./support/broken-store.js";
 import { countingSnapshot, type StoreCall } from "./support/store-fixture.js";

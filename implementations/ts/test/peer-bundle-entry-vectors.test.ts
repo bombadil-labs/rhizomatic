@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { bundleEntryStatus } from "../src/federation/entry.js";
-import { computeId } from "../src/delta/delta.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import { makeManifestClaims } from "../src/reactor/reactor.js";
-import type { Claims, Delta } from "../src/delta/types.js";
+import { bundleEntryStatus } from "../packages/peer/src/federation/entry.js";
+import { computeId } from "../packages/algebra/src/delta/delta.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
+import type { Claims, Delta } from "../packages/algebra/src/delta/types.js";
 
 interface Case {
   name: string;

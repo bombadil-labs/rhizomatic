@@ -14,16 +14,19 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { digestOf } from "../src/storage/digest.js";
-import { SQLITE_STATEMENTS } from "../src/storage/sqlite-statements.js";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
+import { digestOf } from "../packages/store/src/storage/digest.js";
+import { SQLITE_STATEMENTS } from "../packages/store-sqlite/src/storage/sqlite-statements.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   type DeleteReport,
   type PeerStore,
   type Snapshot,
   type VerifiedDelta,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import {
   appearance,
   marked,
@@ -1285,7 +1288,10 @@ describe("the statements that read a peer", () => {
     fsckPeers:
       "fsck names a peer marked at this read as one fault; each later step of a peer reads its live row and stops without it",
   };
-  const source = readFileSync(resolve(here, "../src/storage/sqlite-store.ts"), "utf8");
+  const source = readFileSync(
+    resolve(here, "../packages/store-sqlite/src/storage/sqlite-store.ts"),
+    "utf8",
+  );
   /** The method of the store class that holds the text at `at`. */
   const methodAt = (at: number): string =>
     [...source.slice(0, at).matchAll(/^ {2}(?:async )?(#?\w+)\(/gm)].at(-1)![1]!;

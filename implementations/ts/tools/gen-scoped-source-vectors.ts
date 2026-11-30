@@ -2,12 +2,20 @@
 // the basis and the revision, and operands that are exactly S(scope). Independent formulas over L0
 // primitives only; never imports the source codec or the anchored evaluator.
 import { writeFileSync } from "node:fs";
-import { array, bstr, encode, float, map, tstr, type CborValue } from "../src/delta/cbor.js";
-import { canonicalBytes } from "../src/delta/delta.js";
-import { contentAddress, bytesToHex } from "../src/delta/hash.js";
-import { makeNegationClaims } from "../src/delta/set.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import type { Delta } from "../src/delta/types.js";
+import {
+  array,
+  bstr,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { canonicalBytes } from "../packages/algebra/src/delta/delta.js";
+import { contentAddress, bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import { makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const seed = "01".repeat(32),
   p = authorForSeed(seed);

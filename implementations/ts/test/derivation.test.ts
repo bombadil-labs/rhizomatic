@@ -4,11 +4,11 @@ import {
   verifyPureDerivation,
   type BindingSpec,
   type DerivedFn,
-} from "../src/derivation.js";
-import { Reactor } from "../src/reactor.js";
-import { makeDelta } from "../src/set.js";
-import { parseTerm } from "../src/term-json.js";
-import { VOCAB_PREFIX } from "../src/schema-deltas.js";
+} from "../packages/command/src/derivation/derivation.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { VOCAB_PREFIX } from "../packages/algebra/src/schema-load/schema-deltas.js";
 import type { Claims, HView, Pointer } from "../src/index.js";
 
 const DERIVED_SEED = "0d".repeat(32);

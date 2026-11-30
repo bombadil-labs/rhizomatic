@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { governedDeltas, latestByKey } from "../src/eval.js";
-import { parseClaims } from "../src/json-profile.js";
-import { Reactor } from "../src/reactor.js";
-import { DeltaSet, makeDelta } from "../src/set.js";
+import { governedDeltas, latestByKey } from "../packages/algebra/src/resolve/eval.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vector = JSON.parse(

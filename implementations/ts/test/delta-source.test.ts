@@ -4,14 +4,18 @@
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { compareUtf8 } from "../src/delta/cbor.js";
-import { negationPredicate, negationWitnesses, type Suppression } from "../src/delta/negation.js";
-import { makeDelta } from "../src/delta/set.js";
-import type { DeltaSource } from "../src/delta/source.js";
-import type { Delta, Pointer } from "../src/delta/types.js";
-import { Reactor, makeManifestClaims } from "../src/reactor/reactor.js";
-import { scopeIds } from "../src/resolve/anchored.js";
-import { scopeSource } from "../src/storage/scope-source.js";
+import { compareUtf8 } from "../packages/algebra/src/delta/cbor.js";
+import {
+  negationPredicate,
+  negationWitnesses,
+  type Suppression,
+} from "../packages/algebra/src/delta/negation.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { DeltaSource } from "../packages/algebra/src/delta/source.js";
+import type { Delta, Pointer } from "../packages/algebra/src/delta/types.js";
+import { Reactor, makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
+import { scopeIds } from "../packages/algebra/src/resolve/anchored.js";
+import { scopeSource } from "../packages/store/src/storage/scope-source.js";
 
 const ENTITIES = ["e0", "e1", "e2", "e3", "e4"];
 const AUTHORS = ["did:key:zA", "did:key:zB", "did:key:zC"];

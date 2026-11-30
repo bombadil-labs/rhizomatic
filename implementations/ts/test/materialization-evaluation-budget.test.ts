@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { evalMaterializationTerm, evalTerm } from "../src/resolve/eval.js";
-import { EvaluationBudget } from "../src/resolve/evaluation-budget.js";
+import { evalMaterializationTerm, evalTerm } from "../packages/algebra/src/resolve/eval.js";
+import { EvaluationBudget } from "../packages/algebra/src/resolve/evaluation-budget.js";
 import {
   materializationInputCatalog,
   prepareMaterializationInput,
   validateMaterializationInputProgram,
   validateMaterializationSourceInput,
-} from "../src/command/materialization-input.js";
-import { parseCommandDelta } from "../src/command-data/codec.js";
-import { DeltaSet } from "../src/delta/set.js";
+} from "../packages/command/src/command/materialization-input.js";
+import { parseCommandDelta } from "../packages/command/src/command-data/codec.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
 const v = JSON.parse(
   readFileSync(new URL("../../../vectors/materialization/commands.json", import.meta.url), "utf8"),
 );

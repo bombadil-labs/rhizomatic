@@ -17,8 +17,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { SQLITE_SCHEMA, SQLITE_STATEMENTS } from "../src/storage/sqlite-statements.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
+import {
+  SQLITE_SCHEMA,
+  SQLITE_STATEMENTS,
+} from "../packages/store-sqlite/src/storage/sqlite-statements.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

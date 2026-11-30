@@ -3,16 +3,16 @@
 // over it, the answer is `evalTerm` over everything the filter keeps, and a scope is `scopeOver`
 // scanning that array. Nothing here opens a store or runs the store-backed read.
 
-import { compareUtf8 } from "../src/delta/cbor.js";
-import { claimsToJson } from "../src/delta/json-profile.js";
-import { DeltaSet, makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Claims, Delta, Pointer, Primitive } from "../src/delta/types.js";
-import { anchorAnalysis, hviewAnchors } from "../src/resolve/anchored.js";
-import { evalTerm, resultCanonicalHex } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import type { Bindings } from "../src/syntax/pred.js";
-import { parseTerm } from "../src/syntax/term-json.js";
-import { termHash } from "../src/syntax/term-io.js";
+import { compareUtf8 } from "../packages/algebra/src/delta/cbor.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet, makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Claims, Delta, Pointer, Primitive } from "../packages/algebra/src/delta/types.js";
+import { anchorAnalysis, hviewAnchors } from "../packages/algebra/src/resolve/anchored.js";
+import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import type { Bindings } from "../packages/algebra/src/syntax/pred.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { termHash } from "../packages/algebra/src/syntax/term-io.js";
 import {
   PUSHDOWN_FIELDS,
   passesSelection,
@@ -20,9 +20,9 @@ import {
   type VectorArrival,
   type VectorDelta,
   type VectorPushdown,
-} from "../src/storage/store-vector-format.js";
-import { proveWindow } from "../src/storage/freshness-vectors.js";
-import type { Pushdown, VerifiedDelta } from "../src/storage/store.js";
+} from "../packages/store/src/storage/store-vector-format.js";
+import { proveWindow } from "../packages/store/src/storage/freshness-vectors.js";
+import type { Pushdown, VerifiedDelta } from "../packages/store/src/storage/store.js";
 
 export const STORE_ROUNDS_FORMAT = "rhizomatic-store-rounds/1";
 

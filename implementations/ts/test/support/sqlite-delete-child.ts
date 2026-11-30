@@ -28,9 +28,12 @@
 
 import { existsSync, writeSync } from "node:fs";
 import Database from "better-sqlite3";
-import { makeDelta } from "../../src/delta/set.js";
-import { openSqliteStore, type SqliteStore } from "../../src/storage/sqlite-store.js";
-import { StoreError, type PeerStore } from "../../src/storage/store.js";
+import { makeDelta } from "../../packages/algebra/src/delta/set.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../../packages/store-sqlite/src/storage/sqlite-store.js";
+import { StoreError, type PeerStore } from "../../packages/store/src/storage/store.js";
 
 type Job = {
   op: "delete" | "watch" | "append" | "recreate";

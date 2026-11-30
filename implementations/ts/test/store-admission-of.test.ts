@@ -5,12 +5,12 @@
 
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { admissionOf, type AdmissionOptions } from "../src/storage/admission.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
-import { StoreError, type Snapshot, type Store } from "../src/storage/store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { admissionOf, type AdmissionOptions } from "../packages/store/src/storage/admission.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import { StoreError, type Snapshot, type Store } from "../packages/store/src/storage/store.js";
 import { moveByPurge, sacrificial } from "./support/move-snapshot.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 

@@ -2,15 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DeltaSet } from "../src/delta/set.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import type { Delta } from "../src/delta/types.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import {
   preflightTransfer,
   type CandidateGuard,
   type TransferUnit,
-} from "../src/federation/preflight.js";
-import { makeManifestClaims } from "../src/reactor/reactor.js";
+} from "../packages/peer/src/federation/preflight.js";
+import { makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
 
 interface Case {
   name: string;

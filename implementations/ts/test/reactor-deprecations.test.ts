@@ -10,7 +10,7 @@
 // `Reactor` method, or when its receiver's type is one a `Reactor` is assignable to: that catches
 // a call through an interface the class satisfies, or through `Pick<Reactor, ...>`. It sees
 // property access, a string-like element key (quoted or template) and object destructuring. It
-// reads `src/` only: tests, tools and demos may still call the deprecated methods.
+// reads the source roots only: tests, tools and demos may still call the deprecated methods.
 //
 // It does not follow a method pulled off by computed key from a variable (`r[name]()`), nor a
 // receiver typed `any`; both are lint-visible elsewhere and rare enough to leave.
@@ -22,8 +22,16 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = resolve(here, "../src");
-const reactorFile = join(src, "reactor", "reactor.ts");
+const tsDirectory = resolve(here, "..");
+const roots = [
+  join(tsDirectory, "src"),
+  ...readdirSync(join(tsDirectory, "packages")).map((name) =>
+    join(tsDirectory, "packages", name, "src"),
+  ),
+];
+const rootOf = (file: string): string | undefined =>
+  roots.find((root) => file.startsWith(`${root}/`));
+const reactorFile = join(tsDirectory, "packages", "peer", "src", "reactor", "reactor.ts");
 const DEPRECATED = ["snapshot", "arrivalLog", "digest", "eval", "legacyHoldings"] as const;
 const isDeprecatedName = (name: string): boolean =>
   (DEPRECATED as readonly string[]).includes(name);
@@ -41,7 +49,7 @@ const walk = (dir: string): string[] =>
         : [],
   );
 
-const program = ts.createProgram(walk(src).sort(), {
+const program = ts.createProgram(roots.flatMap(walk).sort(), {
   module: ts.ModuleKind.NodeNext,
   moduleResolution: ts.ModuleResolutionKind.NodeNext,
   target: ts.ScriptTarget.ES2022,
@@ -96,7 +104,10 @@ function reactorAccesses(
   const hits: { name: string; at: string }[] = [];
   const record = (node: ts.Node, name: string): void => {
     const { line } = file.getLineAndCharacterOfPosition(node.getStart());
-    hits.push({ name, at: `${relative(src, file.fileName)}:${line + 1} ${node.getText()}` });
+    hits.push({
+      name,
+      at: `${relative(tsDirectory, file.fileName)}:${line + 1} ${node.getText()}`,
+    });
   };
   const visit = (node: ts.Node): void => {
     let key: ts.Node | undefined;
@@ -149,8 +160,9 @@ describe("the deprecated whole-set methods of Reactor", () => {
     const examined = { n: 0 };
     let allowed = 0;
     for (const file of program.getSourceFiles()) {
-      if (!file.fileName.startsWith(src) || file.fileName === reactorFile) continue;
-      const rel = relative(src, file.fileName);
+      const root = rootOf(file.fileName);
+      if (root === undefined || file.fileName === reactorFile) continue;
+      const rel = relative(root, file.fileName);
       for (const hit of reactorAccesses(file, examined))
         if (LEGACY_ALLOWED[hit.name]?.includes(rel) === true) allowed += 1;
         else calls.push(hit.at);

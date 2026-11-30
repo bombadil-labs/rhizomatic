@@ -10,8 +10,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
-import type { ChangeRecord } from "../src/storage/store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import type { ChangeRecord } from "../packages/store/src/storage/store.js";
 import { BATCH, CRASH_PEER, batchDelta } from "./support/sqlite-crash-child.js";
 import { audit, sqliteFixture } from "./support/sqlite-fixture.js";
 

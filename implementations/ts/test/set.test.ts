@@ -3,9 +3,16 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/json-profile.js";
-import { DeltaSet, federate, fork, makeDelta, makeNegationClaims, merge } from "../src/set.js";
-import type { Claims, Delta, Pointer, Target } from "../src/types.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import {
+  DeltaSet,
+  federate,
+  fork,
+  makeDelta,
+  makeNegationClaims,
+  merge,
+} from "../packages/algebra/src/delta/set.js";
+import type { Claims, Delta, Pointer, Target } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) =>

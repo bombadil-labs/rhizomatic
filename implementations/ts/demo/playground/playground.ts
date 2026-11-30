@@ -3,11 +3,15 @@
 // to different truths under different policies, at any point in claimed time.
 // All semantics come from the tested library; this file is DOM glue only.
 
-import { resolveView, type Schema, type View } from "../../src/resolution.js";
-import { type HView } from "../../src/hview.js";
-import { Peer } from "../../src/peer.js";
-import { makeNegationClaims } from "../../src/set.js";
-import { parseSchema, parseTerm } from "../../src/term-json.js";
+import {
+  resolveView,
+  type Schema,
+  type View,
+} from "../../packages/algebra/src/resolve-kernel/resolution.js";
+import { type HView } from "../../packages/algebra/src/algebra/hview.js";
+import { Peer } from "../../packages/peer/src/federation/peer.js";
+import { makeNegationClaims } from "../../packages/algebra/src/delta/set.js";
+import { parseSchema, parseTerm } from "../../packages/algebra/src/syntax/term-json.js";
 
 // --- world state ------------------------------------------------------------------------------
 

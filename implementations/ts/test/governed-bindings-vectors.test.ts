@@ -2,12 +2,18 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/json-profile.js";
-import { loadLensBinding, publishLensBindingClaims } from "../src/lens-binding.js";
-import { loadGovernedHyperSchema, loadGovernedSchema } from "../src/schema-deltas.js";
-import { DeltaSet, makeDelta } from "../src/set.js";
-import { schemaHash, termHash } from "../src/term-io.js";
-import type { Order } from "../src/resolution.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import {
+  loadLensBinding,
+  publishLensBindingClaims,
+} from "../packages/algebra/src/schema-load/lens-binding.js";
+import {
+  loadGovernedHyperSchema,
+  loadGovernedSchema,
+} from "../packages/algebra/src/schema-load/schema-deltas.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import { schemaHash, termHash } from "../packages/algebra/src/syntax/term-io.js";
+import type { Order } from "../packages/algebra/src/resolve-kernel/resolution.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vector = JSON.parse(

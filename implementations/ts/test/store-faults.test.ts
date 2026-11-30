@@ -7,13 +7,16 @@
 import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { makeDelta } from "../src/delta/set.js";
-import type { Claims, Delta } from "../src/delta/types.js";
-import type { ArrivalRecord } from "../src/storage/arrival-record.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { followFeed } from "../src/storage/follow.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { openSqliteStore, type SqliteStore } from "../src/storage/sqlite-store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Claims, Delta } from "../packages/algebra/src/delta/types.js";
+import type { ArrivalRecord } from "../packages/store/src/storage/arrival-record.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { followFeed } from "../packages/store/src/storage/follow.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import {
+  openSqliteStore,
+  type SqliteStore,
+} from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   StoreIntegrityError,
@@ -21,7 +24,7 @@ import {
   type IntegrityFault,
   type PeerStore,
   type Store,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const fixture = sqliteFixture("rhizomatic-store-faults");

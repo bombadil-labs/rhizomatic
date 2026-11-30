@@ -29,10 +29,14 @@ import {
   decodeMaterializationControl,
   decodeMaterializationAppearance,
 } from "../src/index.js";
-import { commandBytes, commandEntity, commandRef } from "../src/command-data/codec.js";
-import { bytesToHex } from "../src/delta/hash.js";
-import { encode } from "../src/delta/cbor.js";
-import type { CommandFields } from "../src/command-data/codec.js";
+import {
+  commandBytes,
+  commandEntity,
+  commandRef,
+} from "../packages/command/src/command-data/codec.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import { encode } from "../packages/algebra/src/delta/cbor.js";
+import type { CommandFields } from "../packages/command/src/command-data/codec.js";
 const input = JSON.parse(readFileSync(0, "utf8"));
 const f = input.fixture;
 const parseBoot = (b: typeof f.boot) => ({

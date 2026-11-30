@@ -2,15 +2,23 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { relationSignature, relationSignatureCanonicalHex } from "../src/alias.js";
-import { aliasClosure, evalTerm, resultCanonicalHex, type AliasedSpec } from "../src/eval.js";
-import { parseClaims } from "../src/json-profile.js";
-import { SchemaRegistry } from "../src/schema.js";
-import { DeltaSet, makeDelta } from "../src/set.js";
-import { termHash, termToJson } from "../src/term-io.js";
-import { parsePred, parseTerm } from "../src/term-json.js";
-import { strMatch } from "../src/pred.js";
-import { VOCAB_PREFIX } from "../src/vocab.js";
+import {
+  relationSignature,
+  relationSignatureCanonicalHex,
+} from "../packages/algebra/src/delta/alias.js";
+import {
+  aliasClosure,
+  evalTerm,
+  resultCanonicalHex,
+  type AliasedSpec,
+} from "../packages/algebra/src/resolve/eval.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import { termHash, termToJson } from "../packages/algebra/src/syntax/term-io.js";
+import { parsePred, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { strMatch } from "../packages/algebra/src/syntax/pred.js";
+import { VOCAB_PREFIX } from "../packages/algebra/src/delta/vocab.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const doc = JSON.parse(

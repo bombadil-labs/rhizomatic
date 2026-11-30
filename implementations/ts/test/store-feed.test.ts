@@ -4,16 +4,19 @@
 // themselves (vectors/store/README.md §3.9).
 
 import { describe, expect, it } from "vitest";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { createMemoryStore, type MemoryStoreOptions } from "../src/storage/memory-store.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import {
+  createMemoryStore,
+  type MemoryStoreOptions,
+} from "../packages/store/src/storage/memory-store.js";
 import {
   StoreError,
   type ChangePage,
   type ChangeRecord,
   type PeerStore,
   type Revision,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 
 const A = `ed25519:${"0a".repeat(32)}`;
 const B = `ed25519:${"0b".repeat(32)}`;

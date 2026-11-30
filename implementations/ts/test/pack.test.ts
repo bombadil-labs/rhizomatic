@@ -2,16 +2,23 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hexToBytes } from "@noble/hashes/utils";
-import { array, decode, encode, float, map, type CborValue } from "../src/cbor.js";
-import { bytesToHex } from "../src/hash.js";
+import {
+  array,
+  decode,
+  encode,
+  float,
+  map,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/json-profile.js";
-import { packId, packSet, unpackSet } from "../src/pack.js";
-import { makeManifestClaims } from "../src/reactor.js";
-import { DeltaSet, makeDelta } from "../src/set.js";
-import { signClaims, authorForSeed } from "../src/sign.js";
-import type { Delta } from "../src/types.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { packId, packSet, unpackSet } from "../packages/store/src/storage/pack.js";
+import { makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import { signClaims, authorForSeed } from "../packages/algebra/src/delta/sign.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) =>

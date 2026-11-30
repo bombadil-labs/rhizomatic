@@ -13,7 +13,7 @@ import {
   float,
   map,
   tstr,
-} from "../src/cbor.js";
+} from "../packages/algebra/src/delta/cbor.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const primsPath = resolve(here, "../../../vectors/l0-delta/cbor-primitives.json");

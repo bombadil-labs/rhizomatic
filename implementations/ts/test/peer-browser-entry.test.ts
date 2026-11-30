@@ -3,9 +3,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 
-const scan = pathToFileURL(
-  resolve(dirname(fileURLToPath(import.meta.url)), "../../../tools/package-boundary-scan.mjs"),
-).href;
+const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const scan = pathToFileURL(resolve(pkg, "../../tools/package-boundary-scan.mjs")).href;
+const entries: Record<string, string> = {
+  algebra: "packages/algebra/src/index.ts",
+  store: "packages/store/src/index.ts",
+  "store-driver": "packages/store/src/driver.ts",
+  peer: "packages/peer/src/index.ts",
+  command: "packages/command/src/index.ts",
+};
 
 /**
  * Bundles `contents` for a browser and reads esbuild's metafile: the declared host modules among
@@ -15,7 +21,12 @@ async function browserBundle(
   contents: string,
   external: string[] = [],
 ): Promise<{ hosts: string[]; modules: string[]; text: string }> {
-  const { hostModules } = (await import(scan)) as { hostModules: Record<string, unknown> };
+  const { hostModules, sourceMap, boundaryCards } = (await import(scan)) as {
+    hostModules: Record<string, unknown>;
+    sourceMap: (o: { ts: string; cards: unknown }) => { byPath: Map<string, { key: string }> };
+    boundaryCards: (repository: string) => unknown;
+  };
+  const map = sourceMap({ ts: pkg, cards: boundaryCards(resolve(pkg, "../..")) });
   const result = await build({
     stdin: { contents, resolveDir: process.cwd(), sourcefile: "browser-entry.ts" },
     bundle: true,
@@ -28,14 +39,14 @@ async function browserBundle(
   const inputs = Object.entries(result.metafile.inputs);
   return {
     hosts: inputs
-      .map(([path]) => path.replace(/^src\//, ""))
+      .map(([path]) => map.byPath.get(resolve(process.cwd(), path))?.key ?? path)
       .filter((path) => Object.hasOwn(hostModules, path))
       .sort(),
     modules: [
       ...new Set(
         inputs.flatMap(([, input]) =>
           input.imports
-            .filter((i) => !/^[./]/.test(i.path) && !i.path.startsWith("src/"))
+            .filter((i) => !/^[./]/.test(i.path) && !Object.hasOwn(result.metafile.inputs, i.path))
             .map((i) => i.path),
         ),
       ),
@@ -90,7 +101,7 @@ describe("typed peer API browser entry", () => {
     "bundles the tier entry %s for a browser with no host module and no Node module (SPEC-19 PK-4)",
     async (entry) => {
       const bundle = await browserBundle(
-        `import * as all from "./src/packages/${entry}.ts"; console.log(all);`,
+        `import * as all from "./${entries[entry]}"; console.log(all);`,
       );
       expectNoHost(bundle);
     },

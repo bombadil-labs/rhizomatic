@@ -1,5 +1,5 @@
 // The landing page: DOM glue over demo/site/triage.ts. Every answer on the page comes from the
-// fixture, which runs the library in src/. A start-up failure renders a visible error line.
+// fixture, which runs the library in packages/. A start-up failure renders a visible error line.
 
 import { MAPPING_ADDS, SPELLINGS_LINE, pageText, short } from "./page-text.js";
 import {

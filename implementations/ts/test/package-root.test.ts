@@ -51,11 +51,11 @@ describe("the package root without better-sqlite3", () => {
   }, 120_000);
 
   it.each([
-    "src/packages/algebra.ts",
-    "src/packages/store.ts",
-    "src/packages/store-driver.ts",
-    "src/packages/peer.ts",
-    "src/packages/command.ts",
+    "packages/algebra/src/index.ts",
+    "packages/store/src/index.ts",
+    "packages/store/src/driver.ts",
+    "packages/peer/src/index.ts",
+    "packages/command/src/index.ts",
   ])(
     "the tier entry %s loads (SPEC-19 PK-4)",
     (entry) => {
@@ -66,7 +66,7 @@ describe("the package root without better-sqlite3", () => {
     120_000,
   );
 
-  it.each(["src/store-sqlite.ts", "src/packages/store-sqlite.ts"])(
+  it.each(["src/store-sqlite.ts", "packages/store-sqlite/src/index.ts"])(
     "the SQLite entry %s does not: its error names better-sqlite3 and npm install, with the resolver's error as its cause",
     (entry) => {
       const sqlite = load(entry);

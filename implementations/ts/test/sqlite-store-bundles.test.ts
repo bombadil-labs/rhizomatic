@@ -1,4 +1,4 @@
-// The SQLite subpath in a host's bundle. A host can bundle `src/storage/sqlite-store.ts` as a
+// The SQLite subpath in a host's bundle. A host can bundle `packages/store-sqlite/src/storage/sqlite-store.ts` as a
 // CommonJS or an ES module file, with `better-sqlite3` left external, as a native addon needs.
 // Each bundle loads in a new Node process: with the driver it opens a store; without it the error
 // names the package to install; and a driver that fails for another reason passes its own error
@@ -33,7 +33,7 @@ async function bundle(format: "cjs" | "esm" | "iife", metaUrl?: string): Promise
   dirs.push(dir);
   const file = join(dir, { cjs: "store.cjs", esm: "store.mjs", iife: "store.js" }[format]);
   await build({
-    entryPoints: [resolve(pkg, "src/storage/sqlite-store.ts")],
+    entryPoints: [resolve(pkg, "packages/store-sqlite/src/storage/sqlite-store.ts")],
     bundle: true,
     platform: "node",
     format,

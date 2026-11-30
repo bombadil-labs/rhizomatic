@@ -6,8 +6,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { openStore, registerStoreScheme } from "../src/storage/open-store.js";
-import { StoreError } from "../src/storage/store.js";
+import { openStore, registerStoreScheme } from "../packages/store/src/storage/open-store.js";
+import { StoreError } from "../packages/store/src/storage/store.js";
 
 // No static import of the subpath here, also not through a fixture: the first test must register
 // its own factory before the module ever loads.
@@ -16,8 +16,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 let n = 0;
 const fixture = { path: () => join(dir, `store-${n++}.db`) };
 
-type Module = typeof import("../src/storage/sqlite-store.js");
-const SUBPATH = "../src/storage/sqlite-store.js";
+type Module = typeof import("../packages/store-sqlite/src/storage/sqlite-store.js");
+const SUBPATH = "../packages/store-sqlite/src/storage/sqlite-store.js";
 /** A new evaluation of the subpath module: each query names another module. */
 const evaluate = (query: string): Promise<Module> =>
   import(/* @vite-ignore */ `${SUBPATH}?${query}`) as Promise<Module>;

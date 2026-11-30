@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { canonicalHex, computeId } from "../src/delta.js";
-import { claimsToJson, parseClaims } from "../src/json-profile.js";
-import type { Claims } from "../src/types.js";
+import { canonicalHex, computeId } from "../packages/algebra/src/delta/delta.js";
+import { claimsToJson, parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import type { Claims } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bonzo = new Uint8Array(readFileSync(resolve(here, "../../../vectors/assets/bonzo.png")));

@@ -17,16 +17,16 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compareUtf8 } from "../src/delta/cbor.js";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Delta, Pointer } from "../src/delta/types.js";
-import { StoreReactor, fetchScope } from "../src/reactor/store-read.js";
+import { compareUtf8 } from "../packages/algebra/src/delta/cbor.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Delta, Pointer } from "../packages/algebra/src/delta/types.js";
+import { StoreReactor, fetchScope } from "../packages/peer/src/reactor/store-read.js";
 import {
   runFollowConformance,
   type FeedFollower,
   type FollowStoreRequest,
-} from "../src/storage/follow-conformance.js";
-import { followVectors } from "../src/storage/follow-vectors.js";
+} from "../packages/store/src/storage/follow-conformance.js";
+import { followVectors } from "../packages/store/src/storage/follow-vectors.js";
 import {
   followFeed,
   parsePosition,
@@ -34,14 +34,17 @@ import {
   type FeedCursor,
   type Position,
   type Pull,
-} from "../src/storage/follow.js";
-import { createMemoryStore, type MemoryStoreOptions } from "../src/storage/memory-store.js";
+} from "../packages/store/src/storage/follow.js";
+import {
+  createMemoryStore,
+  type MemoryStoreOptions,
+} from "../packages/store/src/storage/memory-store.js";
 import {
   StoreConformanceError,
   type StoreConformanceFailure,
-} from "../src/storage/store-conformance.js";
-import type { StoreFollowDocument } from "../src/storage/store-vector-format.js";
-import type { ArrivalRecord } from "../src/storage/arrival-record.js";
+} from "../packages/store/src/storage/store-conformance.js";
+import type { StoreFollowDocument } from "../packages/store/src/storage/store-vector-format.js";
+import type { ArrivalRecord } from "../packages/store/src/storage/arrival-record.js";
 import {
   StoreError,
   StoreFaultError,
@@ -49,7 +52,7 @@ import {
   type Id,
   type PeerStore,
   type VerifiedDelta,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { broken, sparse, type Break } from "./support/broken-store.js";
 import { moveByPurge, sacrificial } from "./support/move-snapshot.js";
 

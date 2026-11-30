@@ -2,22 +2,22 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { DeltaSet } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { planArrivals, type ArrivalRecord } from "../src/federation/arrival.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { planArrivals, type ArrivalRecord } from "../packages/peer/src/federation/arrival.js";
 import {
   decodeDurablePeerState,
   encodeDurablePeerState,
   planPermanentCommit,
   type DurablePeerState,
   type PurgeObligation,
-} from "../src/federation/durable-state.js";
+} from "../packages/peer/src/federation/durable-state.js";
 import {
   readDurablePeerState,
   writeDurablePeerState,
-} from "../src/federation/file-durable-state.js";
-import type { PeerState } from "../src/federation/peer-state.js";
+} from "../packages/peer/src/federation/file-durable-state.js";
+import type { PeerState } from "../packages/peer/src/federation/peer-state.js";
 
 interface BaseCase {
   peerId: string;

@@ -13,9 +13,14 @@
 // shared timing lock across test files, so the repeat is what keeps a stall from failing it.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeDelta, makeNegationClaims } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import type { PeerStore, Snapshot, Store, VerifiedDelta } from "../src/storage/store.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import type {
+  PeerStore,
+  Snapshot,
+  Store,
+  VerifiedDelta,
+} from "../packages/store/src/storage/store.js";
 import { sqliteFixture } from "./support/sqlite-fixture.js";
 
 const fixture = sqliteFixture("rhizomatic-sqlite-timing");

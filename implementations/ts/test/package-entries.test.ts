@@ -23,7 +23,7 @@ function bothPaths(order: readonly string[]): { status: number | null; output: s
   const script = `
     import assert from "node:assert/strict";
     const first = await import(${url(order[0]!)});
-    const store = await import(${url("src/packages/store.ts")});
+    const store = await import(${url("packages/store/src/index.ts")});
     const refusal = await store.openStore("sqlite:x").then(() => "opened", (e) => e.code);
     assert.equal(refusal, "invalid-url", "the import did not register sqlite:");
     const second = await import(${url(order[1]!)});
@@ -53,8 +53,8 @@ function bothPaths(order: readonly string[]): { status: number | null; output: s
 
 describe("one SQLite driver and one registry (SPEC-19 PK-8)", () => {
   it.each([
-    ["src/store-sqlite.ts", "src/packages/store-sqlite.ts"],
-    ["src/packages/store-sqlite.ts", "src/store-sqlite.ts"],
+    ["src/store-sqlite.ts", "packages/store-sqlite/src/index.ts"],
+    ["packages/store-sqlite/src/index.ts", "src/store-sqlite.ts"],
   ])(
     "importing %s registers sqlite:, then %s gives the same driver, and openStore of the aggregate and of the store entry both open it",
     (...order) => {

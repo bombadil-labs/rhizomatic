@@ -4,17 +4,22 @@
 
 import { describe, expect, it } from "vitest";
 import { makeDelta, parseTerm } from "../src/index.js";
-import type { Delta } from "../src/delta/types.js";
-import { StoreReactor, captureScope, fetchScope, readAnchored } from "../src/reactor/store-read.js";
-import { StoreViews } from "../src/reactor/store-views.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import {
+  StoreReactor,
+  captureScope,
+  fetchScope,
+  readAnchored,
+} from "../packages/peer/src/reactor/store-read.js";
+import { StoreViews } from "../packages/peer/src/reactor/store-views.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
 import {
   StoreFaultError,
   StoreIntegrityError,
   type PeerStore,
   type Snapshot,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 
 const AUTHOR = `ed25519:${"2e".repeat(32)}`;
 let stamp = 0;

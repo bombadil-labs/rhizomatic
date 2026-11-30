@@ -7,7 +7,7 @@ import {
   CommandEndpoint,
   CommandTransportError,
   type CommandBoot,
-} from "../src/command/endpoint.js";
+} from "../packages/command/src/command/endpoint.js";
 import { CommandFixtureStore } from "../tools/command-store.js";
 import {
   parseCommandDelta,
@@ -15,11 +15,11 @@ import {
   readOutcome,
   commandFields,
   commandRef,
-} from "../src/command-data/codec.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import { canonicalBytes } from "../src/delta/delta.js";
-import { OrdinaryJournalPeer } from "../src/federation/ordinary-journal-peer.js";
-import type { Delta, Target } from "../src/delta/types.js";
+} from "../packages/command/src/command-data/codec.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { canonicalBytes } from "../packages/algebra/src/delta/delta.js";
+import { OrdinaryJournalPeer } from "../packages/peer/src/federation/ordinary-journal-peer.js";
+import type { Delta, Target } from "../packages/algebra/src/delta/types.js";
 interface Context {
   receiverSeed: string;
   callerSeed: string;

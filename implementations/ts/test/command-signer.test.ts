@@ -2,7 +2,11 @@ import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
-import { CommandEndpoint, type CommandBoot, type CommandSigner } from "../src/command/endpoint.js";
+import {
+  CommandEndpoint,
+  type CommandBoot,
+  type CommandSigner,
+} from "../packages/command/src/command/endpoint.js";
 import {
   commandDescriptionClaims,
   commandFields,
@@ -11,11 +15,11 @@ import {
   writeCommandDescription,
   readOutcome,
   verifyCommandAppearance,
-} from "../src/command-data/codec.js";
-import { signClaims, authorForSeed } from "../src/delta/sign.js";
-import { OrdinaryJournalPeer } from "../src/federation/ordinary-journal-peer.js";
+} from "../packages/command/src/command-data/codec.js";
+import { signClaims, authorForSeed } from "../packages/algebra/src/delta/sign.js";
+import { OrdinaryJournalPeer } from "../packages/peer/src/federation/ordinary-journal-peer.js";
 import { CommandFixtureStore } from "../tools/command-store.js";
-import type { Claims } from "../src/delta/types.js";
+import type { Claims } from "../packages/algebra/src/delta/types.js";
 const vectors = JSON.parse(
   readFileSync(new URL("../../../vectors/command/execution.json", import.meta.url), "utf8"),
 );

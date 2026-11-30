@@ -1,14 +1,14 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
-import { claimsToJson } from "../src/json-profile.js";
-import { authorForSeed, signClaims } from "../src/sign.js";
-import { pullFromUrl, servePeer } from "../src/http.js";
-import { Peer } from "../src/peer.js";
-import { makeManifestClaims } from "../src/reactor.js";
-import { makeDelta } from "../src/set.js";
-import { parseTerm } from "../src/term-json.js";
-import type { Claims } from "../src/types.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { pullFromUrl, servePeer } from "../packages/peer/src/federation/http.js";
+import { Peer } from "../packages/peer/src/federation/peer.js";
+import { makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import type { Claims } from "../packages/algebra/src/delta/types.js";
 
 const claim = (timestamp: number, entity: string, context: string, value: string | number) =>
   ({

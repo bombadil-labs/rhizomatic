@@ -32,7 +32,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/syntax/reading-appearance.ts (planned)",
+        "ts": "packages/algebra/src/syntax/reading-appearance.ts (planned)",
         "rust": "term_io.rs / term_json.rs (existing owners; new symbols planned)"
       },
       "capability_boundary": "Metadata codec preserves name/alg; semantic schemaHash remains props/default only.",
@@ -46,7 +46,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/algebra/hview-envelope.ts (planned)",
+        "ts": "packages/algebra/src/algebra/hview-envelope.ts (planned)",
         "rust": "hview_envelope.rs (planned)"
       },
       "capability_boundary": "Structural evidence only; imports syntax/delta, never command, registry or source capture.",
@@ -60,7 +60,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/schema/command-program.ts (existing owner)",
+        "ts": "packages/algebra/src/schema/command-program.ts (existing owner)",
         "rust": "schema.rs (existing owner)"
       },
       "capability_boundary": "No second registry; exact selected closure only. New-profile limits do not weaken profile1.",
@@ -76,7 +76,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/schema-load/command-definitions.ts",
+        "ts": "packages/algebra/src/schema-load/command-definitions.ts",
         "rust": "schema_deltas.rs"
       },
       "capability_boundary": "Never republish foreign acts or choose current names implicitly.",
@@ -93,7 +93,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/resolve/eval.ts",
+        "ts": "packages/algebra/src/resolve/eval.ts",
         "rust": "eval.rs"
       },
       "capability_boundary": "Term execution stays here, not in algebra; no source acquisition.",
@@ -108,7 +108,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/resolve-kernel/resolution.ts",
+        "ts": "packages/algebra/src/resolve-kernel/resolution.ts",
         "rust": "resolution.rs"
       },
       "capability_boundary": "Strict missing child reading refusal; no source callback, custom bucket resolver or principal lowering.",
@@ -127,7 +127,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/reactor/materialization-control.ts (planned)",
+        "ts": "packages/peer/src/reactor/materialization-control.ts (planned)",
         "rust": "materialization_control.rs (planned)"
       },
       "capability_boundary": "Input is already verified normalized declarations/program/capture metadata. Outer image codec does not claim complete semantic declaration validation; command composes readers for that. No upward imports into command-data/federation/schema-load. Retired terminal scalar state needs no original support payload; 64-entry configuration lifetime.",
@@ -140,7 +140,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/storage/materialization-store.ts (interface/adapters planned)",
+        "ts": "packages/store/src/storage/materialization-store.ts (interface/adapters planned)",
         "rust": "materialization_store.rs (planned)"
       },
       "capability_boundary": "Initialize/read/CAS; durability/unknown commit observations and host physical-copy purge. No semantic installation, source authorization or second journal.",
@@ -157,7 +157,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/federation/materialization-source.ts (planned)",
+        "ts": "packages/peer/src/federation/materialization-source.ts (planned)",
         "rust": "materialization_source.rs (planned)"
       },
       "capability_boundary": "Explicit host grants; core receives selected rows and provenance. Full snapshot reacquisition is native capability input, not authority implied by bytes. Thin MaterializationPeer facade/reexports delegate normalized reactor codecs/planner and storage bytes CAS; no second state machine. Command imports these through existing federation edge. Native current check takes explicit requiredSupport IDs and delegates to existing host refusal facts, with no erasure interpreter or ambient request context.",
@@ -170,7 +170,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/command-data/materialization-codec.ts (planned)",
+        "ts": "packages/command/src/command-data/materialization-codec.ts (planned)",
         "rust": "materialization_data.rs (planned)"
       },
       "capability_boundary": "Delta-only dependencies; generic field grammar, no HView/registry/control/source semantics. Complete decode composes owners in command.",
@@ -191,7 +191,7 @@
         "federation"
       ],
       "source_mapping": {
-        "ts": "src/command/materialization-endpoint.ts (planned)",
+        "ts": "packages/command/src/command/materialization-endpoint.ts (planned)",
         "rust": "materialization_command.rs (planned)"
       },
       "capability_boundary": "Composes all lower owners/capabilities. Registration/state description fields are shaped here through command-data, normalized to reactor types; no duplicate evaluator/state machine. Reactor/storage types/operations reached via federation facade, preserving declared direct graph. Per-attempt finite native receivedAt; complete embedded resolve closure, compact public commitments/shared result Basis. Derives exact requiredSupport set for host checks.",
@@ -208,7 +208,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/principal",
+        "ts": "packages/peer/src/principal",
         "rust": "principal.rs / principal_term.rs"
       },
       "capability_boundary": "No new portable materialization principal capability.",
@@ -223,7 +223,7 @@
         "delta"
       ],
       "source_mapping": {
-        "ts": "src/derivation",
+        "ts": "packages/command/src/derivation",
         "rust": "derivation.rs"
       },
       "capability_boundary": "No arbitrary stored functions, runtime artifacts or reactive scheduling in this span.",

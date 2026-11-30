@@ -1,20 +1,20 @@
 import { writeFileSync, readFileSync } from "node:fs";
-import { authorForSeed, signClaims, verifyDelta } from "../src/delta/sign.js";
-import { claimsToJson } from "../src/delta/json-profile.js";
+import { authorForSeed, signClaims, verifyDelta } from "../packages/algebra/src/delta/sign.js";
+import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
 import {
   COMMAND_PREFIX,
   writeCommandDescription,
   serializeCommandDelta,
   encodeBindings,
-} from "../src/command-data/codec.js";
+} from "../packages/command/src/command-data/codec.js";
 import {
   publishHyperSchemaClaims,
   publishSchemaClaims,
   HYPER_SCHEMA_SCHEMA,
-} from "../src/schema-load/schema-deltas.js";
-import { parseSchema } from "../src/syntax/term-json.js";
-import { termHash, schemaHash } from "../src/syntax/term-io.js";
-import type { Target, Delta } from "../src/delta/types.js";
+} from "../packages/algebra/src/schema-load/schema-deltas.js";
+import { parseSchema } from "../packages/algebra/src/syntax/term-json.js";
+import { termHash, schemaHash } from "../packages/algebra/src/syntax/term-io.js";
+import type { Target, Delta } from "../packages/algebra/src/delta/types.js";
 const receiverSeed = "01".repeat(32),
   callerSeed = "02".repeat(32),
   definitionSeed = "03".repeat(32);

@@ -2,11 +2,19 @@
 // existing L0 CBOR, hashing and signing supply primitives only. Expected bytes are assembled from
 // the MR-14 map shape by hand so a shared misreading in both witnesses cannot pass.
 import { writeFileSync } from "node:fs";
-import { array, bstr, encode, float, map, tstr, type CborValue } from "../src/delta/cbor.js";
-import { canonicalBytes } from "../src/delta/delta.js";
-import { bytesToHex, contentAddress } from "../src/delta/hash.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import type { Delta } from "../src/delta/types.js";
+import {
+  array,
+  bstr,
+  encode,
+  float,
+  map,
+  tstr,
+  type CborValue,
+} from "../packages/algebra/src/delta/cbor.js";
+import { canonicalBytes } from "../packages/algebra/src/delta/delta.js";
+import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const hex = (b: Uint8Array) => bytesToHex(b);
 const seeds = { receiver: "03".repeat(32), capturer: "06".repeat(32) };

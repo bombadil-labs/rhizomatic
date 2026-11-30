@@ -3,19 +3,19 @@
 // shows the same HView a whole-store evaluation shows.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { decode } from "../src/delta/cbor.js";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { DeltaSet, makeDelta } from "../src/delta/set.js";
-import { authorForSeed, signClaims } from "../src/delta/sign.js";
-import type { Delta } from "../src/delta/types.js";
-import { hviewCanonicalHex } from "../src/algebra/hview.js";
-import { decodeHViewEnvelope } from "../src/algebra/hview-envelope.js";
-import { commandBytes, commandText } from "../src/command-data/codec.js";
-import { readMaterializationDescription } from "../src/command-data/materialization-codec.js";
-import { MaterializationEndpoint } from "../src/command/materialization-endpoint.js";
-import { evalTerm } from "../src/resolve/eval.js";
-import { SchemaRegistry } from "../src/schema/schema.js";
-import { parseSchema, parseTerm } from "../src/syntax/term-json.js";
+import { decode } from "../packages/algebra/src/delta/cbor.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { hviewCanonicalHex } from "../packages/algebra/src/algebra/hview.js";
+import { decodeHViewEnvelope } from "../packages/algebra/src/algebra/hview-envelope.js";
+import { commandBytes, commandText } from "../packages/command/src/command-data/codec.js";
+import { readMaterializationDescription } from "../packages/command/src/command-data/materialization-codec.js";
+import { MaterializationEndpoint } from "../packages/command/src/command/materialization-endpoint.js";
+import { evalTerm } from "../packages/algebra/src/resolve/eval.js";
+import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 interface Wire {
   id: string;

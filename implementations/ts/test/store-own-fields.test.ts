@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { computeId, makeDelta, parseTerm } from "../src/index.js";
-import type { Claims, Delta } from "../src/delta/types.js";
+import type { Claims, Delta } from "../packages/algebra/src/delta/types.js";
 import {
   StoreReactor,
   UnanchoredTermError,
@@ -17,20 +17,20 @@ import {
   readAnchoredWith,
   readFullSurface,
   type RoundPolicy,
-} from "../src/reactor/store-read.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { followFeed } from "../src/storage/follow.js";
-import { validityWindow } from "../src/storage/freshness.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { scopeSource } from "../src/storage/scope-source.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
+} from "../packages/peer/src/reactor/store-read.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { followFeed } from "../packages/store/src/storage/follow.js";
+import { validityWindow } from "../packages/store/src/storage/freshness.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { scopeSource } from "../packages/store/src/storage/scope-source.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
 import {
   StoreError,
   type PeerExporter,
   type PeerStore,
   type Snapshot,
   type Store,
-} from "../src/storage/store.js";
+} from "../packages/store/src/storage/store.js";
 import { space } from "./support/sqlite-erasure.js";
 
 const { dir, remove } = space("rhizomatic-own-fields");

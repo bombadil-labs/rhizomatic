@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { packSet, unpackSet } from "../src/pack.js";
-import { DeltaSet } from "../src/set.js";
-import { verifyDelta } from "../src/sign.js";
+import { packSet, unpackSet } from "../packages/store/src/storage/pack.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import { verifyDelta } from "../packages/algebra/src/delta/sign.js";
 import {
   ENGINEER,
   ENGINEER_CLAIM,

@@ -1,10 +1,10 @@
 // Fixed test transport; diagnostics are stderr, signed semantic artifacts are stdout JSON.
-import { CommandEndpoint } from "../src/command/endpoint.js";
+import { CommandEndpoint } from "../packages/command/src/command/endpoint.js";
 import { CommandFixtureStore, type CommandStoreFault } from "./command-store.js";
-import { OrdinaryJournalPeer } from "../src/federation/ordinary-journal-peer.js";
+import { OrdinaryJournalPeer } from "../packages/peer/src/federation/ordinary-journal-peer.js";
 import { readFileSync } from "node:fs";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { signClaims } from "../src/delta/sign.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { signClaims } from "../packages/algebra/src/delta/sign.js";
 import {
   commandFields,
   commandText,
@@ -18,9 +18,9 @@ import {
   verifyCommandAppearance,
   writeCommandDescription,
   type DescriptionKind,
-} from "../src/command-data/codec.js";
-import { readCommandResult } from "../src/command/read-result.js";
-import type { Delta } from "../src/delta/types.js";
+} from "../packages/command/src/command-data/codec.js";
+import { readCommandResult } from "../packages/command/src/command/read-result.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 interface DebugSign {
   claims: unknown;
   seed: string;

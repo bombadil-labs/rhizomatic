@@ -3,9 +3,9 @@
 // every store (SPEC-18 proposal §4.13 reading 130), and an append need not. The helper purges
 // only a delta whose one pointer targets SACRIFICIAL, so it never removes the delta under test.
 
-import { makeDelta } from "../../src/delta/set.js";
-import type { Delta } from "../../src/delta/types.js";
-import type { PeerStore } from "../../src/storage/store.js";
+import { makeDelta } from "../../packages/algebra/src/delta/set.js";
+import type { Delta } from "../../packages/algebra/src/delta/types.js";
+import type { PeerStore } from "../../packages/store/src/storage/store.js";
 
 /** The entity of every sacrificial delta. No test reads it. */
 export const SACRIFICIAL = "entity:sacrificial";

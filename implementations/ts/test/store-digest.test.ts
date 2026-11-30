@@ -11,17 +11,30 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
-import { parseClaims } from "../src/delta/json-profile.js";
-import { makeDelta } from "../src/delta/set.js";
-import type { Delta } from "../src/delta/types.js";
-import { admissionOf } from "../src/storage/admission.js";
-import { runDigestConformance } from "../src/storage/digest-conformance.js";
-import { runStoreConformance } from "../src/storage/store-conformance.js";
-import { digestVectors, type StoreDigestDocument } from "../src/storage/digest-vectors.js";
-import { EMPTY_DIGEST, digestOf, digestRows, leafHash } from "../src/storage/digest.js";
-import { createMemoryStore } from "../src/storage/memory-store.js";
-import { openSqliteStore } from "../src/storage/sqlite-store.js";
-import { StoreError, type FsckReport, type PeerStore, type Store } from "../src/storage/store.js";
+import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { admissionOf } from "../packages/store/src/storage/admission.js";
+import { runDigestConformance } from "../packages/store/src/storage/digest-conformance.js";
+import { runStoreConformance } from "../packages/store/src/storage/store-conformance.js";
+import {
+  digestVectors,
+  type StoreDigestDocument,
+} from "../packages/store/src/storage/digest-vectors.js";
+import {
+  EMPTY_DIGEST,
+  digestOf,
+  digestRows,
+  leafHash,
+} from "../packages/store/src/storage/digest.js";
+import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
+import { openSqliteStore } from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import {
+  StoreError,
+  type FsckReport,
+  type PeerStore,
+  type Store,
+} from "../packages/store/src/storage/store.js";
 import { scan, space } from "./support/sqlite-erasure.js";
 import { audit } from "./support/sqlite-fixture.js";
 

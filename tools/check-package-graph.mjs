@@ -2,11 +2,12 @@
 // Check local TypeScript source imports at both runtime and declaration time.
 // `--report` prints the actual module edges; the default checks for cycles, rejects imports
 // that escape an owner through another owner's barrel, and checks the tier packages of
-// SPEC-19 (PK-1, PK-2), and its package entries (PK-4, PK-10). `--source` scans another source root; `--boundaries` reads other cards.
+// SPEC-19 (PK-1, PK-2), and its package entries (PK-4, PK-10). `--source` scans another TypeScript
+// directory in the layout of the map; `--boundaries` reads other cards.
 // `--partial-source` (with `--source`) marks a fixture tree that holds only some files, so an
-// override for a file that it does not hold is not refused. `--source` is one root that holds
-// every package, in the C1 layout. The files, their keys and their packages come from the map in
-// package-boundary-scan.mjs, which also proves that each file has one key (SPEC-19 C-3).
+// override for a file that it does not hold is not refused. The files, their keys and their
+// packages come from the map in package-boundary-scan.mjs, which also proves that each file has
+// one key (SPEC-19 C-3).
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,19 +32,20 @@ function option(name, fallback) {
   if (!process.argv[index + 1]) throw new Error(`missing ${name} path`);
   return resolve(process.argv[index + 1]);
 }
-const ts = join(root, tsDirectory);
+const production = join(root, tsDirectory);
 const source = option("--source", undefined);
 const partialSource = process.argv.includes("--partial-source");
 if (partialSource && !source)
   throw new Error("--partial-source needs --source");
 if (
   partialSource &&
-  Object.values(packageRoots({ ts })).some(
-    (at) => existsSync(at) && realpathSync(source) === realpathSync(at),
+  [production, ...Object.values(packageRoots({ ts: production }))].some(
+    (at) => existsSync(at) && existsSync(source) && realpathSync(source) === realpathSync(at),
   )
 )
   throw new Error("--partial-source may not name the production source tree");
-const require = createRequire(join(ts, "package.json"));
+const ts = source ?? production;
+const require = createRequire(join(production, "package.json"));
 const typescript = require("typescript");
 const report = process.argv.includes("--report");
 const cards = JSON.parse(
@@ -97,7 +99,7 @@ const allowedDependencies = Object.fromEntries(
   cards.map((c) => [c.id, c.allowed_dependencies]),
 );
 
-const map = sourceMap({ ts, source, cards, partial: partialSource });
+const map = sourceMap({ ts, cards, partial: partialSource });
 if (!source) checkRustSourceReads(root);
 const ownerOf = (path) => map.byPath.get(path).owner;
 const entryOf = (path) => packageEntries[fileName(path)];
