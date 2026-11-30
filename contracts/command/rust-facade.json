@@ -1195,6 +1195,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::anchored::AnchorAnalysis::Anchored",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::AnchorAnalysis::Anchored"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::anchored::AnchorAnalysis::Unanchored",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::AnchorAnalysis::Unanchored"
+    },
+    {
+      "cfg": [],
       "defines": "crate::anchored::AnchoredRead",
       "hidden": false,
       "kind": "struct",
@@ -1220,6 +1234,48 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::anchored::UnanchoredReason"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::anchored::UnanchoredReason::ActsFor",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::UnanchoredReason::ActsFor"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::anchored::UnanchoredReason::Aliased",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::UnanchoredReason::Aliased"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::anchored::UnanchoredReason::ConstGroup",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::UnanchoredReason::ConstGroup"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::anchored::UnanchoredReason::Reflection",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::UnanchoredReason::Reflection"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::anchored::UnanchoredReason::ResultSort",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::UnanchoredReason::ResultSort"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::anchored::UnanchoredReason::UnknownSchema",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::anchored::UnanchoredReason::UnknownSchema"
     },
     {
       "cfg": [],
@@ -1377,10 +1433,66 @@
     },
     {
       "cfg": [],
+      "defines": "crate::cbor::CborPathPart::Index",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborPathPart::Index"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::cbor::CborPathPart::Key",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborPathPart::Key"
+    },
+    {
+      "cfg": [],
       "defines": "crate::cbor::CborValue",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::cbor::CborValue"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::cbor::CborValue::Array",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborValue::Array"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::cbor::CborValue::Bool",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborValue::Bool"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::cbor::CborValue::Bstr",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborValue::Bstr"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::cbor::CborValue::Float",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborValue::Float"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::cbor::CborValue::Map",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborValue::Map"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::cbor::CborValue::Tstr",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::cbor::CborValue::Tstr"
     },
     {
       "cfg": [],
@@ -1517,6 +1629,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::command::CommandHostError::Fault",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command::CommandHostError::Fault"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command::CommandHostError::Transport",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command::CommandHostError::Transport"
+    },
+    {
+      "cfg": [],
       "defines": "crate::command::CommandResult",
       "hidden": false,
       "kind": "struct",
@@ -1587,6 +1713,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::command_data::OperationKind::Evaluate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::OperationKind::Evaluate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command_data::OperationKind::Retain",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::OperationKind::Retain"
+    },
+    {
+      "cfg": [],
       "defines": "crate::command_data::OperationKind::as_str",
       "hidden": false,
       "kind": "method",
@@ -1605,6 +1745,34 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::command_data::OutcomeBody"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command_data::OutcomeBody::Evaluate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::OutcomeBody::Evaluate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command_data::OutcomeBody::Indeterminate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::OutcomeBody::Indeterminate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command_data::OutcomeBody::Refused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::OutcomeBody::Refused"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command_data::OutcomeBody::Retain",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::OutcomeBody::Retain"
     },
     {
       "cfg": [],
@@ -1633,6 +1801,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::command_data::RequestArguments"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command_data::RequestArguments::Evaluate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::RequestArguments::Evaluate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::command_data::RequestArguments::Retain",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::command_data::RequestArguments::Retain"
     },
     {
       "cfg": [],
@@ -1951,6 +2133,27 @@
     },
     {
       "cfg": [],
+      "defines": "crate::derivation::Emit::Append",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::derivation::Emit::Append"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::derivation::Emit::Keyed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::derivation::Emit::Keyed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::derivation::Emit::Supersede",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::derivation::Emit::Supersede"
+    },
+    {
+      "cfg": [],
       "defines": "crate::derivation::derived_claims",
       "hidden": false,
       "kind": "function",
@@ -2102,6 +2305,34 @@
     },
     {
       "cfg": [],
+      "defines": "crate::entry::LooseEntryStatus::Duplicate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::entry::LooseEntryStatus::Duplicate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::entry::LooseEntryStatus::Eligible",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::entry::LooseEntryStatus::Eligible"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::entry::LooseEntryStatus::Invalid",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::entry::LooseEntryStatus::Invalid"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::entry::LooseEntryStatus::Refused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::entry::LooseEntryStatus::Refused"
+    },
+    {
+      "cfg": [],
       "defines": "crate::entry::bundle_entry_status",
       "hidden": false,
       "kind": "function",
@@ -2207,10 +2438,52 @@
     },
     {
       "cfg": [],
+      "defines": "crate::eval::EvalResult::DSet",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::EvalResult::DSet"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::EvalResult::HView",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::EvalResult::HView"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::EvalResult::View",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::EvalResult::View"
+    },
+    {
+      "cfg": [],
       "defines": "crate::eval::GroupKey",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::eval::GroupKey"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::GroupKey::ByRole",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::GroupKey::ByRole"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::GroupKey::ByTargetContext",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::GroupKey::ByTargetContext"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::GroupKey::Const",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::GroupKey::Const"
     },
     {
       "cfg": [],
@@ -2221,10 +2494,45 @@
     },
     {
       "cfg": [],
+      "defines": "crate::eval::MaskPolicy::Annotate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::MaskPolicy::Annotate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::MaskPolicy::Drop",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::MaskPolicy::Drop"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::MaskPolicy::Trust",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::MaskPolicy::Trust"
+    },
+    {
+      "cfg": [],
       "defines": "crate::eval::PruneKeep",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::eval::PruneKeep"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::PruneKeep::All",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::PruneKeep::All"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::PruneKeep::Match",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::PruneKeep::Match"
     },
     {
       "cfg": [],
@@ -2235,10 +2543,101 @@
     },
     {
       "cfg": [],
+      "defines": "crate::eval::SchemaRef::Name",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::SchemaRef::Name"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::SchemaRef::Pinned",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::SchemaRef::Pinned"
+    },
+    {
+      "cfg": [],
       "defines": "crate::eval::Term",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::eval::Term"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Difference",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Difference"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Expand",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Expand"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Fix",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Fix"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Group",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Group"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Input",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Input"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Intersect",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Intersect"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Mask",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Mask"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Prune",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Prune"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Resolve",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Resolve"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Select",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Select"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::eval::Term::Union",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::eval::Term::Union"
     },
     {
       "cfg": [],
@@ -2361,48 +2760,6 @@
     },
     {
       "cfg": [],
-      "defines": "crate::evaluation_budget::EvalScope::bounded",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::evaluation_budget::EvalScope::bounded"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::evaluation_budget::EvalScope::check",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::evaluation_budget::EvalScope::check"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::evaluation_budget::EvalScope::descend",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::evaluation_budget::EvalScope::descend"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::evaluation_budget::EvalScope::native",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::evaluation_budget::EvalScope::native"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::evaluation_budget::EvalScope::visit",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::evaluation_budget::EvalScope::visit"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::evaluation_budget::LogicalTree::summary",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::evaluation_budget::LogicalTree::summary"
-    },
-    {
-      "cfg": [],
       "defines": "crate::evaluation_budget::MaterializationEvaluationLimits",
       "hidden": false,
       "kind": "struct",
@@ -2428,6 +2785,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::evidence_codec::EvidenceCodecError"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::evidence_codec::EvidenceCodecError::InvalidEvidence",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::evidence_codec::EvidenceCodecError::InvalidEvidence"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::evidence_codec::EvidenceCodecError::ResourceLimit",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::evidence_codec::EvidenceCodecError::ResourceLimit"
     },
     {
       "cfg": [],
@@ -2868,6 +3239,27 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_command::MaterializationInputPreflight::InputValid",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_command::MaterializationInputPreflight::InputValid"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_command::MaterializationInputPreflight::InvalidInput",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_command::MaterializationInputPreflight::InvalidInput"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_command::MaterializationInputPreflight::OverInputLimit",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_command::MaterializationInputPreflight::OverInputLimit"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialization_command::MaterializationSigner",
       "hidden": false,
       "kind": "trait",
@@ -2945,6 +3337,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlError::InvalidControl",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlError::InvalidControl"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlError::ResourceLimit",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlError::ResourceLimit"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialization_control::MaterializationControlImage",
       "hidden": false,
       "kind": "struct",
@@ -2966,10 +3372,59 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlPlan::Planned",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlPlan::Planned"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlPlan::Refused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlPlan::Refused"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialization_control::MaterializationControlRefusal",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::materialization_control::MaterializationControlRefusal"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlRefusal::AlreadyInstalled",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlRefusal::AlreadyInstalled"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlRefusal::RegistrationMissing",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlRefusal::RegistrationMissing"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlRefusal::ResourceLimit",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlRefusal::ResourceLimit"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlRefusal::Retired",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlRefusal::Retired"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlRefusal::TimeRegression",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlRefusal::TimeRegression"
     },
     {
       "cfg": [],
@@ -3001,10 +3456,52 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlStatus::Active",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlStatus::Active"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlStatus::Retired",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlStatus::Retired"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialization_control::MaterializationControlTransition",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::materialization_control::MaterializationControlTransition"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlTransition::AdvanceTime",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlTransition::AdvanceTime"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlTransition::Install",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlTransition::Install"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlTransition::ReplaceSource",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlTransition::ReplaceSource"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_control::MaterializationControlTransition::Retire",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_control::MaterializationControlTransition::Retire"
     },
     {
       "cfg": [],
@@ -3089,6 +3586,62 @@
       "hidden": false,
       "kind": "associated-constant",
       "path": "rhizomatic::materialization_data::MaterializationVerb::ALL"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::AdvanceTime",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::AdvanceTime"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::Gather",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::Gather"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::Install",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::Install"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::Read",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::Read"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::ReplaceSource",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::ReplaceSource"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::Resolve",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::Resolve"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::Restore",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::Restore"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_data::MaterializationVerb::Retire",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_data::MaterializationVerb::Retire"
     },
     {
       "cfg": [],
@@ -3470,6 +4023,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_result::MaterializationResultClassification::VerifiedContext",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_result::MaterializationResultClassification::VerifiedContext"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_result::MaterializationResultClassification::VerifiedStructure",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_result::MaterializationResultClassification::VerifiedStructure"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialization_result::MaterializationResultContext",
       "hidden": false,
       "kind": "struct",
@@ -3481,6 +4048,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::materialization_result::MaterializationSourceCommitments"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_result::MaterializationSourceCommitments::Attested",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_result::MaterializationSourceCommitments::Attested"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_result::MaterializationSourceCommitments::CommitmentsVerified",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_result::MaterializationSourceCommitments::CommitmentsVerified"
     },
     {
       "cfg": [],
@@ -3589,10 +4170,45 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_source::MaterializationSourceError::InvalidSource",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_source::MaterializationSourceError::InvalidSource"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_source::MaterializationSourceError::ResourceLimit",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_source::MaterializationSourceError::ResourceLimit"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialization_source::MaterializationSourceFailure",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::materialization_source::MaterializationSourceFailure"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_source::MaterializationSourceFailure::SourceChanged",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_source::MaterializationSourceFailure::SourceChanged"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_source::MaterializationSourceFailure::SourceUnavailable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_source::MaterializationSourceFailure::SourceUnavailable"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_source::MaterializationSourceFailure::Unauthorized",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_source::MaterializationSourceFailure::Unauthorized"
     },
     {
       "cfg": [],
@@ -3722,10 +4338,38 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlInitialize::Existing",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlInitialize::Existing"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlInitialize::Initialized",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlInitialize::Initialized"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialization_store::MaterializationControlRead",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::materialization_store::MaterializationControlRead"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlRead::Image",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlRead::Image"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlRead::Unavailable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlRead::Unavailable"
     },
     {
       "cfg": [],
@@ -3764,6 +4408,34 @@
     },
     {
       "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlWrite::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlWrite::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlWrite::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlWrite::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlWrite::Durable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlWrite::Durable"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::materialization_store::MaterializationControlWrite::Rejected",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::materialization_store::MaterializationControlWrite::Rejected"
+    },
+    {
+      "cfg": [],
       "defines": "crate::materialize",
       "hidden": false,
       "kind": "module",
@@ -3775,27 +4447,6 @@
       "hidden": false,
       "kind": "type",
       "path": "rhizomatic::materialize::LoweredProgram"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::materialize::Materialization::affects",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::materialize::Materialization::affects"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::materialize::Materialization::new",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::materialize::Materialization::new"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::materialize::Materialization::refresh",
-      "hidden": false,
-      "kind": "method",
-      "path": "rhizomatic::materialize::Materialization::refresh"
     },
     {
       "cfg": [],
@@ -4144,10 +4795,73 @@
     },
     {
       "cfg": [],
+      "defines": "crate::ordinary_journal_peer::ErasureJournalWrite::AbsenceRefuted",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::ErasureJournalWrite::AbsenceRefuted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::ErasureJournalWrite::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::ErasureJournalWrite::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::ErasureJournalWrite::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::ErasureJournalWrite::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::ErasureJournalWrite::Durable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::ErasureJournalWrite::Durable"
+    },
+    {
+      "cfg": [],
       "defines": "crate::ordinary_journal_peer::OrdinaryJournalAdmissionResult",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalAdmissionResult"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalAdmissionResult::AbsenceRefuted",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalAdmissionResult::AbsenceRefuted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalAdmissionResult::Committed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalAdmissionResult::Committed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalAdmissionResult::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalAdmissionResult::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalAdmissionResult::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalAdmissionResult::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalAdmissionResult::Rejected",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalAdmissionResult::Rejected"
     },
     {
       "cfg": [],
@@ -4158,10 +4872,59 @@
     },
     {
       "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalHead::Head",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalHead::Head"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalHead::Missing",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalHead::Missing"
+    },
+    {
+      "cfg": [],
       "defines": "crate::ordinary_journal_peer::OrdinaryJournalOpenResult",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalOpenResult"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalOpenResult::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalOpenResult::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalOpenResult::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalOpenResult::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalOpenResult::Degraded",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalOpenResult::Degraded"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalOpenResult::Open",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalOpenResult::Open"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalOpenResult::RowsWithoutJournal",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalOpenResult::RowsWithoutJournal"
     },
     {
       "cfg": [],
@@ -4242,6 +5005,34 @@
     },
     {
       "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalPurgeResult::AbsenceRefuted",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalPurgeResult::AbsenceRefuted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalPurgeResult::Committed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalPurgeResult::Committed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalPurgeResult::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalPurgeResult::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalPurgeResult::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalPurgeResult::Conflict"
+    },
+    {
+      "cfg": [],
       "defines": "crate::ordinary_journal_peer::OrdinaryJournalRead",
       "hidden": false,
       "kind": "enum",
@@ -4249,10 +5040,52 @@
     },
     {
       "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalRead::Empty",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalRead::Empty"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalRead::Journal",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalRead::Journal"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinaryJournalRead::RowsWithoutJournal",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinaryJournalRead::RowsWithoutJournal"
+    },
+    {
+      "cfg": [],
       "defines": "crate::ordinary_journal_peer::OrdinarySourceCapture",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::ordinary_journal_peer::OrdinarySourceCapture"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinarySourceCapture::Captured",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinarySourceCapture::Captured"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinarySourceCapture::SourceChanged",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinarySourceCapture::SourceChanged"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::ordinary_journal_peer::OrdinarySourceCapture::SourceUnavailable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::ordinary_journal_peer::OrdinarySourceCapture::SourceUnavailable"
     },
     {
       "cfg": [],
@@ -4379,6 +5212,27 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::parse_error::ParseErrorKind"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::parse_error::ParseErrorKind::InvalidShape",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::parse_error::ParseErrorKind::InvalidShape"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::parse_error::ParseErrorKind::UnknownKey",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::parse_error::ParseErrorKind::UnknownKey"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::parse_error::ParseErrorKind::UnknownOp",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::parse_error::ParseErrorKind::UnknownOp"
     },
     {
       "cfg": [],
@@ -4522,6 +5376,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::peer_state::PeerStateWriteOutcome::CommittedUnconfirmed",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::peer_state::PeerStateWriteOutcome::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::peer_state::PeerStateWriteOutcome::Durable",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::peer_state::PeerStateWriteOutcome::Durable"
+    },
+    {
+      "cfg": [],
       "defines": "crate::peer_state::decode_peer_state",
       "hidden": true,
       "kind": "function",
@@ -4572,6 +5440,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::permanent_journal::PermanentPeerFrame"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::permanent_journal::PermanentPeerFrame::Admission",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::permanent_journal::PermanentPeerFrame::Admission"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::permanent_journal::PermanentPeerFrame::Purge",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::permanent_journal::PermanentPeerFrame::Purge"
     },
     {
       "cfg": [],
@@ -4652,10 +5534,87 @@
     },
     {
       "cfg": [],
+      "defines": "crate::pred::Cmp::Eq",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::Eq"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Cmp::Gt",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::Gt"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Cmp::Gte",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::Gte"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Cmp::InSet",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::InSet"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Cmp::Lt",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::Lt"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Cmp::Lte",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::Lte"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Cmp::Neq",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::Neq"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Cmp::Prefix",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Cmp::Prefix"
+    },
+    {
+      "cfg": [],
       "defines": "crate::pred::EntityMatch",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::pred::EntityMatch"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::EntityMatch::Const",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::EntityMatch::Const"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::EntityMatch::Hole",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::EntityMatch::Hole"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::EntityMatch::Root",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::EntityMatch::Root"
     },
     {
       "cfg": [],
@@ -4666,6 +5625,27 @@
     },
     {
       "cfg": [],
+      "defines": "crate::pred::Field::Author",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Field::Author"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Field::Id",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Field::Id"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Field::Timestamp",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Field::Timestamp"
+    },
+    {
+      "cfg": [],
       "defines": "crate::pred::InViewExtract",
       "hidden": false,
       "kind": "enum",
@@ -4673,10 +5653,52 @@
     },
     {
       "cfg": [],
+      "defines": "crate::pred::InViewExtract::Author",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::InViewExtract::Author"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::InViewExtract::Id",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::InViewExtract::Id"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::InViewExtract::Role",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::InViewExtract::Role"
+    },
+    {
+      "cfg": [],
       "defines": "crate::pred::MatchConst",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::pred::MatchConst"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::MatchConst::Hole",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::MatchConst::Hole"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::MatchConst::Many",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::MatchConst::Many"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::MatchConst::One",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::MatchConst::One"
     },
     {
       "cfg": [],
@@ -4694,10 +5716,87 @@
     },
     {
       "cfg": [],
+      "defines": "crate::pred::Param::Hole",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Param::Hole"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Param::Lit",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Param::Lit"
+    },
+    {
+      "cfg": [],
       "defines": "crate::pred::Pred",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::pred::Pred"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::ActsFor",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::ActsFor"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::And",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::And"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::False",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::False"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::HasPointer",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::HasPointer"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::InView",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::InView"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::Match",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::Match"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::Not",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::Not"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::Or",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::Or"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::Pred::True",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::Pred::True"
     },
     {
       "cfg": [],
@@ -4715,6 +5814,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::pred::PrincipalPolicyKind::Exact",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::PrincipalPolicyKind::Exact"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::PrincipalPolicyKind::Prefix",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::PrincipalPolicyKind::Prefix"
+    },
+    {
+      "cfg": [],
       "defines": "crate::pred::StrMatch",
       "hidden": false,
       "kind": "enum",
@@ -4722,10 +5835,59 @@
     },
     {
       "cfg": [],
+      "defines": "crate::pred::StrMatch::Aliased",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::StrMatch::Aliased"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::StrMatch::Exact",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::StrMatch::Exact"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::StrMatch::InSet",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::StrMatch::InSet"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::StrMatch::Prefix",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::StrMatch::Prefix"
+    },
+    {
+      "cfg": [],
       "defines": "crate::pred::ValMatch",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::pred::ValMatch"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::ValMatch::Between",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::ValMatch::Between"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::ValMatch::InSet",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::ValMatch::InSet"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::pred::ValMatch::Vcmp",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::pred::ValMatch::Vcmp"
     },
     {
       "cfg": [],
@@ -4785,6 +5947,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::preflight::GuardDecision::Allow",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::GuardDecision::Allow"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::preflight::GuardDecision::Reject",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::GuardDecision::Reject"
+    },
+    {
+      "cfg": [],
       "defines": "crate::preflight::GuardedUnit",
       "hidden": false,
       "kind": "struct",
@@ -4799,6 +5975,41 @@
     },
     {
       "cfg": [],
+      "defines": "crate::preflight::GuardedUnitStatus::Duplicate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::GuardedUnitStatus::Duplicate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::preflight::GuardedUnitStatus::Eligible",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::GuardedUnitStatus::Eligible"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::preflight::GuardedUnitStatus::GuardRejected",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::GuardedUnitStatus::GuardRejected"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::preflight::GuardedUnitStatus::Invalid",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::GuardedUnitStatus::Invalid"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::preflight::GuardedUnitStatus::Refused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::GuardedUnitStatus::Refused"
+    },
+    {
+      "cfg": [],
       "defines": "crate::preflight::PreflightContext",
       "hidden": false,
       "kind": "struct",
@@ -4810,6 +6021,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::preflight::TransferUnit"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::preflight::TransferUnit::Bundle",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::TransferUnit::Bundle"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::preflight::TransferUnit::Loose",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::preflight::TransferUnit::Loose"
     },
     {
       "cfg": [],
@@ -4855,6 +6080,34 @@
     },
     {
       "cfg": [],
+      "defines": "crate::principal::AssociationGrade::Claimed",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::AssociationGrade::Claimed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::principal::AssociationGrade::Disputed",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::AssociationGrade::Disputed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::principal::AssociationGrade::Rooted",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::AssociationGrade::Rooted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::principal::AssociationGrade::Unresolved",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::AssociationGrade::Unresolved"
+    },
+    {
+      "cfg": [],
       "defines": "crate::principal::AssociationGrade::as_str",
       "hidden": true,
       "kind": "method",
@@ -4890,10 +6143,38 @@
     },
     {
       "cfg": [],
+      "defines": "crate::principal::PrincipalSuppression::RootOrSameAuthor",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::PrincipalSuppression::RootOrSameAuthor"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::principal::PrincipalSuppression::SameAuthor",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::PrincipalSuppression::SameAuthor"
+    },
+    {
+      "cfg": [],
       "defines": "crate::principal::ScopePolicy",
       "hidden": true,
       "kind": "enum",
       "path": "rhizomatic::principal::ScopePolicy"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::principal::ScopePolicy::Exact",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::ScopePolicy::Exact"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::principal::ScopePolicy::Prefix",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::principal::ScopePolicy::Prefix"
     },
     {
       "cfg": [],
@@ -5029,6 +6310,27 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::reactor::IngestResult"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::reactor::IngestResult::Accepted",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::reactor::IngestResult::Accepted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::reactor::IngestResult::Duplicate",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::reactor::IngestResult::Duplicate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::reactor::IngestResult::Rejected",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::reactor::IngestResult::Rejected"
     },
     {
       "cfg": [],
@@ -5375,6 +6677,55 @@
     },
     {
       "cfg": [],
+      "defines": "crate::resolution::MergeFn::And",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::MergeFn::And"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::MergeFn::ConcatSorted",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::MergeFn::ConcatSorted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::MergeFn::Count",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::MergeFn::Count"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::MergeFn::Max",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::MergeFn::Max"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::MergeFn::Min",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::MergeFn::Min"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::MergeFn::Or",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::MergeFn::Or"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::MergeFn::Sum",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::MergeFn::Sum"
+    },
+    {
+      "cfg": [],
       "defines": "crate::resolution::Order",
       "hidden": true,
       "kind": "enum",
@@ -5382,10 +6733,87 @@
     },
     {
       "cfg": [],
+      "defines": "crate::resolution::Order::ByAuthorRank",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Order::ByAuthorRank"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Order::ByPred",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Order::ByPred"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Order::ByTimestamp",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Order::ByTimestamp"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Order::ByValidFrom",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Order::ByValidFrom"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Order::Chain",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Order::Chain"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Order::LexById",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Order::LexById"
+    },
+    {
+      "cfg": [],
       "defines": "crate::resolution::Policy",
       "hidden": true,
       "kind": "enum",
       "path": "rhizomatic::resolution::Policy"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Policy::AbsentAs",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Policy::AbsentAs"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Policy::All",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Policy::All"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Policy::Conflicts",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Policy::Conflicts"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Policy::Merge",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Policy::Merge"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::Policy::Pick",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::Policy::Pick"
     },
     {
       "cfg": [],
@@ -5400,6 +6828,34 @@
       "hidden": true,
       "kind": "enum",
       "path": "rhizomatic::resolution::View"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::View::Arr",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::View::Arr"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::View::Bytes",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::View::Bytes"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::View::Obj",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::View::Obj"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::resolution::View::Prim",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::resolution::View::Prim"
     },
     {
       "cfg": [],
@@ -5557,10 +7013,66 @@
     },
     {
       "cfg": [],
+      "defines": "crate::schema::ProgramSelectionError::AmbiguousDefinition",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSelectionError::AmbiguousDefinition"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema::ProgramSelectionError::DefinitionClosure",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSelectionError::DefinitionClosure"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema::ProgramSelectionError::DefinitionCycle",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSelectionError::DefinitionCycle"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema::ProgramSelectionError::InvalidProgram",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSelectionError::InvalidProgram"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema::ProgramSelectionError::PinMismatch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSelectionError::PinMismatch"
+    },
+    {
+      "cfg": [],
       "defines": "crate::schema::ProgramSort",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::schema::ProgramSort"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema::ProgramSort::DSet",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSort::DSet"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema::ProgramSort::HView",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSort::HView"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema::ProgramSort::View",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema::ProgramSort::View"
     },
     {
       "cfg": [],
@@ -5687,6 +7199,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::schema_deltas::ExactDefinition"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema_deltas::ExactDefinition::Gather",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema_deltas::ExactDefinition::Gather"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::schema_deltas::ExactDefinition::Reading",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::schema_deltas::ExactDefinition::Reading"
     },
     {
       "cfg": [],
@@ -6021,6 +7547,27 @@
     },
     {
       "cfg": [],
+      "defines": "crate::sign::Verification::Invalid",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::sign::Verification::Invalid"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::sign::Verification::Unsigned",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::sign::Verification::Unsigned"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::sign::Verification::Verified",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::sign::Verification::Verified"
+    },
+    {
+      "cfg": [],
       "defines": "crate::sign::author_for_seed",
       "hidden": false,
       "kind": "function",
@@ -6091,6 +7638,83 @@
     },
     {
       "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::Admitted",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::Admitted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::DependencyPruned",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::DependencyPruned"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::Duplicate",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::Duplicate"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::EffectiveErasure",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::EffectiveErasure"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::ErasureIneligible",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::ErasureIneligible"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::ErasureLimit",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::ErasureLimit"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::GuardRejected",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::GuardRejected"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::Invalid",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::Invalid"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::QuotaSkipped",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::QuotaSkipped"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::Refused",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::Refused"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::UnsupportedErasure",
+      "hidden": true,
+      "kind": "variant",
+      "path": "rhizomatic::signed_loose_admission::SignedLooseOutcomeStatus::UnsupportedErasure"
+    },
+    {
+      "cfg": [],
       "defines": "crate::signed_loose_admission::SignedLooseOutcomeStatus::as_str",
       "hidden": true,
       "kind": "method",
@@ -6139,6 +7763,27 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::single_peer::ArrivalOrigin"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::ArrivalOrigin::AuthenticatedPeer",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::ArrivalOrigin::AuthenticatedPeer"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::ArrivalOrigin::Local",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::ArrivalOrigin::Local"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::ArrivalOrigin::Unattributed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::ArrivalOrigin::Unattributed"
     },
     {
       "cfg": [],
@@ -6195,6 +7840,34 @@
     },
     {
       "cfg": [],
+      "defines": "crate::single_peer::OpenSinglePeerResult::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::OpenSinglePeerResult::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::OpenSinglePeerResult::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::OpenSinglePeerResult::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::OpenSinglePeerResult::Open",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::OpenSinglePeerResult::Open"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::OpenSinglePeerResult::RowsWithoutImage",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::OpenSinglePeerResult::RowsWithoutImage"
+    },
+    {
+      "cfg": [],
       "defines": "crate::single_peer::PeerImageRead",
       "hidden": false,
       "kind": "enum",
@@ -6202,10 +7875,52 @@
     },
     {
       "cfg": [],
+      "defines": "crate::single_peer::PeerImageRead::Empty",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::PeerImageRead::Empty"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::PeerImageRead::Image",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::PeerImageRead::Image"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::PeerImageRead::RowsWithoutImage",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::PeerImageRead::RowsWithoutImage"
+    },
+    {
+      "cfg": [],
       "defines": "crate::single_peer::PeerImageWrite",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::single_peer::PeerImageWrite"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::PeerImageWrite::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::PeerImageWrite::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::PeerImageWrite::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::PeerImageWrite::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::PeerImageWrite::Durable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::PeerImageWrite::Durable"
     },
     {
       "cfg": [],
@@ -6230,10 +7945,52 @@
     },
     {
       "cfg": [],
+      "defines": "crate::single_peer::SinglePeerTransferResult::Committed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::SinglePeerTransferResult::Committed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::SinglePeerTransferResult::CommittedUnconfirmed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::SinglePeerTransferResult::CommittedUnconfirmed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::SinglePeerTransferResult::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::SinglePeerTransferResult::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::SinglePeerTransferResult::Rejected",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::SinglePeerTransferResult::Rejected"
+    },
+    {
+      "cfg": [],
       "defines": "crate::single_peer::TransferMode",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::single_peer::TransferMode"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::TransferMode::Atomic",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::TransferMode::Atomic"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::single_peer::TransferMode::Individual",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::single_peer::TransferMode::Individual"
     },
     {
       "cfg": [],
@@ -6279,10 +8036,38 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store::Anchor::Entity",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::Anchor::Entity"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store::AppendResult",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::AppendResult"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::AppendResult::Committed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::AppendResult::Committed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::AppendResult::Conflict",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::AppendResult::Conflict"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::AppendResult::Uncertain",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::AppendResult::Uncertain"
     },
     {
       "cfg": [],
@@ -6300,10 +8085,38 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store::AtRest::Trusted",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::AtRest::Trusted"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::AtRest::Untrusted",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::AtRest::Untrusted"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store::ChangePage",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::ChangePage"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ChangePage::Ok",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ChangePage::Ok"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ChangePage::ResyncRequired",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ChangePage::ResyncRequired"
     },
     {
       "cfg": [],
@@ -6318,6 +8131,27 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::ChangeRetention"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ChangeRetention::None",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ChangeRetention::None"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ChangeRetention::Revisions",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ChangeRetention::Revisions"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ChangeRetention::Unbounded",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ChangeRetention::Unbounded"
     },
     {
       "cfg": [],
@@ -6349,6 +8183,27 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store::ErasureClaim::NothingRemoved",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasureClaim::NothingRemoved"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ErasureClaim::Proven",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasureClaim::Proven"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ErasureClaim::Unproven",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasureClaim::Unproven"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store::ErasureClaim::as_str",
       "hidden": false,
       "kind": "method",
@@ -6363,6 +8218,27 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store::ErasureClass::None",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasureClass::None"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ErasureClass::Proven",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasureClass::Proven"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ErasureClass::Unprovable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasureClass::Unprovable"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store::ErasureClass::as_str",
       "hidden": false,
       "kind": "method",
@@ -6374,6 +8250,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::ErasurePosture"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ErasurePosture::Proven",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasurePosture::Proven"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::ErasurePosture::Unproven",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::ErasurePosture::Unproven"
     },
     {
       "cfg": [],
@@ -6444,6 +8334,90 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::IntegrityFaultKind"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::ClaimsMismatch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::ClaimsMismatch"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::ClaimsUnreadable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::ClaimsUnreadable"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::ColumnMismatch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::ColumnMismatch"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::CountMismatch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::CountMismatch"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::DigestMismatch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::DigestMismatch"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::Engine",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::Engine"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::FeedGap",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::FeedGap"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::IndexMissing",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::IndexMissing"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::IndexStray",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::IndexStray"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::OrphanBytes",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::OrphanBytes"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::PeerDeleting",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::PeerDeleting"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::IntegrityFaultKind::SequenceMismatch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::IntegrityFaultKind::SequenceMismatch"
     },
     {
       "cfg": [],
@@ -6587,6 +8561,27 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store::PurgeOutcome::HeldByOtherPeer",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::PurgeOutcome::HeldByOtherPeer"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::PurgeOutcome::NotHeld",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::PurgeOutcome::NotHeld"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::PurgeOutcome::Removed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::PurgeOutcome::Removed"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store::PurgeOutcome::as_str",
       "hidden": false,
       "kind": "method",
@@ -6647,6 +8642,27 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::RetainedSurface"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::RetainedSurface::ChangeFeed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::RetainedSurface::ChangeFeed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::RetainedSurface::PurgeDebt",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::RetainedSurface::PurgeDebt"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::RetainedSurface::SurfaceDebt",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::RetainedSurface::SurfaceDebt"
     },
     {
       "cfg": [],
@@ -6902,6 +8918,104 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store::StoreErrorCode::CapabilityAbsent",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::CapabilityAbsent"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::InvalidAdmission",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::InvalidAdmission"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::InvalidRequest",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::InvalidRequest"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::InvalidUrl",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::InvalidUrl"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::OpenFailed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::OpenFailed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::PeerAbsent",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::PeerAbsent"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::PeerExists",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::PeerExists"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::PostureRefused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::PostureRefused"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::SchemeExists",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::SchemeExists"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::SnapshotMoved",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::SnapshotMoved"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::SnapshotReleased",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::SnapshotReleased"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::StoreClosed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::StoreClosed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::StoreUnavailable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::StoreUnavailable"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreErrorCode::UnknownScheme",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreErrorCode::UnknownScheme"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store::StoreErrorCode::as_str",
       "hidden": false,
       "kind": "method",
@@ -6913,6 +9027,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::StoreFailure"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreFailure::Integrity",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreFailure::Integrity"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreFailure::Refused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreFailure::Refused"
     },
     {
       "cfg": [],
@@ -6934,6 +9062,69 @@
       "hidden": false,
       "kind": "associated-constant",
       "path": "rhizomatic::store::StoreRequirement::ALL"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::Arrival",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::Arrival"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::Changes",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::Changes"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::DerivedIndexes",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::DerivedIndexes"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::Digest",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::Digest"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::ErasureProven",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::ErasureProven"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::Journal",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::Journal"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::Purge",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::Purge"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::Values",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::Values"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreRequirement::Views",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreRequirement::Views"
     },
     {
       "cfg": [],
@@ -6965,10 +9156,45 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store::StoreWriters::ManyProcesses",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreWriters::ManyProcesses"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::StoreWriters::OneProcess",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::StoreWriters::OneProcess"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store::SurfaceState",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store::SurfaceState"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::SurfaceState::Absent",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::SurfaceState::Absent"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::SurfaceState::Owed",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::SurfaceState::Owed"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store::SurfaceState::Unprovable",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store::SurfaceState::Unprovable"
     },
     {
       "cfg": [],
@@ -7151,6 +9377,20 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store_conformance::RegisterRefusal"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_conformance::RegisterRefusal::Refused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_conformance::RegisterRefusal::Refused"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_conformance::RegisterRefusal::Unanchored",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_conformance::RegisterRefusal::Unanchored"
     },
     {
       "cfg": [],
@@ -7399,6 +9639,20 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store_follow::Pull::Ok",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_follow::Pull::Ok"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_follow::Pull::ResyncRequired",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_follow::Pull::ResyncRequired"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store_follow::StoreFollow",
       "hidden": false,
       "kind": "struct",
@@ -7504,6 +9758,34 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store_fresh::FeedError::Fault",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::FeedError::Fault"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::FeedError::Integrity",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::FeedError::Integrity"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::FeedError::Read",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::FeedError::Read"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::FeedError::Refused",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::FeedError::Refused"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store_fresh::FeedError::code",
       "hidden": false,
       "kind": "method",
@@ -7518,6 +9800,41 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store_fresh::Freshness::Current",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::Freshness::Current"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::Freshness::Expired",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::Freshness::Expired"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::Freshness::NotYet",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::Freshness::NotYet"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::Freshness::ResyncRequired",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::Freshness::ResyncRequired"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::Freshness::Stale",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::Freshness::Stale"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store_fresh::Freshness::status",
       "hidden": false,
       "kind": "method",
@@ -7529,6 +9846,48 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store_fresh::StoreFault"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::StoreFault::MalformedMember",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::StoreFault::MalformedMember"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::StoreFault::MismatchedAnswers",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::StoreFault::MismatchedAnswers"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::StoreFault::NoProgress",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::StoreFault::NoProgress"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::StoreFault::PastTheBound",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::StoreFault::PastTheBound"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::StoreFault::RevisionOutOfRange",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::StoreFault::RevisionOutOfRange"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::StoreFault::UnaskedIds",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::StoreFault::UnaskedIds"
     },
     {
       "cfg": [],
@@ -7550,6 +9909,27 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store_fresh::TouchReason"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::TouchReason::NegatesMember",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::TouchReason::NegatesMember"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::TouchReason::RemovedMember",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::TouchReason::RemovedMember"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_fresh::TouchReason::TargetsAnchor",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_fresh::TouchReason::TargetsAnchor"
     },
     {
       "cfg": [],
@@ -7648,6 +10028,27 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store_held::ViewFrom"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_held::ViewFrom::Held",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_held::ViewFrom::Held"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_held::ViewFrom::New",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_held::ViewFrom::New"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_held::ViewFrom::Read",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_held::ViewFrom::Read"
     },
     {
       "cfg": [],
@@ -7777,10 +10178,38 @@
     },
     {
       "cfg": [],
+      "defines": "crate::store_read::EvalMemo::Off",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::EvalMemo::Off"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::EvalMemo::On",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::EvalMemo::On"
+    },
+    {
+      "cfg": [],
       "defines": "crate::store_read::FetchCache",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store_read::FetchCache"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::FetchCache::Off",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::FetchCache::Off"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::FetchCache::On",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::FetchCache::On"
     },
     {
       "cfg": [],
@@ -7956,6 +10385,41 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store_read::StoreReadError"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::StoreReadError::Eval",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::StoreReadError::Eval"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::StoreReadError::Fault",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::StoreReadError::Fault"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::StoreReadError::Integrity",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::StoreReadError::Integrity"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::StoreReadError::Store",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::StoreReadError::Store"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::store_read::StoreReadError::Unanchored",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_read::StoreReadError::Unanchored"
     },
     {
       "cfg": [],
@@ -8142,6 +10606,249 @@
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::store_views::ViewQuirk"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::AnswersNewAlways",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::AnswersNewAlways"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::AnswersReadForNew",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::AnswersReadForNew"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::EvictedEmpty",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::EvictedEmpty"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::EvictedKeepsDropped",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::EvictedKeepsDropped"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::EvictedKeepsReheld",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::EvictedKeepsReheld"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::FeedPerView",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::FeedPerView"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::IgnoresEpoch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::IgnoresEpoch"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::IgnoresExpiry",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::IgnoresExpiry"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::IgnoresNegators",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::IgnoresNegators"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::IgnoresRemoved",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::IgnoresRemoved"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::IgnoresSince",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::IgnoresSince"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::KeepsFirstIndex",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::KeepsFirstIndex"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::KeepsForgottenIndex",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::KeepsForgottenIndex"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::KeepsPurgedBaseline",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::KeepsPurgedBaseline"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::MergesOnResync",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::MergesOnResync"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::MovesOnFailure",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::MovesOnFailure"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::NeverRereads",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::NeverRereads"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::OtherHistory",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::OtherHistory"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::ReadsEvicted",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::ReadsEvicted"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::ReadsOnNewerSnapshot",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::ReadsOnNewerSnapshot"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::ReadsOnSetEpoch",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::ReadsOnSetEpoch"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::ReleasePerView",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::ReleasePerView"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::RereadsEverything",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::RereadsEverything"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::ServesEvictedBytes",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::ServesEvictedBytes"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::StaticBoundary",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::StaticBoundary"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::TouchingPerView",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::TouchingPerView"
+    },
+    {
+      "cfg": [
+        "Meta::List { path: Path { leading_colon: None, segments: [PathSegment { ident: Ident(cfg), arguments: PathArguments::None }] }, delimiter: MacroDelimiter::Paren(Paren), tokens: TokenStream [Ident { sym: feature }, Punct { char: '=', spacing: Alone }, Literal { lit: \"wrong-holders\" }] }"
+      ],
+      "defines": "crate::store_views::ViewQuirk::UnorderedReread",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::store_views::ViewQuirk::UnorderedReread"
     },
     {
       "cfg": [],
@@ -8432,10 +11139,59 @@
     },
     {
       "cfg": [],
+      "defines": "crate::types::Primitive::Bool",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::types::Primitive::Bool"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::types::Primitive::Num",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::types::Primitive::Num"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::types::Primitive::Str",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::types::Primitive::Str"
+    },
+    {
+      "cfg": [],
       "defines": "crate::types::Target",
       "hidden": false,
       "kind": "enum",
       "path": "rhizomatic::types::Target"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::types::Target::Bytes",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::types::Target::Bytes"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::types::Target::Delta",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::types::Target::Delta"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::types::Target::Entity",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::types::Target::Entity"
+    },
+    {
+      "cfg": [],
+      "defines": "crate::types::Target::Primitive",
+      "hidden": false,
+      "kind": "variant",
+      "path": "rhizomatic::types::Target::Primitive"
     },
     {
       "cfg": [],
