@@ -260,7 +260,12 @@ try {
     }
     const result = spawnSync(
       process.execPath,
-      [join(root, "tools/check-package-graph.mjs"), "--source", fixture],
+      [
+        join(root, "tools/check-package-graph.mjs"),
+        "--source",
+        fixture,
+        "--partial-source",
+      ],
       { encoding: "utf8" },
     );
     if (result.status === 0 || !pattern.test(result.stderr))
@@ -322,7 +327,12 @@ try {
     }
     const result = spawnSync(
       process.execPath,
-      [join(root, "tools/check-package-graph.mjs"), "--source", fixture],
+      [
+        join(root, "tools/check-package-graph.mjs"),
+        "--source",
+        fixture,
+        "--partial-source",
+      ],
       { encoding: "utf8" },
     );
     if (result.status !== 0)

@@ -1,7 +1,7 @@
 {
   "format": "rhizomatic-vector-packages/1",
   "source": "spec/19-packages.PROPOSAL.md section 4",
-  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists only the runs that section 4 states for the file: program is the package that runs it, or integration for the shared integration program; witness is ts, rust or each; backend is memory, sqlite or none. supplies names a part that another package provides to the run. The runs that exist today stay: memory, SQLite, the store-backed read and the mixed-witness runs.",
+  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists the runs that section 4 states, and the runs that exist today and stay: memory, SQLite, the store-backed read and the mixed-witness runs. program is the package that runs it, or integration for the shared integration program. witness is ts, rust, each, ts-to-rust, rust-to-ts or mixed. backend is memory, sqlite or none. at names the test or tool files of the run. supplies names a part that another package provides to the run.",
   "vectors": [
     {
       "file": "vectors/command/descriptions.json",
@@ -9,11 +9,39 @@
     },
     {
       "file": "vectors/command/execution.json",
-      "package": "command"
+      "package": "command",
+      "runs": [
+        {
+          "program": "command",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/command-towers.mjs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/command/transport.json",
-      "package": "command"
+      "package": "command",
+      "runs": [
+        {
+          "program": "command",
+          "witness": "ts-to-rust",
+          "covers": "description round trip",
+          "at": [
+            "tools/check-command-description-transport.mjs"
+          ]
+        },
+        {
+          "program": "command",
+          "witness": "rust-to-ts",
+          "covers": "description round trip",
+          "at": [
+            "tools/check-command-description-transport.mjs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/keys/keys.json",
@@ -69,7 +97,20 @@
     },
     {
       "file": "vectors/l1-eval/eval-aliased.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-anchored.json",
@@ -83,33 +124,127 @@
         {
           "program": "peer",
           "reader": "reactor",
-          "covers": "anchored cases"
+          "covers": "anchored cases",
+          "at": [
+            "implementations/ts/test/anchored.test.ts",
+            "implementations/rust/tests/anchored.rs"
+          ],
+          "witness": "each"
+        },
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "read cases and scope cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
         }
       ]
     },
     {
       "file": "vectors/l1-eval/eval-basic.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-bytes.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-distinct.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-expand.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-holes.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-hview.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-parse-errors.json",
@@ -117,19 +252,71 @@
     },
     {
       "file": "vectors/l1-eval/eval-reflective.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-relational.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-resolve.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-setalgebra.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/eval-strict-keys.json",
@@ -137,7 +324,20 @@
     },
     {
       "file": "vectors/l1-eval/eval-time.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l1-eval/schema-deltas.json",
@@ -145,7 +345,20 @@
     },
     {
       "file": "vectors/l2-reactor/governed.json",
-      "package": "peer"
+      "package": "peer",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "negation-witness cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/l3-schema/governed-bindings.json",
@@ -157,7 +370,17 @@
     },
     {
       "file": "vectors/materialization/commands.json",
-      "package": "command"
+      "package": "command",
+      "runs": [
+        {
+          "program": "command",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/check-materialization-towers.mjs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/materialization/control-image.json",
@@ -165,7 +388,17 @@
     },
     {
       "file": "vectors/materialization/evidence-envelope.json",
-      "package": "algebra"
+      "package": "algebra",
+      "runs": [
+        {
+          "program": "algebra",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/check-evidence-towers.mjs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/materialization/independent-empty-oracles.json",
@@ -173,7 +406,17 @@
     },
     {
       "file": "vectors/materialization/lifecycle.json",
-      "package": "command"
+      "package": "command",
+      "runs": [
+        {
+          "program": "command",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/check-materialization-m3-towers.mjs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/materialization/scoped-commands.json",
@@ -257,7 +500,20 @@
     },
     {
       "file": "vectors/principal/evidence.json",
-      "package": "peer"
+      "package": "peer",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "principal and history cases",
+          "at": [
+            "implementations/ts/test/principal-store.test.ts",
+            "implementations/rust/tests/principal_store.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/store/capture-defects.json",
@@ -265,7 +521,11 @@
       "runs": [
         {
           "backend": "none",
-          "covers": "parsing"
+          "covers": "parsing",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
         }
       ]
     },
@@ -281,12 +541,20 @@
       "runs": [
         {
           "backend": "none",
-          "covers": "parsing and round trips"
+          "covers": "parsing and round trips",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
         },
         {
           "backend": "memory",
           "witness": "each",
-          "covers": "byte-exact production"
+          "covers": "byte-exact production",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
         }
       ]
     },
@@ -295,9 +563,21 @@
       "package": "store",
       "runs": [
         {
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-digest.test.ts",
+            "implementations/rust/tests/store_digest.rs"
+          ]
+        },
+        {
           "program": "store-sqlite",
           "witness": "ts",
-          "backend": "sqlite"
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/store-digest.test.ts"
+          ]
         }
       ]
     },
@@ -306,9 +586,21 @@
       "package": "store",
       "runs": [
         {
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-follow.test.ts",
+            "implementations/rust/tests/store_follow.rs"
+          ]
+        },
+        {
           "program": "store-sqlite",
           "witness": "ts",
-          "backend": "sqlite"
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
         }
       ]
     },
@@ -323,25 +615,60 @@
       ],
       "runs": [
         {
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
+        },
+        {
           "program": "integration",
           "witness": "ts",
           "backend": "sqlite",
-          "uses": "peer reader and holder"
+          "uses": "peer reader",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
         }
       ]
     },
     {
       "file": "vectors/store/rounds.json",
-      "package": "peer"
+      "package": "peer",
+      "runs": [
+        {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-rounds.test.ts",
+            "implementations/rust/tests/store_rounds.rs"
+          ]
+        }
+      ]
     },
     {
       "file": "vectors/store/scope.json",
       "package": "store",
       "runs": [
         {
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-vectors.test.ts",
+            "implementations/rust/tests/store_vectors.rs"
+          ]
+        },
+        {
           "program": "store-sqlite",
           "witness": "ts",
-          "backend": "sqlite"
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
         }
       ]
     },
@@ -350,9 +677,21 @@
       "package": "store",
       "runs": [
         {
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-vectors.test.ts",
+            "implementations/rust/tests/store_vectors.rs"
+          ]
+        },
+        {
           "program": "store-sqlite",
           "witness": "ts",
-          "backend": "sqlite"
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
         }
       ]
     },
@@ -367,10 +706,22 @@
       ],
       "runs": [
         {
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-views.test.ts",
+            "implementations/rust/tests/store_views.rs"
+          ]
+        },
+        {
           "program": "integration",
           "witness": "ts",
           "backend": "sqlite",
-          "uses": "peer reader and holder"
+          "uses": "peer reader and holder",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
         }
       ]
     }

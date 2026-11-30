@@ -170,6 +170,44 @@ export function scanBoundarySource(ts, ast, file, owner) {
       );
     return undefined;
   };
+  const declared = new Map();
+  const declare = (node) => {
+    if (
+      (ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isImportSpecifier(node) ||
+        ts.isImportClause(node) ||
+        ts.isNamespaceImport(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name)
+    )
+      declared.set(node.name.text, (declared.get(node.name.text) ?? 0) + 1);
+    ts.forEachChild(node, declare);
+  };
+  declare(ast);
+  const constants = new Map();
+  for (const statement of ast.statements)
+    if (
+      ts.isVariableStatement(statement) &&
+      statement.declarationList.flags & ts.NodeFlags.Const
+    )
+      for (const d of statement.declarationList.declarations)
+        if (
+          ts.isIdentifier(d.name) &&
+          d.initializer &&
+          ts.isStringLiteral(d.initializer) &&
+          declared.get(d.name.text) === 1
+        )
+          constants.set(d.name.text, d.initializer.text);
+  const literal = (node) =>
+    ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
+      ? node.text
+      : ts.isIdentifier(node)
+        ? constants.get(node.text)
+        : undefined;
   const reference = (node) => {
     const p = node.parent;
     if (ts.isPropertyAccessExpression(p) && p.name === node) return false;
@@ -193,6 +231,42 @@ export function scanBoundarySource(ts, ast, file, owner) {
       node.expression.text === "require"
     )
       fail("unsupported require import form");
+    if (
+      (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) &&
+      (node.propertyName ?? node.name).text === "createRequire" &&
+      node.propertyName
+    )
+      fail("unsupported renamed createRequire");
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      ["node:module", "module"].includes(node.moduleSpecifier.text) &&
+      (node.importClause?.name ||
+        (node.importClause?.namedBindings &&
+          !ts.isNamedImports(node.importClause.namedBindings)))
+    )
+      fail("unsupported node:module import form");
+    if (
+      ts.isIdentifier(node) &&
+      node.text === "createRequire" &&
+      reference(node) &&
+      !ts.isImportSpecifier(node.parent) &&
+      !ts.isExportSpecifier(node.parent)
+    ) {
+      const call = node.parent;
+      const outer = call.parent;
+      if (
+        !ts.isCallExpression(call) ||
+        call.expression !== node ||
+        !ts.isCallExpression(outer) ||
+        outer.expression !== call ||
+        outer.arguments.length !== 1
+      )
+        fail("unsupported createRequire form");
+      const specifier = literal(outer.arguments[0]);
+      if (specifier === undefined) fail("unresolved createRequire import");
+      add(specifier, "runtime", undefined);
+    }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier) {
         if (!ts.isStringLiteral(node.moduleSpecifier))

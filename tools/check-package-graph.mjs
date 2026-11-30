@@ -3,9 +3,11 @@
 // `--report` prints the actual module edges; the default checks for cycles, rejects imports
 // that escape an owner through another owner's barrel, and checks the tier packages of
 // SPEC-19 (PK-1, PK-2). `--source` scans another source root; `--boundaries` reads other cards.
+// `--partial-source` (with `--source`) marks a fixture tree that holds only some files, so an
+// override for a file that it does not hold is not refused.
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   hostModules,
@@ -22,7 +24,9 @@ function option(name, fallback) {
   return resolve(process.argv[index + 1]);
 }
 const src = option("--source", join(root, "implementations", "ts", "src"));
-const partialSource = process.argv.includes("--source");
+const partialSource = process.argv.includes("--partial-source");
+if (partialSource && !process.argv.includes("--source"))
+  throw new Error("--partial-source needs --source");
 const require = createRequire(
   join(root, "implementations", "ts", "package.json"),
 );
@@ -48,7 +52,11 @@ for (const card of cards) {
     card.allowed_dependencies.some((id) => !owners.has(id))
   )
     throw new Error(`invalid declared dependencies: ${card.id}`);
-  if (card.package !== undefined && !isPackage(card.package))
+  if (card.id === "aggregate")
+    throw new Error("a card may not be named aggregate");
+  if (card.package === undefined)
+    throw new Error(`card ${card.id} declares no package`);
+  if (typeof card.package !== "string" || !isPackage(card.package))
     throw new Error(`invalid package: ${card.id}`);
   if (
     card.package_files !== undefined &&
@@ -58,6 +66,16 @@ for (const card of cards) {
       ))
   )
     throw new Error(`invalid package files: ${card.id}`);
+  for (const { file } of card.package_files ?? [])
+    if (
+      file !== posix.normalize(file) ||
+      file.startsWith("../") ||
+      file.startsWith("/") ||
+      file.includes("\\")
+    )
+      throw new Error(
+        `package override is not an exact path under src: ${card.id} ${file}`,
+      );
 }
 const allowedDependencies = Object.fromEntries(
   cards.map((c) => [c.id, c.allowed_dependencies]),
@@ -67,14 +85,20 @@ function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")
-      ? [path]
-      : [];
+    if (!entry.name.endsWith(".ts") || entry.name.endsWith(".d.ts"))
+      throw new Error(
+        `${fileName(path)}: a source file of a kind that the graph check does not read; only .ts files that are not .d.ts may sit under src`,
+      );
+    return [path];
   });
 }
 
 function ownerOf(path) {
   const parts = relative(src, path).split(sep);
+  if (parts.length > 1 && parts[0] === "aggregate")
+    throw new Error(
+      `undeclared owner: aggregate (${fileName(path)}); only files directly in src belong to the aggregate`,
+    );
   return parts.length === 1 ? "aggregate" : parts[0];
 }
 
@@ -83,7 +107,7 @@ const fileName = (path) => relative(src, path).split(sep).join("/");
 function localTarget(from, specifier) {
   if (!specifier.startsWith(".")) return undefined;
   const path = resolve(dirname(from), specifier.replace(/\.js$/, ".ts"));
-  if (!path.startsWith(src + sep) || !existsSync(path)) {
+  if (!path.startsWith(src + sep) || !existsSync(path) || !scanned.has(path)) {
     throw new Error(
       `${relative(src, from)}: unresolved local import ${specifier}`,
     );
@@ -92,6 +116,8 @@ function localTarget(from, specifier) {
 }
 
 const files = sourceFiles(src).sort();
+const scanned = new Set(files);
+for (const f of files) ownerOf(f);
 const edges = [];
 for (const from of files) {
   const ast = ts.createSourceFile(
@@ -227,12 +253,6 @@ for (const c of cards) {
     overridden.add(path);
     packageOf.set(path, name);
   }
-}
-for (const f of files) {
-  if (packageOf.get(f) === undefined)
-    throw new Error(
-      `${fileName(f)}: no package (card ${ownerOf(f)} declares none)`,
-    );
 }
 for (const e of edges) {
   const from = packageOf.get(e.from);

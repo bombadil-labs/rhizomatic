@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkVectorPackages, vectorFiles } from "./check-vector-packages.mjs";
 
@@ -55,5 +63,58 @@ test("a vector file with two entries fails", () => {
   assert.throws(
     () => checkVectorPackages(r, vectorFiles()),
     /vector file has two entries/,
+  );
+});
+
+const tool = fileURLToPath(new URL("./check-vector-packages.mjs", import.meta.url));
+
+function cli(edit, link = false) {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-vector-packages-"));
+  try {
+    const r = record();
+    edit(r);
+    writeFileSync(join(dir, "record.json"), JSON.stringify(r));
+    let path = tool;
+    if (link) {
+      path = join(dir, "check.mjs");
+      symlinkSync(tool, path);
+    }
+    return spawnSync(
+      process.execPath,
+      [path, "--record", join(dir, "record.json")],
+      { encoding: "utf8" },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const unassign = (r) =>
+  (r.vectors = r.vectors.filter((v) => v.file !== "vectors/store/rounds.json"));
+
+test("the command refuses a record with one vector file unassigned", () => {
+  const result = cli(unassign);
+  assert.notEqual(result.status, 0);
+  assert.match(
+    result.stderr,
+    /vector file has no accountable package: vectors\/store\/rounds\.json/,
+  );
+});
+
+test("the command refuses the same record when it is run through a symlink", () => {
+  const result = cli(unassign, true);
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(
+    result.stderr,
+    /vector file has no accountable package: vectors\/store\/rounds\.json/,
+  );
+});
+
+test("a run that names a missing test or tool file fails", () => {
+  const r = record();
+  r.vectors.find((v) => v.runs).runs[0].at = ["tools/no-such-tool.mjs"];
+  assert.throws(
+    () => checkVectorPackages(r, vectorFiles()),
+    /invalid run for/,
   );
 });

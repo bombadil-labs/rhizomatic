@@ -89,16 +89,22 @@ source-root files belong to the aggregate.
 algebra (1) < store, store-sqlite (2) < peer (3) < command (4) < aggregate
 ```
 
-The graph check refuses a file with no package, a file with two, and an override that matches no
-file. With `--source` it scans a partial tree, so it does not refuse an override for a file that
-the tree does not hold. A file may import its own package and lower tiers. The driver
-`store-sqlite` may also import `store`. The owner rules above still apply to every import.
-`tools/package-boundary-scan.mjs` holds the tier order. `tools/check-package-graph.test.mjs`
-plants each refusal.
+The graph check refuses a card with no package, a file with two, and an override that matches no
+file or is not an exact path under `src`. A fixture tree that holds only some files passes
+`--partial-source` with `--source`; then an override for a file that it does not hold is not
+refused. A file may import its own package and lower tiers. The driver `store-sqlite` may also
+import `store`. The owner rules above still apply to every import.
+
+The check reads only `.ts` files that are not `.d.ts`, and it refuses any other file under `src`.
+It reads `createRequire(...)("name")` as a runtime import. The name must be a string or a
+file-level constant string. `tools/package-boundary-scan.mjs` holds the tier order.
+`tools/check-package-graph.test.mjs` plants each refusal.
 
 [vector-packages.json](../contracts/vector-packages.json) gives every vector file one accountable
-package, and the runs that SPEC-19 §4 states. `node tools/check-vector-packages.mjs` refuses a
-vector file with no entry and an entry that names a missing file.
+package. It records the runs that SPEC-19 §4 states, and the memory, SQLite, store-backed read
+and mixed-witness runs that exist today, with the test or tool files of each.
+`node tools/check-vector-packages.mjs` refuses a vector file with no entry, an entry that names a
+missing file, and a run that names a missing test or tool file.
 
 ## Command profile boundaries
 

@@ -23,7 +23,7 @@ const boundaries = () =>
   );
 const card = (b, id) => b.cards.find((c) => c.id === id);
 
-function run({ files, edit }) {
+function run({ files, edit, partial = true }) {
   const dir = mkdtempSync(join(tmpdir(), "rhz-package-graph-"));
   try {
     const args = [checker];
@@ -33,6 +33,7 @@ function run({ files, edit }) {
         writeFileSync(join(dir, "src", path), source);
       }
       args.push("--source", join(dir, "src"));
+      if (partial) args.push("--partial-source");
     }
     if (edit) {
       const b = boundaries();
@@ -100,8 +101,26 @@ test("a source file whose card declares no package fails", () => {
       files: { "delta/a.ts": "export const x = 1;" },
       edit: (b) => delete card(b, "delta").package,
     }),
-    /delta\/a\.ts: no package \(card delta declares none\)/,
+    /card delta declares no package/,
   );
+});
+
+test("a card with no package fails even when overrides cover all its files", () => {
+  refused(
+    run({
+      files: { "storage/sqlite-store.ts": "export const x = 1;" },
+      edit: (b) => delete card(b, "storage").package,
+    }),
+    /card storage declares no package/,
+  );
+});
+
+test("a card whose package is not one known name fails", () => {
+  for (const value of [["command"], "commands", "aggregate"])
+    refused(
+      run({ edit: (b) => (card(b, "derivation").package = value) }),
+      /invalid package: derivation/,
+    );
 });
 
 test("a source file under no owner card fails", () => {
@@ -124,14 +143,185 @@ test("a package override that matches no file fails on the real tree", () => {
   );
 });
 
-test("a file that a second card also assigns has two packages and fails", () => {
+test("an override in the card of another owner gives a file two packages and fails", () => {
+  refused(
+    run({
+      files: { "syntax/a.ts": "export const x = 1;" },
+      edit: (b) =>
+        (card(b, "delta").package_files = [
+          { file: "syntax/a.ts", package: "algebra" },
+        ]),
+    }),
+    /syntax\/a\.ts: two packages \(owner syntax, override in card delta\)/,
+  );
+});
+
+test("two overrides for one file on the same card fail", () => {
   refused(
     run({
       edit: (b) =>
-        (card(b, "delta").package_files = [
-          { file: "storage/sqlite-store.ts", package: "algebra" },
-        ]),
+        card(b, "storage").package_files.push({
+          file: "storage/sqlite-store.ts",
+          package: "store-sqlite",
+        }),
     }),
-    /storage\/sqlite-store\.ts: two packages/,
+    /storage\/sqlite-store\.ts: two packages \(owner storage, override in card storage\)/,
+  );
+});
+
+test("an override that is not an exact normalized path fails", () => {
+  for (const file of [
+    "storage/no-such-dir/../sqlite-statements.ts",
+    "./storage/sqlite-store.ts",
+    "../src/storage/sqlite-store.ts",
+  ])
+    refused(
+      run({
+        edit: (b) =>
+          card(b, "storage").package_files.push({
+            file,
+            package: "store-sqlite",
+          }),
+      }),
+      /package override is not an exact path under src/,
+    );
+});
+
+test("an override that matches no file fails under --source without --partial-source", () => {
+  refused(
+    run({
+      files: { "delta/a.ts": "export const x = 1;" },
+      partial: false,
+    }),
+    /package override matches no file: storage storage\/sqlite-statements\.ts/,
+  );
+});
+
+test("an import type edge into a higher tier fails", () => {
+  refused(
+    run({
+      files: {
+        "syntax/a.ts":
+          'import type { X } from "../delta/b.js"; export type Y = X;',
+        "delta/b.ts": "export type X = number;",
+      },
+      edit: (b) => (card(b, "delta").package = "peer"),
+    }),
+    /type package edge against the tier order: algebra -> peer/,
+  );
+});
+
+test("a re-export from a higher tier fails", () => {
+  refused(
+    run({
+      files: {
+        "syntax/a.ts": 'export { x } from "../delta/b.js";',
+        "delta/b.ts": "export const x = 1;",
+      },
+      edit: (b) => (card(b, "delta").package = "peer"),
+    }),
+    /runtime package edge against the tier order: algebra -> peer \(syntax\/a\.ts -> delta\/b\.ts\)/,
+  );
+});
+
+test("an owner edge outside the allow-list fails inside one package", () => {
+  refused(
+    run({
+      files: {
+        "syntax/a.ts": 'import { x } from "../schema/b.js"; export const y = x;',
+        "schema/b.ts": "export const x = 1;",
+      },
+    }),
+    /undeclared runtime owner edge: syntax -> schema/,
+  );
+});
+
+test("a source file of a kind that the scan does not read fails", () => {
+  for (const name of ["a.mts", "a.cts", "a.d.ts", "a.d.mts", "a.js", "a.mjs"])
+    refused(
+      run({ files: { [`delta/${name}`]: "export const x = 1;" } }),
+      new RegExp(
+        `delta/${name.replace(/\./g, "\\.")}: a source file of a kind that the graph check does not read`,
+      ),
+    );
+});
+
+test("a createRequire load of a local file is an edge that the owner rules check", () => {
+  refused(
+    run({
+      files: {
+        "storage/sqlite-store.ts":
+          'import { createRequire } from "node:module"; export const m = createRequire(import.meta.url)("../command/b.js");',
+        "command/b.ts": "export const x = 1;",
+      },
+    }),
+    /undeclared runtime owner edge: storage -> command/,
+  );
+});
+
+test("a createRequire load through a named constant is the same edge", () => {
+  refused(
+    run({
+      files: {
+        "storage/sqlite-store.ts":
+          'import { createRequire } from "node:module"; const TARGET = "../command/b.js"; export const m = createRequire(import.meta.url)(TARGET);',
+        "command/b.ts": "export const x = 1;",
+      },
+    }),
+    /undeclared runtime owner edge: storage -> command/,
+  );
+});
+
+test("a createRequire load of a name that is not a constant string fails", () => {
+  refused(
+    run({
+      files: {
+        "storage/sqlite-store.ts":
+          'import { createRequire } from "node:module"; const name = ["x"].join(""); export const m = createRequire(import.meta.url)(name);',
+      },
+    }),
+    /unresolved createRequire import/,
+  );
+});
+
+test("a createRequire that is renamed or not called at once fails", () => {
+  for (const [source, pattern] of [
+    [
+      'import { createRequire as load } from "node:module"; export const m = load(import.meta.url)("x");',
+      /unsupported renamed createRequire/,
+    ],
+    [
+      'import { createRequire } from "node:module"; const r = createRequire(import.meta.url); export const m = r("x");',
+      /unsupported createRequire form/,
+    ],
+    [
+      'import * as m from "node:module"; export const x = m.createRequire;',
+      /unsupported node:module import form/,
+    ],
+  ])
+    refused(run({ files: { "storage/sqlite-store.ts": source } }), pattern);
+});
+
+test("a require call fails", () => {
+  refused(
+    run({
+      files: {
+        "storage/sqlite-store.ts": 'export const m = require("../command/b.js");',
+        "command/b.ts": "export const x = 1;",
+      },
+    }),
+    /unsupported require import form/,
+  );
+});
+
+test("a directory named aggregate is not the source root and fails", () => {
+  refused(
+    run({
+      files: {
+        "aggregate/leak.ts": 'export { x } from "../command/b.js";',
+        "command/b.ts": "export const x = 1;",
+      },
+    }),
+    /undeclared owner: aggregate \(aggregate\/leak\.ts\)/,
   );
 });

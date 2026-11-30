@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Check contracts/vector-packages.json, the SPEC-19 §4 record: every vector JSON file has
-// exactly one accountable package, and every entry names a file that exists.
-import { readFileSync, readdirSync } from "node:fs";
+// exactly one accountable package, and every entry names a file that exists. `--record <file>`
+// checks another record.
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageTiers } from "./package-boundary-scan.mjs";
@@ -9,7 +10,7 @@ import { packageTiers } from "./package-boundary-scan.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const packages = Object.keys(packageTiers).filter((p) => p !== "aggregate");
 const programs = [...packages, "integration"];
-const witnesses = ["ts", "rust", "each"];
+const witnesses = ["ts", "rust", "each", "ts-to-rust", "rust-to-ts", "mixed"];
 const backends = ["memory", "sqlite", "none"];
 
 export function vectorFiles(dir = join(root, "vectors")) {
@@ -43,7 +44,12 @@ export function checkVectorPackages(record, files) {
       if (
         (run.program !== undefined && !programs.includes(run.program)) ||
         (run.witness !== undefined && !witnesses.includes(run.witness)) ||
-        (run.backend !== undefined && !backends.includes(run.backend))
+        (run.backend !== undefined && !backends.includes(run.backend)) ||
+        (run.at !== undefined &&
+          (!Array.isArray(run.at) ||
+            run.at.some(
+              (at) => typeof at !== "string" || !existsSync(join(root, at)),
+            )))
       )
         throw new Error(`invalid run for ${entry.file}: ${JSON.stringify(run)}`);
     for (const part of entry.supplies ?? [])
@@ -55,9 +61,21 @@ export function checkVectorPackages(record, files) {
       throw new Error(`vector file has no accountable package: ${file}`);
 }
 
-if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
+const main = process.argv[1] && existsSync(process.argv[1]);
+if (
+  main &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
+  const index = process.argv.indexOf("--record");
+  if (index !== -1 && !process.argv[index + 1])
+    throw new Error("missing --record path");
   const record = JSON.parse(
-    readFileSync(join(root, "contracts/vector-packages.json"), "utf8"),
+    readFileSync(
+      index === -1
+        ? join(root, "contracts/vector-packages.json")
+        : resolve(process.argv[index + 1]),
+      "utf8",
+    ),
   );
   const files = vectorFiles();
   checkVectorPackages(record, files);
