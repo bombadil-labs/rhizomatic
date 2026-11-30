@@ -21,6 +21,26 @@ allowed. The memory store (`memory_store.rs`) may hold its shared in-process sta
 behind `std::sync::Mutex`; environment, clocks, process spawning and filesystem access are not
 implicit semantic capabilities.
 
+The cross-tier functions of SPEC-19 PK-13 are in three `pub(crate)` modules:
+`algebra_internal`, `store_internal` and `peer_internal`. Each function forwards to one
+`pub(crate)` item. `contracts/command/rust-internal.json` is reviewed by hand, and `--adopt`
+never writes it. It lists each function, the item it forwards to, and the owners that may import
+it. The gate refuses:
+
+- an import or call of an internal function by an owner that the record does not name, also when
+  that owner is in a permitted tier;
+- a public module or a re-export that exposes an internal module or function;
+- a use of a forwarded item from another tier than its own. For a method, the gate reads the
+  source text, because the inventory has no row for a method call;
+- an internal function that the record does not list, a record entry with no function, and a
+  function that does not call its item.
+
+The record also names the existing hidden exports `ViewSizes` and `StoreViews::sizes`, which
+stay as they are. Compile-fail probes in the test file compile small consumer crates with
+`rustc` against the facade library that the inventory build already made. A consumer cannot
+import `advance_capture` by any facade path, cannot import an internal module, and cannot make a
+`CaptureBasisChecker`. A control probe that names the checker and calls `validate` compiles.
+
 Tests use temporary Rust source trees, processed by the real scanner. They cover
 upward dependencies, aliases, type paths, cfg branches, macro arguments, ambient
 host access, unknown syntax/import forms, and stale or invalid inventories. These

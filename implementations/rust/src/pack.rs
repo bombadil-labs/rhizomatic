@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cbor::{decode, encode, CborValue};
+use crate::delta::manifest_member_ids;
 use crate::hash::content_address;
-use crate::reactor::manifest_member_ids;
 use crate::set::{make_delta, DeltaSet};
 use crate::types::{Claims, Delta, Pointer, Primitive, Target};
 

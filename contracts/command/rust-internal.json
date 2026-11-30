@@ -1,0 +1,25 @@
+{
+  "format": "rhizomatic-rust-internal-functions/1",
+  "about": "Hand-reviewed. The cross-tier functions of the Rust witness (SPEC-19 PK-13; spec/19-packages.STAGE-D.PLAN.md D-6). Each function is in a pub(crate) module that the facade does not publish, and forwards to the item in `forwards_to`. `owners` are owner names of examples/command_inventory.rs; only rows of those owners may import or call the function. A user in another tier than `forwards_to` must call the function, not the item. node tools/check-rust-command-boundaries.mjs enforces this file; --adopt never writes it.",
+  "modules": ["algebra_internal", "store_internal", "peer_internal"],
+  "functions": [
+    { "module": "algebra_internal", "function": "anchored_read", "forwards_to": "crate::anchored::anchored_read", "owners": ["reactor"] },
+    { "module": "algebra_internal", "function": "canonical", "forwards_to": "crate::evidence_codec::canonical", "owners": ["command"] },
+    { "module": "algebra_internal", "function": "canonical_guard", "forwards_to": "crate::evidence_codec::canonical_guard", "owners": ["federation"] },
+    { "module": "algebra_internal", "function": "fields", "forwards_to": "crate::evidence_codec::fields", "owners": ["federation", "command"] },
+    { "module": "algebra_internal", "function": "get", "forwards_to": "crate::evidence_codec::get", "owners": ["federation", "command"] },
+    { "module": "algebra_internal", "function": "text", "forwards_to": "crate::evidence_codec::text", "owners": ["federation"] },
+    { "module": "algebra_internal", "function": "bytes", "forwards_to": "crate::evidence_codec::bytes", "owners": ["federation"] },
+    { "module": "algebra_internal", "function": "without_verified_ids", "forwards_to": "crate::set::DeltaSet::without_verified_ids", "method": true, "owners": ["federation"] },
+    { "module": "store_internal", "function": "checked_through", "forwards_to": "crate::store_fresh::checked_through", "owners": ["reactor"] },
+    { "module": "store_internal", "function": "answered_only", "forwards_to": "crate::store_fresh::answered_only", "owners": ["reactor"] },
+    { "module": "store_internal", "function": "advance_capture", "forwards_to": "crate::store_fresh::advance_capture", "owners": ["reactor"] },
+    { "module": "store_internal", "function": "on_snapshots", "forwards_to": "crate::store_fresh::on_snapshots", "owners": ["reactor"] },
+    { "module": "store_internal", "function": "json_revision", "forwards_to": "crate::store_fresh::json_revision", "owners": ["reactor"] },
+    { "module": "peer_internal", "function": "decode_materialization_snapshot_evidence", "forwards_to": "crate::materialization_source::decode_materialization_snapshot_evidence", "owners": ["command"] }
+  ],
+  "hidden_exports": {
+    "about": "Existing #[doc(hidden)] pub items, recorded apart and unchanged by D1. They are not internal functions.",
+    "exports": ["rust:store_views:ViewSizes", "rust:store_views:StoreViews::sizes"]
+  }
+}

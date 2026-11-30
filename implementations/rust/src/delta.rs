@@ -2,7 +2,8 @@
 
 use crate::cbor::{encode, CborValue};
 use crate::hash::content_address;
-use crate::types::{Claims, Pointer, Primitive, Target};
+use crate::schema_deltas::VOCAB_PREFIX;
+use crate::types::{Claims, Delta, DeltaRef, Pointer, Primitive, Target};
 
 fn target_to_cbor(t: &Target) -> CborValue {
     match t {
@@ -125,4 +126,65 @@ pub fn canonical_hex(claims: &Claims) -> Result<String, String> {
 
 pub fn compute_id(claims: &Claims) -> Result<String, String> {
     Ok(content_address(&canonical_bytes(claims)?))
+}
+
+// --- the rdb.txn vocabulary (SPEC-1 §9) ---
+
+pub fn make_manifest_claims(
+    author: &str,
+    timestamp: f64,
+    member_ids: &[String],
+    prior: Option<&str>,
+    intent: Option<&str>,
+) -> Claims {
+    let mut pointers: Vec<Pointer> = member_ids
+        .iter()
+        .map(|id| Pointer {
+            role: format!("{VOCAB_PREFIX}.txn.member"),
+            target: Target::Delta(DeltaRef {
+                delta: id.clone(),
+                context: None,
+            }),
+        })
+        .collect();
+    if let Some(p) = prior {
+        pointers.push(Pointer {
+            role: format!("{VOCAB_PREFIX}.txn.prior"),
+            target: Target::Delta(DeltaRef {
+                delta: p.to_string(),
+                context: None,
+            }),
+        });
+    }
+    if let Some(i) = intent {
+        pointers.push(Pointer {
+            role: format!("{VOCAB_PREFIX}.txn.intent"),
+            target: Target::Primitive(crate::types::Primitive::Str(i.to_string())),
+        });
+    }
+    Claims {
+        timestamp,
+        valid_from: timestamp,
+        valid_until: None,
+        author: author.to_string(),
+        pointers,
+    }
+}
+
+pub fn manifest_member_ids(manifest: &Delta) -> Vec<String> {
+    let member_role = format!("{VOCAB_PREFIX}.txn.member");
+    manifest
+        .claims
+        .pointers
+        .iter()
+        .filter_map(|p| {
+            if p.role != member_role {
+                return None;
+            }
+            match &p.target {
+                Target::Delta(dr) => Some(dr.delta.clone()),
+                _ => None,
+            }
+        })
+        .collect()
 }

@@ -5,7 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::anchored::{anchor_analysis, anchored_read, AnchorAnalysis, IndexedSource};
+use crate::algebra_internal::anchored_read;
+use crate::anchored::{anchor_analysis, AnchorAnalysis, IndexedSource};
 use crate::cbor::{encode, CborValue};
 use crate::eval::{eval_term, eval_term_at, term_contains_in_view, EvalResult, SchemaRef, Term};
 use crate::hview::{hv_entry_to_cbor, hview_canonical_hex, HView};

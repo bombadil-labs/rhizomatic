@@ -1,8 +1,9 @@
 //! SPEC-16 MR-09/10: full source testimony. No serialized object installs a native grant.
+use crate::algebra_internal::{bytes, canonical_guard, fields, get, text};
 use crate::anchored::{scope_ids, DeltaSource};
 use crate::cbor::{encode, CborPathPart, CborValue};
 use crate::delta::canonical_bytes;
-use crate::evidence_codec::{bytes, canonical_guard, fields, get, text, EvidenceCodecError};
+use crate::evidence_codec::EvidenceCodecError;
 use crate::hash::content_address;
 use crate::json_profile::parse_claims;
 use crate::set::DeltaSet;
@@ -808,12 +809,16 @@ pub fn decode_materialization_capture_basis(
     })
 }
 /// Private owned commitment: never created from caller-supplied decoded evidence.
-pub(crate) struct CaptureBasisChecker {
+///
+/// Its fields are private and it has no constructor. Only validated decoding makes one:
+/// `decode_materialization_snapshot_evidence`, which checks the snapshot and computes the basis
+/// that `validate` compares.
+pub struct CaptureBasisChecker {
     expected: Vec<u8>,
     maximum: usize,
 }
 impl CaptureBasisChecker {
-    pub(crate) fn validate(&self, basis: &[u8]) -> Result<()> {
+    pub fn validate(&self, basis: &[u8]) -> Result<()> {
         canonical(basis, self.maximum)?;
         limit(self.expected.len(), self.maximum)?;
         require(self.expected == basis)

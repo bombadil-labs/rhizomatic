@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { adoptRustInventory, adoptInventoryFile, validateRustBoundaries, buildRustInventoryGenerator, generateRustInventory } from './check-rust-command-boundaries.mjs';
+import { adoptRustInventory, adoptInventoryFile, validateRustBoundaries, buildRustInventoryGenerator, generateRustInventory, readRustInternals } from './check-rust-command-boundaries.mjs';
 const boundaries = JSON.parse(readFileSync(new URL('../contracts/command/BOUNDARIES.json', import.meta.url)));
 const top = { format: 'rhizomatic-semantic-api-inventory/1', witness: 'rust', analysis: 'fixture' };
 const generated = (owner, module, symbol, extra = {}) => ({ id: `rust:${module}:${symbol}`, owner, symbol, source: `implementations/rust/src/${module}.rs`, definition: 'function', contract: `rhizomatic.${owner}/native-api/1`, classification: 'native_extension', semantics: `${owner} owns the existing ${module}::${symbol} function.`, cfg: [], ...extra });
@@ -184,5 +184,25 @@ test('--adopt on the committed inventory and the live source finds it already fr
     assert.equal(lines.at(-1), 'The Rust inventory was already fresh. Nothing changed.');
     assert.equal(lines.length, 3, lines.join('\n'));
     assert.equal(readFileSync(path, 'utf8'), committed);
+  });
+});
+
+test('--adopt never writes the hand-reviewed record of internal functions, and its permissions still hold after a write', async () => {
+  const actual = await generateRustInventory(await buildRustInventoryGenerator());
+  const internals = readRustInternals();
+  const api = JSON.parse(readFileSync(new URL('../contracts/command/API.json', import.meta.url))).contracts;
+  const recordFile = new URL('../contracts/command/rust-internal.json', import.meta.url);
+  const record = readFileSync(recordFile, 'utf8');
+  const committed = JSON.parse(readFileSync(new URL('../contracts/command/rust-exports.json', import.meta.url), 'utf8'));
+  scratch(path => {
+    writeFileSync(path, fileText({ ...committed, exports: committed.exports.filter(e => !e.source.endsWith('_internal.rs')) }));
+    assert.match(adoptInventoryFile(path, actual, boundaries, { internals }).at(-1), /^Wrote .*rust-exports\.json\. Review the diff\.$/);
+    assert.equal(readFileSync(recordFile, 'utf8'), record);
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).exports.filter(e => e.source.endsWith('_internal.rs')).map(e => e.id).sort(), internals.record.functions.map(e => `rust:${e.module}:${e.function}`).sort());
+    validateRustBoundaries(actual, JSON.parse(readFileSync(path, 'utf8')), boundaries, { api, internals });
+    const bytes = readFileSync(path, 'utf8');
+    const intruder = { ...dep('durable_state', '<import>', 'crate::store_internal::advance_capture', 'federation', 'storage'), form: 'syn-import' };
+    assert.throws(() => adoptInventoryFile(path, { ...actual, dependencies: [...actual.dependencies, intruder] }, boundaries, { internals }), /owner federation may not import the Rust internal function store_internal::advance_capture/);
+    assert.equal(readFileSync(path, 'utf8'), bytes);
   });
 });
