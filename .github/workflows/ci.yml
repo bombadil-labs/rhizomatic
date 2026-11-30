@@ -222,10 +222,11 @@ jobs:
           node contracts/materialization/validate.mjs --self-test
           node tools/check-command-contracts.mjs --self-test
           node tools/check-package-graph.mjs
+          node tools/check-vector-packages.mjs
           node tools/check-rust-command-boundaries.mjs
       - name: Harness, planning and accounting regressions
         run: |
-          node --test tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs
+          node --test tools/check-package-graph.test.mjs tools/check-vector-packages.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs
 
   command:
     name: Command profile and mixed towers

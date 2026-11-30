@@ -1,0 +1,790 @@
+{
+  "format": "rhizomatic-vector-packages/1",
+  "source": "spec/19-packages.PROPOSAL.md section 4",
+  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists the runs that section 4 states, and the runs that exist today and stay: memory, SQLite, the store-backed read and the mixed-witness runs. program is the package that runs it, or integration for the shared integration program. witness is ts, rust, each, ts-to-rust, rust-to-ts or mixed. backend is memory, sqlite or none. status is existing for a run that runs today, with at naming its test or tool files, or pending for a run that section 4 requires and that no test runs yet, with no at. supplies names a part that another package provides to the run.",
+  "vectors": [
+    {
+      "file": "vectors/command/descriptions.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/command/execution.json",
+      "package": "command",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "command",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/command-towers.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/command/transport.json",
+      "package": "command",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "command",
+          "witness": "ts-to-rust",
+          "covers": "description round trip",
+          "at": [
+            "tools/check-command-description-transport.mjs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "command",
+          "witness": "rust-to-ts",
+          "covers": "description round trip",
+          "at": [
+            "tools/check-command-description-transport.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/keys/keys.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/cbor-invalid-length.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/cbor-nesting.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/cbor-primitives.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-bytes.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-invalid.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-sig-edge.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas-signed.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/deltas.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-delta/set-digest.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l0-pack/invalid-index.json",
+      "package": "store"
+    },
+    {
+      "file": "vectors/l0-pack/pack-bytes.json",
+      "package": "store"
+    },
+    {
+      "file": "vectors/l0-pack/pack.json",
+      "package": "store"
+    },
+    {
+      "file": "vectors/l1-eval/eval-aliased.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-anchored.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "pending",
+          "program": "algebra",
+          "source": "tier-1 delta source",
+          "covers": "anchored cases"
+        },
+        {
+          "status": "existing",
+          "program": "peer",
+          "reader": "reactor",
+          "covers": "anchored cases",
+          "at": [
+            "implementations/ts/test/anchored.test.ts",
+            "implementations/rust/tests/anchored.rs"
+          ],
+          "witness": "each"
+        },
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "read cases and scope cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "rust",
+          "backend": "memory",
+          "reader": "fetched scope",
+          "covers": "read cases evaluated over the scope that a memory store fetches",
+          "at": [
+            "implementations/rust/tests/store_open.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-basic.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-bytes.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-distinct.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-expand.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-holes.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-hview.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-parse-errors.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-reflective.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-relational.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-resolve.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-setalgebra.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/eval-strict-keys.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l1-eval/eval-time.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "evaluation cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l1-eval/schema-deltas.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/l2-reactor/governed.json",
+      "package": "peer",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "negation-witness cases",
+          "at": [
+            "implementations/ts/test/store-read-families.test.ts",
+            "implementations/rust/tests/store_read_families.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/l3-schema/governed-bindings.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/materialization/command-descriptions.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/materialization/commands.json",
+      "package": "command",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "command",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/check-materialization-towers.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/materialization/control-image.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/materialization/evidence-envelope.json",
+      "package": "algebra",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "algebra",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/check-evidence-towers.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/materialization/independent-empty-oracles.json",
+      "package": "algebra"
+    },
+    {
+      "file": "vectors/materialization/lifecycle.json",
+      "package": "command",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "command",
+          "witness": "mixed",
+          "covers": "mixed-witness towers",
+          "at": [
+            "tools/check-materialization-m3-towers.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/materialization/scoped-commands.json",
+      "package": "command"
+    },
+    {
+      "file": "vectors/materialization/scoped-source.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/materialization/source-snapshot.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/arrival.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/atomic-transfer.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/bundle-entry.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/durable-state.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/durable-writer.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/erasure-filter.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/guarded-transfer.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/loose-entry.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/ordinary-journal.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/ordinary-quota.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/peer-identity.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/permanent-commit.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/permanent-journal.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/signed-loose-admission.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/single-peer-api.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/state-invalid.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/peer/state.json",
+      "package": "peer"
+    },
+    {
+      "file": "vectors/principal/evidence.json",
+      "package": "peer",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "principal and history cases",
+          "at": [
+            "implementations/ts/test/principal-store.test.ts",
+            "implementations/rust/tests/principal_store.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/capture-defects.json",
+      "package": "store",
+      "runs": [
+        {
+          "status": "existing",
+          "backend": "none",
+          "covers": "parsing",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/capture-interchange.json",
+      "package": "store",
+      "supplies": [
+        {
+          "package": "peer",
+          "part": "capture function"
+        }
+      ],
+      "runs": [
+        {
+          "status": "existing",
+          "backend": "none",
+          "covers": "parsing and round trips",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "backend": "memory",
+          "witness": "each",
+          "covers": "byte-exact production",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/digest.json",
+      "package": "store",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-digest.test.ts",
+            "implementations/rust/tests/store_digest.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/store-digest.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/follow.json",
+      "package": "store",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-follow.test.ts",
+            "implementations/rust/tests/store_follow.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/freshness.json",
+      "package": "store",
+      "supplies": [
+        {
+          "package": "peer",
+          "part": "capture function"
+        }
+      ],
+      "runs": [
+        {
+          "status": "existing",
+          "program": "integration",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts",
+            "implementations/rust/tests/store_freshness.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "integration",
+          "witness": "ts",
+          "backend": "sqlite",
+          "uses": "peer reader",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/rounds.json",
+      "package": "peer",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-rounds.test.ts",
+            "implementations/rust/tests/store_rounds.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "ts",
+          "backend": "memory",
+          "reader": "store-backed read",
+          "covers": "the capture window: since, expiresAt and rawMembers",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/scope.json",
+      "package": "store",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-vectors.test.ts",
+            "implementations/rust/tests/store_vectors.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/scripts.json",
+      "package": "store",
+      "runs": [
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-vectors.test.ts",
+            "implementations/rust/tests/store_vectors.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "store-sqlite",
+          "witness": "ts",
+          "backend": "sqlite",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "vectors/store/views.json",
+      "package": "peer",
+      "supplies": [
+        {
+          "package": "peer",
+          "part": "view holder"
+        }
+      ],
+      "runs": [
+        {
+          "status": "existing",
+          "program": "peer",
+          "witness": "each",
+          "backend": "memory",
+          "at": [
+            "implementations/ts/test/store-views.test.ts",
+            "implementations/rust/tests/store_views.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "integration",
+          "witness": "ts",
+          "backend": "sqlite",
+          "uses": "peer reader and holder",
+          "at": [
+            "implementations/ts/test/sqlite-store.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

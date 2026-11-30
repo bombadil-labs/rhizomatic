@@ -1,0 +1,516 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { hostModules } from "./package-boundary-scan.mjs";
+
+const checker = fileURLToPath(
+  new URL("./check-package-graph.mjs", import.meta.url),
+);
+const boundaries = () =>
+  JSON.parse(
+    readFileSync(
+      new URL("../contracts/command/BOUNDARIES.json", import.meta.url),
+    ),
+  );
+const card = (b, id) => b.cards.find((c) => c.id === id);
+
+function run({ files, edit, partial = true, extra = [] }) {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-package-graph-"));
+  try {
+    const args = [checker];
+    if (files) {
+      for (const [path, source] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, "src", path)), { recursive: true });
+        writeFileSync(join(dir, "src", path), source);
+      }
+      args.push("--source", join(dir, "src"));
+      if (partial) args.push("--partial-source");
+    }
+    if (edit) {
+      const b = boundaries();
+      edit(b);
+      writeFileSync(join(dir, "BOUNDARIES.json"), JSON.stringify(b));
+      args.push("--boundaries", join(dir, "BOUNDARIES.json"));
+    }
+    return spawnSync(process.execPath, [...args, ...extra], {
+      encoding: "utf8",
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function refused(result, pattern) {
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(result.stderr, pattern);
+}
+
+test("the real source tree passes the owner and package rules", () => {
+  const result = run({});
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /14 owners, 6 packages with the aggregate/);
+});
+
+test("an import into a higher tier fails when the owner edge is allowed", () => {
+  refused(
+    run({
+      files: {
+        "syntax/a.ts": 'import { x } from "../delta/b.js"; export { x };',
+        "delta/b.ts": "export const x = 1;",
+      },
+      edit: (b) => (card(b, "delta").package = "peer"),
+    }),
+    /runtime package edge against the tier order: algebra -> peer/,
+  );
+});
+
+test("an import into another package of the same tier fails", () => {
+  refused(
+    run({
+      files: {
+        "storage/a.ts":
+          'import { x } from "./sqlite-statements.js"; export const y = x;',
+        "storage/sqlite-statements.ts": "export const x = 1;",
+      },
+    }),
+    /runtime package edge against the tier order: store -> store-sqlite \(storage\/a\.ts -> storage\/sqlite-statements\.ts\)/,
+  );
+});
+
+test("a driver may import the main package of its own tier", () => {
+  const result = run({
+    files: {
+      "storage/sqlite-statements.ts":
+        'import { x } from "./a.js"; export const y = x;',
+      "storage/a.ts": "export const x = 1;",
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("a source file whose card declares no package fails", () => {
+  refused(
+    run({
+      files: { "delta/a.ts": "export const x = 1;" },
+      edit: (b) => delete card(b, "delta").package,
+    }),
+    /card delta declares no package/,
+  );
+});
+
+test("a card with no package fails even when overrides cover all its files", () => {
+  refused(
+    run({
+      files: { "storage/sqlite-store.ts": "export const x = 1;" },
+      edit: (b) => delete card(b, "storage").package,
+    }),
+    /card storage declares no package/,
+  );
+});
+
+test("an override whose package is not one known name fails", () => {
+  for (const value of [["aggregate"], "aggregate", ["store-sqlite"]])
+    refused(
+      run({
+        edit: (b) => (card(b, "storage").package_files[0].package = value),
+      }),
+      /invalid package files: storage/,
+    );
+});
+
+test("--partial-source may not name the production source tree through a symlink", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-package-graph-link-"));
+  try {
+    const link = join(dir, "src");
+    symlinkSync(
+      fileURLToPath(new URL("../implementations/ts/src", import.meta.url)),
+      link,
+    );
+    const result = spawnSync(
+      process.execPath,
+      [checker, "--source", link, "--partial-source"],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.match(result.stderr, /--partial-source may not name the production source tree/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a local import specifier with a fragment or a query fails", () => {
+  for (const specifier of [
+    "../command/materialization-basis.js#/../../storage/store.js",
+    "./store.js?x",
+  ])
+    refused(
+      run({
+        files: {
+          "storage/audit-probe.ts": `import "${specifier}";`,
+          "storage/store.ts": "export const x = 1;",
+        },
+      }),
+      /unsupported local import specifier/,
+    );
+});
+
+test("a local import specifier that a URL resolves elsewhere fails", () => {
+  refused(
+    run({
+      files: {
+        "storage/audit-probe.ts": 'import "./%73tore.js";',
+        "storage/store.ts": "export const x = 1;",
+      },
+    }),
+    /unsupported local import specifier/,
+  );
+});
+
+test("--partial-source may not name the production source tree", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      checker,
+      "--source",
+      fileURLToPath(new URL("../implementations/ts/src/", import.meta.url)),
+      "--partial-source",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(result.stderr, /--partial-source may not name the production source tree/);
+});
+
+test("a card whose package is not one known name fails", () => {
+  for (const value of [["command"], "commands", "aggregate"])
+    refused(
+      run({ edit: (b) => (card(b, "derivation").package = value) }),
+      /invalid package: derivation/,
+    );
+});
+
+test("a source file under no owner card fails", () => {
+  refused(
+    run({ files: { "mystery/a.ts": "export const x = 1;" } }),
+    /undeclared owner: mystery/,
+  );
+});
+
+test("a package override that matches no file fails on the real tree", () => {
+  refused(
+    run({
+      edit: (b) =>
+        card(b, "storage").package_files.push({
+          file: "storage/missing.ts",
+          package: "store-sqlite",
+        }),
+    }),
+    /package override matches no file: storage storage\/missing\.ts/,
+  );
+});
+
+test("an override in the card of another owner gives a file two packages and fails", () => {
+  refused(
+    run({
+      files: { "syntax/a.ts": "export const x = 1;" },
+      edit: (b) =>
+        (card(b, "delta").package_files = [
+          { file: "syntax/a.ts", package: "algebra" },
+        ]),
+    }),
+    /syntax\/a\.ts: two packages \(owner syntax, override in card delta\)/,
+  );
+});
+
+test("two overrides for one file on the same card fail", () => {
+  refused(
+    run({
+      edit: (b) =>
+        card(b, "storage").package_files.push({
+          file: "storage/sqlite-store.ts",
+          package: "store-sqlite",
+        }),
+    }),
+    /storage\/sqlite-store\.ts: two packages \(owner storage, override in card storage\)/,
+  );
+});
+
+test("an override that is not an exact normalized path fails", () => {
+  for (const file of [
+    "..",
+    "storage/./sqlite-store.ts",
+    "storage//sqlite-store.ts",
+    "storage/no-such-dir/../sqlite-statements.ts",
+    "./storage/sqlite-store.ts",
+    "../src/storage/sqlite-store.ts",
+  ])
+    refused(
+      run({
+        edit: (b) =>
+          card(b, "storage").package_files.push({
+            file,
+            package: "store-sqlite",
+          }),
+      }),
+      /package override is not an exact path under src/,
+    );
+});
+
+test("an override that matches no file fails under --source without --partial-source", () => {
+  refused(
+    run({
+      files: { "delta/a.ts": "export const x = 1;" },
+      partial: false,
+    }),
+    /package override matches no file: storage storage\/sqlite-statements\.ts/,
+  );
+});
+
+test("an import type edge into a higher tier fails", () => {
+  refused(
+    run({
+      files: {
+        "syntax/a.ts":
+          'import type { X } from "../delta/b.js"; export type Y = X;',
+        "delta/b.ts": "export type X = number;",
+      },
+      edit: (b) => (card(b, "delta").package = "peer"),
+    }),
+    /type package edge against the tier order: algebra -> peer/,
+  );
+});
+
+test("a re-export from a higher tier fails", () => {
+  refused(
+    run({
+      files: {
+        "syntax/a.ts": 'export { x } from "../delta/b.js";',
+        "delta/b.ts": "export const x = 1;",
+      },
+      edit: (b) => (card(b, "delta").package = "peer"),
+    }),
+    /runtime package edge against the tier order: algebra -> peer \(syntax\/a\.ts -> delta\/b\.ts\)/,
+  );
+});
+
+test("an owner edge outside the allow-list fails inside one package", () => {
+  refused(
+    run({
+      files: {
+        "syntax/a.ts": 'import { x } from "../schema/b.js"; export const y = x;',
+        "schema/b.ts": "export const x = 1;",
+      },
+    }),
+    /undeclared runtime owner edge: syntax -> schema/,
+  );
+});
+
+test("a source file of a kind that the scan does not read fails", () => {
+  for (const name of ["a.mts", "a.cts", "a.d.ts", "a.d.mts", "a.js", "a.mjs"])
+    refused(
+      run({ files: { [`delta/${name}`]: "export const x = 1;" } }),
+      new RegExp(
+        `delta/${name.replace(/\./g, "\\.")}: a source file of a kind that the graph check does not read`,
+      ),
+    );
+});
+
+test("a require call fails", () => {
+  refused(
+    run({
+      files: {
+        "delta/a.ts": 'export const m = require("../command/b.js");',
+        "command/b.ts": "export const x = 1;",
+      },
+    }),
+    /unsupported require import form/,
+  );
+});
+
+test("a directory named aggregate is not the source root and fails", () => {
+  refused(
+    run({
+      files: {
+        "aggregate/leak.ts": 'export { x } from "../command/b.js";',
+        "command/b.ts": "export const x = 1;",
+      },
+    }),
+    /undeclared owner: aggregate \(aggregate\/leak\.ts\)/,
+  );
+});
+
+const pin = hostModules["storage/sqlite-store.ts"].loader;
+const [CONSTANT, LOCATION] = pin.statements;
+const LOADER = [
+  pin.import,
+  'import { isAbsolute } from "node:path";',
+  CONSTANT,
+  LOCATION,
+  `export const driver = ${pin.calls[0]};`,
+].join("\n");
+const loader = (source) => run({ files: { "storage/sqlite-store.ts": source } });
+
+test("the pinned loader passes", () => {
+  const result = loader(LOADER);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("the pinned loader passes beside a computed key that reads the constant", () => {
+  const result = loader(
+    LOADER + '\nexport const driverLabels = { [DRIVER]: "SQLite" };',
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
+
+const loaderRefusals = [
+  [
+    "a dynamic import of node:module in the loader file",
+    LOADER + '\nexport const m = import("node:module");',
+    /node:module outside a pinned loader import/,
+  ],
+  [
+    "a re-export of createRequire from node:module",
+    LOADER + '\nexport { createRequire } from "node:module";',
+    /createRequire call does not match its pin|node:module outside a pinned loader import/,
+  ],
+  [
+    "a namespace import of node:module",
+    LOADER.replace(
+      'import { createRequire } from "node:module";',
+      'import * as mod from "node:module";',
+    ).replace("createRequire(location())", "mod.createRequire(location())"),
+    /loader import does not match its pin/,
+  ],
+  [
+    "a default import of node:module",
+    LOADER.replace(
+      'import { createRequire } from "node:module";',
+      'import mod from "node:module";',
+    ).replace("createRequire(location())", "mod.createRequire(location())"),
+    /loader import does not match its pin/,
+  ],
+  [
+    "an aliased import of createRequire",
+    LOADER.replace("{ createRequire }", "{ createRequire as load }").replace(
+      "createRequire(location())",
+      "load(location())",
+    ),
+    /loader import does not match its pin/,
+  ],
+  [
+    "a local alias of createRequire",
+    LOADER + "\nconst load = createRequire;",
+    /createRequire call does not match its pin/,
+  ],
+  [
+    "a pinned call with another argument",
+    LOADER.replace("(DRIVER);", '("../command/b.js");'),
+    /createRequire call does not match its pin/,
+  ],
+  [
+    "a second call of the pinned shape",
+    LOADER + "\nexport const again = createRequire(location())(DRIVER);",
+    /createRequire calls do not match their pin/,
+  ],
+  [
+    "the constant's name declared again as an enum member",
+    LOADER + '\nexport enum E { DRIVER = "../command/b.js" }',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant's name declared again as a parameter",
+    LOADER + "\nexport function f(DRIVER: string) { return DRIVER; }",
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant's name declared again by let",
+    LOADER + '\nexport function g() { let DRIVER = "x"; return DRIVER; }',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "a second declaration of createRequire",
+    LOADER + "\nexport function h(createRequire: number) { return 1; }",
+    /createRequire call does not match its pin/,
+  ],
+  [
+    "a second declaration of the base function's name",
+    LOADER + "\nexport function k(location: string) { return location; }",
+    /loader name location is not declared exactly once/,
+  ],
+  [
+    "a changed constant statement",
+    LOADER.replace('"better-sqlite3";', '"../command/b.js";'),
+    /loader name DRIVER is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "the constant's name declared again as a quoted enum member",
+    LOADER +
+      '\nexport enum Probe { "DRIVER" = "../command/b.js", Count = 1 }',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant's name declared again as a computed property",
+    LOADER + '\nexport const o = { ["DRIVER"]: 1 };',
+    /loader name DRIVER is not declared exactly once/,
+  ],
+  [
+    "the constant moved inside a function",
+    LOADER.replace(CONSTANT, `export function g() {\n  ${CONSTANT}\n  return DRIVER;\n}`),
+    /loader name DRIVER is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "a base function with a changed body",
+    LOADER.replace(
+      "    return import.meta.url;",
+      '    return new URL("../command/base.js", import.meta.url).href;',
+    ),
+    /loader name location is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "a base function that is not declared",
+    LOADER.replace(LOCATION, ""),
+    /loader name location is not declared exactly once, by a pinned statement/,
+  ],
+  [
+    "a file with no pinned call",
+    LOADER.replace(`export const driver = ${pin.calls[0]};`, ""),
+    /createRequire calls do not match their pin/,
+  ],
+  [
+    "a dynamic import of the bare module spelling",
+    LOADER + '\nexport const m = import("module");',
+    /module outside a pinned loader import/,
+  ],
+  [
+    "a template literal node:module",
+    LOADER + "\nexport const m = import(`node:module`);",
+    /node:module outside a pinned loader import/,
+  ],
+];
+for (const [name, source, pattern] of loaderRefusals)
+  test(`the loader pin refuses ${name}`, () => refused(loader(source), pattern));
+
+test("a dynamic import of node:module in a file with no loader fails", () => {
+  refused(
+    run({ files: { "delta/a.ts": 'export const m = import("node:module");' } }),
+    /node:module outside a pinned loader import/,
+  );
+});
+
+test("createRequire in a file with no loader fails", () => {
+  refused(
+    run({ files: { "delta/a.ts": "export const createRequire = 1;" } }),
+    /createRequire outside a declared loader/,
+  );
+});

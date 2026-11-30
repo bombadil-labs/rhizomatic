@@ -1,28 +1,45 @@
 #!/usr/bin/env node
 // Check local TypeScript source imports at both runtime and declaration time.
-// `--report` prints the actual module edges; the default checks for cycles and
-// rejects imports that escape an internal package through another package's barrel.
+// `--report` prints the actual module edges; the default checks for cycles, rejects imports
+// that escape an owner through another owner's barrel, and checks the tier packages of
+// SPEC-19 (PK-1, PK-2). `--source` scans another source root; `--boundaries` reads other cards.
+// `--partial-source` (with `--source`) marks a fixture tree that holds only some files, so an
+// override for a file that it does not hold is not refused.
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
-import { hostModules, scanBoundarySource } from "./package-boundary-scan.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  hostModules,
+  packageDrivers,
+  packageTiers,
+  scanBoundarySource,
+} from "./package-boundary-scan.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sourceArgument = process.argv.indexOf("--source");
-if (sourceArgument !== -1 && !process.argv[sourceArgument + 1])
-  throw new Error("missing --source path");
-const src =
-  sourceArgument === -1
-    ? join(root, "implementations", "ts", "src")
-    : resolve(process.argv[sourceArgument + 1]);
+function option(name, fallback) {
+  const index = process.argv.indexOf(name);
+  if (index === -1) return fallback;
+  if (!process.argv[index + 1]) throw new Error(`missing ${name} path`);
+  return resolve(process.argv[index + 1]);
+}
+const production = join(root, "implementations", "ts", "src");
+const src = option("--source", production);
+const partialSource = process.argv.includes("--partial-source");
+if (partialSource && !process.argv.includes("--source"))
+  throw new Error("--partial-source needs --source");
+if (partialSource && realpathSync(src) === realpathSync(production))
+  throw new Error("--partial-source may not name the production source tree");
 const require = createRequire(
   join(root, "implementations", "ts", "package.json"),
 );
 const ts = require("typescript");
 const report = process.argv.includes("--report");
 const cards = JSON.parse(
-  readFileSync(join(root, "contracts/command/BOUNDARIES.json"), "utf8"),
+  readFileSync(
+    option("--boundaries", join(root, "contracts/command/BOUNDARIES.json")),
+    "utf8",
+  ),
 ).cards;
 if (
   !Array.isArray(cards) ||
@@ -30,12 +47,40 @@ if (
 )
   throw new Error("invalid boundary owner inventory");
 const owners = new Set(cards.map((c) => c.id));
+const isPackage = (name) =>
+  typeof name === "string" &&
+  name !== "aggregate" &&
+  Object.hasOwn(packageTiers, name);
 for (const card of cards) {
   if (
     !Array.isArray(card.allowed_dependencies) ||
     card.allowed_dependencies.some((id) => !owners.has(id))
   )
     throw new Error(`invalid declared dependencies: ${card.id}`);
+  if (card.id === "aggregate")
+    throw new Error("a card may not be named aggregate");
+  if (card.package === undefined)
+    throw new Error(`card ${card.id} declares no package`);
+  if (!isPackage(card.package))
+    throw new Error(`invalid package: ${card.id}`);
+  if (
+    card.package_files !== undefined &&
+    (!Array.isArray(card.package_files) ||
+      card.package_files.some(
+        (o) => typeof o?.file !== "string" || !isPackage(o.package),
+      ))
+  )
+    throw new Error(`invalid package files: ${card.id}`);
+  for (const { file } of card.package_files ?? [])
+    if (
+      file
+        .split("/")
+        .some((part) => part === "" || part === "." || part === "..") ||
+      file.includes("\\")
+    )
+      throw new Error(
+        `package override is not an exact path under src: ${card.id} ${file}`,
+      );
 }
 const allowedDependencies = Object.fromEntries(
   cards.map((c) => [c.id, c.allowed_dependencies]),
@@ -45,21 +90,36 @@ function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")
-      ? [path]
-      : [];
+    if (!entry.name.endsWith(".ts") || entry.name.endsWith(".d.ts"))
+      throw new Error(
+        `${fileName(path)}: a source file of a kind that the graph check does not read; only .ts files that are not .d.ts may sit under src`,
+      );
+    return [path];
   });
 }
 
-function packageOf(path) {
+function ownerOf(path) {
   const parts = relative(src, path).split(sep);
+  if (parts.length > 1 && parts[0] === "aggregate")
+    throw new Error(
+      `undeclared owner: aggregate (${fileName(path)}); only files directly in src belong to the aggregate`,
+    );
   return parts.length === 1 ? "aggregate" : parts[0];
 }
 
+const fileName = (path) => relative(src, path).split(sep).join("/");
+
 function localTarget(from, specifier) {
   if (!specifier.startsWith(".")) return undefined;
+  if (
+    fileURLToPath(new URL(specifier, pathToFileURL(from))) !==
+    resolve(dirname(from), specifier)
+  )
+    throw new Error(
+      `${relative(src, from)}: unsupported local import specifier ${specifier}`,
+    );
   const path = resolve(dirname(from), specifier.replace(/\.js$/, ".ts"));
-  if (!path.startsWith(src + sep) || !existsSync(path)) {
+  if (!path.startsWith(src + sep) || !existsSync(path) || !scanned.has(path)) {
     throw new Error(
       `${relative(src, from)}: unresolved local import ${specifier}`,
     );
@@ -68,6 +128,8 @@ function localTarget(from, specifier) {
 }
 
 const files = sourceFiles(src).sort();
+const scanned = new Set(files);
+for (const f of files) ownerOf(f);
 const edges = [];
 for (const from of files) {
   const ast = ts.createSourceFile(
@@ -76,7 +138,7 @@ for (const from of files) {
     ts.ScriptTarget.Latest,
     true,
   );
-  if (packageOf(from) === "aggregate" && relative(src, from) !== "index.ts") {
+  if (ownerOf(from) === "aggregate" && relative(src, from) !== "index.ts") {
     if (
       ast.statements.length !== 1 ||
       !ts.isExportDeclaration(ast.statements[0])
@@ -90,14 +152,14 @@ for (const from of files) {
     ts,
     ast,
     relative(src, from).split(sep).join("/"),
-    packageOf(from),
+    ownerOf(from),
   )) {
     const to = localTarget(from, edge.specifier);
     if (to) {
       const fromFile = relative(src, from).split(sep).join("/");
       const toFile = relative(src, to).split(sep).join("/");
       if (
-        packageOf(from) !== "aggregate" &&
+        ownerOf(from) !== "aggregate" &&
         !hostModules[fromFile] &&
         hostModules[toFile]
       ) {
@@ -150,35 +212,72 @@ const declarationCycle = findCycle(
   edges.map((e) => [e.from, e.to]),
 );
 
-const packageEdges = edges.filter(
-  (e) =>
-    packageOf(e.from) !== packageOf(e.to) && packageOf(e.from) !== "aggregate",
+const ownerEdges = edges.filter(
+  (e) => ownerOf(e.from) !== ownerOf(e.to) && ownerOf(e.from) !== "aggregate",
 );
-const packages = new Set(files.map(packageOf).filter((p) => p !== "aggregate"));
-for (const pkg of packages) {
-  if (!(pkg in allowedDependencies))
-    throw new Error(`undeclared package: ${pkg}`);
+const sourceOwners = new Set(
+  files.map(ownerOf).filter((p) => p !== "aggregate"),
+);
+for (const owner of sourceOwners) {
+  if (!(owner in allowedDependencies))
+    throw new Error(`undeclared owner: ${owner}`);
 }
-for (const e of packageEdges) {
-  if (packageOf(e.to) === "aggregate") {
+for (const e of ownerEdges) {
+  if (ownerOf(e.to) === "aggregate") {
     throw new Error(
       `${relative(src, e.from)} imports aggregate ${relative(src, e.to)}`,
     );
   }
-  if (!allowedDependencies[packageOf(e.from)]?.includes(packageOf(e.to))) {
+  if (!allowedDependencies[ownerOf(e.from)]?.includes(ownerOf(e.to))) {
     throw new Error(
-      `undeclared ${e.kind} package edge: ${packageOf(e.from)} -> ${packageOf(e.to)} (${relative(src, e.from)} -> ${relative(src, e.to)})`,
+      `undeclared ${e.kind} owner edge: ${ownerOf(e.from)} -> ${ownerOf(e.to)} (${relative(src, e.from)} -> ${relative(src, e.to)})`,
     );
   }
 }
-const packageCycle = findCycle(
-  packages,
-  packageEdges.map((e) => [packageOf(e.from), packageOf(e.to)]),
+const ownerCycle = findCycle(
+  sourceOwners,
+  ownerEdges.map((e) => [ownerOf(e.from), ownerOf(e.to)]),
 );
-if (packageCycle)
+if (ownerCycle)
   throw new Error(
-    `package cycle (runtime or declarations): ${packageCycle.join(" -> ")}`,
+    `owner cycle (runtime or declarations): ${ownerCycle.join(" -> ")}`,
   );
+
+const card = new Map(cards.map((c) => [c.id, c]));
+const packageOf = new Map(
+  files.map((f) => [
+    f,
+    ownerOf(f) === "aggregate" ? "aggregate" : card.get(ownerOf(f)).package,
+  ]),
+);
+const overridden = new Set();
+for (const c of cards) {
+  for (const { file, package: name } of c.package_files ?? []) {
+    const path = join(src, ...file.split("/"));
+    if (!packageOf.has(path)) {
+      if (partialSource) continue;
+      throw new Error(`package override matches no file: ${c.id} ${file}`);
+    }
+    if (ownerOf(path) !== c.id || overridden.has(path))
+      throw new Error(
+        `${fileName(path)}: two packages (owner ${ownerOf(path)}, override in card ${c.id})`,
+      );
+    overridden.add(path);
+    packageOf.set(path, name);
+  }
+}
+for (const e of edges) {
+  const from = packageOf.get(e.from);
+  const to = packageOf.get(e.to);
+  if (
+    from !== to &&
+    !(packageTiers[to] < packageTiers[from]) &&
+    packageDrivers[from] !== to
+  )
+    throw new Error(
+      `${e.kind} package edge against the tier order: ${from} -> ${to} (${fileName(e.from)} -> ${fileName(e.to)})`,
+    );
+}
 
 if (report) {
   for (const e of edges) {
@@ -186,11 +285,11 @@ if (report) {
       `${relative(src, e.from)} -> ${relative(src, e.to)} [${e.kind}]`,
     );
   }
-  console.log("Package edges:");
+  console.log("Owner edges:");
   for (const e of [
     ...new Set(
-      packageEdges.map(
-        (e) => `${packageOf(e.from)} -> ${packageOf(e.to)} [${e.kind}]`,
+      ownerEdges.map(
+        (e) => `${ownerOf(e.from)} -> ${ownerOf(e.to)} [${e.kind}]`,
       ),
     ),
   ].sort())
@@ -201,5 +300,5 @@ if (report) {
     );
 }
 console.log(
-  `Package graph green: ${files.length} modules, ${edges.length} local imports, ${packages.size} internal packages.`,
+  `Package graph green: ${files.length} modules, ${edges.length} local imports, ${sourceOwners.size} owners, ${new Set(packageOf.values()).size} packages with the aggregate.`,
 );

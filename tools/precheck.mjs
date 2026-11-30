@@ -32,6 +32,8 @@ const steps = [
   ["materialization packet", root, "node contracts/materialization/validate.mjs --self-test"],
   ["command contracts and TS export inventory", root, "node tools/check-command-contracts.mjs --self-test"],
   ["package graph", root, "node tools/check-package-graph.mjs"],
+  ["vector packages", root, "node tools/check-vector-packages.mjs"],
+  ["package and vector package rules", root, "node --test tools/check-package-graph.test.mjs tools/check-vector-packages.test.mjs"],
   ["Rust boundaries and dependency inventory", root, "node tools/check-rust-command-boundaries.mjs"],
   ["Rust inventory adopt rules", root, "node --test tools/rust-inventory-adopt.test.mjs"],
   ["Rust test programs stay few", root, "node --test tools/check-rust-test-programs.test.mjs"],

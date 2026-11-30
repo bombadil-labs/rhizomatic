@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { hostModules } from "./package-boundary-scan.mjs";
+const loader = hostModules["storage/sqlite-store.ts"].loader;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = mkdtempSync(join(tmpdir(), "command-boundary-"));
 try {
@@ -100,7 +102,7 @@ try {
         "delta/a.ts": 'import type { X } from "../syntax/b.js";',
         "syntax/b.ts": "export type X=string;",
       },
-      /undeclared type package edge/,
+      /undeclared type owner edge/,
     ],
     [
       "runtime upward",
@@ -108,7 +110,7 @@ try {
         "delta/a.ts": 'import { x } from "../syntax/b.js";',
         "syntax/b.ts": "export const x=1;",
       },
-      /undeclared runtime package edge/,
+      /undeclared runtime owner edge/,
     ],
     [
       "aggregate import",
@@ -134,7 +136,7 @@ try {
         "delta/a.ts": 'export type X=import("../syntax/b.js").X;',
         "syntax/b.ts": "export type X=string;",
       },
-      /undeclared type package edge/,
+      /undeclared type owner edge/,
     ],
     [
       "type reexport upward",
@@ -142,7 +144,7 @@ try {
         "delta/a.ts": 'export { type X } from "../syntax/b.js";',
         "syntax/b.ts": "export type X=string;",
       },
-      /undeclared type package edge/,
+      /undeclared type owner edge/,
     ],
     [
       "dynamic literal upward",
@@ -150,7 +152,7 @@ try {
         "delta/a.ts": 'import("../syntax/b.js");',
         "syntax/b.ts": "export const x=1;",
       },
-      /undeclared runtime package edge/,
+      /undeclared runtime owner edge/,
     ],
     [
       "external dynamic aggregate",
@@ -260,7 +262,12 @@ try {
     }
     const result = spawnSync(
       process.execPath,
-      [join(root, "tools/check-package-graph.mjs"), "--source", fixture],
+      [
+        join(root, "tools/check-package-graph.mjs"),
+        "--source",
+        fixture,
+        "--partial-source",
+      ],
       { encoding: "utf8" },
     );
     if (result.status === 0 || !pattern.test(result.stderr))
@@ -303,7 +310,13 @@ try {
       "declared module location",
       {
         "storage/sqlite-store.ts":
-          'export const source=typeof import.meta.url==="string"?import.meta.url:typeof __filename;',
+          [
+            loader.import,
+            'import { isAbsolute } from "node:path";',
+            ...loader.statements,
+            `export const driver = ${loader.calls[0]};`,
+            'export const source=typeof import.meta.url==="string"?import.meta.url:typeof __filename;',
+          ].join("\n"),
       },
     ],
     [
@@ -322,7 +335,12 @@ try {
     }
     const result = spawnSync(
       process.execPath,
-      [join(root, "tools/check-package-graph.mjs"), "--source", fixture],
+      [
+        join(root, "tools/check-package-graph.mjs"),
+        "--source",
+        fixture,
+        "--partial-source",
+      ],
       { encoding: "utf8" },
     );
     if (result.status !== 0)

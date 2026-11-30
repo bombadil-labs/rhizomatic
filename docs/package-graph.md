@@ -77,6 +77,45 @@ internal source cycles within a package but rejects cycles and undeclared edges 
 The aggregate public barrel is excluded as an entry point and cannot be imported by an internal
 package.
 
+## Tier packages (SPEC-19 stage A)
+
+The 14 directories above are owners. SPEC-19 groups them into tier packages. Each card in
+[BOUNDARIES.json](../contracts/command/BOUNDARIES.json) names its default `package`. Its
+`package_files` list gives exact file overrides: `storage/sqlite-store.ts` and
+`storage/sqlite-statements.ts` belong to `store-sqlite` and keep the `storage` owner. The
+source-root files belong to the aggregate.
+
+```text
+algebra (1) < store, store-sqlite (2) < peer (3) < command (4) < aggregate
+```
+
+The graph check refuses a card with no package, a file with two, and an override that matches no
+file or is not an exact path under `src`. A fixture tree that holds only some files passes
+`--partial-source` with `--source`; then an override for a file that it does not hold is not
+refused. A file may import its own package and lower tiers. The driver `store-sqlite` may also
+import `store`. The owner rules above still apply to every import.
+
+The check reads only `.ts` files that are not `.d.ts`, and it refuses any other file under `src`.
+It refuses a local import specifier with `#` or `?`, or one that a URL resolves to another path.
+The only module loader is pinned in `hostModules` by exact source text: its import, its calls,
+and the top-level statements that declare each name in a call. Any other use of `node:module`
+or `createRequire` is refused, also forms that TypeScript accepts, such as a namespace import.
+A change to loader code needs a change to the pin, and that is the review point.
+`tools/package-boundary-scan.mjs` holds the tier order.
+
+The check stops an import across a tier boundary that a developer writes by mistake. It is not a
+proof against code that is written to deceive it. A declared host module still needs review by a
+person, and the loader pin marks where.
+
+`tools/check-package-graph.test.mjs` plants each refusal.
+
+[vector-packages.json](../contracts/vector-packages.json) gives every vector file one accountable
+package. It records the runs that SPEC-19 §4 states, and the memory, SQLite, store-backed read
+and mixed-witness runs that exist today. An `existing` run names its test or tool files. A
+`pending` run is one that §4 requires and no test runs yet. `node tools/check-vector-packages.mjs`
+refuses a vector file with no entry, an entry that names a missing file, an existing run with no
+test or tool file, and a pending run that names one.
+
 ## Command profile boundaries
 
 Command descriptions belong to `command-data`, which depends only on `delta`; pure reading does not grant execution authority. `command` composes declared semantic owners and explicit host capabilities. Complete definition closure belongs to `schema`, exact signed definition parsing to `schema-load`, reading variable substitution to `syntax`, canonical View decoding to `resolve-kernel`, and coherent durable source capture to `federation`.
