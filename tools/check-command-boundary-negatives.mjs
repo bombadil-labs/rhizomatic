@@ -115,8 +115,9 @@ try {
     [
       "aggregate import",
       {
-        "delta/a.ts": 'import { x } from "../index.js";',
-        "index.ts": "export const x=1;",
+        "delta/a.ts": 'import { x } from "../alias.js";',
+        "alias.ts": 'export { x } from "./delta/b.js";',
+        "delta/b.ts": "export const x=1;",
       },
       /imports aggregate/,
     ],
