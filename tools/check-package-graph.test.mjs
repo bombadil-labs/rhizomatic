@@ -366,6 +366,13 @@ test("the pinned loader passes", () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("the pinned loader passes beside a computed key that reads the constant", () => {
+  const result = loader(
+    LOADER + '\nexport const driverLabels = { [DRIVER]: "SQLite" };',
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
+
 const loaderRefusals = [
   [
     "a dynamic import of node:module in the loader file",

@@ -220,7 +220,7 @@ export function scanBoundarySource(ts, ast, file, owner) {
       fail(`${node.text} outside a pinned loader import`);
     const declared = ts.isComputedPropertyName(node) ? node.expression : node;
     if (
-      (ts.isIdentifier(declared) ||
+      ((ts.isIdentifier(declared) && declared === node) ||
         ts.isStringLiteral(declared) ||
         ts.isNoSubstitutionTemplateLiteral(declared)) &&
       node.parent?.name === node &&
