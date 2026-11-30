@@ -59,15 +59,16 @@ paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
 2. In `implementations/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    `cargo test`, `cargo clippy --lib -- -D warnings`.
 3. In `implementations/rust`, the two release cost rails:
-   `cargo test --release --test witness -- --ignored --exact store_views::a_per_view_scan_in_the_release_turns_rail_four_red store_views::a_per_view_scan_turns_the_held_views_rail_red`.
-   Two tests must pass. Then `cargo test --release --test witness store_cost::`.
+   `cargo test --release -p rhizomatic --test witness -- --ignored --exact store_views::a_per_view_scan_in_the_release_turns_rail_four_red store_views::a_per_view_scan_turns_the_held_views_rail_red`.
+   Two tests must pass. Then `cargo test --release -p rhizomatic --test witness store_cost::`.
 4. The WASM clippy and build, as the Rust witness job of `.github/workflows/ci.yml` runs them.
 5. At the root: `node tools/precheck.mjs` and `node tools/check-rust-command-boundaries.mjs`.
 6. At the root: the `node --test` line of the `contracts` job of `ci.yml`.
 7. Run `node tools/check-all.mjs haskell elixir` for a change to `vectors/` or to the Haskell or
    Elixir witness. Run it for a change to the delta, hash or canonical encoding code of the other
-   witnesses: `implementations/ts/packages/algebra/src/delta/`, and `delta.rs`, `hash.rs` and
-   `cbor.rs` in `implementations/rust/src/`. Run it where GHC and Elixir are installed. When they
+   witnesses: `implementations/ts/packages/algebra/src/delta/`, and the Rust modules `delta`,
+   `hash` and `cbor`. `rustMap` in `tools/package-boundary-scan.mjs` gives the file of each Rust
+   module. Run it where GHC and Elixir are installed. When they
    are not, say so in the body. CI runs them for a code change.
 
 What a change can skip:

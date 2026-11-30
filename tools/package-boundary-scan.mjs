@@ -1,7 +1,7 @@
 // Direct source-boundary enforcement. This is not a proof of transitive purity:
 // declared crypto intrinsics and capability adapters still require review.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 
 // SPEC-19 §3: the tier of each package. A package imports its own package and lower tiers only.
 // A driver may also import the main package of its own tier.
@@ -121,6 +121,237 @@ export const rustSourceReads = {
   file: "implementations/rust/tests/support/ts_source.rs",
   keys: { STORE_TS: "storage/store.ts" },
 };
+
+// SPEC-19 D-13: the Rust source map. It is the one place that names where a Rust module lives and
+// which package holds it. A module is a file stem, and each module has one crate. `lib` is the
+// root of the facade, and `wasm` is the facade's own module. A crate's source root is
+// `<directory>/<crateDirectory(crate)>/src`, and a package's root file is `lib.rs` there. D3 moves
+// the files: it changes the four tier package names and the body of `crateDirectory`, and nothing
+// else here. `tools/check-rust-command-boundaries.mjs` proves on every row of the live inventory
+// that this assignment agrees with the owner function of `examples/command_inventory.rs` and the
+// `package` of each card in `contracts/command/BOUNDARIES.json`.
+export const rustMap = {
+  directory: "implementations/rust",
+  packages: {
+    algebra: "rhizomatic",
+    store: "rhizomatic",
+    peer: "rhizomatic",
+    command: "rhizomatic",
+    facade: "rhizomatic",
+  },
+  crateDirectory: () => ".",
+  modules: {
+    algebra: [
+      "algebra_internal", "alias", "anchored", "b64u", "cbor", "delta", "eval", "evaluation_budget",
+      "evidence_codec", "hash", "hview", "hview_envelope", "json_profile", "lens_binding",
+      "parse_error", "pred", "reading_appearance", "reading_budget", "reading_wire_budget",
+      "resolution", "resolve_evidence", "schema", "schema_deltas", "set", "sign", "strict",
+      "term_io", "term_json", "types",
+    ],
+    store: [
+      "materialization_store", "memory_store", "pack", "store", "store_admission",
+      "store_conformance", "store_digest", "store_follow", "store_fresh", "store_held",
+      "store_internal", "store_open", "store_with_snapshot",
+    ],
+    peer: [
+      "arrival", "durable_state", "entry", "erasure_filter", "http", "materialization_control",
+      "materialization_peer", "materialization_source", "materialize", "ordinary_journal",
+      "ordinary_journal_peer", "ordinary_quota", "peer", "peer_identity", "peer_internal",
+      "peer_state", "permanent_journal", "preflight", "principal", "reactor",
+      "signed_loose_admission", "single_peer", "store_read", "store_views",
+    ],
+    command: [
+      "command", "command_data", "derivation", "materialization_basis", "materialization_command",
+      "materialization_data", "materialization_evidence", "materialization_input",
+      "materialization_lifecycle", "materialization_result", "materialization_values",
+    ],
+    facade: ["lib", "wasm"],
+  },
+};
+// The tier of each crate (SPEC-19 §3). A module uses modules of its own tier and lower tiers only.
+export const rustTiers = { algebra: 1, store: 2, peer: 3, command: 4, facade: 5 };
+// PK-2 and D-8: the crates that each crate may depend on. `command` does not depend on `store`.
+export const rustCrateDependencies = {
+  algebra: [],
+  store: ["algebra"],
+  peer: ["algebra", "store"],
+  command: ["algebra", "peer"],
+  facade: ["algebra", "store", "peer", "command"],
+};
+// PK-3 and SPEC-16 MR-22: a route module that forwards names of other owners. Through the route,
+// a file of a `from` crate may use an item that one of the `defines` owners defines, although its
+// own owner rules do not allow that owner and its crate may not depend on the crate of that item.
+// The TypeScript twins are the two facade aliases of C-16.
+export const rustRoutes = {
+  materialization_peer: { from: ["command"], defines: ["reactor", "storage"] },
+  resolve_evidence: { from: ["command"], defines: ["algebra"] },
+};
+
+// The paths of a Rust map: the crate, package and file of each module, the source roots, the
+// root file of each package and the manifests. A fixture passes its own map.
+export function rustLayout(map = rustMap) {
+  const crateOf = new Map();
+  for (const [crate, modules] of Object.entries(map.modules))
+    for (const module of modules) {
+      if (crateOf.has(module)) throw new Error(`the Rust map gives the module ${module} two crates`);
+      crateOf.set(module, crate);
+    }
+  const crateDir = (crate) => posix.join(map.directory, map.crateDirectory(crate));
+  const sourceRoot = (crate) => posix.join(crateDir(crate), "src");
+  const crateOfModule = (module) => {
+    if (!crateOf.has(module)) throw new Error(`the Rust map has no module ${module}`);
+    return crateOf.get(module);
+  };
+  const sourcePath = (module) => posix.join(sourceRoot(crateOfModule(module)), `${module}.rs`);
+  const crates = Object.keys(map.modules);
+  const packageRoots = {};
+  for (const c of crates) {
+    const at = posix.join(sourceRoot(c), "lib.rs");
+    const name = map.packages[c];
+    if (packageRoots[name] && packageRoots[name] !== at)
+      throw new Error(`the Rust map gives the package ${name} two roots`);
+    packageRoots[name] = at;
+  }
+  const modules = [...crateOf.keys()].sort();
+  const byPath = new Map(modules.map((m) => [sourcePath(m), m]));
+  const unique = (values) => [...new Set(values)].sort();
+  return {
+    map,
+    directory: map.directory,
+    crates,
+    modules,
+    crateOf: crateOfModule,
+    packageOf: (module) => map.packages[crateOfModule(module)],
+    sourcePath,
+    moduleOfPath: (path) => byPath.get(path),
+    sourceRoots: unique(crates.map(sourceRoot)),
+    packageRoots,
+    facadePackage: map.packages.facade,
+    facadeRoot: packageRoots[map.packages.facade],
+    manifests: unique(crates.map((c) => posix.join(crateDir(c), "Cargo.toml"))),
+  };
+}
+export const rustSource = rustLayout();
+// A path of the map relative to the Rust directory, for a tool that copies the Rust tree.
+export const rustRelative = (path, layout = rustSource) => posix.relative(layout.directory, path);
+// What a disposable copy of the Rust tree needs from the map: every manifest and every source
+// root, relative to the Rust directory. The tool adds the lockfile, `examples` and `tests`.
+export const rustWorkspaceInputs = (layout = rustSource) =>
+  [...layout.manifests, ...layout.sourceRoots].map((p) => rustRelative(p, layout));
+
+// The Rust tests read Rust source by path only through this file. Each constant is the value that
+// the map gives its key: every source root, the root of every package, or the file of `reactor`.
+export const rustOwnSourceReads = {
+  file: "implementations/rust/tests/support/rust_source.rs",
+  keys: ["CRATE_ROOTS", "REACTOR_RS", "SOURCE_DIRS"],
+};
+
+// D-13: the map against the disk and against the Rust files that name Rust source by path.
+// - Each file of a source root is the file of a module of the map or the root of a package, and
+//   each module of the map has its file. A source root holds no directory.
+// - `rustOwnSourceReads.file` holds exactly its constants, each written as
+//   `concat!(env!("CARGO_MANIFEST_DIR"), "<path>")` or a slice of them, with the map's values.
+// - Each `#[path = "..."]` of a Rust test or example that leaves `tests` and `examples` names the
+//   file that the map gives the module of that file name. A path attribute in another form is
+//   refused.
+// - No file in `rustPathScope` names a Rust source path in one of `rustPathForms`.
+export function checkRustSourceMap(repository, layout = rustSource) {
+  const rust = join(repository, layout.directory);
+  const label = (path) => relative(repository, path).split(sep).join("/");
+  const files = new Set([...layout.modules.map(layout.sourcePath), ...Object.values(layout.packageRoots)]);
+  for (const at of layout.sourceRoots) {
+    if (!existsSync(join(repository, at))) throw new Error(`${at}: a Rust source root of the map does not exist`);
+    for (const e of readdirSync(join(repository, at), { withFileTypes: true })) {
+      const path = posix.join(at, e.name);
+      if (e.isDirectory() || !files.has(path))
+        throw new Error(`${path}: a file in a Rust source root that the Rust map does not name. Add its module to rustMap in tools/package-boundary-scan.mjs`);
+    }
+  }
+  for (const path of files)
+    if (!existsSync(join(repository, path))) throw new Error(`${path}: the Rust map names a file that does not exist`);
+  const own = readFileSync(join(repository, rustOwnSourceReads.file), "utf8");
+  const found = [...own.matchAll(/pub const (\w+): &(?:str|\[&str\]) =\s*(&\[[^\]]*\]|concat!\([^;]*\));/g)];
+  if ((own.match(/\bconst\b/g) ?? []).length !== found.length || found.map((m) => m[1]).sort().join() !== rustOwnSourceReads.keys.join())
+    throw new Error(`${rustOwnSourceReads.file} must hold exactly the constants ${rustOwnSourceReads.keys.join(", ")}, each as concat!(env!("CARGO_MANIFEST_DIR"), "<path>") or a slice of them`);
+  const want = {
+    SOURCE_DIRS: layout.sourceRoots,
+    CRATE_ROOTS: [...new Set(Object.values(layout.packageRoots))].sort(),
+    REACTOR_RS: [layout.sourcePath("reactor")],
+  };
+  for (const [, name, body] of found) {
+    const parts = [...body.matchAll(/concat!\(\s*env!\("CARGO_MANIFEST_DIR"\),\s*"([^"]*)",?\s*\)/g)];
+    const got = parts.map((m) => label(resolve(rust + m[1]))).sort();
+    if (parts.length !== (body.match(/concat!/g) ?? []).length || (!body.startsWith("&[") && parts.length !== 1) || got.join() !== want[name].join())
+      throw new Error(`${rustOwnSourceReads.file}: ${name} reads ${got.join(", ") || "no path in the form"}, but the map gives ${want[name].join(", ")}`);
+  }
+  const allowed = new Set();
+  for (const file of ["tests", "examples"].flatMap((d) => walkFiles(join(rust, d))).filter((f) => f.endsWith(".rs"))) {
+    const text = readFileSync(file, "utf8");
+    const attributes = [...text.matchAll(/^[ \t]*#\[path = "([^"]+)"\][ \t]*$/gm)];
+    if ((text.match(/#!?\[[^\]]*\bpath\s*=/g) ?? []).length !== attributes.length)
+      throw new Error(`${label(file)}: a path attribute in a form that the Rust map check does not read. Write #[path = "<file>"] alone on its line`);
+    for (const m of attributes) {
+      const target = label(resolve(dirname(file), m[1]));
+      if ([`${layout.directory}/tests/`, `${layout.directory}/examples/`].some((d) => target.startsWith(d))) continue;
+      const module = m[1].split("/").at(-1).replace(/\.rs$/, "");
+      const at = layout.modules.includes(module) ? layout.sourcePath(module) : "no file";
+      if (at !== target)
+        throw new Error(`${label(file)}: #[path = "${m[1]}"] names ${target}, but the Rust map puts ${module} at ${at}`);
+      allowed.add(`${label(file)}\n${m[0]}`);
+    }
+  }
+  checkRustPathLiterals(repository, layout, allowed);
+}
+const walkFiles = (dir) =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walkFiles(join(dir, e.name)) : [join(dir, e.name)],
+      )
+    : [];
+// The files that may not name a Rust source path: the tools, CI, the agent rules, and the Rust
+// tests and examples. The map, the file of `rustOwnSourceReads` and the test of this check, which
+// plants each form, are exempt. Documents of `implementations/rust`, `docs/package-graph.md`, the
+// manifests, the production source and the history (spec, changelog, audits) are not read.
+export const rustPathScope = {
+  roots: ["tools", "implementations/rust/tests", "implementations/rust/examples", ".github", "docs/process"],
+  exempt: ["tools/package-boundary-scan.mjs", rustOwnSourceReads.file, "tools/check-rust-source-map.test.mjs"],
+  // Exact lines that join a TypeScript source root. They name no Rust file.
+  typescript: [
+    'tools/check-package-graph.test.mjs\n    const link = join(dir, "src");',
+    'tools/source-fixture.mjs\n      return join(dir, "src", ...key.split("/"));',
+  ],
+};
+// The forms that the scan reads. It reads each line of a file in scope as text, comments included.
+// 1. `rust/src` anywhere in a line.
+// 2. `src/<module>.rs` for a module of the map.
+// 3. A string in single or double quotes, or in backquotes outside Markdown, whose text is `src`,
+//    starts with `src/`, `/src` or `../src`, or ends with `/src`, and does not end with a
+//    TypeScript or JavaScript extension: a source root that a tool joins from parts. The scan cannot tell a Rust root from another root, so it refuses each one that
+//    `rustPathScope.typescript` does not pin.
+// It does not read a path built from smaller parts, or held in a file outside its scope.
+export const rustPathForms = (layout = rustSource) => [
+  [/rust\/src/, "names implementations/rust/src"],
+  [new RegExp(`\\bsrc/(${layout.modules.join("|")})\\.rs\\b`), "names a Rust module file"],
+  [/(['"])(src|src\/[^'"]*|\.\.\/src[^'"]*|\/src[^'"]*|[^'"]*\/src)(?<!\.[cm]?[jt]sx?)\1/, "names a source root in a string"],
+  [/`(src|src\/[^`]*|\.\.\/src[^`]*|\/src[^`]*|[^`]*\/src)(?<!\.[cm]?[jt]sx?)`/, "names a source root in a string", "code"],
+];
+export function checkRustPathLiterals(repository, layout = rustSource, allowed = new Set()) {
+  const label = (path) => relative(repository, path).split(sep).join("/");
+  const pinned = new Set(rustPathScope.typescript);
+  const forms = rustPathForms(layout);
+  for (const file of rustPathScope.roots.flatMap((r) => walkFiles(join(repository, r)))) {
+    const name = label(file);
+    if (rustPathScope.exempt.includes(name) || !/\.(m?js|rs|ya?ml|md|json|toml|sh)$/.test(name)) continue;
+    const markdown = name.endsWith(".md");
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      const key = `${name}\n${line}`;
+      if (allowed.has(key) || pinned.has(key)) continue;
+      for (const [form, what, kind] of forms)
+        if (!(kind === "code" && markdown) && form.test(line))
+          throw new Error(`${name} ${what}: ${line.trim()}. Read a Rust source path from rustMap in tools/package-boundary-scan.mjs (SPEC-19 D-13)`);
+    }
+  }
+}
 
 export const boundaryCards = (repository) =>
   JSON.parse(
@@ -340,7 +571,7 @@ export function rustStringLiterals(text, name) {
 // Outside that file, no string literal of a Rust test or example ends with `.ts`.
 export function checkRustSourceReads(repository) {
   const ts = join(repository, tsDirectory);
-  const rust = join(repository, "implementations/rust");
+  const rust = join(repository, rustMap.directory);
   const shared = join(repository, rustSourceReads.file);
   const text = readFileSync(shared, "utf8");
   const found = [

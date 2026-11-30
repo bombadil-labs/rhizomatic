@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { rustSource } from './package-boundary-scan.mjs';
 
 const FEATURE_OFF = 'cargo clippy --lib -- -D warnings';
 const GATED_PUBLIC = '#[cfg(feature = "wrong-holders")]\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ViewQuirk {';
@@ -53,7 +54,7 @@ const live = {
   cargo: read('../implementations/rust/Cargo.toml'),
   ci: read('../.github/workflows/ci.yml'),
   precheck: read('./precheck.mjs'),
-  views: read('../implementations/rust/src/store_views.rs'),
+  views: read(`../${rustSource.sourcePath('store_views')}`),
 };
 
 test('the Rust wrong holders are public only with the feature wrong-holders, which only the tests turn on', () => {

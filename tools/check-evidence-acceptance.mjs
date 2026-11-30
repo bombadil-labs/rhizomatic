@@ -4,6 +4,7 @@ import {dirname,resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {requireNamedPasses,rustTestProgramPackage} from './cargo-test-count.mjs';
 import {expectedVectorEvidence,readAssertionEvidence,validateAssertionEvidence,accountingSensitivity} from './check-evidence-accounting.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const out=resolve(process.env.M1_ARTIFACT_DIR??join(root,'artifacts/materialization-m1'));mkdirSync(out,{recursive:true});
@@ -14,7 +15,8 @@ const run=(cmd,args,name)=>{const r=spawnSync(cmd,args,{cwd:root,encoding:'utf8'
 const tsLog=run(join(root,'implementations/ts/node_modules/.bin/vitest'),['run','--root','implementations/ts','test/evidence-envelope.test.ts','test/evidence-verification.test.ts','--reporter=default','--reporter=json','--outputFile',join(out,'TS-TESTS.json')],'ts');
 const ts=JSON.parse(readFileSync(join(out,'TS-TESTS.json')));assert.equal(ts.success,true);assert.equal(ts.numFailedTests,0);
 const discovered=ts.testResults.flatMap(r=>r.assertionResults).filter(a=>a.status==='passed').flatMap(a=>a.fullName.match(/env_[a-z_]+/g)??[]);
-const rust=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','--test','witness','--test','private_source','--','evidence_envelope::','evidence_budget::','evidence_verification::','--nocapture'],'rust');
+const evidenceFilters=['evidence_envelope::','evidence_budget::','evidence_verification::'];
+const rust=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','-p',rustTestProgramPackage,'--test','witness','--test','private_source','--',...evidenceFilters,'--nocapture'],'rust');requireNamedPasses(rust,evidenceFilters,{each:'some',label:'rust'});
 const rustCases=[...rust.matchAll(/materialization-case:\"?(env_[a-z_]+)\"?/g)].map(m=>m[1]);
 const codecOnly=required.filter(id=>id!=='env_fixed_mixed_routes');
 assert.deepEqual([...new Set(discovered)].filter(id=>id!=='env_fixed_mixed_routes').sort(),codecOnly);

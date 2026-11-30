@@ -14,6 +14,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   aggregateEntries,
+  checkRustSourceMap,
   checkRustSourceReads,
   entryOfSpecifier,
   hostModules,
@@ -102,7 +103,10 @@ const allowedDependencies = Object.fromEntries(
 );
 
 const map = sourceMap({ ts, cards, partial: partialSource });
-if (!source) checkRustSourceReads(root);
+if (!source) {
+  checkRustSourceReads(root);
+  checkRustSourceMap(root);
+}
 const ownerOf = (path) => map.byPath.get(path).owner;
 const entryOf = (path) => packageEntries[fileName(path)];
 const fileName = (path) => map.byPath.get(path)?.key ?? path;

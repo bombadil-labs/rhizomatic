@@ -161,7 +161,7 @@ jobs:
       - name: cost rails in release mode (the wrong holders that scan every held view go red)
         run: |
           set -o pipefail
-          cargo test --release --test witness -- --ignored --exact \
+          cargo test --release -p rhizomatic --test witness -- --ignored --exact \
             store_views::a_per_view_scan_in_the_release_turns_rail_four_red \
             store_views::a_per_view_scan_turns_the_held_views_rail_red | tee "$RUNNER_TEMP/cost-rails.log"
           grep -q "^test result: ok\. 2 passed; 0 failed" "$RUNNER_TEMP/cost-rails.log"
@@ -246,7 +246,7 @@ jobs:
           node tools/check-rust-command-boundaries.mjs
       - name: Harness, planning and accounting regressions
         run: |
-          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/check-release-closed.test.mjs tools/check-build-clean.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs
+          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/check-release-closed.test.mjs tools/check-build-clean.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs
 
   command:
     name: Command profile and mixed towers

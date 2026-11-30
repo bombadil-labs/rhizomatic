@@ -1,6 +1,7 @@
 //! The second integration test program. Its modules compile private source files of the crate
-//! (`#[path = "../src/..."]`), and those files name their siblings as `crate::...`, so they need a
-//! crate root of their own. Every other test is a module of `witness.rs` (AGENTS.md, "Build size").
+//! through `#[path]` attributes, which `tools/package-boundary-scan.mjs` checks against the Rust
+//! source map. Those files name their siblings as `crate::...`, so they need a crate root of their
+//! own. Every other test is a module of `witness.rs` (AGENTS.md, "Build size").
 // Compile the exact private semantic walkers in this test crate; no production I/O.
 // F1 instrumentation compiles the exact core source with a counting wrapper that
 // delegates to the real verifier. No production test hooks or alternate verifier.

@@ -2,7 +2,7 @@
 //! hand-made peer answers `StoreFailure::Integrity` from one call it is told to fail. Each reader
 //! answers that fault unchanged after one read and one run, releases its snapshot, does not run
 //! again, and moves no state. The memory store's own producers and `fsck` are tested inside
-//! `src/memory_store.rs`, where a test can damage the store's private state.
+//! `memory_store.rs`, where a test can damage the store's private state.
 
 use std::cell::Cell;
 use std::rc::Rc;

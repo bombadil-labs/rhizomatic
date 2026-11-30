@@ -378,10 +378,19 @@ fn macro_expressions(m: &syn::Macro) -> Result<Vec<Expr>, String> {
         _ => Err(format!("unsupported production macro {name}")),
     }
 }
+// The modules of every crate of the workspace, and the library names of the other workspace
+// crates. A module name is unique in the workspace, so `crate::<module>` names one file, and a
+// path through another workspace crate (`rhizomatic_algebra::types`) is the same edge as
+// `crate::types`.
+#[derive(Clone, Default)]
+struct Names {
+    modules: BTreeSet<String>,
+    workspace: BTreeSet<String>,
+}
 struct Paths {
     aliases: BTreeMap<String, String>,
     module: String,
-    modules: BTreeSet<String>,
+    names: Names,
     symbol: String,
     impl_name: Option<String>,
     paths: BTreeSet<(String, String)>,
@@ -389,8 +398,17 @@ struct Paths {
     macros: BTreeSet<(String, String)>,
     unsupported: Vec<String>,
 }
-fn module_path(path: &str, module: &str, modules: &BTreeSet<String>) -> Result<String, String> {
+fn module_path(path: &str, module: &str, names: &Names) -> Result<String, String> {
     let parts: Vec<_> = path.split("::").collect();
+    if names.workspace.contains(parts[0]) {
+        if parts.len() < 2 {
+            return Err(format!(
+                "unsupported path to a whole workspace crate {path}"
+            ));
+        }
+        return Ok(format!("crate::{}", parts[1..].join("::")));
+    }
+    let modules = &names.modules;
     match parts.first().copied().unwrap_or("") {
         "self" => Ok(format!("crate::{module}::{}", parts[1..].join("::"))),
         "super" if parts.get(1) == Some(&"super") => {
@@ -462,7 +480,7 @@ impl Paths {
             } else {
                 path
             };
-            match module_path(&path, &self.module, &self.modules) {
+            match module_path(&path, &self.module, &self.names) {
                 Ok(path) => {
                     self.imports.insert((self.symbol.clone(), path.clone()));
                     self.aliases.insert(alias, path);
@@ -495,7 +513,7 @@ impl<'ast> Visit<'ast> for Paths {
                 parts.join("::")
             };
             if parts.len() > 1 || self.aliases.contains_key(first) {
-                match module_path(&path, &self.module, &self.modules) {
+                match module_path(&path, &self.module, &self.names) {
                     Ok(path) => {
                         self.paths.insert((self.symbol.clone(), path));
                     }
@@ -635,22 +653,56 @@ fn record(
     let portable = matches!(module, "command_data" | "command") || symbol == "decode_view";
     exports.push(json!({"id":format!("rust:{module}:{symbol}"),"owner":o,"symbol":symbol,"source":source,"definition":kind,"contract":format!("rhizomatic.{o}/native-api/1"),"classification":if portable{"portable_contract"}else{"native_extension"},"semantics":semantics(o, module, symbol, kind),"cfg":cfg(attrs)}));
 }
+// Where a row comes from: its file, module, item, source region and package.
+struct Position<'a> {
+    source: &'a str,
+    module: &'a str,
+    symbol: &'a str,
+    region: &'a str,
+    package: &'a str,
+}
+// The item that a crate path names, through the public re-exports of modules: a re-export of an
+// item by another module is followed to the module that defines it.
+fn definition(path: &str, reexports: &BTreeMap<(String, String), String>) -> String {
+    let mut path = path.to_string();
+    for _ in 0..16 {
+        let parts: Vec<String> = path
+            .trim_start_matches("crate::")
+            .split("::")
+            .map(str::to_string)
+            .collect();
+        let Some(target) = parts
+            .get(1)
+            .and_then(|name| reexports.get(&(parts[0].clone(), name.clone())))
+        else {
+            break;
+        };
+        path = format!(
+            "{target}{}",
+            parts[2..]
+                .iter()
+                .map(|p| format!("::{p}"))
+                .collect::<String>()
+        );
+    }
+    path
+}
 fn dependency_record(
     dependencies: &mut Vec<Value>,
-    position: (&str, &str, &str),
+    at: &Position,
     path: &str,
     import: bool,
     aggregate: &BTreeMap<String, String>,
     external: &BTreeSet<String>,
+    reexports: &BTreeMap<(String, String), String>,
 ) -> Result<(), String> {
-    let (source, module, symbol) = position;
-    let region = if module == "wasm" {
-        "host-adapter"
-    } else if module == "lib" {
-        "compatibility-aggregate"
-    } else {
-        "semantic-owner"
-    };
+    let Position {
+        source,
+        module,
+        symbol,
+        region,
+        package,
+    } = *at;
     if let Some(path_tail) = path.strip_prefix("crate::") {
         let parts: Vec<_> = path_tail.split("::").collect();
         let resolved = if let Some(target) = parts.first().and_then(|first| aggregate.get(*first)) {
@@ -671,18 +723,24 @@ fn dependency_record(
             parts.first().copied().unwrap_or(""),
             parts.get(1).copied().unwrap_or(""),
         );
-        if target_owner == "unclassified" {
+        let defined = definition(&format!("crate::{resolved}"), reexports);
+        let defined_parts: Vec<_> = defined.trim_start_matches("crate::").split("::").collect();
+        let definition_owner = owner(
+            defined_parts.first().copied().unwrap_or(""),
+            defined_parts.get(1).copied().unwrap_or(""),
+        );
+        if target_owner == "unclassified" || definition_owner == "unclassified" {
             return Err(format!(
                 "unclassified internal dependency {source}: {symbol} -> {path}"
             ));
         }
-        dependencies.push(json!({"source":source,"symbol":symbol,"owner":owner(module,symbol),"target":format!("crate::{resolved}"),"rawTarget":path,"resolvedTarget":format!("crate::{resolved}"),"targetOwner":target_owner,"form":if import {"syn-import"}else{"syn-resolved-path"},"sourceRegion":region}));
+        dependencies.push(json!({"source":source,"crate":package,"symbol":symbol,"owner":owner(module,symbol),"target":format!("crate::{resolved}"),"rawTarget":path,"resolvedTarget":format!("crate::{resolved}"),"targetOwner":target_owner,"route":parts.first().copied().unwrap_or(""),"definedAt":defined,"definitionOwner":definition_owner,"form":if import {"syn-import"}else{"syn-resolved-path"},"sourceRegion":region}));
     } else if path
         .split("::")
         .next()
         .is_some_and(|prefix| external.contains(prefix))
     {
-        dependencies.push(json!({"source":source,"symbol":symbol,"owner":owner(module,symbol),"target":path,"form":if import {"syn-external-import"}else{"syn-external-path"},"sourceRegion":region}));
+        dependencies.push(json!({"source":source,"crate":package,"symbol":symbol,"owner":owner(module,symbol),"target":path,"form":if import {"syn-external-import"}else{"syn-external-path"},"sourceRegion":region}));
     } else if import {
         return Err(format!(
             "unsupported unresolved import {source}: {symbol} -> {path}"
@@ -694,8 +752,222 @@ fn dependency_record(
     }
     Ok(())
 }
+// A package of the workspace: its name, its library name and root file, whether it is the facade
+// (the package at the workspace root), the workspace packages it depends on, and its external
+// crates.
+struct Crate {
+    package: String,
+    lib: String,
+    root: std::path::PathBuf,
+    facade: bool,
+    dependencies: Vec<String>,
+    external: BTreeSet<String>,
+}
+struct Source {
+    krate: usize,
+    module: String,
+    source: String,
+    region: &'static str,
+    ast: syn::File,
+}
+fn relative(root: &Path, path: &Path) -> Result<String, String> {
+    path.strip_prefix(root)
+        .map(|p| {
+            p.components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .map_err(|_| format!("{} is outside the repository", path.display()))
+}
+fn hidden(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("doc")
+            && matches!(&a.meta, syn::Meta::List(l) if l.tokens.to_string() == "hidden")
+    })
+}
+// One public item of a module: its name, the item that defines it, its kind, cfg and doc(hidden).
+type Public = (String, String, String, Vec<String>, bool);
+fn module_items(
+    s: &Source,
+    names: &Names,
+    reexports: &BTreeMap<(String, String), String>,
+) -> Result<Vec<Public>, String> {
+    let module = s.module.as_str();
+    let mut out = Vec::new();
+    let mut reexported = Vec::new();
+    let mut item = |name: String, kind: &str, attrs: &[&[syn::Attribute]]| {
+        let cfgs = attrs.iter().flat_map(|a| cfg(a)).collect();
+        let hide = attrs.iter().any(|a| hidden(a));
+        out.push((
+            name.clone(),
+            format!("crate::{module}::{name}"),
+            kind.to_string(),
+            cfgs,
+            hide,
+        ));
+    };
+    for i in &s.ast.items {
+        match i {
+            Item::Fn(x) if public(&x.vis) => item(x.sig.ident.to_string(), "function", &[&x.attrs]),
+            Item::Struct(x) if public(&x.vis) => item(x.ident.to_string(), "struct", &[&x.attrs]),
+            Item::Enum(x) if public(&x.vis) => item(x.ident.to_string(), "enum", &[&x.attrs]),
+            Item::Union(x) if public(&x.vis) => item(x.ident.to_string(), "union", &[&x.attrs]),
+            Item::Const(x) if public(&x.vis) => item(x.ident.to_string(), "constant", &[&x.attrs]),
+            Item::Static(x) if public(&x.vis) => item(x.ident.to_string(), "static", &[&x.attrs]),
+            Item::Type(x) if public(&x.vis) => item(x.ident.to_string(), "type", &[&x.attrs]),
+            Item::Trait(x) if public(&x.vis) => {
+                item(x.ident.to_string(), "trait", &[&x.attrs]);
+                for t in &x.items {
+                    let (name, kind, attrs) = match t {
+                        syn::TraitItem::Fn(f) => {
+                            (f.sig.ident.to_string(), "trait-method", &f.attrs)
+                        }
+                        syn::TraitItem::Type(t) => (t.ident.to_string(), "trait-type", &t.attrs),
+                        syn::TraitItem::Const(c) => {
+                            (c.ident.to_string(), "trait-constant", &c.attrs)
+                        }
+                        _ => continue,
+                    };
+                    item(format!("{}::{name}", x.ident), kind, &[&x.attrs, attrs]);
+                }
+            }
+            Item::Impl(x) => {
+                let syn::Type::Path(p) = x.self_ty.as_ref() else {
+                    continue;
+                };
+                let Some(ty) = p.path.segments.last() else {
+                    continue;
+                };
+                for i in &x.items {
+                    let (member, kind, attrs, vis) = match i {
+                        syn::ImplItem::Fn(f) => {
+                            (f.sig.ident.to_string(), "method", &f.attrs, &f.vis)
+                        }
+                        syn::ImplItem::Const(c) => {
+                            (c.ident.to_string(), "associated-constant", &c.attrs, &c.vis)
+                        }
+                        syn::ImplItem::Type(t) => {
+                            (t.ident.to_string(), "associated-type", &t.attrs, &t.vis)
+                        }
+                        _ => continue,
+                    };
+                    if public(vis) {
+                        item(format!("{}::{member}", ty.ident), kind, &[&x.attrs, attrs]);
+                    }
+                }
+            }
+            Item::Use(x) if public(&x.vis) => {
+                let mut paths = Vec::new();
+                uses(&x.tree, String::new(), &mut paths);
+                for (alias, path) in paths {
+                    let defined = definition(&module_path(&path, module, names)?, reexports);
+                    reexported.push((
+                        alias,
+                        defined,
+                        String::new(),
+                        cfg(&x.attrs),
+                        hidden(&x.attrs),
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    out.extend(reexported);
+    Ok(out)
+}
+// SPEC-19 stage D §5: every path of the facade, the item that defines it, its kind, its cfg and
+// whether it is doc(hidden). A path is a public module of the facade root (`pub mod m`, or a
+// `pub use` of a module), each public item of that module with its methods and trait items, or
+// a root item (`pub use` of an item). The methods of a type re-exported by another path are not
+// listed; the type is.
+fn facade_record(
+    sources: &[Source],
+    crates: &[Crate],
+    names: &Names,
+    reexports: &BTreeMap<(String, String), String>,
+) -> Result<Vec<Value>, String> {
+    let mut items = BTreeMap::new();
+    for s in sources.iter().filter(|s| s.module != "lib") {
+        items.insert(s.module.clone(), module_items(s, names, reexports)?);
+    }
+    let mut kinds: BTreeMap<String, String> = names
+        .modules
+        .iter()
+        .map(|m| (format!("crate::{m}"), "module".to_string()))
+        .collect();
+    for list in items.values() {
+        for (_, defined, kind, _, _) in list {
+            if !kind.is_empty() {
+                kinds.insert(defined.clone(), kind.clone());
+            }
+        }
+    }
+    let kind = |defined: &str, path: &str| {
+        kinds.get(defined).cloned().ok_or_else(|| {
+            format!("the facade path {path} resolves to {defined}, which no module defines")
+        })
+    };
+    let facade = crates
+        .iter()
+        .position(|c| c.facade)
+        .ok_or("no facade package")?;
+    let name = &crates[facade].lib;
+    let root = sources
+        .iter()
+        .find(|s| s.krate == facade && s.region == "compatibility-aggregate")
+        .ok_or("the facade has no root file")?;
+    let mut out = Vec::new();
+    let module = |out: &mut Vec<Value>,
+                  alias: &str,
+                  m: &str,
+                  attrs: &[syn::Attribute]|
+     -> Result<(), String> {
+        let cfgs = cfg(attrs);
+        let hide = hidden(attrs);
+        out.push(json!({"path":format!("{name}::{alias}"),"defines":format!("crate::{m}"),"kind":"module","cfg":cfgs,"hidden":hide}));
+        for (symbol, defined, _, c, h) in items.get(m).map(Vec::as_slice).unwrap_or_default() {
+            let path = format!("{name}::{alias}::{symbol}");
+            let k = kind(defined, &path)?;
+            let all = [cfgs.clone(), c.clone()].concat();
+            let hide = hide || *h;
+            out.push(json!({"path":path,"defines":defined,"kind":k,"cfg":all,"hidden":hide}));
+        }
+        Ok(())
+    };
+    for i in &root.ast.items {
+        match i {
+            Item::Mod(x) if public(&x.vis) => module(
+                &mut out,
+                &x.ident.to_string(),
+                &x.ident.to_string(),
+                &x.attrs,
+            )?,
+            Item::Use(x) if public(&x.vis) => {
+                let mut paths = Vec::new();
+                uses(&x.tree, String::new(), &mut paths);
+                for (alias, path) in paths {
+                    let target = module_path(&path, "lib", names)?;
+                    let tail = target.trim_start_matches("crate::");
+                    if names.modules.contains(tail) {
+                        module(&mut out, &alias, tail, &x.attrs)?;
+                    } else {
+                        let defined = definition(&target, reexports);
+                        let path = format!("{name}::{alias}");
+                        let k = kind(&defined, &path)?;
+                        out.push(json!({"path":path,"defines":defined,"kind":k,"cfg":cfg(&x.attrs),"hidden":hidden(&x.attrs)}));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+    Ok(out)
+}
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let root = env::args().nth(1).unwrap_or_else(|| "../..".into());
+    let root = fs::canonicalize(env::args().nth(1).unwrap_or_else(|| "../..".into()))?;
     let metadata = std::process::Command::new(env!("CARGO"))
         .args([
             "metadata",
@@ -704,63 +976,180 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--no-deps",
             "--manifest-path",
         ])
-        .arg(Path::new(&root).join("implementations/rust/Cargo.toml"))
+        .arg(root.join("implementations/rust/Cargo.toml"))
         .output()?;
     if !metadata.status.success() {
         return Err("Cargo dependency metadata failed".into());
     }
     let metadata: Value = serde_json::from_slice(&metadata.stdout)?;
-    let package = metadata["packages"]
+    let workspace_root = fs::canonicalize(
+        metadata["workspace_root"]
+            .as_str()
+            .ok_or("Cargo workspace root missing")?,
+    )?;
+    let members: BTreeSet<&str> = metadata["workspace_members"]
+        .as_array()
+        .ok_or("Cargo workspace members missing")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let packages: Vec<&Value> = metadata["packages"]
         .as_array()
         .ok_or("Cargo packages missing")?
         .iter()
-        .find(|p| p["name"] == "rhizomatic")
-        .ok_or("Rust witness Cargo package missing")?;
-    let mut external_crates: BTreeSet<String> = ["std", "core", "alloc"]
-        .into_iter()
-        .map(str::to_string)
+        .filter(|p| p["id"].as_str().is_some_and(|id| members.contains(id)))
         .collect();
-    for dependency in package["dependencies"]
-        .as_array()
-        .ok_or("Cargo dependencies missing")?
-    {
-        let name = dependency["rename"]
-            .as_str()
-            .or_else(|| dependency["name"].as_str())
-            .ok_or("Cargo dependency name missing")?;
-        external_crates.insert(name.replace('-', "_"));
-    }
-    let dir = Path::new(&root).join("implementations/rust/src");
-    let mut files = fs::read_dir(dir)?
-        .map(|e| e.map(|e| e.path()))
-        .collect::<Result<Vec<_>, _>>()?;
-    files.sort();
-    let root_ast = syn::parse_file(&fs::read_to_string(
-        Path::new(&root).join("implementations/rust/src/lib.rs"),
-    )?)?;
-    let modules: BTreeSet<String> = root_ast
-        .items
-        .iter()
-        .filter_map(|i| {
-            if let Item::Mod(m) = i {
-                Some(m.ident.to_string())
-            } else {
-                None
+    let member_names: BTreeSet<&str> = packages.iter().filter_map(|p| p["name"].as_str()).collect();
+    let mut crates = Vec::new();
+    for p in &packages {
+        let package = p["name"].as_str().ok_or("Cargo package name missing")?;
+        let lib = p["targets"]
+            .as_array()
+            .ok_or("Cargo targets missing")?
+            .iter()
+            .find(|t| {
+                t["kind"]
+                    .as_array()
+                    .is_some_and(|k| k.iter().any(|k| k == "lib" || k == "rlib"))
+            })
+            .ok_or_else(|| format!("the workspace package {package} has no library"))?;
+        let manifest = fs::canonicalize(
+            p["manifest_path"]
+                .as_str()
+                .ok_or("Cargo manifest missing")?,
+        )?;
+        let mut external: BTreeSet<String> = ["std", "core", "alloc"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let mut dependencies = Vec::new();
+        for dependency in p["dependencies"]
+            .as_array()
+            .ok_or("Cargo dependencies missing")?
+        {
+            let name = dependency["name"]
+                .as_str()
+                .ok_or("Cargo dependency name missing")?;
+            if member_names.contains(name) && name != package {
+                if dependency["kind"].is_null() {
+                    dependencies.push(name.to_string());
+                }
+                continue;
             }
-        })
-        .collect();
-    let mut aggregate_aliases = BTreeMap::new();
-    for item in &root_ast.items {
-        if let Item::Use(u) = item {
-            if public(&u.vis) {
-                let mut names = Vec::new();
-                uses(&u.tree, String::new(), &mut names);
-                for (name, path) in names {
-                    aggregate_aliases.insert(
-                        name,
-                        module_path(&path, "lib", &modules)?
+            external.insert(
+                dependency["rename"]
+                    .as_str()
+                    .unwrap_or(name)
+                    .replace('-', "_"),
+            );
+        }
+        dependencies.sort();
+        dependencies.dedup();
+        crates.push(Crate {
+            package: package.to_string(),
+            lib: lib["name"]
+                .as_str()
+                .ok_or("Cargo library name missing")?
+                .to_string(),
+            root: fs::canonicalize(
+                lib["src_path"]
+                    .as_str()
+                    .ok_or("Cargo library path missing")?,
+            )?,
+            facade: manifest == workspace_root.join("Cargo.toml"),
+            dependencies,
+            external,
+        });
+    }
+    crates.sort_by(|a, b| a.package.cmp(&b.package));
+    if crates.iter().filter(|c| c.facade).count() != 1 {
+        return Err(
+            "the package at the workspace root is the facade, and there must be one".into(),
+        );
+    }
+    let mut names = Names {
+        workspace: crates.iter().map(|c| c.lib.clone()).collect(),
+        ..Names::default()
+    };
+    let mut sources = Vec::new();
+    for (index, krate) in crates.iter().enumerate() {
+        let dir = krate.root.parent().ok_or("a crate root has no directory")?;
+        let mut files = fs::read_dir(dir)?
+            .map(|e| e.map(|e| e.path()))
+            .collect::<Result<Vec<_>, _>>()?;
+        files.sort();
+        for file in files {
+            if file.is_dir() {
+                return Err(format!(
+                    "unsupported nested production module directory {}",
+                    file.display()
+                )
+                .into());
+            }
+            if file.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let module = file.file_stem().unwrap().to_str().unwrap().to_string();
+            let source = relative(&root, &file)?;
+            if owner(&module, "") == "unclassified" {
+                return Err(format!("unclassified production module {source}").into());
+            }
+            let ast = syn::parse_file(&fs::read_to_string(&file)?)?;
+            let region = if file == krate.root {
+                for item in &ast.items {
+                    if let Item::Mod(m) = item {
+                        if !names.modules.insert(m.ident.to_string()) {
+                            return Err(format!(
+                                "the module {} is declared twice in the workspace",
+                                m.ident
+                            )
+                            .into());
+                        }
+                    }
+                }
+                if krate.facade {
+                    "compatibility-aggregate"
+                } else {
+                    "crate-root"
+                }
+            } else if krate.facade && module == "wasm" {
+                "host-adapter"
+            } else {
+                "semantic-owner"
+            };
+            sources.push(Source {
+                krate: index,
+                module,
+                source,
+                region,
+                ast,
+            });
+        }
+    }
+    // The root aliases of each crate: the facade's public `use` items, and every `use` item of a
+    // member's root, which brings the modules and items of lower crates into that crate.
+    let mut root_aliases = vec![BTreeMap::new(); crates.len()];
+    let mut reexports = BTreeMap::new();
+    for s in &sources {
+        let at_root = s.region == "compatibility-aggregate" || s.region == "crate-root";
+        for item in &s.ast.items {
+            let Item::Use(u) = item else { continue };
+            let mut paths = Vec::new();
+            uses(&u.tree, String::new(), &mut paths);
+            if at_root && (public(&u.vis) || s.region == "crate-root") {
+                for (name, path) in &paths {
+                    root_aliases[s.krate].insert(
+                        name.clone(),
+                        module_path(path, "lib", &names)?
                             .trim_start_matches("crate::")
                             .to_string(),
+                    );
+                }
+            } else if !at_root && public(&u.vis) {
+                for (name, path) in paths {
+                    reexports.insert(
+                        (s.module.clone(), name),
+                        module_path(&path, &s.module, &names)?,
                     );
                 }
             }
@@ -768,23 +1157,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut exports = Vec::new();
     let mut dependencies = Vec::new();
-    for file in files {
-        if file.is_dir() {
-            return Err(format!(
-                "unsupported nested production module directory {}",
-                file.display()
-            )
-            .into());
-        }
-        if file.extension().is_none_or(|e| e != "rs") {
-            continue;
-        }
-        let module = file.file_stem().unwrap().to_str().unwrap();
-        let source = format!("implementations/rust/src/{module}.rs");
-        if owner(module, "") == "unclassified" {
-            return Err(format!("unclassified production module {source}").into());
-        }
-        let ast = syn::parse_file(&fs::read_to_string(&file)?)?;
+    for s in &sources {
+        let (module, source, region, ast) =
+            (s.module.as_str(), s.source.as_str(), s.region, &s.ast);
+        let package = crates[s.krate].package.as_str();
+        let aggregate = &root_aliases[s.krate];
+        let external = &crates[s.krate].external;
+        let first_export = exports.len();
         for attribute in &ast.attrs {
             attribute_meta(&attribute.meta)?;
         }
@@ -821,7 +1200,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if a == "*" {
                         return Err(format!("unsupported glob import in {source}").into());
                     }
-                    aliases.insert(a, module_path(&p, module, &modules)?);
+                    aliases.insert(a, module_path(&p, module, &names)?);
                 }
             }
         }
@@ -844,7 +1223,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &mut exports,
                             &x.ident.to_string(),
                             &x.ident.to_string(),
-                            &source,
+                            source,
                             "module",
                             &x.attrs,
                         );
@@ -854,7 +1233,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut exports,
                     module,
                     &x.sig.ident.to_string(),
-                    &source,
+                    source,
                     "function",
                     &x.attrs,
                 ),
@@ -862,7 +1241,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut exports,
                     module,
                     &x.ident.to_string(),
-                    &source,
+                    source,
                     "struct",
                     &x.attrs,
                 ),
@@ -870,7 +1249,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut exports,
                     module,
                     &x.ident.to_string(),
-                    &source,
+                    source,
                     "enum",
                     &x.attrs,
                 ),
@@ -878,7 +1257,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut exports,
                     module,
                     &x.ident.to_string(),
-                    &source,
+                    source,
                     "union",
                     &x.attrs,
                 ),
@@ -887,7 +1266,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &mut exports,
                         module,
                         &x.ident.to_string(),
-                        &source,
+                        source,
                         "trait",
                         &x.attrs,
                     );
@@ -908,7 +1287,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &mut exports,
                             module,
                             &format!("{}::{name}", x.ident),
-                            &source,
+                            source,
                             kind,
                             attrs,
                         );
@@ -918,7 +1297,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut exports,
                     module,
                     &x.ident.to_string(),
-                    &source,
+                    source,
                     "constant",
                     &x.attrs,
                 ),
@@ -926,7 +1305,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut exports,
                     module,
                     &x.ident.to_string(),
-                    &source,
+                    source,
                     "static",
                     &x.attrs,
                 ),
@@ -934,7 +1313,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut exports,
                     module,
                     &x.ident.to_string(),
-                    &source,
+                    source,
                     "type",
                     &x.attrs,
                 ),
@@ -942,9 +1321,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut paths = Vec::new();
                     uses(&x.tree, String::new(), &mut paths);
                     for (a, p) in paths {
-                        record(&mut exports, module, &a, &source, "reexport", &x.attrs);
+                        record(&mut exports, module, &a, source, "reexport", &x.attrs);
                         if let Some(e) = exports.last_mut() {
-                            let p = module_path(&p, module, &modules)?;
+                            let p = module_path(&p, module, &names)?;
                             let parts: Vec<_> = p.split("::").filter(|v| *v != "crate").collect();
                             let target_owner = owner(
                                 parts.first().copied().unwrap_or(""),
@@ -987,7 +1366,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 &mut exports,
                                 module,
                                 &format!("{name}::{member}"),
-                                &source,
+                                source,
                                 kind,
                                 attrs,
                             );
@@ -1014,7 +1393,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut visitor = Paths {
                 aliases: aliases.clone(),
                 module: module.into(),
-                modules: modules.clone(),
+                names: names.clone(),
                 symbol,
                 impl_name: None,
                 paths: BTreeSet::new(),
@@ -1029,33 +1408,57 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for (symbol, path) in visitor.imports {
                 dependency_record(
                     &mut dependencies,
-                    (&source, module, &symbol),
+                    &Position {
+                        source,
+                        module,
+                        symbol: &symbol,
+                        region,
+                        package,
+                    },
                     &path,
                     true,
-                    &aggregate_aliases,
-                    &external_crates,
+                    aggregate,
+                    external,
+                    &reexports,
                 )?;
             }
             for (symbol, path) in visitor.paths {
                 dependency_record(
                     &mut dependencies,
-                    (&source, module, &symbol),
+                    &Position {
+                        source,
+                        module,
+                        symbol: &symbol,
+                        region,
+                        package,
+                    },
                     &path,
                     false,
-                    &aggregate_aliases,
-                    &external_crates,
+                    aggregate,
+                    external,
+                    &reexports,
                 )?;
             }
             for (symbol, name) in visitor.macros {
-                dependencies.push(json!({"source":source,"symbol":symbol,"owner":owner(module,&symbol),"form":"macro-region","macros":[name],"status":"parsed-known-macro-arguments"}));
+                dependencies.push(json!({"source":source,"crate":package,"symbol":symbol,"owner":owner(module,&symbol),"form":"macro-region","macros":[name],"status":"parsed-known-macro-arguments"}));
             }
+        }
+        for e in &mut exports[first_export..] {
+            e["crate"] = json!(package);
         }
     }
     exports.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    let facade = facade_record(&sources, &crates, &names, &reexports)?;
+    let crates: Vec<Value> = crates
+        .iter()
+        .map(|c| {
+            Ok(json!({"package":c.package,"root":relative(&root, &c.root)?,"facade":c.facade,"dependencies":c.dependencies}))
+        })
+        .collect::<Result<_, String>>()?;
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &json!({"format":"rhizomatic-semantic-api-inventory/1","witness":"rust","analysis":"syn-2 AST; all source cfg regions; crate paths and imported aliases; known macro arguments parsed as Rust/JSON syntax; unknown macro/import forms fail closed; no compiler trait-resolution proof","exports":exports,"dependencies":dependencies})
+            &json!({"format":"rhizomatic-semantic-api-inventory/1","witness":"rust","analysis":"syn-2 AST; all source cfg regions; crate paths and imported aliases; known macro arguments parsed as Rust/JSON syntax; unknown macro/import forms fail closed; no compiler trait-resolution proof","exports":exports,"dependencies":dependencies,"crates":crates,"facade":facade})
         )?
     );
     Ok(())

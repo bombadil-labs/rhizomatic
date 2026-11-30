@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { requiredCheckerCases, requireCheckerCases, nativeScenarioEvidence, rustIgnoredTests, validateConformance, validateReview, passedTapNames, checkTowerEvidence, assembleAcceptance } from './check-command-acceptance.mjs';
 import { fingerprint } from './command-tower-plan.mjs';
+import { rustSource } from './package-boundary-scan.mjs';
 const commit = '1'.repeat(40), tree = '2'.repeat(40);
 const conformance = { format: 'rhizomatic-existing-conformance/1', commit, runUrl: 'https://github.com/bombadil-labs/rhizomatic/actions/runs/123', witnesses: ['ts','rust','elixir','haskell'].map(id => ({ id, status: 'passed', job: id })) };
 const review = { format: 'rhizomatic-command-independent-review/1', commit, status: 'accepted', reviewer: 'independent reviewer', report: 'review.md', scopes: ['M0','M1','M2','M3','M4'] };
@@ -41,10 +42,10 @@ test('the ignored count is the sum over every test binary and equals the listed 
   assert.throws(() => nativeScenarioEvidence(short));
 });
 test('the Rust tests that carry #[ignore] are exactly the ones the native run may skip', () => {
-  const rust = new URL('../implementations/rust/', import.meta.url), found = [];
-  for (const dir of ['src', 'tests', 'examples']) for (const file of readdirSync(new URL(dir, rust), { recursive: true }).filter(f => f.endsWith('.rs'))) {
-    const source = readFileSync(new URL(`${dir}/${file}`, rust), 'utf8');
-    for (const m of source.matchAll(/#\[ignore\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*fn (\w+)/g)) found.push(dir === 'tests' && !/[\\/]/.test(file) ? `${file.slice(0, -3)}::${m[1]}` : `${dir}/${file}::${m[1]}`);
+  const repository = new URL('../', import.meta.url), found = [];
+  for (const dir of [...rustSource.sourceRoots, `${rustSource.directory}/tests`, `${rustSource.directory}/examples`]) for (const file of readdirSync(new URL(dir, repository), { recursive: true }).filter(f => f.endsWith('.rs'))) {
+    const source = readFileSync(new URL(`${dir}/${file}`, repository), 'utf8');
+    for (const m of source.matchAll(/#\[ignore\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*fn (\w+)/g)) found.push(dir === `${rustSource.directory}/tests` && !/[\\/]/.test(file) ? `${file.slice(0, -3)}::${m[1]}` : `${dir}/${file}::${m[1]}`);
   }
   assert.deepEqual(found.sort(), Object.keys(rustIgnoredTests).sort(), 'name each #[ignore] test in rustIgnoredTests (tools/check-command-acceptance.mjs) with the place that runs it');
 });

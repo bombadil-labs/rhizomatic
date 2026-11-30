@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Source-level enforcement, not compiler trait resolution or a transitive purity proof.
-import { readFileSync, existsSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { processOutput } from './command-tower-process.mjs';
+import { rustSource, rustTiers, rustCrateDependencies, rustRoutes } from './package-boundary-scan.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const assert = (ok, message) => { if (!ok) throw Error(message); };
@@ -48,8 +49,8 @@ function hostTarget(path) {
 }
 // The internal functions of SPEC-19 PK-13 (contracts/command/rust-internal.json): who may import
 // each one, that no public item exposes one, and that no other tier reaches the item behind one.
-const sourceOf = module => `implementations/rust/src/${module}.rs`;
-export function validateRustInternals(actual, record, boundaries, sources) {
+export function validateRustInternals(actual, record, boundaries, sources, layout = rustSource) {
+  const sourceOf = module => layout.sourcePath(module);
   assert(record?.format === 'rhizomatic-rust-internal-functions/1' && Array.isArray(record.modules) && record.modules.length > 0 && Array.isArray(record.functions) && Array.isArray(record.hidden_exports?.exports), 'invalid Rust internal record');
   assert(sources && typeof sources === 'object', 'the Rust internal check needs the production source text');
   const cards = new Map(boundaries.cards.map(c => [c.id, c]));
@@ -107,9 +108,84 @@ export function validateRustInternals(actual, record, boundaries, sources) {
     }
   }
 }
-export function validateRustBoundaries(actual, inventory, boundaries, { compareInventory = true, api = [], internals } = {}) {
+// SPEC-19 D-13 and D-14: the crates of the live inventory against the Rust source map, the tier
+// rule and the crate graph. A crate is a key of the map. A package holds one crate, or, in the
+// one crate of D2, all of them. Each refusal names the row or the manifest that breaks the rule.
+export function validateRustCrates(actual, boundaries, layout = rustSource) {
+  const cards = new Map(boundaries.cards.map(c => [c.id, c]));
+  assert(Array.isArray(actual.crates) && actual.crates.length > 0, 'the live Rust inventory has no crate table');
+  const packages = [...new Set(Object.values(layout.map.packages))].sort();
+  assert(stable(actual.crates.map(c => c.package).sort()) === stable(packages), `the Rust workspace packages ${actual.crates.map(c => c.package).join(', ')} are not the packages of the map (${packages.join(', ')})`);
+  for (const c of actual.crates) {
+    assert(c.root === layout.packageRoots[c.package], `the root of ${c.package} is ${c.root}, but the map puts it at ${layout.packageRoots[c.package]}`);
+    assert(c.facade === (c.package === layout.facadePackage), `${c.package}: only ${layout.facadePackage}, the package at the workspace root, is the facade`);
+  }
+  // The crate of a package: its one crate, or the facade for the facade package.
+  const crateOfPackage = name => {
+    if (name === layout.facadePackage) return 'facade';
+    const crates = layout.crates.filter(c => layout.map.packages[c] === name);
+    assert(crates.length === 1, `the package ${name} holds ${crates.length} crates of the map`);
+    return crates[0];
+  };
+  const declared = new Map(actual.crates.map(c => [c.package, new Set(c.dependencies)]));
+  for (const c of actual.crates) {
+    const from = crateOfPackage(c.package);
+    for (const dependency of c.dependencies) {
+      const to = crateOfPackage(dependency);
+      assert(rustTiers[to] < rustTiers[from], `the manifest of ${c.package} declares ${dependency}, which goes upward or sideways: ${to} is not in a lower tier than ${from} (PK-2)`);
+      assert(rustCrateDependencies[from].includes(to), `the manifest of ${c.package} declares ${dependency}, which PK-2 forbids: ${from} may depend on ${rustCrateDependencies[from].join(', ') || 'no crate'} (D-8). The check refuses it also when no file uses it`);
+    }
+  }
+  const roots = new Map(Object.entries(layout.packageRoots).map(([name, path]) => [path, name]));
+  // The module of a row's file. The row's file must be the map's file of that module.
+  const moduleOf = row => {
+    if (roots.get(row.source) === row.crate) return 'lib';
+    const module = layout.moduleOfPath(row.source);
+    assert(module, `${row.source} is not a file of the Rust map. Add its module to rustMap in tools/package-boundary-scan.mjs`);
+    assert(row.crate === layout.packageOf(module), `${row.source} is in the package ${row.crate}, but the map gives ${module} to ${layout.packageOf(module)}`);
+    return module;
+  };
+  const crateOfModule = module => module === 'lib' ? 'facade' : layout.crateOf(module);
+  // The owner of each row of a module outside the facade is a card of the module's crate.
+  const ownedRow = (row, module) => {
+    const crate = crateOfModule(module);
+    if (crate === 'facade') return;
+    const card = cards.get(row.owner);
+    assert(card?.package === crate, `${row.source}: the owner ${row.owner} of ${row.symbol ?? row.id} is in the ${card?.package} tier, but the map gives ${module} to ${crate}. The owner function of examples/command_inventory.rs and the map disagree`);
+  };
+  for (const x of actual.exports) {
+    const module = moduleOf(x);
+    if (x.definition !== 'reexport' && x.definition !== 'module') ownedRow(x, module);
+  }
+  for (const d of actual.dependencies) {
+    const module = moduleOf(d);
+    ownedRow(d, module);
+    if (!d.targetOwner || module === 'lib' || d.sourceRegion === 'crate-root') continue;
+    const from = crateOfModule(module), route = crateOfModule(d.route);
+    const definedIn = crateOfModule(d.definedAt?.replace(/^crate::/, '').split('::')[0]);
+    const at = `${d.source} (${d.symbol})`;
+    assert(rustTiers[route] <= rustTiers[from], `${at} uses ${d.target} of the ${route} tier from the ${from} tier. A module uses no module of a higher tier`);
+    const allowed = crate => crate === from || from === 'facade' || rustCrateDependencies[from].includes(crate);
+    assert(allowed(route), `${at} uses the module ${d.route} of the ${route} crate, which the ${from} crate may not depend on (PK-2, D-8)`);
+    if (definedIn !== from && from !== 'facade') {
+      const exception = rustRoutes[d.route]?.from.includes(from) && rustRoutes[d.route].defines.includes(d.definitionOwner);
+      assert(exception || allowed(definedIn), `${at} reaches ${d.definedAt} of the ${definedIn} crate through ${d.route}. The ${from} crate may not depend on ${definedIn}, and ${d.route} is not a route of rustRoutes for it (PK-3)`);
+      assert(exception || d.owner === d.definitionOwner || cards.get(d.owner)?.allowed_dependencies.includes(d.definitionOwner), `${at} reaches ${d.definedAt}, which the owner ${d.definitionOwner} defines, through ${d.route}. The owner ${d.owner} may not depend on ${d.definitionOwner}, and ${d.route} is not a route of rustRoutes for it (PK-3)`);
+    }
+    if (layout.map.packages[route] !== d.crate)
+      assert(declared.get(d.crate)?.has(layout.map.packages[route]), `${at} uses ${d.route} of the package ${layout.map.packages[route]}, which the manifest of ${d.crate} does not declare`);
+  }
+  for (const d of actual.dependencies) {
+    if (d.sourceRegion !== 'crate-root' || d.form !== 'syn-import' || !d.route) continue;
+    if (layout.map.packages[crateOfModule(d.route)] === d.crate) continue;
+    assert(actual.dependencies.some(r => r.crate === d.crate && r.sourceRegion !== 'crate-root' && r.route === d.route), `the root of ${d.crate} brings the module ${d.route} into the crate, but no file of the crate uses it`);
+  }
+}
+export function validateRustBoundaries(actual, inventory, boundaries, { compareInventory = true, api = [], internals, layout = rustSource } = {}) {
   assert(actual?.format === 'rhizomatic-semantic-api-inventory/1' && actual.witness === 'rust', 'invalid live Rust inventory');
-  if (internals) validateRustInternals(actual, internals.record, boundaries, internals.sources);
+  if (internals) validateRustInternals(actual, internals.record, boundaries, internals.sources, layout);
+  const facadeRoot = d => d.source === layout.facadeRoot && d.crate === layout.facadePackage;
+  const wasmSource = d => layout.modules.includes('wasm') && d.source === layout.sourcePath('wasm') && d.crate === layout.facadePackage;
   const cards = new Map(boundaries.cards.map(c => [c.id, c]));
   assert(cards.size === boundaries.cards.length, 'duplicate boundary card');
   for (const c of cards.values()) assert(Array.isArray(c.allowed_dependencies) && c.allowed_dependencies.every(id => cards.has(id)), `invalid dependencies: ${c.id}`);
@@ -119,15 +195,15 @@ export function validateRustBoundaries(actual, inventory, boundaries, { compareI
     assert(cards.has(d.owner), `unknown Rust owner: ${d.source} ${d.owner}`);
     if (d.form === 'macro-region') { assert(d.status === 'parsed-known-macro-arguments', 'unparsed macro region'); continue; }
     assert(['syn-import', 'syn-resolved-path', 'syn-external-import', 'syn-external-path'].includes(d.form), `unknown Rust dependency form: ${d.form}`);
-    assert(['semantic-owner', 'compatibility-aggregate', 'host-adapter'].includes(d.sourceRegion), `unknown Rust source region: ${d.sourceRegion}`);
-    const module = sourceName(d);
-    assert(d.sourceRegion !== 'compatibility-aggregate' || module === 'lib', 'forged aggregate region');
-    assert(d.sourceRegion !== 'host-adapter' || module === 'wasm', 'forged host region');
+    assert(['semantic-owner', 'compatibility-aggregate', 'host-adapter', 'crate-root'].includes(d.sourceRegion), `unknown Rust source region: ${d.sourceRegion}`);
+    assert((d.sourceRegion === 'compatibility-aggregate') === facadeRoot(d), `forged aggregate region: ${d.source} in ${d.crate}. Only the root of the facade package ${layout.facadePackage} (${layout.facadeRoot}) has it`);
+    assert(d.sourceRegion !== 'host-adapter' || wasmSource(d), 'forged host region');
     if (d.targetOwner) {
       assert(cards.has(d.targetOwner), `unknown Rust target owner: ${d.target}`);
-      // The root exports bindings. Only its import/reexport rows may cross owners.
-      const aggregate = module === 'lib' && d.form === 'syn-import';
-      const wasm = module === 'wasm' && ['delta', 'syntax', 'schema', 'resolve', 'federation'].includes(d.targetOwner);
+      // The facade root exports bindings, and a member root brings lower modules into its crate.
+      // Only their import rows may cross owners; a member root's import must serve a file.
+      const aggregate = (facadeRoot(d) || d.sourceRegion === 'crate-root') && d.form === 'syn-import';
+      const wasm = wasmSource(d) && ['delta', 'syntax', 'schema', 'resolve', 'federation'].includes(d.targetOwner);
       assert(aggregate || wasm || d.owner === d.targetOwner || cards.get(d.owner).allowed_dependencies.includes(d.targetOwner), `forbidden Rust dependency: ${location(d)} ${d.owner} -> ${d.targetOwner} (${d.target})`);
       assert(aggregate || host(d) || !hostTarget(d.resolvedTarget ?? d.target), `semantic Rust code reaches host adapter: ${location(d)} -> ${d.target}`);
       if (!aggregate && !wasm && d.owner !== d.targetOwner) edges.get(d.owner).add(d.targetOwner);
@@ -136,6 +212,7 @@ export function validateRustBoundaries(actual, inventory, boundaries, { compareI
   const visited = new Set(), active = new Set();
   function visit(id) { assert(!active.has(id), `Rust owner dependency cycle: ${id}`); if (visited.has(id)) return; active.add(id); for (const next of edges.get(id)) visit(next); active.delete(id); visited.add(id); }
   for (const id of cards.keys()) visit(id);
+  validateRustCrates(actual, boundaries, layout);
   if (!compareInventory) return;
   assert(inventory?.format === actual.format && inventory.witness === 'rust', 'invalid recorded Rust inventory');
   const contracts = new Map([...cards.keys()].map(owner => [`rhizomatic.${owner}/native-api/1`, [owner]]));
@@ -148,7 +225,7 @@ export function validateRustBoundaries(actual, inventory, boundaries, { compareI
   for (const e of actual.exports) {
     const known = recorded.get(e.id);
     assert(known, `unclassified public Rust export: ${e.id}${adoptHint}`);
-    for (const key of ['id', 'source', 'symbol', 'owner', 'definition', 'target', 'cfg']) assert(stable(known[key] ?? null) === stable(e[key] ?? null), `stale Rust export ${e.id}: ${key}${adoptHint}`);
+    for (const key of exportShape) assert(stable(known[key] ?? null) === stable(e[key] ?? null), `stale Rust export ${e.id}: ${key}${adoptHint}`);
     assert(contracts.get(known.contract)?.includes(known.owner) && boundaries.export_classifications.includes(known.classification) && typeof known.semantics === 'string' && known.semantics.trim(), `invalid Rust export contract/classification: ${e.id}`);
     recorded.delete(e.id);
   }
@@ -159,7 +236,7 @@ export function validateRustBoundaries(actual, inventory, boundaries, { compareI
 // --adopt: rewrite the recorded inventory from the live one. Recorded rows keep their place. A row
 // that matches no recorded row goes after the nearest earlier live row that does.
 const adoptHint = '. Run node tools/check-rust-command-boundaries.mjs --adopt and review the diff.';
-const exportShape = ['id', 'source', 'symbol', 'owner', 'definition', 'target', 'cfg'];
+const exportShape = ['id', 'source', 'crate', 'symbol', 'owner', 'definition', 'target', 'cfg'];
 const handWritten = ['contract', 'classification', 'semantics'];
 const sortedKeys = value => JSON.parse(stable(value));
 const sameTarget = d => stable([d.source, d.symbol, d.form, d.rawTarget ?? d.target ?? null]);
@@ -199,15 +276,16 @@ export function adoptRustInventory(recorded, actual) {
   exports.rows = exports.rows.map(([old, row]) => [old, sortedKeys(adoptExport(old, row, notes))]);
   for (const old of exports.removed) notes.push(`removed ${old.id}: its hand-written contract, classification and semantics are lost unless you copy them to the row that replaces it. ${oldText(old)}`);
   const dependencies = place(recorded?.dependencies ?? [], actual.dependencies.map(sortedKeys), [stable, sameTarget]);
-  const inventory = sortedKeys({ ...actual, exports: exports.rows.map(([, row]) => row), dependencies: dependencies.rows.map(([, row]) => row) });
+  const { crates, facade, ...recordable } = actual;
+  const inventory = sortedKeys({ ...recordable, exports: exports.rows.map(([, row]) => row), dependencies: dependencies.rows.map(([, row]) => row) });
   return { inventory, notes, summary: { exports: count(exports.rows, exports.removed), dependencies: count(dependencies.rows, dependencies.removed) } };
 }
 // Refuses a live source that the checker refuses, and an empty or malformed file, before it writes.
 // A missing file is created.
 // It never writes the hand-reviewed record of internal functions, and it refuses a live source
 // that breaks that record.
-export function adoptInventoryFile(path, actual, boundaries, { internals } = {}) {
-  validateRustBoundaries(actual, null, boundaries, { compareInventory: false, internals });
+export function adoptInventoryFile(path, actual, boundaries, { internals, layout } = {}) {
+  validateRustBoundaries(actual, null, boundaries, { compareInventory: false, internals, layout });
   const name = path.startsWith(root) ? relative(root, path) : path;
   const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
   assert(before === null || before.trim(), `${name} is empty. Restore it from git, then run --adopt again.`);
@@ -235,15 +313,34 @@ export async function buildRustInventoryGenerator(repository = root) {
 export async function buildRustFacadeLibrary(repository = root) {
   const artifacts = await inventoryBuild(repository);
   const rlibs = m => m.filenames.filter(f => f.endsWith('.rlib'));
-  const facade = artifacts.filter(m => m.target?.name === 'rhizomatic' && m.target.kind?.includes('rlib')).flatMap(rlibs);
-  assert(facade.length === 1, 'Cargo must report one rhizomatic rlib');
+  const name = rustSource.facadePackage.replace(/-/g, '_');
+  const facade = artifacts.filter(m => m.target?.name === name && m.target.kind?.includes('rlib')).flatMap(rlibs);
+  assert(facade.length === 1, `Cargo must report one ${name} rlib`);
   return { rlib: facade[0], dependencies: [...new Set(artifacts.flatMap(m => m.filenames).map(f => dirname(f)))].sort() };
 }
 export async function generateRustInventory(binary, repository = root) { return JSON.parse(await processOutput(binary, [repository], { cwd: repository })); }
-export function readRustInternals(repository = root) {
-  const dir = join(repository, 'implementations/rust/src');
-  const sources = Object.fromEntries(readdirSync(dir).filter(n => n.endsWith('.rs')).sort().map(n => [`implementations/rust/src/${n}`, readFileSync(join(dir, n), 'utf8')]));
+export function readRustInternals(repository = root, layout = rustSource) {
+  const files = [...new Set([...layout.modules.map(layout.sourcePath), ...Object.values(layout.packageRoots)])].sort();
+  const sources = Object.fromEntries(files.map(path => [path, readFileSync(join(repository, path), 'utf8')]));
   return { record: read(join(repository, 'contracts/command/rust-internal.json')), sources };
+}
+// SPEC-19 stage D §5: the frozen record of the facade. Each path of the facade, the item that
+// defines it, its kind, its cfg and whether it is doc(hidden), as the generator reads them. D3
+// moves the files and must leave this record unchanged.
+export const facadeRecordPath = 'contracts/command/rust-facade.json';
+export function rustFacadeRecord(actual, layout = rustSource) {
+  return { format: 'rhizomatic-rust-facade/1', about: 'Generated by node tools/check-rust-command-boundaries.mjs --adopt-facade. Every path of the facade package: each public module of its root, each public item of that module with its methods and trait items, and each root item; the item that defines it; its kind; its cfg (the declaration in the facade, then the item); and doc(hidden) on either. The methods of a type re-exported by another path are not listed. The gate compares the live facade with this file and refuses any difference.', package: layout.facadePackage, paths: actual.facade.map(sortedKeys) };
+}
+export function compareRustFacade(actual, record) {
+  assert(record?.format === 'rhizomatic-rust-facade/1' && Array.isArray(record.paths) && Array.isArray(actual.facade), 'invalid Rust facade record');
+  const want = new Map(record.paths.map(p => [p.path, stable(p)])), got = new Map(actual.facade.map(p => [p.path, stable(p)]));
+  assert(want.size === record.paths.length && got.size === actual.facade.length, 'a Rust facade path is listed twice');
+  const differences = [
+    ...[...want.keys()].filter(k => !got.has(k)).map(k => `removed ${k}`),
+    ...[...got.keys()].filter(k => !want.has(k)).map(k => `added ${k}`),
+    ...[...got.keys()].filter(k => want.has(k) && want.get(k) !== got.get(k)).map(k => `changed ${k}`),
+  ];
+  assert(differences.length === 0, `the Rust facade differs from ${facadeRecordPath}: ${differences.join('; ')}. A facade path keeps its item, its cfg and its doc visibility (SPEC-19 stage D §5). Run node tools/check-rust-command-boundaries.mjs --adopt-facade only for a reviewed change of the facade`);
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const binary = await buildRustInventoryGenerator();
@@ -252,6 +349,8 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const boundaries = read(join(root, 'contracts/command/BOUNDARIES.json'));
   const internals = readRustInternals();
   if (process.argv.includes('--adopt')) for (const line of adoptInventoryFile(path, actual, boundaries, { internals })) console.log(line);
+  if (process.argv.includes('--adopt-facade')) writeFileSync(join(root, facadeRecordPath), JSON.stringify(rustFacadeRecord(actual), null, 2) + '\n');
+  compareRustFacade(actual, read(join(root, facadeRecordPath)));
   validateRustBoundaries(actual, read(path), boundaries, { internals, api: existsSync(join(root, 'contracts/command/API.json')) ? read(join(root, 'contracts/command/API.json')).contracts : [] });
-  console.log(`Rust boundaries: ${actual.exports.length} classified exports and ${actual.dependencies.length} AST dependency records checked against live source, and ${internals.record.functions.length} internal functions against contracts/command/rust-internal.json.`);
+  console.log(`Rust boundaries: ${actual.exports.length} classified exports and ${actual.dependencies.length} AST dependency records checked against live source, ${internals.record.functions.length} internal functions against contracts/command/rust-internal.json, ${actual.crates.length} packages against the Rust source map, and ${actual.facade.length} facade paths against ${facadeRecordPath}.`);
 }

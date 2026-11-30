@@ -2,6 +2,7 @@
 // allocated case's executed references, and the native walks. Partial and specified cases are
 // reported, never counted as executed.
 import assert from 'node:assert/strict';
+import {requireNamedPasses,rustTestProgramPackage} from './cargo-test-count.mjs';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {dirname,resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -20,7 +21,8 @@ const run=(command,args,name)=>{
 };
 const tsLog=run(join(root,'implementations/ts/node_modules/.bin/vitest'),['run','--root','implementations/ts','test/materialization-control.test.ts','test/materialization-lifecycle.test.ts','test/materialization-description.test.ts','--reporter=default','--reporter=json','--outputFile',join(out,'TS-TESTS.json')],'ts');
 const ts=JSON.parse(readFileSync(join(out,'TS-TESTS.json')));assert.equal(ts.success,true);assert.equal(ts.numFailedTests,0);assert.equal(ts.numPendingTests,0);
-const rustLog=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','--test','witness','--','materialization_control::','materialization_lifecycle::','materialization_description::','--nocapture'],'rust');
+const witnessFilters=['materialization_control::','materialization_lifecycle::','materialization_description::'];
+const rustLog=run(process.env.CARGO??'cargo',['test','--locked','--manifest-path','implementations/rust/Cargo.toml','-p',rustTestProgramPackage,'--test','witness','--',...witnessFilters,'--nocapture'],'rust');requireNamedPasses(rustLog,witnessFilters,{each:'some',label:'rust'});
 const m3Corpora=Object.fromEntries(['control-image','lifecycle'].map(name=>[name,readFileSync(join(root,'vectors/materialization',name+'.json'))]));
 const descriptions={'command-descriptions':readFileSync(join(root,'vectors/materialization/command-descriptions.json'))};
 const assertions={format:'rhizomatic.materialization-m3-vector-assertions/1',note:'Counts, corpus identity and missing-evidence probes supplement semantic assertions and independent review, not a proof of arbitrary assertion meaning.'};
