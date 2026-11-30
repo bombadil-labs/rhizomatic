@@ -1,7 +1,7 @@
 {
   "format": "rhizomatic-test-packages/1",
   "source": "spec/19-packages.STAGE-C.PLAN.md, decision C-10",
-  "note": "tests gives each *.test.ts file of implementations/ts one bucket. tools/check-test-packages.mjs derives each bucket from the imports and refuses a record that differs. runtime records each file that starts a process, bundles or loads a computed module: a reason, the source keys (paths under the old src, as in the package map) and the files (relative to implementations/ts) that it runs. stopped holds a test that the rule gives no package, with the reason; its bucket is null, and only the whole tree runs it. npm run test:package -- <bucket> runs one bucket.",
+  "note": "tests gives each *.test.ts file of implementations/ts one bucket. tools/check-test-packages.mjs derives each bucket from the imports and refuses a record that differs. runtime records each file that starts a process, bundles or loads a computed module: a reason, the source keys (paths under the old src, as in the package map) and the files (relative to implementations/ts) that it runs; allSources is every key of the package map, for a file that reads all production source. npm run test:package -- <bucket> runs one bucket.",
   "tests": {
     "test/aliased.test.ts": "algebra",
     "test/anchored.test.ts": "peer",
@@ -62,7 +62,7 @@
     "test/peer.test.ts": "peer",
     "test/principal-store.test.ts": "peer",
     "test/principal-vectors.test.ts": "peer",
-    "test/reactor-deprecations.test.ts": null,
+    "test/reactor-deprecations.test.ts": "integration",
     "test/reactor.test.ts": "peer",
     "test/reflective.test.ts": "peer",
     "test/resolve.test.ts": "algebra",
@@ -225,9 +225,10 @@
       "files": [
         "test/support/sqlite-fsck-child.ts"
       ]
+    },
+    "test/reactor-deprecations.test.ts": {
+      "reason": "reads all production source: it builds a TypeScript program over every source file of the map and asks the compiler about each access",
+      "allSources": true
     }
-  },
-  "stopped": {
-    "test/reactor-deprecations.test.ts": "It imports no source module. It reads every file under src with the TypeScript compiler. The rule of C-10 gives it no package, so stage C1 stops on it and asks for a decision."
   }
 }

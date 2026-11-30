@@ -69,14 +69,11 @@ test("the plan's two fixed points hold", () =>
     /the rule gives test\/package-entries\.test\.ts the bucket integration; the plan fixes aggregate/,
   ));
 
-test("a test with no covering package needs a reason in stopped, and only such a test may have one", () => {
+test("a file that reads all production source counts every package, and a test with no covering package fails", () => {
+  assert.equal(checkTestPackages(record())["test/reactor-deprecations.test.ts"], "integration");
   refused(
-    (r) => delete r.stopped["test/reactor-deprecations.test.ts"],
-    /test\/reactor-deprecations\.test\.ts reaches no source module; no package covers them, and the record gives no reason in stopped/,
-  );
-  refused(
-    (r) => (r.stopped["test/set.test.ts"] = "no"),
-    /the record holds test\/set\.test\.ts as stopped, but its imports give a bucket/,
+    (r) => delete r.runtime["test/reactor-deprecations.test.ts"].allSources,
+    /test\/reactor-deprecations\.test\.ts reaches no source module; no package covers them/,
   );
 });
 
@@ -102,7 +99,7 @@ test("the rule follows support files, counts a forwarding file as its target, st
         mkdirSync(dirname(join(ts, path)), { recursive: true });
         writeFileSync(join(ts, path), text);
       }
-      return deriveTestPackages({ tests: {}, runtime: {} }, dir).derived;
+      return deriveTestPackages({ tests: {}, runtime: {} }, dir);
     };
     assert.deepEqual(
       plant({
@@ -120,6 +117,7 @@ test("the rule follows support files, counts a forwarding file as its target, st
       ['import "./missing.js";', /test\/d\.test\.ts: unresolved local import \.\/missing\.js/],
       ['const p = "../src/set.js"; await import(p);', /test\/d\.test\.ts starts a process, bundles or loads a computed module, and has no runtime record/],
       ['import { spawnSync } from "node:child_process"; spawnSync("x");', /test\/d\.test\.ts starts a process/],
+      ['import ts from "typescript"; export const t = ts;', /test\/d\.test\.ts starts a process/],
     ])
       assert.throws(() => plant({ "test/d.test.ts": text }), pattern);
   } finally {

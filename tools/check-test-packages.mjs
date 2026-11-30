@@ -7,9 +7,10 @@
 // counts the first source module or entry that each import reaches. A compatibility forwarding
 // file at the source root counts as its target, and the rule stops there. Each aggregate entry
 // point counts as `aggregate`. A file that starts a process, bundles or loads a computed module
-// (it imports node:child_process, node:worker_threads or esbuild, or has a dynamic import of a
-// computed specifier) has a `runtime` record: a reason, and the source keys and files that it
-// runs. The rule follows those the same way. If the counted packages include `peer` and
+// (it imports node:child_process, node:worker_threads, esbuild or the TypeScript compiler, or has
+// a dynamic import of a computed specifier) has a `runtime` record: a reason, and the source keys
+// and files that it runs. `allSources` stands for every key of the package map, for a file that
+// reads all production source. The rule follows those the same way. If the counted packages include `peer` and
 // `store-sqlite`, the bucket is `integration`. Otherwise it is the counted package that may
 // import every other counted package (PK-2). The check refuses every import form that it does
 // not read. It stops mistakes; it does not prove that a runtime record is complete.
@@ -42,7 +43,7 @@ const fixedPoints = {
   "test/package-entries.test.ts": "aggregate",
   "test/sqlite-store.test.ts": "integration",
 };
-const sites = new Set(["node:child_process", "node:worker_threads", "esbuild"]);
+const sites = new Set(["node:child_process", "node:worker_threads", "esbuild", "typescript"]);
 const slash = (path) => path.split(sep).join("/");
 
 // Every *.test.ts file of the TypeScript directory, outside node_modules and dist.
@@ -161,6 +162,7 @@ export function deriveTestPackages(record, repository = root) {
     for (const s of result.sites) {
       const run = runtime[s];
       if (!run) continue;
+      if (run.allSources === true) for (const row of map.files) result.rows.add(row);
       for (const key of run.sources ?? []) {
         const row = map.byKey.get(key);
         if (!row) fail(`the runtime record of ${s} names ${key}, which is no source key`);
@@ -175,7 +177,6 @@ export function deriveTestPackages(record, repository = root) {
     return result;
   }
   const derived = {};
-  const unbucketed = {};
   const used = new Set();
   for (const test of testFiles(ts)) {
     const { rows, sites: found } = reach(join(ts, test));
@@ -187,8 +188,11 @@ export function deriveTestPackages(record, repository = root) {
       used.add(s);
     }
     const packages = new Set([...rows].map(packageOf));
-    derived[test] = bucketOf(packages) ?? null;
-    if (!derived[test]) unbucketed[test] = [...packages].join(", ") || "no source module";
+    derived[test] = bucketOf(packages);
+    if (!derived[test])
+      fail(
+        `${test} reaches ${[...packages].join(", ") || "no source module"}; no package covers them`,
+      );
   }
   for (const [file, run] of Object.entries(runtime)) {
     if (!used.has(file))
@@ -196,7 +200,7 @@ export function deriveTestPackages(record, repository = root) {
     if (typeof run.reason !== "string" || run.reason.length === 0)
       fail(`the runtime record of ${file} has no reason`);
   }
-  return { derived, unbucketed };
+  return derived;
 }
 
 export function checkTestPackages(record, repository = root) {
@@ -205,7 +209,7 @@ export function checkTestPackages(record, repository = root) {
     typeof record.tests !== "object"
   )
     throw new Error("invalid test package record");
-  const { derived, unbucketed } = deriveTestPackages(record, repository);
+  const derived = deriveTestPackages(record, repository);
   for (const [test, bucket] of Object.entries(fixedPoints))
     if (derived[test] !== bucket)
       throw new Error(`the rule gives ${test} the bucket ${derived[test]}; the plan fixes ${bucket}`);
@@ -217,14 +221,7 @@ export function checkTestPackages(record, repository = root) {
       throw new Error(
         `the record gives ${test} the bucket ${record.tests[test]}; its imports give ${bucket}`,
       );
-    if (bucket === null && typeof record.stopped?.[test] !== "string")
-      throw new Error(
-        `${test} reaches ${unbucketed[test]}; no package covers them, and the record gives no reason in stopped`,
-      );
   }
-  for (const test of Object.keys(record.stopped ?? {}))
-    if (derived[test] !== null)
-      throw new Error(`the record holds ${test} as stopped, but its imports give a bucket`);
   return derived;
 }
 
