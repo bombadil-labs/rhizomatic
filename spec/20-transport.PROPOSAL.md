@@ -52,6 +52,8 @@ held ids, or nothing, as `reconcile` says. The answer is:
 - `next`: a cursor for the next pull, when `reconcile` is `cursor`;
 - `retryAfter`: a minimum delay in milliseconds from receipt, if the remote asked. Scheduled pulls
   and pulls that a hint triggers both obey it.
+- `decodeRejections`: the count of entries or bundles that the transport rejected while it
+  decoded the answer. The v0 HTTP receipt adds this count to the receiver's admission rejections.
 
 **serve(offer).** A native transport that declares `serve` accepts a function from the peer:
 given the requester's `since`, it returns the offered deltas that the requester lacks, already
@@ -96,7 +98,9 @@ delta says nothing about that delta. A remote that stops offering a delta has ch
 It has not negated the delta, and the receiver keeps what it holds. Negation is a delta
 (SPEC-1). Erasure is the erasure protocol. Neither is a transport event.
 
-**TR-5. Partial is stated.** A pull that did not get the whole answer returns `complete: false`.
+**TR-5. Partial is stated.** A successful pull that returns a partial enumeration sets
+`complete: false`. F5 has no partial response: invalid response framing, a timeout, or an
+exceeded call limit fails the F5 pull, and it returns no transfers and no checkpoint.
 A peer never treats a partial pull as a full one. A transport does not hide a failed page, a
 timeout or a rate limit behind an empty answer.
 
@@ -121,7 +125,7 @@ transfers may produce different decisions in different orders.
 **TR-8. Hints are not facts.** A hint triggers a pull. Polling continues without hints, so a
 transport that loses hints is slow, not wrong. How far a peer catches up depends on what the
 binding can offer under its reconciliation rule. One limit exists today: F5 subtracts a manifest
-that the requester already holds before it partitions, so a member that only that manifest covers
+that the requester already holds before it partitions, so an unsigned member that only that manifest covers
 stays withheld on every identical poll.
 
 **TR-9. Limits are the transport's duty.** A transport bounds the size of one answer and the
@@ -219,9 +223,11 @@ enter a peer through §5.1 or §5.2.
   holdings and arrivals do not change (TR-3). A failed call never looks like an empty answer
   (TR-5).
 - **F5 framing.** A valid F5 response has both arrays. Invalid framing, a timeout, or an answer
-  over the byte or time limit of the call fails the call with no checkpoint. A malformed loose
-  entry rejects that entry. A malformed member of a supplied bundle rejects its unit. Other
-  well-framed units continue.
+  over the byte or time limit of the call fails the call with no checkpoint. Once both
+  top-level arrays are present, each malformed loose entry is one decode rejection, and the
+  remaining loose entries are handed over together. Each malformed bundle is one decode
+  rejection: a malformed manifest, a missing or non-array `members` field, or a malformed
+  member. The other units continue.
 - **Bridge cases.** A bridge runs the cases that apply to its class. A carried-delta bridge runs
   the receive cases that apply, against a populated fixture of the foreign store. An attested
   bridge runs two cases: a foreign record shaped like an erasure order, and one observation
