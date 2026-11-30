@@ -15,11 +15,12 @@ export const packageDrivers = { "store-sqlite": "store" };
 
 // SPEC-19 stage B: the entry module of each package root and subpath. An entry only re-exports
 // names of its own package. A host entry may reach a host module; no other entry may, at
-// runtime. contracts/package-entries.json lists the names of each entry.
+// runtime. contracts/package-entries.json lists the names of each entry. A needed name that only
+// the package named by `for` imports goes to that entry; other needed names go to the root.
 export const packageEntries = {
   "packages/algebra.ts": { package: "algebra", subpath: "." },
   "packages/store.ts": { package: "store", subpath: "." },
-  "packages/store-driver.ts": { package: "store", subpath: "./driver" },
+  "packages/store-driver.ts": { package: "store", subpath: "./driver", for: "store-sqlite" },
   "packages/store-sqlite.ts": { package: "store-sqlite", subpath: ".", host: true },
   "packages/peer.ts": { package: "peer", subpath: "." },
   "packages/peer-node.ts": { package: "peer", subpath: "./node", host: true },

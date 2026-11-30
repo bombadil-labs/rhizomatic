@@ -16,18 +16,22 @@ for(const file of files){
  for(const symbol of checker.getExportsOfModule(mod)){
   const original=symbol.flags&ts.SymbolFlags.Alias?checker.getAliasedSymbol(symbol):symbol;
   const declaration=original.declarations?.find(d=>d.getSourceFile().fileName.startsWith(src));
-  // A package entry that forwards an outside name takes the owner of the module it forwards.
-  const forward=symbol.declarations?.[0]?.parent?.parent?.moduleSpecifier?.text;
-  const ownerFile=declaration?relative(src,declaration.getSourceFile().fileName):relative(src,file).startsWith('packages/')&&forward?relative(src,resolve(dirname(file),forward)):relative(src,file);
+  // A module that forwards an outside name is not its definition: the last module under src
+  // on the alias chain is.
+  let forwarder;
+  for(let at=symbol;at&&at.flags&ts.SymbolFlags.Alias;at=checker.getImmediateAliasedSymbol(at))forwarder=at.declarations?.find(d=>d.getSourceFile().fileName.startsWith(src))?.getSourceFile().fileName??forwarder;
+  const definedAt=declaration?declaration.getSourceFile().fileName:forwarder??file;
+  const ownerFile=relative(src,definedAt);
   const owner=ownerFile.split('/')[0];
-  actual.push({id:`ts:${relative(src,file)}:${symbol.name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:symbol.name,source:relative(root,file),definition:declaration?relative(root,declaration.getSourceFile().fileName):relative(root,file)});
+  actual.push({id:`ts:${relative(src,file)}:${symbol.name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:symbol.name,source:relative(root,file),definition:relative(root,definedAt)});
   if(declaration && (ts.isClassDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration))) {
    // getProperties on a union returns only common members. Every branch is public API.
    const properties=type=>type.isUnionOrIntersection()?type.types.flatMap(properties):type.getProperties();
    const type=checker.getTypeAtLocation(declaration);
    const members=ts.isTypeAliasDeclaration(declaration)?[...new Map(properties(type).map(m=>[m.name,m])).values()]:type.getProperties();
    for(const member of members){
-    const memberDeclaration=member.declarations?.find(d=>d.getSourceFile().fileName.startsWith(src));
+    // A member that several declarations share takes the first by file name and position.
+    const memberDeclaration=member.declarations?.filter(d=>d.getSourceFile().fileName.startsWith(src)).sort((a,b)=>a.getSourceFile().fileName<b.getSourceFile().fileName?-1:a.getSourceFile().fileName>b.getSourceFile().fileName?1:a.pos-b.pos)[0];
     if(!memberDeclaration || (memberDeclaration.name && ts.isPrivateIdentifier(memberDeclaration.name)) || memberDeclaration.modifiers?.some(m=>[ts.SyntaxKind.PrivateKeyword,ts.SyntaxKind.ProtectedKeyword].includes(m.kind)))continue;
     const name=memberDeclaration.name&&ts.isComputedPropertyName(memberDeclaration.name)?memberDeclaration.name.getText():member.name;
     actual.push({id:`ts:${relative(src,file)}:${symbol.name}#${name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:`${symbol.name}.${name}`,source:relative(root,file),definition:relative(root,memberDeclaration.getSourceFile().fileName)});

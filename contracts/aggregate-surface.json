@@ -1,7 +1,21 @@
 {
-  "format": "rhizomatic-aggregate-surface/1",
+  "format": "rhizomatic-aggregate-surface/2",
   "revision": "edca8e9",
-  "rule": "SPEC-19 PK-10: the runtime and type names of the three entry points of @bombadil/rhizomatic at the revision before the split. implementations/ts/test/aggregate-surface.test.ts compares the live surfaces with them.",
+  "rule": "SPEC-19 PK-10. surfaces: the names of the three entry points of @bombadil/rhizomatic at edca8e9, the revision before the split, as the TypeScript checker gives them. A name with a value meaning is in values, a name with a type meaning in types, and a class in both. exports: the pinned package.json export map. Stage B moved the ./node and ./store/sqlite targets to forwarding files. tools/check-package-entries.mjs refuses another map, a target that the build config does not produce, and a surface that differs. Regenerate surfaces with: git archive edca8e9 implementations/ts into a temporary directory, then node tools/check-package-entries.mjs --package <dir>/implementations/ts --surface.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./store/sqlite": {
+      "types": "./dist/store-sqlite.d.ts",
+      "default": "./dist/store-sqlite.js"
+    }
+  },
   "surfaces": {
     ".": {
       "values": [
@@ -264,15 +278,20 @@
         "Claims",
         "Cmp",
         "CommandBoot",
+        "CommandEndpoint",
         "CommandFields",
         "CommandProgramCode",
         "CommandProgramDefinition",
+        "CommandProgramError",
         "CommandSigner",
+        "CommandTransportError",
         "CreatePeerOptions",
         "DeleteReport",
         "Delta",
         "DeltaRef",
+        "DeltaSet",
         "DeltaSource",
+        "DerivationHost",
         "DerivedFn",
         "DigestConformanceReport",
         "DigestNode",
@@ -288,6 +307,7 @@
         "ErasureJournalWrite",
         "ErasurePosture",
         "EvalResult",
+        "EvidenceCodecError",
         "Exporter",
         "FeedCursor",
         "FeedFollower",
@@ -328,6 +348,7 @@
         "MaterializationChange",
         "MaterializationControlActive",
         "MaterializationControlEntry",
+        "MaterializationControlError",
         "MaterializationControlImage",
         "MaterializationControlInitialize",
         "MaterializationControlLimits",
@@ -339,6 +360,7 @@
         "MaterializationControlTransition",
         "MaterializationControlWrite",
         "MaterializationDescriptionKind",
+        "MaterializationEndpoint",
         "MaterializationInputBoot",
         "MaterializationInputPreflight",
         "MaterializationLimits",
@@ -346,6 +368,7 @@
         "MaterializationResultContext",
         "MaterializationSourceCapability",
         "MaterializationSourceComponentInput",
+        "MaterializationSourceError",
         "MaterializationSourceFailure",
         "MaterializationSourceInput",
         "MaterializationSourceLimits",
@@ -361,10 +384,13 @@
         "OrdinaryJournalCapture",
         "OrdinaryJournalHead",
         "OrdinaryJournalOpenResult",
+        "OrdinaryJournalPeer",
         "OrdinaryJournalPurgeResult",
         "OrdinaryJournalRead",
         "PPred",
+        "ParseError",
         "ParseErrorKind",
+        "Peer",
         "PeerExporter",
         "PeerId",
         "PeerImageRead",
@@ -388,6 +414,7 @@
         "PurgeOutcome",
         "PurgeReport",
         "Pushdown",
+        "Reactor",
         "ReadOutcome",
         "ReadingAppearanceLimits",
         "ReadonlyAdmittedSet",
@@ -395,6 +422,7 @@
         "RefusalEvent",
         "Revision",
         "Schema",
+        "SchemaRegistry",
         "ScopePolicy",
         "ScopeReads",
         "ScopeRequest",
@@ -409,14 +437,19 @@
         "SnapshotRetry",
         "Store",
         "StoreAdmits",
+        "StoreConformanceError",
         "StoreConformanceFailure",
         "StoreConformanceReport",
         "StoreDigestDocument",
+        "StoreError",
         "StoreErrorCode",
         "StoreFactory",
+        "StoreFaultError",
         "StoreFaultRule",
+        "StoreIntegrityError",
         "StoreMeter",
         "StoreProfile",
+        "StoreReactor",
         "StoreReactorRead",
         "StoreRead",
         "StoreReadRequest",
@@ -424,6 +457,7 @@
         "StoreRoundReport",
         "StoreSelection",
         "StoreVectors",
+        "StoreViews",
         "StoreViewsDocument",
         "StoreViewsOptions",
         "StrMatch",
@@ -436,6 +470,7 @@
         "TouchReason",
         "TransferUnit",
         "UnanchoredReason",
+        "UnanchoredTermError",
         "UnavailableAdmittedRow",
         "ValMatch",
         "ValidityWindow",
@@ -456,7 +491,9 @@
       "values": [
         "FileDurablePeerStore"
       ],
-      "types": []
+      "types": [
+        "FileDurablePeerStore"
+      ]
     },
     "./store/sqlite": {
       "values": [

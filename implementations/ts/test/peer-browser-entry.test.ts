@@ -1,11 +1,53 @@
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 
+const scan = pathToFileURL(
+  resolve(dirname(fileURLToPath(import.meta.url)), "../../../tools/package-boundary-scan.mjs"),
+).href;
+
+/**
+ * Bundles `contents` for a browser and reads esbuild's metafile: the declared host modules among
+ * the bundled source files, and every import that is not a file (`node:` modules, packages).
+ */
+async function browserBundle(
+  contents: string,
+  external: string[] = [],
+): Promise<{ hosts: string[]; modules: string[]; text: string }> {
+  const { hostModules } = (await import(scan)) as { hostModules: Record<string, unknown> };
+  const result = await build({
+    stdin: { contents, resolveDir: process.cwd(), sourcefile: "browser-entry.ts" },
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    write: false,
+    metafile: true,
+    external,
+  });
+  const inputs = Object.entries(result.metafile.inputs);
+  return {
+    hosts: inputs
+      .map(([path]) => path.replace(/^src\//, ""))
+      .filter((path) => Object.hasOwn(hostModules, path))
+      .sort(),
+    modules: [
+      ...new Set(
+        inputs.flatMap(([, input]) =>
+          input.imports
+            .filter((i) => !/^[./]/.test(i.path) && !i.path.startsWith("src/"))
+            .map((i) => i.path),
+        ),
+      ),
+    ].sort(),
+    text: result.outputFiles[0]!.text,
+  };
+}
+
 describe("typed peer API browser entry", () => {
   it("bundles the public pure API without Node file APIs", async () => {
-    const result = await build({
-      stdin: {
-        contents: `import {
+    const bundle = await browserBundle(
+      `import {
           openSinglePeer, admitSinglePeerTransfer, emptyDurablePeerState,
           encodeDurablePeerState, decodeDurablePeerState,
           planSignedLooseOrdinaryTransfer, OrdinaryJournalPeer
@@ -13,54 +55,41 @@ describe("typed peer API browser entry", () => {
         console.log(openSinglePeer, admitSinglePeerTransfer, emptyDurablePeerState,
           encodeDurablePeerState, decodeDurablePeerState, planSignedLooseOrdinaryTransfer,
           OrdinaryJournalPeer);`,
-        resolveDir: process.cwd(),
-        sourcefile: "peer-browser-entry.ts",
-      },
-      bundle: true,
-      platform: "browser",
-      format: "esm",
-      write: false,
-      external: ["node:http"], // Existing transport export has a separate browser stub.
-    });
-    const javascript = result.outputFiles[0]!.text;
-    expect(javascript).not.toMatch(/node:(?:fs|crypto|path)/);
-    expect(javascript).toContain("openSinglePeer");
-    expect(javascript).toContain("OrdinaryJournalPeer");
+      ["node:http"], // Existing transport export has a separate browser stub.
+    );
+    expect(bundle.hosts).toEqual(["federation/http.ts"]);
+    expect(bundle.modules.filter((m) => m.startsWith("node:"))).toEqual(["node:http"]);
+    expect(bundle.text).toContain("openSinglePeer");
+    expect(bundle.text).toContain("OrdinaryJournalPeer");
   });
 
-  it("bundles the whole aggregate root for a browser, with node:http its only Node module (SPEC-19 PK-4)", async () => {
-    const result = await build({
-      stdin: {
-        contents: `import * as all from "./src/index.ts"; console.log(all);`,
-        resolveDir: process.cwd(),
-        sourcefile: "aggregate-browser-entry.ts",
-      },
-      bundle: true,
-      platform: "browser",
-      format: "esm",
-      write: false,
-      external: ["node:http"],
-    });
-    const javascript = result.outputFiles[0]!.text;
-    expect([...new Set(javascript.match(/node:[a-z_/]+/g))]).toEqual(["node:http"]);
-    expect(javascript).toContain("servePeer");
+  it("bundles the whole aggregate root for a browser, with HTTP its only host module (SPEC-19 PK-4)", async () => {
+    const bundle = await browserBundle(`import * as all from "./src/index.ts"; console.log(all);`, [
+      "node:http",
+    ]);
+    expect(bundle.hosts).toEqual(["federation/http.ts"]);
+    expect(bundle.modules.filter((m) => m.startsWith("node:"))).toEqual(["node:http"]);
+    expect(bundle.modules).not.toContain("better-sqlite3");
+  });
+
+  it("reads modules, not text: a property named node is no Node module", async () => {
+    const bundle = await browserBundle(
+      `const node = { hash: 1 }; const prefix = 2; console.log({ prefix, node: node.hash });`,
+    );
+    expect(bundle.text).toMatch(/node:/);
+    expect(bundle.modules).toEqual([]);
   });
 
   it.each(["algebra", "store", "store-driver", "peer", "command"])(
-    "bundles the tier entry %s for a browser with no Node module (SPEC-19 PK-4)",
+    "bundles the tier entry %s for a browser with no host module and no Node module (SPEC-19 PK-4)",
     async (entry) => {
-      const result = await build({
-        stdin: {
-          contents: `import * as all from "./src/packages/${entry}.ts"; console.log(all);`,
-          resolveDir: process.cwd(),
-          sourcefile: `${entry}-browser-entry.ts`,
-        },
-        bundle: true,
-        platform: "browser",
-        format: "esm",
-        write: false,
-      });
-      expect(result.outputFiles[0]!.text).not.toMatch(/node:/);
+      const bundle = await browserBundle(
+        `import * as all from "./src/packages/${entry}.ts"; console.log(all);`,
+      );
+      expect(bundle.hosts).toEqual([]);
+      expect(bundle.modules.filter((m) => m.startsWith("node:") || m === "better-sqlite3")).toEqual(
+        [],
+      );
     },
   );
 });

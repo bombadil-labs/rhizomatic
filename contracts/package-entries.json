@@ -1,10 +1,23 @@
 {
-  "format": "rhizomatic-package-entries/1",
+  "format": "rhizomatic-package-entries/2",
   "source": "spec/19-packages.PROPOSAL.md section 8, stage B",
-  "note": "The runtime and type exports of each tier entry module under implementations/ts/src/packages/. tools/package-boundary-scan.mjs declares each module's package and subpath. public holds the present exports of the aggregate that the entry's tier carries; needed holds the exports that another package imports today and the aggregate does not publish. Both group names by the owner of the module that the entry forwards. tools/check-package-entries.mjs refuses an aggregate export that no entry carries, an entry export that this record does not list, and a name in two entries.",
+  "note": "The exports of each tier entry module under implementations/ts/src/packages/. tools/package-boundary-scan.mjs declares each module's package and subpath. public holds the exports of the entry that the aggregate publishes. needed holds the exports that a module of another package imports today and that the aggregate does not publish. Both group names by the owner of the module that defines each name, as the TypeScript checker resolves it. A name with a value meaning is in values, a name with a type meaning in types, and a class in both. tools/check-package-entries.mjs derives both parts and refuses a record that differs, an aggregate export that no entry carries, and a name in two entries.",
   "entries": {
     "packages/algebra.ts": {
       "public": {
+        "algebra": {
+          "values": [
+            "DEFAULT_HVIEW_ENVELOPE_LIMITS",
+            "decodeHViewEnvelope",
+            "encodeHViewEnvelope",
+            "hviewCanonicalHex"
+          ],
+          "types": [
+            "HVEntry",
+            "HView",
+            "HViewEnvelopeLimits"
+          ]
+        },
         "delta": {
           "values": [
             "AUTHOR_PREFIX",
@@ -49,54 +62,16 @@
             "Claims",
             "Delta",
             "DeltaRef",
+            "DeltaSet",
             "DeltaSource",
             "EntityRef",
+            "ParseError",
             "ParseErrorKind",
             "Pointer",
             "Primitive",
             "Suppression",
             "Target",
             "Verification"
-          ]
-        },
-        "syntax": {
-          "values": [
-            "DEFAULT_READING_APPEARANCE_LIMITS",
-            "EvidenceCodecError",
-            "cborToJson",
-            "comparePrimitives",
-            "decodeReadingAppearance",
-            "encodeReadingAppearance",
-            "evalPred",
-            "jsonToCbor",
-            "parsePred",
-            "parseSchema",
-            "parseTerm",
-            "predToJson",
-            "schemaCanonicalHex",
-            "schemaHash",
-            "schemaToJson",
-            "strMatch",
-            "termCanonicalHex",
-            "termHash",
-            "termToJson"
-          ],
-          "types": [
-            "BytesView",
-            "Cmp",
-            "GroupKey",
-            "MaskPolicy",
-            "MergeFn",
-            "Order",
-            "PPred",
-            "Policy",
-            "Pred",
-            "ReadingAppearanceLimits",
-            "Schema",
-            "StrMatch",
-            "Term",
-            "ValMatch",
-            "View"
           ]
         },
         "resolve": {
@@ -125,18 +100,15 @@
             "UnanchoredReason"
           ]
         },
-        "algebra": {
+        "resolve-kernel": {
           "values": [
-            "DEFAULT_HVIEW_ENVELOPE_LIMITS",
-            "decodeHViewEnvelope",
-            "encodeHViewEnvelope",
-            "hviewCanonicalHex"
+            "applyPolicy",
+            "decodeView",
+            "firstByOrder",
+            "resolveView",
+            "viewCanonicalHex"
           ],
-          "types": [
-            "HVEntry",
-            "HView",
-            "HViewEnvelopeLimits"
-          ]
+          "types": []
         },
         "schema": {
           "values": [
@@ -149,18 +121,10 @@
           "types": [
             "CommandProgramCode",
             "CommandProgramDefinition",
-            "HyperSchema"
+            "CommandProgramError",
+            "HyperSchema",
+            "SchemaRegistry"
           ]
-        },
-        "resolve-kernel": {
-          "values": [
-            "applyPolicy",
-            "decodeView",
-            "firstByOrder",
-            "resolveView",
-            "viewCanonicalHex"
-          ],
-          "types": []
         },
         "schema-load": {
           "values": [
@@ -180,19 +144,55 @@
           "types": [
             "LensBinding"
           ]
+        },
+        "syntax": {
+          "values": [
+            "DEFAULT_READING_APPEARANCE_LIMITS",
+            "EvidenceCodecError",
+            "cborToJson",
+            "comparePrimitives",
+            "decodeReadingAppearance",
+            "encodeReadingAppearance",
+            "evalPred",
+            "jsonToCbor",
+            "parsePred",
+            "parseSchema",
+            "parseTerm",
+            "predToJson",
+            "schemaCanonicalHex",
+            "schemaHash",
+            "schemaToJson",
+            "strMatch",
+            "termCanonicalHex",
+            "termHash",
+            "termToJson"
+          ],
+          "types": [
+            "BytesView",
+            "Cmp",
+            "EvidenceCodecError",
+            "GroupKey",
+            "MaskPolicy",
+            "MergeFn",
+            "Order",
+            "PPred",
+            "Policy",
+            "Pred",
+            "ReadingAppearanceLimits",
+            "Schema",
+            "StrMatch",
+            "Term",
+            "ValMatch",
+            "View"
+          ]
         }
       },
       "needed": {
-        "syntax": {
+        "algebra": {
           "values": [
-            "bindReadingVariables",
-            "evalPredOn",
-            "termContainsInView"
+            "hvEntryToCbor"
           ],
-          "types": [
-            "Bindings",
-            "SchemaRefT"
-          ]
+          "types": []
         },
         "delta": {
           "values": [
@@ -216,13 +216,18 @@
             "verifyCanonicalDelta",
             "verifyOwnDelta"
           ],
-          "types": []
+          "types": [
+            "DeltaDebugCaptureError"
+          ]
         },
-        "schema-load": {
+        "resolve": {
           "values": [
-            "readMaterializationDefinitions"
+            "EvaluationResourceLimit",
+            "evalMaterializationTerm"
           ],
-          "types": []
+          "types": [
+            "EvaluationResourceLimit"
+          ]
         },
         "schema": {
           "values": [
@@ -231,18 +236,22 @@
           ],
           "types": []
         },
-        "resolve": {
+        "schema-load": {
           "values": [
-            "EvaluationResourceLimit",
-            "evalMaterializationTerm"
+            "readMaterializationDefinitions"
           ],
           "types": []
         },
-        "algebra": {
+        "syntax": {
           "values": [
-            "hvEntryToCbor"
+            "bindReadingVariables",
+            "evalPredOn",
+            "termContainsInView"
           ],
-          "types": []
+          "types": [
+            "Bindings",
+            "SchemaRefT"
+          ]
         }
       }
     },
@@ -351,12 +360,16 @@
             "Snapshot",
             "SnapshotRetry",
             "Store",
+            "StoreConformanceError",
             "StoreConformanceFailure",
             "StoreConformanceReport",
             "StoreDigestDocument",
+            "StoreError",
             "StoreErrorCode",
             "StoreFactory",
+            "StoreFaultError",
             "StoreFaultRule",
+            "StoreIntegrityError",
             "StoreMeter",
             "StoreProfile",
             "StoreRequirement",
@@ -382,6 +395,7 @@
           ],
           "types": [
             "HeldMembers",
+            "Run",
             "StoreVectorStep",
             "VectorHeader",
             "VectorPushdown",
@@ -436,66 +450,6 @@
     },
     "packages/peer.ts": {
       "public": {
-        "reactor": {
-          "values": [
-            "MATERIALIZATION_CONTROL_EMPTY_REVISION",
-            "MATERIALIZATION_CONTROL_FORMAT",
-            "MaterializationControlError",
-            "Reactor",
-            "STORE_VIEWS_FORMAT",
-            "StoreReactor",
-            "StoreViews",
-            "UnanchoredTermError",
-            "captureScope",
-            "decodeMaterializationControl",
-            "emptyMaterializationControl",
-            "encodeMaterializationControl",
-            "fetchScope",
-            "isRootAnchored",
-            "makeManifestClaims",
-            "materializationAppearanceKey",
-            "materializationControlImage",
-            "materializationControlRevision",
-            "planMaterializationControl",
-            "readAnchored",
-            "readFullSurface",
-            "runViewsConformance"
-          ],
-          "types": [
-            "FetchedScope",
-            "FullSurfaceRead",
-            "FullSurfaceRequest",
-            "FullSurfaceRoute",
-            "IngestResult",
-            "LoweredProgram",
-            "MaterializationChange",
-            "MaterializationControlActive",
-            "MaterializationControlEntry",
-            "MaterializationControlImage",
-            "MaterializationControlLimits",
-            "MaterializationControlPlan",
-            "MaterializationControlSelection",
-            "MaterializationControlStatus",
-            "MaterializationControlTransition",
-            "Refresh",
-            "StoreAdmits",
-            "StoreReactorRead",
-            "StoreRead",
-            "StoreReadRequest",
-            "StoreRoundReport",
-            "StoreSelection",
-            "StoreViewsDocument",
-            "StoreViewsOptions",
-            "ViewChange",
-            "ViewHolder",
-            "ViewKey",
-            "ViewProgram",
-            "ViewRead",
-            "ViewWitness",
-            "ViewsConformanceReport",
-            "ViewsStoreRequest"
-          ]
-        },
         "federation": {
           "values": [
             "DEFAULT_MATERIALIZATION_SOURCE_LIMITS",
@@ -550,6 +504,7 @@
             "MaterializationBindingSpec",
             "MaterializationSourceCapability",
             "MaterializationSourceComponentInput",
+            "MaterializationSourceError",
             "MaterializationSourceFailure",
             "MaterializationSourceInput",
             "MaterializationSourceLimits",
@@ -559,8 +514,10 @@
             "OrdinaryJournalCapture",
             "OrdinaryJournalHead",
             "OrdinaryJournalOpenResult",
+            "OrdinaryJournalPeer",
             "OrdinaryJournalPurgeResult",
             "OrdinaryJournalRead",
+            "Peer",
             "PeerImageRead",
             "PeerImageWrite",
             "PeerState",
@@ -600,6 +557,71 @@
             "PrincipalSuppression",
             "ScopePolicy"
           ]
+        },
+        "reactor": {
+          "values": [
+            "MATERIALIZATION_CONTROL_EMPTY_REVISION",
+            "MATERIALIZATION_CONTROL_FORMAT",
+            "MaterializationControlError",
+            "Reactor",
+            "STORE_VIEWS_FORMAT",
+            "StoreReactor",
+            "StoreViews",
+            "UnanchoredTermError",
+            "captureScope",
+            "decodeMaterializationControl",
+            "emptyMaterializationControl",
+            "encodeMaterializationControl",
+            "fetchScope",
+            "isRootAnchored",
+            "makeManifestClaims",
+            "materializationAppearanceKey",
+            "materializationControlImage",
+            "materializationControlRevision",
+            "planMaterializationControl",
+            "readAnchored",
+            "readFullSurface",
+            "runViewsConformance"
+          ],
+          "types": [
+            "FetchedScope",
+            "FullSurfaceRead",
+            "FullSurfaceRequest",
+            "FullSurfaceRoute",
+            "IngestResult",
+            "LoweredProgram",
+            "MaterializationChange",
+            "MaterializationControlActive",
+            "MaterializationControlEntry",
+            "MaterializationControlError",
+            "MaterializationControlImage",
+            "MaterializationControlLimits",
+            "MaterializationControlPlan",
+            "MaterializationControlSelection",
+            "MaterializationControlStatus",
+            "MaterializationControlTransition",
+            "Reactor",
+            "Refresh",
+            "StoreAdmits",
+            "StoreReactor",
+            "StoreReactorRead",
+            "StoreRead",
+            "StoreReadRequest",
+            "StoreRoundReport",
+            "StoreSelection",
+            "StoreViews",
+            "StoreViewsDocument",
+            "StoreViewsOptions",
+            "UnanchoredTermError",
+            "ViewChange",
+            "ViewHolder",
+            "ViewKey",
+            "ViewProgram",
+            "ViewRead",
+            "ViewWitness",
+            "ViewsConformanceReport",
+            "ViewsStoreRequest"
+          ]
         }
       },
       "needed": {
@@ -618,7 +640,9 @@
           "values": [
             "FileDurablePeerStore"
           ],
-          "types": []
+          "types": [
+            "FileDurablePeerStore"
+          ]
         }
       },
       "needed": {}
@@ -638,15 +662,26 @@
     },
     "packages/command.ts": {
       "public": {
-        "derivation": {
+        "command": {
           "values": [
-            "DerivationHost",
-            "derivedClaims",
-            "verifyPureDerivation"
+            "CommandEndpoint",
+            "CommandTransportError",
+            "MaterializationEndpoint",
+            "preflightMaterializationInput",
+            "readCommandResult",
+            "readMaterializationResult"
           ],
           "types": [
-            "BindingSpec",
-            "DerivedFn"
+            "CommandBoot",
+            "CommandEndpoint",
+            "CommandSigner",
+            "CommandTransportError",
+            "MaterializationBoot",
+            "MaterializationEndpoint",
+            "MaterializationInputBoot",
+            "MaterializationInputPreflight",
+            "MaterializationResult",
+            "MaterializationResultContext"
           ]
         },
         "command-data": {
@@ -681,23 +716,16 @@
             "ReadOutcome"
           ]
         },
-        "command": {
+        "derivation": {
           "values": [
-            "CommandEndpoint",
-            "CommandTransportError",
-            "MaterializationEndpoint",
-            "preflightMaterializationInput",
-            "readCommandResult",
-            "readMaterializationResult"
+            "DerivationHost",
+            "derivedClaims",
+            "verifyPureDerivation"
           ],
           "types": [
-            "CommandBoot",
-            "CommandSigner",
-            "MaterializationBoot",
-            "MaterializationInputBoot",
-            "MaterializationInputPreflight",
-            "MaterializationResult",
-            "MaterializationResultContext"
+            "BindingSpec",
+            "DerivationHost",
+            "DerivedFn"
           ]
         }
       },

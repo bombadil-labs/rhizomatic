@@ -216,7 +216,7 @@ for (const from of files) {
         throw new Error(
           `${fromFile}: the entry of ${entry.package} forwards ${toFile}, a module of ${packageOf.get(to)}`,
         );
-      if (entryOf(to) && ownerOf(from) !== "aggregate")
+      if (entryOf(to) && !aggregateEntries[fromFile])
         throw new Error(`${fromFile} imports the package entry ${toFile}`);
       if (aggregateEntries[fromFile] && !aggregateEntries[fromFile].forwards.includes(toFile))
         throw new Error(

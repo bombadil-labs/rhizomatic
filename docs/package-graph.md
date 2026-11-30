@@ -137,24 +137,32 @@ The graph check holds each entry to these rules:
 - An entry holds only `export { ... } from` declarations.
 - An entry forwards only modules of its own package. So the `command` entry cannot forward
   `reactor` (MR-22), and `reactor`, `principal` and `federation` names leave through `peer`.
-- No source module imports an entry. Only the aggregate's entry points do.
+- No source module imports an entry, at the source root or in an owner. Only the aggregate's
+  three entry points do.
 - An entry that is not a host entry reaches no host module at runtime (PK-4).
 - The aggregate's `.` (`src/index.ts`) forwards the four main entries and `peer`'s `./node/http`,
   and it reaches no host module at runtime other than `federation/http.ts`. `./node`
   (`src/node.ts`) forwards `peer`'s `./node` entry, and `./store/sqlite` (`src/store-sqlite.ts`)
   forwards the `store-sqlite` entry (PK-10).
 
-[package-entries.json](../contracts/package-entries.json) lists the names of each entry, by the
-owner of the module that it forwards, in two parts. `public` holds the aggregate's present
-exports. `needed` holds the names that another package imports today and the aggregate does not
-publish. `node tools/check-package-entries.mjs` refuses an aggregate export that no entry
-carries, an entry export that the record does not list, and a name in two entries.
-`test/package-entries.test.ts` checks the value and type kind of each name at runtime.
+`node tools/check-package-entries.mjs` asks the TypeScript checker about every export. The
+checker follows each binding through its aliases to the module that defines it, and gives its
+meanings: a value, a type, or both (a class has both). The check does not read the `type`
+keyword.
 
-[aggregate-surface.json](../contracts/aggregate-surface.json) holds the runtime and type names of
-the aggregate's three entry points at `edca8e9`, the revision before the split. The same test
-compares the live names with it. `tsx tools/package-surface.ts <files>` prints the names of any
-module.
+[package-entries.json](../contracts/package-entries.json) lists the names of each entry, by the
+owner of the defining module, in two parts. `public` holds the names that the aggregate
+publishes. `needed` holds every name that a module of one package imports from a module of
+another package and that the aggregate does not publish. The check derives both parts and
+refuses a record that differs. It also refuses an entry export that another package defines, a
+name in two entries, and an aggregate export that no entry carries.
+
+[aggregate-surface.json](../contracts/aggregate-surface.json) pins the `package.json` export map
+and freezes the names and meanings of the three entry points at `edca8e9`, the revision before
+the split. The check refuses another map, a target that the build config does not produce, and
+a surface that differs. `--surface` prints the surfaces of any package directory.
+`test/package-entries.test.ts` checks that the loaded modules carry exactly the frozen and
+recorded values.
 
 ## Command profile boundaries
 

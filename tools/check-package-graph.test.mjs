@@ -605,6 +605,19 @@ test("a source module that imports a package entry fails", () => {
   );
 });
 
+test("a source-root file that is not an aggregate entry point and forwards an entry fails", () => {
+  refused(
+    run({
+      files: {
+        "http.ts": 'export * from "./packages/peer-node-http.js";',
+        "packages/peer-node-http.ts": 'export { x } from "../federation/a.js";',
+        "federation/a.ts": "export const x = 1;",
+      },
+    }),
+    /http\.ts imports the package entry packages\/peer-node-http\.ts/,
+  );
+});
+
 test("a main tier entry that reaches a host module at runtime fails (PK-4)", () => {
   refused(
     run({
