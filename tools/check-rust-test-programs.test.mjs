@@ -66,11 +66,11 @@ function rustTestFiles(dir) {
 const repository = new URL('../', import.meta.url).pathname;
 const crate = join(repository, rustSource.directory);
 const cargo = readFileSync(join(crate, 'Cargo.toml'), 'utf8');
-const manifests = Object.fromEntries(rustSource.manifests.map(m => [m, readFileSync(join(repository, m), 'utf8')]));
-const memberTests = rustSource.manifests.map(m => join(repository, m, '../tests')).filter(d => d !== join(crate, 'tests') && existsSync(d));
 const files = rustTestFiles(crate);
 
 test('the Rust witness builds at most two integration test programs, and every test file is in one', () => {
+  const manifests = Object.fromEntries(rustSource.manifests.map(m => [m, readFileSync(join(repository, m), 'utf8')]));
+  const memberTests = rustSource.manifests.map(m => join(repository, m, '../tests')).filter(d => d !== join(crate, 'tests') && existsSync(d));
   assert.deepEqual(checkTestPrograms(manifests, files, { memberTests }), []);
   assert.deepEqual(Object.keys(manifests)[0], `${rustSource.directory}/Cargo.toml`);
   assert.ok(Object.keys(files).filter(f => /^tests\/[^/]+\.rs$/.test(f)).length > 70, 'the scan reads the real test files');

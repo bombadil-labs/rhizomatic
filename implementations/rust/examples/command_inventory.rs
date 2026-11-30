@@ -807,6 +807,16 @@ fn module_items(
         format!("crate::{module}")
     };
     let mut types = BTreeSet::new();
+    let mut defined = BTreeSet::new();
+    for i in &s.ast.items {
+        match i {
+            Item::Struct(x) => defined.insert(x.ident.to_string()),
+            Item::Enum(x) => defined.insert(x.ident.to_string()),
+            Item::Union(x) => defined.insert(x.ident.to_string()),
+            Item::Type(x) => defined.insert(x.ident.to_string()),
+            _ => false,
+        };
+    }
     for i in &s.ast.items {
         match i {
             Item::Struct(x) if public(&x.vis) => {
@@ -889,7 +899,23 @@ fn module_items(
                 let Some(ty) = p.path.segments.last() else {
                     continue;
                 };
-                if p.path.segments.len() != 1 || !types.contains(&ty.ident.to_string()) {
+                // A public item of an inherent impl has a path through its type. The record reads
+                // it only where the type is defined, so an impl elsewhere with a public item is
+                // refused. No such impl exists today.
+                let local = p.path.segments.len() == 1 && defined.contains(&ty.ident.to_string());
+                let has_public = x.items.iter().any(|i| match i {
+                    syn::ImplItem::Fn(f) => public(&f.vis),
+                    syn::ImplItem::Const(c) => public(&c.vis),
+                    syn::ImplItem::Type(t) => public(&t.vis),
+                    _ => false,
+                });
+                if has_public && !local {
+                    return Err(format!(
+                        "{}: an inherent impl with a public item for a type that the file does not define; the facade record reads public methods only beside their type",
+                        s.source
+                    ));
+                }
+                if !types.contains(&ty.ident.to_string()) {
                     continue;
                 }
                 for i in &x.items {
@@ -1174,6 +1200,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if krate.facade {
                     "compatibility-aggregate"
                 } else {
+                    // D-4 and D-6: a member root declares its modules and brings lower names
+                    // into its crate with private `use` lines. It has no other item, and only
+                    // the facade root re-exports.
+                    for item in &ast.items {
+                        let allowed = match item {
+                            Item::Mod(_) => true,
+                            Item::Use(u) => {
+                                !public(&u.vis) && matches!(u.vis, Visibility::Inherited)
+                            }
+                            _ => false,
+                        };
+                        if !allowed {
+                            return Err(format!(
+                                "the member root {source} may hold only `mod` declarations and private `use` lines; only the facade root re-exports"
+                            )
+                            .into());
+                        }
+                    }
                     "crate-root"
                 }
             } else if krate.facade && module == "wasm" {

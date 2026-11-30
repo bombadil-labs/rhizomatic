@@ -25,6 +25,8 @@ export function passedCount(log) {
 // test contains it. In both, the passes that the
 // run reports equal the started tests, and every started test matches a filter.
 export function requireNamedPasses(log, filters, { each = "one", label = "cargo test" } = {}) {
+  if (!Array.isArray(filters) || filters.length === 0 || filters.some((f) => typeof f !== "string" || !f))
+    throw new Error(`${label}: the count needs the name of each filter; it has none`);
   const started = startedTests(log);
   for (const filter of filters) {
     const matched = started.filter((name) => (each === "one" ? name === filter : name.includes(filter)));

@@ -356,10 +356,17 @@ function commandLines(name, text) {
       continue;
     }
     block = null;
-    const run = /^(\s*)(?:- )?run:\s*(.*)$/.exec(line);
+    const run = /^(\s*)(?:- )?run:(.*)$/.exec(line);
     if (!run) continue;
-    if (/^[|>][-+]?\s*$/.test(run[2])) block = run[1].length;
-    else out.push(run[2]);
+    // A YAML block scalar header: `|` or `>`, an optional chomping (`-`, `+`) and indentation
+    // digit in either order, and an optional comment. An empty value (the `run:` of `defaults`,
+    // or a plain scalar on the next lines) is read like a block. A plain command is read as one
+    // line. A header that starts with `|`, `>` or `#` in another form is refused, because the
+    // gate does not know where its command is.
+    const value = run[2].trim();
+    if (value === "" || /^[|>]([-+][1-9]?|[1-9][-+]?)?(\s+#.*)?$/.test(value)) block = run[1].length;
+    else if (/^[|>#]/.test(value)) throw new Error(`${name}: a run: header in a form that the Rust path check does not read: ${line.trim()}`);
+    else out.push(value);
   }
   return out;
 }

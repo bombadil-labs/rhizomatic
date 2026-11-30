@@ -15,6 +15,7 @@ const ok = (names) => names.map((n) => `test ${n} ... ok\n`).join('') + `\ntest 
 test('one named pass per exact filter: zero, two, a longer name, a stray test or a count that differs is refused', () => {
   assert.deepEqual(requireNamedPasses(ok(['eval::deterministic_logical_visitation']), ['eval::deterministic_logical_visitation']), ['eval::deterministic_logical_visitation']);
   assert.throws(() => requireNamedPasses(ok([]), ['eval::deterministic_logical_visitation']), /the filter eval::deterministic_logical_visitation matched no test\. In a workspace, a filter on the wrong package passes with zero tests/);
+  assert.throws(() => requireNamedPasses(ok([]), []), /the count needs the name of each filter; it has none/);
   assert.throws(() => requireNamedPasses(ok(['eval::deterministic_logical_visitation_smoke']), ['eval::deterministic_logical_visitation']), /matched no test/);
   assert.throws(() => requireNamedPasses(ok(['a::x_one', 'a::x_one']), ['a::x_one']), /matched 2 tests/);
   assert.throws(() => requireNamedPasses(ok(['a::x_one', 'b::other']), ['a::x_one']), /tests that no filter names ran: b::other/);
@@ -59,10 +60,27 @@ test('workspace form: a filter on the wrong package passes cargo with zero tests
 // The sweep: each cargo test call of a tool that selects a test target names `-p` and checks
 // the count, and the CI and agent-rules calls name the facade package.
 const tools = new URL('./', import.meta.url);
+// The top-level arguments of the call that starts at `open` (the index of its `(`), split at
+// commas outside brackets and strings.
+const callArguments = (text, open) => {
+  const args = [];
+  let depth = 0, quote = null, start = open + 1;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+    if (c === "'" || c === '"' || c === '`') quote = c;
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c) && --depth === 0) { args.push(text.slice(start, i).trim()); return args; }
+    else if (c === ',' && depth === 1) { args.push(text.slice(start, i).trim()); start = i + 1; }
+  }
+  throw new Error(`an unclosed call: ${text.slice(open, open + 80)}`);
+};
 // Each call site: the line that holds a `['test', ...]` array with `--lib` or `--test` also holds
-// the count call of that run, and the count call names every filter of the array. A filter is a
-// string after `--` that is not a flag, or a spread list. A call with `--exact` counts one pass
-// per filter; a call without it counts module filters with `each:'some'`.
+// the count call of that run. The count's first argument is that run, or the name the run was
+// given on the line. Its second argument, its own name list, equals the filters of the array: the
+// same spread list, or an array literal of the same strings in order. A filter is a string after
+// `--` that is not a flag, or a spread list. A call with `--exact` counts one pass per filter; a
+// call without it counts module filters with `each:'some'`.
 export function cargoTestCallSites(text, name) {
   const sites = [];
   for (const line of text.split('\n')) {
@@ -70,14 +88,19 @@ export function cargoTestCallSites(text, name) {
       if (!/'--(lib|test)'/.test(m[0])) continue;
       const elements = m[0].slice(1, -1).split(',');
       const after = elements.slice(elements.indexOf("'--'") + 1);
-      const filters = after.filter(e => /^'[^-]/.test(e) || e.startsWith('...')).map(e => e.replace(/^\.\.\./, ''));
-      const count = line.slice(line.indexOf('requireNamedPasses(')).split(/;\s*/)[0];
+      const filters = after.filter(e => /^'[^-]/.test(e) || e.startsWith('...'));
       const exact = after.includes("'--exact'");
       assert(elements.includes("'--'") && filters.length > 0, `${name}: ${m[0]} puts no filter after --`);
       assert.match(m[0], /'-p',(rustTestProgramPackage|rustUnitTestPackage\('\w+'\))/, `${name}: ${m[0]} names no package from the map`);
-      assert(line.includes('requireNamedPasses('), `${name}: the run ${m[0]} has no count on its line`);
-      for (const f of filters) assert(count.includes(f), `${name}: the count call ${count} does not name the filter ${f}`);
-      assert.equal(/each:'some'/.test(count), !exact, `${name}: ${m[0]} ${exact ? 'runs one test with --exact, so the count is one pass per filter' : 'runs module filters, so the count is each:\'some\''}`);
+      const at = line.indexOf('requireNamedPasses(');
+      assert(at !== -1 && line.indexOf('requireNamedPasses(', at + 1) === -1, `${name}: the run ${m[0]} needs exactly one count call on its line`);
+      const [run, names, options = ''] = callArguments(line, at + 'requireNamedPasses'.length);
+      const variable = /^\w+$/.test(run) ? new RegExp(`\\b${run}=run\\(`).exec(line) : null;
+      assert(run.includes(m[0]) || (variable && line.indexOf(m[0]) > variable.index), `${name}: the count call does not count the run ${m[0]}`);
+      const spread = filters.length === 1 && filters[0].startsWith('...') ? filters[0].slice(3) : null;
+      const own = spread ?? `[${filters.join(',')}]`;
+      assert.equal(names, own, `${name}: the count call's own names ${names} differ from the filters ${own} of ${m[0]}`);
+      assert.equal(/each:'some'/.test(options), !exact, `${name}: ${m[0]} ${exact ? 'runs one test with --exact, so the count is one pass per filter' : 'runs module filters, so the count is each:\'some\''}`);
       sites.push(filters);
     }
   }

@@ -64,9 +64,18 @@ export function validateRustInternals(actual, record, boundaries, sources, layou
   const inModule = (path, module) => under(path ?? '', `crate::${module}`);
   // D-6 in a workspace: the root of the provider package, not the facade, declares the internal
   // module as `#[doc(hidden)] pub mod`. Every other public module or re-export of it is refused.
+  // The attribute is read from the lines directly above `pub mod <module>;`: a run of lines that
+  // each start with `#[`. A comment line ends the run, so a commented-out attribute does not count.
+  const hiddenDeclaration = (text, module) => {
+    const lines = (text ?? '').split('\n').map(l => l.trim());
+    const at = lines.indexOf(`pub mod ${module};`);
+    if (at === -1 || lines.indexOf(`pub mod ${module};`, at + 1) !== -1) return false;
+    for (let i = at - 1; i >= 0 && lines[i].startsWith('#['); i--) if (lines[i] === '#[doc(hidden)]') return true;
+    return false;
+  };
   const providerRoot = (x, module) => {
     const name = layout.packageOf(module), root = layout.packageRoots[name];
-    return name !== layout.facadePackage && x.crate === name && x.source === root && new RegExp(`#\\[doc\\(hidden\\)\\]\\s*pub mod ${module};`).test(sources[root] ?? '');
+    return name !== layout.facadePackage && x.crate === name && x.source === root && hiddenDeclaration(sources[root], module);
   };
   for (const x of actual.exports) {
     const exposed = (x.definition === 'module' && modules.has(x.symbol) && !providerRoot(x, x.symbol)) || (x.definition === 'reexport' && record.modules.some(m => inModule(x.target, m)));
@@ -171,12 +180,6 @@ export function validateRustCrates(actual, boundaries, layout = rustSource) {
   for (const x of actual.exports) {
     const module = moduleOf(x);
     if (x.definition !== 'reexport' && x.definition !== 'module') ownedRow(x, module);
-    // D-4: a member root's `use` lines are private. It re-exports only items of its own crate.
-    const from = crateOfRow(x, module);
-    if (module === 'lib' && from !== 'facade' && x.definition === 'reexport') {
-      const to = crateOfModule(x.target?.replace(/^crate::/, '').split('::')[0]);
-      assert(to === from, `the root of ${x.crate} re-exports ${x.target} of the ${to} crate. A member root brings lower items into its crate with a private use line only (D-4)`);
-    }
   }
   for (const d of actual.dependencies) {
     const module = moduleOf(d);
