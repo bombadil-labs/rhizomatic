@@ -227,9 +227,10 @@ C-1 to C-20 that this section cites.
   `import("...")` types and literal dynamic imports. It skips Node built-ins. A subpath counts as
   its package: `@noble/hashes/blake3` needs `@noble/hashes`. The workspace root's
   `devDependencies` do not count.
-- An optional peer dependency may appear only in a type-only form (`import type`, `export type`,
-  an import of type-only names, or an inline import type). The one exception is the pinned
-  loader of `hostModules` (C-18).
+- A package in `dependencies`, or a peer dependency that is not optional, may be imported in
+  any form. A package that is only an optional peer dependency may appear only in a type-only
+  form (`import type`, `export type`, an import of type-only names, or an inline import type),
+  or as a load of the pinned loader of `hostModules` (C-18).
 - Tests, tools and the demo may import any source file by relative path, such as
   `../packages/algebra/src/delta/set.js`.
 
@@ -275,8 +276,15 @@ root. When a record differs, `check-package-entries.mjs` prints the value that i
 
 1. Export it from the package's `src/index.ts` (or the subpath file) with
    `export { name } from "./<owner>/<file>.js"`.
-2. Forward it from the aggregate file in `implementations/ts/src/` that forwards that entry, with
-   `export { name } from "@bombadil/rhizomatic-<package>"`.
+2. Forward it from the aggregate file that forwards that entry, by the entry's own package name
+   and subpath:
+   - a name of a main entry, or of `peer`'s `./node/http`, goes in `src/index.ts` (the
+     aggregate's `.`), as `export { name } from "@bombadil/rhizomatic-<package>"` or
+     `"@bombadil/rhizomatic-peer/node/http"`;
+   - a name of `peer`'s `./node` goes in `src/node.ts` (`./node`), from
+     `"@bombadil/rhizomatic-peer/node"`;
+   - a name of `store-sqlite` goes in `src/store-sqlite.ts` (`./store/sqlite`), from
+     `"@bombadil/rhizomatic-store-sqlite"`.
 3. `contracts/aggregate-surface.json` holds PK-10's record of the aggregate's names. It started
    as the surface of `edca8e9`, and the check refuses any added or lost name. A new public name
    is a change to the public API, so it changes this record. Add the name to `values` or `types`
@@ -285,8 +293,14 @@ root. When a record differs, `check-package-entries.mjs` prints the value that i
    the file's `rule` that names the added name, so that the record no longer claims to be only
    the surface of `edca8e9`.
 4. In `contracts/package-entries.json`, under the entry's key, add the name to the `public` part
-   (by the owner of the defining module, in `values` or `types`). Add a `routes` entry: the name,
-   mapped to the logical key of the defining module, such as `"delta/vocab.ts"`.
+   (by the owner of the defining module, in `values` or `types`). Add a `routes` entry for the
+   name. Its value names logical keys:
+   - When the entry exports the name from the module that defines it, the value is that module:
+     `"delta/vocab.ts"`.
+   - When the entry exports the name from a facade module that re-exports it from the defining
+     module, the value is the facade, then ` > `, then the defining module. The algebra entry
+     exports `HVEntry` from `resolve/evidence.ts`, which re-exports it from `algebra/hview.ts`, so
+     its route is `"resolve/evidence.ts > algebra/hview.ts"`.
 5. Run `node tools/command-inventory.mjs --adopt`.
 6. Record the change in `CHANGELOG.md`.
 

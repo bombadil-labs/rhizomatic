@@ -374,8 +374,22 @@ aggregate do not change. The installed source and build paths change, and the ch
 that change and its migration. Each tier tarball carries `dist` and `src`, so the sources that its
 declaration maps and JavaScript maps name are present.
 
-`tools/check-move-evidence.mjs` accepted the inventory change only in two steps. It refused any
-other lost id.
+`tools/check-move-evidence.mjs` is the evidence for the move. It compares the tree before the
+move with the moved tree and refuses on the first difference:
+
+- The move map is one to one. Each logical key of the old tree names one file, and the same key
+  names one file of the moved tree. An old key with no moved file must be a forwarding file (one
+  `export * from` statement). The moved tree has no key that the old tree lacks.
+- Each moved production file equals its old text outside the parsed spans of its module
+  specifiers, with the same number of specifiers.
+- Each module reference of a production, test, tool or demo file reaches the same target in both
+  trees. A reference to a forwarding file counts as a reference to the module that it forwarded.
+- Each imported or re-exported name resolves to the same declaration, with the same value and
+  type meanings, by the same route: the modules on its alias chain.
+- It lists the test, tool and demo files whose tokens differ outside their specifiers, for a
+  person to review.
+
+It accepted the inventory change only in two steps, and refused any other lost id or changed row.
 
 - Commit 1 removed only the 480 rows whose source was one of the 29 forwarding files.
 - Commit 2 moved the 101 ids of the 44 names that went to `./internal`, members included, to the
@@ -462,17 +476,23 @@ public name stays in `store`. `EvidenceHView` is a `resolve`-owned alias of `HVi
 `./internal`. The public `HView` stays in algebra's main entry. In
 `contracts/package-entries.json`, the route of each alias is the facade module that defines it.
 
-**C-17. Tier manifests carry `main`, `types` and `typesVersions`.** `main` and `types` name the
-root entry's build. `typesVersions` maps exactly the subpaths that the emitted declarations name,
-so a consumer that compiles with `moduleResolution: node` finds their declarations. Store's
-`./driver` has no mapping, because no emitted declaration names it. The entry check refuses a
+**C-17. Tier manifests carry `main` and `types`, and `typesVersions` where needed.** All five
+tier manifests have `main` (`./dist/index.js`) and `types` (`./dist/index.d.ts`). A manifest has
+`typesVersions` only when the emitted declarations name a subpath of its package, and it maps
+exactly those subpaths. So a consumer that compiles with `moduleResolution: node` finds their
+declarations. Algebra and store map `internal`. Peer maps `internal`, `node` and `node/http`.
+Store-sqlite and command have no `typesVersions`. Store's `./driver` has no mapping, because no
+emitted declaration names it. The entry check refuses a
 subpath that an emitted declaration names and `typesVersions` does not map, and a mapped subpath
 that no emitted declaration names.
 
-**C-18. An optional peer dependency is used for types only.** A package's source may name an
-optional peer dependency in a type-only form: `import type`, an import whose names are all
-type-only, `export type`, or an inline `import("...")` type. The one runtime load is the pinned
-loader of `hostModules`. The graph check refuses every other use of an optional peer dependency.
+**C-18. A package that is only an optional peer dependency is used for types only.** For each
+bare specifier, the graph check accepts the use when the package is in the source package's
+`dependencies`, or in its `peerDependencies` and not marked optional. When the package is only an
+optional peer dependency, it accepts a type-only form (`import type`, an import whose names are
+all type-only, `export type`, or an inline `import("...")` type) and a load of the pinned loader
+of `hostModules`. It refuses every other use. A package listed in `dependencies` is accepted in
+any form, also when it is marked as an optional peer too.
 
 **C-19. Each package declares what its source imports.** The graph check reads each bare
 specifier of a package's source: imports, re-exports, inline import types and dynamic imports
