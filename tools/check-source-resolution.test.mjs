@@ -261,15 +261,22 @@ export function launchSites(text, file) {
       const t = node.text;
       const parent = node.parent;
       // The bare command name counts only as the command of a call.
+      // A child-process call: a package lookup such as require.resolve is none.
       const command =
         ts.isCallExpression(parent) &&
         parent.arguments[0] === node &&
-        !(ts.isIdentifier(parent.expression) && parent.expression.text === "require") &&
-        parent.expression.kind !== ts.SyntaxKind.ImportKeyword;
+        ["spawn", "spawnSync", "execFile", "execFileSync", "fork", "exec", "execSync", "processOutput", "run"].includes(
+          parent.expression.getText(source).split(".").pop(),
+        );
       if (/--import tsx\b/.test(t)) {
-        const position = t.indexOf("--conditions=source");
-        if (position === -1 || position > t.indexOf("--import tsx"))
-          refuse(node, "a shell launch of tsx with no --conditions=source before it");
+        // The flag comes before the script: the first word after tsx that is no flag or flag value.
+        const words = t.split(/\s+/);
+        let script = words.indexOf("tsx", words.indexOf("--import")) + 1;
+        while (script < words.length && words[script].startsWith("-"))
+          script += words[script] === "--import" ? 2 : 1;
+        const position = words.indexOf("--conditions=source");
+        if (position === -1 || position > script)
+          refuse(node, "a shell launch of tsx with no --conditions=source before its script");
         sites.push(at(node));
       } else if (t === "esbuild" && command) {
         if (!arraysOf(parent).some(hasCondition)) refuse(parent, "a launch of esbuild with no --conditions=source");
@@ -278,7 +285,9 @@ export function launchSites(text, file) {
         const imported = ts.isImportDeclaration(parent) || (ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword);
         // A comparison with the text, as in this scanner, starts nothing.
         const compared = ts.isBinaryExpression(parent);
-        if (!imported && !compared) {
+        // A package lookup, such as require.resolve or import.meta.resolve, starts nothing.
+        const lookup = ts.isCallExpression(parent) && /\.resolve$/.test(parent.expression.getText(source));
+        if (!imported && !compared && !lookup) {
           for (const launch of launchOf(node))
             if (t.endsWith("esbuild") ? !hasCondition(launch) : !tsxLaunch(node, launch))
               refuse(launch, "a launch of tsx or esbuild with no --conditions=source before its script");
@@ -328,7 +337,7 @@ test("the launch scan refuses a launch without the condition and a form that it 
     ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts", "--conditions=source"]);', /no --conditions=source before its script/],
     ['spawnSync("esbuild", ["x.ts", "--bundle"]);', /a launch of esbuild with no --conditions=source/],
     ['spawnSync("tsx", ["x.ts"]);', /no --conditions=source/],
-    ["exec('node --import tsx --conditions=source x.ts');", /a shell launch of tsx with no --conditions=source before it/],
+    ["exec('node --import tsx x.ts --conditions=source');", /a shell launch of tsx with no --conditions=source before its script/],
     ['const esbuild = require("esbuild"); esbuild.build({ entryPoints: ["x.ts"] });', /an esbuild call with no source condition/],
     ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts"]);', /no --conditions=source/],
     ['const tsx = join(root, "node_modules/.bin/tsx"); spawnSync(tsx, ["x.ts"]);', /no --conditions=source/],
@@ -344,5 +353,7 @@ test("the launch scan refuses a launch without the condition and a form that it 
   assert.equal(launchSites('spawnSync(process.execPath, ["--conditions=source", "--import", "tsx", "x.ts"]);', "probe.mjs").length, 1);
   assert.equal(launchSites('import { build } from "esbuild"; const fixture = { build() {} }; fixture.build();', "probe.mjs").length, 0);
   assert.equal(launchSites('spawnSync("esbuild", ["x.ts", "--bundle", "--conditions=source"]);', "probe.mjs").length, 1);
+  assert.equal(launchSites("exec('node --import tsx --conditions=source x.ts');", "probe.mjs").length, 1);
+  assert.equal(launchSites('const at = require.resolve("esbuild"); const url = import.meta.resolve("tsx");', "probe.mjs").length, 0);
   assert.equal(launchSites('spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "--conditions=source", "x.ts"]);', "probe.mjs").length, 1);
 });

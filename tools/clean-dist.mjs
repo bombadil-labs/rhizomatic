@@ -3,7 +3,7 @@
 // build emits and never a file of an older layout. It deletes the dist directory of the aggregate
 // and of each tier package that the map declares. `--ts <dir>` names another TypeScript directory.
 import { lstatSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageDirectories, tsDirectory } from "./package-boundary-scan.mjs";
 
@@ -22,7 +22,9 @@ for (const directory of new Set(Object.values(packageDirectories))) {
     continue;
   }
   if (!stat.isDirectory()) {
-    console.error(`${dist} is not a directory; clean-dist deletes only a dist directory`);
+    console.error(
+      `${relative(ts, dist).split(sep).join("/")} is not a directory; clean-dist deletes only a dist directory`,
+    );
     process.exit(1);
   }
   rmSync(dist, { recursive: true, force: true });
