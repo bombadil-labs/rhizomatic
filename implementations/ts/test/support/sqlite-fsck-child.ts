@@ -4,8 +4,9 @@
 // fact before it, so that each commit writes `target` and `reference` rows. Every second append
 // is followed by a purge of the two oldest deltas the child added. A `conflict` reads again.
 // The open and each call are asked again, for up to a minute, when the store refuses
-// `store-unavailable` and says "ask again" (reading 105): another process held the write lock
-// past `busyTimeoutMs`, which a loaded machine can make happen.
+// `store-unavailable` for a busy or locked engine (reading 105): another process held the write
+// lock past `busyTimeoutMs`, which a loaded machine can make happen. Any other refusal ends the
+// child at once.
 // Arguments: the path and the peer id. It prints `started 1` after its first commit and
 // `done {appends, purges}` at its end.
 
@@ -37,7 +38,11 @@ const negation = (n: number, of: Delta): Delta =>
     pointers: [{ role: "negates", target: { kind: "delta", deltaRef: { delta: of.id } } }],
   });
 
-/** The call, asked again while the store says to ask again. */
+/** The driver's whole refusal for a busy or locked engine, with the engine's code. */
+const LOCK =
+  /^the SQLite store cannot serve this call now \(SQLITE_(BUSY|LOCKED)(_[A-Z]+)?\); ask again$/;
+
+/** The call, asked again while the engine is busy or locked. */
 async function patient<T>(call: () => Promise<T>): Promise<T> {
   const deadline = Date.now() + 60_000;
   for (;;) {
@@ -47,7 +52,7 @@ async function patient<T>(call: () => Promise<T>): Promise<T> {
       const again =
         error instanceof StoreError &&
         error.code === "store-unavailable" &&
-        error.message.includes("ask again");
+        LOCK.test(error.message);
       if (!again || Date.now() > deadline) throw error;
     }
   }
