@@ -76,8 +76,9 @@ the host and call it through a declared interface. The `peer` package exposes it
 under `./node`. It also exposes `./node/http`, which forwards only `offerFor`, `pullFromUrl` and
 `servePeer` from `federation/http.ts`, so that a browser build of the aggregate never reaches a
 file adapter. The SQLite driver's entry point is a host entry: it loads the native module and
-registers `sqlite:` on import. The check follows imports from each built entry point, and it
-loads the aggregate without `better-sqlite3` installed.
+registers `sqlite:` on import. The check follows imports from each entry point in source, and it
+loads the aggregate without `better-sqlite3` installed. Stage E repeats both on the packed
+artifacts.
 
 **PK-5.** The six npm packages (five and the aggregate) carry one version number and release
 together. Each dependency between them, the driver's on `store` included, names that exact
@@ -96,8 +97,8 @@ version. The Cargo crates use the same names without the npm scope and stay `pub
   `durable-state.ts`) belongs to `peer`. §5.2 says why it is not in `store`.
 - **`derivation`** belongs to `command`. It imports `reactor` and `algebra`, and nothing below
   tier 4 imports it.
-- **The source-root files** (`src/index.ts` and the one-line forwarding files) belong to the
-  aggregate.
+- **The source-root files.** `src/index.ts`, `src/node.ts` and `src/store-sqlite.ts` belong to the
+  aggregate. Stage C deletes the one-line forwarding files. No export map entry reaches them.
 
 ## 4. What each package must pass
 
@@ -160,7 +161,7 @@ package registers its scheme in that one registry. The aggregate uses the same r
 driver module and register the same scheme once. A test imports them in both orders and opens a
 store through both `openStore` paths. The `store` package gives the driver a named subpath for
 the shared helpers that it needs (validators, digest helpers, `refuseMissing`). The native module
-stays an optional dependency.
+stays an optional peer dependency.
 
 ### 5.2 Journal (tier 3): exists, temporary
 
@@ -231,7 +232,7 @@ Each stage is one pull request or a short stack, and each leaves every gate gree
 |---|---|---|
 | A | PK-1 data on every card; PK-2 and PK-3 in the graph check, with tests that a planted upward import and a planted missing assignment fail; the vector accountability record of §4. | no |
 | B | Create each package root and its specified subpath entries inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no |
-| C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. | yes |
+| C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. The aggregate is the workspace root. Gates resolve package names to source through a `source` export condition. No release runs between stage C and stage E. [The build plan](19-packages.STAGE-C.PLAN.md) has the decisions. | yes |
 | D | Rust: the interfaces of §7, then the workspace. | yes |
 | E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. | no |
 
@@ -242,6 +243,11 @@ The consumer trial comes after stage C passes its gates and its independent revi
 bridge installs tarballs built from that exact commit and imports the §10 names, the paths that a
 consumer will receive. A placement change that the trial calls for returns for agreement before
 stage E.
+
+**PK-13.** A name that one package needs from another and that is not public ships under the
+providing package's `./internal` subpath. That subpath is for the packages of this repository.
+It carries no stability promise. The store's `./driver` subpath (PK-8) is the same kind, for the
+SQLite driver alone.
 
 **PK-12.** After each arc closes, the steward checks every owner against one question: does it
 have its own connection point, or consumers that need it without the rest of its package? If
