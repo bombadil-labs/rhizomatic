@@ -494,6 +494,15 @@ build emits. `tools/check-build-clean.test.mjs` proves it.
 - The tier packages have no `LICENSE-MIT`, `LICENSE-APACHE` or `README.md`.
 - The `source` condition gets a namespaced name.
 - Stage E removes both release refusals (C-14) and `tools/check-release-closed.test.mjs`.
+- The packed aggregate still says `0.11.0-next.12`, the version of the last published package.
+  Stage E sets the new version before any pack leaves the tree.
+- No tier manifest exports `./package.json`. Stage E decides whether to export it.
+- The aggregate's main entry forwards `servePeer`, `offerFor` and `pullFromUrl` from
+  `@bombadil/rhizomatic-peer/node/http`, as the frozen surface requires. The release notes tell a
+  browser consumer to import `@bombadil/rhizomatic-peer`.
+- A consumer trial ran on the six tarballs of `57834ca`: the `rhizomatic-atp` gates pass with no
+  change, 574 of 574 tests, and one copy of `@bombadil/rhizomatic-store`. Stage E repeats it on the
+  release candidates.
 
 ## 11. Settled in review (Astra, 2026-11-29)
 
