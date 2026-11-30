@@ -715,3 +715,18 @@ test("an aggregate entry point that forwards a module other than its entries fai
       pattern,
     );
 });
+
+test("an aggregate entry point may forward one entry in several named lists, and no other statement", () => {
+  const files = {
+    "packages/store-sqlite.ts": 'export { x, type Y } from "../storage/sqlite-store.js";',
+    "storage/sqlite-store.ts": LOADER,
+  };
+  const lists =
+    'export { x } from "./packages/store-sqlite.js";\nexport { type Y } from "./packages/store-sqlite.js";';
+  const result = run({ files: { ...files, "store-sqlite.ts": lists } });
+  assert.equal(result.status, 0, result.stderr);
+  refused(
+    run({ files: { ...files, "store-sqlite.ts": `${lists}\nexport const z = 1;` } }),
+    /store-sqlite\.ts: an entry module only re-exports names/,
+  );
+});

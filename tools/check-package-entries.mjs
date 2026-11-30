@@ -128,7 +128,12 @@ function namesOf(
       const m = meaning(symbols.get(name));
       return [
         name,
-        { ...m, value: values.has(name), type: declared.has(name) && m.type },
+        {
+          ...m,
+          declared: declared.has(name),
+          value: values.has(name),
+          type: declared.has(name) && m.type,
+        },
       ];
     }),
   );
@@ -136,6 +141,9 @@ function namesOf(
 const surface = (names) => ({
   values: sorted([...names].filter(([, m]) => m.value).map(([n]) => n)),
   types: sorted([...names].filter(([, m]) => m.type).map(([n]) => n)),
+  declarations: sorted(
+    [...names].filter(([, m]) => m.declared).map(([n]) => n),
+  ),
 });
 
 // The export map, compared key by key. The conditions inside one target keep their order.
@@ -173,11 +181,13 @@ if (process.argv.includes("--surface")) {
   console.log(JSON.stringify({ exports: exportMap, surfaces }, null, 2));
   process.exit(0);
 }
+// The declarations of a frozen surface are all its names: its values and its types.
 for (const [subpath, names] of Object.entries(frozen.surfaces))
-  for (const kind of ["values", "types"]) {
+  for (const kind of ["values", "types", "declarations"]) {
     const live = surfaces[subpath]?.[kind] ?? [];
-    const lost = names[kind].filter((n) => !live.includes(n));
-    const added = live.filter((n) => !names[kind].includes(n));
+    const want = names[kind] ?? [...new Set([...names.values, ...names.types])];
+    const lost = want.filter((n) => !live.includes(n));
+    const added = live.filter((n) => !want.includes(n));
     if (lost.length + added.length > 0)
       throw new Error(
         `the ${kind} of the aggregate's ${subpath} differ from the freeze: lost ${lost.join(", ") || "none"}; added ${added.join(", ") || "none"}`,

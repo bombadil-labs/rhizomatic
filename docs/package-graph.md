@@ -168,9 +168,13 @@ name in two entries, and an aggregate export that no entry carries.
 [aggregate-surface.json](../contracts/aggregate-surface.json) pins the `package.json` export map
 and freezes the names and meanings of the three entry points at `edca8e9`, the revision before
 the split. The check refuses another map, a target that the build does not emit, and a surface
-that differs. `--surface` prints the surfaces of the emitted build.
-`test/package-entries.test.ts` checks that the loaded modules carry exactly the frozen and
-recorded values.
+that differs. It compares the complete set of declared names of each target, and its values
+and its types. `--surface` prints the surfaces of the emitted build.
+
+The entry check does not compare value declarations. Two modules that each merge their own
+`const` with one type-imported interface of the same name can pass as one binding. Stage C closes
+this by construction, because a package then imports only from another package's entry.
+
 
 ## Command profile boundaries
 

@@ -178,7 +178,7 @@ for (const from of files) {
     ts.ScriptTarget.Latest,
     true,
   );
-  if (ownerOf(from) === "aggregate" && relative(src, from) !== "index.ts") {
+  if (ownerOf(from) === "aggregate" && !aggregateEntries[fileName(from)]) {
     if (
       ast.statements.length !== 1 ||
       !ts.isExportDeclaration(ast.statements[0])

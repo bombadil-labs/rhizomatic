@@ -1,49 +1,16 @@
-// SPEC-19 stage B. tools/check-package-entries.mjs reads the meanings of each name from the
-// TypeScript checker. Here the runtime agrees: the loaded aggregate entry points and tier entries
-// carry exactly the names that the freeze and the record give a value meaning (PK-10). The
-// aggregate's `./store/sqlite` and the store-sqlite entry share one driver module and one
-// registry, in either import order, and the import itself registers `sqlite:` (PK-8).
+// SPEC-19 PK-8. The aggregate's `./store/sqlite` and the store-sqlite entry share one driver
+// module and one registry, in either import order, and the import itself registers `sqlite:`.
+// tools/check-package-entries.mjs checks the names of the entries and the aggregate against
+// what the build emits.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const contract = (name: string): unknown =>
-  JSON.parse(readFileSync(resolve(pkg, "../../contracts", name), "utf8"));
-const runtimeNames = async (file: string): Promise<string[]> =>
-  Object.keys((await import(pathToFileURL(resolve(pkg, file)).href)) as object).sort();
-
-describe("the value meanings at runtime", () => {
-  it("each aggregate entry point loads exactly the values frozen at edca8e9", async () => {
-    const frozen = contract("aggregate-surface.json") as {
-      surfaces: Record<string, { values: string[] }>;
-    };
-    const files = {
-      ".": "src/index.ts",
-      "./node": "src/node.ts",
-      "./store/sqlite": "src/store-sqlite.ts",
-    };
-    for (const [subpath, file] of Object.entries(files))
-      expect(await runtimeNames(file), subpath).toEqual(frozen.surfaces[subpath]!.values);
-  }, 120_000);
-
-  it("each tier entry loads exactly the values that the record lists", async () => {
-    type Part = Record<string, { values: string[] }>;
-    const record = contract("package-entries.json") as {
-      entries: Record<string, { public: Part; needed: Part }>;
-    };
-    for (const [entry, row] of Object.entries(record.entries)) {
-      const groups = [...Object.values(row.public), ...Object.values(row.needed)];
-      expect(await runtimeNames(`src/${entry}`), entry).toEqual(
-        groups.flatMap((g) => g.values).sort(),
-      );
-    }
-  }, 120_000);
-});
 
 /**
  * In a new process, imports the two SQLite paths in `order`. Right after the first import, a

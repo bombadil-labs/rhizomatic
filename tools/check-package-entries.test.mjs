@@ -433,12 +433,46 @@ test("the export map and the record groups pass in another key order", () => {
       manifest: (m) =>
         (m.exports = Object.fromEntries(Object.entries(m.exports).reverse())),
       record: (e) => {
-        for (const part of Object.values(e[STORE]))
+        for (const part of [
+          ...Object.values(e[STORE]),
+          e["packages/algebra.ts"].public,
+        ])
           for (const [owner, g] of Object.entries(part).reverse()) {
             delete part[owner];
             part[owner] = { types: g.types, values: g.values };
           }
       },
     }),
+  );
+});
+
+test("an aggregate target whose declarations lose a value name fails the freeze", () => {
+  refused(
+    run({
+      build: (o) => (o.stripInternal = true),
+      files: {
+        "index.ts": replace(
+          "export { offerFor,",
+          "/** @internal */\nexport { offerFor,",
+        ),
+      },
+    }),
+    /the declarations of the aggregate's \. differ from the freeze: lost offerFor, pullFromUrl, servePeer; added none/,
+  );
+});
+
+test("an aggregate target that declares one more name fails the freeze", () => {
+  refused(
+    run({
+      files: {
+        "index.ts": (t) =>
+          `${t}export { type createReadCache } from "./packages/store.js";\n`,
+      },
+      record: (e) => {
+        take(e[STORE].needed.storage.values, "createReadCache");
+        e[STORE].public.storage.values.push("createReadCache");
+      },
+    }),
+    /the declarations of the aggregate's \. differ from the freeze: lost none; added createReadCache/,
   );
 });
