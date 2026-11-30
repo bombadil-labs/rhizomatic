@@ -307,12 +307,24 @@ export function receipts(log) {
   const anywhere = Object.fromEntries(receiptPrefixes.map(p => [p, log.split(`${p}:`).length - 1]));
   return { lines, anywhere };
 }
+// The list against the emitters of each tree.
+export function checkReceiptFamilies(trees) {
+  const out = [];
+  for (const [label, dir, layout] of trees) {
+    const emitted = receiptEmitters(dir, layout);
+    if (emitted.join() !== receiptPrefixes.join()) out.push(`the ${label} tree emits the receipt families ${emitted.join(', ')}; the list names ${receiptPrefixes.join(', ')}`);
+  }
+  return out;
+}
 export function checkReceipts(baseLog, headLog) {
   const a = receipts(baseLog), b = receipts(headLog);
   const out = [];
   if (a.lines.join('\n') !== b.lines.join('\n')) out.push(`the receipt lines differ: ${a.lines.length} at the base, ${b.lines.length} at the head`);
   for (const p of receiptPrefixes) if (a.anywhere[p] !== b.anywhere[p]) out.push(`${p}: ${a.anywhere[p]} at the base, ${b.anywhere[p]} at the head`);
   if (a.lines.length === 0) out.push('the base log has no receipt; run the tests with --nocapture');
+  // Each family of the list occurs in both runs: a log filtered down to some families proves
+  // nothing about the others.
+  for (const [label, r] of [['base', a], ['head', b]]) for (const p of receiptPrefixes) if (!r.lines.some(l => l.startsWith(`${p}:`))) out.push(`the ${label} log has no receipt of the family ${p}`);
   for (const [label, log] of [['base', baseLog], ['head', headLog]]) for (const f of unknownFamilies(log)) out.push(`the ${label} log has receipts of the family ${f}, which the receipt list does not name`);
   return { problems: out, count: b.lines.length, anywhere: b.anywhere };
 }
@@ -372,10 +384,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     }
     if (option('--base-receipts') && option('--head-receipts')) {
       const r = checkReceipts(readFileSync(option('--base-receipts'), 'utf8'), readFileSync(option('--head-receipts'), 'utf8'));
-      for (const [label, dir, layout] of [['base', base, baseLayout], ['head', head, headLayout]]) {
-        const emitted = receiptEmitters(dir, layout);
-        if (emitted.join() !== receiptPrefixes.join()) r.problems.push(`the ${label} tree emits the receipt families ${emitted.join(', ')}; the list names ${receiptPrefixes.join(', ')}`);
-      }
+      r.problems.push(...checkReceiptFamilies([['base', base, baseLayout], ['head', head, headLayout]]));
       r.problems.forEach(refuse);
       console.log(`7. receipts: ${r.count} receipt lines, the same multiset at the base and the head (${Object.entries(r.anywhere).map(([p, n]) => `${p} ${n}`).join(', ')}); ${r.problems.length} refusals.`);
     }
