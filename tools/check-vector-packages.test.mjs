@@ -129,7 +129,7 @@ test("an existing run must name at least one test or tool file that exists", () 
     else existingRun(r).at = at;
     assert.throws(
       () => checkVectorPackages(r, vectorFiles()),
-      /invalid run for vectors\/command\/execution\.json/,
+      /invalid run for vectors\/command\/execution\.json|a run names a path that is not in exact normalized form: vectors\/command\/execution\.json/,
       JSON.stringify(at),
     );
   }
@@ -164,4 +164,50 @@ test("a run with no status fails", () => {
   delete run.status;
   delete run.at;
   assert.throws(() => checkVectorPackages(r, vectorFiles()), /invalid run for/);
+});
+
+const runOf = (r, file, test) =>
+  r.vectors.find((v) => v.file === file).runs.find(test);
+
+test("a run that names a TypeScript test file records that file's bucket (C-11)", () => {
+  for (const [edit, pattern] of [
+    [(run) => delete run.bucket, /must record the bucket of its TypeScript test file \(integration\)/],
+    [(run) => (run.bucket = "store-sqlite"), /must record the bucket of its TypeScript test file \(integration\)/],
+  ]) {
+    const r = record();
+    edit(runOf(r, "vectors/store/scope.json", (run) => run.backend === "sqlite"));
+    assert.throws(() => checkVectorPackages(r, vectorFiles()), pattern);
+  }
+  const r = record();
+  runOf(r, "vectors/command/execution.json", () => true).bucket = "command";
+  assert.throws(
+    () => checkVectorPackages(r, vectorFiles()),
+    /must record the bucket of its TypeScript test file \(none\)/,
+  );
+});
+
+test("a run of each witness whose program is not its bucket must be divided (C-11)", () => {
+  const r = record();
+  const digest = r.vectors.find((v) => v.file === "vectors/store/digest.json");
+  const rust = digest.runs.find((run) => run.witness === "rust");
+  const ts = digest.runs.find((run) => run.witness === "ts" && run.backend === "memory");
+  digest.runs = digest.runs.filter((run) => run !== ts);
+  Object.assign(rust, { witness: "each", bucket: ts.bucket, at: [...ts.at, ...rust.at] });
+  assert.throws(
+    () => checkVectorPackages(r, vectorFiles()),
+    /a run of each witness whose program is not its bucket must be divided/,
+  );
+});
+
+test("a run path that is not in exact normalized form fails, whatever its bucket", () => {
+  for (const spell of [(p) => `./${p}`, (p) => p.replace("test/", "test//"), (p) => p.replace("ts/test", "ts/x/../test"), (p) => p.replaceAll("/", "\\")])
+    for (const keep of [true, false]) {
+      const r = record();
+      const run = r.vectors
+        .find((v) => v.file === "vectors/store/digest.json")
+        .runs.find((x) => x.witness === "ts" && x.backend === "memory");
+      run.at = run.at.map(spell);
+      if (!keep) delete run.bucket;
+      assert.throws(() => checkVectorPackages(r, vectorFiles()), /a run names a path that is not in exact normalized form/);
+    }
 });

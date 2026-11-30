@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -729,4 +730,184 @@ test("an aggregate entry point may forward one entry in several named lists, and
     run({ files: { ...files, "store-sqlite.ts": `${lists}\nexport const z = 1;` } }),
     /store-sqlite\.ts: an entry module only re-exports names/,
   );
+});
+
+const scan = await import("./package-boundary-scan.mjs");
+const repository = fileURLToPath(new URL("..", import.meta.url));
+const realCards = boundaries().cards;
+
+test("the map gives each key of the real tree one file, and each file one key (C-3)", () => {
+  const ts = join(repository, scan.tsDirectory);
+  const map = scan.sourceMap({ ts, cards: realCards });
+  // Every file under every package root, by a walk of its own.
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+    );
+  const physical = [...new Set(Object.values(scan.packageRoots({ ts })))].flatMap(walk).sort();
+  assert.deepEqual([...map.files.map((f) => f.path)].sort(), physical);
+  assert.equal(new Set(map.files.map((f) => f.path)).size, map.files.length);
+  assert.equal(map.byPath.size, map.files.length);
+  for (const f of map.files) {
+    assert.equal(scan.sourcePath(f.key, { ts, cards: realCards }), f.path, f.key);
+    assert.equal(f.package, scan.packageOfKey(f.key, realCards), f.key);
+  }
+  assert.equal(map.byKey.get("storage/sqlite-store.ts").package, "store-sqlite");
+  assert.equal(map.byKey.get("packages/store-driver.ts").package, "store");
+  assert.equal(map.byKey.get("index.ts").package, "aggregate");
+});
+
+// A tree in the layout of stage C2: one directory per package.
+function laidOut(files) {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-package-map-"));
+  const directories = {
+    ...Object.fromEntries(Object.keys(scan.packageDirectories).map((p) => [p, `packages/${p}`])),
+    aggregate: ".",
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return { dir, directories };
+}
+
+test("in a layout with one directory per package, each file must sit in the root of the package that its card gives it (PK-1, C-3)", () => {
+  const { dir, directories } = laidOut({
+    "packages/algebra/src/delta/a.ts": "export const x = 1;",
+    "packages/store/src/storage/b.ts": "export const y = 1;",
+    "packages/store-sqlite/src/storage/sqlite-store.ts": "export const z = 1;",
+  });
+  try {
+    const map = (extra = {}) => {
+      for (const [path, text] of Object.entries(extra)) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), text);
+      }
+      return scan.sourceMap({ ts: dir, cards: realCards, partial: true, directories });
+    };
+    assert.equal(map().byKey.get("storage/sqlite-store.ts").path, join(dir, "packages/store-sqlite/src/storage/sqlite-store.ts"));
+    assert.throws(
+      () => map({ "packages/algebra/src/storage/c.ts": "export const w = 1;" }),
+      /storage\/c\.ts: a file in the source root of algebra, but the map gives its key storage\/c\.ts to store/,
+    );
+    rmSync(join(dir, "packages/algebra/src/storage"), { recursive: true });
+    assert.throws(
+      () => map({ "packages/store/src/storage/sqlite-statements.ts": "export const w = 1;" }),
+      /storage\/sqlite-statements\.ts: a file in the source root of store, but the map gives its key storage\/sqlite-statements\.ts to store-sqlite/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A repository with the cards, a shared Rust read file and one other Rust test.
+function rustReads({ shared, other = "fn main() {}\n" }) {
+  const dir = mkdtempSync(join(tmpdir(), "rhz-rust-reads-"));
+  for (const [path, text] of Object.entries({
+    "contracts/command/BOUNDARIES.json": JSON.stringify(boundaries()),
+    [scan.rustSourceReads.file]: shared,
+    "implementations/rust/tests/other.rs": other,
+    "implementations/rust/examples/example.rs": "fn main() {}\n",
+  })) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+}
+const SHARED = readFileSync(join(repository, scan.rustSourceReads.file), "utf8");
+
+test("the Rust tests read storage/store.ts through one shared constant, at the file that the map names (C-3)", () => {
+  scan.checkRustSourceReads(repository);
+  for (const [shared, other, pattern] of [
+    [SHARED.replace("/../ts/src/storage/store.ts\"", "/../ts/src/storage/store-old.ts\""), undefined, /STORE_TS reads \/\.\.\/ts\/src\/storage\/store-old\.ts, but the map puts storage\/store\.ts at \.\.\/ts\/src\/storage\/store\.ts/],
+    [`${SHARED}pub const EXTRA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/x.ts");\n`, undefined, /must hold exactly the constants STORE_TS/],
+    [`${SHARED}pub const EXTRA: &str = "../ts/src/x.ts";\n`, undefined, /must hold exactly the constants STORE_TS/],
+    [SHARED, 'fn f() { let _ = concat!(env!("CARGO_MANIFEST_DIR"), "/../ts/src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'fn f() { let _ = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ts").join("src/storage/store.ts"); }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'const S: &str = include_str!("../../ts/src/storage/store.\\\n    ts");\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'fn f() { let _a = "http://x"; let _b = "../ts/src/storage/store.ts"; }\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'const PREFIX: &std::ffi::CStr = cr#"C:\\temp\\"#;\nconst S: &str = include_str!("../../ts/src/storage/store.ts");\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+    [SHARED, 'const S: &std::ffi::CStr = c"../ts/src/storage/store.ts";\n', /implementations\/rust\/tests\/other\.rs reads TypeScript source by a path of its own/],
+  ]) {
+    const dir = rustReads({ shared, other });
+    try {
+      assert.throws(() => scan.checkRustSourceReads(dir), pattern);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  const dir = rustReads({
+    shared: SHARED,
+    other: '//! The memory tests of "store-digest.test.ts".\nconst M: &str = include_str!("../../ts/package.json");\n',
+  });
+  try {
+    scan.checkRustSourceReads(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the TypeScript build identity of the towers is one ordered list from the map: sources, manifests, configurations and the lockfile (C-15)", () => {
+  const inputs = scan.sourceInputs(repository);
+  const labels = inputs.map(([label]) => label);
+  assert.deepEqual(labels, [...labels].sort());
+  const ts = join(repository, scan.tsDirectory);
+  const paths = new Set(inputs.map(([, path]) => path));
+  for (const f of scan.sourceMap({ ts, cards: realCards }).files) assert.ok(paths.has(f.path), f.key);
+  for (const name of ["package.json", "package-lock.json", "tsconfig.json", "tsconfig.build.json"])
+    assert.ok(paths.has(join(ts, name)), name);
+  // The whole fingerprint input sequence of each tower and of the M4 replay, pinned by its exact
+  // text: the mapped inputs in map order, then the adapter inputs of M4's recipe, then node.
+  const common = "fingerprint(sourceInputs(root).map(([label,p])=>[label,hash(p)]).concat(";
+  const adapter = "const adapter=join(root,'implementations/ts/tools/materialization-fixture.ts')";
+  for (const [tool, pins] of [
+    ["check-evidence-towers.mjs", [
+      "const fixture=join(root,'implementations/ts/tools/evidence-fixture.ts')",
+      `const sourceDigest=${common}[["adapter",hash(fixture)],["fixture-helper",hash(join(root,'implementations/ts/test/support/evidence-fixture.ts'))],["node",process.version]]));`,
+    ]],
+    ["check-materialization-towers.mjs", [adapter, `const builds={ts:'ts-source:'+${common}[['adapter',hash(adapter)],['node',process.version]])),`]],
+    ["check-materialization-m3-towers.mjs", [adapter, `const builds={ts:'ts-source:'+${common}[['adapter',hash(adapter)],['node',process.version]])),`]],
+    ["check-materialization-m4.mjs", [
+      `const tsSource=extra=>'ts-source:'+${common}extra,[['node',process.version]]));`,
+      "const commandBuilds={ts:tsSource([['adapter',hash(join(root,'implementations/ts/tools/materialization-fixture.ts'))]]),",
+      "M1:{ts:tsSource([['adapter',hash(join(root,'implementations/ts/tools/evidence-fixture.ts'))],['fixture-helper',hash(join(root,'implementations/ts/test/support/evidence-fixture.ts'))]]),",
+    ]],
+  ]) {
+    const text = readFileSync(join(repository, "tools", tool), "utf8");
+    for (const pin of pins) assert.equal(text.split(pin).length, 2, `${tool}: ${pin}`);
+    assert.equal(text.split("sourceInputs(").length, 2, tool);
+    assert.doesNotMatch(text, /implementations\/ts\/src/, tool);
+  }
+});
+
+test("the source fixture is built from the map: the copy has every key at the path that the map gives it (C-15)", async () => {
+  const { copySourceTree } = await import("./source-fixture.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "rhz-source-fixture-"));
+  try {
+    const fixture = copySourceTree(dir);
+    const real = scan.sourceMap({ ts: join(repository, scan.tsDirectory), cards: realCards });
+    const copy = scan.sourceMap({ ts: fixture.ts, cards: scan.boundaryCards(dir) });
+    assert.deepEqual([...copy.byKey.keys()], [...real.byKey.keys()]);
+    for (const f of copy.files) assert.equal(fixture.path(f.key), f.path);
+    for (const name of ["package.json", "tsconfig.json", "tsconfig.build.json"])
+      assert.equal(readFileSync(join(fixture.ts, name), "utf8"), readFileSync(join(repository, scan.tsDirectory, name), "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unterminated raw string or block comment in a Rust file is refused at once, with the file's name", () => {
+  for (const [text, pattern] of [
+    ['const S: &str = r#"abc";\n', /other\.rs: unterminated raw string literal/],
+    ["/* open\nfn main() {}\n", /other\.rs: unterminated block comment/],
+  ]) {
+    const script = `import { rustStringLiterals } from ${JSON.stringify(new URL("./package-boundary-scan.mjs", import.meta.url).href)};
+try { rustStringLiterals(${JSON.stringify(text)}, "other.rs"); console.log("accepted"); } catch (e) { console.log(e.message); }`;
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    assert.equal(result.status, 0, `the scan did not finish: ${result.signal ?? result.stderr}`);
+    assert.match(result.stdout, pattern);
+  }
 });

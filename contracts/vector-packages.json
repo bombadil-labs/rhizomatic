@@ -1,7 +1,7 @@
 {
   "format": "rhizomatic-vector-packages/1",
   "source": "spec/19-packages.PROPOSAL.md section 4",
-  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists the runs that section 4 states, and the runs that exist today and stay: memory, SQLite, the store-backed read and the mixed-witness runs. program is the package that runs it, or integration for the shared integration program. witness is ts, rust, each, ts-to-rust, rust-to-ts or mixed. backend is memory, sqlite or none. status is existing for a run that runs today, with at naming its test or tool files, or pending for a run that section 4 requires and that no test runs yet, with no at. supplies names a part that another package provides to the run.",
+  "note": "Each vector JSON file has exactly one accountable package (PK-7: the package whose subject the file tests). runs lists the runs that section 4 states, and the runs that exist today and stay: memory, SQLite, the store-backed read and the mixed-witness runs. program is the package that runs it, or integration for the shared integration program. witness is ts, rust, each, ts-to-rust, rust-to-ts or mixed. backend is memory, sqlite or none. status is existing for a run that runs today, with at naming its test or tool files, or pending for a run that section 4 requires and that no test runs yet, with no at. supplies names a part that another package provides to the run. bucket is the C-10 bucket (contracts/test-packages.json) of the TypeScript test file that a run names; a run that names no TypeScript test file has none. A run whose witness is each is divided into a rust run and a ts run when its program is not the bucket of its TypeScript test file.",
   "vectors": [
     {
       "file": "vectors/command/descriptions.json",
@@ -109,6 +109,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -131,11 +132,12 @@
           "program": "peer",
           "reader": "reactor",
           "covers": "anchored cases",
+          "witness": "each",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/anchored.test.ts",
             "implementations/rust/tests/anchored.rs"
-          ],
-          "witness": "each"
+          ]
         },
         {
           "status": "existing",
@@ -144,6 +146,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "read cases and scope cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -173,6 +176,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -191,6 +195,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -209,6 +214,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -227,6 +233,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -245,6 +252,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -263,6 +271,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -285,6 +294,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -303,6 +313,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -321,6 +332,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -339,6 +351,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -361,6 +374,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "evaluation cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -383,6 +397,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "negation-witness cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-read-families.test.ts",
             "implementations/rust/tests/store_read_families.rs"
@@ -542,6 +557,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "principal and history cases",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/principal-store.test.ts",
             "implementations/rust/tests/principal_store.rs"
@@ -557,6 +573,7 @@
           "status": "existing",
           "backend": "none",
           "covers": "parsing",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-freshness.test.ts",
             "implementations/rust/tests/store_freshness.rs"
@@ -578,6 +595,7 @@
           "status": "existing",
           "backend": "none",
           "covers": "parsing and round trips",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-freshness.test.ts",
             "implementations/rust/tests/store_freshness.rs"
@@ -588,6 +606,7 @@
           "backend": "memory",
           "witness": "each",
           "covers": "byte-exact production",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-freshness.test.ts",
             "implementations/rust/tests/store_freshness.rs"
@@ -602,11 +621,20 @@
         {
           "status": "existing",
           "program": "store",
-          "witness": "each",
+          "witness": "rust",
           "backend": "memory",
           "at": [
-            "implementations/ts/test/store-digest.test.ts",
             "implementations/rust/tests/store_digest.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "ts",
+          "backend": "memory",
+          "bucket": "store-sqlite",
+          "at": [
+            "implementations/ts/test/store-digest.test.ts"
           ]
         },
         {
@@ -614,6 +642,7 @@
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
+          "bucket": "store-sqlite",
           "at": [
             "implementations/ts/test/store-digest.test.ts"
           ]
@@ -627,11 +656,20 @@
         {
           "status": "existing",
           "program": "store",
-          "witness": "each",
+          "witness": "rust",
           "backend": "memory",
           "at": [
-            "implementations/ts/test/store-follow.test.ts",
             "implementations/rust/tests/store_follow.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "store",
+          "witness": "ts",
+          "backend": "memory",
+          "bucket": "peer",
+          "at": [
+            "implementations/ts/test/store-follow.test.ts"
           ]
         },
         {
@@ -639,6 +677,7 @@
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
+          "bucket": "integration",
           "at": [
             "implementations/ts/test/sqlite-store.test.ts"
           ]
@@ -658,11 +697,20 @@
         {
           "status": "existing",
           "program": "integration",
-          "witness": "each",
+          "witness": "rust",
           "backend": "memory",
           "at": [
-            "implementations/ts/test/store-freshness.test.ts",
             "implementations/rust/tests/store_freshness.rs"
+          ]
+        },
+        {
+          "status": "existing",
+          "program": "integration",
+          "witness": "ts",
+          "backend": "memory",
+          "bucket": "peer",
+          "at": [
+            "implementations/ts/test/store-freshness.test.ts"
           ]
         },
         {
@@ -671,6 +719,7 @@
           "witness": "ts",
           "backend": "sqlite",
           "uses": "peer reader",
+          "bucket": "integration",
           "at": [
             "implementations/ts/test/sqlite-store.test.ts"
           ]
@@ -686,6 +735,7 @@
           "program": "peer",
           "witness": "each",
           "backend": "memory",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-rounds.test.ts",
             "implementations/rust/tests/store_rounds.rs"
@@ -698,6 +748,7 @@
           "backend": "memory",
           "reader": "store-backed read",
           "covers": "the capture window: since, expiresAt and rawMembers",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-freshness.test.ts"
           ]
@@ -713,6 +764,7 @@
           "program": "store",
           "witness": "each",
           "backend": "memory",
+          "bucket": "store",
           "at": [
             "implementations/ts/test/store-vectors.test.ts",
             "implementations/rust/tests/store_vectors.rs"
@@ -723,6 +775,7 @@
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
+          "bucket": "integration",
           "at": [
             "implementations/ts/test/sqlite-store.test.ts"
           ]
@@ -738,6 +791,7 @@
           "program": "store",
           "witness": "each",
           "backend": "memory",
+          "bucket": "store",
           "at": [
             "implementations/ts/test/store-vectors.test.ts",
             "implementations/rust/tests/store_vectors.rs"
@@ -748,6 +802,7 @@
           "program": "store-sqlite",
           "witness": "ts",
           "backend": "sqlite",
+          "bucket": "integration",
           "at": [
             "implementations/ts/test/sqlite-store.test.ts"
           ]
@@ -769,6 +824,7 @@
           "program": "peer",
           "witness": "each",
           "backend": "memory",
+          "bucket": "peer",
           "at": [
             "implementations/ts/test/store-views.test.ts",
             "implementations/rust/tests/store_views.rs"
@@ -780,6 +836,7 @@
           "witness": "ts",
           "backend": "sqlite",
           "uses": "peer reader and holder",
+          "bucket": "integration",
           "at": [
             "implementations/ts/test/sqlite-store.test.ts"
           ]

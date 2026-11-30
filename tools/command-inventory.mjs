@@ -1,12 +1,15 @@
 import { createRequire } from 'node:module';
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, relative, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { boundaryCards, sourceMap, tsDirectory } from './package-boundary-scan.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const ts=createRequire(join(root,'implementations/ts/package.json'))('typescript');
-const src=join(root,'implementations/ts/src');
-const walk=d=>readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(d,e.name)):e.name.endsWith('.ts')?[join(d,e.name)]:[]);
-const files=walk(src).sort();
+const ts=createRequire(join(root,tsDirectory,'package.json'))('typescript');
+// Ids name a file by its key in the package map (SPEC-19 C-3); `source` and `definition` name the physical file.
+const map=sourceMap({ts:join(root,tsDirectory),cards:boundaryCards(root)});
+const keyOf=file=>map.byPath.get(resolve(file))?.key;
+const inSource=d=>keyOf(d.getSourceFile().fileName)!==undefined;
+const files=map.files.map(f=>f.path);
 const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,skipLibCheck:true});
 const checker=program.getTypeChecker();
 const actual=[];
@@ -15,15 +18,15 @@ for(const file of files){
  if(!mod)continue;
  for(const symbol of checker.getExportsOfModule(mod)){
   const original=symbol.flags&ts.SymbolFlags.Alias?checker.getAliasedSymbol(symbol):symbol;
-  const declaration=original.declarations?.find(d=>d.getSourceFile().fileName.startsWith(src));
-  // A module that forwards an outside name is not its definition: the last module under src
+  const declaration=original.declarations?.find(inSource);
+  // A module that forwards an outside name is not its definition: the last source module
   // on the alias chain is.
   let forwarder;
-  for(let at=symbol;at&&at.flags&ts.SymbolFlags.Alias;at=checker.getImmediateAliasedSymbol(at))forwarder=at.declarations?.find(d=>d.getSourceFile().fileName.startsWith(src))?.getSourceFile().fileName??forwarder;
+  for(let at=symbol;at&&at.flags&ts.SymbolFlags.Alias;at=checker.getImmediateAliasedSymbol(at))forwarder=at.declarations?.find(inSource)?.getSourceFile().fileName??forwarder;
   const definedAt=declaration?declaration.getSourceFile().fileName:forwarder??file;
-  const ownerFile=relative(src,definedAt);
+  const ownerFile=keyOf(definedAt);
   const owner=ownerFile.split('/')[0];
-  actual.push({id:`ts:${relative(src,file)}:${symbol.name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:symbol.name,source:relative(root,file),definition:relative(root,definedAt)});
+  actual.push({id:`ts:${keyOf(file)}:${symbol.name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:symbol.name,source:relative(root,file),definition:relative(root,definedAt)});
   if(declaration && (ts.isClassDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration))) {
    // getProperties on a union returns only common members. Every branch is public API.
    const properties=type=>type.isUnionOrIntersection()?type.types.flatMap(properties):type.getProperties();
@@ -35,15 +38,15 @@ for(const file of files){
    for(const m of ts.isTypeAliasDeclaration(declaration)?properties(type):type.getProperties())members.set(m.name,[...(members.get(m.name)??[]),...(m.declarations??[])]);
    for(const [memberName,declarations] of members){
     const member={name:memberName};
-    const memberDeclaration=declarations.filter(d=>d.getSourceFile().fileName.startsWith(src)&&!(d.name&&ts.isPrivateIdentifier(d.name))&&!d.modifiers?.some(m=>[ts.SyntaxKind.PrivateKeyword,ts.SyntaxKind.ProtectedKeyword].includes(m.kind))).sort((a,b)=>a.getSourceFile().fileName<b.getSourceFile().fileName?-1:a.getSourceFile().fileName>b.getSourceFile().fileName?1:a.pos-b.pos)[0];
+    const memberDeclaration=declarations.filter(d=>inSource(d)&&!(d.name&&ts.isPrivateIdentifier(d.name))&&!d.modifiers?.some(m=>[ts.SyntaxKind.PrivateKeyword,ts.SyntaxKind.ProtectedKeyword].includes(m.kind))).sort((a,b)=>a.getSourceFile().fileName<b.getSourceFile().fileName?-1:a.getSourceFile().fileName>b.getSourceFile().fileName?1:a.pos-b.pos)[0];
     if(!memberDeclaration)continue;
     const name=memberDeclaration.name&&ts.isComputedPropertyName(memberDeclaration.name)?memberDeclaration.name.getText():member.name;
-    actual.push({id:`ts:${relative(src,file)}:${symbol.name}#${name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:`${symbol.name}.${name}`,source:relative(root,file),definition:relative(root,memberDeclaration.getSourceFile().fileName)});
+    actual.push({id:`ts:${keyOf(file)}:${symbol.name}#${name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:`${symbol.name}.${name}`,source:relative(root,file),definition:relative(root,memberDeclaration.getSourceFile().fileName)});
    }
    if(ts.isClassDeclaration(declaration))for(const member of declaration.members){
     if(!member.name || !member.modifiers?.some(m=>m.kind===ts.SyntaxKind.StaticKeyword) || member.modifiers?.some(m=>[ts.SyntaxKind.PrivateKeyword,ts.SyntaxKind.ProtectedKeyword].includes(m.kind)))continue;
     const name=member.name.getText();
-    actual.push({id:`ts:${relative(src,file)}:${symbol.name}#static:${name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:`${symbol.name}.${name}`,source:relative(root,file),definition:relative(root,declaration.getSourceFile().fileName)});
+    actual.push({id:`ts:${keyOf(file)}:${symbol.name}#static:${name}`,owner:ownerFile.includes('/')?owner:'aggregate',symbol:`${symbol.name}.${name}`,source:relative(root,file),definition:relative(root,declaration.getSourceFile().fileName)});
    }
   }
  }

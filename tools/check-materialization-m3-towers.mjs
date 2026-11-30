@@ -8,6 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {planTowers,validateReplayPlan,canonicalJson,fingerprint} from './command-tower-plan.mjs';
+import {sourceInputs} from './package-boundary-scan.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const schedule=JSON.parse(readFileSync(join(root,'vectors/materialization/lifecycle.json')));
 const packet=JSON.parse(readFileSync(join(root,'contracts/materialization/TOWERS.json')));
@@ -18,8 +19,7 @@ const binaries=built.stdout.trim().split('\n').filter(Boolean).map(JSON.parse).f
 assert.equal(binaries.length,1,'exact Cargo executable');const rust=binaries[0].executable;
 const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
 const files=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]).sort();
-const src=join(root,'implementations/ts/src');
-const builds={ts:'ts-source:'+fingerprint(files(src).map(p=>[p.slice(src.length+1),hash(p)]).concat([['adapter',hash(adapter)],['lock',hash(join(root,'implementations/ts/package-lock.json'))],['node',process.version]])),rust:'rust-binary:'+hash(rust)};
+const builds={ts:'ts-source:'+fingerprint(sourceInputs(root).map(([label,p])=>[label,hash(p)]).concat([['adapter',hash(adapter)],['node',process.version]])),rust:'rust-binary:'+hash(rust)};
 const out=resolve(process.env.M3_ARTIFACT_DIR??join(root,'artifacts/materialization-m3'));mkdirSync(out,{recursive:true});
 const stores=join(out,'stores');rmSync(stores,{recursive:true,force:true});mkdirSync(stores,{recursive:true});
 const replayIndex=process.argv.indexOf('--replay'),replayDir=replayIndex<0?null:resolve(process.argv[replayIndex+1]);
