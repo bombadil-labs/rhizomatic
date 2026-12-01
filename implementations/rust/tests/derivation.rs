@@ -1977,7 +1977,7 @@ mod composition {
 
     /// [gap: verify_pure_derivation does not compare its root argument with the view id]
     #[test]
-    fn provenance_holds_no_dedicated_root_pointer_on_an_emission_and_on_its_policy_negation_gap_verify_ignores_root_vs_view_id(
+    fn provenance_holds_no_dedicated_root_pointer_on_an_emission_and_on_a_policy_negation_from_the_same_trigger_gap_verify_ignores_root_vs_view_id(
     ) {
         let c = Composed::new(elsewhere());
         let view = c.last_seen();

@@ -1535,7 +1535,7 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     expect(valueOf(live()[0]!.delta)).toBe(5);
   });
 
-  it("provenance holds no dedicated root pointer, on an emission and on its policy negation [gap: verifyPureDerivation does not compare its root argument with the view id]", () => {
+  it("provenance holds no dedicated root pointer, on an emission and on a policy negation from the same trigger [gap: verifyPureDerivation does not compare its root argument with the view id]", () => {
     const { seen, written } = composed(elsewhere);
     const view = seen.at(-1)!;
     const provenance = [
