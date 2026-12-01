@@ -56,6 +56,9 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
 
 // The rhizomatic.* role families that a function output may use (SPEC-7 §9). A family joins
 // only by a recorded decision; rhizomatic.derived.* never joins.
+// The largest magnitude of a date in ms: 100,000,000 days (SPEC-7 §6).
+const MAX_TIME = 8.64e15;
+
 const FUNCTION_ROLE_FAMILIES: readonly string[] = ["alias"];
 
 // The first role in a function output that the host refuses (SPEC-7 §9), or undefined.
@@ -128,7 +131,11 @@ export function derivedClaims(
 export class DerivationHost {
   private readonly bindings = new Map<string, Installed>();
 
-  constructor(readonly reactor: Reactor) {}
+  // The clock gives the time of a suspension, in ms since the Unix epoch (SPEC-7 §6).
+  constructor(
+    readonly reactor: Reactor,
+    private readonly clock: () => number,
+  ) {}
 
   // Installation is an assertion: a signed rdb.derived.binds delta (SPEC-7 §3).
   install(spec: BindingSpec, fn: DerivedFn, seedHex: string): string {
@@ -157,7 +164,7 @@ export class DerivationHost {
       author,
       liveEmissions: this.liveInStore(spec, author),
       triggerCount: 0,
-      suspended: false,
+      suspended: this.annotations(spec, author).some((a) => this.stands(author, a.id)),
     });
     return author;
   }
@@ -188,6 +195,40 @@ export class DerivationHost {
       live.set(key, [...(live.get(key) ?? []), id]);
     }
     return live;
+  }
+
+  // A delta counts for a binding when its signature verifies for the derived author (SPEC-7 §6).
+  private counts(author: string, id: string): boolean {
+    const d = this.reactor.get(id);
+    return d !== undefined && d.claims.author === author && verifyDelta(d) === "verified";
+  }
+
+  // An annotation stands while no counting negation of it exists. The host reads one level.
+  private stands(author: string, id: string): boolean {
+    return !this.reactor.negationsOf(id).some((n) => this.counts(author, n));
+  }
+
+  // The counting suspension annotations of a binding, from the target index (SPEC-7 §6).
+  private annotations(spec: BindingSpec, author: string): Delta[] {
+    const role = `${VOCAB_PREFIX}.derived.suspended`;
+    return this.reactor
+      .byTarget(spec.name)
+      .filter((id) => this.counts(author, id))
+      .map((id) => this.reactor.get(id)!)
+      .filter((d) =>
+        d.claims.pointers.some(
+          (p) => p.role === role && p.target.kind === "entity" && p.target.entity.id === spec.name,
+        ),
+      );
+  }
+
+  // A suspension is testimony, so it carries a time: the clock value, but later than every
+  // earlier annotation of the binding, so its id is new. A clock value counts only when it is a
+  // date in ms; any other value counts as 0. The guard gives a later time while times stay below 2^53.
+  private static suspensionTime(now: number, earlier: readonly number[]): number {
+    let at = Math.abs(now) <= MAX_TIME ? now : 0;
+    for (const t of earlier) at = Math.max(at, t + 1);
+    return at;
   }
 
   isSuspended(name: string): boolean {
@@ -244,11 +285,17 @@ export class DerivationHost {
         target: { kind: "primitive", value: refused },
       });
     }
-    return this.emitSigned(b, { timestamp: 0, validFrom: 0, author: b.author, pointers });
+    const earlier = this.annotations(b.spec, b.author).map((a) => a.claims.timestamp);
+    const at = DerivationHost.suspensionTime(this.clock(), earlier);
+    return this.emitSigned(b, { timestamp: at, validFrom: at, author: b.author, pointers });
   }
 
   private trigger(b: Installed, change: MaterializationChange): MaterializationChange[] {
-    if (b.suspended) return [];
+    if (b.suspended) {
+      if (this.annotations(b.spec, b.author).some((a) => this.stands(b.author, a.id))) return [];
+      b.suspended = false;
+      b.triggerCount = 0;
+    }
     // The default non-reentrancy guard (SPEC-7 §6): skip when the trigger is entirely our own.
     const own = change.responsibleDeltaIds.every(
       (id) => this.reactor.get(id)?.claims.author === b.author,

@@ -64,6 +64,9 @@ struct Installed {
     suspended: bool,
 }
 
+/// The largest magnitude of a date in ms: 100,000,000 days (SPEC-7 §6).
+const MAX_TIME: f64 = 8.64e15;
+
 /// The `rhizomatic.*` role families that a function output may use (SPEC-7 §9). A family joins
 /// only by a recorded decision; `rhizomatic.derived.*` never joins.
 const FUNCTION_ROLE_FAMILIES: &[&str] = &["alias"];
@@ -179,17 +182,53 @@ fn live_in_store(
     live
 }
 
-#[derive(Default)]
+/// A delta counts for a binding when its signature verifies for the derived author (SPEC-7 §6).
+fn counts(reactor: &Reactor, author: &str, id: &str) -> bool {
+    reactor
+        .get(id)
+        .is_some_and(|d| d.claims.author == author && verify_delta(d) == Verification::Verified)
+}
+
+/// The counting suspension annotations of a binding, from the target index (SPEC-7 §6).
+fn annotations<'r>(reactor: &'r Reactor, spec: &BindingSpec, author: &str) -> Vec<&'r Delta> {
+    let suspended = role("suspended");
+    reactor
+        .by_target(&spec.name)
+        .iter()
+        .filter(|id| counts(reactor, author, id))
+        .filter_map(|id| reactor.get(id))
+        .filter(|d| {
+            d.claims.pointers.iter().any(|p| {
+                p.role == suspended && matches!(&p.target, Target::Entity(er) if er.id == spec.name)
+            })
+        })
+        .collect()
+}
+
+/// A binding is suspended while a counting annotation of it has no counting negation. The host
+/// reads one level.
+fn suspended_in_store(reactor: &Reactor, spec: &BindingSpec, author: &str) -> bool {
+    annotations(reactor, spec, author).iter().any(|a| {
+        !reactor
+            .negations_of(&a.id)
+            .iter()
+            .any(|n| counts(reactor, author, n))
+    })
+}
+
 pub struct DerivationHost {
     pub reactor: Reactor,
     bindings: BTreeMap<String, Installed>,
+    clock: Box<dyn Fn() -> f64>,
 }
 
 impl DerivationHost {
-    pub fn new(reactor: Reactor) -> Self {
+    /// The clock gives the time of a suspension, in ms since the Unix epoch (SPEC-7 §6).
+    pub fn new(reactor: Reactor, clock: impl Fn() -> f64 + 'static) -> Self {
         Self {
             reactor,
             bindings: BTreeMap::new(),
+            clock: Box::new(clock),
         }
     }
 
@@ -226,6 +265,7 @@ impl DerivationHost {
         .expect("binds delta signs");
         self.reactor.ingest(binds);
         let live_emissions = live_in_store(&self.reactor, &spec, &author);
+        let suspended = suspended_in_store(&self.reactor, &spec, &author);
         self.bindings.insert(
             spec.name.clone(),
             Installed {
@@ -235,7 +275,7 @@ impl DerivationHost {
                 author: author.clone(),
                 live_emissions,
                 trigger_count: 0,
-                suspended: false,
+                suspended,
             },
         );
         author
@@ -309,9 +349,19 @@ impl DerivationHost {
                 target: Target::Primitive(Primitive::Str(refused)),
             });
         }
+        // A suspension is testimony, so it carries a time: the clock value, but later than every
+        // earlier annotation of the binding, so its id is new. A clock value counts only when it
+        // is a date in ms; any other value counts as 0. The guard gives a later time while
+        // times stay below 2^53. Adding 0.0 turns a negative zero into a positive zero.
+        let now = (self.clock)();
+        let at = annotations(&self.reactor, &b.spec, &b.author)
+            .iter()
+            .map(|a| a.claims.timestamp + 1.0)
+            .fold(if now.abs() <= MAX_TIME { now } else { 0.0 }, f64::max)
+            + 0.0;
         let claims = Claims {
-            timestamp: 0.0,
-            valid_from: 0.0,
+            timestamp: at,
+            valid_from: at,
             valid_until: None,
             author: b.author.clone(),
             pointers,
@@ -324,7 +374,7 @@ impl DerivationHost {
         name: &str,
         change: &MaterializationChange,
     ) -> Vec<MaterializationChange> {
-        let (author, budget, trigger_count, suspended, emit, spec) = {
+        let (author, budget, mut trigger_count, suspended, emit, spec) = {
             let b = &self.bindings[name];
             (
                 b.author.clone(),
@@ -336,7 +386,13 @@ impl DerivationHost {
             )
         };
         if suspended {
-            return Vec::new();
+            if suspended_in_store(&self.reactor, &spec, &author) {
+                return Vec::new();
+            }
+            let b = self.bindings.get_mut(name).unwrap();
+            b.suspended = false;
+            b.trigger_count = 0;
+            trigger_count = 0;
         }
         // The default non-reentrancy guard (SPEC-7 §6): skip when the trigger is entirely our own.
         let own = change

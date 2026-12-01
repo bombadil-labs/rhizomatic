@@ -7,7 +7,7 @@ import {
   type DerivedFn,
 } from "../packages/command/src/derivation/derivation.js";
 import { Reactor } from "../packages/peer/src/reactor/reactor.js";
-import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
 import { authorForSeed, signClaims, verifyDelta } from "../packages/algebra/src/delta/sign.js";
 import { encode } from "../packages/algebra/src/delta/cbor.js";
 import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
@@ -18,11 +18,14 @@ import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
 import type { Claims, Delta, HView, Pointer, Schema } from "../src/index.js";
 
 const DERIVED_SEED = "0d".repeat(32);
+// A fixed clock: the time of a suspension annotation (SPEC-7 §6).
+const NOW = 1_700_000_000_000;
+const CLOCK = (): number => NOW;
 const MOVIE = "movie:matrix";
 const ONE_RATING_FROM = "1e203c9cea892f3cb4a24753a9bd105c989b4e896503221ef124cf6e71bc1448e3a8";
 const SUPERSEDE_NEGATION_ID =
   "1e201bbb252eca7b6322e36c384863f25b67deea9cdd1aba2595309f0d3d3fa420bf";
-const REFUSAL_NOTICE_ID = "1e20d9ea203ab384438a060380f2f17b83b06f02687c3a6eccb48851aa3df744fdfe";
+const REFUSAL_NOTICE_ID = "1e203b905adfb2e95f42ee18f085cb2dea6ae89e3427531cb8c651f8772759c6631f";
 
 // The watched materialization: everything pointing at the root, by target-context.
 const movieBody = parseTerm({
@@ -78,7 +81,7 @@ const ratingClaim = (ts: number, author: string, value: number): Claims => ({
 function world(): { host: DerivationHost; author: string } {
   const reactor = new Reactor();
   reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-  const host = new DerivationHost(reactor);
+  const host = new DerivationHost(reactor, CLOCK);
   const author = host.install(spec, avgRating, DERIVED_SEED);
   return { host, author };
 }
@@ -131,7 +134,7 @@ describe("derivation (SPEC-7, ERRATA-7)", () => {
     };
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     host.install(spec, two, DERIVED_SEED);
     host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
     const [p1, p2] = reactor
@@ -170,7 +173,7 @@ describe("derivation (SPEC-7, ERRATA-7)", () => {
     it(`${typeof emit === "string" ? emit : "keyed"}: a raw subscriber that ingests during the policy negation gets no second negation of the same prior`, () => {
       const reactor = new Reactor();
       reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-      const host = new DerivationHost(reactor);
+      const host = new DerivationHost(reactor, CLOCK);
       host.install({ ...spec, emit }, avgRating, DERIVED_SEED);
       host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
       const first = reactor.materializedView("movie", MOVIE)!.props.get("derived:avgRating")![0]!
@@ -231,7 +234,7 @@ describe("derivation (SPEC-7, ERRATA-7)", () => {
   it("the loop guard prevents self-triggering; the budget suspends runaways observably", () => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     // budget 2: the third trigger suspends
     const tight: BindingSpec = { ...spec, name: "binding:tight", budget: 2 };
     host.install(tight, avgRating, DERIVED_SEED);
@@ -263,7 +266,7 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
   ): { emitted: Delta; view: HView } => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     let seen: HView | undefined;
     host.install(
       spec,
@@ -346,7 +349,7 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
   it("with two bindings on one view, the second binding's receipt verifies against the view it read", () => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     host.install(spec, avgRating, DERIVED_SEED);
     const specB: BindingSpec = { ...spec, name: "binding:count", fnId: "fn:count", budget: 1 };
     const count: DerivedFn = (view, root) => [
@@ -511,7 +514,7 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
   const run = (role: string) => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     host.install(spec, avgRating, DERIVED_SEED);
     const bad = host.install(badSpec, marked(role, "invoice:source"), BAD_SEED);
     host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
@@ -635,7 +638,7 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
     };
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     const bad = host.install(badSpec, shifting, BAD_SEED);
     host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
     const emitted = [...reactor.snapshot()].filter(
@@ -669,7 +672,7 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
     };
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     const bad = host.install(badSpec, mutating, BAD_SEED);
     host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
     const emitted = [...reactor.snapshot()].filter(
@@ -706,7 +709,7 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
     const start = (fn: DerivedFn) => {
       const reactor = new Reactor();
       reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
-      const host = new DerivationHost(reactor);
+      const host = new DerivationHost(reactor, CLOCK);
       const bad = host.install(badSpec, fn, BAD_SEED);
       host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
       const own = [...reactor.snapshot()].filter((d) => d.claims.author === bad);
@@ -754,7 +757,7 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
     };
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     host.install(spec, avgRating, DERIVED_SEED);
     host.install(badSpec, sparse, BAD_SEED);
     expect(host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8))).status).toBe("accepted");
@@ -782,7 +785,7 @@ describe("a policy negation carries the three provenance pointers (SPEC-7 §5, #
   const supersedeWorld = (values: number[]) => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     const seen: HView[] = [];
     const author = host.install(
       spec,
@@ -842,7 +845,7 @@ describe("a policy negation carries the three provenance pointers (SPEC-7 §5, #
   it("supersede: a function output that negates the prior stays distinct from the policy negation, and the next trigger negates it once", () => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     const seen: HView[] = [];
     let fn: DerivedFn = avgRating;
     const author = host.install(
@@ -906,7 +909,7 @@ describe("keyed emission (G4): supersede per-subject", () => {
   it("negates only same-key priors; other subjects stay live", () => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [A, B], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     const botAuthor = host.install(kspec, verdictFn, DERIVED_SEED);
 
     const rate = (movie: string, ts: number, value: number) =>
@@ -956,7 +959,7 @@ describe("keyed emission (G4): supersede per-subject", () => {
   it("keyed: the negation of a same-key prior carries by, from and under, and another subject's verdict stays live", () => {
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [A, B], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     let seen: HView | undefined;
     const botAuthor = host.install(
       kspec,
@@ -1047,7 +1050,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
     return reactor;
   };
   const bothBindings = (reactor: Reactor): { host: DerivationHost; a: string; b: string } => {
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     const a = host.install(spec, avgRating, DERIVED_SEED);
     const b = host.install(showSpec, avgRating, "0e".repeat(32));
     return { host, a, b };
@@ -1100,11 +1103,11 @@ describe("a restarted host rebuilds its record of live emissions from the store 
 
   it("supersede: the policy negation after a restart has the same id as without a restart, the same literal in TS and Rust", () => {
     const reactor = newReactor();
-    const host1 = new DerivationHost(reactor);
+    const host1 = new DerivationHost(reactor, CLOCK);
     host1.install(spec, avgRating, DERIVED_SEED);
     host1.ingest(makeDelta(ratingClaim(1, "did:key:z0", 8)));
     const [e1] = live(reactor, "derived:avgRating");
-    const host2 = new DerivationHost(reactor);
+    const host2 = new DerivationHost(reactor, CLOCK);
     host2.install(spec, avgRating, DERIVED_SEED);
     host2.ingest(makeDelta(ratingClaim(2, "did:key:z1", 9)));
     expect(reactor.negationsOf(e1!)).toEqual([SUPERSEDE_NEGATION_ID]);
@@ -1133,13 +1136,13 @@ describe("a restarted host rebuilds its record of live emissions from the store 
       ];
     };
     const reactor = newReactor([A, B]);
-    const host1 = new DerivationHost(reactor);
+    const host1 = new DerivationHost(reactor, CLOCK);
     host1.install(kspec, verdictFn, DERIVED_SEED);
     rate(host1, A, 1, 8);
     rate(host1, B, 2, 9);
     const [va1] = live(reactor, "derived:verdict", A);
     const [vb1] = live(reactor, "derived:verdict", B);
-    const host2 = new DerivationHost(reactor);
+    const host2 = new DerivationHost(reactor, CLOCK);
     const bot = host2.install(kspec, verdictFn, DERIVED_SEED);
     rate(host2, A, 3, 6);
     const negations = reactor.negationsOf(va1!).map((id) => reactor.get(id)!);
@@ -1171,14 +1174,14 @@ describe("a restarted host rebuilds its record of live emissions from the store 
 
   it("supersede: after a restart and two more triggers, the host does not negate again an emission that the first host negated, nor that policy negation", () => {
     const reactor = newReactor();
-    const host1 = new DerivationHost(reactor);
+    const host1 = new DerivationHost(reactor, CLOCK);
     host1.install(spec, avgRating, DERIVED_SEED);
     rate(host1, MOVIE, 1, 8);
     const [e1] = live(reactor, "derived:avgRating");
     rate(host1, MOVIE, 2, 9);
     const [e2] = live(reactor, "derived:avgRating");
     const [n1] = reactor.negationsOf(e1!);
-    const host2 = new DerivationHost(reactor);
+    const host2 = new DerivationHost(reactor, CLOCK);
     host2.install(spec, avgRating, DERIVED_SEED);
     rate(host2, MOVIE, 3, 7);
     rate(host2, MOVIE, 4, 6);
@@ -1191,7 +1194,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
   it("supersede: an emission that a third party negated stays in the record, and the next trigger negates it once, with and without a restart alike", () => {
     const run = (restart: boolean): string[] => {
       const reactor = newReactor();
-      const host1 = new DerivationHost(reactor);
+      const host1 = new DerivationHost(reactor, CLOCK);
       host1.install(spec, avgRating, DERIVED_SEED);
       rate(host1, MOVIE, 1, 8);
       const [e1] = live(reactor, "derived:avgRating");
@@ -1207,7 +1210,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
       expect(reactor.ingest(third).status).toBe("accepted");
       let host = host1;
       if (restart) {
-        host = new DerivationHost(reactor);
+        host = new DerivationHost(reactor, CLOCK);
         host.install(spec, avgRating, DERIVED_SEED);
       }
       rate(host, MOVIE, 3, 9);
@@ -1245,7 +1248,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
         return [out];
       };
       const reactor = newReactor([A, B]);
-      const host1 = new DerivationHost(reactor);
+      const host1 = new DerivationHost(reactor, CLOCK);
       host1.install(kspec, verdictFn, DERIVED_SEED);
       rate(host1, A, 1, 8);
       const [va1] = live(reactor, "derived:verdict", A);
@@ -1255,7 +1258,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
       expect(reactor.negationsOf(va1!)).toEqual([vb1]);
       let host = host1;
       if (restart) {
-        host = new DerivationHost(reactor);
+        host = new DerivationHost(reactor, CLOCK);
         host.install(kspec, verdictFn, DERIVED_SEED);
       }
       rate(host, A, 3, 6);
@@ -1270,7 +1273,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
 
   it("supersede: an unsigned delta of the derived author that ends with derived.under is not in the rebuilt record, so the next trigger leaves it with zero negations", () => {
     const reactor = newReactor();
-    const host1 = new DerivationHost(reactor);
+    const host1 = new DerivationHost(reactor, CLOCK);
     const a = host1.install(spec, avgRating, DERIVED_SEED);
     rate(host1, MOVIE, 1, 8);
     const [e1] = live(reactor, "derived:avgRating");
@@ -1281,7 +1284,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
       pointers: [{ role: P("under"), target: { kind: "entity", entity: { id: spec.name } } }],
     });
     expect(reactor.ingest(forged).status).toBe("accepted");
-    const host2 = new DerivationHost(reactor);
+    const host2 = new DerivationHost(reactor, CLOCK);
     host2.install(spec, avgRating, DERIVED_SEED);
     rate(host2, MOVIE, 2, 9);
     expect(reactor.negationsOf(forged.id)).toEqual([]);
@@ -1299,7 +1302,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
 
   it("supersede: an unsigned negation of the derived author does not remove the prior from the rebuilt record, so the host still signs one policy negation of it", () => {
     const reactor = newReactor();
-    const host1 = new DerivationHost(reactor);
+    const host1 = new DerivationHost(reactor, CLOCK);
     const a = host1.install(spec, avgRating, DERIVED_SEED);
     rate(host1, MOVIE, 1, 8);
     const [e1] = live(reactor, "derived:avgRating");
@@ -1310,7 +1313,7 @@ describe("a restarted host rebuilds its record of live emissions from the store 
       pointers: [{ role: "negates", target: { kind: "delta", deltaRef: { delta: e1! } } }],
     });
     expect(reactor.ingest(forged).status).toBe("accepted");
-    const host2 = new DerivationHost(reactor);
+    const host2 = new DerivationHost(reactor, CLOCK);
     host2.install(spec, avgRating, DERIVED_SEED);
     rate(host2, MOVIE, 3, 9);
     const signed = reactor
@@ -1440,7 +1443,7 @@ describe("several sources reach one binding through one composed HyperView (SPEC
   const composed = (fn: DerivedFn = sum) => {
     const reactor = new Reactor();
     reactor.register("pair", pairBody, [PAIR], 1_000_000_000_000_000, registry);
-    const host = new DerivationHost(reactor);
+    const host = new DerivationHost(reactor, CLOCK);
     const seen: HView[] = [];
     const author = host.install(
       sumSpec,
@@ -1564,5 +1567,317 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     const { seen, live } = composed();
     expect(fromOf(live()[0]!.delta)).toBe(hashOf(seen.at(-1)!));
     expect(fromOf(live()[0]!.delta)).toBe(COMPOSED_FROM);
+  });
+});
+
+describe("a suspension survives a restart, and a lift signed by the derived author ends it (SPEC-7 §6, #187)", () => {
+  const SUSPENDED = `${VOCAB_PREFIX}.derived.suspended`;
+  const REFUSED = `${VOCAB_PREFIX}.derived.refused`;
+  const SHOW = "show:x";
+  const SHOW_SEED = "0e".repeat(32);
+  const OTHER_SEED = "0f".repeat(32);
+  const author = authorForSeed(DERIVED_SEED);
+  const tight: BindingSpec = { ...spec, name: "binding:tight", budget: 1 };
+  const showSpec: BindingSpec = {
+    ...spec,
+    name: "binding:show",
+    fnId: "fn:show",
+    materialization: "show",
+  };
+  interface World {
+    reactor: Reactor;
+    host: DerivationHost;
+    calls: { tight: number; show: number };
+    clock: { now: number };
+    t: number;
+  }
+  const newReactor = (): Reactor => {
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+    reactor.register("show", movieBody, [SHOW], 1_000_000_000_000_000);
+    return reactor;
+  };
+  const boot = (
+    reactor: Reactor,
+    budget = 1,
+    fn: DerivedFn = avgRating,
+    clock = { now: NOW },
+    t = 0,
+  ): World => {
+    const calls = { tight: 0, show: 0 };
+    const host = new DerivationHost(reactor, () => clock.now);
+    host.install({ ...tight, budget }, (v, r) => (calls.tight++, fn(v, r)), DERIVED_SEED);
+    host.install(showSpec, (v, r) => (calls.show++, avgRating(v, r)), SHOW_SEED);
+    return { reactor, host, calls, clock, t };
+  };
+  const restart = (w: World, budget = 1, fn: DerivedFn = avgRating): World =>
+    boot(w.reactor, budget, fn, w.clock, w.t);
+  const rate = (w: World, root = MOVIE): void => {
+    w.t += 1;
+    const claims = ratingClaim(w.t, `did:key:z${w.t}`, w.t);
+    const subject = {
+      role: "subject",
+      target: { kind: "entity", entity: { id: root, context: "rating" } },
+    } as const;
+    w.host.ingest(makeDelta({ ...claims, pointers: [subject, claims.pointers[1]!] }));
+  };
+  const annotations = (w: World): Delta[] =>
+    w.reactor
+      .byTarget(tight.name)
+      .map((id) => w.reactor.get(id)!)
+      .filter((d) => d.claims.pointers.some((p) => p.role === SUSPENDED));
+  const own = (w: World): number =>
+    [...w.reactor.snapshot()].filter((d) => d.claims.author === author).length;
+  const verdicts = (w: World, root = MOVIE, mat = "movie"): string[] =>
+    (w.reactor.materializedView(mat, root)!.props.get("derived:avgRating") ?? []).map(
+      (e) => e.delta.id,
+    );
+  const lift = (w: World, target: string, ts: number, reason?: string): string => {
+    const n = signClaims(makeNegationClaims(author, ts, target, reason), DERIVED_SEED);
+    expect(w.host.ingest(n).status).toBe("accepted");
+    return n.id;
+  };
+  const suspended = (clock = { now: NOW }): { w: World; a: Delta } => {
+    const w = boot(newReactor(), 1, avgRating, clock);
+    rate(w);
+    rate(w);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    const [a, ...rest] = annotations(w);
+    expect(rest).toEqual([]);
+    expect(a!.claims.author).toBe(author);
+    expect(verifyDelta(a!)).toBe("verified");
+    return { w, a: a! };
+  };
+  const stillSuspended = (w: World): void => {
+    const calls = w.calls.tight;
+    const before = own(w);
+    const shown = verdicts(w);
+    rate(w);
+    expect(w.calls.tight).toBe(calls);
+    expect(own(w)).toBe(before);
+    expect(verdicts(w)).toEqual(shown);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+  };
+  const resumes = (w: World): void => {
+    const calls = w.calls.tight;
+    const shown = verdicts(w);
+    rate(w);
+    expect(w.calls.tight).toBe(calls + 1);
+    expect(verdicts(w)).toHaveLength(1);
+    expect(verdicts(w)).not.toEqual(shown);
+    expect(w.reactor.get(verdicts(w)[0]!)!.claims.author).toBe(author);
+    expect(w.host.isSuspended(tight.name)).toBe(false);
+  };
+  const resuspended = (clock: { now: number }, later: number) => {
+    const { w, a } = suspended(clock);
+    lift(w, a.id, 100);
+    resumes(w);
+    clock.now = later;
+    rate(w);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    const fresh = annotations(w).filter((d) => d.id !== a.id);
+    expect(fresh).toHaveLength(1);
+    expect(w.reactor.negationsOf(fresh[0]!.id)).toEqual([]);
+    return { w, a, a2: fresh[0]! };
+  };
+
+  it("budget: the annotation carries the clock value; after a restart a new input calls no function and writes no delta of the binding, isSuspended answers true, and a bystander binding still runs", () => {
+    const { w: w1, a } = suspended();
+    expect(a.claims.timestamp).toBe(NOW);
+    expect(a.claims.validFrom).toBe(NOW);
+    const w = restart(w1);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    stillSuspended(w);
+    const shows = verdicts(w, SHOW, "show");
+    rate(w, SHOW);
+    expect(w.calls.show).toBe(1);
+    expect(verdicts(w, SHOW, "show")).toHaveLength(1);
+    expect(verdicts(w, SHOW, "show")).not.toEqual(shows);
+    expect(w.host.isSuspended(showSpec.name)).toBe(false);
+  });
+
+  it("refusal: after a restart a binding that wrote a reserved role stays suspended, and its annotation names the role", () => {
+    const refusing: DerivedFn = () => [
+      [{ role: `${VOCAB_PREFIX}.txn.x`, target: { kind: "primitive", value: "x" } }],
+    ];
+    const w1 = boot(newReactor(), 10, refusing);
+    rate(w1);
+    expect(w1.host.isSuspended(tight.name)).toBe(true);
+    const [a] = annotations(w1);
+    expect(a!.claims.pointers.map((p) => p.role)).toEqual([SUSPENDED, REFUSED]);
+    expect(a!.claims.timestamp).toBe(NOW);
+    const w = restart(w1, 10, refusing);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    stillSuspended(w);
+  });
+
+  it("a lift signed by the derived author resumes a running host at the next input, with a fresh budget of one call", () => {
+    const { w, a } = suspended();
+    lift(w, a.id, 100);
+    resumes(w);
+    expect(w.calls.tight).toBe(2);
+    rate(w);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    stillSuspended(w);
+    expect(w.calls.tight).toBe(2);
+  });
+
+  it("a binding stays suspended across a restart until a lift signed by the derived author; after the lift a restart resumes it, and install writes nothing beyond the binding record", () => {
+    const { w: w1, a } = suspended();
+    const w2 = restart(w1);
+    expect(w2.host.isSuspended(tight.name)).toBe(true);
+    lift(w2, a.id, 100);
+    const size = w2.reactor.size;
+    const w = restart(w2);
+    expect(w.reactor.size).toBe(size);
+    expect(w.host.isSuspended(tight.name)).toBe(false);
+    resumes(w);
+  });
+
+  it("a lift that also holds a reason pointer ends with reason and still lifts, with and without a restart", () => {
+    for (const again of [false, true]) {
+      const { w: w1, a } = suspended();
+      const n = lift(w1, a.id, 100, "operator resume");
+      expect(w1.reactor.get(n)!.claims.pointers.at(-1)!.role).toBe("reason");
+      const w = again ? restart(w1) : w1;
+      resumes(w);
+    }
+  });
+
+  it("a negation of the annotation by another author, or unsigned and naming the derived author, lifts nothing, with and without a restart", () => {
+    const other = authorForSeed(OTHER_SEED);
+    const forge = [
+      (a: string) => signClaims(makeNegationClaims(other, 100, a), OTHER_SEED),
+      (a: string) => makeDelta(makeNegationClaims(author, 100, a)),
+    ];
+    for (const make of forge) {
+      const { w: w1, a } = suspended();
+      expect(w1.host.ingest(make(a.id)).status).toBe("accepted");
+      stillSuspended(w1);
+      const w = restart(w1);
+      expect(w.host.isSuspended(tight.name)).toBe(true);
+      stillSuspended(w);
+    }
+  });
+
+  it("a suspension annotation that is unsigned and names the derived author, or signed by another author, does not suspend a healthy binding after a restart", () => {
+    const pointers: Pointer[] = [
+      {
+        role: SUSPENDED,
+        target: { kind: "entity", entity: { id: tight.name, context: "suspensions" } },
+      },
+    ];
+    const other = authorForSeed(OTHER_SEED);
+    const forged = [
+      makeDelta({ timestamp: NOW, validFrom: NOW, author, pointers }),
+      signClaims({ timestamp: NOW, validFrom: NOW, author: other, pointers }, OTHER_SEED),
+    ];
+    for (const forgery of forged) {
+      const w1 = boot(newReactor(), 1);
+      expect(w1.reactor.ingest(forgery).status).toBe("accepted");
+      const w = restart(w1);
+      expect(w.host.isSuspended(tight.name)).toBe(false);
+      resumes(w);
+      w.clock.now = NOW + 7;
+      rate(w);
+      const real = annotations(w).filter((d) => d.claims.timestamp === NOW + 7);
+      expect(real).toHaveLength(1);
+      const again = restart(w);
+      expect(again.host.isSuspended(tight.name)).toBe(true);
+      stillSuspended(again);
+    }
+  });
+
+  it("a repeat suspension at a later time writes a new annotation that stands, and the binding stays suspended after a restart; a lift of it resumes the binding", () => {
+    const { w: w1, a, a2 } = resuspended({ now: NOW }, NOW + 5_000);
+    expect(a2.claims.timestamp).toBe(NOW + 5_000);
+    expect(w1.reactor.negationsOf(a.id)).toHaveLength(1);
+    stillSuspended(w1);
+    const size = w1.reactor.size;
+    const w = restart(w1);
+    expect(w.reactor.size).toBe(size);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    stillSuspended(w);
+    lift(w, a2.id, 200);
+    resumes(w);
+  });
+
+  it("a repeat suspension at the same clock value gets the time of the last annotation plus one, a new id that stands, and survives a restart", () => {
+    const { w: w1, a, a2 } = resuspended({ now: NOW }, NOW);
+    expect(a2.claims.timestamp).toBe(NOW + 1);
+    expect(a2.claims.validFrom).toBe(NOW + 1);
+    expect(a2.id).not.toBe(a.id);
+    const w = restart(w1);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    stillSuspended(w);
+  });
+
+  it("a clock that goes backwards still gives a later time than the last annotation", () => {
+    const { a2 } = resuspended({ now: NOW }, NOW - 500);
+    expect(a2.claims.timestamp).toBe(NOW + 1);
+  });
+
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    it(`a clock that returns ${bad} does not throw: the host suspends with time 0, then with the last time plus one`, () => {
+      const { w, a, a2 } = resuspended({ now: bad }, bad);
+      expect(a.claims.timestamp).toBe(0);
+      expect(a2.claims.timestamp).toBe(1);
+      stillSuspended(w);
+    });
+  }
+
+  it("a clock of 2^53 counts as 0: a repeat suspension gets a new id that stands and survives a restart", () => {
+    const { w: w1, a, a2 } = resuspended({ now: 2 ** 53 }, 2 ** 53);
+    expect(a.claims.timestamp).toBe(0);
+    expect(a2.claims.timestamp).toBe(1);
+    expect(a2.id).not.toBe(a.id);
+    const w = restart(w1);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    stillSuspended(w);
+  });
+
+  it("a clock of 8.64e15 counts as itself, and a clock of 8.64e15 + 2 counts as 0", () => {
+    expect(suspended({ now: 8.64e15 }).a.claims.timestamp).toBe(8.64e15);
+    expect(suspended({ now: 8.64e15 + 2 }).a.claims.timestamp).toBe(0);
+  });
+
+  it("clock values -10 then NaN give the times -10 then 0: NaN counts as 0, then the guard applies", () => {
+    const { a, a2 } = resuspended({ now: -10 }, Number.NaN);
+    expect(a.claims.timestamp).toBe(-10);
+    expect(a2.claims.timestamp).toBe(0);
+  });
+
+  it("the suspension time folds 131,072 earlier times without a RangeError", () => {
+    const seam = DerivationHost as unknown as {
+      suspensionTime(now: number, earlier: readonly number[]): number;
+    };
+    expect(seam.suspensionTime(NOW, new Array<number>(131_072).fill(NOW))).toBe(NOW + 1);
+  });
+
+  it("supersede: after suspend, lift, run and a repeat suspension, a restart leaves the record of live emissions as it was without a restart, for lifts with and without a reason pointer", () => {
+    for (const reason of [undefined, "operator resume"]) {
+      const run = (again: boolean): string[] => {
+        let w = boot(newReactor(), 2);
+        rate(w);
+        rate(w);
+        rate(w);
+        const [a] = annotations(w);
+        lift(w, a!.id, 100, reason);
+        rate(w);
+        rate(w);
+        w.clock.now += 1_000;
+        rate(w);
+        expect(w.host.isSuspended(tight.name)).toBe(true);
+        const a2 = annotations(w).find((d) => d.id !== a!.id)!;
+        lift(w, a2.id, 200, reason);
+        rate(w);
+        if (again) w = restart(w, 2);
+        rate(w);
+        expect(w.calls.tight).toBe(again ? 1 : 6);
+        return [...w.reactor.snapshot()].map((d) => d.id).sort();
+      };
+      const store = run(false);
+      expect(run(true)).toEqual(store);
+    }
   });
 });

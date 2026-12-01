@@ -179,7 +179,7 @@ export function main(): string {
 
   // === ACT 6 =================================================================================
   act(6, "Everything that computes is an author", "P4/L7: the write-back loop");
-  const host = new DerivationHost(alice.reactor);
+  const host = new DerivationHost(alice.reactor, Date.now);
   alice.reactor.register("movie", movieBody, [MOVIE], Date.now());
   const avgFn: DerivedFn = (view: HView, root: string): Pointer[][] => {
     const nums = (view.props.get("rating") ?? [])

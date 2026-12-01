@@ -9,6 +9,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
 packages together.
 
+### ⚠️ Breaking: `DerivationHost` takes a clock (issue #187)
+
+- `new DerivationHost(reactor, clock)` in TypeScript and `DerivationHost::new(reactor, clock)`
+  in Rust. The clock returns ms since the Unix epoch. It has no default.
+- A clock value counts only when its magnitude is at most 8.64e15. Any other value counts as 0.
+- `DerivationHost` in Rust no longer implements `Default`.
+- Migration: pass a clock, for example `Date.now` in TypeScript.
+
+### ⚠️ Breaking: a suspended derivation binding stays suspended after a restart (issue #187)
+
+- At install, the host reads the `rhizomatic.derived.suspended` annotations of the binding.
+  Before, a restart lifted every suspension.
+- The annotation carries the time of the suspension. Before, its timestamp was 0. So its id
+  changes when the time is not 0.
+- A binding is suspended while an annotation signed by its derived author has no negation
+  signed by that author.
+- A negation of the annotation, signed by the derived author, lifts the suspension. The host
+  reads the lift at the next trigger.
+- The trigger count starts at zero at install and on resume.
+- Migration: to resume a suspended binding, write a lift. A restart no longer resumes it.
+
 ### Fixed: a restarted derivation host negates the emissions of the earlier run
 
 - At install, `DerivationHost` rebuilds its record of live emissions from the store. Before,
