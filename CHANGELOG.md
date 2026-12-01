@@ -9,6 +9,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
 packages together.
 
+### Fixed: a restarted derivation host negates the emissions of the earlier run
+
+- At install, `DerivationHost` rebuilds its record of live emissions from the store. Before,
+  the record started empty.
+- After a restart, a `supersede` or `keyed` binding now negates its prior live claims. Before,
+  two claims stayed live.
+- The rebuild writes nothing. No id changes.
+
 ### ⚠️ Breaking: policy negations carry provenance (issue #180)
 
 - A negation that the host writes under `supersede` or `keyed` now carries

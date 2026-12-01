@@ -82,13 +82,35 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   trigger.
 - §5 said that a second negation of a negated prior dedupes to the same id. For a fixed
   binding, author and prior, the negation id changes only when the view hash differs.
-- The hosts negate each prior at most once. They remove a prior from the record of live
-  emissions before they write its negation. §5 now says this.
+- The hosts negate each prior at most once during a single host run. They remove a prior from
+  the record of live emissions before they write its negation. §5 now says this.
 - The TypeScript host removed the prior after the write. A subscriber that ingested during the
   write caused a second negation with another view hash. The review of PR 185 found this.
 - The id of each policy negation changes. No migration ships.
-- Gap: the record of live emissions is in memory. It starts empty when a binding is installed.
-  After a restart, the host does not negate the emissions of the earlier run.
+- Gap (closed): the record of live emissions was in memory. It started empty when a binding was
+  installed. After a restart, the host did not negate the emissions of the earlier run.
+- Decision (Myk, in chat, 2026-12-01): resolve the restart gap.
+- At install, the host now rebuilds the record from the store. The rebuild writes nothing.
+- On a second install, the binding delta has the same id and dedupes.
+- It reads the target index for the binding name. It does not scan the store.
+- A delta goes into the record when its signature verifies for the derived author. It must
+  also end with `rhizomatic.derived.under` to the binding.
+- A policy negation removes a delta from the record only when its signature verifies for the
+  derived author. A negation by another author, or a function emission that holds `negates`,
+  does not.
+- The reactor admits an unsigned delta that names the derived author. The rebuild ignores it.
+  The review of PR 188 found this.
+- The host kept the record this way before, without a restart. §5 now says how it rebuilds it.
+- The host computes the key of a recorded emission from its pointers before the three
+  provenance pointers. That is the key that the host computed when it wrote the emission.
+- Gap: a running host does not record an emission of its own derived author that arrives
+  from another host. After a restart, the rebuilt record holds it. So the two records differ
+  for a deployment that shares one seed between hosts.
+- Gap: an unsigned copy of a policy negation can arrive before the host writes the signed
+  one. The store keeps the unsigned copy (issue #190). A running host has dropped the prior
+  from its record. A rebuilt record holds the prior, and the host negates it one more time.
+- Gap: install does not read a `rhizomatic.derived.suspended` annotation. After a restart, a
+  suspended binding runs again, and its trigger count starts at zero.
 - `verifyPureDerivation` and `verify_pure_derivation` do not verify a policy negation. The
   replay rebuilds function emissions only. This stays so.
 

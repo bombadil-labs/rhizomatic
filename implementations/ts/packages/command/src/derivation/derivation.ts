@@ -155,11 +155,39 @@ export class DerivationHost {
       fn,
       seedHex,
       author,
-      liveEmissions: new Map(),
+      liveEmissions: this.liveInStore(spec, author),
       triggerCount: 0,
       suspended: false,
     });
     return author;
+  }
+
+  // The record of live emissions, rebuilt from the store (SPEC-7 §5). A live emission of the
+  // binding is signed by its author, ends with its derived.under pointer, and has no policy
+  // negation by that author. Ids come in the index's sorted order.
+  private liveInStore(spec: BindingSpec, author: string): Map<string, string[]> {
+    const under = `${VOCAB_PREFIX}.derived.under`;
+    const keyed = typeof spec.emit === "object" ? spec.emit.keyed : undefined;
+    const policyNegation = (id: string): boolean => {
+      const d = this.reactor.get(id)!;
+      return (
+        d.claims.author === author &&
+        d.claims.pointers.at(-1)?.role === "negates" &&
+        verifyDelta(d) === "verified"
+      );
+    };
+    const live = new Map<string, string[]>();
+    for (const id of this.reactor.byTarget(spec.name)) {
+      const { claims } = this.reactor.get(id)!;
+      const last = claims.pointers.at(-1);
+      if (claims.author !== author || last?.role !== under) continue;
+      if (last.target.kind !== "entity" || last.target.entity.id !== spec.name) continue;
+      if (verifyDelta(this.reactor.get(id)!) !== "verified") continue;
+      if (this.reactor.negationsOf(id).some(policyNegation)) continue;
+      const key = keyed === undefined ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
+      live.set(key, [...(live.get(key) ?? []), id]);
+    }
+    return live;
   }
 
   isSuspended(name: string): boolean {

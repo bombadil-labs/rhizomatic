@@ -136,6 +136,49 @@ fn claims_from(spec: &BindingSpec, author: &str, substantive: Vec<Pointer>, from
     }
 }
 
+/// The record of live emissions, rebuilt from the store (SPEC-7 §5). A live emission of the
+/// binding is signed by its author, ends with its derived.under pointer, and has no policy
+/// negation by that author. Ids come in the index's sorted order.
+fn live_in_store(
+    reactor: &Reactor,
+    spec: &BindingSpec,
+    author: &str,
+) -> BTreeMap<String, Vec<String>> {
+    let under = role("under");
+    let policy_negation = |id: &String| {
+        reactor.get(id).is_some_and(|d| {
+            d.claims.author == author
+                && d.claims
+                    .pointers
+                    .last()
+                    .is_some_and(|p| p.role == "negates")
+                && verify_delta(d) == Verification::Verified
+        })
+    };
+    let mut live: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for id in reactor.by_target(&spec.name) {
+        let Some(d) = reactor.get(&id) else { continue };
+        let pointers = &d.claims.pointers;
+        let ends_under = pointers.last().is_some_and(|p| {
+            p.role == under && matches!(&p.target, Target::Entity(er) if er.id == spec.name)
+        });
+        if d.claims.author != author || !ends_under || verify_delta(d) != Verification::Verified {
+            continue;
+        }
+        if reactor.negations_of(&id).iter().any(policy_negation) {
+            continue;
+        }
+        let key = match &spec.emit {
+            Emit::Keyed(contexts) => {
+                emission_key(&pointers[..pointers.len().saturating_sub(3)], contexts)
+            }
+            _ => String::new(),
+        };
+        live.entry(key).or_default().push(id);
+    }
+    live
+}
+
 #[derive(Default)]
 pub struct DerivationHost {
     pub reactor: Reactor,
@@ -182,6 +225,7 @@ impl DerivationHost {
         )
         .expect("binds delta signs");
         self.reactor.ingest(binds);
+        let live_emissions = live_in_store(&self.reactor, &spec, &author);
         self.bindings.insert(
             spec.name.clone(),
             Installed {
@@ -189,7 +233,7 @@ impl DerivationHost {
                 fn_,
                 seed_hex: seed_hex.to_string(),
                 author: author.clone(),
-                live_emissions: std::collections::BTreeMap::new(),
+                live_emissions,
                 trigger_count: 0,
                 suspended: false,
             },

@@ -1156,3 +1156,406 @@ fn keyed_negation_carries_by_from_and_under_and_another_subjects_verdict_stays_l
     assert_eq!(verdict_of(&host, B), vec![vb1.clone()]);
     assert!(host.reactor.negations_of(&vb1).is_empty());
 }
+
+// --- a restarted host rebuilds its record of live emissions from the store (SPEC-7 §5, G8) -------
+
+mod restart {
+    use super::*;
+    use rhizomatic::reactor::IngestResult;
+    use rhizomatic::sign::{author_for_seed, sign_claims, verify_delta, Verification};
+    use rhizomatic::types::{Delta, DeltaRef};
+
+    const SHOW: &str = "show:x";
+    const SHOW_SEED: &str = "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e";
+    const OTHER_SEED: &str = "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f";
+    const A: &str = "movie:matrix";
+    const B: &str = "movie:speed";
+
+    fn new_reactor(roots: &[&str]) -> Reactor {
+        let mut reactor = Reactor::new();
+        let roots: Vec<String> = roots.iter().map(|r| r.to_string()).collect();
+        reactor
+            .register("movie", movie_body(), &roots, None)
+            .unwrap();
+        reactor
+            .register("show", movie_body(), &[SHOW.to_string()], None)
+            .unwrap();
+        reactor
+    }
+
+    fn show_spec() -> BindingSpec {
+        BindingSpec {
+            name: "binding:show".to_string(),
+            fn_id: "fn:show".to_string(),
+            materialization: "show".to_string(),
+            ..spec("binding:avgRating", 10)
+        }
+    }
+
+    fn kspec() -> BindingSpec {
+        BindingSpec {
+            name: "binding:verdict".to_string(),
+            fn_id: "fn:verdict".to_string(),
+            emit: Emit::Keyed(vec!["derived:verdict".to_string()]),
+            ..spec("binding:avgRating", 10)
+        }
+    }
+
+    fn entity(id: &str, context: Option<&str>) -> Target {
+        Target::Entity(EntityRef {
+            id: id.to_string(),
+            context: context.map(str::to_string),
+        })
+    }
+
+    fn negates(id: &str) -> Pointer {
+        Pointer {
+            role: "negates".to_string(),
+            target: Target::Delta(DeltaRef {
+                delta: id.to_string(),
+                context: None,
+            }),
+        }
+    }
+
+    fn verdict_fn(strike: std::rc::Rc<std::cell::RefCell<Option<String>>>) -> DerivedFn {
+        Box::new(move |view: &HView, root: &str| {
+            let n = view.props.get("rating").map(|e| e.len()).unwrap_or(0);
+            if n == 0 {
+                return Vec::new();
+            }
+            let mut out = vec![
+                Pointer {
+                    role: "movie".to_string(),
+                    target: entity(root, Some("derived:verdict")),
+                },
+                Pointer {
+                    role: "derived:verdict".to_string(),
+                    target: Target::Primitive(Primitive::Str(format!("rated:{n}"))),
+                },
+            ];
+            if root == B {
+                if let Some(id) = strike.borrow().as_ref() {
+                    out.push(negates(id));
+                }
+            }
+            vec![out]
+        })
+    }
+
+    fn rate(host: &mut DerivationHost, movie: &str, ts: f64, value: f64) {
+        let mut claims = rating_claim(ts, &format!("did:key:z{ts}"), value);
+        claims.pointers[0].target = entity(movie, Some("rating"));
+        host.ingest(make_delta(claims, None).unwrap());
+    }
+
+    fn live(reactor: &Reactor, prop: &str, root: &str, mat: &str) -> Vec<String> {
+        reactor
+            .materialized_view(mat, root)
+            .unwrap()
+            .props
+            .get(prop)
+            .map(|es| es.iter().map(|e| e.delta.id.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    fn author_of(reactor: &Reactor, id: &str) -> String {
+        reactor.get(id).unwrap().claims.author.clone()
+    }
+
+    fn roles(d: &Delta) -> Vec<String> {
+        d.claims.pointers.iter().map(|p| p.role.clone()).collect()
+    }
+
+    fn policy_roles() -> Vec<String> {
+        vec![
+            vocab("derived.by"),
+            vocab("derived.from"),
+            vocab("derived.under"),
+            "negates".to_string(),
+        ]
+    }
+
+    fn both_bindings(reactor: Reactor) -> (DerivationHost, String, String) {
+        let mut host = DerivationHost::new(reactor);
+        let a = host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        let b = host.install(show_spec(), avg_rating(), SHOW_SEED);
+        (host, a, b)
+    }
+
+    fn third_party(pointers: Vec<Pointer>, ts: f64) -> Delta {
+        let claims = Claims {
+            timestamp: ts,
+            valid_from: ts,
+            valid_until: None,
+            author: author_for_seed(OTHER_SEED).unwrap(),
+            pointers,
+        };
+        sign_claims(&claims, OTHER_SEED).unwrap()
+    }
+
+    #[test]
+    fn supersede_after_a_restart_negates_the_prior_verdict_once_and_a_bystander_supersedes_only_its_own_claim(
+    ) {
+        let (mut first, _, _) = both_bindings(new_reactor(&[MOVIE]));
+        rate(&mut first, MOVIE, 1.0, 8.0);
+        rate(&mut first, SHOW, 2.0, 4.0);
+        let e1 = live(&first.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
+        let f1 = live(&first.reactor, "derived:avgRating", SHOW, "show")[0].clone();
+        let forged = third_party(
+            vec![Pointer {
+                role: vocab("derived.under"),
+                target: entity("binding:avgRating", None),
+            }],
+            0.0,
+        );
+        let forged_id = forged.id.clone();
+        assert_eq!(first.reactor.ingest(forged), IngestResult::Accepted);
+        let (mut host, a, b) = both_bindings(first.reactor);
+        rate(&mut host, MOVIE, 3.0, 9.0);
+        rate(&mut host, SHOW, 4.0, 6.0);
+        let r = &host.reactor;
+        let negations = r.negations_of(&e1);
+        assert_eq!(negations.len(), 1);
+        let n = r.get(&negations[0]).unwrap();
+        assert_eq!(n.claims.author, a);
+        assert_eq!(roles(n), policy_roles());
+        let verdicts = live(r, "derived:avgRating", MOVIE, "movie");
+        assert_eq!(verdicts.len(), 1);
+        assert_ne!(verdicts[0], e1);
+        assert!(r
+            .get(&verdicts[0])
+            .unwrap()
+            .claims
+            .pointers
+            .iter()
+            .any(|p| p.role == "value"
+                && matches!(p.target, Target::Primitive(Primitive::Num(v)) if v == 8.5)));
+        let by: Vec<String> = r
+            .negations_of(&f1)
+            .iter()
+            .map(|id| author_of(r, id))
+            .collect();
+        assert_eq!(by, vec![b]);
+        let shows = live(r, "derived:avgRating", SHOW, "show");
+        assert_eq!(shows.len(), 1);
+        assert_ne!(shows[0], f1);
+        assert!(r.negations_of(&forged_id).is_empty());
+        for id in r.by_target("binding:show") {
+            assert!(r.negations_of(&id).iter().all(|n| author_of(r, n) != a));
+        }
+    }
+
+    #[test]
+    fn supersede_the_policy_negation_after_a_restart_has_the_same_id_as_without_a_restart_in_ts_and_rust(
+    ) {
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        host1.ingest(make_delta(rating_claim(1.0, "did:key:z0", 8.0), None).unwrap());
+        let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
+        let mut host2 = DerivationHost::new(host1.reactor);
+        host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        host2.ingest(make_delta(rating_claim(2.0, "did:key:z1", 9.0), None).unwrap());
+        assert_eq!(
+            host2.reactor.negations_of(&e1),
+            vec![SUPERSEDE_NEGATION_ID.to_string()]
+        );
+    }
+
+    #[test]
+    fn keyed_after_a_restart_a_new_verdict_for_a_negates_only_a_prior_and_b_prior_stays_live() {
+        let none = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let mut host1 = DerivationHost::new(new_reactor(&[A, B]));
+        host1.install(kspec(), verdict_fn(none.clone()), DERIVED_SEED);
+        rate(&mut host1, A, 1.0, 8.0);
+        rate(&mut host1, B, 2.0, 9.0);
+        let va1 = live(&host1.reactor, "derived:verdict", A, "movie")[0].clone();
+        let vb1 = live(&host1.reactor, "derived:verdict", B, "movie")[0].clone();
+        let mut host2 = DerivationHost::new(host1.reactor);
+        let bot = host2.install(kspec(), verdict_fn(none), DERIVED_SEED);
+        rate(&mut host2, A, 3.0, 6.0);
+        let r = &host2.reactor;
+        let negations = r.negations_of(&va1);
+        assert_eq!(negations.len(), 1);
+        let n = r.get(&negations[0]).unwrap();
+        assert_eq!(n.claims.author, bot);
+        assert_eq!(roles(n), policy_roles());
+        let live_a = live(r, "derived:verdict", A, "movie");
+        assert_eq!(live_a.len(), 1);
+        assert_ne!(live_a[0], va1);
+        assert_eq!(live(r, "derived:verdict", B, "movie"), vec![vb1.clone()]);
+        assert!(r.negations_of(&vb1).is_empty());
+    }
+
+    #[test]
+    fn install_on_a_second_host_writes_nothing_and_the_store_holds_the_same_6_test_deltas() {
+        let reactor = new_reactor(&[MOVIE]);
+        let base = reactor.len();
+        let (mut first, _, _) = both_bindings(reactor);
+        rate(&mut first, MOVIE, 1.0, 8.0);
+        rate(&mut first, SHOW, 2.0, 4.0);
+        assert_eq!(first.reactor.len(), base + 6);
+        let (second, _, _) = both_bindings(first.reactor);
+        assert_eq!(second.reactor.len(), base + 6);
+    }
+
+    #[test]
+    fn supersede_after_a_restart_the_host_does_not_negate_again_a_negated_emission_nor_its_policy_negation(
+    ) {
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        rate(&mut host1, MOVIE, 1.0, 8.0);
+        let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
+        rate(&mut host1, MOVIE, 2.0, 9.0);
+        let e2 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
+        let n1 = host1.reactor.negations_of(&e1);
+        assert_eq!(n1.len(), 1);
+        let mut host2 = DerivationHost::new(host1.reactor);
+        host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        rate(&mut host2, MOVIE, 3.0, 7.0);
+        rate(&mut host2, MOVIE, 4.0, 6.0);
+        let r = &host2.reactor;
+        assert_eq!(r.negations_of(&e1), n1);
+        assert!(r.negations_of(&n1[0]).is_empty());
+        assert_eq!(r.negations_of(&e2).len(), 1);
+        assert_eq!(live(r, "derived:avgRating", MOVIE, "movie").len(), 1);
+    }
+
+    #[test]
+    fn supersede_an_emission_that_a_third_party_negated_stays_in_the_record_with_and_without_a_restart(
+    ) {
+        for restart in [false, true] {
+            let mut host = DerivationHost::new(new_reactor(&[MOVIE]));
+            host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+            rate(&mut host, MOVIE, 1.0, 8.0);
+            let e1 = live(&host.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
+            let third = third_party(vec![negates(&e1)], 2.0);
+            let third_author = third.claims.author.clone();
+            assert_eq!(host.reactor.ingest(third), IngestResult::Accepted);
+            if restart {
+                host = DerivationHost::new(host.reactor);
+                host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+            }
+            rate(&mut host, MOVIE, 3.0, 9.0);
+            let r = &host.reactor;
+            let mut by: Vec<String> = r
+                .negations_of(&e1)
+                .iter()
+                .map(|n| author_of(r, n))
+                .collect();
+            by.sort();
+            let mut expected = vec![
+                third_author,
+                host.author_of("binding:avgRating").unwrap().to_string(),
+            ];
+            expected.sort();
+            assert_eq!(by, expected, "restart: {restart}");
+        }
+    }
+
+    #[test]
+    fn keyed_a_function_emission_that_negates_another_subject_verdict_leaves_it_in_the_record_with_and_without_a_restart(
+    ) {
+        for restart in [false, true] {
+            let strike = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let mut host = DerivationHost::new(new_reactor(&[A, B]));
+            host.install(kspec(), verdict_fn(strike.clone()), DERIVED_SEED);
+            rate(&mut host, A, 1.0, 8.0);
+            let va1 = live(&host.reactor, "derived:verdict", A, "movie")[0].clone();
+            *strike.borrow_mut() = Some(va1.clone());
+            rate(&mut host, B, 2.0, 9.0);
+            let vb1 = live(&host.reactor, "derived:verdict", B, "movie")[0].clone();
+            assert_eq!(host.reactor.negations_of(&va1), vec![vb1.clone()]);
+            if restart {
+                host = DerivationHost::new(host.reactor);
+                host.install(kspec(), verdict_fn(strike.clone()), DERIVED_SEED);
+            }
+            rate(&mut host, A, 3.0, 6.0);
+            let r = &host.reactor;
+            let negations = r.negations_of(&va1);
+            assert_eq!(negations.len(), 2, "restart: {restart}");
+            let policy: Vec<&String> = negations.iter().filter(|id| **id != vb1).collect();
+            let last = r.get(policy[0]).unwrap().claims.pointers.last().unwrap();
+            assert_eq!(last.role, "negates");
+            assert_eq!(live(r, "derived:verdict", B, "movie"), vec![vb1]);
+        }
+    }
+
+    fn unsigned(author: &str, pointers: Vec<Pointer>, ts: f64) -> Delta {
+        let claims = Claims {
+            timestamp: ts,
+            valid_from: ts,
+            valid_until: None,
+            author: author.to_string(),
+            pointers,
+        };
+        make_delta(claims, None).unwrap()
+    }
+
+    #[test]
+    fn supersede_an_unsigned_delta_of_the_derived_author_ending_with_under_is_not_in_the_rebuilt_record(
+    ) {
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        let a = host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        rate(&mut host1, MOVIE, 1.0, 8.0);
+        let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
+        let forged = unsigned(
+            &a,
+            vec![Pointer {
+                role: vocab("derived.under"),
+                target: entity("binding:avgRating", None),
+            }],
+            0.0,
+        );
+        let forged_id = forged.id.clone();
+        assert_eq!(host1.reactor.ingest(forged), IngestResult::Accepted);
+        let mut host2 = DerivationHost::new(host1.reactor);
+        host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        rate(&mut host2, MOVIE, 2.0, 9.0);
+        let r = &host2.reactor;
+        assert!(r.negations_of(&forged_id).is_empty());
+        let negations = r.negations_of(&e1);
+        assert_eq!(negations.len(), 1);
+        let n = r.get(&negations[0]).unwrap();
+        assert_eq!(n.claims.author, a);
+        assert_eq!(verify_delta(n), Verification::Verified);
+        assert_eq!(roles(n), policy_roles());
+    }
+
+    #[test]
+    fn supersede_an_unsigned_negation_of_the_derived_author_does_not_remove_the_prior_from_the_rebuilt_record(
+    ) {
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        let a = host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        rate(&mut host1, MOVIE, 1.0, 8.0);
+        let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
+        let forged = unsigned(&a, vec![negates(&e1)], 2.0);
+        let forged_id = forged.id.clone();
+        assert_eq!(host1.reactor.ingest(forged), IngestResult::Accepted);
+        let mut host2 = DerivationHost::new(host1.reactor);
+        host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+        rate(&mut host2, MOVIE, 3.0, 9.0);
+        let r = &host2.reactor;
+        let signed: Vec<String> = r
+            .negations_of(&e1)
+            .into_iter()
+            .filter(|id| *id != forged_id)
+            .collect();
+        assert_eq!(signed.len(), 1);
+        let n = r.get(&signed[0]).unwrap();
+        assert_eq!(n.claims.author, a);
+        assert_eq!(verify_delta(n), Verification::Verified);
+        assert_eq!(n.claims.pointers.last().unwrap().role, "negates");
+        let verdicts = live(r, "derived:avgRating", MOVIE, "movie");
+        assert_eq!(verdicts.len(), 1);
+        assert_ne!(verdicts[0], e1);
+        assert!(r
+            .get(&verdicts[0])
+            .unwrap()
+            .claims
+            .pointers
+            .iter()
+            .any(|p| p.role == "value"
+                && matches!(p.target, Target::Primitive(Primitive::Num(v)) if v == 8.5)));
+    }
+}
