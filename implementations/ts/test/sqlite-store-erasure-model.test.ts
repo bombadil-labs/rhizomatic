@@ -74,7 +74,7 @@ function generator(seed: number) {
 function server() {
   const proc = spawn(
     process.execPath,
-    ["--conditions=source", "--import", "tsx", childScript, "-", "-", "serve", "[]"],
+    ["--conditions=@bombadil/source", "--import", "tsx", childScript, "-", "-", "serve", "[]"],
     {
       cwd: resolve(here, ".."),
       stdio: ["pipe", "pipe", "pipe"],

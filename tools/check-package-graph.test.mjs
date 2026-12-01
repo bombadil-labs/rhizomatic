@@ -1129,7 +1129,7 @@ test("the source fixture links each package name to its own copy and shares only
     const run = spawnSync(
       process.execPath,
       [
-        "--conditions=source",
+        "--conditions=@bombadil/source",
         "--import",
         "tsx",
         "--input-type=module",

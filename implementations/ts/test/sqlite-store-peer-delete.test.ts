@@ -89,7 +89,7 @@ async function open(path: string): Promise<SqliteStore> {
 function child(job: Record<string, unknown>) {
   const proc = spawn(
     process.execPath,
-    ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+    ["--conditions=@bombadil/source", "--import", "tsx", childScript, JSON.stringify(job)],
     {
       cwd: pkg,
       stdio: ["ignore", "pipe", "pipe"],
@@ -868,7 +868,7 @@ describe.skipIf(!PROVEN_HERE)("a purge across a delete and a re-create (Linux)",
           other = spawnSync(
             process.execPath,
             [
-              "--conditions=source",
+              "--conditions=@bombadil/source",
               "--import",
               "tsx",
               childScript,
@@ -1211,7 +1211,7 @@ describe("fsck beside a running delete", () => {
         const job = { op: "recreate", path, peer: "peer:z", posture: "unproven", fill: 300 };
         other = spawnSync(
           process.execPath,
-          ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+          ["--conditions=@bombadil/source", "--import", "tsx", childScript, JSON.stringify(job)],
           {
             cwd: pkg,
             encoding: "utf8",

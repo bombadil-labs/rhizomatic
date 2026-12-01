@@ -10,7 +10,7 @@ const map=sourceMap({ts:join(root,tsDirectory),cards:boundaryCards(root)});
 const keyOf=file=>map.byPath.get(resolve(file))?.key;
 const inSource=d=>keyOf(d.getSourceFile().fileName)!==undefined;
 const files=map.files.map(f=>f.path);
-const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,skipLibCheck:true,customConditions:['source']});
+const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,skipLibCheck:true,customConditions:['@bombadil/source']});
 const checker=program.getTypeChecker();
 const actual=[];
 for(const file of files){

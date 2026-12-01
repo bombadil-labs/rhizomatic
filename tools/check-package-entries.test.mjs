@@ -376,17 +376,19 @@ test("a JSDoc example that names a package subpath is no declaration dependency"
   );
 });
 
-test("a tier export map other than source, types and default, in that order, fails (C-4)", () => {
+test("a tier export map other than @bombadil/source, types and default, in that order, fails (C-4)", () => {
+  const SOURCE = "@bombadil/source";
   for (const change of [
-    (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, source: m.exports["./internal"].source, default: m.exports["./internal"].default }),
-    (m) => delete m.exports["./internal"].source,
-    (m) => (m.exports["./internal"].source = "./src/index.ts"),
+    (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, [SOURCE]: m.exports["./internal"][SOURCE], default: m.exports["./internal"].default }),
+    (m) => delete m.exports["./internal"][SOURCE],
+    (m) => (m.exports["./internal"][SOURCE] = "./src/index.ts"),
+    (m) => (m.exports["./internal"] = { source: m.exports["./internal"][SOURCE], types: m.exports["./internal"].types, default: m.exports["./internal"].default }),
     (m) => delete m.exports["./internal"],
     (m) => (m.exports["./extra"] = m.exports["."]),
   ])
     refused(
       run({ tier: { store: change } }),
-      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has source, types and default, in that order/,
+      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has @bombadil\/source, types and default, in that order/,
     );
 });
 

@@ -49,8 +49,8 @@ const walk = (dir: string): string[] =>
         : [],
   );
 
-// The gates' own compiler options, `source` condition included (SPEC-19 C-4), so that each
-// package name resolves to its source and no workspace type degrades to `any`.
+// The gates' own compiler options, `@bombadil/source` condition included (SPEC-19 C-4), so that
+// each package name resolves to its source and no workspace type degrades to `any`.
 const config = ts.getParsedCommandLineOfConfigFile(
   join(tsDirectory, "tsconfig.json"),
   {},
@@ -66,7 +66,7 @@ const checker = program.getTypeChecker();
 
 describe("the deprecation scan reads the sources whole", () => {
   it("resolves each workspace import to source, with no diagnostic, so no type becomes any", () => {
-    expect(config.options.customConditions).toEqual(["source"]);
+    expect(config.options.customConditions).toEqual(["@bombadil/source"]);
     const diagnostics = ts
       .getPreEmitDiagnostics(program)
       .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));

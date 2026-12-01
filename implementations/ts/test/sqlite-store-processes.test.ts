@@ -75,10 +75,14 @@ function child(job: Record<string, unknown>) {
 
 /** A child process of `args`; its printed lines, a wait for each, and the go file of `path`. */
 function running(args: readonly string[], path: string) {
-  const proc = spawn(process.execPath, ["--conditions=source", "--import", "tsx", ...args], {
-    cwd: pkg,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const proc = spawn(
+    process.execPath,
+    ["--conditions=@bombadil/source", "--import", "tsx", ...args],
+    {
+      cwd: pkg,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   children.push(proc);
   let out = "";
   let errors = "";
@@ -1179,7 +1183,7 @@ async function purgedBy(path: string, peer: string, ids: string[]): Promise<Purg
   const proc = spawn(
     process.execPath,
     [
-      "--conditions=source",
+      "--conditions=@bombadil/source",
       "--import",
       "tsx",
       erasureChild,

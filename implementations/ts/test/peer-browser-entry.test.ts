@@ -36,7 +36,7 @@ async function browserBundle(
     format: "esm",
     write: false,
     metafile: true,
-    conditions: ["source"],
+    conditions: ["@bombadil/source"],
     external,
   });
   const inputs = Object.entries(result.metafile.inputs);

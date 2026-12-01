@@ -36,7 +36,7 @@ async function bundle(format: "cjs" | "esm" | "iife", metaUrl?: string): Promise
     entryPoints: [resolve(pkg, "packages/store-sqlite/src/storage/sqlite-store.ts")],
     bundle: true,
     platform: "node",
-    conditions: ["source"],
+    conditions: ["@bombadil/source"],
     format,
     ...(format === "iife" ? { globalName: "sqliteStore" } : {}),
     ...(metaUrl === undefined ? {} : { define: { "import.meta.url": JSON.stringify(metaUrl) } }),

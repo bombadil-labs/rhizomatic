@@ -25,12 +25,12 @@
   },
   "exports": {
     ".": {
-      "source": "./src/index.ts",
+      "@bombadil/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./internal": {
-      "source": "./src/internal.ts",
+      "@bombadil/source": "./src/internal.ts",
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"
     }

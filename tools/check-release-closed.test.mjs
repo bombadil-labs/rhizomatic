@@ -19,7 +19,7 @@ test("the local release command refuses before it reads git or the manifest", ()
   try {
     const run = spawnSync(
       process.execPath,
-      ["--conditions=source", "--import", join(ts, "node_modules/tsx/dist/loader.mjs"), join(ts, "tools/release.ts"), "patch"],
+      ["--conditions=@bombadil/source", "--import", join(ts, "node_modules/tsx/dist/loader.mjs"), join(ts, "tools/release.ts"), "patch"],
       { cwd: dir, encoding: "utf8", timeout: 60_000 },
     );
     assert.equal(run.status, 1, run.stdout);

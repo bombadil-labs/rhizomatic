@@ -3,7 +3,7 @@
 // build` (C-5): algebra, store, store-sqlite, peer, command, then the aggregate. Each build reads
 // its own tsconfig.build.json, and the compiler host serves the declarations of the earlier
 // builds to the later ones, so no file on disk under a package's dist is read. A separate program
-// over every source root, with the `source` condition, gives the provenance of each name.
+// over every source root, with the `@bombadil/source` condition, gives the provenance of each name.
 // The value names of a module are the names that its emitted .js exports, and all its names are
 // those of its emitted .d.ts. A name is a type when the TypeScript checker gives it the type
 // meaning. The check refuses:
@@ -109,8 +109,8 @@ const outputOf = (key, extension) => {
       .find((o) => o.endsWith(extension)),
   );
 };
-// C-4: each tier package gives each entry the conditions source, types and default, in that
-// order, before any build reads the map.
+// C-4: each tier package gives each entry the conditions @bombadil/source, types and default, in
+// that order, before any build reads the map.
 for (const name of order.filter((n) => n !== "aggregate")) {
   const at = directoryOf(name);
   const manifest = json(join(at, "package.json"));
@@ -121,7 +121,7 @@ for (const name of order.filter((n) => n !== "aggregate")) {
     entries.map(([key, e]) => [
       e.subpath,
       {
-        source: `./${relative(at, pathOf(key)).split(sep).join("/")}`,
+        "@bombadil/source": `./${relative(at, pathOf(key)).split(sep).join("/")}`,
         types: `./${relative(at, outputOf(key, ".d.ts")).split(sep).join("/")}`,
         default: `./${relative(at, outputOf(key, ".js")).split(sep).join("/")}`,
       },
@@ -133,7 +133,7 @@ for (const name of order.filter((n) => n !== "aggregate")) {
     Object.keys(want).some((k) => JSON.stringify(manifest.exports[k]) !== JSON.stringify(want[k]))
   )
     throw new Error(
-      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has source, types and default, in that order`,
+      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has @bombadil/source, types and default, in that order`,
     );
   // A consumer that resolves by `moduleResolution: node` reads main, types and typesVersions.
   if (manifest.main !== want["."].default || manifest.types !== want["."].types)
@@ -279,7 +279,7 @@ const surface = (names) => ({
 });
 
 // The export maps. The aggregate's is pinned; the conditions inside one target keep their order.
-// Each tier package gives each entry the conditions source, types and default, in that order
+// Each tier package gives each entry the conditions @bombadil/source, types and default, in that order
 // (C-4), and the build emits each target.
 const exportMap = json(join(pkg, "package.json")).exports;
 const frozen = json(option("--frozen", join(root, "contracts", "aggregate-surface.json")));

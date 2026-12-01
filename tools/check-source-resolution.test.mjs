@@ -1,5 +1,5 @@
-// SPEC-19 C-4: every gate resolves a tier package name to its source, through the `source`
-// export condition, never to the package's dist. Each resolver runs in a disposable copy of the
+// SPEC-19 C-4: every gate resolves a tier package name to its source, through the
+// `@bombadil/source` export condition, never to the package's dist. Each resolver runs in a disposable copy of the
 // source that has no dist at all (C-15), so a resolver that reads dist fails here.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -50,12 +50,12 @@ test("the TypeScript programs of the gates resolve each tier package name to its
     }
   }));
 
-test("a Node child and a tsx child with --conditions=source resolve each tier package name to its source", () =>
+test("a Node child and a tsx child with --conditions=@bombadil/source resolve each tier package name to its source", () =>
   withFixture((fixture) => {
     const script = `for (const s of ${JSON.stringify(specifiers.map(([s]) => s))}) console.log(import.meta.resolve(s));`;
     for (const args of [
-      ["--conditions=source", "--input-type=module", "-e", script],
-      ["--conditions=source", "--import", "tsx", "--input-type=module", "-e", script],
+      ["--conditions=@bombadil/source", "--input-type=module", "-e", script],
+      ["--conditions=@bombadil/source", "--import", "tsx", "--input-type=module", "-e", script],
     ]) {
       const run = node(fixture, args);
       assert.equal(run.status, 0, run.stderr);
@@ -80,7 +80,7 @@ test("esbuild, by its API and by its command line, bundles each tier package fro
       bundle: true,
       platform: "node",
       format: "esm",
-      conditions: ["source"],
+      conditions: ["@bombadil/source"],
       external: ["better-sqlite3"],
       metafile: true,
       write: false,
@@ -90,7 +90,7 @@ test("esbuild, by its API and by its command line, bundles each tier package fro
     const metafile = join(dir, "meta.json");
     const cli = spawnSync(
       join(fixture.ts, "node_modules", ".bin", "esbuild"),
-      [entry, "--conditions=source", "--bundle", "--platform=node", "--format=esm", "--external:better-sqlite3", `--metafile=${metafile}`, `--outfile=${join(dir, "out.js")}`, "--log-level=error"],
+      [entry, "--conditions=@bombadil/source", "--bundle", "--platform=node", "--format=esm", "--external:better-sqlite3", `--metafile=${metafile}`, `--outfile=${join(dir, "out.js")}`, "--log-level=error"],
       { cwd: fixture.ts, encoding: "utf8", timeout: 120_000 },
     );
     assert.equal(cli.status, 0, cli.stderr);
@@ -125,12 +125,12 @@ test("vitest resolves each tier package name to the module that the source path 
 
 // The npm scripts that start tsx or esbuild name the source condition. The test children run
 // in the gates, and a child without the condition fails there when no dist exists.
-test("every tsx and esbuild launch of the npm scripts names --conditions=source", () => {
+test("every tsx and esbuild launch of the npm scripts names --conditions=@bombadil/source", () => {
   const scripts = JSON.parse(readFileSync(join(root, tsDirectory, "package.json"), "utf8")).scripts;
   let sites = 0;
   for (const [name, line] of Object.entries(scripts))
     for (const m of line.matchAll(/(?:^|&& |\/)(tsx|esbuild) (\S+)/g)) {
-      assert.equal(m[2], "--conditions=source", `${name}: ${m[0]}`);
+      assert.equal(m[2], "--conditions=@bombadil/source", `${name}: ${m[0]}`);
       sites++;
     }
   assert.ok(sites > 20, `${sites} launches`);
@@ -151,7 +151,7 @@ export function launchSites(text, file) {
   const hasCondition = (node) => {
     let found = false;
     const visit = (n) => {
-      if (ts.isStringLiteralLike(n) && n.text === "--conditions=source") found = true;
+      if (ts.isStringLiteralLike(n) && n.text === "--conditions=@bombadil/source") found = true;
       ts.forEachChild(n, visit);
     };
     visit(node);
@@ -218,7 +218,7 @@ export function launchSites(text, file) {
     for (let i = 0; i < items.length; i++) {
       const e = items[i];
       const text = ts.isStringLiteralLike(e) ? e.text : undefined;
-      if (text === "--conditions=source") return true;
+      if (text === "--conditions=@bombadil/source") return true;
       if (command.pos >= e.pos && command.end <= e.end) continue;
       if (text === "--import" || text === "--require") {
         i++;
@@ -274,12 +274,12 @@ export function launchSites(text, file) {
         let script = words.indexOf("tsx", words.indexOf("--import")) + 1;
         while (script < words.length && words[script].startsWith("-"))
           script += words[script] === "--import" ? 2 : 1;
-        const position = words.indexOf("--conditions=source");
+        const position = words.indexOf("--conditions=@bombadil/source");
         if (position === -1 || position > script)
-          refuse(node, "a shell launch of tsx with no --conditions=source before its script");
+          refuse(node, "a shell launch of tsx with no --conditions=@bombadil/source before its script");
         sites.push(at(node));
       } else if (t === "esbuild" && command) {
-        if (!arraysOf(parent).some(hasCondition)) refuse(parent, "a launch of esbuild with no --conditions=source");
+        if (!arraysOf(parent).some(hasCondition)) refuse(parent, "a launch of esbuild with no --conditions=@bombadil/source");
         sites.push(at(node));
       } else if (t === "tsx" || /(^|\/)tsx\/dist\/[a-z]+\.mjs$|\.bin\/(tsx|esbuild)$/.test(t)) {
         const imported = ts.isImportDeclaration(parent) || (ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword);
@@ -290,7 +290,7 @@ export function launchSites(text, file) {
         if (!imported && !compared && !lookup) {
           for (const launch of launchOf(node))
             if (t.endsWith("esbuild") ? !hasCondition(launch) : !tsxLaunch(node, launch))
-              refuse(launch, "a launch of tsx or esbuild with no --conditions=source before its script");
+              refuse(launch, "a launch of tsx or esbuild with no --conditions=@bombadil/source before its script");
           sites.push(at(node));
         }
       }
@@ -303,7 +303,7 @@ export function launchSites(text, file) {
           : undefined;
       if (!options || !ts.isObjectLiteralExpression(options))
         refuse(node, "an esbuild call whose options the check does not read");
-      if (!conditions || !/["']source["']/.test(conditions.getText(source)))
+      if (!conditions || !/["']@bombadil\/source["']/.test(conditions.getText(source)))
         refuse(node, "an esbuild call with no source condition");
       sites.push(at(node));
     }
@@ -332,16 +332,17 @@ test("every child launch of tsx and every esbuild call of the tools and tests na
 
 test("the launch scan refuses a launch without the condition and a form that it does not read", () => {
   for (const [text, pattern] of [
-    ['spawnSync(process.execPath, ["--import", "tsx", "x.ts"]);', /no --conditions=source/],
-    ['spawnSync(process.execPath, ["--import", "tsx", "fixture.ts", "--conditions=source"]);', /no --conditions=source before its script/],
-    ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts", "--conditions=source"]);', /no --conditions=source before its script/],
-    ['spawnSync("esbuild", ["x.ts", "--bundle"]);', /a launch of esbuild with no --conditions=source/],
-    ['spawnSync("tsx", ["x.ts"]);', /no --conditions=source/],
-    ["exec('node --import tsx x.ts --conditions=source');", /a shell launch of tsx with no --conditions=source before its script/],
+    ['spawnSync(process.execPath, ["--import", "tsx", "x.ts"]);', /no --conditions=@bombadil\/source/],
+    ['spawnSync(process.execPath, ["--conditions=source", "--import", "tsx", "x.ts"]);', /no --conditions=@bombadil\/source/],
+    ['spawnSync(process.execPath, ["--import", "tsx", "fixture.ts", "--conditions=@bombadil/source"]);', /no --conditions=@bombadil\/source before its script/],
+    ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts", "--conditions=@bombadil/source"]);', /no --conditions=@bombadil\/source before its script/],
+    ['spawnSync("esbuild", ["x.ts", "--bundle"]);', /a launch of esbuild with no --conditions=@bombadil\/source/],
+    ['spawnSync("tsx", ["x.ts"]);', /no --conditions=@bombadil\/source/],
+    ["exec('node --import tsx x.ts --conditions=@bombadil/source');", /a shell launch of tsx with no --conditions=@bombadil\/source before its script/],
     ['const esbuild = require("esbuild"); esbuild.build({ entryPoints: ["x.ts"] });', /an esbuild call with no source condition/],
-    ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts"]);', /no --conditions=source/],
-    ['const tsx = join(root, "node_modules/.bin/tsx"); spawnSync(tsx, ["x.ts"]);', /no --conditions=source/],
-    ['spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "x.ts"]);', /no --conditions=source/],
+    ['spawnSync(join(root, "node_modules/.bin/tsx"), ["x.ts"]);', /no --conditions=@bombadil\/source/],
+    ['const tsx = join(root, "node_modules/.bin/tsx"); spawnSync(tsx, ["x.ts"]);', /no --conditions=@bombadil\/source/],
+    ['spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "x.ts"]);', /no --conditions=@bombadil\/source/],
     ["exec('node --import tsx x.ts');", /a shell launch of tsx/],
     ['const tsx = join(root, "node_modules/.bin/tsx"); const all = { tsx };', /a use of a launch constant that the check does not read/],
     ['export const name = "tsx";', /a launch constant that no call uses/],
@@ -350,10 +351,10 @@ test("the launch scan refuses a launch without the condition and a form that it 
     ['import { build } from "esbuild"; await build(options);', /an esbuild call whose options the check does not read/],
   ])
     assert.throws(() => launchSites(text, "probe.mjs"), pattern, text);
-  assert.equal(launchSites('spawnSync(process.execPath, ["--conditions=source", "--import", "tsx", "x.ts"]);', "probe.mjs").length, 1);
+  assert.equal(launchSites('spawnSync(process.execPath, ["--conditions=@bombadil/source", "--import", "tsx", "x.ts"]);', "probe.mjs").length, 1);
   assert.equal(launchSites('import { build } from "esbuild"; const fixture = { build() {} }; fixture.build();', "probe.mjs").length, 0);
-  assert.equal(launchSites('spawnSync("esbuild", ["x.ts", "--bundle", "--conditions=source"]);', "probe.mjs").length, 1);
-  assert.equal(launchSites("exec('node --import tsx --conditions=source x.ts');", "probe.mjs").length, 1);
+  assert.equal(launchSites('spawnSync("esbuild", ["x.ts", "--bundle", "--conditions=@bombadil/source"]);', "probe.mjs").length, 1);
+  assert.equal(launchSites("exec('node --import tsx --conditions=@bombadil/source x.ts');", "probe.mjs").length, 1);
   assert.equal(launchSites('const at = require.resolve("esbuild"); const url = import.meta.resolve("tsx");', "probe.mjs").length, 0);
-  assert.equal(launchSites('spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "--conditions=source", "x.ts"]);', "probe.mjs").length, 1);
+  assert.equal(launchSites('spawnSync(process.execPath, [join(ts, "node_modules/tsx/dist/cli.mjs"), "--conditions=@bombadil/source", "x.ts"]);', "probe.mjs").length, 1);
 });

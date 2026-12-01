@@ -318,18 +318,19 @@ with its PK-1 card and file override.
 - The Rust tests read `storage/store.ts` through one path in
   `implementations/rust/tests/support/ts_source.rs`. A check proves that it is the file of the map.
 
-**C-4. The `source` condition.** Each tier package's export map gives every subpath three
-conditions, in this order: `source` (the `.ts` file), `types` and `default` (the `dist` files).
-The aggregate's export map is frozen and has no `source` condition. The gates enter the aggregate
-through its source files. Every resolver sets the condition:
+**C-4. The `@bombadil/source` condition.** Each tier package's export map gives every subpath
+three conditions, in this order: `@bombadil/source` (the `.ts` file), `types` and `default` (the
+`dist` files). Stage C named the condition `source`; stage E1 gave it the scope of the
+repository. The aggregate's export map is frozen and has no source condition. The gates enter the
+aggregate through its source files. Every resolver sets the condition:
 
-- every TypeScript program that analyses source sets `customConditions: ["source"]`, in
-  `tsconfig.json` and in each tool that makes its own program;
+- every TypeScript program that analyses source sets `customConditions: ["@bombadil/source"]`,
+  in `tsconfig.json` and in each tool that makes its own program;
 - `vitest.config.ts` sets it for the client and for SSR, and keeps the workspace packages in the
   transform pipeline;
-- every Node or tsx process that loads TypeScript source gets `--conditions=source`;
-- every esbuild command line gets `--conditions=source`, and every esbuild API call gets
-  `conditions: ["source"]`.
+- every Node or tsx process that loads TypeScript source gets `--conditions=@bombadil/source`;
+- every esbuild command line gets `--conditions=@bombadil/source`, and every esbuild API call
+  gets `conditions: ["@bombadil/source"]`.
 
 `tools/check-source-resolution.test.mjs` runs each resolver with no `dist`, and fails if a tier
 package resolves to `dist`. CI deletes every `dist` before the TypeScript gates. The jobs that

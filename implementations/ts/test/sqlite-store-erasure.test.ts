@@ -198,7 +198,7 @@ function child(
   wait?: number,
 ) {
   const args = [
-    "--conditions=source",
+    "--conditions=@bombadil/source",
     "--import",
     "tsx",
     childScript,
@@ -273,7 +273,7 @@ function child(
 function connection(path: string, ...args: string[]) {
   const proc = spawn(
     process.execPath,
-    ["--conditions=source", "--import", "tsx", connectionScript, path, ...args],
+    ["--conditions=@bombadil/source", "--import", "tsx", connectionScript, path, ...args],
     {
       cwd: pkg,
       stdio: ["pipe", "pipe", "pipe"],

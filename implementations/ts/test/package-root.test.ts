@@ -26,14 +26,14 @@ registerHooks({
 
 /**
  * Imports one module in a process where `better-sqlite3` cannot be resolved: a tier package by
- * its name, which the `source` condition resolves to its source, or an aggregate file by its path.
+ * its name, which the `@bombadil/source` condition resolves to its source, or an aggregate file by its path.
  */
 function load(module: string): { status: number | null; output: string } {
   const url = module.startsWith("@") ? module : pathToFileURL(resolve(pkg, module)).href;
   const run = spawnSync(
     process.execPath,
     [
-      "--conditions=source",
+      "--conditions=@bombadil/source",
       "--import",
       "tsx",
       "--import",

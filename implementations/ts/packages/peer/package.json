@@ -31,22 +31,22 @@
   },
   "exports": {
     ".": {
-      "source": "./src/index.ts",
+      "@bombadil/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./internal": {
-      "source": "./src/internal.ts",
+      "@bombadil/source": "./src/internal.ts",
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"
     },
     "./node": {
-      "source": "./src/node.ts",
+      "@bombadil/source": "./src/node.ts",
       "types": "./dist/node.d.ts",
       "default": "./dist/node.js"
     },
     "./node/http": {
-      "source": "./src/node-http.ts",
+      "@bombadil/source": "./src/node-http.ts",
       "types": "./dist/node-http.d.ts",
       "default": "./dist/node-http.js"
     }
