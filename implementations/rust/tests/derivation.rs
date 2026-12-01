@@ -12,6 +12,12 @@ use serde_json::json;
 
 const DERIVED_SEED: &str = "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d";
 const MOVIE: &str = "movie:matrix";
+/// A fixed clock: the time of a suspension annotation (SPEC-7 §6).
+const NOW: f64 = 1_700_000_000_000.0;
+
+fn clock() -> f64 {
+    NOW
+}
 
 fn movie_body() -> rhizomatic::eval::Term {
     parse_term(&json!({
@@ -99,7 +105,7 @@ fn world(budget: u32) -> (DerivationHost, String) {
     reactor
         .register("movie", movie_body(), &[MOVIE.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     let author = host.install(
         spec("binding:avgRating", budget),
         avg_rating(),
@@ -223,7 +229,7 @@ fn budget_suspends_observably_and_guard_prevents_self_trigger() {
     reactor
         .register("movie", movie_body(), &[MOVIE.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     host.install(spec("binding:tight", 2), avg_rating(), DERIVED_SEED);
     host.ingest(make_delta(rating_claim(1.0, "did:key:zA", 8.0), None).unwrap());
     host.ingest(make_delta(rating_claim(2.0, "did:key:zB", 9.0), None).unwrap());
@@ -325,7 +331,7 @@ fn emitted_after(values: &[f64], author: &str) -> (rhizomatic::types::Delta, HVi
     reactor
         .register("movie", movie_body(), &[MOVIE.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     let seen = std::rc::Rc::new(std::cell::RefCell::new(None::<HView>));
     let seen_in = seen.clone();
     let inner = avg_rating();
@@ -404,7 +410,7 @@ fn with_two_bindings_on_one_view_the_second_receipt_verifies_against_the_view_it
     reactor
         .register("movie", movie_body(), &[MOVIE.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
     let spec_b = BindingSpec {
         name: "binding:count".to_string(),
@@ -571,7 +577,7 @@ fn a_view_with_one_more_input_delta_gives_a_different_pointer_of_the_same_length
 // --- a function output may not use a reserved rhizomatic. role (SPEC-7 §9, #177) ------------------
 
 const REFUSAL_NOTICE_ID: &str =
-    "1e20d9ea203ab384438a060380f2f17b83b06f02687c3a6eccb48851aa3df744fdfe";
+    "1e203b905adfb2e95f42ee18f085cb2dea6ae89e3427531cb8c651f8772759c6631f";
 const INVOICE: &str = "invoice:x";
 
 fn vocab(suffix: &str) -> String {
@@ -607,7 +613,7 @@ fn run_marked(role: &str) -> (DerivationHost, String) {
             None,
         )
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
     let bad_spec = BindingSpec {
         name: "binding:bad".to_string(),
@@ -830,7 +836,7 @@ fn supersede_world(values: &[f64]) -> SupersedeWorld {
     reactor
         .register("movie", movie_body(), &[MOVIE.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<HView>::new()));
     let seen_in = seen.clone();
     let inner = avg_rating();
@@ -923,7 +929,7 @@ fn supersede_function_output_that_negates_the_prior_stays_distinct_and_the_next_
     reactor
         .register("movie", movie_body(), &[MOVIE.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<HView>::new()));
     let output = std::rc::Rc::new(std::cell::RefCell::new(None::<Vec<Vec<Pointer>>>));
     let (seen_in, output_in) = (seen.clone(), output.clone());
@@ -1003,7 +1009,7 @@ fn keyed_negates_only_same_key_priors() {
     reactor
         .register("movie", movie_body(), &[A.to_string(), B.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     let bot = host.install(kspec, verdict_fn, DERIVED_SEED);
 
     let rate = |host: &mut DerivationHost, movie: &str, ts: f64, value: f64| {
@@ -1071,7 +1077,7 @@ fn keyed_negation_carries_by_from_and_under_and_another_subjects_verdict_stays_l
     reactor
         .register("movie", movie_body(), &[A.to_string(), B.to_string()], None)
         .unwrap();
-    let mut host = DerivationHost::new(reactor);
+    let mut host = DerivationHost::new(reactor, clock);
     let seen = std::rc::Rc::new(std::cell::RefCell::new(None::<HView>));
     let seen_in = seen.clone();
     let kspec = BindingSpec {
@@ -1277,7 +1283,7 @@ mod restart {
     }
 
     fn both_bindings(reactor: Reactor) -> (DerivationHost, String, String) {
-        let mut host = DerivationHost::new(reactor);
+        let mut host = DerivationHost::new(reactor, clock);
         let a = host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         let b = host.install(show_spec(), avg_rating(), SHOW_SEED);
         (host, a, b)
@@ -1349,11 +1355,11 @@ mod restart {
     #[test]
     fn supersede_the_policy_negation_after_a_restart_has_the_same_id_as_without_a_restart_in_ts_and_rust(
     ) {
-        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]), clock);
         host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         host1.ingest(make_delta(rating_claim(1.0, "did:key:z0", 8.0), None).unwrap());
         let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
-        let mut host2 = DerivationHost::new(host1.reactor);
+        let mut host2 = DerivationHost::new(host1.reactor, clock);
         host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         host2.ingest(make_delta(rating_claim(2.0, "did:key:z1", 9.0), None).unwrap());
         assert_eq!(
@@ -1365,13 +1371,13 @@ mod restart {
     #[test]
     fn keyed_after_a_restart_a_new_verdict_for_a_negates_only_a_prior_and_b_prior_stays_live() {
         let none = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let mut host1 = DerivationHost::new(new_reactor(&[A, B]));
+        let mut host1 = DerivationHost::new(new_reactor(&[A, B]), clock);
         host1.install(kspec(), verdict_fn(none.clone()), DERIVED_SEED);
         rate(&mut host1, A, 1.0, 8.0);
         rate(&mut host1, B, 2.0, 9.0);
         let va1 = live(&host1.reactor, "derived:verdict", A, "movie")[0].clone();
         let vb1 = live(&host1.reactor, "derived:verdict", B, "movie")[0].clone();
-        let mut host2 = DerivationHost::new(host1.reactor);
+        let mut host2 = DerivationHost::new(host1.reactor, clock);
         let bot = host2.install(kspec(), verdict_fn(none), DERIVED_SEED);
         rate(&mut host2, A, 3.0, 6.0);
         let r = &host2.reactor;
@@ -1402,7 +1408,7 @@ mod restart {
     #[test]
     fn supersede_after_a_restart_the_host_does_not_negate_again_a_negated_emission_nor_its_policy_negation(
     ) {
-        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]), clock);
         host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         rate(&mut host1, MOVIE, 1.0, 8.0);
         let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
@@ -1410,7 +1416,7 @@ mod restart {
         let e2 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
         let n1 = host1.reactor.negations_of(&e1);
         assert_eq!(n1.len(), 1);
-        let mut host2 = DerivationHost::new(host1.reactor);
+        let mut host2 = DerivationHost::new(host1.reactor, clock);
         host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         rate(&mut host2, MOVIE, 3.0, 7.0);
         rate(&mut host2, MOVIE, 4.0, 6.0);
@@ -1425,7 +1431,7 @@ mod restart {
     fn supersede_an_emission_that_a_third_party_negated_stays_in_the_record_with_and_without_a_restart(
     ) {
         for restart in [false, true] {
-            let mut host = DerivationHost::new(new_reactor(&[MOVIE]));
+            let mut host = DerivationHost::new(new_reactor(&[MOVIE]), clock);
             host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
             rate(&mut host, MOVIE, 1.0, 8.0);
             let e1 = live(&host.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
@@ -1433,7 +1439,7 @@ mod restart {
             let third_author = third.claims.author.clone();
             assert_eq!(host.reactor.ingest(third), IngestResult::Accepted);
             if restart {
-                host = DerivationHost::new(host.reactor);
+                host = DerivationHost::new(host.reactor, clock);
                 host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
             }
             rate(&mut host, MOVIE, 3.0, 9.0);
@@ -1458,7 +1464,7 @@ mod restart {
     ) {
         for restart in [false, true] {
             let strike = std::rc::Rc::new(std::cell::RefCell::new(None));
-            let mut host = DerivationHost::new(new_reactor(&[A, B]));
+            let mut host = DerivationHost::new(new_reactor(&[A, B]), clock);
             host.install(kspec(), verdict_fn(strike.clone()), DERIVED_SEED);
             rate(&mut host, A, 1.0, 8.0);
             let va1 = live(&host.reactor, "derived:verdict", A, "movie")[0].clone();
@@ -1467,7 +1473,7 @@ mod restart {
             let vb1 = live(&host.reactor, "derived:verdict", B, "movie")[0].clone();
             assert_eq!(host.reactor.negations_of(&va1), vec![vb1.clone()]);
             if restart {
-                host = DerivationHost::new(host.reactor);
+                host = DerivationHost::new(host.reactor, clock);
                 host.install(kspec(), verdict_fn(strike.clone()), DERIVED_SEED);
             }
             rate(&mut host, A, 3.0, 6.0);
@@ -1495,7 +1501,7 @@ mod restart {
     #[test]
     fn supersede_an_unsigned_delta_of_the_derived_author_ending_with_under_is_not_in_the_rebuilt_record(
     ) {
-        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]), clock);
         let a = host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         rate(&mut host1, MOVIE, 1.0, 8.0);
         let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
@@ -1509,7 +1515,7 @@ mod restart {
         );
         let forged_id = forged.id.clone();
         assert_eq!(host1.reactor.ingest(forged), IngestResult::Accepted);
-        let mut host2 = DerivationHost::new(host1.reactor);
+        let mut host2 = DerivationHost::new(host1.reactor, clock);
         host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         rate(&mut host2, MOVIE, 2.0, 9.0);
         let r = &host2.reactor;
@@ -1525,14 +1531,14 @@ mod restart {
     #[test]
     fn supersede_an_unsigned_negation_of_the_derived_author_does_not_remove_the_prior_from_the_rebuilt_record(
     ) {
-        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]));
+        let mut host1 = DerivationHost::new(new_reactor(&[MOVIE]), clock);
         let a = host1.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         rate(&mut host1, MOVIE, 1.0, 8.0);
         let e1 = live(&host1.reactor, "derived:avgRating", MOVIE, "movie")[0].clone();
         let forged = unsigned(&a, vec![negates(&e1)], 2.0);
         let forged_id = forged.id.clone();
         assert_eq!(host1.reactor.ingest(forged), IngestResult::Accepted);
-        let mut host2 = DerivationHost::new(host1.reactor);
+        let mut host2 = DerivationHost::new(host1.reactor, clock);
         host2.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
         rate(&mut host2, MOVIE, 3.0, 9.0);
         let r = &host2.reactor;
@@ -1816,7 +1822,7 @@ mod composition {
             reactor
                 .register("pair", pair_body(), &[PAIR.to_string()], Some(registry()))
                 .unwrap();
-            let mut host = DerivationHost::new(reactor);
+            let mut host = DerivationHost::new(reactor, clock);
             let seen = Rc::new(RefCell::new(Vec::<HView>::new()));
             let seen_in = seen.clone();
             let author = host.install(
@@ -2030,5 +2036,401 @@ mod composition {
         let live = c.live().remove(0);
         assert_eq!(from_of(&live), hash_of(&c.last_seen()));
         assert_eq!(from_of(&live), COMPOSED_FROM);
+    }
+}
+
+/// A suspension survives a restart, and a lift signed by the derived author ends it (SPEC-7 §6,
+/// issue #187).
+mod suspension {
+    use super::*;
+    use rhizomatic::reactor::IngestResult;
+    use rhizomatic::set::make_negation_claims;
+    use rhizomatic::sign::{author_for_seed, sign_claims, verify_delta, Verification};
+    use rhizomatic::types::Delta;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    const SHOW: &str = "show:x";
+    const SHOW_SEED: &str = "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e";
+    const OTHER_SEED: &str = "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f";
+    const TIGHT: &str = "binding:tight";
+
+    type Output = fn() -> Option<Vec<Vec<Pointer>>>;
+
+    struct World {
+        host: DerivationHost,
+        tight: Rc<Cell<u32>>,
+        show: Rc<Cell<u32>>,
+        clock: Rc<Cell<f64>>,
+        t: f64,
+    }
+
+    fn author() -> String {
+        author_for_seed(DERIVED_SEED).unwrap()
+    }
+
+    fn new_reactor() -> Reactor {
+        let mut reactor = Reactor::new();
+        reactor
+            .register("movie", movie_body(), &[MOVIE.to_string()], None)
+            .unwrap();
+        reactor
+            .register("show", movie_body(), &[SHOW.to_string()], None)
+            .unwrap();
+        reactor
+    }
+
+    fn counted(calls: Rc<Cell<u32>>, out: Option<Output>) -> DerivedFn {
+        let avg = avg_rating();
+        Box::new(move |view: &HView, root: &str| {
+            calls.set(calls.get() + 1);
+            out.and_then(|f| f()).unwrap_or_else(|| avg(view, root))
+        })
+    }
+
+    fn boot(
+        reactor: Reactor,
+        budget: u32,
+        out: Option<Output>,
+        clock: Rc<Cell<f64>>,
+        t: f64,
+    ) -> World {
+        let tight = Rc::new(Cell::new(0));
+        let show = Rc::new(Cell::new(0));
+        let time = clock.clone();
+        let mut host = DerivationHost::new(reactor, move || time.get());
+        host.install(
+            spec(TIGHT, budget),
+            counted(tight.clone(), out),
+            DERIVED_SEED,
+        );
+        let show_spec = BindingSpec {
+            name: "binding:show".to_string(),
+            fn_id: "fn:show".to_string(),
+            materialization: "show".to_string(),
+            ..spec("binding:show", 10)
+        };
+        host.install(show_spec, counted(show.clone(), None), SHOW_SEED);
+        World {
+            host,
+            tight,
+            show,
+            clock,
+            t,
+        }
+    }
+
+    fn fresh(budget: u32, out: Option<Output>, now: f64) -> World {
+        boot(new_reactor(), budget, out, Rc::new(Cell::new(now)), 0.0)
+    }
+
+    fn restart(w: World, budget: u32, out: Option<Output>) -> World {
+        boot(w.host.reactor, budget, out, w.clock, w.t)
+    }
+
+    fn rate(w: &mut World, root: &str) {
+        w.t += 1.0;
+        let mut claims = rating_claim(w.t, &format!("did:key:z{}", w.t), w.t);
+        claims.pointers[0].target = Target::Entity(EntityRef {
+            id: root.to_string(),
+            context: Some("rating".to_string()),
+        });
+        w.host.ingest(make_delta(claims, None).unwrap());
+    }
+
+    fn annotations(w: &World) -> Vec<Delta> {
+        let role = vocab("derived.suspended");
+        w.host
+            .reactor
+            .by_target(TIGHT)
+            .into_iter()
+            .map(|id| w.host.reactor.get(&id).unwrap().clone())
+            .filter(|d| d.claims.pointers.iter().any(|p| p.role == role))
+            .collect()
+    }
+
+    #[allow(deprecated)] // the deprecated whole-set reactor method is this test's oracle
+    fn own(w: &World) -> usize {
+        let author = author();
+        w.host
+            .reactor
+            .snapshot()
+            .iter()
+            .filter(|d| d.claims.author == author)
+            .count()
+    }
+
+    fn verdicts(w: &World, root: &str, mat: &str) -> Vec<String> {
+        w.host
+            .reactor
+            .materialized_view(mat, root)
+            .unwrap()
+            .props
+            .get("derived:avgRating")
+            .map(|es| es.iter().map(|e| e.delta.id.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    fn lift(w: &mut World, target: &str, ts: f64) -> String {
+        let claims = make_negation_claims(&author(), ts, target, None);
+        let n = sign_claims(&claims, DERIVED_SEED).unwrap();
+        let id = n.id.clone();
+        assert_eq!(w.host.ingest(n), IngestResult::Accepted);
+        id
+    }
+
+    fn suspended(now: f64) -> (World, Delta) {
+        let mut w = fresh(1, None, now);
+        rate(&mut w, MOVIE);
+        rate(&mut w, MOVIE);
+        assert!(w.host.is_suspended(TIGHT));
+        let a = annotations(&w);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].claims.author, author());
+        assert_eq!(verify_delta(&a[0]), Verification::Verified);
+        (w, a[0].clone())
+    }
+
+    fn still_suspended(w: &mut World) {
+        let calls = w.tight.get();
+        let before = own(w);
+        let shown = verdicts(w, MOVIE, "movie");
+        rate(w, MOVIE);
+        assert_eq!(w.tight.get(), calls);
+        assert_eq!(own(w), before);
+        assert_eq!(verdicts(w, MOVIE, "movie"), shown);
+        assert!(w.host.is_suspended(TIGHT));
+    }
+
+    fn resumes(w: &mut World) {
+        let calls = w.tight.get();
+        let shown = verdicts(w, MOVIE, "movie");
+        rate(w, MOVIE);
+        assert_eq!(w.tight.get(), calls + 1);
+        let now = verdicts(w, MOVIE, "movie");
+        assert_eq!(now.len(), 1);
+        assert_ne!(now, shown);
+        assert_eq!(w.host.reactor.get(&now[0]).unwrap().claims.author, author());
+        assert!(!w.host.is_suspended(TIGHT));
+    }
+
+    fn resuspended(now: f64, later: f64) -> (World, Delta, Delta) {
+        let (mut w, a) = suspended(now);
+        lift(&mut w, &a.id, 100.0);
+        resumes(&mut w);
+        w.clock.set(later);
+        rate(&mut w, MOVIE);
+        assert!(w.host.is_suspended(TIGHT));
+        let fresh: Vec<Delta> = annotations(&w)
+            .into_iter()
+            .filter(|d| d.id != a.id)
+            .collect();
+        assert_eq!(fresh.len(), 1);
+        assert!(w.host.reactor.negations_of(&fresh[0].id).is_empty());
+        let a2 = fresh[0].clone();
+        (w, a, a2)
+    }
+
+    #[test]
+    fn budget_the_annotation_carries_the_clock_value_and_after_a_restart_a_new_input_calls_no_function_writes_no_delta_and_a_bystander_still_runs(
+    ) {
+        let (w1, a) = suspended(NOW);
+        assert_eq!(a.claims.timestamp, NOW);
+        assert_eq!(a.claims.valid_from, NOW);
+        let mut w = restart(w1, 1, None);
+        assert!(w.host.is_suspended(TIGHT));
+        still_suspended(&mut w);
+        let shows = verdicts(&w, SHOW, "show");
+        rate(&mut w, SHOW);
+        assert_eq!(w.show.get(), 1);
+        let now = verdicts(&w, SHOW, "show");
+        assert_eq!(now.len(), 1);
+        assert_ne!(now, shows);
+        assert!(!w.host.is_suspended("binding:show"));
+    }
+
+    fn refusing() -> Option<Vec<Vec<Pointer>>> {
+        Some(vec![vec![Pointer {
+            role: vocab("txn.x"),
+            target: Target::Primitive(Primitive::Str("x".to_string())),
+        }]])
+    }
+
+    #[test]
+    fn refusal_after_a_restart_a_binding_that_wrote_a_reserved_role_stays_suspended_and_its_annotation_names_the_role(
+    ) {
+        let mut w1 = fresh(10, Some(refusing), NOW);
+        rate(&mut w1, MOVIE);
+        assert!(w1.host.is_suspended(TIGHT));
+        let a = annotations(&w1);
+        let roles: Vec<String> = a[0]
+            .claims
+            .pointers
+            .iter()
+            .map(|p| p.role.clone())
+            .collect();
+        assert_eq!(
+            roles,
+            vec![vocab("derived.suspended"), vocab("derived.refused")]
+        );
+        assert_eq!(a[0].claims.timestamp, NOW);
+        let mut w = restart(w1, 10, Some(refusing));
+        assert!(w.host.is_suspended(TIGHT));
+        still_suspended(&mut w);
+    }
+
+    #[test]
+    fn a_lift_signed_by_the_derived_author_resumes_a_running_host_at_the_next_input_with_a_fresh_budget_of_one_call(
+    ) {
+        let (mut w, a) = suspended(NOW);
+        lift(&mut w, &a.id, 100.0);
+        resumes(&mut w);
+        assert_eq!(w.tight.get(), 2);
+        rate(&mut w, MOVIE);
+        assert!(w.host.is_suspended(TIGHT));
+        still_suspended(&mut w);
+        assert_eq!(w.tight.get(), 2);
+    }
+
+    #[test]
+    fn a_lift_signed_by_the_derived_author_resumes_the_binding_after_a_restart_and_install_writes_nothing_beyond_the_binding_record(
+    ) {
+        let (mut w1, a) = suspended(NOW);
+        lift(&mut w1, &a.id, 100.0);
+        let size = w1.host.reactor.len();
+        let mut w = restart(w1, 1, None);
+        assert_eq!(w.host.reactor.len(), size);
+        assert!(!w.host.is_suspended(TIGHT));
+        resumes(&mut w);
+    }
+
+    #[test]
+    fn a_negation_of_the_annotation_by_another_author_or_unsigned_and_naming_the_derived_author_lifts_nothing_with_and_without_a_restart(
+    ) {
+        let other = author_for_seed(OTHER_SEED).unwrap();
+        let forge: [&dyn Fn(&str) -> Delta; 2] = [
+            &|a| sign_claims(&make_negation_claims(&other, 100.0, a, None), OTHER_SEED).unwrap(),
+            &|a| make_delta(make_negation_claims(&author(), 100.0, a, None), None).unwrap(),
+        ];
+        for make in forge {
+            let (mut w1, a) = suspended(NOW);
+            assert_eq!(w1.host.ingest(make(&a.id)), IngestResult::Accepted);
+            still_suspended(&mut w1);
+            let mut w = restart(w1, 1, None);
+            assert!(w.host.is_suspended(TIGHT));
+            still_suspended(&mut w);
+        }
+    }
+
+    #[test]
+    fn a_suspension_annotation_unsigned_and_naming_the_derived_author_or_signed_by_another_author_does_not_suspend_a_healthy_binding_after_a_restart(
+    ) {
+        let claims = |author: String| Claims {
+            timestamp: NOW,
+            valid_from: NOW,
+            valid_until: None,
+            author,
+            pointers: vec![Pointer {
+                role: vocab("derived.suspended"),
+                target: Target::Entity(EntityRef {
+                    id: TIGHT.to_string(),
+                    context: Some("suspensions".to_string()),
+                }),
+            }],
+        };
+        let other = author_for_seed(OTHER_SEED).unwrap();
+        let forged = [
+            make_delta(claims(author()), None).unwrap(),
+            sign_claims(&claims(other), OTHER_SEED).unwrap(),
+        ];
+        for forgery in forged {
+            let mut w1 = fresh(10, None, NOW);
+            assert_eq!(w1.host.reactor.ingest(forgery), IngestResult::Accepted);
+            let mut w = restart(w1, 10, None);
+            assert!(!w.host.is_suspended(TIGHT));
+            resumes(&mut w);
+        }
+    }
+
+    #[test]
+    fn a_repeat_suspension_at_a_later_time_writes_a_new_annotation_that_stands_and_survives_a_restart_and_a_lift_of_it_resumes_the_binding(
+    ) {
+        let (mut w1, a, a2) = resuspended(NOW, NOW + 5_000.0);
+        assert_eq!(a2.claims.timestamp, NOW + 5_000.0);
+        assert_eq!(w1.host.reactor.negations_of(&a.id).len(), 1);
+        still_suspended(&mut w1);
+        let size = w1.host.reactor.len();
+        let mut w = restart(w1, 1, None);
+        assert_eq!(w.host.reactor.len(), size);
+        assert!(w.host.is_suspended(TIGHT));
+        still_suspended(&mut w);
+        lift(&mut w, &a2.id, 200.0);
+        resumes(&mut w);
+    }
+
+    #[test]
+    fn a_repeat_suspension_at_the_same_clock_value_gets_the_last_time_plus_one_a_new_id_that_stands_and_survives_a_restart(
+    ) {
+        let (w1, a, a2) = resuspended(NOW, NOW);
+        assert_eq!(a2.claims.timestamp, NOW + 1.0);
+        assert_eq!(a2.claims.valid_from, NOW + 1.0);
+        assert_ne!(a2.id, a.id);
+        let mut w = restart(w1, 1, None);
+        assert!(w.host.is_suspended(TIGHT));
+        still_suspended(&mut w);
+    }
+
+    #[test]
+    fn a_clock_that_goes_backwards_still_gives_a_later_time_than_the_last_annotation() {
+        let (_, _, a2) = resuspended(NOW, NOW - 500.0);
+        assert_eq!(a2.claims.timestamp, NOW + 1.0);
+    }
+
+    #[test]
+    fn a_clock_that_returns_nan_or_infinity_does_not_panic_and_the_host_suspends_with_time_0_then_with_the_last_time_plus_one(
+    ) {
+        for bad in [f64::NAN, f64::INFINITY] {
+            let (mut w, a, a2) = resuspended(bad, bad);
+            assert_eq!(a.claims.timestamp, 0.0);
+            assert_eq!(a2.claims.timestamp, 1.0);
+            still_suspended(&mut w);
+        }
+    }
+
+    #[test]
+    #[allow(deprecated)] // the deprecated whole-set reactor method is this test's oracle
+    fn supersede_after_suspend_lift_run_and_a_repeat_suspension_a_restart_leaves_the_record_of_live_emissions_as_without_a_restart(
+    ) {
+        let run = |again: bool| -> Vec<String> {
+            let mut w = fresh(2, None, NOW);
+            for _ in 0..3 {
+                rate(&mut w, MOVIE);
+            }
+            let a = annotations(&w)[0].id.clone();
+            lift(&mut w, &a, 100.0);
+            rate(&mut w, MOVIE);
+            rate(&mut w, MOVIE);
+            w.clock.set(NOW + 1_000.0);
+            rate(&mut w, MOVIE);
+            assert!(w.host.is_suspended(TIGHT));
+            let a2 = annotations(&w).into_iter().find(|d| d.id != a).unwrap().id;
+            lift(&mut w, &a2, 200.0);
+            rate(&mut w, MOVIE);
+            if again {
+                w = restart(w, 2, None);
+            }
+            rate(&mut w, MOVIE);
+            assert_eq!(w.tight.get(), if again { 1 } else { 6 });
+            let mut ids: Vec<String> = w
+                .host
+                .reactor
+                .snapshot()
+                .iter()
+                .map(|d| d.id.clone())
+                .collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(run(true), run(false));
     }
 }

@@ -1128,7 +1128,7 @@ function widgetDerivation(): void {
   });
   const reactor = new Reactor();
   reactor.register("movie", body, [root], Date.now());
-  const bot = new DerivationHost(reactor);
+  const bot = new DerivationHost(reactor, Date.now);
 
   let clock = 1000;
   const dataClaim = (context: string, value: string | number, author: string): Delta =>

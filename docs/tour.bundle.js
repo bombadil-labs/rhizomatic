@@ -5599,10 +5599,13 @@
     };
   }
   var DerivationHost = class {
-    constructor(reactor) {
+    // The clock gives the time of a suspension, in ms since the Unix epoch (SPEC-7 §6).
+    constructor(reactor, clock) {
       this.reactor = reactor;
+      this.clock = clock;
     }
     reactor;
+    clock;
     bindings = /* @__PURE__ */ new Map();
     // Installation is an assertion: a signed rdb.derived.binds delta (SPEC-7 §3).
     install(spec, fn, seedHex) {
@@ -5631,7 +5634,7 @@
         author,
         liveEmissions: this.liveInStore(spec, author),
         triggerCount: 0,
-        suspended: false
+        suspended: this.annotations(spec, author).some((a) => this.stands(author, a.id))
       });
       return author;
     }
@@ -5657,6 +5660,24 @@
         live.set(key, [...live.get(key) ?? [], id]);
       }
       return live;
+    }
+    // A delta counts for a binding when its signature verifies for the derived author (SPEC-7 §6).
+    counts(author, id) {
+      const d = this.reactor.get(id);
+      return d !== void 0 && d.claims.author === author && verifyDelta(d) === "verified";
+    }
+    // An annotation stands while no counting negation of it exists. The host reads one level.
+    stands(author, id) {
+      return !this.reactor.negationsOf(id).some((n) => this.counts(author, n));
+    }
+    // The counting suspension annotations of a binding, from the target index (SPEC-7 §6).
+    annotations(spec, author) {
+      const role = `${VOCAB_PREFIX}.derived.suspended`;
+      return this.reactor.byTarget(spec.name).filter((id) => this.counts(author, id)).map((id) => this.reactor.get(id)).filter(
+        (d) => d.claims.pointers.some(
+          (p) => p.role === role && p.target.kind === "entity" && p.target.entity.id === spec.name
+        )
+      );
     }
     isSuspended(name) {
       return this.bindings.get(name)?.suspended ?? false;
@@ -5707,10 +5728,17 @@
           target: { kind: "primitive", value: refused }
         });
       }
-      return this.emitSigned(b, { timestamp: 0, validFrom: 0, author: b.author, pointers });
+      const times = this.annotations(b.spec, b.author).map((a) => a.claims.timestamp + 1);
+      const now = this.clock();
+      const at2 = Math.max(Number.isFinite(now) ? now : 0, ...times);
+      return this.emitSigned(b, { timestamp: at2, validFrom: at2, author: b.author, pointers });
     }
     trigger(b, change) {
-      if (b.suspended) return [];
+      if (b.suspended) {
+        if (this.annotations(b.spec, b.author).some((a) => this.stands(b.author, a.id))) return [];
+        b.suspended = false;
+        b.triggerCount = 0;
+      }
       const own = change.responsibleDeltaIds.every(
         (id) => this.reactor.get(id)?.claims.author === b.author
       );
@@ -12053,7 +12081,7 @@ unpacked \u2192 ${restored.size} deltas, digest ${match ? "IDENTICAL" : "MISMATC
     });
     const reactor = new Reactor();
     reactor.register("movie", body, [root], Date.now());
-    const bot = new DerivationHost(reactor);
+    const bot = new DerivationHost(reactor, Date.now);
     let clock = 1e3;
     const dataClaim = (context2, value, author) => makeDelta({
       timestamp: ++clock,

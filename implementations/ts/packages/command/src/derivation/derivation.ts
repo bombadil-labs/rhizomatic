@@ -128,7 +128,11 @@ export function derivedClaims(
 export class DerivationHost {
   private readonly bindings = new Map<string, Installed>();
 
-  constructor(readonly reactor: Reactor) {}
+  // The clock gives the time of a suspension, in ms since the Unix epoch (SPEC-7 §6).
+  constructor(
+    readonly reactor: Reactor,
+    private readonly clock: () => number,
+  ) {}
 
   // Installation is an assertion: a signed rdb.derived.binds delta (SPEC-7 §3).
   install(spec: BindingSpec, fn: DerivedFn, seedHex: string): string {
@@ -157,7 +161,7 @@ export class DerivationHost {
       author,
       liveEmissions: this.liveInStore(spec, author),
       triggerCount: 0,
-      suspended: false,
+      suspended: this.annotations(spec, author).some((a) => this.stands(author, a.id)),
     });
     return author;
   }
@@ -188,6 +192,31 @@ export class DerivationHost {
       live.set(key, [...(live.get(key) ?? []), id]);
     }
     return live;
+  }
+
+  // A delta counts for a binding when its signature verifies for the derived author (SPEC-7 §6).
+  private counts(author: string, id: string): boolean {
+    const d = this.reactor.get(id);
+    return d !== undefined && d.claims.author === author && verifyDelta(d) === "verified";
+  }
+
+  // An annotation stands while no counting negation of it exists. The host reads one level.
+  private stands(author: string, id: string): boolean {
+    return !this.reactor.negationsOf(id).some((n) => this.counts(author, n));
+  }
+
+  // The counting suspension annotations of a binding, from the target index (SPEC-7 §6).
+  private annotations(spec: BindingSpec, author: string): Delta[] {
+    const role = `${VOCAB_PREFIX}.derived.suspended`;
+    return this.reactor
+      .byTarget(spec.name)
+      .filter((id) => this.counts(author, id))
+      .map((id) => this.reactor.get(id)!)
+      .filter((d) =>
+        d.claims.pointers.some(
+          (p) => p.role === role && p.target.kind === "entity" && p.target.entity.id === spec.name,
+        ),
+      );
   }
 
   isSuspended(name: string): boolean {
@@ -244,11 +273,20 @@ export class DerivationHost {
         target: { kind: "primitive", value: refused },
       });
     }
-    return this.emitSigned(b, { timestamp: 0, validFrom: 0, author: b.author, pointers });
+    // A suspension is testimony, so it carries a time. It is later than every earlier annotation
+    // of the binding, so its id is new. A clock value that is not finite is not used.
+    const times = this.annotations(b.spec, b.author).map((a) => a.claims.timestamp + 1);
+    const now = this.clock();
+    const at = Math.max(Number.isFinite(now) ? now : 0, ...times);
+    return this.emitSigned(b, { timestamp: at, validFrom: at, author: b.author, pointers });
   }
 
   private trigger(b: Installed, change: MaterializationChange): MaterializationChange[] {
-    if (b.suspended) return [];
+    if (b.suspended) {
+      if (this.annotations(b.spec, b.author).some((a) => this.stands(b.author, a.id))) return [];
+      b.suspended = false;
+      b.triggerCount = 0;
+    }
     // The default non-reentrancy guard (SPEC-7 §6): skip when the trigger is entirely our own.
     const own = change.responsibleDeltaIds.every(
       (id) => this.reactor.get(id)?.claims.author === b.author,
