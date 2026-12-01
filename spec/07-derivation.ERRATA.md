@@ -166,7 +166,7 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - The guard gives a strictly later time while annotation times stay below 2^53. Number
   rounding can make the step smaller than one. A store with a derived-author annotation at or
   above 2^53 is outside this promise.
-- A clock value of negative zero gives the time positive zero in both implementations.
+- Both implementations store positive zero when the calculated annotation time is zero.
 - For clock values -10 and then NaN, the times are -10 and then 0.
 - A pure emission and a policy negation keep timestamp 0. The binding record keeps timestamp 0.
 - A delta counts for a binding when its signature verifies for the derived author. A binding is
