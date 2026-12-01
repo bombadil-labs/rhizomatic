@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::delta::compute_id;
 use crate::hash::content_address;
-use crate::hview::HView;
+use crate::hview::{hview_canonical_hex, HView};
 use crate::materialize::MaterializationChange;
 use crate::reactor::{IngestResult, Reactor};
 use crate::schema_deltas::VOCAB_PREFIX;
@@ -67,15 +67,7 @@ fn role(suffix: &str) -> String {
     format!("{VOCAB_PREFIX}.derived.{suffix}")
 }
 
-/// rhizomatic.derived.from: content_address of the input view's canonical CBOR bytes (SPEC-7 §4).
-/// `None` when the view hex does not decode.
-fn input_hash(view_hex: &str) -> Option<String> {
-    hex::decode(view_hex)
-        .ok()
-        .map(|bytes| content_address(&bytes))
-}
-
-fn provenance_pointers(spec: &BindingSpec, input_hash: &str) -> Vec<Pointer> {
+fn provenance_pointers(spec: &BindingSpec, from: &str) -> Vec<Pointer> {
     vec![
         Pointer {
             role: role("by"),
@@ -86,7 +78,7 @@ fn provenance_pointers(spec: &BindingSpec, input_hash: &str) -> Vec<Pointer> {
         },
         Pointer {
             role: role("from"),
-            target: Target::Primitive(Primitive::Str(input_hash.to_string())),
+            target: Target::Primitive(Primitive::Str(from.to_string())),
         },
         Pointer {
             role: role("under"),
@@ -99,14 +91,20 @@ fn provenance_pointers(spec: &BindingSpec, input_hash: &str) -> Vec<Pointer> {
 }
 
 /// Build the full claims for one emission — the exact recipe replay verification re-runs (G5).
+/// `input_hex` is the canonical hex of the view the function read (`hview_canonical_hex`). The
+/// derived.from pointer carries `content_address` of those bytes (SPEC-7 §4).
+///
+/// # Panics
+/// When `input_hex` is not valid hex.
 pub fn derived_claims(
     spec: &BindingSpec,
     author: &str,
     substantive: Vec<Pointer>,
-    input_hash: &str,
+    input_hex: &str,
 ) -> Claims {
+    let bytes = hex::decode(input_hex).expect("derived_claims: input_hex is not valid hex");
     let mut pointers = substantive;
-    pointers.extend(provenance_pointers(spec, input_hash));
+    pointers.extend(provenance_pointers(spec, &content_address(&bytes)));
     // timestamp 0: pure output must be a function of (fn, input hash) only (G3).
     Claims {
         timestamp: 0.0,
@@ -291,7 +289,8 @@ impl DerivationHost {
                 );
             }
         }
-        let from = input_hash(&change.new_hex).expect("the reactor's view hex decodes");
+        // derived.from names the view the function reads, not the queued change's snapshot.
+        let view_hex = hview_canonical_hex(&view);
         let emissions = (self.bindings[name].fn_)(&view, &change.root);
         for substantive in emissions {
             let key = match &emit {
@@ -313,7 +312,7 @@ impl DerivationHost {
                     );
                 }
             }
-            let claims = derived_claims(&spec, &author, substantive, &from);
+            let claims = derived_claims(&spec, &author, substantive, &view_hex);
             let seed = self.bindings[name].seed_hex.clone();
             let signed = sign_claims(&claims, &seed).expect("emission signs");
             let id = signed.id.clone();
@@ -332,8 +331,9 @@ impl DerivationHost {
     }
 }
 
-/// Pure-replay verification (SPEC-7 §4, G5): hash the input view's canonical hex and compare it
-/// with derived.from, then replay the function and compare content addresses.
+/// Pure-replay verification (SPEC-7 §4, G5): `view_hex` must be the canonical hex of `view`, and
+/// derived.from must be the content hash of those bytes; then replay the function and compare
+/// content addresses.
 pub fn verify_pure_derivation(
     emitted: &Delta,
     spec: &BindingSpec,
@@ -345,9 +345,11 @@ pub fn verify_pure_derivation(
     if verify_delta(emitted) != Verification::Verified {
         return false;
     }
-    let Some(from) = input_hash(view_hex) else {
+    let hex = hview_canonical_hex(view);
+    if hex != view_hex {
         return false;
-    };
+    }
+    let from = content_address(&hex::decode(&hex).expect("canonical hex decodes"));
     let from_ok = emitted.claims.pointers.iter().any(|p| {
         p.role == role("from")
             && matches!(&p.target, Target::Primitive(Primitive::Str(s)) if *s == from)
@@ -356,7 +358,7 @@ pub fn verify_pure_derivation(
         return false;
     }
     fn_(view, root).into_iter().any(|substantive| {
-        let replayed = derived_claims(spec, &emitted.claims.author, substantive, &from);
+        let replayed = derived_claims(spec, &emitted.claims.author, substantive, &hex);
         compute_id(&replayed).map(|id| id == emitted.id) == Ok(true)
     })
 }

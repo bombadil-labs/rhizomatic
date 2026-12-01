@@ -198,6 +198,33 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
     return { emitted, view: seen! };
   };
   const hashOf = (view: HView): string => contentAddress(encode(hviewToCbor(view)));
+  const handSigned = (author: string, substantive: readonly Pointer[], from: string): Delta =>
+    signClaims(
+      {
+        timestamp: 0,
+        validFrom: 0,
+        author,
+        pointers: [
+          ...substantive,
+          {
+            role: `${VOCAB_PREFIX}.derived.by`,
+            target: { kind: "entity", entity: { id: spec.fnId } },
+          },
+          { role: FROM, target: { kind: "primitive", value: from } },
+          {
+            role: `${VOCAB_PREFIX}.derived.under`,
+            target: { kind: "entity", entity: { id: spec.name } },
+          },
+        ],
+      },
+      DERIVED_SEED,
+    );
+  const constant: DerivedFn = (_view, root) => [
+    [
+      { role: "subject", target: { kind: "entity", entity: { id: root, context: "derived:k" } } },
+      { role: "value", target: { kind: "primitive", value: 1 } },
+    ],
+  ];
 
   it("the pointer equals contentAddress of the view's canonical bytes, 68 hex chars at any view size", () => {
     for (const values of [[8], [8, 9, 7, 6, 5, 4, 3, 2]]) {
@@ -216,6 +243,7 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
     const viewHex = hviewCanonicalHex(view);
     const authorHex = bytesToHex(new TextEncoder().encode("did:key:zInput0"));
     const claimText = JSON.stringify(emitted.claims);
+    expect(fromOf(emitted)).toBe(hashOf(view));
     expect(viewHex.includes(authorHex)).toBe(true);
     expect(claimText.includes(viewHex)).toBe(false);
     expect(claimText.includes(authorHex)).toBe(false);
@@ -228,11 +256,87 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
     expect(verifyPureDerivation(emitted, spec, avgRating, view, MOVIE, viewHex)).toBe(true);
     const [substantive] = avgRating(view, MOVIE);
     for (const pointer of [hashOf(emittedAfter([8, 9]).view), viewHex]) {
-      const forged = signClaims(
-        derivedClaims(spec, emitted.claims.author, substantive!, pointer),
-        DERIVED_SEED,
-      );
+      const forged = handSigned(emitted.claims.author, substantive!, pointer);
       expect(verifyPureDerivation(forged, spec, avgRating, view, MOVIE, viewHex)).toBe(false);
+    }
+  });
+
+  it("with two bindings on one view, the second binding's receipt verifies against the view it read", () => {
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    host.install(spec, avgRating, DERIVED_SEED);
+    const specB: BindingSpec = { ...spec, name: "binding:count", fnId: "fn:count", budget: 1 };
+    const count: DerivedFn = (view, root) => [
+      [
+        {
+          role: "subject",
+          target: { kind: "entity", entity: { id: root, context: "derived:count" } },
+        },
+        { role: "value", target: { kind: "primitive", value: view.props.size } },
+      ],
+    ];
+    let seenByB: HView | undefined;
+    host.install(
+      specB,
+      (view, root) => {
+        seenByB = view;
+        return count(view, root);
+      },
+      "0e".repeat(32),
+    );
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    expect(seenByB!.props.has("derived:avgRating")).toBe(true);
+    const receipt = host.reactor.materializedView("movie", MOVIE)!.props.get("derived:count")![0]!
+      .delta;
+    expect(fromOf(receipt)).toBe(hashOf(seenByB!));
+    expect(
+      verifyPureDerivation(receipt, specB, count, seenByB!, MOVIE, hviewCanonicalHex(seenByB!)),
+    ).toBe(true);
+  });
+
+  it("verifyPureDerivation refuses a hex that is not the canonical hex of the given view", () => {
+    const { emitted, view } = emittedAfter([8]);
+    const empty: HView = { id: MOVIE, props: new Map() };
+    const receipt = handSigned(emitted.claims.author, constant(view, MOVIE)[0]!, hashOf(view));
+    expect(
+      verifyPureDerivation(receipt, spec, constant, view, MOVIE, hviewCanonicalHex(view)),
+    ).toBe(true);
+    expect(
+      verifyPureDerivation(receipt, spec, constant, empty, MOVIE, hviewCanonicalHex(view)),
+    ).toBe(false);
+    const zeroBytes = handSigned(
+      emitted.claims.author,
+      constant(empty, MOVIE)[0]!,
+      contentAddress(new Uint8Array()),
+    );
+    expect(verifyPureDerivation(zeroBytes, spec, constant, empty, MOVIE, "")).toBe(false);
+  });
+
+  it("verifyPureDerivation refuses malformed view hex: a trailing f, a newline, zz, a 0x prefix", () => {
+    const { emitted, view } = emittedAfter([8]);
+    const hex = hviewCanonicalHex(view);
+    const aligned = (hex.match(/^(?:..)*?00/)?.[0].length ?? 0) - 2;
+    expect(aligned).toBeGreaterThanOrEqual(0);
+    const zz = hex.slice(0, aligned) + "zz" + hex.slice(aligned + 2);
+    for (const bad of [hex + "f", hex + "\n", zz, "0x" + hex]) {
+      expect(verifyPureDerivation(emitted, spec, avgRating, view, MOVIE, bad)).toBe(false);
+    }
+  });
+
+  it("derivedClaims hashes the view hex it is given, accepts both cases, and throws on malformed hex", () => {
+    const { emitted, view } = emittedAfter([8]);
+    const hex = hviewCanonicalHex(view);
+    const [substantive] = avgRating(view, MOVIE);
+    const fromIn = (c: Claims): unknown =>
+      (c.pointers.find((p) => p.role === FROM)!.target as { value: unknown }).value;
+    const claims = derivedClaims(spec, emitted.claims.author, substantive!, hex);
+    expect(fromIn(claims)).toBe(hashOf(view));
+    expect(
+      fromIn(derivedClaims(spec, emitted.claims.author, substantive!, hex.toUpperCase())),
+    ).toBe(hashOf(view));
+    for (const bad of [hex + "f", hex + "\n", "zz" + hex, "0x" + hex]) {
+      expect(() => derivedClaims(spec, emitted.claims.author, substantive!, bad)).toThrow();
     }
   });
 

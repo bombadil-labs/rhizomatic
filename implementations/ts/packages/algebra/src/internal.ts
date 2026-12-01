@@ -1,7 +1,7 @@
 export { hvEntryToCbor } from "./algebra/hview.js";
 export { compareUtf8, decodeWithGuard } from "./delta/cbor.js";
 export { idOfOwn, validClaims } from "./delta/delta.js";
-export { bytesToHex } from "./delta/hash.js";
+export { bytesToHex, hexToBytes } from "./delta/hash.js";
 export { captureDeltaDebugDelivery, DeltaDebugCaptureError } from "./delta/json-profile.js";
 export { memberIdsOf } from "./delta/manifest.js";
 export {

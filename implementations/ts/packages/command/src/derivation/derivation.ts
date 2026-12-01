@@ -2,8 +2,8 @@
 // authors read materializations and write signed claims back through the ordinary ingest path.
 
 import { computeId, contentAddress } from "@bombadil/rhizomatic-algebra";
-import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
-import type { HView } from "@bombadil/rhizomatic-algebra";
+import { hexToBytes, ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { hviewCanonicalHex, type HView } from "@bombadil/rhizomatic-algebra";
 import { Reactor, type IngestResult, type MaterializationChange } from "@bombadil/rhizomatic-peer";
 import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
 import { makeNegationClaims } from "@bombadil/rhizomatic-algebra";
@@ -48,11 +48,6 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
   return pairs.sort().join("");
 }
 
-// rhizomatic.derived.from: contentAddress of the input view's canonical CBOR bytes (SPEC-7 §4).
-function inputHash(viewHex: string): string {
-  return contentAddress(Uint8Array.from(viewHex.match(/../g) ?? [], (h) => parseInt(h, 16)));
-}
-
 function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
   return [
     {
@@ -68,12 +63,15 @@ function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
 }
 
 // Build the full claims for one emission — the exact recipe replay verification re-runs (G5).
+// inputHex is the canonical hex of the view the function read (hviewCanonicalHex). The
+// derived.from pointer carries contentAddress of those bytes (SPEC-7 §4); malformed hex throws.
 export function derivedClaims(
   spec: BindingSpec,
   author: string,
   substantive: readonly Pointer[],
-  inputHash: string,
+  inputHex: string,
 ): Claims {
+  const inputHash = contentAddress(hexToBytes(inputHex));
   // timestamp 0: pure output must be a function of (fn, input hash) only (G3).
   return {
     timestamp: 0,
@@ -192,9 +190,10 @@ export class DerivationHost {
       b.liveEmissions.clear();
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
-    const from = inputHash(change.newHex);
+    // derived.from names the view the function reads, not the queued change's snapshot.
+    const viewHex = hviewCanonicalHex(view);
     for (const substantive of b.fn(view, change.root)) {
-      const claims = derivedClaims(b.spec, b.author, substantive, from);
+      const claims = derivedClaims(b.spec, b.author, substantive, viewHex);
       const signed = signClaims(claims, b.seedHex);
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
@@ -216,8 +215,9 @@ export class DerivationHost {
   }
 }
 
-// Pure-replay verification (SPEC-7 §4, G5): hash the input view's canonical hex, compare it with
-// derived.from, recompute the emission from (fn, input view) and compare content addresses; the signature must also verify. It reads the own copy of the
+// Pure-replay verification (SPEC-7 §4, G5): viewHex must be the canonical hex of view; derived.from
+// must be the content hash of those bytes; recompute the emission from (fn, view) and compare
+// content addresses; the signature must also verify. It reads the own copy of the
 // emitted delta (`ownDelta`), once; a delta of the wrong shape or with invalid claims does not
 // verify.
 export function verifyPureDerivation(
@@ -238,11 +238,13 @@ export function verifyPureDerivation(
   const fromPtr = emitted.claims.pointers.find(
     (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive",
   );
-  const from = inputHash(viewHex);
+  const hex = hviewCanonicalHex(view);
+  if (viewHex !== hex) return false;
+  const from = contentAddress(hexToBytes(hex));
   if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
   // Re-derive ids: the replayed claims must content-address to the emitted delta's id.
   const ids = fn(view, root).map((substantive) =>
-    computeId(derivedClaims(spec, emitted.claims.author, substantive, from)),
+    computeId(derivedClaims(spec, emitted.claims.author, substantive, hex)),
   );
   return ids.includes(emitted.id);
 }

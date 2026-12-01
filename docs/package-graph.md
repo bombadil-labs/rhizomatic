@@ -47,7 +47,7 @@ reactor      → resolve, resolve-kernel, algebra, schema, syntax, storage, delt
 principal    → reactor, syntax, delta
 storage      → delta
 federation   → reactor, resolve, syntax, storage, delta
-derivation   → reactor, algebra, delta
+derivation   → reactor, resolve, algebra, delta
 ```
 
 `storage` also owns the store interface (SPEC-18 proposal), the memory reference store and the

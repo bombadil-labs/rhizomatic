@@ -1,5 +1,5 @@
 import { blake3 } from "@noble/hashes/blake3";
-import { bytesToHex } from "@noble/hashes/utils";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 
 // BLAKE3 multicodec code (https://github.com/multiformats/multicodec). Both it and the 32-byte
 // length fit in a single-byte varint, so the multihash prefix is simply [0x1e, 0x20].
@@ -22,4 +22,4 @@ export function contentAddress(data: Uint8Array): string {
   return bytesToHex(mh);
 }
 
-export { bytesToHex };
+export { bytesToHex, hexToBytes };

@@ -9,6 +9,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
 packages together.
 
+### ⚠️ Breaking: `rhizomatic.derived.from` is a content hash (issue #168)
+
+- `rhizomatic.derived.from` now carries the content address of the canonical HView bytes of the
+  view that the derived function read. It is a 68-character hex string.
+- Before, it carried the whole canonical hex of the view. Its size grew with the view.
+- The id of each derived delta changes. No migration ships.
+- `derivedClaims` still takes the view's canonical hex, and hashes it. Malformed hex throws.
+- `verifyPureDerivation` refuses a view hex that is not the canonical hex of the given view.
+
 ### ⚠️ Breaking: installed file paths (SPEC-19 stage C)
 
 - Five new workspace packages hold the TypeScript source: `@bombadil/rhizomatic-algebra`,

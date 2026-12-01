@@ -56094,6 +56094,21 @@
     },
     {
       "crate": "rhizomatic-command",
+      "definedAt": "crate::hview::hview_canonical_hex",
+      "definitionOwner": "algebra",
+      "form": "syn-import",
+      "owner": "derivation",
+      "rawTarget": "crate::hview::hview_canonical_hex",
+      "resolvedTarget": "crate::hview::hview_canonical_hex",
+      "route": "hview",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::hview::hview_canonical_hex",
+      "targetOwner": "algebra"
+    },
+    {
+      "crate": "rhizomatic-command",
       "definedAt": "crate::materialize::MaterializationChange",
       "definitionOwner": "reactor",
       "form": "syn-import",
@@ -56455,30 +56470,6 @@
     },
     {
       "crate": "rhizomatic-command",
-      "definedAt": "crate::hash::content_address",
-      "definitionOwner": "delta",
-      "form": "syn-resolved-path",
-      "owner": "derivation",
-      "rawTarget": "crate::hash::content_address",
-      "resolvedTarget": "crate::hash::content_address",
-      "route": "hash",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "input_hash",
-      "target": "crate::hash::content_address",
-      "targetOwner": "delta"
-    },
-    {
-      "crate": "rhizomatic-command",
-      "form": "syn-external-path",
-      "owner": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "input_hash",
-      "target": "hex::decode"
-    },
-    {
-      "crate": "rhizomatic-command",
       "definedAt": "crate::derivation::BindingSpec",
       "definitionOwner": "derivation",
       "form": "syn-resolved-path",
@@ -56490,21 +56481,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "provenance_pointers",
       "target": "crate::derivation::BindingSpec",
-      "targetOwner": "derivation"
-    },
-    {
-      "crate": "rhizomatic-command",
-      "definedAt": "crate::derivation::input_hash",
-      "definitionOwner": "derivation",
-      "form": "syn-resolved-path",
-      "owner": "derivation",
-      "rawTarget": "crate::derivation::input_hash",
-      "resolvedTarget": "crate::derivation::input_hash",
-      "route": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "provenance_pointers",
-      "target": "crate::derivation::input_hash",
       "targetOwner": "derivation"
     },
     {
@@ -56625,21 +56601,6 @@
     },
     {
       "crate": "rhizomatic-command",
-      "definedAt": "crate::derivation::input_hash",
-      "definitionOwner": "derivation",
-      "form": "syn-resolved-path",
-      "owner": "derivation",
-      "rawTarget": "crate::derivation::input_hash",
-      "resolvedTarget": "crate::derivation::input_hash",
-      "route": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "derived_claims",
-      "target": "crate::derivation::input_hash",
-      "targetOwner": "derivation"
-    },
-    {
-      "crate": "rhizomatic-command",
       "definedAt": "crate::derivation::provenance_pointers",
       "definitionOwner": "derivation",
       "form": "syn-resolved-path",
@@ -56652,6 +56613,21 @@
       "symbol": "derived_claims",
       "target": "crate::derivation::provenance_pointers",
       "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "definedAt": "crate::hash::content_address",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::hash::content_address",
+      "resolvedTarget": "crate::hash::content_address",
+      "route": "hash",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "derived_claims",
+      "target": "crate::hash::content_address",
+      "targetOwner": "delta"
     },
     {
       "crate": "rhizomatic-command",
@@ -56682,6 +56658,15 @@
       "symbol": "derived_claims",
       "target": "crate::types::Pointer",
       "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "form": "syn-external-path",
+      "owner": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "derived_claims",
+      "target": "hex::decode"
     },
     {
       "crate": "rhizomatic-command",
@@ -57300,21 +57285,6 @@
     },
     {
       "crate": "rhizomatic-command",
-      "definedAt": "crate::derivation::input_hash",
-      "definitionOwner": "derivation",
-      "form": "syn-resolved-path",
-      "owner": "derivation",
-      "rawTarget": "crate::derivation::input_hash",
-      "resolvedTarget": "crate::derivation::input_hash",
-      "route": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "DerivationHost::trigger",
-      "target": "crate::derivation::input_hash",
-      "targetOwner": "derivation"
-    },
-    {
-      "crate": "rhizomatic-command",
       "definedAt": "crate::derivation::role",
       "definitionOwner": "derivation",
       "form": "syn-resolved-path",
@@ -57327,6 +57297,21 @@
       "symbol": "DerivationHost::trigger",
       "target": "crate::derivation::role",
       "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "definedAt": "crate::hview::hview_canonical_hex",
+      "definitionOwner": "algebra",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::hview::hview_canonical_hex",
+      "resolvedTarget": "crate::hview::hview_canonical_hex",
+      "route": "hview",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "DerivationHost::trigger",
+      "target": "crate::hview::hview_canonical_hex",
+      "targetOwner": "algebra"
     },
     {
       "crate": "rhizomatic-command",
@@ -57577,21 +57562,6 @@
     },
     {
       "crate": "rhizomatic-command",
-      "definedAt": "crate::derivation::input_hash",
-      "definitionOwner": "derivation",
-      "form": "syn-resolved-path",
-      "owner": "derivation",
-      "rawTarget": "crate::derivation::input_hash",
-      "resolvedTarget": "crate::derivation::input_hash",
-      "route": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "verify_pure_derivation",
-      "target": "crate::derivation::input_hash",
-      "targetOwner": "derivation"
-    },
-    {
-      "crate": "rhizomatic-command",
       "definedAt": "crate::derivation::role",
       "definitionOwner": "derivation",
       "form": "syn-resolved-path",
@@ -57607,6 +57577,21 @@
     },
     {
       "crate": "rhizomatic-command",
+      "definedAt": "crate::hash::content_address",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::hash::content_address",
+      "resolvedTarget": "crate::hash::content_address",
+      "route": "hash",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "verify_pure_derivation",
+      "target": "crate::hash::content_address",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-command",
       "definedAt": "crate::hview::HView",
       "definitionOwner": "algebra",
       "form": "syn-resolved-path",
@@ -57618,6 +57603,21 @@
       "sourceRegion": "semantic-owner",
       "symbol": "verify_pure_derivation",
       "target": "crate::hview::HView",
+      "targetOwner": "algebra"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "definedAt": "crate::hview::hview_canonical_hex",
+      "definitionOwner": "algebra",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::hview::hview_canonical_hex",
+      "resolvedTarget": "crate::hview::hview_canonical_hex",
+      "route": "hview",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "verify_pure_derivation",
+      "target": "crate::hview::hview_canonical_hex",
       "targetOwner": "algebra"
     },
     {
@@ -57709,6 +57709,15 @@
       "symbol": "verify_pure_derivation",
       "target": "crate::types::Target::Primitive",
       "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "form": "syn-external-path",
+      "owner": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "verify_pure_derivation",
+      "target": "hex::decode"
     },
     {
       "crate": "rhizomatic-command",
