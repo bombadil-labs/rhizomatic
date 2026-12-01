@@ -5714,7 +5714,12 @@
     const fromPtr = emitted.claims.pointers.find(
       (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive"
     );
-    const bytes2 = encode(hviewToCbor(view));
+    let bytes2;
+    try {
+      bytes2 = encode(hviewToCbor(view));
+    } catch {
+      return false;
+    }
     if (viewHex !== bytesToHex(bytes2)) return false;
     const from = contentAddress(bytes2);
     if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
