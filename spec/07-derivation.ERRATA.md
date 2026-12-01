@@ -150,20 +150,22 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   annotation lifts it; the annotation carries a real time.
 - Steward choice: only a delta that the derived author signed counts.
 - Before, the suspended flag was in memory only. Install set it to false and did not read the
-  store. The annotation had timestamp 0.
+  suspension annotation. The annotation had timestamp 0.
 - The annotation is testimony, not a pure emission. No replay rebuilds it, so it needs no fixed
   timestamp.
 - `DerivationHost` now takes a clock: `new DerivationHost(reactor, clock)` in TypeScript and
   `DerivationHost::new(reactor, clock)` in Rust. The clock gives ms since the Unix epoch. It
   has no default.
 - `DerivationHost` in Rust no longer implements `Default`, because no clock is a default.
-- `timestamp` and `validFrom` of the annotation hold one time. The guard: that time is at
-  least the latest time of the binding's counting annotations plus one.
-- When the clock value is larger, the time is the clock value. So two annotations of one
-  binding never share a time. A repeat suspension never collides with an earlier one, even
-  when the clock goes backwards.
-- A clock value that is not finite is not used. The delta rules refuse such a timestamp. The
-  host then uses the guard alone, or 0 for the first annotation.
+- A clock value counts only when its magnitude is at most 8.64e15, the range of a date in ms.
+  Any other value, NaN and infinity included, counts as 0.
+- `timestamp` and `validFrom` of the annotation hold one time: the larger of that value and the
+  guard. The guard is the latest time of the binding's counting annotations, plus one.
+- So two annotations of one binding never share a time. A repeat suspension never collides
+  with an earlier one, even when the clock goes backwards.
+- The guard is exact while annotation times stay below 2^53. A store with a derived-author
+  annotation at or above 2^53 is outside this promise.
+- For clock values -10 and then NaN, the times are -10 and then 0.
 - A pure emission and a policy negation keep timestamp 0. The binding record keeps timestamp 0.
 - A delta counts for a binding when its signature verifies for the derived author. A binding is
   suspended while a counting annotation of it has no counting negation.
@@ -177,9 +179,12 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - The trigger count starts at zero at install and on resume. This is also true after a restart
   without a suspension. So the budget limits the triggers of one host run, not the binding's
   life.
-- A lift is a delta of the derived author that ends with `negates`. It targets an annotation,
-  not an emission. So the rebuild of live emissions (G8) does not read it. A test proves that
-  the record after a restart equals the record without a restart.
+- A lift is a delta signed by the derived author that holds a `negates` pointer to the
+  annotation. A `reason` pointer after it does not change this.
+- The rebuild of live emissions (G8) reads only the negations of an emission. A lift negates an
+  annotation, so the rebuild does not read it.
+- A test proves that the record after a restart equals the record without a restart. It runs
+  with and without a `reason` pointer on the lifts.
 - An operator lifts with exported functions: `makeNegationClaims` and `signClaims` in
   TypeScript, `make_negation_claims` and `sign_claims` in Rust. The target index for the
   binding name gives the annotation id.

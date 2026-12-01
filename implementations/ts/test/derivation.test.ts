@@ -1632,8 +1632,8 @@ describe("a suspension survives a restart, and a lift signed by the derived auth
     (w.reactor.materializedView(mat, root)!.props.get("derived:avgRating") ?? []).map(
       (e) => e.delta.id,
     );
-  const lift = (w: World, target: string, ts: number): string => {
-    const n = signClaims(makeNegationClaims(author, ts, target), DERIVED_SEED);
+  const lift = (w: World, target: string, ts: number, reason?: string): string => {
+    const n = signClaims(makeNegationClaims(author, ts, target, reason), DERIVED_SEED);
     expect(w.host.ingest(n).status).toBe("accepted");
     return n.id;
   };
@@ -1722,14 +1722,26 @@ describe("a suspension survives a restart, and a lift signed by the derived auth
     expect(w.calls.tight).toBe(2);
   });
 
-  it("a lift signed by the derived author resumes the binding after a restart, and install writes nothing beyond the binding record", () => {
+  it("a binding stays suspended across a restart until a lift signed by the derived author; after the lift a restart resumes it, and install writes nothing beyond the binding record", () => {
     const { w: w1, a } = suspended();
-    lift(w1, a.id, 100);
-    const size = w1.reactor.size;
-    const w = restart(w1);
+    const w2 = restart(w1);
+    expect(w2.host.isSuspended(tight.name)).toBe(true);
+    lift(w2, a.id, 100);
+    const size = w2.reactor.size;
+    const w = restart(w2);
     expect(w.reactor.size).toBe(size);
     expect(w.host.isSuspended(tight.name)).toBe(false);
     resumes(w);
+  });
+
+  it("a lift that also holds a reason pointer ends with reason and still lifts, with and without a restart", () => {
+    for (const again of [false, true]) {
+      const { w: w1, a } = suspended();
+      const n = lift(w1, a.id, 100, "operator resume");
+      expect(w1.reactor.get(n)!.claims.pointers.at(-1)!.role).toBe("reason");
+      const w = again ? restart(w1) : w1;
+      resumes(w);
+    }
   });
 
   it("a negation of the annotation by another author, or unsigned and naming the derived author, lifts nothing, with and without a restart", () => {
@@ -1761,11 +1773,18 @@ describe("a suspension survives a restart, and a lift signed by the derived auth
       signClaims({ timestamp: NOW, validFrom: NOW, author: other, pointers }, OTHER_SEED),
     ];
     for (const forgery of forged) {
-      const w1 = boot(newReactor(), 10);
+      const w1 = boot(newReactor(), 1);
       expect(w1.reactor.ingest(forgery).status).toBe("accepted");
-      const w = restart(w1, 10);
+      const w = restart(w1);
       expect(w.host.isSuspended(tight.name)).toBe(false);
       resumes(w);
+      w.clock.now = NOW + 7;
+      rate(w);
+      const real = annotations(w).filter((d) => d.claims.timestamp === NOW + 7);
+      expect(real).toHaveLength(1);
+      const again = restart(w);
+      expect(again.host.isSuspended(tight.name)).toBe(true);
+      stillSuspended(again);
     }
   });
 
@@ -1807,28 +1826,58 @@ describe("a suspension survives a restart, and a lift signed by the derived auth
     });
   }
 
-  it("supersede: after suspend, lift, run and a repeat suspension, a restart leaves the record of live emissions as it was without a restart", () => {
-    const run = (again: boolean): string[] => {
-      let w = boot(newReactor(), 2);
-      rate(w);
-      rate(w);
-      rate(w);
-      const [a] = annotations(w);
-      lift(w, a!.id, 100);
-      rate(w);
-      rate(w);
-      w.clock.now += 1_000;
-      rate(w);
-      expect(w.host.isSuspended(tight.name)).toBe(true);
-      const a2 = annotations(w).find((d) => d.id !== a!.id)!;
-      lift(w, a2.id, 200);
-      rate(w);
-      if (again) w = restart(w, 2);
-      rate(w);
-      expect(w.calls.tight).toBe(again ? 1 : 6);
-      return [...w.reactor.snapshot()].map((d) => d.id).sort();
+  it("a clock of 2^53 counts as 0: a repeat suspension gets a new id that stands and survives a restart", () => {
+    const { w: w1, a, a2 } = resuspended({ now: 2 ** 53 }, 2 ** 53);
+    expect(a.claims.timestamp).toBe(0);
+    expect(a2.claims.timestamp).toBe(1);
+    expect(a2.id).not.toBe(a.id);
+    const w = restart(w1);
+    expect(w.host.isSuspended(tight.name)).toBe(true);
+    stillSuspended(w);
+  });
+
+  it("a clock of 8.64e15 counts as itself, and a clock of 8.64e15 + 2 counts as 0", () => {
+    expect(suspended({ now: 8.64e15 }).a.claims.timestamp).toBe(8.64e15);
+    expect(suspended({ now: 8.64e15 + 2 }).a.claims.timestamp).toBe(0);
+  });
+
+  it("clock values -10 then NaN give the times -10 then 0: NaN counts as 0, then the guard applies", () => {
+    const { a, a2 } = resuspended({ now: -10 }, Number.NaN);
+    expect(a.claims.timestamp).toBe(-10);
+    expect(a2.claims.timestamp).toBe(0);
+  });
+
+  it("the suspension time folds 131,072 earlier times without a RangeError", () => {
+    const seam = DerivationHost as unknown as {
+      suspensionTime(now: number, earlier: readonly number[]): number;
     };
-    const store = run(false);
-    expect(run(true)).toEqual(store);
+    expect(seam.suspensionTime(NOW, new Array<number>(131_072).fill(NOW))).toBe(NOW + 1);
+  });
+
+  it("supersede: after suspend, lift, run and a repeat suspension, a restart leaves the record of live emissions as it was without a restart, for lifts with and without a reason pointer", () => {
+    for (const reason of [undefined, "operator resume"]) {
+      const run = (again: boolean): string[] => {
+        let w = boot(newReactor(), 2);
+        rate(w);
+        rate(w);
+        rate(w);
+        const [a] = annotations(w);
+        lift(w, a!.id, 100, reason);
+        rate(w);
+        rate(w);
+        w.clock.now += 1_000;
+        rate(w);
+        expect(w.host.isSuspended(tight.name)).toBe(true);
+        const a2 = annotations(w).find((d) => d.id !== a!.id)!;
+        lift(w, a2.id, 200, reason);
+        rate(w);
+        if (again) w = restart(w, 2);
+        rate(w);
+        expect(w.calls.tight).toBe(again ? 1 : 6);
+        return [...w.reactor.snapshot()].map((d) => d.id).sort();
+      };
+      const store = run(false);
+      expect(run(true)).toEqual(store);
+    }
   });
 });

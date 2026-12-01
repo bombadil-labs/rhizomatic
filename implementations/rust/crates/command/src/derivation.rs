@@ -64,6 +64,9 @@ struct Installed {
     suspended: bool,
 }
 
+/// The largest magnitude of a date in ms: 100,000,000 days (SPEC-7 §6).
+const MAX_TIME: f64 = 8.64e15;
+
 /// The `rhizomatic.*` role families that a function output may use (SPEC-7 §9). A family joins
 /// only by a recorded decision; `rhizomatic.derived.*` never joins.
 const FUNCTION_ROLE_FAMILIES: &[&str] = &["alias"];
@@ -346,14 +349,15 @@ impl DerivationHost {
                 target: Target::Primitive(Primitive::Str(refused)),
             });
         }
-        // A suspension is testimony, so it carries a time. It is later than every earlier
-        // annotation of the binding, so its id is new. A clock value that is not finite is not
-        // used.
+        // A suspension is testimony, so it carries a time: the clock value, but later than every
+        // earlier annotation of the binding, so its id is new. A clock value counts only when it
+        // is a date in ms; any other value counts as 0. The guard is exact while times stay
+        // below 2^53.
         let now = (self.clock)();
         let at = annotations(&self.reactor, &b.spec, &b.author)
             .iter()
             .map(|a| a.claims.timestamp + 1.0)
-            .fold(if now.is_finite() { now } else { 0.0 }, f64::max);
+            .fold(if now.abs() <= MAX_TIME { now } else { 0.0 }, f64::max);
         let claims = Claims {
             timestamp: at,
             valid_from: at,

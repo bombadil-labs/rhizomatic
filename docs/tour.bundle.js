@@ -5559,6 +5559,7 @@
     }
     return pairs.sort().join("");
   }
+  var MAX_TIME = 864e13;
   var FUNCTION_ROLE_FAMILIES = ["alias"];
   function refusedRole(output) {
     const reserved = `${VOCAB_PREFIX}.`;
@@ -5598,7 +5599,7 @@
       pointers: [...substantive, ...provenancePointers(spec, inputHash)]
     };
   }
-  var DerivationHost = class {
+  var DerivationHost = class _DerivationHost {
     // The clock gives the time of a suspension, in ms since the Unix epoch (SPEC-7 §6).
     constructor(reactor, clock) {
       this.reactor = reactor;
@@ -5679,6 +5680,14 @@
         )
       );
     }
+    // A suspension is testimony, so it carries a time: the clock value, but later than every
+    // earlier annotation of the binding, so its id is new. A clock value counts only when it is a
+    // date in ms; any other value counts as 0. The guard is exact while times stay below 2^53.
+    static suspensionTime(now, earlier) {
+      let at2 = Math.abs(now) <= MAX_TIME ? now : 0;
+      for (const t of earlier) at2 = Math.max(at2, t + 1);
+      return at2;
+    }
     isSuspended(name) {
       return this.bindings.get(name)?.suspended ?? false;
     }
@@ -5728,9 +5737,8 @@
           target: { kind: "primitive", value: refused }
         });
       }
-      const times = this.annotations(b.spec, b.author).map((a) => a.claims.timestamp + 1);
-      const now = this.clock();
-      const at2 = Math.max(Number.isFinite(now) ? now : 0, ...times);
+      const earlier = this.annotations(b.spec, b.author).map((a) => a.claims.timestamp);
+      const at2 = _DerivationHost.suspensionTime(this.clock(), earlier);
       return this.emitSigned(b, { timestamp: at2, validFrom: at2, author: b.author, pointers });
     }
     trigger(b, change) {

@@ -13,6 +13,7 @@ packages together.
 
 - `new DerivationHost(reactor, clock)` in TypeScript and `DerivationHost::new(reactor, clock)`
   in Rust. The clock returns ms since the Unix epoch. It has no default.
+- A clock value counts only when its magnitude is at most 8.64e15. Any other value counts as 0.
 - `DerivationHost` in Rust no longer implements `Default`.
 - Migration: pass a clock, for example `Date.now` in TypeScript.
 
@@ -21,7 +22,7 @@ packages together.
 - At install, the host reads the `rhizomatic.derived.suspended` annotations of the binding.
   Before, a restart lifted every suspension.
 - The annotation carries the time of the suspension. Before, its timestamp was 0. So its id
-  changes.
+  changes when the time is not 0.
 - A binding is suspended while an annotation signed by its derived author has no negation
   signed by that author.
 - A negation of the annotation, signed by the derived author, lifts the suspension. The host

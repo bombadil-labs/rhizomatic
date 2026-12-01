@@ -2172,7 +2172,11 @@ mod suspension {
     }
 
     fn lift(w: &mut World, target: &str, ts: f64) -> String {
-        let claims = make_negation_claims(&author(), ts, target, None);
+        lift_for(w, target, ts, None)
+    }
+
+    fn lift_for(w: &mut World, target: &str, ts: f64, reason: Option<&str>) -> String {
+        let claims = make_negation_claims(&author(), ts, target, reason);
         let n = sign_claims(&claims, DERIVED_SEED).unwrap();
         let id = n.id.clone();
         assert_eq!(w.host.ingest(n), IngestResult::Accepted);
@@ -2293,15 +2297,40 @@ mod suspension {
     }
 
     #[test]
-    fn a_lift_signed_by_the_derived_author_resumes_the_binding_after_a_restart_and_install_writes_nothing_beyond_the_binding_record(
+    fn a_binding_stays_suspended_across_a_restart_until_a_lift_and_after_the_lift_a_restart_resumes_it_and_install_writes_nothing_beyond_the_binding_record(
     ) {
-        let (mut w1, a) = suspended(NOW);
-        lift(&mut w1, &a.id, 100.0);
-        let size = w1.host.reactor.len();
-        let mut w = restart(w1, 1, None);
+        let (w1, a) = suspended(NOW);
+        let mut w2 = restart(w1, 1, None);
+        assert!(w2.host.is_suspended(TIGHT));
+        lift(&mut w2, &a.id, 100.0);
+        let size = w2.host.reactor.len();
+        let mut w = restart(w2, 1, None);
         assert_eq!(w.host.reactor.len(), size);
         assert!(!w.host.is_suspended(TIGHT));
         resumes(&mut w);
+    }
+
+    #[test]
+    fn a_lift_that_also_holds_a_reason_pointer_ends_with_reason_and_still_lifts_with_and_without_a_restart(
+    ) {
+        for again in [false, true] {
+            let (mut w1, a) = suspended(NOW);
+            let n = lift_for(&mut w1, &a.id, 100.0, Some("operator resume"));
+            let last = w1
+                .host
+                .reactor
+                .get(&n)
+                .unwrap()
+                .claims
+                .pointers
+                .last()
+                .unwrap()
+                .role
+                .clone();
+            assert_eq!(last, "reason");
+            let mut w = if again { restart(w1, 1, None) } else { w1 };
+            resumes(&mut w);
+        }
     }
 
     #[test]
@@ -2344,11 +2373,21 @@ mod suspension {
             sign_claims(&claims(other), OTHER_SEED).unwrap(),
         ];
         for forgery in forged {
-            let mut w1 = fresh(10, None, NOW);
+            let mut w1 = fresh(1, None, NOW);
             assert_eq!(w1.host.reactor.ingest(forgery), IngestResult::Accepted);
-            let mut w = restart(w1, 10, None);
+            let mut w = restart(w1, 1, None);
             assert!(!w.host.is_suspended(TIGHT));
             resumes(&mut w);
+            w.clock.set(NOW + 7.0);
+            rate(&mut w, MOVIE);
+            let real = annotations(&w)
+                .into_iter()
+                .filter(|d| d.claims.timestamp == NOW + 7.0)
+                .count();
+            assert_eq!(real, 1);
+            let mut again = restart(w, 1, None);
+            assert!(again.host.is_suspended(TIGHT));
+            still_suspended(&mut again);
         }
     }
 
@@ -2398,39 +2437,67 @@ mod suspension {
     }
 
     #[test]
-    #[allow(deprecated)] // the deprecated whole-set reactor method is this test's oracle
-    fn supersede_after_suspend_lift_run_and_a_repeat_suspension_a_restart_leaves_the_record_of_live_emissions_as_without_a_restart(
+    fn a_clock_of_2_pow_53_counts_as_0_and_a_repeat_suspension_gets_a_new_id_that_stands_and_survives_a_restart(
     ) {
-        let run = |again: bool| -> Vec<String> {
-            let mut w = fresh(2, None, NOW);
-            for _ in 0..3 {
+        let big = 2f64.powi(53);
+        let (w1, a, a2) = resuspended(big, big);
+        assert_eq!(a.claims.timestamp, 0.0);
+        assert_eq!(a2.claims.timestamp, 1.0);
+        assert_ne!(a2.id, a.id);
+        let mut w = restart(w1, 1, None);
+        assert!(w.host.is_suspended(TIGHT));
+        still_suspended(&mut w);
+    }
+
+    #[test]
+    fn a_clock_of_8_64e15_counts_as_itself_and_a_clock_of_8_64e15_plus_2_counts_as_0() {
+        assert_eq!(suspended(8.64e15).1.claims.timestamp, 8.64e15);
+        assert_eq!(suspended(8.64e15 + 2.0).1.claims.timestamp, 0.0);
+    }
+
+    #[test]
+    fn clock_values_minus_10_then_nan_give_the_times_minus_10_then_0() {
+        let (_, a, a2) = resuspended(-10.0, f64::NAN);
+        assert_eq!(a.claims.timestamp, -10.0);
+        assert_eq!(a2.claims.timestamp, 0.0);
+    }
+
+    #[test]
+    #[allow(deprecated)] // the deprecated whole-set reactor method is this test's oracle
+    fn supersede_after_suspend_lift_run_and_a_repeat_suspension_a_restart_leaves_the_record_of_live_emissions_as_without_a_restart_with_and_without_a_reason_pointer(
+    ) {
+        for reason in [None, Some("operator resume")] {
+            let run = |again: bool| -> Vec<String> {
+                let mut w = fresh(2, None, NOW);
+                for _ in 0..3 {
+                    rate(&mut w, MOVIE);
+                }
+                let a = annotations(&w)[0].id.clone();
+                lift_for(&mut w, &a, 100.0, reason);
                 rate(&mut w, MOVIE);
-            }
-            let a = annotations(&w)[0].id.clone();
-            lift(&mut w, &a, 100.0);
-            rate(&mut w, MOVIE);
-            rate(&mut w, MOVIE);
-            w.clock.set(NOW + 1_000.0);
-            rate(&mut w, MOVIE);
-            assert!(w.host.is_suspended(TIGHT));
-            let a2 = annotations(&w).into_iter().find(|d| d.id != a).unwrap().id;
-            lift(&mut w, &a2, 200.0);
-            rate(&mut w, MOVIE);
-            if again {
-                w = restart(w, 2, None);
-            }
-            rate(&mut w, MOVIE);
-            assert_eq!(w.tight.get(), if again { 1 } else { 6 });
-            let mut ids: Vec<String> = w
-                .host
-                .reactor
-                .snapshot()
-                .iter()
-                .map(|d| d.id.clone())
-                .collect();
-            ids.sort();
-            ids
-        };
-        assert_eq!(run(true), run(false));
+                rate(&mut w, MOVIE);
+                w.clock.set(NOW + 1_000.0);
+                rate(&mut w, MOVIE);
+                assert!(w.host.is_suspended(TIGHT));
+                let a2 = annotations(&w).into_iter().find(|d| d.id != a).unwrap().id;
+                lift_for(&mut w, &a2, 200.0, reason);
+                rate(&mut w, MOVIE);
+                if again {
+                    w = restart(w, 2, None);
+                }
+                rate(&mut w, MOVIE);
+                assert_eq!(w.tight.get(), if again { 1 } else { 6 });
+                let mut ids: Vec<String> = w
+                    .host
+                    .reactor
+                    .snapshot()
+                    .iter()
+                    .map(|d| d.id.clone())
+                    .collect();
+                ids.sort();
+                ids
+            };
+            assert_eq!(run(true), run(false));
+        }
     }
 }

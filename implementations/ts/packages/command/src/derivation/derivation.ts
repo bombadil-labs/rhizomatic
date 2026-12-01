@@ -56,6 +56,9 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
 
 // The rhizomatic.* role families that a function output may use (SPEC-7 §9). A family joins
 // only by a recorded decision; rhizomatic.derived.* never joins.
+// The largest magnitude of a date in ms: 100,000,000 days (SPEC-7 §6).
+const MAX_TIME = 8.64e15;
+
 const FUNCTION_ROLE_FAMILIES: readonly string[] = ["alias"];
 
 // The first role in a function output that the host refuses (SPEC-7 §9), or undefined.
@@ -219,6 +222,15 @@ export class DerivationHost {
       );
   }
 
+  // A suspension is testimony, so it carries a time: the clock value, but later than every
+  // earlier annotation of the binding, so its id is new. A clock value counts only when it is a
+  // date in ms; any other value counts as 0. The guard is exact while times stay below 2^53.
+  private static suspensionTime(now: number, earlier: readonly number[]): number {
+    let at = Math.abs(now) <= MAX_TIME ? now : 0;
+    for (const t of earlier) at = Math.max(at, t + 1);
+    return at;
+  }
+
   isSuspended(name: string): boolean {
     return this.bindings.get(name)?.suspended ?? false;
   }
@@ -273,11 +285,8 @@ export class DerivationHost {
         target: { kind: "primitive", value: refused },
       });
     }
-    // A suspension is testimony, so it carries a time. It is later than every earlier annotation
-    // of the binding, so its id is new. A clock value that is not finite is not used.
-    const times = this.annotations(b.spec, b.author).map((a) => a.claims.timestamp + 1);
-    const now = this.clock();
-    const at = Math.max(Number.isFinite(now) ? now : 0, ...times);
+    const earlier = this.annotations(b.spec, b.author).map((a) => a.claims.timestamp);
+    const at = DerivationHost.suspensionTime(this.clock(), earlier);
     return this.emitSigned(b, { timestamp: at, validFrom: at, author: b.author, pointers });
   }
 

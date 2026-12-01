@@ -57759,6 +57759,21 @@
     },
     {
       "crate": "rhizomatic-command",
+      "definedAt": "crate::derivation::MAX_TIME",
+      "definitionOwner": "derivation",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::derivation::MAX_TIME",
+      "resolvedTarget": "crate::derivation::MAX_TIME",
+      "route": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "DerivationHost::suspend",
+      "target": "crate::derivation::MAX_TIME",
+      "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
       "definedAt": "crate::derivation::annotations",
       "definitionOwner": "derivation",
       "form": "syn-resolved-path",
