@@ -5570,10 +5570,7 @@
     return void 0;
   }
   function ownOutput(output) {
-    return Array.from(
-      output,
-      (pointers) => Array.from(pointers, (p) => ({ role: p.role, target: p.target }))
-    );
+    return Array.from(output).filter((pointers) => pointers !== void 0).map((pointers) => Array.from(pointers, (p) => ({ role: p.role, target: p.target })));
   }
   function provenancePointers(spec, inputHash) {
     return [

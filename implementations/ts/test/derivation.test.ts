@@ -665,6 +665,21 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
       ),
     ).toBe(true);
   });
+  it("the host skips an empty slot of the output list and still refuses the reserved role beside it", () => {
+    const sparse: DerivedFn = () => {
+      const output = new Array<Pointer[]>(2);
+      output[0] = [{ role: FROM, target: { kind: "primitive", value: 1 } }];
+      return output;
+    };
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    host.install(spec, avgRating, DERIVED_SEED);
+    host.install(badSpec, sparse, BAD_SEED);
+    expect(host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8))).status).toBe("accepted");
+    expect(host.isSuspended("binding:bad")).toBe(true);
+    expect(host.isSuspended("binding:avgRating")).toBe(false);
+  });
 });
 
 describe("keyed emission (G4): supersede per-subject", () => {
