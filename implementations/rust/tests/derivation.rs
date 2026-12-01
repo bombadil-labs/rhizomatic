@@ -191,7 +191,7 @@ fn pure_replay_reproduces_the_emitted_id() {
     let s = spec("binding:avgRating", 10);
     let good = avg_rating();
     assert!(verify_pure_derivation(
-        &emitted, &s, &good, &view, MOVIE, &view_hex
+        &emitted, &s, &good, &view, MOVIE, view_hex
     ));
     // a tampered function (off-by-one average) fails replay
     let wrong: DerivedFn = Box::new(move |v, r| {
@@ -212,7 +212,7 @@ fn pure_replay_reproduces_the_emitted_id() {
             .collect()
     });
     assert!(!verify_pure_derivation(
-        &emitted, &s, &wrong, &view, MOVIE, &view_hex
+        &emitted, &s, &wrong, &view, MOVIE, view_hex
     ));
 }
 
