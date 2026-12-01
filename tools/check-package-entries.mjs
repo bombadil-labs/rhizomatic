@@ -26,7 +26,7 @@
 // freeze. The source files, their keys and their packages come from the map in
 // package-boundary-scan.mjs (SPEC-19 C-3). `--surface` prints the export map and its surfaces,
 // and checks nothing more.
-import { createRequire } from "node:module";
+import { builtinModules, createRequire } from "node:module";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -152,22 +152,30 @@ for (const name of order.filter((n) => n !== "aggregate")) {
 const outDirs = Object.values(configs).map((c) => real(c.options.outDir ?? pkg));
 const inDist = (path) => outDirs.some((d) => path === d || path.startsWith(d + sep));
 const emitted = new Map();
-for (const name of order) {
-  const config = configs[name];
-  const host = ts.createCompilerHost(config.options, true);
+// A compiler host that serves each file under a dist from what the builds emitted, and the
+// files of `extra` by their path.
+function emittedHost(options, extra = new Map()) {
+  const host = ts.createCompilerHost(options, true);
   const { fileExists, readFile, getSourceFile, directoryExists } = host;
-  host.realpath = real;
-  host.fileExists = (p) => (inDist(real(p)) ? emitted.has(real(p)) : fileExists(p));
-  host.readFile = (p) => (inDist(real(p)) ? emitted.get(real(p)) : readFile(p));
+  const served = (p) => inDist(real(p)) || extra.has(resolve(p));
+  const text = (p) => extra.get(resolve(p)) ?? emitted.get(real(p));
+  host.realpath = (p) => (extra.has(resolve(p)) ? resolve(p) : real(p));
+  host.fileExists = (p) => (served(p) ? text(p) !== undefined : fileExists(p));
+  host.readFile = (p) => (served(p) ? text(p) : readFile(p));
   host.directoryExists = (p) =>
     inDist(real(p))
       ? [...emitted.keys()].some((k) => k.startsWith(real(p) + sep))
       : (directoryExists?.(p) ?? true);
   host.getSourceFile = (p, language, onError, create) => {
-    if (!inDist(real(p))) return getSourceFile(p, language, onError, create);
-    const text = emitted.get(real(p));
-    return text === undefined ? undefined : ts.createSourceFile(p, text, language, true);
+    if (!served(p)) return getSourceFile(p, language, onError, create);
+    const t = text(p);
+    return t === undefined ? undefined : ts.createSourceFile(p, t, language, true);
   };
+  return host;
+}
+for (const name of order) {
+  const config = configs[name];
+  const host = emittedHost(config.options);
   const program = ts.createProgram({ rootNames: config.fileNames, options: config.options, host });
   diagnostics(ts.getPreEmitDiagnostics(program), `the build of ${name}`);
   const before = emitted.size;
@@ -176,17 +184,52 @@ for (const name of order) {
   if (emitted.size === before) throw new Error(`the build of ${name} emits no files`);
 }
 
-// §10.2, stage E1: a tier package whose emitted declarations name a Node builtin declares
-// @types/node in dependencies, because a consumer's type check reads those declarations.
-for (const name of order.filter((n) => n !== "aggregate")) {
+// §10.2, stage E1: an emitted declaration that names a Node builtin, in any form that the
+// parser reads, carries `/// <reference types="node" preserve="true" />`, and its package
+// declares @types/node in dependencies. A consumer whose tsconfig sets `types: []` reads the
+// Node types only through that reference.
+const nodeBuiltin = (spec) => spec.startsWith("node:") || builtinModules.includes(spec);
+for (const name of order) {
   const out = real(configs[name].options.outDir);
-  const named = [...emitted]
-    .filter(([path]) => path.startsWith(out + sep) && path.endsWith(".d.ts"))
-    .find(([, text]) => /\bfrom\s+["']node:|import\(["']node:/.test(text));
-  if (named && json(join(directoryOf(name), "package.json")).dependencies?.["@types/node"] === undefined)
-    throw new Error(
-      `the declarations of ${packageName(name)} name a Node builtin (${relative(pkg, named[0]).split(sep).join("/")}), and its dependencies do not declare @types/node`,
-    );
+  for (const [path, text] of emitted) {
+    if (!path.startsWith(out + sep) || !path.endsWith(".d.ts")) continue;
+    const spec = declarationSpecifiers(path, text).find(nodeBuiltin);
+    if (!spec) continue;
+    const shown = relative(pkg, path).split(sep).join("/");
+    const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+    if (!file.typeReferenceDirectives.some((d) => d.fileName === "node" && d.preserve))
+      throw new Error(
+        `${shown} names ${spec} without /// <reference types="node" preserve="true" />; a consumer with types: [] cannot resolve it. Put the reference in its source.`,
+      );
+    if (json(join(directoryOf(name), "package.json")).dependencies?.["@types/node"] === undefined)
+      throw new Error(
+        `the declarations of ${packageName(name)} name a Node builtin (${shown}), and its dependencies do not declare @types/node`,
+      );
+  }
+}
+// A consumer whose tsconfig sets `types: []` imports servePeer through peer's ./node/http and
+// through the aggregate, and type-checks against the emitted declarations.
+{
+  const consumer = join(pkg, "stage-e1-consumer.ts");
+  const options = {
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    target: ts.ScriptTarget.ES2022,
+    strict: true,
+    noEmit: true,
+    types: [],
+  };
+  const text = [
+    'import { servePeer as viaPeer } from "@bombadil/rhizomatic-peer/node/http";',
+    'import { servePeer as viaAggregate } from "@bombadil/rhizomatic";',
+    "export const serves = [viaPeer, viaAggregate];",
+    "",
+  ].join("\n");
+  const host = emittedHost(options, new Map([[consumer, text]]));
+  diagnostics(
+    ts.getPreEmitDiagnostics(ts.createProgram({ rootNames: [consumer], options, host })),
+    "a consumer with types: [] that imports servePeer",
+  );
 }
 for (const [key, e] of Object.entries(packageEntries))
   for (const extension of [".js", ".d.ts"])

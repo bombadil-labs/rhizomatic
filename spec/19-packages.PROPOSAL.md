@@ -513,8 +513,9 @@ Stage E1 closed six items. Each item keeps its first text.
 - No tier manifest declares `@types/node`. The source of `peer` and `store-sqlite` imports `node:`
   modules. **Done in stage E1.** `peer` declares it in `dependencies`, with the range `*`,
   because its emitted `federation/http.d.ts` imports `node:http`. `store-sqlite` declares it in
-  `devDependencies`, because its declarations name no Node type. The graph check and the entry
-  check refuse a package that breaks either rule.
+  `devDependencies`, because its declarations name no Node type. `http.ts` carries
+  `/// <reference types="node" preserve="true" />`, so a consumer with `types: []` resolves
+  `node:http`. The graph check and the entry check refuse a package that breaks these rules.
 - The SQLite install message names `@bombadil/rhizomatic/store/sqlite`, also when the driver is
   loaded as `@bombadil/rhizomatic-store-sqlite`. Its wording must fit both names. **Done in stage
   E1.** The install message, the location message and the unknown-scheme message name both.

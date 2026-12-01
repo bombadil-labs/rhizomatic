@@ -95,17 +95,25 @@ test("the copied package passes", () => passed(run()));
 
 // §10.2, stage E1: each tarball carries its readme and both licence files. npm adds README.md
 // and package.json on its own, but not LICENSE-MIT or LICENSE-APACHE.
+// The npm cache is a new directory under the OS temp directory, so the test runs where the
+// user's cache is read-only.
 test("each of the six tarballs holds README.md, LICENSE-MIT, LICENSE-APACHE and package.json", () => {
-  const pack = spawnSync(
-    "npm",
-    ["pack", "--dry-run", "--json", "--ignore-scripts", "--workspaces", "--include-workspace-root"],
-    {
-      cwd: fileURLToPath(new URL("../implementations/ts/", import.meta.url)),
-      encoding: "utf8",
-      shell: process.platform === "win32",
-      timeout: 120_000,
-    },
-  );
+  const cache = mkdtempSync(join(tmpdir(), "rhz-npm-cache-"));
+  let pack;
+  try {
+    pack = spawnSync(
+      "npm",
+      ["pack", "--dry-run", "--json", "--ignore-scripts", "--workspaces", "--include-workspace-root", "--cache", cache],
+      {
+        cwd: fileURLToPath(new URL("../implementations/ts/", import.meta.url)),
+        encoding: "utf8",
+        shell: process.platform === "win32",
+        timeout: 120_000,
+      },
+    );
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
   assert.equal(pack.status, 0, pack.stderr);
   const tarballs = JSON.parse(pack.stdout);
   assert.equal(tarballs.length, 6);
@@ -425,6 +433,33 @@ test("a tier package whose declarations name a Node builtin and that does not de
   refused(
     run({ tier: { peer: (m) => delete m.dependencies["@types/node"] } }),
     /the declarations of @bombadil\/rhizomatic-peer name a Node builtin \(packages\/peer\/dist\/federation\/http\.d\.ts\), and its dependencies do not declare @types\/node/,
+  );
+});
+
+test("an emitted declaration that names node:http without the preserved node reference fails (§10.2)", () => {
+  refused(
+    run({
+      files: {
+        "federation/http.ts": replace('/// <reference types="node" preserve="true" />\n', ""),
+      },
+    }),
+    /packages\/peer\/dist\/federation\/http\.d\.ts names node:http without \/\/\/ <reference types="node" preserve="true" \/>/,
+  );
+});
+
+test("a side-effect import of a Node builtin counts: without the reference, and without the dependency, it fails (§10.2)", () => {
+  refused(
+    run({ files: { "storage/sqlite-store.ts": (t) => `import "node:fs";\n${t}` } }),
+    /packages\/store-sqlite\/dist\/storage\/sqlite-store\.d\.ts names node:fs without \/\/\/ <reference types="node" preserve="true" \/>/,
+  );
+  refused(
+    run({
+      files: {
+        "storage/sqlite-store.ts": (t) =>
+          `/// <reference types="node" preserve="true" />\nimport "node:fs";\n${t}`,
+      },
+    }),
+    /the declarations of @bombadil\/rhizomatic-store-sqlite name a Node builtin \(packages\/store-sqlite\/dist\/storage\/sqlite-store\.d\.ts\), and its dependencies do not declare @types\/node/,
   );
 });
 
