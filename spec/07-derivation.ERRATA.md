@@ -82,7 +82,7 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   trigger.
 - §5 said that a second negation of a negated prior dedupes to the same id. For a fixed
   binding, author and prior, the negation id changes only when the view hash differs.
-- The hosts negate each prior at most once. They remove a prior from the record of live
+- The hosts negate each prior at most once during a single host run. They remove a prior from the record of live
   emissions before they write its negation. §5 now says this.
 - The TypeScript host removed the prior after the write. A subscriber that ingested during the
   write caused a second negation with another view hash. The review of PR 185 found this.
