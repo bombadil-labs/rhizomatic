@@ -238,12 +238,29 @@ export class DerivationHost {
     const refused = refusedRole(output);
     if (refused !== undefined) return this.suspend(b, refused);
     const out: MaterializationChange[] = [];
+    // A policy negation puts the provenance pointers before `negates`, so it never equals a
+    // function emission (SPEC-7 §5).
+    const negate = (prior: string): MaterializationChange[] => {
+      const claims = claimsFrom(b.spec, b.author, [], from);
+      const pointers = [...claims.pointers, ...makeNegationClaims(b.author, 0, prior).pointers];
+      return this.emitSigned(b, { ...claims, pointers });
+    };
+    // The record drops a prior just before the host writes its negation. A nested ingest during
+    // that write can then negate the priors that still wait, and none is negated twice.
+    const negateLive = (key: string, priors: readonly string[]): void => {
+      for (const prior of priors) {
+        const bucket = b.liveEmissions.get(key);
+        const at = bucket?.indexOf(prior) ?? -1;
+        if (at < 0) continue;
+        bucket!.splice(at, 1);
+        out.push(...negate(prior));
+      }
+    };
     if (b.spec.emit === "supersede") {
       // Wholesale supersession: negate every live emission before emitting anew (G4).
-      for (const prior of [...b.liveEmissions.values()].flat()) {
-        out.push(...this.emitSigned(b, makeNegationClaims(b.author, 0, prior)));
+      for (const [key, priors] of [...b.liveEmissions].map(([k, v]) => [k, [...v]] as const)) {
+        negateLive(key, priors);
       }
-      b.liveEmissions.clear();
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
     for (const substantive of output) {
@@ -252,10 +269,7 @@ export class DerivationHost {
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
       if (keyed !== undefined && key !== "") {
-        for (const prior of b.liveEmissions.get(key) ?? []) {
-          out.push(...this.emitSigned(b, makeNegationClaims(b.author, 0, prior)));
-        }
-        b.liveEmissions.set(key, []);
+        negateLive(key, [...(b.liveEmissions.get(key) ?? [])]);
       }
       const result = this.reactor.ingest(signed);
       if (result.status === "accepted") {
