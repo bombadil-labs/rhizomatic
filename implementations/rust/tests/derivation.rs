@@ -464,6 +464,10 @@ fn verify_refuses_a_hex_that_is_not_the_canonical_hex_of_the_given_view() {
     assert!(!verify_pure_derivation(
         &receipt, &s, &constant, &empty, MOVIE, &hex
     ));
+    let empty_hex = rhizomatic::hview::hview_canonical_hex(&empty);
+    assert!(!verify_pure_derivation(
+        &receipt, &s, &constant, &view, MOVIE, &empty_hex
+    ));
     let zero_bytes = hand_signed(
         &emitted.claims.author,
         constant(&empty, MOVIE).remove(0),
@@ -476,6 +480,24 @@ fn verify_refuses_a_hex_that_is_not_the_canonical_hex_of_the_given_view() {
         &empty,
         MOVIE,
         ""
+    ));
+}
+
+#[test]
+fn verify_returns_false_without_a_panic_for_a_view_with_an_infinite_timestamp() {
+    let (emitted, view) = emitted_after(&[8.0], "did:key:z");
+    let hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let mut bad = view.clone();
+    let entries = bad.props.values_mut().next().unwrap();
+    entries[0].delta.claims.timestamp = f64::INFINITY;
+    let s = spec("binding:avgRating", 10);
+    assert!(!verify_pure_derivation(
+        &emitted,
+        &s,
+        &avg_rating(),
+        &bad,
+        MOVIE,
+        &hex
     ));
 }
 

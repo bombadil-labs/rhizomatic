@@ -305,12 +305,39 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
     expect(
       verifyPureDerivation(receipt, spec, constant, empty, MOVIE, hviewCanonicalHex(view)),
     ).toBe(false);
+    expect(
+      verifyPureDerivation(receipt, spec, constant, view, MOVIE, hviewCanonicalHex(empty)),
+    ).toBe(false);
     const zeroBytes = handSigned(
       emitted.claims.author,
       constant(empty, MOVIE)[0]!,
       contentAddress(new Uint8Array()),
     );
     expect(verifyPureDerivation(zeroBytes, spec, constant, empty, MOVIE, "")).toBe(false);
+  });
+
+  it("verifyPureDerivation returns false, without a throw, for a view with an infinite timestamp", () => {
+    const { emitted, view } = emittedAfter([8]);
+    const [prop, entries] = [...view.props][0]!;
+    const first = entries[0]!;
+    const bad: HView = {
+      id: view.id,
+      props: new Map([
+        [
+          prop,
+          [
+            {
+              ...first,
+              delta: { ...first.delta, claims: { ...first.delta.claims, timestamp: Infinity } },
+            },
+            ...entries.slice(1),
+          ],
+        ],
+      ]),
+    };
+    expect(
+      verifyPureDerivation(emitted, spec, avgRating, bad, MOVIE, hviewCanonicalHex(view)),
+    ).toBe(false);
   });
 
   it("verifyPureDerivation refuses malformed view hex: a trailing f, a newline, zz, a 0x prefix", () => {

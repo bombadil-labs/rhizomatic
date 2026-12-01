@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::cbor::encode;
+use crate::cbor::{encode, CborValue};
 use crate::delta::compute_id;
 use crate::hash::content_address;
 use crate::hview::{hview_to_cbor, HView};
@@ -339,6 +339,16 @@ impl DerivationHost {
     }
 }
 
+/// True when every number in the value is finite, so `encode` does not panic on it.
+fn all_finite(value: &CborValue) -> bool {
+    match value {
+        CborValue::Float(n) => n.is_finite(),
+        CborValue::Array(items) => items.iter().all(all_finite),
+        CborValue::Map(entries) => entries.iter().all(|(_, v)| all_finite(v)),
+        _ => true,
+    }
+}
+
 /// Pure-replay verification (SPEC-7 §4, G5): `view_hex` must be the canonical hex of `view`, and
 /// derived.from must be the content hash of those bytes; then replay the function and compare
 /// content addresses.
@@ -353,7 +363,11 @@ pub fn verify_pure_derivation(
     if verify_delta(emitted) != Verification::Verified {
         return false;
     }
-    let bytes = encode(&hview_to_cbor(view));
+    let rendered = hview_to_cbor(view);
+    if !all_finite(&rendered) {
+        return false;
+    }
+    let bytes = encode(&rendered);
     if hex::encode(&bytes) != view_hex {
         return false;
     }

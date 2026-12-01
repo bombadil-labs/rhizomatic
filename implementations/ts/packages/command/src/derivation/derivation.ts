@@ -255,7 +255,12 @@ export function verifyPureDerivation(
   const fromPtr = emitted.claims.pointers.find(
     (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive",
   );
-  const bytes = encode(hviewToCbor(view));
+  let bytes: Uint8Array;
+  try {
+    bytes = encode(hviewToCbor(view));
+  } catch {
+    return false;
+  }
   if (viewHex !== bytesToHex(bytes)) return false;
   const from = contentAddress(bytes);
   if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
