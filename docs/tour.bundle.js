@@ -5559,6 +5559,9 @@
     }
     return pairs.sort().join("");
   }
+  function viewHexOf(view) {
+    return bytesToHex(encode(hviewToCbor(view)));
+  }
   function provenancePointers(spec, inputHash) {
     return [
       {
@@ -5682,7 +5685,7 @@
         b.liveEmissions.clear();
       }
       const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : void 0;
-      const viewHex = hviewCanonicalHex(view);
+      const viewHex = viewHexOf(view);
       for (const substantive of b.fn(view, change.root)) {
         const claims = derivedClaims(b.spec, b.author, substantive, viewHex);
         const signed = signClaims(claims, b.seedHex);
@@ -5715,7 +5718,7 @@
     const fromPtr = emitted.claims.pointers.find(
       (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive"
     );
-    const hex = hviewCanonicalHex(view);
+    const hex = viewHexOf(view);
     if (viewHex !== hex) return false;
     const from = contentAddress(hexToBytes(hex));
     if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
