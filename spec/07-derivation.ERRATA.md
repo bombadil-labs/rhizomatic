@@ -106,6 +106,9 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - Gap: a running host does not record an emission of its own derived author that arrives
   from another host. After a restart, the rebuilt record holds it. So the two records differ
   for a deployment that shares one seed between hosts.
+- Gap: an unsigned copy of a policy negation can arrive before the host writes the signed
+  one. The store keeps the unsigned copy (issue #190). A running host has dropped the prior
+  from its record. A rebuilt record holds the prior, and the host negates it one more time.
 - Gap: install does not read a `rhizomatic.derived.suspended` annotation. After a restart, a
   suspended binding runs again, and its trigger count starts at zero.
 - `verifyPureDerivation` and `verify_pure_derivation` do not verify a policy negation. The
