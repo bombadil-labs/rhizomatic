@@ -280,24 +280,29 @@ asked to cut a release:
 4. Then run it: `npm run release -- --version 0.12.0-next.0`. The command runs `npm run check`.
    It writes the version to all six `package.json` files and every pin. It updates
    `package-lock.json` with `npm install --package-lock-only`. It checks that the set agrees and
-   runs `npm run build`. If a step fails, it puts every file back. Then it commits, tags
-   `rhizomatic-v<version>` and pushes. A version with no prerelease identifier also needs
-   `--stable`. The command no longer takes `patch`, `minor` or `major`: a bump of a prerelease
+   runs `npm run build`. Then it commits. If a step fails before the commit succeeds, it unstages
+   and restores every file. Then it tags `rhizomatic-v<version>` and pushes. A version with no
+   prerelease identifier also needs `--stable`, and a stable release needs the owner's word. The command no longer takes `patch`, `minor` or `major`: a bump of a prerelease
    gives a stable version. Do NOT use bare `npm version`.
 5. The tag triggers `.github/workflows/release.yml`. `verify` runs the full CI on the tag. Then
    `publish` runs `npm ci`, checks all six against the tag (`node tools/release-set.mjs check
    --tag <tag>`), and runs the green-gate. `tools/publish-set.mjs` then publishes the six in
-   dependency order, the aggregate last, each with `npm publish --provenance` and `--tag next` for
-   a prerelease. No npm tokens, secrets, or OTPs exist anywhere — the registry trusts this repo's
+   dependency order, the aggregate last, each with `npm publish --provenance` and an explicit
+   dist-tag: `--tag next` for a prerelease, `--tag latest` for a stable version. The script refuses
+   a stable version unless `release.yml` was dispatched with the input `stable` set to true. A
+   tag push never publishes a stable version. No npm tokens, secrets, or OTPs exist anywhere — the registry trusts this repo's
    `release.yml` per each package's npmjs.com Trusted Publisher setting. Never reintroduce token
    auth.
 6. The retry rule: before each publish, the script asks npm for `<name>@<version>`. If npm holds
    it, the script compares npm's `dist.shasum` and `dist.integrity` with a local `npm pack` of the
    same package. If they are equal, it skips the package. If they differ, the run stops. So a
    failed run can be re-run with `gh workflow run release.yml -f tag=rhizomatic-v<version>`. The
-   workflow pins an exact Node version, so a re-run packs the same bytes.
+   workflow pins an exact Node version, so a re-run packs the same bytes. The rule applies only
+   to a tag that holds the release tools, from `rhizomatic-v0.12.0-next.0` on. The job runs the
+   tools from the tag, so an older tag cannot be re-run with this workflow.
 7. At the end, the script checks that all six resolve at the version under the dist-tag. Verify it
-   yourself too: `npm view @bombadil/rhizomatic@next version`, and the same for each tier name.
+   yourself too: `npm view @bombadil/rhizomatic@<dist-tag> version`, and the same for each tier
+   name. The dist-tag is `next` for a prerelease and `latest` for a stable version.
 
 Each of the six names needs a Trusted Publisher entry on npmjs.com: GitHub Actions,
 `bombadil-labs/rhizomatic`, workflow `release.yml`, environment blank. npm accepts that entry only
@@ -314,6 +319,6 @@ Failure lore (2026-07-10): `ENEEDAUTH` in the workflow is almost never about log
 the `…/oidc/token/exchange/…` request means the npmjs.com Trusted Publisher fields don't match
 (filename `release.yml`, org `bombadil-labs`, repo `rhizomatic`, environment blank). Never
 `npm install -g npm` inside CI — it half-replaces the running npm tree (missing-sigstore crashes,
-silent auth failures); the workflow pins Node 24 for its bundled npm ≥ 11.5.1. A tag that predates
-a workflow fix can be re-run with `gh workflow run release.yml -f tag=rhizomatic-vX.Y.Z`. A re-run
-of a tag that npm already holds publishes nothing: it verifies each package and skips it.
+silent auth failures); the workflow pins Node 24 for its bundled npm ≥ 11.5.1. A tag from
+`rhizomatic-v0.12.0-next.0` on can be re-run with `gh workflow run release.yml -f tag=<tag>`. A
+re-run of a tag that npm already holds publishes nothing: it verifies each package and skips it.

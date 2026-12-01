@@ -526,20 +526,30 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
   `@bombadil/source` (C-4).
 - Stage E removes both release refusals (C-14) and `tools/check-release-closed.test.mjs`.
   **Done in stage E2.** Decisions (steward, 2026-12-01):
-  - `tools/release-set.mjs` holds one check: all six manifests carry one version, every pin of
-    one package on another is exactly that version, `package-lock.json` agrees, and a given tag is
-    `rhizomatic-v<version>`. The release command, `release.yml` and the tests use it.
+  - `tools/release-set.mjs` holds one check. The six packages are the ones that
+    `packageDirectories` in `tools/package-boundary-scan.mjs` lists. The `workspaces` field must
+    name the same six. All six manifests carry one version, and every pin of one package on another
+    is exactly that version. In `package-lock.json`, each workspace entry has that version and the
+    same pins as its manifest, and no other copy of a set package exists. A given tag must be
+    `rhizomatic-v<version>`. The release command, `release.yml` and the tests use the check.
   - `npm run release -- --version <v>` takes an exact version, greater than the current one. It
     sets the version on the six manifests and their pins, and updates the lockfile through
-    `npm install --package-lock-only`. A failed step before the commit restores every file. `--dry-run` prints the
+    `npm install --package-lock-only`. A failed step before a successful commit unstages and
+    restores every file. `--dry-run` prints the
     plan. `--no-git` and `--skip-gates` let a test run it without git or the gates.
   - The command refuses `patch`, `minor` and `major`. A bump of a prerelease gives a stable
     version, and a stable release needs the owner's word. A stable version also needs `--stable`.
   - `tools/publish-set.mjs` derives the publish order from the manifests: each package after the
     packages that it depends on, the aggregate last. Before each publish, it asks npm for the
     version. A published version must have the `dist.shasum` and `dist.integrity` of a local
-    `npm pack`, or the run stops. An equal one is skipped. At the end, all six must resolve at the
-    version under the dist-tag.
+    `npm pack`, or the run stops. An equal one is skipped. Each publish names its dist-tag: `next`
+    for a prerelease, `latest` for a stable version. At the end, all six must resolve at the
+    version under that dist-tag.
+  - The publish script refuses a stable version without `--stable`. `release.yml` passes it only
+    when a dispatch sets the boolean input `stable`. A tag push never publishes a stable version.
+  - Version comparison follows semver precedence with numeric identifiers of any size.
+  - The release tools run from the tag. A tag from before `rhizomatic-v0.12.0-next.0` holds no
+    release tools, so `release.yml` cannot publish or re-run it.
   - `release.yml` pins Node 24.14.0, so a re-run packs the same bytes.
 - The packed aggregate still says `0.11.0-next.12`, the version of the last published package.
   Stage E sets the new version before any pack leaves the tree.

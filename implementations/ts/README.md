@@ -87,7 +87,7 @@ Publishing is cutting a tag. `npm run release -- --version 0.12.0-next.0` sets o
 commits, tags `rhizomatic-v<version>` and pushes. Add `--dry-run` to see the plan first. The
 [release workflow](../../.github/workflows/release.yml) then runs the full green-gate. It
 publishes the six packages to npm in dependency order, the aggregate last, via **trusted
-publishing** (OIDC: the workflow identity is the credential; no tokens anywhere). A re-run skips a
-package that npm already holds with the same tarball. The registry-side half is each package's
+publishing** (OIDC: the workflow identity is the credential; no tokens anywhere). A prerelease
+goes to the dist-tag `next`. A re-run skips a package that npm already holds with the same tarball. The registry-side half is each package's
 npmjs.com *Trusted Publisher* setting: GitHub Actions, `bombadil-labs/rhizomatic`, workflow
 `release.yml`.
