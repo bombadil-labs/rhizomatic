@@ -352,6 +352,11 @@ fn all_finite(value: &CborValue) -> bool {
 /// Pure-replay verification (SPEC-7 §4, G5): `view_hex` must be the canonical hex of `view`, and
 /// derived.from must be the content hash of those bytes; then replay the function and compare
 /// content addresses.
+///
+/// # Panics
+/// The `view` must come from the reactor, or from decoded canonical bytes with readings of a
+/// built registry. A hand-built typed view with a reading that cannot be hashed can panic
+/// (issue #181).
 pub fn verify_pure_derivation(
     emitted: &Delta,
     spec: &BindingSpec,

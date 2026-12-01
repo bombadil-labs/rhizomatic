@@ -14,7 +14,7 @@ import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.j
 import { hviewCanonicalHex, hviewToCbor } from "../packages/algebra/src/algebra/hview.js";
 import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { VOCAB_PREFIX } from "../packages/algebra/src/schema-load/schema-deltas.js";
-import type { Claims, Delta, HView, Pointer } from "../src/index.js";
+import type { Claims, Delta, HView, Pointer, Schema } from "../src/index.js";
 
 const DERIVED_SEED = "0d".repeat(32);
 const MOVIE = "movie:matrix";
@@ -329,6 +329,39 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
             {
               ...first,
               delta: { ...first.delta, claims: { ...first.delta.claims, timestamp: Infinity } },
+            },
+            ...entries.slice(1),
+          ],
+        ],
+      ]),
+    };
+    expect(
+      verifyPureDerivation(emitted, spec, avgRating, bad, MOVIE, hviewCanonicalHex(view)),
+    ).toBe(false);
+  });
+
+  it("verifyPureDerivation returns false, without a throw, for an expanded pointer whose reading has absentAs Infinity [gap: Rust panics on this input, rhizomatic#181]", () => {
+    const { emitted, view } = emittedAfter([8]);
+    const [prop, entries] = [...view.props][0]!;
+    const first = entries[0]!;
+    const reading: Schema = {
+      props: new Map(),
+      default: {
+        kind: "absentAs",
+        constant: Infinity,
+        then: { kind: "pick", order: { kind: "lexById" } },
+      },
+    };
+    const bad: HView = {
+      id: view.id,
+      props: new Map([
+        [
+          prop,
+          [
+            {
+              ...first,
+              expanded: new Map([[0, { id: MOVIE, props: new Map() }]]),
+              readings: new Map([[0, reading]]),
             },
             ...entries.slice(1),
           ],

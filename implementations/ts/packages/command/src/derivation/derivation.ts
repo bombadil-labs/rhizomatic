@@ -236,7 +236,7 @@ export class DerivationHost {
 // must be the content hash of those bytes; recompute the emission from (fn, view) and compare
 // content addresses; the signature must also verify. It reads the own copy of the
 // emitted delta (`ownDelta`), once; a delta of the wrong shape or with invalid claims does not
-// verify.
+// verify. It answers false for a view that it cannot render.
 export function verifyPureDerivation(
   given: Delta,
   spec: BindingSpec,
