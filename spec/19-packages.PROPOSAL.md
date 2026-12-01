@@ -546,20 +546,24 @@ tests, examples and tools import.
 **D-3. `default-members` names every package.** A plain `cargo test`, `cargo clippy` or
 `cargo fmt` covers the whole workspace. `tools/check-rust-workspace.mjs` reads `cargo metadata`.
 It refuses a default member set that differs from the member set, and a directory under `crates/`
-that is not a member. It confirms that `cargo fmt` formats every file of every member.
+that is not a member. It confirms that `cargo fmt --check` reads the 79 module files of the map
+and the four member roots. It does not check the files of `tests/` and `examples/`.
 
 **D-4. A moved file kept its text.** Each member root declares its own modules and brings the
-modules of lower crates in with private `use` lines (`use rhizomatic_algebra::{delta, types};`).
-A path such as `crate::types::Delta` in a moved file thus resolves unchanged. A file names a
-lower module as `crate::<module>`, never `rhizomatic_algebra::`. Only three `include_str!`
-literals changed, because their depth changed: `eval.rs:1269`, `eval.rs:1478` and
-`materialization_source.rs:884`. The rustdoc of every package builds with `-D warnings` for the
-host and for `wasm32`, so a broken link fails CI.
+modules of lower crates in with private `use` lines, for example
+`use rhizomatic_algebra::{cbor, delta, hash, json_profile, set, types};` in `store`. A path such
+as `crate::types::Delta` in a moved file thus resolves unchanged. A member file other than a
+crate root names a lower module as `crate::<module>`, never `rhizomatic_algebra::`. In the move,
+only three `include_str!` path literals changed, because their depth changed: `eval.rs:1270`,
+`eval.rs:1478` and `materialization_source.rs:884`. After the move, D4 changed doc comments only:
+the broken link in `alias.rs` and the plan reference in the three `<tier>_internal` files.
+`cargo doc --no-deps` builds the rustdoc of the five packages with `-D warnings`, for the host
+and for `wasm32`, in CI. A broken link fails it.
 
 **D-5. The facade re-exports whole modules.** `rhizomatic`'s `lib.rs` has 69 module re-exports
 (`pub use rhizomatic_algebra::sign;`), its own conditional `pub mod wasm`, and the 42 root
 `pub use` lines with their names. The `#[doc(hidden)]` and `cfg` attributes stay on the same
-names. Every facade path kept its meaning. `ordinary_journal` had four stacked
+names. Every path of the facade record (D-15) kept its meaning. `ordinary_journal` had four stacked
 `#[doc(hidden)]` attributes; it now has one.
 
 **D-6. Each provider crate has an `internal` module, and the facade omits it.** A workspace gives
@@ -577,13 +581,15 @@ cannot make a `CaptureBasisChecker`. The inventory classes the internal modules 
 
 **D-7. The two manifest functions are in `algebra`.** `make_manifest_claims` and
 `manifest_member_ids` moved from `reactor.rs` to `delta.rs`. `reactor.rs` re-exports both, so
-their old paths resolve. `pack.rs` imports them from `delta`. This removed the one upward edge.
+their old paths resolve. `pack.rs` imports `manifest_member_ids` from `delta`. This removed the
+one upward edge.
 
 **D-8. `command` does not depend on `store`.** Its manifest names `algebra` and `peer` only. It
 reaches store types through `peer` (SPEC-16 MR-22), as the TypeScript `command` package does.
 
-**D-9. `wasm.rs` and the `cdylib` stay in the facade.** The artifact kept its name and path. The
-host-only dependencies (`tiny_http`, `ureq`, `tempfile`) are in `peer`'s manifest.
+**D-9. `wasm.rs` and the `cdylib` stay in the facade.** The artifact kept its name and path.
+`peer`'s manifest declares `tiny_http`, `ureq` and `tempfile` for targets other than `wasm32`
+only. The facade declares `tiny_http` and `tempfile` as dev-dependencies for those targets.
 `tools/check-rust-wasm-artifact.mjs` loads the fresh module and runs the canonical-bytes vector
 through it. `docs/rust-witness.wasm` was not rebuilt.
 
@@ -600,19 +606,24 @@ unit tests stayed in their files, because 23 of them use private items of `memor
 facade set `test = false`. A plain `cargo test` also builds five doc-test programs.
 
 **D-12. A gate that selects tests by a filter states its package and requires a count.** Each
-such call names `-p <package>` and fails unless the output reports the named passes
+such call in `tools/*.mjs`, in CI and in the agent rules names `-p <package>` and fails unless the output reports the named passes
 (`tools/cargo-test-count.mjs`). A filter on the wrong package passes cargo with zero tests, so it
 fails the count.
 
 **D-13. One Rust source map.** `rustMap` in `tools/package-boundary-scan.mjs` gives each module
-its crate, package and path. No tool names a Rust source path. The tools, the Rust tests that read
-source and the five `#[path]` literals of `tests/private_source.rs` read the map or are checked
-against it.
+its crate, package and path. The source-map check refuses a Rust source path in a tool, a
+workflow, `docs/process`, or a Rust test or example; the map, the shared read file and the
+check's test are exempt. The tools and the Rust tests that read source take their paths from the
+map. `tests/private_source.rs` has six `#[path]` literals: one names a test-support file, and the
+check compares the five that name `algebra` files with the map.
 
 **D-14. The inventory records the crate of each export, and the check enforces the tiers.**
-`contracts/command/rust-exports.json` records the `crate` of each row and the `route` of each
-dependency. Only the facade root gets the aggregate exception. The check reads the manifest
-graph. It refuses an upward dependency, a dependency that PK-2 forbids also when no file uses it,
+`contracts/command/rust-exports.json` records the `crate` of each row. Each dependency row
+with a `crate::` path (forms `syn-import` and `syn-resolved-path`) also records its `route`. A
+third-party row, such as `serde_json::Value`, has no route; 1,680 of the 11,711 rows are of that
+kind. Only the facade root has the region `compatibility-aggregate`. The owner rules exempt the
+`syn-import` rows of the facade root and of each member root (region `crate-root`); every other
+rule applies to them. The check reads the manifest graph. It refuses an upward dependency, a dependency that PK-2 forbids also when no file uses it,
 an edge that the member manifest does not declare, and an unused lower module in a root's `use`
 line. `command` may reach `store` and `reactor` items through `materialization_peer` (MR-22).
 
@@ -620,8 +631,11 @@ line. `command` may reach `store` and `reactor` items through `materialization_p
 changed no vector and no witness result. The four added paths are
 `materialization_source::CaptureBasisChecker`, its `validate` method,
 `delta::make_manifest_claims` and `delta::manifest_member_ids`. `contracts/command/rust-facade.json`
-records every facade path with its item, its `cfg` and its doc visibility. The move left it
-unchanged. The check refuses any difference, and `--adopt-facade` rewrites it only for a reviewed
+records 1,598 facade paths with the item, the `cfg` and the doc visibility of each. It lists each
+public module of the facade root and each public item of that module, with its methods,
+variants and trait items, and each root item. It does not list the methods of a type through
+another path that re-exports the type: `rhizomatic::set::DeltaSet::new` is listed, and
+`rhizomatic::DeltaSet::new` is not. The move left it unchanged. The check refuses any difference, and `--adopt-facade` rewrites it only for a reviewed
 change.
 
 Measured in D3 (#174):

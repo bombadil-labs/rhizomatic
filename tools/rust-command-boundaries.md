@@ -236,14 +236,16 @@ rules read text. `tools/check-rust-workspace.mjs` checks the build that D-10 req
 
 ## The workspace check (SPEC-19 D-3, D-4, D-5, D-10)
 
-`node tools/check-rust-workspace.mjs` reads Cargo itself, not the manifest text. CI runs it in the
+`node tools/check-rust-workspace.mjs` reads Cargo's own output (`cargo metadata`, `cargo fmt` and
+Cargo's JSON messages), not the manifest text. It also reads source lines. CI runs it in the
 Rust job after `cargo test`, because it builds the `witness` program again and that build is then
 fresh. It refuses:
 
 - a workspace member that is not a default member, a default member that is not a workspace
   member, and a directory under `crates/` that is not a member (D-3). A plain `cargo test`,
   `cargo clippy` or `cargo fmt` thus covers every package;
-- a file of the map that `cargo fmt --check` does not read (D-3);
+- a module file of the map or a member root that `cargo fmt --check` does not read (D-3). The
+  check does not read the files of `tests/` and `examples/`;
 - a line of a member file, other than a crate root, that names a tier crate (`rhizomatic_algebra`).
   A file names a module of a lower crate as `crate::<module>`, through the private `use` line of
   its root (D-4);
@@ -256,8 +258,12 @@ fresh. It refuses:
 - a build of the `witness` program that compiles `rhizomatic-peer` without `wrong-holders` (D-10).
 
 The check reads the features from Cargo's JSON messages. `tools/check-rust-workspace.test.mjs`
-plants each refusal. A fixture workspace proves that a dependency in `command` that turns the
-feature on makes the feature-off observation fail.
+runs the live checks and plants these failures: a formatter run that misses a member file; a
+tier crate path in a member file; three wrong facade root lines; a test file that names a tier
+crate; default members that differ from the members; a feature-off clippy that misses a package;
+a directory under `crates/` that is not a member; and, in a fixture workspace, a dependency in
+`command` that turns the feature on. It does not plant a `witness` build without the feature. A
+fixture run shows only that the feature is on there.
 
 ## The WASM artifact (SPEC-19 D-9)
 

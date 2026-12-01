@@ -232,14 +232,16 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   `tests/` directory. `tools/check-rust-test-programs.test.mjs` refuses one.
 - A plain `cargo test` also links three unit-test binaries, one each for `algebra` (2 tests),
   `store` (26) and `peer` (1). `command` and the facade set `test = false` on their libraries.
-  It also builds five doc-test programs, one for each package.
+  It also builds five doc-test programs, one for each package, and runs the 5 tests of the
+  example `command_fixture` (`test = true`).
 - Cargo links each test target with its own copy of the crate and every dependency. 74 targets
   wrote about 10 GB per build.
 - To add a test file, put it in `tests/` and add a `mod <file>;` line to `tests/witness.rs`.
   Do not add a `[[test]]` target. `tools/check-rust-test-programs.test.mjs` refuses one.
 - To run a subset, filter by module: `cargo test store_vectors::`. The old form
-  `cargo test --test store_vectors` no longer exists. A tool that filters names the package with
-  `-p` and counts the passes (`tools/rust-command-boundaries.md`, "The count rule").
+  `cargo test --test store_vectors` no longer exists. A tool in `tools/*.mjs` that filters names
+  the package with `-p` and counts the passes (`tools/rust-command-boundaries.md`, "The count
+  rule").
 - Remove a worktree when its PR merges.
 - A reviewer deletes its `target` directory when it finishes.
 - To share one build directory between worktrees, set `CARGO_TARGET_DIR` to one path. Run those

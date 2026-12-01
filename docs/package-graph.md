@@ -351,57 +351,65 @@ facade, and also the workspace root. [spec/19-packages.PROPOSAL.md](../spec/19-p
 | `rhizomatic-command` | `crates/command/Cargo.toml` | `command-data`, `command`, `derivation` |
 | `rhizomatic` | `Cargo.toml` (the workspace root) | the facade: `src/lib.rs` and `src/wasm.rs` |
 
-- A module is one file, `crates/<crate>/src/<module>.rs`. Its owner comes from the owner
-  function of `examples/command_inventory.rs`. Its crate must be the `package` of that owner's
-  card in [BOUNDARIES.json](../contracts/command/BOUNDARIES.json).
-- `rustMap` in `tools/package-boundary-scan.mjs` gives each module its crate. No other tool names
-  a Rust source path (D-13).
-- Each member manifest sets `publish = false` and `autotests = false`, and names only the lower
-  crates that it uses. `command` names `algebra` and `peer`, not `store` (D-8).
+- A module of a tier crate is one file, `crates/<crate>/src/<module>.rs`. Its owner comes from
+  the owner function of `examples/command_inventory.rs`. Its crate must be the `package` of that
+  owner's card in [BOUNDARIES.json](../contracts/command/BOUNDARIES.json).
+- `rustMap` in `tools/package-boundary-scan.mjs` gives each module its crate. The source-map
+  check refuses a Rust source path in a tool, a workflow, `docs/process`, or a Rust test or
+  example. The map, the shared read file and the check's own test are exempt (D-13).
+- Each member manifest sets `publish = false` and `autotests = false`. It declares only lower
+  crates as dependencies. `command` declares `algebra` and `peer`, not `store` (D-8).
 - `[workspace.dependencies]` in the root manifest states each shared third-party version once.
   The profiles are in the root manifest only.
 - `default-members` names every package, so a plain `cargo` command covers the workspace (D-3).
-- The tests and examples belong to the facade, and use only the facade paths (`rhizomatic::`).
+- The tests and examples belong to the facade. Outside line comments, a test, an example or a
+  `tools/*.rs` file names no tier crate; it uses the facade paths (`rhizomatic::`).
 - The feature `wrong-holders` belongs to `rhizomatic-peer`. The facade forwards it, and its tests
   turn it on (D-10).
 
 ### Imports
 
-- A file names a module of its own crate or of a lower crate as `crate::<module>`. It never
-  names a tier crate (`rhizomatic_algebra`) (D-4).
-- A member root (`crates/<crate>/src/lib.rs`) holds only `mod` lines and private `use` lines. The
-  `use` lines bring the modules of lower crates into the root:
-  `use rhizomatic_algebra::{delta, hash, set, types};`. A `use` line names only modules and items
-  that a file of the crate uses.
+- A member file other than a crate root names a module of its own crate or of a lower crate as
+  `crate::<module>`. It never names a tier crate (`rhizomatic_algebra`) (D-4).
+- A member root (`crates/<crate>/src/lib.rs`) holds only `mod` declarations, private `use` lines
+  and inner attributes. The `use` lines bring the modules of lower crates into the root, for
+  example `use rhizomatic_algebra::{cbor, delta, hash, json_profile, set, types};` in `store`. The
+  check refuses a lower module or item in that line that no file of the crate uses.
 - The facade root re-exports each public module whole: `pub use rhizomatic_algebra::sign;`. It
   keeps the `#[doc(hidden)]` and `cfg` attributes of the member's `pub mod` line (D-5).
 - A function that a higher crate needs and that the facade does not publish goes in the providing
   crate's `<tier>_internal` module. That module is a `#[doc(hidden)] pub mod`, and the facade does
   not re-export it (D-6).
-- The tier order and the owner rules of `BOUNDARIES.json` apply to every use (PK-2, PK-3).
+- The tier order and the owner rules of `BOUNDARIES.json` apply to each use in a member file
+  (PK-2, PK-3). The import rows of a crate root and the routes of `rustRoutes` have the
+  exceptions that `tools/rust-command-boundaries.md` states.
 
 ### How to add a Rust module
 
-Each recipe ends green on `node tools/check-package-graph.mjs`,
-`node tools/check-rust-command-boundaries.mjs` and, in `implementations/rust`,
-`node ../../tools/check-rust-workspace.mjs`.
+The recipe ends green on `node tools/check-package-graph.mjs`,
+`node --test tools/check-rust-source-map.test.mjs`, `node tools/check-rust-command-boundaries.mjs`
+and `node tools/check-rust-workspace.mjs`, from the repository root.
 
 1. Put the file in `crates/<crate>/src/<module>.rs`. The module name must be unique in the
    workspace.
 2. Add the module to the list of its crate in `rustMap` (`tools/package-boundary-scan.mjs`).
+   `tools/check-rust-source-map.test.mjs` pins the number of modules (79 today). Change that
+   number by one.
 3. Add `pub mod <module>;` (or `mod <module>;` for a private module) to the member root, with any
    `#[doc(hidden)]` or `cfg` attribute.
 4. If the owner function of `examples/command_inventory.rs` does not know the module, add it
-   there. A module with no owner is `unclassified`, and the check refuses it.
+   there. A module with no owner is `unclassified`, and the generator refuses it.
 5. If a file of a higher crate uses the module, add the module to the `use` line of that crate's
    root.
 6. If the module is public, add `pub use rhizomatic_<crate>::<module>;` to the facade root
-   (`src/lib.rs`) with the same attributes. A new facade path is a change to the facade, so run
-   `node tools/check-rust-command-boundaries.mjs --adopt-facade` and review the diff of
+   (`src/lib.rs`) with the same attributes. A new facade path is a change to the facade.
+7. Run `node tools/check-rust-command-boundaries.mjs --adopt`, with `--adopt-facade` too when the
+   facade changed. One run must take both flags: the tool writes the inventory, then the facade
+   record, and then checks both. `--adopt-facade` alone checks the old inventory and fails.
+   `--adopt` adds the new rows to `contracts/command/rust-exports.json` with the generator's
+   text. Write the classification and semantics of each new row by hand if that text is not
+   true. A later `--adopt` keeps hand-written text. Review the diff of
    `contracts/command/rust-facade.json`.
-7. Run `node tools/check-rust-command-boundaries.mjs --adopt`. It adds the new rows to
-   `contracts/command/rust-exports.json` with the generator's text. Write the classification and
-   semantics of each new row by hand if that text is not true. `--adopt` keeps hand-written text.
 8. A function for a higher crate goes in `<tier>_internal` and in
    `contracts/command/rust-internal.json`, with the owners that may import it. `--adopt` never
    writes that record.

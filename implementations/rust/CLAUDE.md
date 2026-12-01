@@ -22,7 +22,8 @@ committing. Run them in `implementations/rust`, the workspace root. Every packag
 member, so each command covers the whole workspace. CI also runs these, in the same directory:
 
 - `cargo clippy --lib -- -D warnings`: the feature-off gate (no `wrong-holders`).
-- `node ../../tools/check-rust-workspace.mjs`, after `cargo test` (`tools/rust-command-boundaries.md`).
+- `node ../../tools/check-rust-workspace.mjs`, after `cargo test`
+  (`../../tools/rust-command-boundaries.md`).
 - `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, for the host and for
   `--target wasm32-unknown-unknown`. A broken intra-doc link fails it.
 
@@ -56,9 +57,14 @@ Copy-Item target\wasm32-unknown-unknown\release\rhizomatic.wasm ..\..\docs\rust-
 
 The ABI lives in the facade's `src/wasm.rs` (JSON request/response over a hand-rolled (ptr, len)
 interface — no wasm-bindgen). `crates/peer/src/http.rs` is host-only (`#[cfg]`-gated), and so are
-the peer crate's `tiny_http`, `ureq` and `tempfile` dependencies. CI builds and clippy-checks the
-wasm target on every push. Then `node ../../tools/check-rust-wasm-artifact.mjs` loads the fresh
-module and runs the canonical-bytes vector through it.
+the peer crate's `tiny_http`, `ureq` and `tempfile` dependencies. The Rust CI job clippy-checks
+and builds the wasm target. It runs on a pull request and on a push to `main`, when the change is
+not Markdown alone. After the build, this command loads the fresh module and runs the
+canonical-bytes vector through it:
+
+```
+node ../../tools/check-rust-wasm-artifact.mjs target/wasm32-unknown-unknown/release/rhizomatic.wasm
+```
 
 ## Conventions
 
@@ -104,8 +110,9 @@ examples/       fixtures and the export inventory generator (command_inventory.r
   functions that a higher tier calls (D-6).
 - `rustMap` in `../../tools/package-boundary-scan.mjs` gives each module its crate.
   `../../docs/package-graph.md` says how to add a module.
-- Unit tests stay in their files: `algebra` has 2, `store` 26 and `peer` 1. Every other test is
-  in the facade's `tests/`.
+- Unit tests stay in their files: `algebra` has 2, `store` 26 and `peer` 1.
+- The facade's `tests/` holds the two test programs. `examples/command_fixture.rs` is also a test
+  target (`test = true` in `Cargo.toml`) and holds 5 tests.
 
 ```
 tests/          each file is a module of a test program, almost always witness.rs (AGENTS.md, "Build size");
