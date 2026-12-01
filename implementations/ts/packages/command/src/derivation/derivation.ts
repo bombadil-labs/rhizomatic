@@ -238,12 +238,13 @@ export class DerivationHost {
     const refused = refusedRole(output);
     if (refused !== undefined) return this.suspend(b, refused);
     const out: MaterializationChange[] = [];
-    // A policy negation carries the provenance pointers after `negates` (SPEC-7 §5).
-    const negate = (prior: string): MaterializationChange[] =>
-      this.emitSigned(
-        b,
-        claimsFrom(b.spec, b.author, makeNegationClaims(b.author, 0, prior).pointers, from),
-      );
+    // A policy negation puts the provenance pointers before `negates`, so it never equals a
+    // function emission (SPEC-7 §5).
+    const negate = (prior: string): MaterializationChange[] => {
+      const claims = claimsFrom(b.spec, b.author, [], from);
+      const pointers = [...claims.pointers, ...makeNegationClaims(b.author, 0, prior).pointers];
+      return this.emitSigned(b, { ...claims, pointers });
+    };
     if (b.spec.emit === "supersede") {
       // Wholesale supersession: negate every live emission before emitting anew (G4).
       for (const prior of [...b.liveEmissions.values()].flat()) out.push(...negate(prior));

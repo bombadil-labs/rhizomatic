@@ -321,10 +321,14 @@ impl DerivationHost {
         let mut out = Vec::new();
         // derived.from names the view the function reads, not the queued change's snapshot.
         let from = content_address(&encode(&hview_to_cbor(&view)));
-        // A policy negation carries the provenance pointers after `negates` (SPEC-7 §5).
+        // A policy negation puts the provenance pointers before `negates`, so it never equals a
+        // function emission (SPEC-7 §5).
         let negation = |prior: &str| {
-            let pointers = make_negation_claims(&author, 0.0, prior, None).pointers;
-            claims_from(&spec, &author, pointers, &from)
+            let mut claims = claims_from(&spec, &author, Vec::new(), &from);
+            claims
+                .pointers
+                .extend(make_negation_claims(&author, 0.0, prior, None).pointers);
+            claims
         };
         if emit == Emit::Supersede {
             // Wholesale supersession: negate every live emission before emitting anew (G4).

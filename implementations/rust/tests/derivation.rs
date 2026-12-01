@@ -774,7 +774,7 @@ fn verify_refuses_two_derived_from_pointers_whether_the_first_is_foreign_or_genu
 // --- a policy negation carries the three provenance pointers (SPEC-7 §5, #180) ---------------------
 
 const SUPERSEDE_NEGATION_ID: &str =
-    "1e206ce403a3c11874afb7aa070308953ab5cb9ce7ea86ac40074380050f7857314c";
+    "1e201bbb252eca7b6322e36c384863f25b67deea9cdd1aba2595309f0d3d3fa420bf";
 
 fn negations_by(host: &DerivationHost, author: &str) -> Vec<rhizomatic::types::Delta> {
     #[allow(deprecated)] // the deprecated whole-set reactor method is this test's oracle
@@ -797,13 +797,6 @@ fn negation_pointers(prior: &str, fn_id: &str, from: &str, binding: &str) -> Vec
     };
     vec![
         Pointer {
-            role: "negates".to_string(),
-            target: Target::Delta(rhizomatic::types::DeltaRef {
-                delta: prior.to_string(),
-                context: None,
-            }),
-        },
-        Pointer {
             role: vocab("derived.by"),
             target: entity(fn_id),
         },
@@ -814,6 +807,13 @@ fn negation_pointers(prior: &str, fn_id: &str, from: &str, binding: &str) -> Vec
         Pointer {
             role: vocab("derived.under"),
             target: entity(binding),
+        },
+        Pointer {
+            role: "negates".to_string(),
+            target: Target::Delta(rhizomatic::types::DeltaRef {
+                delta: prior.to_string(),
+                context: None,
+            }),
         },
     ]
 }
@@ -914,6 +914,53 @@ fn supersede_negates_each_prior_once_and_writes_no_second_negation_for_a_negated
     assert_eq!(w.host.reactor.negations_of(&w.emitted[0]).len(), 1);
     assert_eq!(w.host.reactor.negations_of(&w.emitted[1]).len(), 1);
     assert!(w.host.reactor.negations_of(&w.emitted[2]).is_empty());
+}
+
+#[test]
+fn supersede_function_output_that_negates_the_prior_stays_distinct_and_the_next_trigger_negates_it_once(
+) {
+    let mut reactor = Reactor::new();
+    reactor
+        .register("movie", movie_body(), &[MOVIE.to_string()], None)
+        .unwrap();
+    let mut host = DerivationHost::new(reactor);
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<HView>::new()));
+    let output = std::rc::Rc::new(std::cell::RefCell::new(None::<Vec<Vec<Pointer>>>));
+    let (seen_in, output_in) = (seen.clone(), output.clone());
+    let inner = avg_rating();
+    let author = host.install(
+        spec("binding:avgRating", 10),
+        Box::new(move |v: &HView, r: &str| {
+            seen_in.borrow_mut().push(v.clone());
+            output_in.borrow().clone().unwrap_or_else(|| inner(v, r))
+        }),
+        DERIVED_SEED,
+    );
+    host.ingest(make_delta(rating_claim(1.0, "did:key:z0", 8.0), None).unwrap());
+    let view = host.reactor.materialized_view("movie", MOVIE).unwrap();
+    let p = view.props["derived:avgRating"][0].delta.id.clone();
+    let negates_p = negation_pointers(&p, "", "", "").split_off(3);
+    *output.borrow_mut() = Some(vec![negates_p]);
+    host.ingest(make_delta(rating_claim(2.0, "did:key:z1", 9.0), None).unwrap());
+    let own: Vec<_> = negations_by(&host, &author)
+        .into_iter()
+        .filter(|d| d.claims.pointers[0].role == "negates")
+        .collect();
+    assert_eq!(own.len(), 1);
+    let mut expected = negation_pointers(
+        &p,
+        "fn:avgRating",
+        &hash_of(&seen.borrow()[1]),
+        "binding:avgRating",
+    );
+    expected.rotate_right(1);
+    assert_eq!(own[0].claims.pointers, expected);
+    *output.borrow_mut() = Some(Vec::new());
+    host.ingest(make_delta(rating_claim(3.0, "did:key:z2", 7.0), None).unwrap());
+    assert_eq!(host.reactor.negations_of(&own[0].id).len(), 1);
+    assert_eq!(host.reactor.negations_of(&p).len(), 2);
+    let view = host.reactor.materialized_view("movie", MOVIE).unwrap();
+    assert!(!view.props.contains_key("derived:avgRating"));
 }
 
 // --- keyed emission (G4): supersede per-subject ---------------------------------------------------

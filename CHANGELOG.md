@@ -12,8 +12,9 @@ packages together.
 ### ⚠️ Breaking: policy negations carry provenance (issue #180)
 
 - A negation that the host writes under `supersede` or `keyed` now carries
-  `rhizomatic.derived.by`, `rhizomatic.derived.from` and `rhizomatic.derived.under`, after its
+  `rhizomatic.derived.by`, `rhizomatic.derived.from` and `rhizomatic.derived.under`, before its
   `negates` pointer.
+- A policy negation never equals a function emission.
 - Its `rhizomatic.derived.from` names the view that the function read in the trigger that wrote
   the negation.
 - The id of each policy negation changes. No migration ships.

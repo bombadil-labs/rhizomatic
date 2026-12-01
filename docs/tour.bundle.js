@@ -5701,10 +5701,11 @@
       const refused = refusedRole(output);
       if (refused !== void 0) return this.suspend(b, refused);
       const out = [];
-      const negate = (prior) => this.emitSigned(
-        b,
-        claimsFrom(b.spec, b.author, makeNegationClaims(b.author, 0, prior).pointers, from)
-      );
+      const negate = (prior) => {
+        const claims = claimsFrom(b.spec, b.author, [], from);
+        const pointers = [...claims.pointers, ...makeNegationClaims(b.author, 0, prior).pointers];
+        return this.emitSigned(b, { ...claims, pointers });
+      };
       if (b.spec.emit === "supersede") {
         for (const prior of [...b.liveEmissions.values()].flat()) out.push(...negate(prior));
         b.liveEmissions.clear();

@@ -70,16 +70,23 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   included.
 - Both hosts wrote a policy negation with only the `negates` pointer.
 - Decision (Myk, in chat, 2026-11-30): each policy negation carries `rhizomatic.derived.by`,
-  `rhizomatic.derived.from` and `rhizomatic.derived.under`, after `negates`.
+  `rhizomatic.derived.from` and `rhizomatic.derived.under`.
+- Decision (review of PR 185): the three provenance pointers come first, then `negates`.
+- A function output can hold a `negates` pointer. With `negates` first, a function emission
+  could equal the policy negation of the same prior in the same trigger.
+- Ingest then answered `duplicate`. The host did not record the function emission as live, and
+  no later trigger negated it.
+- A function emission ends with `rhizomatic.derived.under`. A policy negation ends with
+  `negates`. So a policy negation never equals a function emission.
 - `rhizomatic.derived.from` on a negation names the view that the function read in that
   trigger.
-- §5 said that a second negation of a negated prior dedupes to the same id. With
-  `rhizomatic.derived.from`, a negation from a later trigger gets another id.
+- §5 said that a second negation of a negated prior dedupes to the same id. For a fixed
+  binding, author and prior, the negation id changes only when the view hash differs.
 - The hosts already negated each prior at most once. They remove a prior from the record of
   live emissions when they negate it. §5 now says this.
 - The id of each policy negation changes. No migration ships.
 - Gap: the record of live emissions is in memory. It starts empty when a binding is installed.
   After a restart, the host does not negate the emissions of the earlier run.
-- `verifyPureDerivation` and `verify_pure_derivation` never verified a negation. The function
-  output holds no `negates` pointer, so the replay cannot rebuild one. This stays so.
+- `verifyPureDerivation` and `verify_pure_derivation` do not verify a policy negation. The
+  replay rebuilds function emissions only. This stays so.
 
