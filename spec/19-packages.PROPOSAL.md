@@ -508,16 +508,27 @@ build emits. `tools/check-build-clean.test.mjs` proves it.
 
 ### 10.2 Owed by stages C and D to stage E
 
+Stage E1 closed six items. Each item keeps its first text.
+
 - No tier manifest declares `@types/node`. The source of `peer` and `store-sqlite` imports `node:`
-  modules.
+  modules. **Done in stage E1.** `peer` declares it in `dependencies`, with the range `*`,
+  because its emitted `federation/http.d.ts` imports `node:http`. `store-sqlite` declares it in
+  `devDependencies`, because its declarations name no Node type. The graph check and the entry
+  check refuse a package that breaks either rule.
 - The SQLite install message names `@bombadil/rhizomatic/store/sqlite`, also when the driver is
-  loaded as `@bombadil/rhizomatic-store-sqlite`. Its wording must fit both names.
-- The tier packages have no `LICENSE-MIT`, `LICENSE-APACHE` or `README.md`.
-- The `source` condition gets a namespaced name.
+  loaded as `@bombadil/rhizomatic-store-sqlite`. Its wording must fit both names. **Done in stage
+  E1.** The install message, the location message and the unknown-scheme message name both.
+- The tier packages have no `LICENSE-MIT`, `LICENSE-APACHE` or `README.md`. **Done in stage E1.**
+  Each tier manifest lists the three files, and a test packs the six packages and finds them.
+- The `source` condition gets a namespaced name. **Done in stage E1.** The name is
+  `@bombadil/source` (C-4).
 - Stage E removes both release refusals (C-14) and `tools/check-release-closed.test.mjs`.
 - The packed aggregate still says `0.11.0-next.12`, the version of the last published package.
   Stage E sets the new version before any pack leaves the tree.
-- No tier manifest exports `./package.json`. Stage E decides whether to export it.
+- No tier manifest exports `./package.json`. Stage E decides whether to export it. **Done in
+  stage E1.** Decision (steward): every package, the aggregate and the five tiers, exports
+  `./package.json`. The pin of the aggregate export map holds it. The three frozen surfaces do
+  not change.
 - The aggregate's main entry forwards `servePeer`, `offerFor` and `pullFromUrl` from
   `@bombadil/rhizomatic-peer/node/http`, as the frozen surface requires. The release notes tell a
   browser consumer to import `@bombadil/rhizomatic-peer`.
@@ -525,6 +536,8 @@ build emits. `tools/check-build-clean.test.mjs` proves it.
   change, 574 of 574 tests, and one copy of `@bombadil/rhizomatic-store`. Stage E repeats it on the
   release candidates.
 - Every Rust package sets `publish = false`. Stage E decides whether the crates go to crates.io.
+  **Done in stage E1.** Decision (steward, 2026-12-01): not now; the Rust packages keep
+  `publish = false` until a consumer asks.
 
 ### 10.3 Stage D decisions (settled)
 
