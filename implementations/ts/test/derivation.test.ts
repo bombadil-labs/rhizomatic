@@ -1367,6 +1367,23 @@ describe("several sources reach one binding through one composed HyperView (SPEC
         .map((p) => (p.target as { value: unknown }).value)
         .filter((v): v is number => typeof v === "number");
     });
+  const children = (view: HView) =>
+    (view.props.get("members") ?? [])
+      .map((entry) => {
+        const at = entry.delta.claims.pointers.findIndex((p) => p.role === "member");
+        const target = entry.delta.claims.pointers[at]!.target;
+        const child = entry.expanded?.get(at);
+        return {
+          member: target.kind === "entity" ? target.entity.id : undefined,
+          id: child?.id,
+          readings: (child?.props.get("reading") ?? [])
+            .flatMap((r) => r.delta.claims.pointers)
+            .filter((p) => p.role === "value" && p.target.kind === "primitive")
+            .map((p) => (p.target as { value: unknown }).value as number)
+            .sort((a, b) => a - b),
+        };
+      })
+      .sort((x, y) => String(x.member).localeCompare(String(y.member)));
   const sumAt =
     (subject: (root: string) => string): DerivedFn =>
     (view, root) => {
@@ -1384,6 +1401,17 @@ describe("several sources reach one binding through one composed HyperView (SPEC
       ];
     };
   const sum = sumAt((root) => root);
+  const elsewhere = sumAt(() => "total:ab");
+  const plusOne =
+    (fn: DerivedFn): DerivedFn =>
+    (view, root) =>
+      fn(view, root).map((pointers) =>
+        pointers.map((p) =>
+          p.role === "value" && p.target.kind === "primitive" && typeof p.target.value === "number"
+            ? { ...p, target: { kind: "primitive" as const, value: p.target.value + 1 } }
+            : p,
+        ),
+      );
   const reading = (ts: number, sensor: string, value: number): Delta =>
     makeDelta({
       timestamp: ts,
@@ -1436,7 +1464,10 @@ describe("several sources reach one binding through one composed HyperView (SPEC
   it("the function reads both nested child views of the composed root and files their sum at the root", () => {
     const { seen, written, live } = composed();
     expect(seen.at(-1)!.id).toBe(PAIR);
-    expect(readingsOf(seen.at(-1)!).sort()).toEqual([2, 3]);
+    expect(children(seen.at(-1)!)).toEqual([
+      { member: "sensor:a", id: "sensor:a", readings: [2] },
+      { member: "sensor:b", id: "sensor:b", readings: [3] },
+    ]);
     expect(written(UNDER).map(valueOf).sort()).toEqual([2, 5]);
     expect(written("negates")).toHaveLength(1);
     expect(live()).toHaveLength(1);
@@ -1449,7 +1480,10 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     const calls = seen.length;
     host.ingest(reading(5, "sensor:a", 10));
     expect(seen).toHaveLength(calls + 1);
-    expect(readingsOf(seen.at(-1)!).sort((a, b) => a - b)).toEqual([2, 3, 10]);
+    expect(children(seen.at(-1)!)).toEqual([
+      { member: "sensor:a", id: "sensor:a", readings: [2, 10] },
+      { member: "sensor:b", id: "sensor:b", readings: [3] },
+    ]);
     expect(live()).toHaveLength(1);
     expect(valueOf(live()[0]!.delta)).toBe(15);
     const negations = reactor.negationsOf(prior.id).map((id) => reactor.get(id)!);
@@ -1463,25 +1497,27 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     ).toEqual([2, 5, 15]);
   });
 
-  it("the receipt replays against the composed view, and a change in one child changes derived.from", () => {
-    const { host, seen, live } = composed();
-    const first = live()[0]!.delta;
+  it("the receipt replays against the composed view, a wrong sum does not replay, and a new reading in one child changes derived.from", () => {
+    const { host, seen, written } = composed(elsewhere);
+    const emitted = (value: number) => written(UNDER).find((d) => valueOf(d) === value)!;
+    const first = emitted(5);
     const view = seen.at(-1)!;
+    const hex = hviewCanonicalHex(view);
     expect(fromOf(first)).toBe(hashOf(view));
-    expect(verifyPureDerivation(first, sumSpec, sum, view, PAIR, hviewCanonicalHex(view))).toBe(
-      true,
-    );
+    expect(verifyPureDerivation(first, sumSpec, elsewhere, view, PAIR, hex)).toBe(true);
+    expect(verifyPureDerivation(first, sumSpec, plusOne(elsewhere), view, PAIR, hex)).toBe(false);
     host.ingest(reading(5, "sensor:b", 10));
-    const second = live()[0]!.delta;
     const after = seen.at(-1)!;
+    expect(children(after)).toEqual([
+      { member: "sensor:a", id: "sensor:a", readings: [2] },
+      { member: "sensor:b", id: "sensor:b", readings: [3, 10] },
+    ]);
+    const second = emitted(15);
     expect(fromOf(second)).not.toBe(fromOf(first));
     expect(fromOf(second)).toBe(hashOf(after));
-    expect(verifyPureDerivation(second, sumSpec, sum, after, PAIR, hviewCanonicalHex(after))).toBe(
-      true,
-    );
-    expect(verifyPureDerivation(first, sumSpec, sum, after, PAIR, hviewCanonicalHex(after))).toBe(
-      false,
-    );
+    const afterHex = hviewCanonicalHex(after);
+    expect(verifyPureDerivation(second, sumSpec, elsewhere, after, PAIR, afterHex)).toBe(true);
+    expect(verifyPureDerivation(first, sumSpec, elsewhere, after, PAIR, afterHex)).toBe(false);
   });
 
   it("a reading for a sensor that the pair does not compose refreshes nothing and writes no delta from the binding", () => {
@@ -1499,19 +1535,24 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     expect(valueOf(live()[0]!.delta)).toBe(5);
   });
 
-  it("no host-written pointer names the binding root; the view that derived.from hashes does [gap: verifyPureDerivation does not compare its root argument with the view id]", () => {
-    const elsewhere = sumAt(() => "total:ab");
+  it("provenance holds no dedicated root pointer, on an emission and on its policy negation [gap: verifyPureDerivation does not compare its root argument with the view id]", () => {
     const { seen, written } = composed(elsewhere);
-    const emitted = written(UNDER).find((d) => valueOf(d) === 5)!;
+    const view = seen.at(-1)!;
+    const provenance = [
+      { kind: "entity", entity: { id: sumSpec.fnId } },
+      { kind: "primitive", value: hashOf(view) },
+      { kind: "entity", entity: { id: sumSpec.name } },
+    ];
     const names = (d: Delta, id: string) =>
       d.claims.pointers.some((p) => p.target.kind === "entity" && p.target.entity.id === id);
+    const emitted = written(UNDER).find((d) => valueOf(d) === 5)!;
     expect(names(emitted, PAIR)).toBe(false);
-    expect(emitted.claims.pointers.slice(-3).map((p) => p.target)).toEqual([
-      { kind: "entity", entity: { id: sumSpec.fnId } },
-      { kind: "primitive", value: hashOf(seen.at(-1)!) },
-      { kind: "entity", entity: { id: sumSpec.name } },
-    ]);
-    const view = seen.at(-1)!;
+    expect(emitted.claims.pointers.slice(-3).map((p) => p.target)).toEqual(provenance);
+    const [negation] = written("negates");
+    expect(written("negates")).toHaveLength(1);
+    expect(names(negation!, PAIR)).toBe(false);
+    expect(negation!.claims.pointers).toHaveLength(4);
+    expect(negation!.claims.pointers.slice(0, 3).map((p) => p.target)).toEqual(provenance);
     const hex = hviewCanonicalHex(view);
     expect(view.id).toBe(PAIR);
     expect(hex.includes(bytesToHex(new TextEncoder().encode(PAIR)))).toBe(true);

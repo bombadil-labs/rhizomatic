@@ -1681,6 +1681,77 @@ mod composition {
         sum_at(|root| root.to_string())
     }
 
+    fn elsewhere() -> DerivedFn {
+        sum_at(|_| "total:ab".to_string())
+    }
+
+    fn plus_one(f: DerivedFn) -> DerivedFn {
+        Box::new(move |view: &HView, root: &str| {
+            f(view, root)
+                .into_iter()
+                .map(|pointers| {
+                    pointers
+                        .into_iter()
+                        .map(|mut p| {
+                            if let (true, Target::Primitive(Primitive::Num(n))) =
+                                (p.role == "value", &p.target)
+                            {
+                                p.target = Target::Primitive(Primitive::Num(n + 1.0));
+                            }
+                            p
+                        })
+                        .collect()
+                })
+                .collect()
+        })
+    }
+
+    /// Each member entry: (member id, expanded child id, the child's sorted readings).
+    fn children(view: &HView) -> Vec<(String, Option<String>, Vec<f64>)> {
+        let mut out: Vec<(String, Option<String>, Vec<f64>)> = view
+            .props
+            .get("members")
+            .into_iter()
+            .flatten()
+            .map(|entry| {
+                let at = entry
+                    .delta
+                    .claims
+                    .pointers
+                    .iter()
+                    .position(|p| p.role == "member")
+                    .unwrap();
+                let member = match &entry.delta.claims.pointers[at].target {
+                    Target::Entity(e) => e.id.clone(),
+                    _ => String::new(),
+                };
+                let child = entry.expanded.get(&at);
+                let mut readings: Vec<f64> = child
+                    .and_then(|c| c.props.get("reading"))
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|r| r.delta.claims.pointers.iter())
+                    .filter_map(|p| match &p.target {
+                        Target::Primitive(Primitive::Num(n)) if p.role == "value" => Some(*n),
+                        _ => None,
+                    })
+                    .collect();
+                readings.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                (member, child.map(|c| c.id.clone()), readings)
+            })
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
+    fn child(member: &str, readings: &[f64]) -> (String, Option<String>, Vec<f64>) {
+        (
+            member.to_string(),
+            Some(member.to_string()),
+            readings.to_vec(),
+        )
+    }
+
     fn entity(role: &str, id: &str, context: &str) -> Pointer {
         Pointer {
             role: role.to_string(),
@@ -1808,7 +1879,10 @@ mod composition {
     ) {
         let c = Composed::new(sum());
         assert_eq!(c.last_seen().id, PAIR);
-        assert_eq!(readings_of(&c.last_seen()), vec![2.0, 3.0]);
+        assert_eq!(
+            children(&c.last_seen()),
+            vec![child("sensor:a", &[2.0]), child("sensor:b", &[3.0])]
+        );
         assert_eq!(sorted_values(&c.written(&role("under"))), vec![2.0, 5.0]);
         assert_eq!(c.written("negates").len(), 1);
         let live = c.live();
@@ -1824,7 +1898,10 @@ mod composition {
         let calls = c.calls();
         c.host.ingest(reading(5.0, "sensor:a", 10.0));
         assert_eq!(c.calls(), calls + 1);
-        assert_eq!(readings_of(&c.last_seen()), vec![2.0, 3.0, 10.0]);
+        assert_eq!(
+            children(&c.last_seen()),
+            vec![child("sensor:a", &[2.0, 10.0]), child("sensor:b", &[3.0])]
+        );
         let live = c.live();
         assert_eq!(live.len(), 1);
         assert_eq!(value_of(&live[0]), 15.0);
@@ -1840,25 +1917,33 @@ mod composition {
     }
 
     #[test]
-    fn the_receipt_replays_against_the_composed_view_and_a_change_in_one_child_changes_derived_from(
+    fn the_receipt_replays_against_the_composed_view_a_wrong_sum_does_not_replay_and_a_new_reading_in_one_child_changes_derived_from(
     ) {
-        let mut c = Composed::new(sum());
+        let mut c = Composed::new(elsewhere());
         let s = sum_spec();
-        let f = sum();
-        let first = c.live().remove(0);
+        let f = elsewhere();
+        let emitted = |c: &Composed, value: f64| {
+            c.written(&role("under"))
+                .into_iter()
+                .find(|d| value_of(d) == value)
+                .unwrap()
+        };
+        let first = emitted(&c, 5.0);
         let view = c.last_seen();
+        let hex = hview_canonical_hex(&view);
         assert_eq!(from_of(&first), hash_of(&view));
-        assert!(verify_pure_derivation(
-            &first,
-            &s,
-            &f,
-            &view,
-            PAIR,
-            &hview_canonical_hex(&view)
+        assert!(verify_pure_derivation(&first, &s, &f, &view, PAIR, &hex));
+        let wrong = plus_one(elsewhere());
+        assert!(!verify_pure_derivation(
+            &first, &s, &wrong, &view, PAIR, &hex
         ));
         c.host.ingest(reading(5.0, "sensor:b", 10.0));
-        let second = c.live().remove(0);
         let after = c.last_seen();
+        assert_eq!(
+            children(&after),
+            vec![child("sensor:a", &[2.0]), child("sensor:b", &[3.0, 10.0])]
+        );
+        let second = emitted(&c, 15.0);
         assert_ne!(from_of(&second), from_of(&first));
         assert_eq!(from_of(&second), hash_of(&after));
         let after_hex = hview_canonical_hex(&after);
@@ -1892,40 +1977,42 @@ mod composition {
 
     /// [gap: verify_pure_derivation does not compare its root argument with the view id]
     #[test]
-    fn no_host_written_pointer_names_the_binding_root_the_view_that_derived_from_hashes_does_gap_verify_ignores_root_vs_view_id(
+    fn provenance_holds_no_dedicated_root_pointer_on_an_emission_and_on_its_policy_negation_gap_verify_ignores_root_vs_view_id(
     ) {
-        let elsewhere = || sum_at(|_| "total:ab".to_string());
         let c = Composed::new(elsewhere());
+        let view = c.last_seen();
+        let provenance = vec![
+            Target::Entity(EntityRef {
+                id: "fn:sum".to_string(),
+                context: None,
+            }),
+            Target::Primitive(Primitive::Str(hash_of(&view))),
+            Target::Entity(EntityRef {
+                id: "binding:sum".to_string(),
+                context: None,
+            }),
+        ];
+        let names_pair = |d: &Delta| {
+            d.claims
+                .pointers
+                .iter()
+                .any(|p| matches!(&p.target, Target::Entity(e) if e.id == PAIR))
+        };
+        let targets = |ps: &[Pointer]| ps.iter().map(|p| p.target.clone()).collect::<Vec<_>>();
         let emitted = c
             .written(&role("under"))
             .into_iter()
             .find(|d| value_of(d) == 5.0)
             .unwrap();
-        assert!(!emitted
-            .claims
-            .pointers
-            .iter()
-            .any(|p| matches!(&p.target, Target::Entity(e) if e.id == PAIR)));
-        let view = c.last_seen();
-        let host_written: Vec<Target> = emitted.claims.pointers
-            [emitted.claims.pointers.len() - 3..]
-            .iter()
-            .map(|p| p.target.clone())
-            .collect();
-        assert_eq!(
-            host_written,
-            vec![
-                Target::Entity(EntityRef {
-                    id: "fn:sum".to_string(),
-                    context: None
-                }),
-                Target::Primitive(Primitive::Str(hash_of(&view))),
-                Target::Entity(EntityRef {
-                    id: "binding:sum".to_string(),
-                    context: None
-                }),
-            ]
-        );
+        let n = emitted.claims.pointers.len();
+        assert!(!names_pair(&emitted));
+        assert_eq!(targets(&emitted.claims.pointers[n - 3..]), provenance);
+        let negations = c.written("negates");
+        assert_eq!(negations.len(), 1);
+        let negation = &negations[0];
+        assert!(!names_pair(negation));
+        assert_eq!(negation.claims.pointers.len(), 4);
+        assert_eq!(targets(&negation.claims.pointers[..3]), provenance);
         let hex = hview_canonical_hex(&view);
         assert_eq!(view.id, PAIR);
         assert!(hex.contains(&hex::encode(PAIR)));
