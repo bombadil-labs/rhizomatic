@@ -1,7 +1,7 @@
 // The derivation layer (SPEC-7, ERRATA-7): everything that computes is an author. Derived
 // authors read materializations and write signed claims back through the ordinary ingest path.
 
-import { computeId } from "@bombadil/rhizomatic-algebra";
+import { computeId, contentAddress } from "@bombadil/rhizomatic-algebra";
 import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
 import type { HView } from "@bombadil/rhizomatic-algebra";
 import { Reactor, type IngestResult, type MaterializationChange } from "@bombadil/rhizomatic-peer";
@@ -48,13 +48,18 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
   return pairs.sort().join("");
 }
 
-function provenancePointers(spec: BindingSpec, inputHex: string): Pointer[] {
+// rhizomatic.derived.from: contentAddress of the input view's canonical CBOR bytes (SPEC-7 §4).
+function inputHash(viewHex: string): string {
+  return contentAddress(Uint8Array.from(viewHex.match(/../g) ?? [], (h) => parseInt(h, 16)));
+}
+
+function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
   return [
     {
       role: `${VOCAB_PREFIX}.derived.by`,
       target: { kind: "entity", entity: { id: spec.fnId } },
     },
-    { role: `${VOCAB_PREFIX}.derived.from`, target: { kind: "primitive", value: inputHex } },
+    { role: `${VOCAB_PREFIX}.derived.from`, target: { kind: "primitive", value: inputHash } },
     {
       role: `${VOCAB_PREFIX}.derived.under`,
       target: { kind: "entity", entity: { id: spec.name } },
@@ -67,14 +72,14 @@ export function derivedClaims(
   spec: BindingSpec,
   author: string,
   substantive: readonly Pointer[],
-  inputHex: string,
+  inputHash: string,
 ): Claims {
   // timestamp 0: pure output must be a function of (fn, input hash) only (G3).
   return {
     timestamp: 0,
     validFrom: 0,
     author,
-    pointers: [...substantive, ...provenancePointers(spec, inputHex)],
+    pointers: [...substantive, ...provenancePointers(spec, inputHash)],
   };
 }
 
@@ -187,8 +192,9 @@ export class DerivationHost {
       b.liveEmissions.clear();
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
+    const from = inputHash(change.newHex);
     for (const substantive of b.fn(view, change.root)) {
-      const claims = derivedClaims(b.spec, b.author, substantive, change.newHex);
+      const claims = derivedClaims(b.spec, b.author, substantive, from);
       const signed = signClaims(claims, b.seedHex);
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
@@ -210,8 +216,8 @@ export class DerivationHost {
   }
 }
 
-// Pure-replay verification (SPEC-7 §4, G5): recompute the emission from (fn, input view) and
-// compare content addresses; the signature must also verify. It reads the own copy of the
+// Pure-replay verification (SPEC-7 §4, G5): hash the input view's canonical hex, compare it with
+// derived.from, recompute the emission from (fn, input view) and compare content addresses; the signature must also verify. It reads the own copy of the
 // emitted delta (`ownDelta`), once; a delta of the wrong shape or with invalid claims does not
 // verify.
 export function verifyPureDerivation(
@@ -232,10 +238,11 @@ export function verifyPureDerivation(
   const fromPtr = emitted.claims.pointers.find(
     (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive",
   );
-  if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== viewHex) return false;
+  const from = inputHash(viewHex);
+  if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
   // Re-derive ids: the replayed claims must content-address to the emitted delta's id.
   const ids = fn(view, root).map((substantive) =>
-    computeId(derivedClaims(spec, emitted.claims.author, substantive, viewHex)),
+    computeId(derivedClaims(spec, emitted.claims.author, substantive, from)),
   );
   return ids.includes(emitted.id);
 }

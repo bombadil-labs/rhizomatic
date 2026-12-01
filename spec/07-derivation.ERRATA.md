@@ -28,3 +28,12 @@ Folded into SPEC-7 §5 (2026-06-11); history in git.
 
 Folded into SPEC-7 §4 (2026-06-11); history in git.
 
+
+## G6 — `rhizomatic.derived.from` is a hash, not the view (issue #168)
+
+- §4 said that replay compares `rhizomatic.derived.from` with the input view's canonical hex.
+- §5, SPEC-2 §3 and the ABI proposal say that the pointer carries a content hash.
+- Both implementations followed §4. Each derived delta held a copy of every input delta.
+- Decision: the pointer is the content address of the canonical CBOR bytes of the input view.
+- §4 now says "content hash". The id of each derived delta changes. No migration ships.
+- The Lean 4 kernel of GitHub user stevefan found this (finding 3).

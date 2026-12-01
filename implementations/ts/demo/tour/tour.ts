@@ -1228,7 +1228,7 @@ function widgetDerivation(): void {
       `author  ${emitted.claims.author.slice(0, 32)}…  (the bot's own keypair)`,
       `id      ${emitted.id.slice(0, 32)}…`,
       `${VOCAB_PREFIX}.derived.by    = ${prov("by")}`,
-      `${VOCAB_PREFIX}.derived.from  = ${prov("from").slice(0, 24)}…  (the exact input view, pinned byte for byte)`,
+      `${VOCAB_PREFIX}.derived.from  = ${prov("from").slice(0, 24)}…  (the content hash of the exact input view)`,
       `${VOCAB_PREFIX}.derived.under = ${prov("under")}`,
     ].join("\n");
     verifyOut.replaceChildren();

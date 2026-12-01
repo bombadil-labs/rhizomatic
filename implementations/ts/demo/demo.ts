@@ -229,12 +229,12 @@ export function main(): string {
     hview: HView;
   };
   const derivedEntry = (derived.hview.props.get("avgRating") ?? [])[0];
-  const fromHex = derivedEntry?.delta.claims.pointers.find(
+  const fromHash = derivedEntry?.delta.claims.pointers.find(
     (p) => p.role === `${VOCAB_PREFIX}.derived.from`,
   );
   say(`Provenance receipt: the bot's claim pins its exact input snapshot:`);
   say(
-    `  ${VOCAB_PREFIX}.derived.from = ${String((fromHex?.target as { value?: unknown })?.value).slice(0, 24)}…`,
+    `  ${VOCAB_PREFIX}.derived.from = ${String((fromHash?.target as { value?: unknown })?.value).slice(0, 24)}…`,
   );
 
   // === ACT 7 =================================================================================
