@@ -35,7 +35,7 @@ const steps = [
   ["vector packages", root, "node tools/check-vector-packages.mjs"],
   ["test packages", root, "node tools/check-test-packages.mjs"],
   ["package entries", root, "node tools/check-package-entries.mjs"],
-  ["package, entry, vector and test package rules", root, "node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/check-release-closed.test.mjs tools/check-build-clean.test.mjs"],
+  ["package, entry, vector and test package rules", root, "node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/release-set.test.mjs tools/publish-set.test.mjs tools/check-build-clean.test.mjs"],
   ["Rust boundaries and dependency inventory", root, "node tools/check-rust-command-boundaries.mjs"],
   ["Rust inventory adopt rules", root, "node --test tools/rust-inventory-adopt.test.mjs"],
   ["Rust source map and the cargo test count", root, "node --test tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs"],
