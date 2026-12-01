@@ -357,7 +357,8 @@ facade, and also the workspace root. [spec/19-packages.PROPOSAL.md](../spec/19-p
   [BOUNDARIES.json](../contracts/command/BOUNDARIES.json).
 - `rustMap` in `tools/package-boundary-scan.mjs` gives each module its crate. Tools and tests
   take Rust source paths from it. `checkRustSourceMap` in the same file refuses other Rust source
-  paths, and checks the `#[path]` attributes of `tests/private_source.rs` against the map (D-13).
+  paths, and checks each `#[path]` attribute of `tests/private_source.rs` that names production
+  source against the map (D-13).
 - Each member manifest sets `publish = false` and `autotests = false`. `command` declares
   `algebra` and `peer`, not `store` (D-8).
 - `[workspace.dependencies]` in the root manifest states each shared third-party version once.
@@ -369,8 +370,8 @@ facade, and also the workspace root. [spec/19-packages.PROPOSAL.md](../spec/19-p
 
 ### Imports
 
-- A member file names a module of its own crate or of a lower crate as `crate::<module>`, not
-  `rhizomatic_algebra::<module>` (D-4).
+- A member file outside its crate root names a module of its own crate or of a lower crate as
+  `crate::<module>`, not `rhizomatic_algebra::<module>` (D-4).
 - A member root (`crates/<crate>/src/lib.rs`) declares its modules and brings the modules of
   lower crates in with private `use` lines, for example
   `use rhizomatic_algebra::{cbor, delta, hash, json_profile, set, types};` in `store`.
@@ -405,8 +406,8 @@ Do the steps in this order. Then run, from the repository root,
 8. Run `node tools/check-rust-command-boundaries.mjs --adopt`. Add `--adopt-facade` in the same
    run if step 6 changed the facade; `--adopt-facade` alone fails on the old inventory.
 9. Review the diff of `contracts/command/rust-exports.json` and, after step 6,
-   `contracts/command/rust-facade.json`. A new row has the generator's contract, classification
-   and semantics; write them by hand if they are not true. `--adopt` keeps the hand-written
+   `contracts/command/rust-facade.json`. A new export row has the generator's contract,
+   classification and semantics; write them by hand if they are not true. `--adopt` keeps the hand-written
    fields of an unchanged row, and resets them when the owner or definition of the row changes.
 
 **A Rust test.** Put it in `implementations/rust/tests/` and add a `mod <file>;` line to

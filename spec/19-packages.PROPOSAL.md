@@ -550,8 +550,8 @@ from `cargo metadata` and the reach of `cargo fmt`.
 **D-4. A moved file kept its text.** Each member root brings the modules of lower crates in with
 private `use` lines, for example `use rhizomatic_algebra::{cbor, delta, hash, json_profile, set,
 types};` in `store`. A path such as `crate::types::Delta` in a moved file thus resolves unchanged.
-A member file names a lower module as `crate::<module>`, not `rhizomatic_algebra::`
-(`tools/check-rust-workspace.mjs`). In the move, only three `include_str!` path literals changed,
+A member file outside its crate root names a lower module as `crate::<module>`, not
+`rhizomatic_algebra::` (`tools/check-rust-workspace.mjs`). In the move, only three `include_str!` path literals changed,
 because their depth changed: `eval.rs:1270`, `eval.rs:1478` and `materialization_source.rs:884`.
 After the move, D4 changed doc comments only: the broken link in `alias.rs` and the plan
 reference in the three `<tier>_internal` files. CI runs `cargo doc --no-deps` with
