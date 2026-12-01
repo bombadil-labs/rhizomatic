@@ -331,7 +331,8 @@
       "internal": {
         "algebra": {
           "values": [
-            "hvEntryToCbor"
+            "hvEntryToCbor",
+            "hviewToCbor"
           ],
           "types": []
         },
@@ -340,6 +341,7 @@
             "DeltaDebugCaptureError",
             "asObject",
             "bytesToHex",
+            "hexToBytes",
             "captureDeltaDebugDelivery",
             "compareUtf8",
             "decodeWithGuard",
@@ -405,6 +407,7 @@
         "asObject": "delta/strict.ts",
         "bindReadingVariables": "syntax/bind-reading.ts",
         "bytesToHex": "delta/hash.ts",
+        "hexToBytes": "delta/hash.ts",
         "captureDeltaDebugDelivery": "delta/json-profile.ts",
         "compareUtf8": "delta/cbor.ts",
         "decodeWithGuard": "delta/cbor.ts",
@@ -412,6 +415,7 @@
         "evalPredOn": "syntax/pred.ts",
         "holdChecked": "delta/set.ts",
         "hvEntryToCbor": "algebra/hview.ts",
+        "hviewToCbor": "algebra/hview.ts",
         "idOfOwn": "delta/delta.ts",
         "isPlainObject": "delta/own.ts",
         "memberIdsOf": "delta/manifest.ts",

@@ -165,7 +165,7 @@ fn pure_replay_reproduces_the_emitted_id() {
         .props["derived:avgRating"][0]
         .delta
         .clone();
-    let from_hex = emitted
+    let from_hash = emitted
         .claims
         .pointers
         .iter()
@@ -185,12 +185,13 @@ fn pure_replay_reproduces_the_emitted_id() {
         .register("movie", movie_body(), &[MOVIE.to_string()], None)
         .unwrap();
     probe.ingest(make_delta(rating_claim(1.0, "did:key:zA", 8.0), None).unwrap());
-    assert_eq!(probe.materialized_hex("movie", MOVIE).unwrap(), from_hex);
+    let view_hex = probe.materialized_hex("movie", MOVIE).unwrap();
     let view = probe.materialized_view("movie", MOVIE).unwrap().clone();
+    assert_eq!(hash_of(&view), from_hash);
     let s = spec("binding:avgRating", 10);
     let good = avg_rating();
     assert!(verify_pure_derivation(
-        &emitted, &s, &good, &view, MOVIE, &from_hex
+        &emitted, &s, &good, &view, MOVIE, view_hex
     ));
     // a tampered function (off-by-one average) fails replay
     let wrong: DerivedFn = Box::new(move |v, r| {
@@ -211,7 +212,7 @@ fn pure_replay_reproduces_the_emitted_id() {
             .collect()
     });
     assert!(!verify_pure_derivation(
-        &emitted, &s, &wrong, &view, MOVIE, &from_hex
+        &emitted, &s, &wrong, &view, MOVIE, view_hex
     ));
 }
 
@@ -244,6 +245,327 @@ fn budget_suspends_observably_and_guard_prevents_self_trigger() {
     let before = host.reactor.len();
     host.ingest(make_delta(rating_claim(4.0, "did:key:zD", 6.0), None).unwrap());
     assert_eq!(host.reactor.len(), before + 1);
+}
+
+// --- derived.from carries the content hash of the input view (SPEC-7 §4, #168) ------------------
+
+const ONE_RATING_FROM: &str =
+    "1e203c9cea892f3cb4a24753a9bd105c989b4e896503221ef124cf6e71bc1448e3a8";
+
+fn from_of(d: &rhizomatic::types::Delta) -> String {
+    let r = format!("{}.derived.from", rhizomatic::schema_deltas::VOCAB_PREFIX);
+    d.claims
+        .pointers
+        .iter()
+        .find_map(|p| match &p.target {
+            Target::Primitive(Primitive::Str(s)) if p.role == r => Some(s.clone()),
+            _ => None,
+        })
+        .unwrap()
+}
+
+fn hash_of(view: &HView) -> String {
+    rhizomatic::hash::content_address(&rhizomatic::cbor::encode(
+        &rhizomatic::hview::hview_to_cbor(view),
+    ))
+}
+
+fn hand_signed(author: &str, substantive: Vec<Pointer>, from: &str) -> rhizomatic::types::Delta {
+    let role = |s: &str| format!("{}.derived.{s}", rhizomatic::schema_deltas::VOCAB_PREFIX);
+    let entity = |id: &str| {
+        Target::Entity(EntityRef {
+            id: id.to_string(),
+            context: None,
+        })
+    };
+    let mut pointers = substantive;
+    pointers.push(Pointer {
+        role: role("by"),
+        target: entity("fn:avgRating"),
+    });
+    pointers.push(Pointer {
+        role: role("from"),
+        target: Target::Primitive(Primitive::Str(from.to_string())),
+    });
+    pointers.push(Pointer {
+        role: role("under"),
+        target: entity("binding:avgRating"),
+    });
+    let claims = Claims {
+        timestamp: 0.0,
+        valid_from: 0.0,
+        valid_until: None,
+        author: author.to_string(),
+        pointers,
+    };
+    rhizomatic::sign::sign_claims(&claims, DERIVED_SEED).unwrap()
+}
+
+fn emit_one(context: &'static str, value: fn(&HView) -> f64) -> DerivedFn {
+    Box::new(move |v: &HView, root: &str| {
+        vec![vec![
+            Pointer {
+                role: "subject".to_string(),
+                target: Target::Entity(EntityRef {
+                    id: root.to_string(),
+                    context: Some(context.to_string()),
+                }),
+            },
+            Pointer {
+                role: "value".to_string(),
+                target: Target::Primitive(Primitive::Num(value(v))),
+            },
+        ]]
+    })
+}
+
+// The live emission after one rating per value, and the view its function last saw.
+fn emitted_after(values: &[f64], author: &str) -> (rhizomatic::types::Delta, HView) {
+    let mut reactor = Reactor::new();
+    reactor
+        .register("movie", movie_body(), &[MOVIE.to_string()], None)
+        .unwrap();
+    let mut host = DerivationHost::new(reactor);
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(None::<HView>));
+    let seen_in = seen.clone();
+    let inner = avg_rating();
+    host.install(
+        spec("binding:avgRating", 10),
+        Box::new(move |v: &HView, r: &str| {
+            *seen_in.borrow_mut() = Some(v.clone());
+            inner(v, r)
+        }),
+        DERIVED_SEED,
+    );
+    for (i, v) in values.iter().enumerate() {
+        let claim = rating_claim((i + 1) as f64, &format!("{author}{i}"), *v);
+        host.ingest(make_delta(claim, None).unwrap());
+    }
+    let emitted = host
+        .reactor
+        .materialized_view("movie", MOVIE)
+        .unwrap()
+        .props["derived:avgRating"][0]
+        .delta
+        .clone();
+    let view = seen.borrow().clone().unwrap();
+    (emitted, view)
+}
+
+#[test]
+fn derived_from_is_the_content_address_of_the_view_68_hex_chars_at_any_view_size() {
+    for values in [vec![8.0], vec![8.0, 9.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0]] {
+        let (emitted, view) = emitted_after(&values, "did:key:z");
+        assert_eq!(from_of(&emitted), hash_of(&view));
+        assert_eq!(from_of(&emitted).len(), 68);
+    }
+}
+
+#[test]
+fn derived_from_for_the_one_rating_fixture_view_is_the_same_literal_in_ts_and_rust() {
+    let (emitted, _) = emitted_after(&[8.0], "did:key:z");
+    assert_eq!(from_of(&emitted), ONE_RATING_FROM);
+}
+
+#[test]
+fn derived_claims_hold_neither_the_view_hex_nor_the_input_author_did_key_z_input0() {
+    let (emitted, view) = emitted_after(&[8.0], "did:key:zInput");
+    let view_hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let author_hex = hex::encode("did:key:zInput0");
+    let claim_text = format!("{:?}", emitted.claims);
+    assert_eq!(from_of(&emitted), hash_of(&view));
+    assert!(view_hex.contains(&author_hex));
+    assert!(!claim_text.contains(&view_hex));
+    assert!(!claim_text.contains(&author_hex));
+    assert!(!claim_text.contains("did:key:zInput0"));
+}
+
+#[test]
+fn verify_accepts_the_honest_delta_and_refuses_another_views_hash_or_the_full_hex() {
+    let (emitted, view) = emitted_after(&[8.0], "did:key:z");
+    let view_hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let s = spec("binding:avgRating", 10);
+    let f = avg_rating();
+    assert!(verify_pure_derivation(
+        &emitted, &s, &f, &view, MOVIE, &view_hex
+    ));
+    let other = hash_of(&emitted_after(&[8.0, 9.0], "did:key:z").1);
+    for pointer in [other, view_hex.clone()] {
+        let forged = hand_signed(&emitted.claims.author, f(&view, MOVIE).remove(0), &pointer);
+        assert!(!verify_pure_derivation(
+            &forged, &s, &f, &view, MOVIE, &view_hex
+        ));
+    }
+}
+
+#[test]
+fn with_two_bindings_on_one_view_the_second_receipt_verifies_against_the_view_it_read() {
+    let mut reactor = Reactor::new();
+    reactor
+        .register("movie", movie_body(), &[MOVIE.to_string()], None)
+        .unwrap();
+    let mut host = DerivationHost::new(reactor);
+    host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+    let spec_b = BindingSpec {
+        name: "binding:count".to_string(),
+        fn_id: "fn:count".to_string(),
+        materialization: "movie".to_string(),
+        pure: true,
+        budget: 1,
+        emit: Emit::Supersede,
+    };
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(None::<HView>));
+    let seen_in = seen.clone();
+    let count = emit_one("derived:count", |v| v.props.len() as f64);
+    host.install(
+        spec_b.clone(),
+        Box::new(move |v: &HView, r: &str| {
+            *seen_in.borrow_mut() = Some(v.clone());
+            count(v, r)
+        }),
+        &"0e".repeat(32),
+    );
+    host.ingest(make_delta(rating_claim(1.0, "did:key:zA", 8.0), None).unwrap());
+    let seen_by_b = seen.borrow().clone().unwrap();
+    assert!(seen_by_b.props.contains_key("derived:avgRating"));
+    let receipt = host
+        .reactor
+        .materialized_view("movie", MOVIE)
+        .unwrap()
+        .props["derived:count"][0]
+        .delta
+        .clone();
+    assert_eq!(from_of(&receipt), hash_of(&seen_by_b));
+    let count = emit_one("derived:count", |v| v.props.len() as f64);
+    let hex = rhizomatic::hview::hview_canonical_hex(&seen_by_b);
+    assert!(verify_pure_derivation(
+        &receipt, &spec_b, &count, &seen_by_b, MOVIE, &hex
+    ));
+}
+
+#[test]
+fn verify_refuses_a_hex_that_is_not_the_canonical_hex_of_the_given_view() {
+    let (emitted, view) = emitted_after(&[8.0], "did:key:z");
+    let s = spec("binding:avgRating", 10);
+    let constant = emit_one("derived:k", |_| 1.0);
+    let empty = HView {
+        id: MOVIE.to_string(),
+        props: Default::default(),
+    };
+    let hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let receipt = hand_signed(
+        &emitted.claims.author,
+        constant(&view, MOVIE).remove(0),
+        &hash_of(&view),
+    );
+    assert!(verify_pure_derivation(
+        &receipt, &s, &constant, &view, MOVIE, &hex
+    ));
+    assert!(!verify_pure_derivation(
+        &receipt, &s, &constant, &empty, MOVIE, &hex
+    ));
+    let empty_hex = rhizomatic::hview::hview_canonical_hex(&empty);
+    assert!(!verify_pure_derivation(
+        &receipt, &s, &constant, &view, MOVIE, &empty_hex
+    ));
+    let zero_bytes = hand_signed(
+        &emitted.claims.author,
+        constant(&empty, MOVIE).remove(0),
+        &rhizomatic::hash::content_address(&[]),
+    );
+    assert!(!verify_pure_derivation(
+        &zero_bytes,
+        &s,
+        &constant,
+        &empty,
+        MOVIE,
+        ""
+    ));
+}
+
+#[test]
+fn verify_returns_false_without_a_panic_for_a_view_with_an_infinite_timestamp() {
+    let (emitted, view) = emitted_after(&[8.0], "did:key:z");
+    let hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let mut bad = view.clone();
+    let entries = bad.props.values_mut().next().unwrap();
+    entries[0].delta.claims.timestamp = f64::INFINITY;
+    let s = spec("binding:avgRating", 10);
+    assert!(!verify_pure_derivation(
+        &emitted,
+        &s,
+        &avg_rating(),
+        &bad,
+        MOVIE,
+        &hex
+    ));
+}
+
+fn malformed(hex: &str) -> Vec<String> {
+    let aligned = (0..hex.len())
+        .step_by(2)
+        .find(|&i| hex.get(i..i + 2) == Some("00"))
+        .unwrap();
+    let zz = format!("{}zz{}", &hex[..aligned], &hex[aligned + 2..]);
+    vec![
+        format!("{hex}f"),
+        format!("{hex}\n"),
+        zz,
+        format!("0x{hex}"),
+    ]
+}
+
+#[test]
+fn verify_refuses_malformed_view_hex_a_trailing_f_a_newline_zz_a_0x_prefix() {
+    let (emitted, view) = emitted_after(&[8.0], "did:key:z");
+    let s = spec("binding:avgRating", 10);
+    let f = avg_rating();
+    for bad in malformed(&rhizomatic::hview::hview_canonical_hex(&view)) {
+        assert!(!verify_pure_derivation(
+            &emitted, &s, &f, &view, MOVIE, &bad
+        ));
+    }
+}
+
+#[test]
+fn derived_claims_hashes_the_view_hex_accepts_both_cases_and_panics_on_malformed_hex() {
+    let (emitted, view) = emitted_after(&[8.0], "did:key:z");
+    let s = spec("binding:avgRating", 10);
+    let substantive = avg_rating()(&view, MOVIE).remove(0);
+    let hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let from_in = |c: &Claims| {
+        c.pointers
+            .iter()
+            .find(|p| p.role.ends_with(".derived.from"))
+            .map(|p| p.target.clone())
+            .unwrap()
+    };
+    let expected = Target::Primitive(Primitive::Str(hash_of(&view)));
+    let author = emitted.claims.author.clone();
+    for given in [hex.clone(), hex.to_uppercase()] {
+        let claims =
+            rhizomatic::derivation::derived_claims(&s, &author, substantive.clone(), &given);
+        assert_eq!(from_in(&claims), expected);
+    }
+    for bad in [
+        format!("{hex}f"),
+        format!("{hex}\n"),
+        format!("zz{hex}"),
+        format!("0x{hex}"),
+    ] {
+        let attempt = std::panic::catch_unwind(|| {
+            rhizomatic::derivation::derived_claims(&s, &author, substantive.clone(), &bad)
+        });
+        assert!(attempt.is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_view_with_one_more_input_delta_gives_a_different_pointer_of_the_same_length() {
+    let one = from_of(&emitted_after(&[8.0], "did:key:z").0);
+    let two = from_of(&emitted_after(&[8.0, 9.0], "did:key:z").0);
+    assert_ne!(one, two);
+    assert_eq!(one.len(), two.len());
 }
 
 // --- keyed emission (G4): supersede per-subject ---------------------------------------------------

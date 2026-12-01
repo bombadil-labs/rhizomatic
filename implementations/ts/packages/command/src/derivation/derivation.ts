@@ -1,9 +1,15 @@
 // The derivation layer (SPEC-7, ERRATA-7): everything that computes is an author. Derived
 // authors read materializations and write signed claims back through the ordinary ingest path.
 
-import { computeId } from "@bombadil/rhizomatic-algebra";
-import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
-import type { HView } from "@bombadil/rhizomatic-algebra";
+import { computeId, contentAddress } from "@bombadil/rhizomatic-algebra";
+import {
+  bytesToHex,
+  hexToBytes,
+  hviewToCbor,
+  ownDelta,
+  ownField,
+} from "@bombadil/rhizomatic-algebra/internal";
+import { encode, type HView } from "@bombadil/rhizomatic-algebra";
 import { Reactor, type IngestResult, type MaterializationChange } from "@bombadil/rhizomatic-peer";
 import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
 import { makeNegationClaims } from "@bombadil/rhizomatic-algebra";
@@ -48,13 +54,13 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
   return pairs.sort().join("");
 }
 
-function provenancePointers(spec: BindingSpec, inputHex: string): Pointer[] {
+function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
   return [
     {
       role: `${VOCAB_PREFIX}.derived.by`,
       target: { kind: "entity", entity: { id: spec.fnId } },
     },
-    { role: `${VOCAB_PREFIX}.derived.from`, target: { kind: "primitive", value: inputHex } },
+    { role: `${VOCAB_PREFIX}.derived.from`, target: { kind: "primitive", value: inputHash } },
     {
       role: `${VOCAB_PREFIX}.derived.under`,
       target: { kind: "entity", entity: { id: spec.name } },
@@ -62,20 +68,34 @@ function provenancePointers(spec: BindingSpec, inputHex: string): Pointer[] {
   ];
 }
 
-// Build the full claims for one emission — the exact recipe replay verification re-runs (G5).
-export function derivedClaims(
+// The full claims for one emission, given the input hash. The host and the verifier use this
+// path; it cannot fail.
+function claimsFrom(
   spec: BindingSpec,
   author: string,
   substantive: readonly Pointer[],
-  inputHex: string,
+  inputHash: string,
 ): Claims {
   // timestamp 0: pure output must be a function of (fn, input hash) only (G3).
   return {
     timestamp: 0,
     validFrom: 0,
     author,
-    pointers: [...substantive, ...provenancePointers(spec, inputHex)],
+    pointers: [...substantive, ...provenancePointers(spec, inputHash)],
   };
+}
+
+// Build the full claims for one emission — the exact recipe replay verification re-runs (G5).
+// inputHex is the canonical hex of the view the function read (hviewCanonicalHex). The
+// derived.from pointer carries contentAddress of those bytes (SPEC-7 §4). Precondition: inputHex
+// is valid hex; malformed hex throws.
+export function derivedClaims(
+  spec: BindingSpec,
+  author: string,
+  substantive: readonly Pointer[],
+  inputHex: string,
+): Claims {
+  return claimsFrom(spec, author, substantive, contentAddress(hexToBytes(inputHex)));
 }
 
 export class DerivationHost {
@@ -187,8 +207,10 @@ export class DerivationHost {
       b.liveEmissions.clear();
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
+    // derived.from names the view the function reads, not the queued change's snapshot.
+    const from = contentAddress(encode(hviewToCbor(view)));
     for (const substantive of b.fn(view, change.root)) {
-      const claims = derivedClaims(b.spec, b.author, substantive, change.newHex);
+      const claims = claimsFrom(b.spec, b.author, substantive, from);
       const signed = signClaims(claims, b.seedHex);
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
@@ -210,10 +232,11 @@ export class DerivationHost {
   }
 }
 
-// Pure-replay verification (SPEC-7 §4, G5): recompute the emission from (fn, input view) and
-// compare content addresses; the signature must also verify. It reads the own copy of the
+// Pure-replay verification (SPEC-7 §4, G5): viewHex must be the canonical hex of view; derived.from
+// must be the content hash of those bytes; recompute the emission from (fn, view) and compare
+// content addresses; the signature must also verify. It reads the own copy of the
 // emitted delta (`ownDelta`), once; a delta of the wrong shape or with invalid claims does not
-// verify.
+// verify. It answers false for a view that it cannot render.
 export function verifyPureDerivation(
   given: Delta,
   spec: BindingSpec,
@@ -232,10 +255,18 @@ export function verifyPureDerivation(
   const fromPtr = emitted.claims.pointers.find(
     (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive",
   );
-  if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== viewHex) return false;
+  let bytes: Uint8Array;
+  try {
+    bytes = encode(hviewToCbor(view));
+  } catch {
+    return false;
+  }
+  if (viewHex !== bytesToHex(bytes)) return false;
+  const from = contentAddress(bytes);
+  if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
   // Re-derive ids: the replayed claims must content-address to the emitted delta's id.
   const ids = fn(view, root).map((substantive) =>
-    computeId(derivedClaims(spec, emitted.claims.author, substantive, viewHex)),
+    computeId(claimsFrom(spec, emitted.claims.author, substantive, from)),
   );
   return ids.includes(emitted.id);
 }
