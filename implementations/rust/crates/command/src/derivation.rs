@@ -319,17 +319,20 @@ impl DerivationHost {
             return self.suspend(name, Some(refused));
         }
         let mut out = Vec::new();
+        // derived.from names the view the function reads, not the queued change's snapshot.
+        let from = content_address(&encode(&hview_to_cbor(&view)));
+        // A policy negation carries the provenance pointers after `negates` (SPEC-7 §5).
+        let negation = |prior: &str| {
+            let pointers = make_negation_claims(&author, 0.0, prior, None).pointers;
+            claims_from(&spec, &author, pointers, &from)
+        };
         if emit == Emit::Supersede {
             // Wholesale supersession: negate every live emission before emitting anew (G4).
             let priors = std::mem::take(&mut self.bindings.get_mut(name).unwrap().live_emissions);
             for prior in priors.into_values().flatten() {
-                out.extend(
-                    self.emit_signed(name, make_negation_claims(&author, 0.0, &prior, None)),
-                );
+                out.extend(self.emit_signed(name, negation(&prior)));
             }
         }
-        // derived.from names the view the function reads, not the queued change's snapshot.
-        let from = content_address(&encode(&hview_to_cbor(&view)));
         for substantive in emissions {
             let key = match &emit {
                 Emit::Keyed(contexts) => emission_key(&substantive, contexts),
@@ -345,9 +348,7 @@ impl DerivationHost {
                     .insert(key.clone(), Vec::new())
                     .unwrap_or_default();
                 for prior in priors {
-                    out.extend(
-                        self.emit_signed(name, make_negation_claims(&author, 0.0, &prior, None)),
-                    );
+                    out.extend(self.emit_signed(name, negation(&prior)));
                 }
             }
             let claims = claims_from(&spec, &author, substantive, &from);

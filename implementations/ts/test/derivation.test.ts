@@ -19,6 +19,8 @@ import type { Claims, Delta, HView, Pointer, Schema } from "../src/index.js";
 const DERIVED_SEED = "0d".repeat(32);
 const MOVIE = "movie:matrix";
 const ONE_RATING_FROM = "1e203c9cea892f3cb4a24753a9bd105c989b4e896503221ef124cf6e71bc1448e3a8";
+const SUPERSEDE_NEGATION_ID =
+  "1e206ce403a3c11874afb7aa070308953ab5cb9ce7ea86ac40074380050f7857314c";
 const REFUSAL_NOTICE_ID = "1e20d9ea203ab384438a060380f2f17b83b06f02687c3a6eccb48851aa3df744fdfe";
 
 // The watched materialization: everything pointing at the root, by target-context.
@@ -682,6 +684,83 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
   });
 });
 
+describe("a policy negation carries the three provenance pointers (SPEC-7 §5, #180)", () => {
+  const P = (suffix: string): string => `${VOCAB_PREFIX}.derived.${suffix}`;
+  const hashOf = (view: HView): string => contentAddress(encode(hviewToCbor(view)));
+  const negationsBy = (reactor: Reactor, author: string): Delta[] =>
+    [...reactor.snapshot()].filter(
+      (d) => d.claims.author === author && d.claims.pointers.some((p) => p.role === "negates"),
+    );
+  const provenance = (fnId: string, from: string, binding: string): Pointer[] => [
+    { role: P("by"), target: { kind: "entity", entity: { id: fnId } } },
+    { role: P("from"), target: { kind: "primitive", value: from } },
+    { role: P("under"), target: { kind: "entity", entity: { id: binding } } },
+  ];
+  const negates = (id: string): Pointer => ({
+    role: "negates",
+    target: { kind: "delta", deltaRef: { delta: id } },
+  });
+  const supersedeWorld = (values: number[]) => {
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    const seen: HView[] = [];
+    const author = host.install(
+      spec,
+      (view, root) => {
+        seen.push(view);
+        return avgRating(view, root);
+      },
+      DERIVED_SEED,
+    );
+    const emitted: string[] = [];
+    values.forEach((v, i) => {
+      host.ingest(makeDelta(ratingClaim(i + 1, `did:key:z${i}`, v)));
+      emitted.push(
+        reactor.materializedView("movie", MOVIE)!.props.get("derived:avgRating")![0]!.delta.id,
+      );
+    });
+    return { host, reactor, author, seen, emitted };
+  };
+
+  it("supersede: the negation on the second trigger carries by, from and under, and from names the view read in that trigger", () => {
+    const { host, reactor, author, seen, emitted } = supersedeWorld([8, 9]);
+    const negations = negationsBy(reactor, author);
+    expect(negations).toHaveLength(1);
+    expect(negations[0]!.claims.pointers).toEqual([
+      negates(emitted[0]!),
+      ...provenance(spec.fnId, hashOf(seen[1]!), spec.name),
+    ]);
+    expect(host.isSuspended(spec.name)).toBe(false);
+    const live = reactor.materializedView("movie", MOVIE)!.props.get("derived:avgRating")!;
+    expect(live.map((e) => e.delta.id)).toEqual([emitted[1]]);
+    const value = live[0]!.delta.claims.pointers.find((p) => p.role === "value");
+    expect(value?.target.kind === "primitive" && value.target.value).toBe(8.5);
+  });
+
+  it("supersede: the negation id is the same literal in TS and Rust", () => {
+    const { reactor, author } = supersedeWorld([8, 9]);
+    expect(negationsBy(reactor, author).map((d) => d.id)).toEqual([SUPERSEDE_NEGATION_ID]);
+  });
+
+  it("supersede: a replay of the same triggers over the same views gives the same negation id, and the copy dedupes", () => {
+    const a = supersedeWorld([8, 9]);
+    const b = supersedeWorld([8, 9]);
+    const [na] = negationsBy(a.reactor, a.author);
+    expect(negationsBy(b.reactor, b.author).map((d) => d.id)).toEqual([na!.id]);
+    expect(b.reactor.ingest(na!).status).toBe("duplicate");
+  });
+
+  it("supersede: the host negates each prior once; a later trigger writes no second negation for an already negated prior", () => {
+    const { reactor, author, emitted } = supersedeWorld([8, 9, 7]);
+    const negations = negationsBy(reactor, author);
+    expect(negations).toHaveLength(2);
+    expect(reactor.negationsOf(emitted[0]!)).toHaveLength(1);
+    expect(reactor.negationsOf(emitted[1]!)).toHaveLength(1);
+    expect(reactor.negationsOf(emitted[2]!)).toHaveLength(0);
+  });
+});
+
 describe("keyed emission (G4): supersede per-subject", () => {
   const A = "movie:matrix";
   const B = "movie:speed";
@@ -758,5 +837,67 @@ describe("keyed emission (G4): supersede per-subject", () => {
     expect(reactor.negationsOf(vb1!.id)).toHaveLength(0);
     const va2 = verdictsAbout(A).find((d) => reactor.negationsOf(d.id).length === 0);
     expect(va2).toBeDefined();
+  });
+  it("keyed: the negation of a same-key prior carries by, from and under, and another subject's verdict stays live", () => {
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [A, B], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    let seen: HView | undefined;
+    const botAuthor = host.install(
+      kspec,
+      (view, root) => {
+        seen = view;
+        return verdictFn(view, root);
+      },
+      DERIVED_SEED,
+    );
+    const rate = (movie: string, ts: number) =>
+      host.ingest(
+        makeDelta({
+          timestamp: ts,
+          validFrom: ts,
+          author: "did:key:zA",
+          pointers: [
+            {
+              role: "subject",
+              target: { kind: "entity", entity: { id: movie, context: "rating" } },
+            },
+            { role: "value", target: { kind: "primitive", value: ts } },
+          ],
+        }),
+      );
+    const verdictOf = (movie: string) =>
+      reactor
+        .materializedView("movie", movie)!
+        .props.get("derived:verdict")!
+        .map((e) => e.delta.id);
+    rate(A, 1);
+    const [va1] = verdictOf(A);
+    rate(B, 2);
+    const [vb1] = verdictOf(B);
+    rate(A, 3);
+    const read = contentAddress(encode(hviewToCbor(seen!)));
+    const negations = [...reactor.snapshot()].filter(
+      (d) => d.claims.author === botAuthor && d.claims.pointers.some((p) => p.role === "negates"),
+    );
+    expect(negations).toHaveLength(1);
+    expect(negations[0]!.claims.pointers).toEqual([
+      { role: "negates", target: { kind: "delta", deltaRef: { delta: va1 } } },
+      {
+        role: `${VOCAB_PREFIX}.derived.by`,
+        target: { kind: "entity", entity: { id: kspec.fnId } },
+      },
+      { role: `${VOCAB_PREFIX}.derived.from`, target: { kind: "primitive", value: read } },
+      {
+        role: `${VOCAB_PREFIX}.derived.under`,
+        target: { kind: "entity", entity: { id: kspec.name } },
+      },
+    ]);
+    expect(host.isSuspended(kspec.name)).toBe(false);
+    const liveA = verdictOf(A);
+    expect(liveA).toHaveLength(1);
+    expect(liveA[0]).not.toBe(va1);
+    expect(verdictOf(B)).toEqual([vb1]);
+    expect(reactor.negationsOf(vb1!)).toHaveLength(0);
   });
 });

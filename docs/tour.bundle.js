@@ -5701,10 +5701,13 @@
       const refused = refusedRole(output);
       if (refused !== void 0) return this.suspend(b, refused);
       const out = [];
+      const from = contentAddress(encode(hviewToCbor(view)));
+      const negate = (prior) => this.emitSigned(
+        b,
+        claimsFrom(b.spec, b.author, makeNegationClaims(b.author, 0, prior).pointers, from)
+      );
       if (b.spec.emit === "supersede") {
-        for (const prior of [...b.liveEmissions.values()].flat()) {
-          out.push(...this.emitSigned(b, makeNegationClaims(b.author, 0, prior)));
-        }
+        for (const prior of [...b.liveEmissions.values()].flat()) out.push(...negate(prior));
         b.liveEmissions.clear();
       }
       const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : void 0;
@@ -5713,9 +5716,7 @@
         const signed = signClaims(claims, b.seedHex);
         const key = keyed === void 0 ? "" : emissionKey(substantive, keyed);
         if (keyed !== void 0 && key !== "") {
-          for (const prior of b.liveEmissions.get(key) ?? []) {
-            out.push(...this.emitSigned(b, makeNegationClaims(b.author, 0, prior)));
-          }
+          for (const prior of b.liveEmissions.get(key) ?? []) out.push(...negate(prior));
           b.liveEmissions.set(key, []);
         }
         const result = this.reactor.ingest(signed);

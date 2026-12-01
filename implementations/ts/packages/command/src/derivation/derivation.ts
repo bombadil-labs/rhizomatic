@@ -238,11 +238,17 @@ export class DerivationHost {
     const refused = refusedRole(output);
     if (refused !== undefined) return this.suspend(b, refused);
     const out: MaterializationChange[] = [];
+    // derived.from names the view the function reads, not the queued change's snapshot.
+    const from = contentAddress(encode(hviewToCbor(view)));
+    // A policy negation carries the provenance pointers after `negates` (SPEC-7 §5).
+    const negate = (prior: string): MaterializationChange[] =>
+      this.emitSigned(
+        b,
+        claimsFrom(b.spec, b.author, makeNegationClaims(b.author, 0, prior).pointers, from),
+      );
     if (b.spec.emit === "supersede") {
       // Wholesale supersession: negate every live emission before emitting anew (G4).
-      for (const prior of [...b.liveEmissions.values()].flat()) {
-        out.push(...this.emitSigned(b, makeNegationClaims(b.author, 0, prior)));
-      }
+      for (const prior of [...b.liveEmissions.values()].flat()) out.push(...negate(prior));
       b.liveEmissions.clear();
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
@@ -252,9 +258,7 @@ export class DerivationHost {
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
       if (keyed !== undefined && key !== "") {
-        for (const prior of b.liveEmissions.get(key) ?? []) {
-          out.push(...this.emitSigned(b, makeNegationClaims(b.author, 0, prior)));
-        }
+        for (const prior of b.liveEmissions.get(key) ?? []) out.push(...negate(prior));
         b.liveEmissions.set(key, []);
       }
       const result = this.reactor.ingest(signed);

@@ -771,6 +771,151 @@ fn verify_refuses_two_derived_from_pointers_whether_the_first_is_foreign_or_genu
     }
 }
 
+// --- a policy negation carries the three provenance pointers (SPEC-7 §5, #180) ---------------------
+
+const SUPERSEDE_NEGATION_ID: &str =
+    "1e206ce403a3c11874afb7aa070308953ab5cb9ce7ea86ac40074380050f7857314c";
+
+fn negations_by(host: &DerivationHost, author: &str) -> Vec<rhizomatic::types::Delta> {
+    #[allow(deprecated)] // the deprecated whole-set reactor method is this test's oracle
+    let store = host.reactor.snapshot();
+    store
+        .iter()
+        .filter(|d| {
+            d.claims.author == author && d.claims.pointers.iter().any(|p| p.role == "negates")
+        })
+        .cloned()
+        .collect()
+}
+
+fn negation_pointers(prior: &str, fn_id: &str, from: &str, binding: &str) -> Vec<Pointer> {
+    let entity = |id: &str| {
+        Target::Entity(EntityRef {
+            id: id.to_string(),
+            context: None,
+        })
+    };
+    vec![
+        Pointer {
+            role: "negates".to_string(),
+            target: Target::Delta(rhizomatic::types::DeltaRef {
+                delta: prior.to_string(),
+                context: None,
+            }),
+        },
+        Pointer {
+            role: vocab("derived.by"),
+            target: entity(fn_id),
+        },
+        Pointer {
+            role: vocab("derived.from"),
+            target: Target::Primitive(Primitive::Str(from.to_string())),
+        },
+        Pointer {
+            role: vocab("derived.under"),
+            target: entity(binding),
+        },
+    ]
+}
+
+struct SupersedeWorld {
+    host: DerivationHost,
+    author: String,
+    seen: std::rc::Rc<std::cell::RefCell<Vec<HView>>>,
+    emitted: Vec<String>,
+}
+
+fn supersede_world(values: &[f64]) -> SupersedeWorld {
+    let mut reactor = Reactor::new();
+    reactor
+        .register("movie", movie_body(), &[MOVIE.to_string()], None)
+        .unwrap();
+    let mut host = DerivationHost::new(reactor);
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<HView>::new()));
+    let seen_in = seen.clone();
+    let inner = avg_rating();
+    let author = host.install(
+        spec("binding:avgRating", 10),
+        Box::new(move |v: &HView, r: &str| {
+            seen_in.borrow_mut().push(v.clone());
+            inner(v, r)
+        }),
+        DERIVED_SEED,
+    );
+    let mut emitted = Vec::new();
+    for (i, v) in values.iter().enumerate() {
+        let claim = rating_claim((i + 1) as f64, &format!("did:key:z{i}"), *v);
+        host.ingest(make_delta(claim, None).unwrap());
+        let view = host.reactor.materialized_view("movie", MOVIE).unwrap();
+        emitted.push(view.props["derived:avgRating"][0].delta.id.clone());
+    }
+    SupersedeWorld {
+        host,
+        author,
+        seen,
+        emitted,
+    }
+}
+
+#[test]
+fn supersede_negation_carries_by_from_and_under_and_from_names_the_view_read_in_that_trigger() {
+    let w = supersede_world(&[8.0, 9.0]);
+    let negations = negations_by(&w.host, &w.author);
+    assert_eq!(negations.len(), 1);
+    let read = hash_of(&w.seen.borrow()[1]);
+    assert_eq!(
+        negations[0].claims.pointers,
+        negation_pointers(&w.emitted[0], "fn:avgRating", &read, "binding:avgRating")
+    );
+    assert!(!w.host.is_suspended("binding:avgRating"));
+    let view = w.host.reactor.materialized_view("movie", MOVIE).unwrap();
+    let live = &view.props["derived:avgRating"];
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].delta.id, w.emitted[1]);
+    assert!(live[0]
+        .delta
+        .claims
+        .pointers
+        .iter()
+        .any(|p| p.role == "value"
+            && matches!(p.target, Target::Primitive(Primitive::Num(n)) if n == 8.5)));
+}
+
+#[test]
+fn supersede_negation_id_is_the_same_literal_in_ts_and_rust() {
+    let w = supersede_world(&[8.0, 9.0]);
+    let ids: Vec<String> = negations_by(&w.host, &w.author)
+        .into_iter()
+        .map(|d| d.id)
+        .collect();
+    assert_eq!(ids, vec![SUPERSEDE_NEGATION_ID.to_string()]);
+}
+
+#[test]
+fn supersede_replay_of_the_same_triggers_gives_the_same_negation_id_and_the_copy_dedupes() {
+    let a = supersede_world(&[8.0, 9.0]);
+    let mut b = supersede_world(&[8.0, 9.0]);
+    let na = negations_by(&a.host, &a.author).remove(0);
+    let nb: Vec<String> = negations_by(&b.host, &b.author)
+        .into_iter()
+        .map(|d| d.id)
+        .collect();
+    assert_eq!(nb, vec![na.id.clone()]);
+    assert_eq!(
+        b.host.reactor.ingest(na),
+        rhizomatic::reactor::IngestResult::Duplicate
+    );
+}
+
+#[test]
+fn supersede_negates_each_prior_once_and_writes_no_second_negation_for_a_negated_prior() {
+    let w = supersede_world(&[8.0, 9.0, 7.0]);
+    assert_eq!(negations_by(&w.host, &w.author).len(), 2);
+    assert_eq!(w.host.reactor.negations_of(&w.emitted[0]).len(), 1);
+    assert_eq!(w.host.reactor.negations_of(&w.emitted[1]).len(), 1);
+    assert!(w.host.reactor.negations_of(&w.emitted[2]).is_empty());
+}
+
 // --- keyed emission (G4): supersede per-subject ---------------------------------------------------
 
 #[test]
@@ -868,4 +1013,99 @@ fn keyed_negates_only_same_key_priors() {
         .into_iter()
         .find(|id| host.reactor.negations_of(id).is_empty());
     assert!(va_live.is_some());
+}
+
+#[test]
+#[allow(deprecated)] // the deprecated whole-set reactor methods are this test's oracle or subject
+fn keyed_negation_carries_by_from_and_under_and_another_subjects_verdict_stays_live() {
+    const A: &str = "movie:matrix";
+    const B: &str = "movie:speed";
+    let mut reactor = Reactor::new();
+    reactor
+        .register("movie", movie_body(), &[A.to_string(), B.to_string()], None)
+        .unwrap();
+    let mut host = DerivationHost::new(reactor);
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(None::<HView>));
+    let seen_in = seen.clone();
+    let kspec = BindingSpec {
+        name: "binding:verdict".to_string(),
+        fn_id: "fn:verdict".to_string(),
+        materialization: "movie".to_string(),
+        pure: true,
+        budget: 10,
+        emit: Emit::Keyed(vec!["derived:verdict".to_string()]),
+    };
+    let bot = host.install(
+        kspec,
+        Box::new(move |view: &HView, root: &str| {
+            *seen_in.borrow_mut() = Some(view.clone());
+            let n = view.props.get("rating").map(|e| e.len()).unwrap_or(0);
+            if n == 0 {
+                return Vec::new();
+            }
+            vec![vec![
+                Pointer {
+                    role: "movie".to_string(),
+                    target: Target::Entity(EntityRef {
+                        id: root.to_string(),
+                        context: Some("derived:verdict".to_string()),
+                    }),
+                },
+                Pointer {
+                    role: "derived:verdict".to_string(),
+                    target: Target::Primitive(Primitive::Str(format!("rated:{n}"))),
+                },
+            ]]
+        }),
+        DERIVED_SEED,
+    );
+    let rate = |host: &mut DerivationHost, movie: &str, ts: f64| {
+        let claims = Claims {
+            timestamp: ts,
+            valid_from: ts,
+            valid_until: None,
+            author: "did:key:zA".to_string(),
+            pointers: vec![
+                Pointer {
+                    role: "subject".to_string(),
+                    target: Target::Entity(EntityRef {
+                        id: movie.to_string(),
+                        context: Some("rating".to_string()),
+                    }),
+                },
+                Pointer {
+                    role: "value".to_string(),
+                    target: Target::Primitive(Primitive::Num(ts)),
+                },
+            ],
+        };
+        host.ingest(make_delta(claims, None).unwrap());
+    };
+    let verdict_of = |host: &DerivationHost, movie: &str| -> Vec<String> {
+        host.reactor
+            .materialized_view("movie", movie)
+            .unwrap()
+            .props["derived:verdict"]
+            .iter()
+            .map(|e| e.delta.id.clone())
+            .collect()
+    };
+    rate(&mut host, A, 1.0);
+    let va1 = verdict_of(&host, A)[0].clone();
+    rate(&mut host, B, 2.0);
+    let vb1 = verdict_of(&host, B)[0].clone();
+    rate(&mut host, A, 3.0);
+    let read = hash_of(seen.borrow().as_ref().unwrap());
+    let negations = negations_by(&host, &bot);
+    assert_eq!(negations.len(), 1);
+    assert_eq!(
+        negations[0].claims.pointers,
+        negation_pointers(&va1, "fn:verdict", &read, "binding:verdict")
+    );
+    assert!(!host.is_suspended("binding:verdict"));
+    let live_a = verdict_of(&host, A);
+    assert_eq!(live_a.len(), 1);
+    assert_ne!(live_a[0], va1);
+    assert_eq!(verdict_of(&host, B), vec![vb1.clone()]);
+    assert!(host.reactor.negations_of(&vb1).is_empty());
 }
