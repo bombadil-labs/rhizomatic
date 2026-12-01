@@ -69,6 +69,14 @@ function refusedRole(output: readonly (readonly Pointer[])[]): string | undefine
   return undefined;
 }
 
+// The host's own copy of a function output: plain arrays, each list read once through its
+// iterator, each role read once. The host checks and signs this copy; the verifier replays it.
+function ownOutput(output: readonly (readonly Pointer[])[]): Pointer[][] {
+  return Array.from(output, (pointers) =>
+    Array.from(pointers, (p): Pointer => ({ role: p.role, target: p.target })),
+  );
+}
+
 function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
   return [
     {
@@ -222,9 +230,7 @@ export class DerivationHost {
     // derived.from names the view as the host gives it to the function, not the queued change's
     // snapshot. The host checks and signs its own copy of each output pointer.
     const from = contentAddress(encode(hviewToCbor(view)));
-    const output = b
-      .fn(view, change.root)
-      .map((pointers) => pointers.map((p): Pointer => ({ role: p.role, target: p.target })));
+    const output = ownOutput(b.fn(view, change.root));
     const refused = refusedRole(output);
     if (refused !== undefined) return this.suspend(b, refused);
     const out: MaterializationChange[] = [];
@@ -293,7 +299,7 @@ export function verifyPureDerivation(
   const from = contentAddress(bytes);
   if (fromPtr.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
   // Re-derive ids: the replayed claims must content-address to the emitted delta's id.
-  const ids = fn(view, root).map((substantive) =>
+  const ids = ownOutput(fn(view, root)).map((substantive) =>
     computeId(claimsFrom(spec, emitted.claims.author, substantive, from)),
   );
   return ids.includes(emitted.id);

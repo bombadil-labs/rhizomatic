@@ -5569,6 +5569,12 @@
     }
     return void 0;
   }
+  function ownOutput(output) {
+    return Array.from(
+      output,
+      (pointers) => Array.from(pointers, (p) => ({ role: p.role, target: p.target }))
+    );
+  }
   function provenancePointers(spec, inputHash) {
     return [
       {
@@ -5689,7 +5695,7 @@
       const view = this.reactor.materializedView(change.materialization, change.root);
       if (view === void 0) return [];
       const from = contentAddress(encode(hviewToCbor(view)));
-      const output = b.fn(view, change.root).map((pointers) => pointers.map((p) => ({ role: p.role, target: p.target })));
+      const output = ownOutput(b.fn(view, change.root));
       const refused = refusedRole(output);
       if (refused !== void 0) return this.suspend(b, refused);
       const out = [];
@@ -5741,7 +5747,7 @@
     if (viewHex !== bytesToHex(bytes2)) return false;
     const from = contentAddress(bytes2);
     if (fromPtr.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
-    const ids = fn(view, root).map(
+    const ids = ownOutput(fn(view, root)).map(
       (substantive) => computeId(claimsFrom(spec, emitted.claims.author, substantive, from))
     );
     return ids.includes(emitted.id);

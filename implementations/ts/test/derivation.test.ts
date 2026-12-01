@@ -599,6 +599,72 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
     expect(given).toHaveLength(68);
     expect(from?.target).toEqual({ kind: "primitive", value: given });
   });
+  it("the host reads each output list once, through its iterator: a pointer that only the iterator yields is checked, and a reordered output still replays", () => {
+    const subject = (id: string): Pointer => ({
+      role: "subject",
+      target: { kind: "entity", entity: { id, context: "derived:bad" } },
+    });
+    const hidden: DerivedFn = () => {
+      const list: Pointer[] = [subject(INVOICE)];
+      const extra: Pointer = { role: FROM, target: { kind: "primitive", value: "invoice:source" } };
+      Object.defineProperty(list, Symbol.iterator, {
+        value: () => [subject(INVOICE), extra][Symbol.iterator](),
+      });
+      return [list];
+    };
+    const reversed: DerivedFn = (_view, root) => {
+      const list: Pointer[] = [
+        subject(root),
+        { role: "value", target: { kind: "primitive", value: 1 } },
+      ];
+      Object.defineProperty(list, Symbol.iterator, {
+        value: () => [list[1]!, list[0]!][Symbol.iterator](),
+      });
+      return [list];
+    };
+    const start = (fn: DerivedFn) => {
+      const reactor = new Reactor();
+      reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+      const host = new DerivationHost(reactor);
+      const bad = host.install(badSpec, fn, BAD_SEED);
+      host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+      const own = [...reactor.snapshot()].filter((d) => d.claims.author === bad);
+      return { host, own };
+    };
+
+    const a = start(hidden);
+    expect(a.host.isSuspended("binding:bad")).toBe(true);
+    expect(a.own.some((d) => d.claims.pointers.some((p) => p.role === "subject"))).toBe(false);
+    expect(
+      a.own.some((d) =>
+        d.claims.pointers.some(
+          (p) => p.role === REFUSED && p.target.kind === "primitive" && p.target.value === FROM,
+        ),
+      ),
+    ).toBe(true);
+
+    const b = start(reversed);
+    expect(b.host.isSuspended("binding:bad")).toBe(false);
+    const emitted = b.own.filter((d) => d.claims.pointers.some((p) => p.role === "subject"));
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.claims.pointers.slice(0, 2).map((p) => p.role)).toEqual([
+      "value",
+      "subject",
+    ]);
+    const probe = new Reactor();
+    probe.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+    probe.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    expect(
+      verifyPureDerivation(
+        emitted[0]!,
+        badSpec,
+        reversed,
+        probe.materializedView("movie", MOVIE)!,
+        MOVIE,
+        probe.materializedHex("movie", MOVIE)!,
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("keyed emission (G4): supersede per-subject", () => {
