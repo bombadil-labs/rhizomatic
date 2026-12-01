@@ -10,7 +10,8 @@ govern here. This file is only the Rust-specific usage patterns.
   install it. CI checks the Linux host build and the browser WASM target. The Windows GNU setup
   below is for Windows workstations only.
 - **blake3** for hashing and **ed25519-dalek** for signatures. Crypto primitives we *consume*.
-- **serde / serde_json + hex** only for loading the shared JSON vectors in tests.
+- **serde_json** and **hex**: every tier crate depends on both, and the facade uses `serde_json`
+  in `wasm.rs`.
 - The canonical CBOR encoder is **hand-rolled** (`crates/algebra/src/cbor.rs`), not
   `ciborium`/`serde_cbor`. It must reproduce the TypeScript encoder byte for byte, and the only
   way to guarantee that is to own both.
@@ -57,10 +58,9 @@ Copy-Item target\wasm32-unknown-unknown\release\rhizomatic.wasm ..\..\docs\rust-
 
 The ABI lives in the facade's `src/wasm.rs` (JSON request/response over a hand-rolled (ptr, len)
 interface — no wasm-bindgen). `crates/peer/src/http.rs` is host-only (`#[cfg]`-gated), and so are
-the peer crate's `tiny_http`, `ureq` and `tempfile` dependencies. The Rust CI job clippy-checks
-and builds the wasm target. It runs on a pull request and on a push to `main`, when the change is
-not Markdown alone. After the build, this command loads the fresh module and runs the
-canonical-bytes vector through it:
+the peer crate's `tiny_http`, `ureq` and `tempfile` dependencies. CI clippy-checks and builds the
+wasm target in the Rust job. The job `Decide what runs` in `ci.yml` decides when that job runs.
+After the build, this command checks the fresh module:
 
 ```
 node ../../tools/check-rust-wasm-artifact.mjs target/wasm32-unknown-unknown/release/rhizomatic.wasm
@@ -102,8 +102,8 @@ examples/       fixtures and the export inventory generator (command_inventory.r
 ```
 
 - Each member is `crates/<crate>/` with `Cargo.toml` and `src/lib.rs`, its member root.
-- A member root holds only `mod` lines and private `use` lines. The `use` lines bring the
-  modules of lower crates into the root, so a file names them as `crate::<module>` (D-4).
+- A member root declares its modules. Its private `use` lines bring the modules of lower crates
+  into the root, so a file names them as `crate::<module>` (D-4).
 - The tier order is `algebra` < `store` < `peer` < `command`. `command` does not depend on
   `store`; it reaches store types through `peer` (D-8).
 - `algebra`, `store` and `peer` each have a `#[doc(hidden)] pub mod <tier>_internal` for the

@@ -544,26 +544,23 @@ facade keeps `serde_json` for `wasm.rs`, and declares as dev-dependencies the cr
 tests, examples and tools import.
 
 **D-3. `default-members` names every package.** A plain `cargo test`, `cargo clippy` or
-`cargo fmt` covers the whole workspace. `tools/check-rust-workspace.mjs` reads `cargo metadata`.
-It refuses a default member set that differs from the member set, and a directory under `crates/`
-that is not a member. It confirms that `cargo fmt --check` reads the 79 module files of the map
-and the four member roots. It does not check the files of `tests/` and `examples/`.
+`cargo fmt` covers the whole workspace. `tools/check-rust-workspace.mjs` checks the member sets
+from `cargo metadata` and the reach of `cargo fmt`.
 
-**D-4. A moved file kept its text.** Each member root declares its own modules and brings the
-modules of lower crates in with private `use` lines, for example
-`use rhizomatic_algebra::{cbor, delta, hash, json_profile, set, types};` in `store`. A path such
-as `crate::types::Delta` in a moved file thus resolves unchanged. A member file other than a
-crate root names a lower module as `crate::<module>`, never `rhizomatic_algebra::`. In the move,
-only three `include_str!` path literals changed, because their depth changed: `eval.rs:1270`,
-`eval.rs:1478` and `materialization_source.rs:884`. After the move, D4 changed doc comments only:
-the broken link in `alias.rs` and the plan reference in the three `<tier>_internal` files.
-`cargo doc --no-deps` builds the rustdoc of the five packages with `-D warnings`, for the host
-and for `wasm32`, in CI. A broken link fails it.
+**D-4. A moved file kept its text.** Each member root brings the modules of lower crates in with
+private `use` lines, for example `use rhizomatic_algebra::{cbor, delta, hash, json_profile, set,
+types};` in `store`. A path such as `crate::types::Delta` in a moved file thus resolves unchanged.
+A member file names a lower module as `crate::<module>`, not `rhizomatic_algebra::`
+(`tools/check-rust-workspace.mjs`). In the move, only three `include_str!` path literals changed,
+because their depth changed: `eval.rs:1270`, `eval.rs:1478` and `materialization_source.rs:884`.
+After the move, D4 changed doc comments only: the broken link in `alias.rs` and the plan
+reference in the three `<tier>_internal` files. CI runs `cargo doc --no-deps` with
+`-D warnings` for the host and for `wasm32`.
 
 **D-5. The facade re-exports whole modules.** `rhizomatic`'s `lib.rs` has 69 module re-exports
 (`pub use rhizomatic_algebra::sign;`), its own conditional `pub mod wasm`, and the 42 root
 `pub use` lines with their names. The `#[doc(hidden)]` and `cfg` attributes stay on the same
-names. Every path of the facade record (D-15) kept its meaning. `ordinary_journal` had four stacked
+names. The facade record (D-15) did not change. `ordinary_journal` had four stacked
 `#[doc(hidden)]` attributes; it now has one.
 
 **D-6. Each provider crate has an `internal` module, and the facade omits it.** A workspace gives
@@ -573,11 +570,9 @@ functions in `algebra_internal`, `store_internal` and `peer_internal`. Each is a
 the Rust form of the `./internal` subpath (PK-13). `CaptureBasisChecker` and its `validate` method
 are `pub` in `materialization_source.rs`. Its fields are private and it has no constructor; only
 validated decoding through `peer_internal` makes one. `contracts/command/rust-internal.json` is
-reviewed by hand. It lists each function, its item and the owners that may import it. The check
-refuses an owner that the record does not name, also in a permitted tier. Compile-fail probes
-prove that a consumer of the facade cannot import `advance_capture` or an internal module, and
-cannot make a `CaptureBasisChecker`. The inventory classes the internal modules and functions as
-`implementation_helper`.
+reviewed by hand. It names the owners that may import each function.
+`tools/check-rust-command-boundaries.mjs` enforces it, and its test file holds the compile-fail
+probes. The inventory classes the internal modules and functions as `implementation_helper`.
 
 **D-7. The two manifest functions are in `algebra`.** `make_manifest_claims` and
 `manifest_member_ids` moved from `reactor.rs` to `delta.rs`. `reactor.rs` re-exports both, so
@@ -588,55 +583,44 @@ one upward edge.
 reaches store types through `peer` (SPEC-16 MR-22), as the TypeScript `command` package does.
 
 **D-9. `wasm.rs` and the `cdylib` stay in the facade.** The artifact kept its name and path.
-`peer`'s manifest declares `tiny_http`, `ureq` and `tempfile` for targets other than `wasm32`
-only. The facade declares `tiny_http` and `tempfile` as dev-dependencies for those targets.
-`tools/check-rust-wasm-artifact.mjs` loads the fresh module and runs the canonical-bytes vector
-through it. `docs/rust-witness.wasm` was not rebuilt.
+`peer`'s manifest declares `tiny_http`, `ureq` and `tempfile` for targets other than `wasm32`.
+`tools/check-rust-wasm-artifact.mjs` checks the fresh module. `docs/rust-witness.wasm` was not
+rebuilt.
 
 **D-10. `wrong-holders` belongs to `peer`, and the facade forwards it.** The facade's
-dev-dependency on itself turns it on for the tests. `tools/check-rust-workspace.mjs` reads Cargo's
-JSON messages. The feature is off for `peer` and the facade in `cargo clippy --lib`, and on for
-`peer` in the build of `witness`. A fixture proves that a dependency in `command` that turns the
-feature on fails the off gate.
+dev-dependency on itself turns it on for the tests. `tools/check-rust-workspace.mjs` reads from
+Cargo where the feature is on.
 
 **D-11. Tests and examples stay in the facade.** `witness` and `private_source` are the only two
 `[[test]]` programs. Each member sets `autotests = false` and has no `tests/` directory. The 29
 unit tests stayed in their files, because 23 of them use private items of `memory_store.rs`.
 `algebra` (2 tests), `store` (26) and `peer` (1) each have a unit-test binary. `command` and the
-facade set `test = false`. A plain `cargo test` also builds five doc-test programs.
+facade set `test = false`.
 
-**D-12. A gate that selects tests by a filter states its package and requires a count.** Each
-such call in `tools/*.mjs`, in CI and in the agent rules names `-p <package>` and fails unless the output reports the named passes
-(`tools/cargo-test-count.mjs`). A filter on the wrong package passes cargo with zero tests, so it
-fails the count.
+**D-12. A gate that selects tests by a filter states its package and requires a count.** A filter
+on the wrong package passes cargo with zero tests. Such a call thus names `-p <package>` and
+checks its output with `tools/cargo-test-count.mjs`.
 
 **D-13. One Rust source map.** `rustMap` in `tools/package-boundary-scan.mjs` gives each module
-its crate, package and path. The source-map check refuses a Rust source path in a tool, a
-workflow, `docs/process`, or a Rust test or example; the map, the shared read file and the
-check's test are exempt. The tools and the Rust tests that read source take their paths from the
-map. `tests/private_source.rs` has six `#[path]` literals: one names a test-support file, and the
-check compares the five that name `algebra` files with the map.
+its crate, package and path. The tools and the Rust tests that read source take their paths from
+it. `checkRustSourceMap` in the same file refuses other Rust source paths.
 
 **D-14. The inventory records the crate of each export, and the check enforces the tiers.**
-`contracts/command/rust-exports.json` records the `crate` of each row. Each dependency row
-with a `crate::` path (forms `syn-import` and `syn-resolved-path`) also records its `route`. A
-third-party row, such as `serde_json::Value`, has no route; 1,680 of the 11,711 rows are of that
-kind. Only the facade root has the region `compatibility-aggregate`. The owner rules exempt the
-`syn-import` rows of the facade root and of each member root (region `crate-root`); every other
-rule applies to them. The check reads the manifest graph. It refuses an upward dependency, a dependency that PK-2 forbids also when no file uses it,
-an edge that the member manifest does not declare, and an unused lower module in a root's `use`
-line. `command` may reach `store` and `reactor` items through `materialization_peer` (MR-22).
+`contracts/command/rust-exports.json` records the `crate` of each row. Every `syn-import` and
+`syn-resolved-path` dependency row records a `route`; other rows do not.
+`validateRustBoundaries` and `validateRustCrates` in `tools/check-rust-command-boundaries.mjs`
+hold the rules and their exceptions for crate roots. The check refuses an upward dependency and
+an edge that the member manifest does not declare. `command` may reach `store` and `reactor`
+items through `materialization_peer` (MR-22).
 
 **D-15. No behaviour or vector changed, and the facade grew by four named paths.** Stage D
 changed no vector and no witness result. The four added paths are
 `materialization_source::CaptureBasisChecker`, its `validate` method,
 `delta::make_manifest_claims` and `delta::manifest_member_ids`. `contracts/command/rust-facade.json`
-records 1,598 facade paths with the item, the `cfg` and the doc visibility of each. It lists each
-public module of the facade root and each public item of that module, with its methods,
-variants and trait items, and each root item. It does not list the methods of a type through
-another path that re-exports the type: `rhizomatic::set::DeltaSet::new` is listed, and
-`rhizomatic::DeltaSet::new` is not. The move left it unchanged. The check refuses any difference, and `--adopt-facade` rewrites it only for a reviewed
-change.
+records the facade paths with the item, the `cfg` and the doc visibility of each. It does not
+repeat the members of a type (methods, variants) under a re-export path. The `about` text of the
+record defines what it lists. The move
+left the record unchanged. `--adopt-facade` rewrites it, only for a reviewed change.
 
 Measured in D3 (#174):
 
