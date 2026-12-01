@@ -219,7 +219,12 @@ export class DerivationHost {
     b.triggerCount += 1;
     const view = this.reactor.materializedView(change.materialization, change.root);
     if (view === undefined) return [];
-    const output = b.fn(view, change.root);
+    // derived.from names the view as the host gives it to the function, not the queued change's
+    // snapshot. The host checks and signs its own copy of each output pointer.
+    const from = contentAddress(encode(hviewToCbor(view)));
+    const output = b
+      .fn(view, change.root)
+      .map((pointers) => pointers.map((p): Pointer => ({ role: p.role, target: p.target })));
     const refused = refusedRole(output);
     if (refused !== undefined) return this.suspend(b, refused);
     const out: MaterializationChange[] = [];
@@ -231,8 +236,6 @@ export class DerivationHost {
       b.liveEmissions.clear();
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
-    // derived.from names the view the function reads, not the queued change's snapshot.
-    const from = contentAddress(encode(hviewToCbor(view)));
     for (const substantive of output) {
       const claims = claimsFrom(b.spec, b.author, substantive, from);
       const signed = signClaims(claims, b.seedHex);

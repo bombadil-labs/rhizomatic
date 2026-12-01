@@ -5688,7 +5688,8 @@
       b.triggerCount += 1;
       const view = this.reactor.materializedView(change.materialization, change.root);
       if (view === void 0) return [];
-      const output = b.fn(view, change.root);
+      const from = contentAddress(encode(hviewToCbor(view)));
+      const output = b.fn(view, change.root).map((pointers) => pointers.map((p) => ({ role: p.role, target: p.target })));
       const refused = refusedRole(output);
       if (refused !== void 0) return this.suspend(b, refused);
       const out = [];
@@ -5699,7 +5700,6 @@
         b.liveEmissions.clear();
       }
       const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : void 0;
-      const from = contentAddress(encode(hviewToCbor(view)));
       for (const substantive of output) {
         const claims = claimsFrom(b.spec, b.author, substantive, from);
         const signed = signClaims(claims, b.seedHex);

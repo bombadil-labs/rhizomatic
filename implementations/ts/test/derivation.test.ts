@@ -532,6 +532,73 @@ describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9,
       expect(verifyPureDerivation(receipt, spec, fn, view, MOVIE, viewHex)).toBe(false);
     }
   });
+  it("the host signs the role it checked: a role getter that changes its answer cannot add a second rhizomatic.derived.from", () => {
+    const shifting: DerivedFn = () => {
+      let reads = 0;
+      const pointer = {
+        get role() {
+          reads += 1;
+          return reads === 1 ? "value" : FROM;
+        },
+        target: { kind: "primitive", value: "invoice:source" },
+      } as Pointer;
+      return [
+        [
+          {
+            role: "subject",
+            target: { kind: "entity", entity: { id: INVOICE, context: "derived:bad" } },
+          },
+          pointer,
+        ],
+      ];
+    };
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    const bad = host.install(badSpec, shifting, BAD_SEED);
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    const emitted = [...reactor.snapshot()].filter(
+      (d) => d.claims.author === bad && d.claims.pointers.some((p) => p.role === "subject"),
+    );
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.claims.pointers.map((p) => p.role)).toEqual([
+      "subject",
+      "value",
+      `${VOCAB_PREFIX}.derived.by`,
+      FROM,
+      `${VOCAB_PREFIX}.derived.under`,
+    ]);
+    expect(host.isSuspended("binding:bad")).toBe(false);
+  });
+
+  it("rhizomatic.derived.from names the view as given to the function, when the function changes the view in place", () => {
+    let given = "";
+    const mutating: DerivedFn = (view) => {
+      given = contentAddress(encode(hviewToCbor(view)));
+      (view.props as Map<string, unknown>).delete("rating");
+      return [
+        [
+          {
+            role: "subject",
+            target: { kind: "entity", entity: { id: INVOICE, context: "derived:bad" } },
+          },
+          { role: "value", target: { kind: "primitive", value: 1 } },
+        ],
+      ];
+    };
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    const bad = host.install(badSpec, mutating, BAD_SEED);
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    const emitted = [...reactor.snapshot()].filter(
+      (d) => d.claims.author === bad && d.claims.pointers.some((p) => p.role === "subject"),
+    );
+    expect(emitted).toHaveLength(1);
+    const from = emitted[0]!.claims.pointers.find((p) => p.role === FROM);
+    expect(given).toHaveLength(68);
+    expect(from?.target).toEqual({ kind: "primitive", value: given });
+  });
 });
 
 describe("keyed emission (G4): supersede per-subject", () => {
