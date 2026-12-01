@@ -331,7 +331,8 @@
       "internal": {
         "algebra": {
           "values": [
-            "hvEntryToCbor"
+            "hvEntryToCbor",
+            "hviewToCbor"
           ],
           "types": []
         },
@@ -414,6 +415,7 @@
         "evalPredOn": "syntax/pred.ts",
         "holdChecked": "delta/set.ts",
         "hvEntryToCbor": "algebra/hview.ts",
+        "hviewToCbor": "algebra/hview.ts",
         "idOfOwn": "delta/delta.ts",
         "isPlainObject": "delta/own.ts",
         "memberIdsOf": "delta/manifest.ts",

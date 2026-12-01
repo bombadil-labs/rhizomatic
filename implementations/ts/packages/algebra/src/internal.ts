@@ -1,4 +1,4 @@
-export { hvEntryToCbor } from "./algebra/hview.js";
+export { hvEntryToCbor, hviewToCbor } from "./algebra/hview.js";
 export { compareUtf8, decodeWithGuard } from "./delta/cbor.js";
 export { idOfOwn, validClaims } from "./delta/delta.js";
 export { bytesToHex, hexToBytes } from "./delta/hash.js";

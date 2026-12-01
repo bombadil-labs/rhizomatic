@@ -573,8 +573,7 @@
       "allowed_dependencies": [
         "reactor",
         "algebra",
-        "delta",
-        "resolve"
+        "delta"
       ],
       "package": "command",
       "source_mapping": {

@@ -2,8 +2,14 @@
 // authors read materializations and write signed claims back through the ordinary ingest path.
 
 import { computeId, contentAddress } from "@bombadil/rhizomatic-algebra";
-import { hexToBytes, ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
-import { hviewCanonicalHex, type HView } from "@bombadil/rhizomatic-algebra";
+import {
+  bytesToHex,
+  hexToBytes,
+  hviewToCbor,
+  ownDelta,
+  ownField,
+} from "@bombadil/rhizomatic-algebra/internal";
+import { encode, type HView } from "@bombadil/rhizomatic-algebra";
 import { Reactor, type IngestResult, type MaterializationChange } from "@bombadil/rhizomatic-peer";
 import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
 import { makeNegationClaims } from "@bombadil/rhizomatic-algebra";
@@ -46,6 +52,11 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
     }
   }
   return pairs.sort().join("");
+}
+
+// The canonical hex of a view: the same bytes that hviewCanonicalHex renders.
+function viewHexOf(view: HView): string {
+  return bytesToHex(encode(hviewToCbor(view)));
 }
 
 function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
@@ -191,7 +202,7 @@ export class DerivationHost {
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
     // derived.from names the view the function reads, not the queued change's snapshot.
-    const viewHex = hviewCanonicalHex(view);
+    const viewHex = viewHexOf(view);
     for (const substantive of b.fn(view, change.root)) {
       const claims = derivedClaims(b.spec, b.author, substantive, viewHex);
       const signed = signClaims(claims, b.seedHex);
@@ -238,7 +249,7 @@ export function verifyPureDerivation(
   const fromPtr = emitted.claims.pointers.find(
     (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive",
   );
-  const hex = hviewCanonicalHex(view);
+  const hex = viewHexOf(view);
   if (viewHex !== hex) return false;
   const from = contentAddress(hexToBytes(hex));
   if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;

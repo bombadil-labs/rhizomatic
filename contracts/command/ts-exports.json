@@ -53301,6 +53301,16 @@
       "contract": "rhizomatic.delta/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native delta API hexToBytes implements SPEC-1 Delta identity/JSON/CBOR; SPEC-8 container-neutral membership at implementations/ts/packages/algebra/src/delta/hash.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
+    },
+    {
+      "id": "ts:packages/algebra-internal.ts:hviewToCbor",
+      "owner": "algebra",
+      "symbol": "hviewToCbor",
+      "source": "implementations/ts/packages/algebra/src/internal.ts",
+      "definition": "implementations/ts/packages/algebra/src/algebra/hview.ts",
+      "contract": "rhizomatic.algebra/native-api/1",
+      "classification": "compatibility_reexport",
+      "semantics": "Native algebra API hviewToCbor implements SPEC-2 HView algebra at implementations/ts/packages/algebra/src/algebra/hview.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     }
   ]
 }
