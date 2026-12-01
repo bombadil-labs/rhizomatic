@@ -707,7 +707,7 @@ export const hostModules = {
           "    return import.meta.url;",
           '  if (typeof __filename === "string" && isAbsolute(__filename)) return __filename;',
           "  throw new Error(",
-          "    `@bombadil/rhizomatic/store/sqlite cannot find its own module location, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,",
+          "    `The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, cannot find the location of its own module, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,",
           "  );",
           "}",
         ].join("\n"),

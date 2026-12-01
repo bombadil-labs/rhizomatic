@@ -78,7 +78,7 @@ describe("the package root without better-sqlite3", () => {
     (entry) => {
       const sqlite = load(entry);
       expect(sqlite.output).toContain(
-        "@bombadil/rhizomatic/store/sqlite needs the package better-sqlite3",
+        "The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, needs the package better-sqlite3.",
       );
       expect(sqlite.output).toContain("npm install better-sqlite3");
       expect(sqlite.output).toContain("cause: MODULE_NOT_FOUND");
