@@ -23,7 +23,10 @@ implementations/
     src/               the aggregate's three entry points: index.ts, node.ts, store-sqlite.ts.
     packages/<name>/   the five tier packages (SPEC-19): algebra, store, store-sqlite, peer, command.
     test/ tools/ demo/ one shared test tree, generators and demos; not packages.
-  rust/                Rust implementation — full depth.
+  rust/                Rust implementation — full depth. A Cargo workspace (SPEC-19 stage D):
+    Cargo.toml src/    rhizomatic, the facade, the workspace root and the WASM module.
+    crates/<name>/     the four tier crates: algebra, store, peer, command.
+    tests/ examples/   the facade's two test programs and the examples; not crates.
   elixir/              Elixir witness — Level 0 (issue #19).
   haskell/             Haskell witness — Level 0 (issue #29).
 ERRATA.md              (created per spec doc, on demand) recorded spec/impl contradictions.
@@ -189,7 +192,11 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   buckets are `algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` and `integration`.
 - TypeScript build: `cd implementations/ts && npm run build`. It deletes every `dist`, then builds
   the five tier packages and the aggregate in tier order.
-- Rust: `cd implementations/rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`
+- Rust: `cd implementations/rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`.
+  Every package of the workspace is a default member, so these commands cover all five.
+  CI also runs `cargo clippy --lib -- -D warnings` (the feature-off gate),
+  `node ../../tools/check-rust-workspace.mjs`, the `wasm32` clippy, build and artifact check, and
+  `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` for the host and `wasm32`.
 - Parity (every witness, one command): `node tools/check-all.mjs` from the repo root — discovers
   witnesses from `implementations/*/witness.json`; pass names to filter (`node tools/check-all.mjs ts elixir`)
 - Elixir: `cd implementations/elixir && mix test`
@@ -220,12 +227,21 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   `implementations/rust/tests/` is a module of it.
 - A second program, `private_source` (`tests/private_source.rs`), holds the two tests that compile
   private source files. Those files need a crate root of their own.
+- Both programs belong to the facade package `rhizomatic`. The four tier packages
+  (`rhizomatic-algebra`, `-store`, `-peer`, `-command`) set `autotests = false` and have no
+  `tests/` directory. `tools/check-rust-test-programs.test.mjs` refuses one.
+- A plain `cargo test` also links three unit-test binaries, one each for `algebra` (2 tests),
+  `store` (26) and `peer` (1). `command` and the facade set `test = false` on their libraries.
+  It also builds five doc-test programs, one for each package, and runs the 5 tests of the
+  example `command_fixture` (`test = true`).
 - Cargo links each test target with its own copy of the crate and every dependency. 74 targets
   wrote about 10 GB per build.
 - To add a test file, put it in `tests/` and add a `mod <file>;` line to `tests/witness.rs`.
   Do not add a `[[test]]` target. `tools/check-rust-test-programs.test.mjs` refuses one.
 - To run a subset, filter by module: `cargo test store_vectors::`. The old form
-  `cargo test --test store_vectors` no longer exists.
+  `cargo test --test store_vectors` no longer exists. A tool in `tools/*.mjs` that filters names
+  the package with `-p` and counts the passes (`tools/rust-command-boundaries.md`, "The count
+  rule").
 - Remove a worktree when its PR merges.
 - A reviewer deletes its `target` directory when it finishes.
 - To share one build directory between worktrees, set `CARGO_TARGET_DIR` to one path. Run those

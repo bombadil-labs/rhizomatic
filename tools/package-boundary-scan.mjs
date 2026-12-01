@@ -125,11 +125,12 @@ export const rustSourceReads = {
 // SPEC-19 D-13: the Rust source map. It is the one place that names where a Rust module lives and
 // which package holds it. A module is a file stem, and each module has one crate. `lib` is the
 // root of the facade, and `wasm` is the facade's own module. A crate's source root is
-// `<directory>/<crateDirectory(crate)>/src`, and a package's root file is `lib.rs` there. D3 moves
-// the files: it changes the four tier package names and the body of `crateDirectory`, and nothing
-// else here. `tools/check-rust-command-boundaries.mjs` proves on every row of the live inventory
-// that this assignment agrees with the owner function of `examples/command_inventory.rs` and the
-// `package` of each card in `contracts/command/BOUNDARIES.json`.
+// `<directory>/<crateDirectory(crate)>/src`, and a package's root file is `lib.rs` there. The
+// facade is the workspace root; each tier crate is in `crates/<crate>`. To add a module, add it
+// to the list of its crate here. `tools/check-rust-command-boundaries.mjs` proves on every row
+// of the live inventory that this assignment agrees with the owner function of
+// `examples/command_inventory.rs` and the `package` of each card in
+// `contracts/command/BOUNDARIES.json`.
 export const rustMap = {
   directory: "implementations/rust",
   packages: {

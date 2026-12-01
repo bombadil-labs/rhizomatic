@@ -956,7 +956,7 @@ fn module_items(
     out.extend(reexported);
     Ok(out)
 }
-// SPEC-19 stage D §5: every path of the facade, the item that defines it, its kind, its cfg and
+// SPEC-19 D-15: every path of the facade, the item that defines it, its kind, its cfg and
 // whether it is doc(hidden). A path is a public module of the facade root (`pub mod m`, or a
 // `pub use` of a module), each path of that module that `module_items` gives, a root item (`pub
 // use` of an item), or an item declared in the root. The methods and variants of a type that

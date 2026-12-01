@@ -1,8 +1,9 @@
 // Canonical unpadded base64url (RFC 4648 §5) — the JSON-profile transport for a bytes target's
-// payload (SPEC-1 §4.2, ERRATA D12). Mirrors ../rust/src/b64u.rs. Identity is computed from the raw
-// bytes, never this encoding; encoding is canonical by construction and decoding *validates*
-// canonicality (reject, never repair — SPEC-4 §2): no padding, alphabet only, length never ≡ 1
-// (mod 4), and a final character's unused low bits MUST be zero.
+// payload (SPEC-1 §4.2, ERRATA D12). Mirrors implementations/rust/crates/algebra/src/b64u.rs.
+// Identity is computed from the raw bytes, never this encoding; encoding is canonical by
+// construction and decoding *validates* canonicality (reject, never repair — SPEC-4 §2): no
+// padding, alphabet only, length never ≡ 1 (mod 4), and a final character's unused low bits MUST
+// be zero.
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 

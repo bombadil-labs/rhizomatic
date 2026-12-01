@@ -178,6 +178,13 @@ jobs:
           cargo clippy --release --target wasm32-unknown-unknown -- -D warnings
           cargo build --release --target wasm32-unknown-unknown
           node ../../tools/check-rust-wasm-artifact.mjs target/wasm32-unknown-unknown/release/rhizomatic.wasm
+      # SPEC-19 D-4: the rustdoc of every package refuses a broken link, for the host and wasm32.
+      - name: rustdoc has no warning (host and wasm32)
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --no-deps
+          cargo doc --no-deps --target wasm32-unknown-unknown
       - name: Save tour WASM witness
         uses: actions/upload-artifact@v4
         with:
@@ -257,7 +264,7 @@ jobs:
           node tools/check-rust-command-boundaries.mjs
       - name: Harness, planning and accounting regressions
         run: |
-          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/check-release-closed.test.mjs tools/check-build-clean.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs tools/check-rust-workspace.test.mjs tools/check-rust-move-evidence.test.mjs
+          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/check-release-closed.test.mjs tools/check-build-clean.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs tools/check-rust-workspace.test.mjs
 
   command:
     name: Command profile and mixed towers

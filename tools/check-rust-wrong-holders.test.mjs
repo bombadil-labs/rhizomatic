@@ -21,8 +21,8 @@ const PRIVATE = '#[cfg(not(feature = "wrong-holders"))]\n#[derive(Debug, Clone, 
 // `wrong-holders = ["<peer package>/wrong-holders"]`. In both, the facade's self dev-dependency
 // turns the feature on for the tests. Any other line with the text is refused: a default
 // feature, a feature that names it, or a dependency that turns it on. Each pinned line must be
-// present once, in its section. D3 adds the check of the build (D-10), which reads which
-// features Cargo actually enables.
+// present once, in its section. tools/check-rust-workspace.mjs checks the build (D-10): it reads
+// which features Cargo actually enables.
 export function wrongHolderLines(layout = rustSource) {
   const peer = layout.map.packages.peer;
   const forwards = peer !== layout.facadePackage;

@@ -210,7 +210,7 @@ test('a consumer of rhizomatic names CaptureBasisChecker, calls validate and rea
   assert.deepEqual(errors, []);
   assert.equal(status, 0);
 });
-// SPEC-19 stage D §5, types and traits: a consumer that names a type by a facade path and by the
+// SPEC-19 D-15, types and traits: a consumer that names a type by a facade path and by the
 // path of its tier package names one type, and a trait bound holds across both. Each line pairs a
 // tier path with a facade path. The control names two different types and must fail with E0308,
 // so the probe can tell one type from two.
@@ -231,7 +231,7 @@ const oneTypeLines = layout => {
     `pub fn sources(t: &${tier('reactor')}::Reactor, f: &rhizomatic::Reactor) { facade_source(t); tier_source(f); }`,
   ];
 };
-test('a type by a facade path and by its tier path is one type, and a trait bound holds across both (stage D §5)', async () => {
+test('a type by a facade path and by its tier path is one type, and a trait bound holds across both (SPEC-19 D-15)', async () => {
   const library = await facadeLibrary();
   const lines = oneTypeLines(rustSource);
   const { status, errors } = probeRust(library, lines.join('\n') + '\n');

@@ -166600,13 +166600,13 @@
   "exports": [
     {
       "cfg": [],
-      "classification": "native_extension",
+      "classification": "implementation_helper",
       "contract": "rhizomatic.syntax/native-api/1",
       "crate": "rhizomatic-algebra",
       "definition": "module",
       "id": "rust:algebra_internal:algebra_internal",
       "owner": "syntax",
-      "semantics": "syntax owns the existing algebra_internal::algebra_internal module; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
+      "semantics": "Internal (SPEC-19 PK-13): the #[doc(hidden)] pub module of rhizomatic-algebra that holds the functions that a higher tier calls. Each function forwards to one item of its crate. The facade re-exports nothing of it. contracts/command/rust-internal.json lists its functions and the owners that may import each one.",
       "source": "implementations/rust/crates/algebra/src/lib.rs",
       "symbol": "algebra_internal"
     },
@@ -166618,7 +166618,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:anchored_read",
       "owner": "resolve",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::anchored::anchored_read. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::anchored::anchored_read. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "anchored_read"
     },
@@ -166630,7 +166630,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:bytes",
       "owner": "syntax",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::bytes. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::bytes. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "bytes"
     },
@@ -166642,7 +166642,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:canonical",
       "owner": "syntax",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::canonical. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::canonical. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "canonical"
     },
@@ -166654,7 +166654,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:canonical_guard",
       "owner": "syntax",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::canonical_guard. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::canonical_guard. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "canonical_guard"
     },
@@ -166666,7 +166666,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:fields",
       "owner": "syntax",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::fields. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::fields. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "fields"
     },
@@ -166678,7 +166678,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:get",
       "owner": "syntax",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::get. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::get. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "get"
     },
@@ -166690,7 +166690,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:text",
       "owner": "syntax",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::text. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::evidence_codec::text. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "text"
     },
@@ -166702,7 +166702,7 @@
       "definition": "function",
       "id": "rust:algebra_internal:without_verified_ids",
       "owner": "delta",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::set::DeltaSet::without_verified_ids. The module algebra_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::set::DeltaSet::without_verified_ids. The module algebra_internal is a #[doc(hidden)] pub module of rhizomatic-algebra, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/algebra/src/algebra_internal.rs",
       "symbol": "without_verified_ids"
     },
@@ -176072,19 +176072,19 @@
       "definition": "function",
       "id": "rust:peer_internal:decode_materialization_snapshot_evidence",
       "owner": "federation",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::materialization_source::decode_materialization_snapshot_evidence. The module peer_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::materialization_source::decode_materialization_snapshot_evidence. The module peer_internal is a #[doc(hidden)] pub module of rhizomatic-peer, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/peer/src/peer_internal.rs",
       "symbol": "decode_materialization_snapshot_evidence"
     },
     {
       "cfg": [],
-      "classification": "native_extension",
+      "classification": "implementation_helper",
       "contract": "rhizomatic.federation/native-api/1",
       "crate": "rhizomatic-peer",
       "definition": "module",
       "id": "rust:peer_internal:peer_internal",
       "owner": "federation",
-      "semantics": "federation owns the existing peer_internal::peer_internal module; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
+      "semantics": "Internal (SPEC-19 PK-13): the #[doc(hidden)] pub module of rhizomatic-peer that holds the functions that a higher tier calls. Each function forwards to one item of its crate. The facade re-exports nothing of it. contracts/command/rust-internal.json lists its functions and the owners that may import each one.",
       "source": "implementations/rust/crates/peer/src/lib.rs",
       "symbol": "peer_internal"
     },
@@ -182177,7 +182177,7 @@
       "definition": "function",
       "id": "rust:store_internal:advance_capture",
       "owner": "storage",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::advance_capture. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::advance_capture. The module store_internal is a #[doc(hidden)] pub module of rhizomatic-store, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/store/src/store_internal.rs",
       "symbol": "advance_capture"
     },
@@ -182189,7 +182189,7 @@
       "definition": "function",
       "id": "rust:store_internal:answered_only",
       "owner": "storage",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::answered_only. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::answered_only. The module store_internal is a #[doc(hidden)] pub module of rhizomatic-store, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/store/src/store_internal.rs",
       "symbol": "answered_only"
     },
@@ -182201,7 +182201,7 @@
       "definition": "function",
       "id": "rust:store_internal:checked_through",
       "owner": "storage",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::checked_through. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::checked_through. The module store_internal is a #[doc(hidden)] pub module of rhizomatic-store, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/store/src/store_internal.rs",
       "symbol": "checked_through"
     },
@@ -182213,7 +182213,7 @@
       "definition": "function",
       "id": "rust:store_internal:json_revision",
       "owner": "storage",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::json_revision. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::json_revision. The module store_internal is a #[doc(hidden)] pub module of rhizomatic-store, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/store/src/store_internal.rs",
       "symbol": "json_revision"
     },
@@ -182225,19 +182225,19 @@
       "definition": "function",
       "id": "rust:store_internal:on_snapshots",
       "owner": "storage",
-      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::on_snapshots. The module store_internal is pub(crate) and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
+      "semantics": "Internal (SPEC-19 PK-13): forwards to crate::store_fresh::on_snapshots. The module store_internal is a #[doc(hidden)] pub module of rhizomatic-store, and the facade re-exports nothing of it. contracts/command/rust-internal.json names the owners that may import it.",
       "source": "implementations/rust/crates/store/src/store_internal.rs",
       "symbol": "on_snapshots"
     },
     {
       "cfg": [],
-      "classification": "native_extension",
+      "classification": "implementation_helper",
       "contract": "rhizomatic.storage/native-api/1",
       "crate": "rhizomatic-store",
       "definition": "module",
       "id": "rust:store_internal:store_internal",
       "owner": "storage",
-      "semantics": "storage owns the existing store_internal::store_internal module; native callers supply the declared inputs and policy parameters. No command-profile capability is inferred from this export.",
+      "semantics": "Internal (SPEC-19 PK-13): the #[doc(hidden)] pub module of rhizomatic-store that holds the functions that a higher tier calls. Each function forwards to one item of its crate. The facade re-exports nothing of it. contracts/command/rust-internal.json lists its functions and the owners that may import each one.",
       "source": "implementations/rust/crates/store/src/lib.rs",
       "symbol": "store_internal"
     },
