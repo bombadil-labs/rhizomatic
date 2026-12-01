@@ -115,6 +115,56 @@ describe("derivation (SPEC-7, ERRATA-7)", () => {
     expect(host.reactor.negationsOf(first.id)).toHaveLength(1);
   });
 
+  it("supersede: with two live priors, a nested ingest during the first negation negates the second prior, once, over the view it read", () => {
+    const reads: string[] = [];
+    const two: DerivedFn = (view, root) => {
+      reads.push(contentAddress(encode(hviewToCbor(view))));
+      const n = (view.props.get("rating") ?? []).length;
+      return ["a", "b"].map((tag) => [
+        {
+          role: "subject",
+          target: { kind: "entity", entity: { id: root, context: "derived:avgRating" } },
+        },
+        { role: "value", target: { kind: "primitive", value: `${tag}:${n}` } },
+      ]);
+    };
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    host.install(spec, two, DERIVED_SEED);
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    const [p1, p2] = reactor
+      .materializedView("movie", MOVIE)!
+      .props.get("derived:avgRating")!
+      .map((e) => e.delta.id);
+    const negationsOf = (id: string) =>
+      [...reactor.snapshot()].filter((d) =>
+        d.claims.pointers.some(
+          (p) =>
+            p.role === "negates" && p.target.kind === "delta" && p.target.deltaRef.delta === id,
+        ),
+      );
+    let nested = 0;
+    reactor.subscribeRaw(() => {
+      if (nested > 0 || negationsOf(p1!).length + negationsOf(p2!).length !== 1) return;
+      nested += 1;
+      host.ingest(makeDelta(ratingClaim(3, "did:key:zC", 7)));
+    });
+    host.ingest(makeDelta(ratingClaim(2, "did:key:zB", 9)));
+    expect(nested).toBe(1);
+    expect(reads).toHaveLength(3);
+    const from = (d: Delta) =>
+      d.claims.pointers.find((p) => p.role === `${VOCAB_PREFIX}.derived.from`)?.target;
+    expect(negationsOf(p1!)).toHaveLength(1);
+    expect(negationsOf(p2!)).toHaveLength(1);
+    expect([from(negationsOf(p1!)[0]!), from(negationsOf(p2!)[0]!)]).toEqual(
+      expect.arrayContaining([
+        { kind: "primitive", value: reads[1] },
+        { kind: "primitive", value: reads[2] },
+      ]),
+    );
+  });
+
   for (const emit of ["supersede", { keyed: ["derived:avgRating"] }] as const) {
     it(`${typeof emit === "string" ? emit : "keyed"}: a raw subscriber that ingests during the policy negation gets no second negation of the same prior`, () => {
       const reactor = new Reactor();

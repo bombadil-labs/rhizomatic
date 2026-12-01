@@ -5706,10 +5706,19 @@
         const pointers = [...claims.pointers, ...makeNegationClaims(b.author, 0, prior).pointers];
         return this.emitSigned(b, { ...claims, pointers });
       };
+      const negateLive = (key, priors) => {
+        for (const prior of priors) {
+          const bucket = b.liveEmissions.get(key);
+          const at2 = bucket?.indexOf(prior) ?? -1;
+          if (at2 < 0) continue;
+          bucket.splice(at2, 1);
+          out.push(...negate(prior));
+        }
+      };
       if (b.spec.emit === "supersede") {
-        const priors = [...b.liveEmissions.values()].flat();
-        b.liveEmissions.clear();
-        for (const prior of priors) out.push(...negate(prior));
+        for (const [key, priors] of [...b.liveEmissions].map(([k, v]) => [k, [...v]])) {
+          negateLive(key, priors);
+        }
       }
       const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : void 0;
       for (const substantive of output) {
@@ -5717,9 +5726,7 @@
         const signed = signClaims(claims, b.seedHex);
         const key = keyed === void 0 ? "" : emissionKey(substantive, keyed);
         if (keyed !== void 0 && key !== "") {
-          const priors = b.liveEmissions.get(key) ?? [];
-          b.liveEmissions.set(key, []);
-          for (const prior of priors) out.push(...negate(prior));
+          negateLive(key, [...b.liveEmissions.get(key) ?? []]);
         }
         const result = this.reactor.ingest(signed);
         if (result.status === "accepted") {

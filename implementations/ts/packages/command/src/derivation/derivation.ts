@@ -245,13 +245,22 @@ export class DerivationHost {
       const pointers = [...claims.pointers, ...makeNegationClaims(b.author, 0, prior).pointers];
       return this.emitSigned(b, { ...claims, pointers });
     };
+    // The record drops a prior just before the host writes its negation. A nested ingest during
+    // that write can then negate the priors that still wait, and none is negated twice.
+    const negateLive = (key: string, priors: readonly string[]): void => {
+      for (const prior of priors) {
+        const bucket = b.liveEmissions.get(key);
+        const at = bucket?.indexOf(prior) ?? -1;
+        if (at < 0) continue;
+        bucket!.splice(at, 1);
+        out.push(...negate(prior));
+      }
+    };
     if (b.spec.emit === "supersede") {
       // Wholesale supersession: negate every live emission before emitting anew (G4).
-      // The record drops a prior before the host writes its negation, so a nested ingest
-      // cannot negate it again.
-      const priors = [...b.liveEmissions.values()].flat();
-      b.liveEmissions.clear();
-      for (const prior of priors) out.push(...negate(prior));
+      for (const [key, priors] of [...b.liveEmissions].map(([k, v]) => [k, [...v]] as const)) {
+        negateLive(key, priors);
+      }
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
     for (const substantive of output) {
@@ -260,9 +269,7 @@ export class DerivationHost {
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
       if (keyed !== undefined && key !== "") {
-        const priors = b.liveEmissions.get(key) ?? [];
-        b.liveEmissions.set(key, []);
-        for (const prior of priors) out.push(...negate(prior));
+        negateLive(key, [...(b.liveEmissions.get(key) ?? [])]);
       }
       const result = this.reactor.ingest(signed);
       if (result.status === "accepted") {
