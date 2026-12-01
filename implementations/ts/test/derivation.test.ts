@@ -115,6 +115,34 @@ describe("derivation (SPEC-7, ERRATA-7)", () => {
     expect(host.reactor.negationsOf(first.id)).toHaveLength(1);
   });
 
+  for (const emit of ["supersede", { keyed: ["derived:avgRating"] }] as const) {
+    it(`${typeof emit === "string" ? emit : "keyed"}: a raw subscriber that ingests during the policy negation gets no second negation of the same prior`, () => {
+      const reactor = new Reactor();
+      reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+      const host = new DerivationHost(reactor);
+      host.install({ ...spec, emit }, avgRating, DERIVED_SEED);
+      host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+      const first = reactor.materializedView("movie", MOVIE)!.props.get("derived:avgRating")![0]!
+        .delta;
+      let nested = 0;
+      reactor.subscribeRaw((delta) => {
+        const negatesFirst = delta.claims.pointers.some(
+          (p) =>
+            p.role === "negates" &&
+            p.target.kind === "delta" &&
+            p.target.deltaRef.delta === first.id,
+        );
+        if (!negatesFirst || nested > 0) return;
+        nested += 1;
+        host.ingest(makeDelta(ratingClaim(3, "did:key:zC", 7)));
+      });
+      host.ingest(makeDelta(ratingClaim(2, "did:key:zB", 9)));
+      expect(nested).toBe(1);
+      expect(reactor.negationsOf(first.id)).toHaveLength(1);
+      expect(host.isSuspended("binding:avgRating")).toBe(false);
+    });
+  }
+
   it("pure replay verification reproduces the emitted id (G5)", () => {
     const { host } = world();
     host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));

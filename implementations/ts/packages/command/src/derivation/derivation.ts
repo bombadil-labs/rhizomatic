@@ -247,8 +247,11 @@ export class DerivationHost {
     };
     if (b.spec.emit === "supersede") {
       // Wholesale supersession: negate every live emission before emitting anew (G4).
-      for (const prior of [...b.liveEmissions.values()].flat()) out.push(...negate(prior));
+      // The record drops a prior before the host writes its negation, so a nested ingest
+      // cannot negate it again.
+      const priors = [...b.liveEmissions.values()].flat();
       b.liveEmissions.clear();
+      for (const prior of priors) out.push(...negate(prior));
     }
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
     for (const substantive of output) {
@@ -257,8 +260,9 @@ export class DerivationHost {
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
       if (keyed !== undefined && key !== "") {
-        for (const prior of b.liveEmissions.get(key) ?? []) out.push(...negate(prior));
+        const priors = b.liveEmissions.get(key) ?? [];
         b.liveEmissions.set(key, []);
+        for (const prior of priors) out.push(...negate(prior));
       }
       const result = this.reactor.ingest(signed);
       if (result.status === "accepted") {

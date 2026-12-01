@@ -5707,8 +5707,9 @@
         return this.emitSigned(b, { ...claims, pointers });
       };
       if (b.spec.emit === "supersede") {
-        for (const prior of [...b.liveEmissions.values()].flat()) out.push(...negate(prior));
+        const priors = [...b.liveEmissions.values()].flat();
         b.liveEmissions.clear();
+        for (const prior of priors) out.push(...negate(prior));
       }
       const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : void 0;
       for (const substantive of output) {
@@ -5716,8 +5717,9 @@
         const signed = signClaims(claims, b.seedHex);
         const key = keyed === void 0 ? "" : emissionKey(substantive, keyed);
         if (keyed !== void 0 && key !== "") {
-          for (const prior of b.liveEmissions.get(key) ?? []) out.push(...negate(prior));
+          const priors = b.liveEmissions.get(key) ?? [];
           b.liveEmissions.set(key, []);
+          for (const prior of priors) out.push(...negate(prior));
         }
         const result = this.reactor.ingest(signed);
         if (result.status === "accepted") {

@@ -82,8 +82,10 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   trigger.
 - §5 said that a second negation of a negated prior dedupes to the same id. For a fixed
   binding, author and prior, the negation id changes only when the view hash differs.
-- The hosts already negated each prior at most once. They remove a prior from the record of
-  live emissions when they negate it. §5 now says this.
+- The hosts negate each prior at most once. They remove a prior from the record of live
+  emissions before they write its negation. §5 now says this.
+- The TypeScript host removed the prior after the write. A subscriber that ingested during the
+  write caused a second negation with another view hash. The review of PR 185 found this.
 - The id of each policy negation changes. No migration ships.
 - Gap: the record of live emissions is in memory. It starts empty when a binding is installed.
   After a restart, the host does not negate the emissions of the earlier run.
