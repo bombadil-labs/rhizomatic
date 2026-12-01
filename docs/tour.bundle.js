@@ -5559,28 +5559,26 @@
     }
     return pairs.sort().join("");
   }
-  function inputHash(viewHex) {
-    return contentAddress(Uint8Array.from(viewHex.match(/../g) ?? [], (h) => parseInt(h, 16)));
-  }
-  function provenancePointers(spec, inputHash2) {
+  function provenancePointers(spec, inputHash) {
     return [
       {
         role: `${VOCAB_PREFIX}.derived.by`,
         target: { kind: "entity", entity: { id: spec.fnId } }
       },
-      { role: `${VOCAB_PREFIX}.derived.from`, target: { kind: "primitive", value: inputHash2 } },
+      { role: `${VOCAB_PREFIX}.derived.from`, target: { kind: "primitive", value: inputHash } },
       {
         role: `${VOCAB_PREFIX}.derived.under`,
         target: { kind: "entity", entity: { id: spec.name } }
       }
     ];
   }
-  function derivedClaims(spec, author, substantive, inputHash2) {
+  function derivedClaims(spec, author, substantive, inputHex) {
+    const inputHash = contentAddress(hexToBytes(inputHex));
     return {
       timestamp: 0,
       validFrom: 0,
       author,
-      pointers: [...substantive, ...provenancePointers(spec, inputHash2)]
+      pointers: [...substantive, ...provenancePointers(spec, inputHash)]
     };
   }
   var DerivationHost = class {
@@ -5684,9 +5682,9 @@
         b.liveEmissions.clear();
       }
       const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : void 0;
-      const from = inputHash(change.newHex);
+      const viewHex = hviewCanonicalHex(view);
       for (const substantive of b.fn(view, change.root)) {
-        const claims = derivedClaims(b.spec, b.author, substantive, from);
+        const claims = derivedClaims(b.spec, b.author, substantive, viewHex);
         const signed = signClaims(claims, b.seedHex);
         const key = keyed === void 0 ? "" : emissionKey(substantive, keyed);
         if (keyed !== void 0 && key !== "") {
@@ -5717,10 +5715,12 @@
     const fromPtr = emitted.claims.pointers.find(
       (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive"
     );
-    const from = inputHash(viewHex);
+    const hex = hviewCanonicalHex(view);
+    if (viewHex !== hex) return false;
+    const from = contentAddress(hexToBytes(hex));
     if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
     const ids = fn(view, root).map(
-      (substantive) => computeId(derivedClaims(spec, emitted.claims.author, substantive, from))
+      (substantive) => computeId(derivedClaims(spec, emitted.claims.author, substantive, hex))
     );
     return ids.includes(emitted.id);
   }
