@@ -170,7 +170,11 @@ export class DerivationHost {
     const keyed = typeof spec.emit === "object" ? spec.emit.keyed : undefined;
     const policyNegation = (id: string): boolean => {
       const d = this.reactor.get(id)!;
-      return d.claims.author === author && d.claims.pointers.at(-1)?.role === "negates";
+      return (
+        d.claims.author === author &&
+        d.claims.pointers.at(-1)?.role === "negates" &&
+        verifyDelta(d) === "verified"
+      );
     };
     const live = new Map<string, string[]>();
     for (const id of this.reactor.byTarget(spec.name)) {
@@ -178,6 +182,7 @@ export class DerivationHost {
       const last = claims.pointers.at(-1);
       if (claims.author !== author || last?.role !== under) continue;
       if (last.target.kind !== "entity" || last.target.entity.id !== spec.name) continue;
+      if (verifyDelta(this.reactor.get(id)!) !== "verified") continue;
       if (this.reactor.negationsOf(id).some(policyNegation)) continue;
       const key = keyed === undefined ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
       live.set(key, [...(live.get(key) ?? []), id]);

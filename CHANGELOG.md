@@ -15,7 +15,7 @@ packages together.
   the record started empty.
 - After a restart, a `supersede` or `keyed` binding now negates its prior live claims. Before,
   two claims stayed live.
-- Install writes nothing new. No id changes.
+- The rebuild writes nothing. No id changes.
 
 ### ⚠️ Breaking: policy negations carry provenance (issue #180)
 

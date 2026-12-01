@@ -8,7 +8,7 @@ import {
 } from "../packages/command/src/derivation/derivation.js";
 import { Reactor } from "../packages/peer/src/reactor/reactor.js";
 import { makeDelta } from "../packages/algebra/src/delta/set.js";
-import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
+import { authorForSeed, signClaims, verifyDelta } from "../packages/algebra/src/delta/sign.js";
 import { encode } from "../packages/algebra/src/delta/cbor.js";
 import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
 import { hviewCanonicalHex, hviewToCbor } from "../packages/algebra/src/algebra/hview.js";
@@ -1187,8 +1187,8 @@ describe("a restarted host rebuilds its record of live emissions from the store 
     expect(live(reactor, "derived:avgRating")).toHaveLength(1);
   });
 
-  for (const restart of [false, true]) {
-    it(`supersede: an emission that a third party negated stays in the record, and the next trigger negates it once (${restart ? "after a restart" : "without a restart"})`, () => {
+  it("supersede: an emission that a third party negated stays in the record, and the next trigger negates it once, with and without a restart alike", () => {
+    const run = (restart: boolean): string[] => {
       const reactor = newReactor();
       const host1 = new DerivationHost(reactor);
       host1.install(spec, avgRating, DERIVED_SEED);
@@ -1212,11 +1212,13 @@ describe("a restarted host rebuilds its record of live emissions from the store 
       rate(host, MOVIE, 3, 9);
       const negators = reactor.negationsOf(e1!).map((id) => reactor.get(id)!.claims.author);
       expect(negators.sort()).toEqual([third.claims.author, host.authorOf(spec.name)!].sort());
-    });
-  }
+      return reactor.negationsOf(e1!);
+    };
+    expect(run(true)).toEqual(run(false));
+  });
 
-  for (const restart of [false, true]) {
-    it(`keyed: a function emission that negates another subject's live verdict leaves that verdict in the record, and its next trigger negates it once (${restart ? "after a restart" : "without a restart"})`, () => {
+  it("keyed: a function emission that negates another subject's live verdict leaves that verdict in the record, and its next trigger negates it once, with and without a restart alike", () => {
+    const run = (restart: boolean): string[] => {
       const A = "movie:matrix";
       const B = "movie:speed";
       const kspec: BindingSpec = {
@@ -1260,6 +1262,68 @@ describe("a restarted host rebuilds its record of live emissions from the store 
       const policy = reactor.negationsOf(va1!).filter((id) => id !== vb1);
       expect(reactor.get(policy[0]!)!.claims.pointers.at(-1)!.role).toBe("negates");
       expect(live(reactor, "derived:verdict", B)).toEqual([vb1]);
+      return reactor.negationsOf(va1!);
+    };
+    expect(run(true)).toEqual(run(false));
+  });
+
+  it("supersede: an unsigned delta of the derived author that ends with derived.under is not in the rebuilt record, so the next trigger leaves it with zero negations", () => {
+    const reactor = newReactor();
+    const host1 = new DerivationHost(reactor);
+    const a = host1.install(spec, avgRating, DERIVED_SEED);
+    rate(host1, MOVIE, 1, 8);
+    const [e1] = live(reactor, "derived:avgRating");
+    const forged = makeDelta({
+      timestamp: 0,
+      validFrom: 0,
+      author: a,
+      pointers: [{ role: P("under"), target: { kind: "entity", entity: { id: spec.name } } }],
     });
-  }
+    expect(reactor.ingest(forged).status).toBe("accepted");
+    const host2 = new DerivationHost(reactor);
+    host2.install(spec, avgRating, DERIVED_SEED);
+    rate(host2, MOVIE, 2, 9);
+    expect(reactor.negationsOf(forged.id)).toEqual([]);
+    const negations = reactor.negationsOf(e1!).map((id) => reactor.get(id)!);
+    expect(negations).toHaveLength(1);
+    expect(negations[0]!.claims.author).toBe(a);
+    expect(verifyDelta(negations[0]!)).toBe("verified");
+    expect(negations[0]!.claims.pointers.map((p) => p.role)).toEqual([
+      P("by"),
+      P("from"),
+      P("under"),
+      "negates",
+    ]);
+  });
+
+  it("supersede: an unsigned negation of the derived author does not remove the prior from the rebuilt record, so the host still signs one policy negation of it", () => {
+    const reactor = newReactor();
+    const host1 = new DerivationHost(reactor);
+    const a = host1.install(spec, avgRating, DERIVED_SEED);
+    rate(host1, MOVIE, 1, 8);
+    const [e1] = live(reactor, "derived:avgRating");
+    const forged = makeDelta({
+      timestamp: 2,
+      validFrom: 2,
+      author: a,
+      pointers: [{ role: "negates", target: { kind: "delta", deltaRef: { delta: e1! } } }],
+    });
+    expect(reactor.ingest(forged).status).toBe("accepted");
+    const host2 = new DerivationHost(reactor);
+    host2.install(spec, avgRating, DERIVED_SEED);
+    rate(host2, MOVIE, 3, 9);
+    const signed = reactor
+      .negationsOf(e1!)
+      .filter((id) => id !== forged.id)
+      .map((id) => reactor.get(id)!);
+    expect(signed).toHaveLength(1);
+    expect(signed[0]!.claims.author).toBe(a);
+    expect(verifyDelta(signed[0]!)).toBe("verified");
+    expect(signed[0]!.claims.pointers.at(-1)!.role).toBe("negates");
+    const verdicts = live(reactor, "derived:avgRating");
+    expect(verdicts).toHaveLength(1);
+    expect(verdicts[0]).not.toBe(e1);
+    const value = reactor.get(verdicts[0]!)!.claims.pointers.find((p) => p.role === "value");
+    expect(value?.target.kind === "primitive" && value.target.value).toBe(8.5);
+  });
 });

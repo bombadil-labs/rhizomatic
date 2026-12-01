@@ -152,6 +152,7 @@ fn live_in_store(
                     .pointers
                     .last()
                     .is_some_and(|p| p.role == "negates")
+                && verify_delta(d) == Verification::Verified
         })
     };
     let mut live: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -161,7 +162,7 @@ fn live_in_store(
         let ends_under = pointers.last().is_some_and(|p| {
             p.role == under && matches!(&p.target, Target::Entity(er) if er.id == spec.name)
         });
-        if d.claims.author != author || !ends_under {
+        if d.claims.author != author || !ends_under || verify_delta(d) != Verification::Verified {
             continue;
         }
         if reactor.negations_of(&id).iter().any(policy_negation) {

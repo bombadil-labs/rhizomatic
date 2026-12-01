@@ -5643,7 +5643,7 @@
       const keyed = typeof spec.emit === "object" ? spec.emit.keyed : void 0;
       const policyNegation = (id) => {
         const d = this.reactor.get(id);
-        return d.claims.author === author && d.claims.pointers.at(-1)?.role === "negates";
+        return d.claims.author === author && d.claims.pointers.at(-1)?.role === "negates" && verifyDelta(d) === "verified";
       };
       const live = /* @__PURE__ */ new Map();
       for (const id of this.reactor.byTarget(spec.name)) {
@@ -5651,6 +5651,7 @@
         const last = claims.pointers.at(-1);
         if (claims.author !== author || last?.role !== under) continue;
         if (last.target.kind !== "entity" || last.target.entity.id !== spec.name) continue;
+        if (verifyDelta(this.reactor.get(id)) !== "verified") continue;
         if (this.reactor.negationsOf(id).some(policyNegation)) continue;
         const key = keyed === void 0 ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
         live.set(key, [...live.get(key) ?? [], id]);
