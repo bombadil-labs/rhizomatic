@@ -163,8 +163,10 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   guard. The guard is the latest time of the binding's counting annotations, plus one.
 - So two annotations of one binding never share a time. A repeat suspension never collides
   with an earlier one, even when the clock goes backwards.
-- The guard is exact while annotation times stay below 2^53. A store with a derived-author
-  annotation at or above 2^53 is outside this promise.
+- The guard gives a strictly later time while annotation times stay below 2^53. Number
+  rounding can make the step smaller than one. A store with a derived-author annotation at or
+  above 2^53 is outside this promise.
+- A clock value of negative zero gives the time positive zero in both implementations.
 - For clock values -10 and then NaN, the times are -10 and then 0.
 - A pure emission and a policy negation keep timestamp 0. The binding record keeps timestamp 0.
 - A delta counts for a binding when its signature verifies for the derived author. A binding is

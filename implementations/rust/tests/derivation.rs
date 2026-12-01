@@ -2456,6 +2456,13 @@ mod suspension {
     }
 
     #[test]
+    fn a_clock_of_negative_zero_gives_the_time_positive_zero() {
+        let t = suspended(-0.0).1.claims.timestamp;
+        assert_eq!(t, 0.0);
+        assert!(t.is_sign_positive());
+    }
+
+    #[test]
     fn clock_values_minus_10_then_nan_give_the_times_minus_10_then_0() {
         let (_, a, a2) = resuspended(-10.0, f64::NAN);
         assert_eq!(a.claims.timestamp, -10.0);

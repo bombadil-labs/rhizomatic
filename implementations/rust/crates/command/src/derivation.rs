@@ -351,13 +351,14 @@ impl DerivationHost {
         }
         // A suspension is testimony, so it carries a time: the clock value, but later than every
         // earlier annotation of the binding, so its id is new. A clock value counts only when it
-        // is a date in ms; any other value counts as 0. The guard is exact while times stay
-        // below 2^53.
+        // is a date in ms; any other value counts as 0. The guard gives a later time while
+        // times stay below 2^53. Adding 0.0 turns a negative zero into a positive zero.
         let now = (self.clock)();
         let at = annotations(&self.reactor, &b.spec, &b.author)
             .iter()
             .map(|a| a.claims.timestamp + 1.0)
-            .fold(if now.abs() <= MAX_TIME { now } else { 0.0 }, f64::max);
+            .fold(if now.abs() <= MAX_TIME { now } else { 0.0 }, f64::max)
+            + 0.0;
         let claims = Claims {
             timestamp: at,
             valid_from: at,

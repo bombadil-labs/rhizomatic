@@ -5682,7 +5682,7 @@
     }
     // A suspension is testimony, so it carries a time: the clock value, but later than every
     // earlier annotation of the binding, so its id is new. A clock value counts only when it is a
-    // date in ms; any other value counts as 0. The guard is exact while times stay below 2^53.
+    // date in ms; any other value counts as 0. The guard gives a later time while times stay below 2^53.
     static suspensionTime(now, earlier) {
       let at2 = Math.abs(now) <= MAX_TIME ? now : 0;
       for (const t of earlier) at2 = Math.max(at2, t + 1);
