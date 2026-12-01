@@ -114,3 +114,31 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - `verifyPureDerivation` and `verify_pure_derivation` do not verify a policy negation. The
   replay rebuilds function emissions only. This stays so.
 
+
+## G9 — Several sources reach one binding through one composed HyperView
+
+- Decision (Myk, in chat, 2026-11-30): a binding has one input view; composition of sources
+  happens at the HyperView layer.
+- §5 now says how a function reads several sources. The tests in `derivation.test.ts` and
+  `derivation.rs` (module `composition`) prove it in TypeScript and in Rust.
+- The fixture: a root `pair:ab` with one membership delta for each of `sensor:a` and
+  `sensor:b`. The term uses `expand` along the `member` role into the schema `Sensor`.
+- The function reads the readings in both nested views and files their sum at the root.
+- A new reading that points only at `sensor:a` triggers the binding. Under `supersede`, the
+  host negates the prior emission once.
+- The reactor refreshes a root when a delta points at an entity of its support, or negates a
+  delta that does. For an
+  anchored term, the support is the scope of the anchored read. That scope holds each entity
+  that the view expands.
+- A reading for `sensor:z`, which the pair does not compose, refreshes nothing. The binding
+  writes nothing.
+- The receipt replays against the composed view. A change in one child changes
+  `rhizomatic.derived.from`.
+- TypeScript and Rust give the same `rhizomatic.derived.from` for the fixture view.
+- No host-written pointer names the root. `rhizomatic.derived.by` names the function,
+  `rhizomatic.derived.under` names the binding, and `rhizomatic.derived.from` is a hash.
+- The canonical view bytes hold the view id, which is the root. A party that holds the view
+  can learn the root. A party that holds only the receipt cannot.
+- Gap: `verifyPureDerivation` and `verify_pure_derivation` do not compare their `root`
+  argument with the view id. For a function that does not read the root, a wrong root also
+  verifies. A test pins this.
