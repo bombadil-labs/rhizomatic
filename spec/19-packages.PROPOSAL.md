@@ -236,7 +236,7 @@ Each stage is one pull request or a short stack, and each leaves every gate gree
 | B | Create each package root and its specified subpath entries inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no | done (#163) |
 | C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. The aggregate is the workspace root. Gates resolve package names to source through a `source` export condition. No release runs between stage C and stage E. §10.1 has the decisions. | yes | done (#165, #166, #167, #170), except the items of §10.2 |
 | D | Rust: the interfaces of §7, then the workspace. §10.3 has the decisions. | yes | done (#171, #172, #173, #174, #175), except the items of §10.2 |
-| E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. The items of §10.2 also come first. | no | not started |
+| E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. The items of §10.2 also come first. | no | E1 done (#196). E2 done: the release command and `release.yml` (§10.2). E3, the release, not started. |
 
 Stages A and B gave the boundaries and the entry points with no path churn. Stage C was
 mechanical and large.
@@ -459,6 +459,7 @@ dependency of the workspace root.
 
 **C-14. No release between C and E.** `implementations/ts/tools/release.ts` and the publish step
 of `release.yml` refuse to run. `tools/check-release-closed.test.mjs` proves both refusals.
+**Removed in stage E2.** Both refusals and the test are gone. §10.2 says what replaced them.
 
 **C-15. Towers and copied fixtures.**
 
@@ -508,7 +509,7 @@ build emits. `tools/check-build-clean.test.mjs` proves it.
 
 ### 10.2 Owed by stages C and D to stage E
 
-Stage E1 closed six items. Each item keeps its first text.
+Stage E1 closed six items and stage E2 one. Each item keeps its first text.
 
 - No tier manifest declares `@types/node`. The source of `peer` and `store-sqlite` imports `node:`
   modules. **Done in stage E1.** `peer` declares it in `dependencies`, with the range `*`,
@@ -524,6 +525,22 @@ Stage E1 closed six items. Each item keeps its first text.
 - The `source` condition gets a namespaced name. **Done in stage E1.** The name is
   `@bombadil/source` (C-4).
 - Stage E removes both release refusals (C-14) and `tools/check-release-closed.test.mjs`.
+  **Done in stage E2.** Decisions (steward, 2026-12-01):
+  - `tools/release-set.mjs` holds one check: all six manifests carry one version, every pin of
+    one package on another is exactly that version, `package-lock.json` agrees, and a given tag is
+    `rhizomatic-v<version>`. The release command, `release.yml` and the tests use it.
+  - `npm run release -- --version <v>` takes an exact version, greater than the current one. It
+    sets the version on the six manifests and their pins, and updates the lockfile through
+    `npm install --package-lock-only`. A failed step before the commit restores every file. `--dry-run` prints the
+    plan. `--no-git` and `--skip-gates` let a test run it without git or the gates.
+  - The command refuses `patch`, `minor` and `major`. A bump of a prerelease gives a stable
+    version, and a stable release needs the owner's word. A stable version also needs `--stable`.
+  - `tools/publish-set.mjs` derives the publish order from the manifests: each package after the
+    packages that it depends on, the aggregate last. Before each publish, it asks npm for the
+    version. A published version must have the `dist.shasum` and `dist.integrity` of a local
+    `npm pack`, or the run stops. An equal one is skipped. At the end, all six must resolve at the
+    version under the dist-tag.
+  - `release.yml` pins Node 24.14.0, so a re-run packs the same bytes.
 - The packed aggregate still says `0.11.0-next.12`, the version of the last published package.
   Stage E sets the new version before any pack leaves the tree.
 - No tier manifest exports `./package.json`. Stage E decides whether to export it. **Done in

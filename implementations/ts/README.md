@@ -82,9 +82,12 @@ or [Apache-2.0](https://github.com/bombadil-labs/rhizomatic/blob/main/LICENSE-AP
 
 ## Releasing (maintainers)
 
-Publishing is cutting a tag: `npm run release:patch|minor|major` bumps the version, commits, tags
-`rhizomatic-vX.Y.Z`, and pushes; the [release workflow](../../.github/workflows/release.yml) then
-runs the full green-gate and publishes to npm via **trusted publishing** (OIDC — the workflow
-identity is the credential; no tokens anywhere, provenance automatic). The registry-side half is
-the package's npmjs.com *Trusted Publisher* setting: GitHub Actions, `bombadil-labs/rhizomatic`,
-workflow `release.yml`.
+Publishing is cutting a tag. `npm run release -- --version 0.12.0-next.0` sets one version on
+`@bombadil/rhizomatic` and its five tier packages, their pins on each other and the lockfile. It
+commits, tags `rhizomatic-v<version>` and pushes. Add `--dry-run` to see the plan first. The
+[release workflow](../../.github/workflows/release.yml) then runs the full green-gate. It
+publishes the six packages to npm in dependency order, the aggregate last, via **trusted
+publishing** (OIDC: the workflow identity is the credential; no tokens anywhere). A re-run skips a
+package that npm already holds with the same tarball. The registry-side half is each package's
+npmjs.com *Trusted Publisher* setting: GitHub Actions, `bombadil-labs/rhizomatic`, workflow
+`release.yml`.

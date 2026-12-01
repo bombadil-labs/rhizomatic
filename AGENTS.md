@@ -260,37 +260,54 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
 - Restore a mutated file from a copy you took. Do not use `git checkout`: it destroys work you
   did not commit.
 
-## Releasing (`@bombadil/rhizomatic` to npm)
+## Releasing (the six npm packages)
 
-Publishing is closed until SPEC-19 stage E. `npm run release:*` and the publish step of
-`release.yml` refuse to run (spec/19-packages.PROPOSAL.md §10.1, C-14). Stage E changes the steps
-below to version and publish all six packages. The steps below are the procedure before stage C.
-
-Publishing is cutting a tag; CI does the rest. When asked to cut a release:
+The release set is `@bombadil/rhizomatic` and its five tier packages: `-algebra`, `-store`,
+`-store-sqlite`, `-peer` and `-command`. They share one version (SPEC-19 PK-5). Each pin of one
+of them on another names that exact version. Publishing is cutting a tag; CI does the rest. When
+asked to cut a release:
 
 1. Preconditions: main is green on the head commit **with the heavy tier** (dispatch `ci.yml` with
    `heavy: true` on main and wait for it; `release.yml` runs the full suite again on the tag and
    refuses to publish if it fails), tree clean, work already merged —
-   the release commit should contain nothing but the version bump. **[CHANGELOG.md](CHANGELOG.md)
+   the release commit should contain nothing but the version change. **[CHANGELOG.md](CHANGELOG.md)
    must already carry an entry for the new version** — add it *with the work* (in the feature PR),
-   never in the version-bump commit. Call out any breaking change under a `⚠️ Breaking` heading with
+   never in the version commit. Call out any breaking change under a `⚠️ Breaking` heading with
    concrete migration steps; consumers (e.g. Loam) read this to know what a jump requires.
-2. Pick the bump: `patch` for fixes, `minor` for backward-compatible spec/grammar additions (new
-   operators, orders, predicate forms), `major` for anything changing the meaning of existing terms.
-3. From `implementations/ts`: `npm run release:patch|minor|major`. That runs the green-gate, bumps,
-   commits, tags `rhizomatic-vX.Y.Z`, and pushes. Do NOT use bare `npm version` — its git
-   integration silently no-ops in a monorepo subdirectory.
-4. The tag triggers `.github/workflows/release.yml`: green-gate → tag==package.json check →
-   `npm publish --provenance` via **OIDC trusted publishing**. No npm tokens, secrets, or OTPs
-   exist anywhere — the registry trusts this repo's `release.yml` per the package's npmjs.com
-   Trusted Publisher setting. Never reintroduce token auth.
-5. Verify: watch the run (`gh run watch`), then `npm view @bombadil/rhizomatic versions` must show
-   the new version as `latest`.
+2. Pick the exact version. A prerelease looks like `0.12.0-next.0`. A stable version needs the
+   owner's word.
+3. From `implementations/ts`, see the plan first: `npm run release -- --version 0.12.0-next.0 --dry-run`.
+4. Then run it: `npm run release -- --version 0.12.0-next.0`. The command runs `npm run check`.
+   It writes the version to all six `package.json` files and every pin. It updates
+   `package-lock.json` with `npm install --package-lock-only`. It checks that the set agrees and
+   runs `npm run build`. If a step fails, it puts every file back. Then it commits, tags
+   `rhizomatic-v<version>` and pushes. A version with no prerelease identifier also needs
+   `--stable`. The command no longer takes `patch`, `minor` or `major`: a bump of a prerelease
+   gives a stable version. Do NOT use bare `npm version`.
+5. The tag triggers `.github/workflows/release.yml`. `verify` runs the full CI on the tag. Then
+   `publish` runs `npm ci`, checks all six against the tag (`node tools/release-set.mjs check
+   --tag <tag>`), and runs the green-gate. `tools/publish-set.mjs` then publishes the six in
+   dependency order, the aggregate last, each with `npm publish --provenance` and `--tag next` for
+   a prerelease. No npm tokens, secrets, or OTPs exist anywhere — the registry trusts this repo's
+   `release.yml` per each package's npmjs.com Trusted Publisher setting. Never reintroduce token
+   auth.
+6. The retry rule: before each publish, the script asks npm for `<name>@<version>`. If npm holds
+   it, the script compares npm's `dist.shasum` and `dist.integrity` with a local `npm pack` of the
+   same package. If they are equal, it skips the package. If they differ, the run stops. So a
+   failed run can be re-run with `gh workflow run release.yml -f tag=rhizomatic-v<version>`. The
+   workflow pins an exact Node version, so a re-run packs the same bytes.
+7. At the end, the script checks that all six resolve at the version under the dist-tag. Verify it
+   yourself too: `npm view @bombadil/rhizomatic@next version`, and the same for each tier name.
+
+Each of the six names needs a Trusted Publisher entry on npmjs.com: GitHub Actions,
+`bombadil-labs/rhizomatic`, workflow `release.yml`, environment blank. npm accepts that entry only
+for a package that already exists on the registry. A name that npm has never seen therefore needs
+its first publish by a maintainer, outside this workflow.
 
 Remote-session lore (2026-07-30): the Claude Code remote environment's git proxy permits branch
-pushes but **403s tag pushes**, so `release:*` lands the version-bump commit on main and then dies
+pushes but **403s tag pushes**, so `npm run release` lands the version commit on main and then dies
 at the tag push. The detour is `.github/workflows/tag-release.yml`: dispatch it with the tag name
-and the bump commit's sha (creates the tag from inside Actions), then dispatch `release.yml` with
+and the version commit's sha (creates the tag from inside Actions), then dispatch `release.yml` with
 the same tag — a GITHUB_TOKEN-created tag never triggers tag-push workflows on its own.
 
 Failure lore (2026-07-10): `ENEEDAUTH` in the workflow is almost never about logging in — a 404 on
@@ -298,6 +315,5 @@ the `…/oidc/token/exchange/…` request means the npmjs.com Trusted Publisher 
 (filename `release.yml`, org `bombadil-labs`, repo `rhizomatic`, environment blank). Never
 `npm install -g npm` inside CI — it half-replaces the running npm tree (missing-sigstore crashes,
 silent auth failures); the workflow pins Node 24 for its bundled npm ≥ 11.5.1. A tag that predates
-a workflow fix can be re-run with `gh workflow run release.yml -f tag=rhizomatic-vX.Y.Z`, and
-re-running an already-published tag is the standard harmless probe: it must fail on the version
-conflict only, *after* a 201 token exchange.
+a workflow fix can be re-run with `gh workflow run release.yml -f tag=rhizomatic-vX.Y.Z`. A re-run
+of a tag that npm already holds publishes nothing: it verifies each package and skips it.
