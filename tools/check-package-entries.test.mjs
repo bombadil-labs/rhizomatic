@@ -93,9 +93,37 @@ test("the real package passes", () => {
 
 test("the copied package passes", () => passed(run()));
 
+// §10.2, stage E1: each tarball carries its readme and both licence files. npm adds README.md
+// and package.json on its own, but not LICENSE-MIT or LICENSE-APACHE.
+test("each of the six tarballs holds README.md, LICENSE-MIT, LICENSE-APACHE and package.json", () => {
+  const pack = spawnSync(
+    "npm",
+    ["pack", "--dry-run", "--json", "--ignore-scripts", "--workspaces", "--include-workspace-root"],
+    {
+      cwd: fileURLToPath(new URL("../implementations/ts/", import.meta.url)),
+      encoding: "utf8",
+      shell: process.platform === "win32",
+      timeout: 120_000,
+    },
+  );
+  assert.equal(pack.status, 0, pack.stderr);
+  const tarballs = JSON.parse(pack.stdout);
+  assert.equal(tarballs.length, 6);
+  for (const t of tarballs)
+    for (const file of ["README.md", "LICENSE-MIT", "LICENSE-APACHE", "package.json"])
+      assert.ok(t.files.some((f) => f.path === file), `${t.name} packs no ${file}`);
+});
+
 test("an export map other than the pinned one fails", () => {
   refused(
     run({ manifest: (m) => (m.exports["./node"].default = "./dist/index.js") }),
+    /the package\.json export map is not the pinned map/,
+  );
+});
+
+test("an aggregate export map without ./package.json fails against the pin", () => {
+  refused(
+    run({ manifest: (m) => delete m.exports["./package.json"] }),
     /the package\.json export map is not the pinned map/,
   );
 });
@@ -385,10 +413,11 @@ test("a tier export map other than @bombadil/source, types and default, in that 
     (m) => (m.exports["./internal"] = { source: m.exports["./internal"][SOURCE], types: m.exports["./internal"].types, default: m.exports["./internal"].default }),
     (m) => delete m.exports["./internal"],
     (m) => (m.exports["./extra"] = m.exports["."]),
+    (m) => delete m.exports["./package.json"],
   ])
     refused(
       run({ tier: { store: change } }),
-      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has @bombadil\/source, types and default, in that order/,
+      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has @bombadil\/source, types and default, in that order, and \.\/package\.json is exported/,
     );
 });
 

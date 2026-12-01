@@ -38,11 +38,15 @@
       "@bombadil/source": "./src/driver.ts",
       "types": "./dist/driver.d.ts",
       "default": "./dist/driver.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "publishConfig": {
     "access": "public"

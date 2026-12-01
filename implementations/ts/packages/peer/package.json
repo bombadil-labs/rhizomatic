@@ -49,11 +49,15 @@
       "@bombadil/source": "./src/node-http.ts",
       "types": "./dist/node-http.d.ts",
       "default": "./dist/node-http.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "publishConfig": {
     "access": "public"

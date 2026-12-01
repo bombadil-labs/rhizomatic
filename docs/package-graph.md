@@ -182,6 +182,9 @@ that differs. It compares the complete set of declared names of each target, and
 and its types. It refuses a build that sets `stripInternal`, because it reads the forwarding
 declarations and cannot see a stripped definition. `--surface` prints the surfaces of the emitted build.
 
+Every package, the aggregate and the five tiers, exports `./package.json`. The check refuses a
+tier export map without it, and the pin of the aggregate holds it.
+
 The entry check does not compare value declarations. Two modules that each merge their own
 `const` with one type-imported interface of the same name can pass as one binding. Stage C closes
 this by construction, because a package imports only from another package's entry.

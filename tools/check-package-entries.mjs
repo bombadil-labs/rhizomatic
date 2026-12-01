@@ -110,15 +110,15 @@ const outputOf = (key, extension) => {
   );
 };
 // C-4: each tier package gives each entry the conditions @bombadil/source, types and default, in
-// that order, before any build reads the map.
+// that order, before any build reads the map. Each package also exports ./package.json (stage E1).
 for (const name of order.filter((n) => n !== "aggregate")) {
   const at = directoryOf(name);
   const manifest = json(join(at, "package.json"));
   if (manifest.name !== packageName(name))
     throw new Error(`${packageDirectories[name]}/package.json is not named ${packageName(name)}`);
   const entries = Object.entries(packageEntries).filter(([, e]) => e.package === name);
-  const want = Object.fromEntries(
-    entries.map(([key, e]) => [
+  const want = Object.fromEntries([
+    ...entries.map(([key, e]) => [
       e.subpath,
       {
         "@bombadil/source": `./${relative(at, pathOf(key)).split(sep).join("/")}`,
@@ -126,14 +126,15 @@ for (const name of order.filter((n) => n !== "aggregate")) {
         default: `./${relative(at, outputOf(key, ".js")).split(sep).join("/")}`,
       },
     ]),
-  );
+    ["./package.json", "./package.json"],
+  ]);
   if (
     !manifest.exports ||
     !sameKeys(manifest.exports, want) ||
     Object.keys(want).some((k) => JSON.stringify(manifest.exports[k]) !== JSON.stringify(want[k]))
   )
     throw new Error(
-      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has @bombadil/source, types and default, in that order`,
+      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has @bombadil/source, types and default, in that order, and ./package.json is exported`,
     );
   // A consumer that resolves by `moduleResolution: node` reads main, types and typesVersions.
   if (manifest.main !== want["."].default || manifest.types !== want["."].types)
@@ -310,6 +311,7 @@ const outputs = new Map(
 );
 const surfaces = {};
 for (const [subpath, targets] of Object.entries(exportMap)) {
+  if (subpath === "./package.json" && targets === "./package.json") continue;
   const [dts, js] = [targets.types, targets.default].map((t) => real(resolve(pkg, String(t))));
   if (!outputs.has(dts) || !emitted.has(dts) || !emitted.has(js))
     throw new Error(`exports["${subpath}"] names a target that the build does not emit`);
