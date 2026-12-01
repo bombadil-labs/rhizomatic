@@ -5559,6 +5559,16 @@
     }
     return pairs.sort().join("");
   }
+  var FUNCTION_ROLE_FAMILIES = ["alias"];
+  function refusedRole(output) {
+    const reserved = `${VOCAB_PREFIX}.`;
+    for (const p of output.flat()) {
+      if (!p.role.startsWith(reserved)) continue;
+      const family = p.role.slice(reserved.length).split(".")[0];
+      if (!FUNCTION_ROLE_FAMILIES.includes(family)) return p.role;
+    }
+    return void 0;
+  }
   function provenancePointers(spec, inputHash) {
     return [
       {
@@ -5650,29 +5660,37 @@
       if (result.status === "rejected") throw new Error("derived emission rejected");
       return result.status === "accepted" ? [...this.reactor.changesFromLastIngest()] : [];
     }
+    // Suspend the binding with a signed rhizomatic.derived.suspended annotation; a refusal also
+    // names the refused role (SPEC-7 §6, §9).
+    suspend(b, refused) {
+      b.suspended = true;
+      const pointers = [
+        {
+          role: `${VOCAB_PREFIX}.derived.suspended`,
+          target: { kind: "entity", entity: { id: b.spec.name, context: "suspensions" } }
+        }
+      ];
+      if (refused !== void 0) {
+        pointers.push({
+          role: `${VOCAB_PREFIX}.derived.refused`,
+          target: { kind: "primitive", value: refused }
+        });
+      }
+      return this.emitSigned(b, { timestamp: 0, validFrom: 0, author: b.author, pointers });
+    }
     trigger(b, change) {
       if (b.suspended) return [];
       const own = change.responsibleDeltaIds.every(
         (id) => this.reactor.get(id)?.claims.author === b.author
       );
       if (own) return [];
-      if (b.triggerCount >= b.spec.budget) {
-        b.suspended = true;
-        return this.emitSigned(b, {
-          timestamp: 0,
-          validFrom: 0,
-          author: b.author,
-          pointers: [
-            {
-              role: `${VOCAB_PREFIX}.derived.suspended`,
-              target: { kind: "entity", entity: { id: b.spec.name, context: "suspensions" } }
-            }
-          ]
-        });
-      }
+      if (b.triggerCount >= b.spec.budget) return this.suspend(b);
       b.triggerCount += 1;
       const view = this.reactor.materializedView(change.materialization, change.root);
       if (view === void 0) return [];
+      const output = b.fn(view, change.root);
+      const refused = refusedRole(output);
+      if (refused !== void 0) return this.suspend(b, refused);
       const out = [];
       if (b.spec.emit === "supersede") {
         for (const prior of [...b.liveEmissions.values()].flat()) {
@@ -5682,7 +5700,7 @@
       }
       const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : void 0;
       const from = contentAddress(encode(hviewToCbor(view)));
-      for (const substantive of b.fn(view, change.root)) {
+      for (const substantive of output) {
         const claims = claimsFrom(b.spec, b.author, substantive, from);
         const signed = signClaims(claims, b.seedHex);
         const key = keyed === void 0 ? "" : emissionKey(substantive, keyed);
@@ -5711,9 +5729,9 @@
     } catch {
       return false;
     }
-    const fromPtr = emitted.claims.pointers.find(
-      (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive"
-    );
+    const fromPtrs = emitted.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.derived.from`);
+    if (fromPtrs.length !== 1) return false;
+    const fromPtr = fromPtrs[0];
     let bytes2;
     try {
       bytes2 = encode(hviewToCbor(view));
@@ -5722,7 +5740,7 @@
     }
     if (viewHex !== bytesToHex(bytes2)) return false;
     const from = contentAddress(bytes2);
-    if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
+    if (fromPtr.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
     const ids = fn(view, root).map(
       (substantive) => computeId(claimsFrom(spec, emitted.claims.author, substantive, from))
     );
