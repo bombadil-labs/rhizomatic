@@ -1015,3 +1015,251 @@ describe("keyed emission (G4): supersede per-subject", () => {
     expect(reactor.negationsOf(vb1!)).toHaveLength(0);
   });
 });
+
+describe("a restarted host rebuilds its record of live emissions from the store (SPEC-7 §5, G8)", () => {
+  const P = (suffix: string): string => `${VOCAB_PREFIX}.derived.${suffix}`;
+  const SHOW = "show:x";
+  const showSpec: BindingSpec = {
+    ...spec,
+    name: "binding:show",
+    fnId: "fn:show",
+    materialization: "show",
+  };
+  const rate = (host: DerivationHost, movie: string, ts: number, value: number) =>
+    host.ingest(
+      makeDelta({
+        timestamp: ts,
+        validFrom: ts,
+        author: `did:key:z${ts}`,
+        pointers: [
+          { role: "subject", target: { kind: "entity", entity: { id: movie, context: "rating" } } },
+          { role: "value", target: { kind: "primitive", value } },
+        ],
+      }),
+    );
+  const live = (reactor: Reactor, prop: string, root = MOVIE, mat = "movie"): string[] =>
+    (reactor.materializedView(mat, root)!.props.get(prop) ?? []).map((e) => e.delta.id);
+  const newReactor = (roots: string[] = [MOVIE]): Reactor => {
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, roots, 1_000_000_000_000_000);
+    reactor.register("show", movieBody, [SHOW], 1_000_000_000_000_000);
+    return reactor;
+  };
+  const bothBindings = (reactor: Reactor): { host: DerivationHost; a: string; b: string } => {
+    const host = new DerivationHost(reactor);
+    const a = host.install(spec, avgRating, DERIVED_SEED);
+    const b = host.install(showSpec, avgRating, "0e".repeat(32));
+    return { host, a, b };
+  };
+
+  it("supersede: after a restart, a new input negates the prior verdict once, with by, from, under and negates, and a bystander binding supersedes only its own claim; a delta of another author is not in the record", () => {
+    const reactor = newReactor();
+    const first = bothBindings(reactor);
+    rate(first.host, MOVIE, 1, 8);
+    rate(first.host, SHOW, 2, 4);
+    const [e1] = live(reactor, "derived:avgRating");
+    const [f1] = live(reactor, "derived:avgRating", SHOW, "show");
+    const forged = signClaims(
+      {
+        timestamp: 0,
+        validFrom: 0,
+        author: authorForSeed("0f".repeat(32)),
+        pointers: [{ role: P("under"), target: { kind: "entity", entity: { id: spec.name } } }],
+      },
+      "0f".repeat(32),
+    );
+    expect(reactor.ingest(forged).status).toBe("accepted");
+    const { host, a, b } = bothBindings(reactor);
+    rate(host, MOVIE, 3, 9);
+    rate(host, SHOW, 4, 6);
+    const negations = reactor.negationsOf(e1!).map((id) => reactor.get(id)!);
+    expect(negations).toHaveLength(1);
+    expect(negations[0]!.claims.author).toBe(a);
+    expect(negations[0]!.claims.pointers.map((p) => p.role)).toEqual([
+      P("by"),
+      P("from"),
+      P("under"),
+      "negates",
+    ]);
+    const verdicts = live(reactor, "derived:avgRating");
+    expect(verdicts).toHaveLength(1);
+    expect(verdicts[0]).not.toBe(e1);
+    const value = reactor.get(verdicts[0]!)!.claims.pointers.find((p) => p.role === "value");
+    expect(value?.target.kind === "primitive" && value.target.value).toBe(8.5);
+    expect(reactor.negationsOf(f1!).map((id) => reactor.get(id)!.claims.author)).toEqual([b]);
+    const shows = live(reactor, "derived:avgRating", SHOW, "show");
+    expect(shows).toHaveLength(1);
+    expect(shows[0]).not.toBe(f1);
+    expect(reactor.negationsOf(forged.id)).toEqual([]);
+    for (const id of reactor.byTarget(showSpec.name)) {
+      const byA = reactor.negationsOf(id).filter((n) => reactor.get(n)!.claims.author === a);
+      expect(byA).toEqual([]);
+    }
+  });
+
+  it("supersede: the policy negation after a restart has the same id as without a restart, the same literal in TS and Rust", () => {
+    const reactor = newReactor();
+    const host1 = new DerivationHost(reactor);
+    host1.install(spec, avgRating, DERIVED_SEED);
+    host1.ingest(makeDelta(ratingClaim(1, "did:key:z0", 8)));
+    const [e1] = live(reactor, "derived:avgRating");
+    const host2 = new DerivationHost(reactor);
+    host2.install(spec, avgRating, DERIVED_SEED);
+    host2.ingest(makeDelta(ratingClaim(2, "did:key:z1", 9)));
+    expect(reactor.negationsOf(e1!)).toEqual([SUPERSEDE_NEGATION_ID]);
+  });
+
+  it("keyed: after a restart, a new verdict for subject A negates only A's prior, and B's prior stays live with zero negations", () => {
+    const A = "movie:matrix";
+    const B = "movie:speed";
+    const kspec: BindingSpec = {
+      ...spec,
+      name: "binding:verdict",
+      fnId: "fn:verdict",
+      emit: { keyed: ["derived:verdict"] },
+    };
+    const verdictFn: DerivedFn = (view, root) => {
+      const n = (view.props.get("rating") ?? []).length;
+      if (n === 0) return [];
+      return [
+        [
+          {
+            role: "movie",
+            target: { kind: "entity", entity: { id: root, context: "derived:verdict" } },
+          },
+          { role: "derived:verdict", target: { kind: "primitive", value: `rated:${n}` } },
+        ],
+      ];
+    };
+    const reactor = newReactor([A, B]);
+    const host1 = new DerivationHost(reactor);
+    host1.install(kspec, verdictFn, DERIVED_SEED);
+    rate(host1, A, 1, 8);
+    rate(host1, B, 2, 9);
+    const [va1] = live(reactor, "derived:verdict", A);
+    const [vb1] = live(reactor, "derived:verdict", B);
+    const host2 = new DerivationHost(reactor);
+    const bot = host2.install(kspec, verdictFn, DERIVED_SEED);
+    rate(host2, A, 3, 6);
+    const negations = reactor.negationsOf(va1!).map((id) => reactor.get(id)!);
+    expect(negations).toHaveLength(1);
+    expect(negations[0]!.claims.author).toBe(bot);
+    expect(negations[0]!.claims.pointers.map((p) => p.role)).toEqual([
+      P("by"),
+      P("from"),
+      P("under"),
+      "negates",
+    ]);
+    const liveA = live(reactor, "derived:verdict", A);
+    expect(liveA).toHaveLength(1);
+    expect(liveA[0]).not.toBe(va1);
+    expect(live(reactor, "derived:verdict", B)).toEqual([vb1]);
+    expect(reactor.negationsOf(vb1!)).toHaveLength(0);
+  });
+
+  it("install on a second host writes nothing: the store holds the same 6 test deltas before and after", () => {
+    const reactor = newReactor();
+    const base = reactor.size;
+    const first = bothBindings(reactor);
+    rate(first.host, MOVIE, 1, 8);
+    rate(first.host, SHOW, 2, 4);
+    expect(reactor.size).toBe(base + 6);
+    bothBindings(reactor);
+    expect(reactor.size).toBe(base + 6);
+  });
+
+  it("supersede: after a restart and two more triggers, the host does not negate again an emission that the first host negated, nor that policy negation", () => {
+    const reactor = newReactor();
+    const host1 = new DerivationHost(reactor);
+    host1.install(spec, avgRating, DERIVED_SEED);
+    rate(host1, MOVIE, 1, 8);
+    const [e1] = live(reactor, "derived:avgRating");
+    rate(host1, MOVIE, 2, 9);
+    const [e2] = live(reactor, "derived:avgRating");
+    const [n1] = reactor.negationsOf(e1!);
+    const host2 = new DerivationHost(reactor);
+    host2.install(spec, avgRating, DERIVED_SEED);
+    rate(host2, MOVIE, 3, 7);
+    rate(host2, MOVIE, 4, 6);
+    expect(reactor.negationsOf(e1!)).toEqual([n1]);
+    expect(reactor.negationsOf(n1!)).toHaveLength(0);
+    expect(reactor.negationsOf(e2!)).toHaveLength(1);
+    expect(live(reactor, "derived:avgRating")).toHaveLength(1);
+  });
+
+  for (const restart of [false, true]) {
+    it(`supersede: an emission that a third party negated stays in the record, and the next trigger negates it once (${restart ? "after a restart" : "without a restart"})`, () => {
+      const reactor = newReactor();
+      const host1 = new DerivationHost(reactor);
+      host1.install(spec, avgRating, DERIVED_SEED);
+      rate(host1, MOVIE, 1, 8);
+      const [e1] = live(reactor, "derived:avgRating");
+      const third = signClaims(
+        {
+          timestamp: 2,
+          validFrom: 2,
+          author: authorForSeed("0f".repeat(32)),
+          pointers: [{ role: "negates", target: { kind: "delta", deltaRef: { delta: e1! } } }],
+        },
+        "0f".repeat(32),
+      );
+      expect(reactor.ingest(third).status).toBe("accepted");
+      let host = host1;
+      if (restart) {
+        host = new DerivationHost(reactor);
+        host.install(spec, avgRating, DERIVED_SEED);
+      }
+      rate(host, MOVIE, 3, 9);
+      const negators = reactor.negationsOf(e1!).map((id) => reactor.get(id)!.claims.author);
+      expect(negators.sort()).toEqual([third.claims.author, host.authorOf(spec.name)!].sort());
+    });
+  }
+
+  for (const restart of [false, true]) {
+    it(`keyed: a function emission that negates another subject's live verdict leaves that verdict in the record, and its next trigger negates it once (${restart ? "after a restart" : "without a restart"})`, () => {
+      const A = "movie:matrix";
+      const B = "movie:speed";
+      const kspec: BindingSpec = {
+        ...spec,
+        name: "binding:verdict",
+        fnId: "fn:verdict",
+        emit: { keyed: ["derived:verdict"] },
+      };
+      const strike: { id?: string } = {};
+      const verdictFn: DerivedFn = (view, root) => {
+        const n = (view.props.get("rating") ?? []).length;
+        if (n === 0) return [];
+        const out: Pointer[] = [
+          {
+            role: "movie",
+            target: { kind: "entity", entity: { id: root, context: "derived:verdict" } },
+          },
+          { role: "derived:verdict", target: { kind: "primitive", value: `rated:${n}` } },
+        ];
+        if (root === B && strike.id !== undefined) {
+          out.push({ role: "negates", target: { kind: "delta", deltaRef: { delta: strike.id } } });
+        }
+        return [out];
+      };
+      const reactor = newReactor([A, B]);
+      const host1 = new DerivationHost(reactor);
+      host1.install(kspec, verdictFn, DERIVED_SEED);
+      rate(host1, A, 1, 8);
+      const [va1] = live(reactor, "derived:verdict", A);
+      strike.id = va1!;
+      rate(host1, B, 2, 9);
+      const [vb1] = live(reactor, "derived:verdict", B);
+      expect(reactor.negationsOf(va1!)).toEqual([vb1]);
+      let host = host1;
+      if (restart) {
+        host = new DerivationHost(reactor);
+        host.install(kspec, verdictFn, DERIVED_SEED);
+      }
+      rate(host, A, 3, 6);
+      expect(reactor.negationsOf(va1!)).toHaveLength(2);
+      const policy = reactor.negationsOf(va1!).filter((id) => id !== vb1);
+      expect(reactor.get(policy[0]!)!.claims.pointers.at(-1)!.role).toBe("negates");
+      expect(live(reactor, "derived:verdict", B)).toEqual([vb1]);
+    });
+  }
+});

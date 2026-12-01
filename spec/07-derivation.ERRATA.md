@@ -87,8 +87,20 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - The TypeScript host removed the prior after the write. A subscriber that ingested during the
   write caused a second negation with another view hash. The review of PR 185 found this.
 - The id of each policy negation changes. No migration ships.
-- Gap: the record of live emissions is in memory. It starts empty when a binding is installed.
-  After a restart, the host does not negate the emissions of the earlier run.
+- Gap (closed): the record of live emissions was in memory. It started empty when a binding was
+  installed. After a restart, the host did not negate the emissions of the earlier run.
+- Decision (Myk, in chat, 2026-12-01): resolve the restart gap.
+- At install, the host now rebuilds the record from the store. It writes nothing at install.
+- It reads the target index for the binding name. It does not scan the store.
+- A delta goes into the record when it is signed by the derived author and ends with
+  `rhizomatic.derived.under` to the binding.
+- A policy negation by the derived author removes a delta from the record. A negation by
+  another author, or a function emission that holds `negates`, does not.
+- The host kept the record this way before, without a restart. §5 now says how it rebuilds it.
+- The host computes the key of a recorded emission from its pointers before the three
+  provenance pointers. That is the key that the host computed when it wrote the emission.
+- Gap: install does not read a `rhizomatic.derived.suspended` annotation. After a restart, a
+  suspended binding runs again, and its trigger count starts at zero.
 - `verifyPureDerivation` and `verify_pure_derivation` do not verify a policy negation. The
   replay rebuilds function emissions only. This stays so.
 
