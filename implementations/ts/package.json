@@ -38,7 +38,8 @@
     "./store/sqlite": {
       "types": "./dist/store-sqlite.d.ts",
       "default": "./dist/store-sqlite.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -55,25 +56,25 @@
     "prepare": "npm run build",
     "preversion": "npm run check",
     "version": "npm run build",
-    "release:patch": "tsx --conditions=source tools/release.ts patch",
-    "release:minor": "tsx --conditions=source tools/release.ts minor",
-    "release:major": "tsx --conditions=source tools/release.ts major",
+    "release:patch": "tsx --conditions=@bombadil/source tools/release.ts patch",
+    "release:minor": "tsx --conditions=@bombadil/source tools/release.ts minor",
+    "release:major": "tsx --conditions=@bombadil/source tools/release.ts major",
     "test": "vitest run",
     "test:package": "node ../../tools/test-package.mjs",
-    "bench:store": "tsx --conditions=source tools/bench-store.ts",
+    "bench:store": "tsx --conditions=@bombadil/source tools/bench-store.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "node ../../tools/check-package-graph.mjs && npm run format:check && npm run lint && npm run typecheck && npm test",
-    "gen-vectors": "tsx --conditions=source tools/gen-vectors.ts && tsx --conditions=source tools/gen-anchored-vectors.ts && tsx --conditions=source tools/gen-store-vectors.ts && tsx --conditions=source tools/gen-store-round-vectors.ts && tsx --conditions=source tools/gen-store-freshness-vectors.ts && tsx --conditions=source tools/gen-store-follow-vectors.ts && tsx --conditions=source tools/gen-store-views-vectors.ts && tsx --conditions=source tools/gen-store-digest-vectors.ts && tsx --conditions=source tools/gen-principal-vectors.ts && tsx --conditions=source tools/gen-pack-invalid-index-vectors.ts && tsx --conditions=source tools/gen-peer-durable-state-vectors.ts && tsx --conditions=source tools/gen-peer-single-peer-api-vectors.ts && tsx --conditions=source tools/gen-peer-ordinary-journal-vectors.ts && tsx --conditions=source tools/gen-peer-permanent-journal-vectors.ts",
-    "gen-command-vectors": "tsx --conditions=source tools/gen-command-vectors.ts && tsx --conditions=source tools/gen-command-execution-vectors.ts && tsx --conditions=source tools/gen-command-tower-vectors.ts",
-    "demo": "tsx --conditions=source demo/demo.ts",
-    "playground:build": "esbuild --conditions=source demo/playground/playground.ts --bundle --format=iife --outfile=demo/playground/bundle.js",
-    "docs:build": "esbuild --conditions=source demo/tour/tour.ts --bundle --format=iife --outfile=../../docs/tour.bundle.js && esbuild --conditions=source demo/playground/playground.ts --bundle --format=iife --outfile=../../docs/playground.bundle.js && esbuild --conditions=source demo/site/landing.ts --bundle --format=iife --outfile=../../docs/landing.bundle.js && tsx --conditions=source tools/build-vision-page.ts",
-    "gen-evidence-vectors": "tsx --conditions=source tools/gen-evidence-vectors.ts",
-    "gen-materialization-vectors": "cd ../.. && python3 vectors/materialization/description-oracle.py && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-materialization-source-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-scoped-source-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-scoped-command-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=source implementations/ts/tools/gen-materialization-command-vectors.ts"
+    "gen-vectors": "tsx --conditions=@bombadil/source tools/gen-vectors.ts && tsx --conditions=@bombadil/source tools/gen-anchored-vectors.ts && tsx --conditions=@bombadil/source tools/gen-store-vectors.ts && tsx --conditions=@bombadil/source tools/gen-store-round-vectors.ts && tsx --conditions=@bombadil/source tools/gen-store-freshness-vectors.ts && tsx --conditions=@bombadil/source tools/gen-store-follow-vectors.ts && tsx --conditions=@bombadil/source tools/gen-store-views-vectors.ts && tsx --conditions=@bombadil/source tools/gen-store-digest-vectors.ts && tsx --conditions=@bombadil/source tools/gen-principal-vectors.ts && tsx --conditions=@bombadil/source tools/gen-pack-invalid-index-vectors.ts && tsx --conditions=@bombadil/source tools/gen-peer-durable-state-vectors.ts && tsx --conditions=@bombadil/source tools/gen-peer-single-peer-api-vectors.ts && tsx --conditions=@bombadil/source tools/gen-peer-ordinary-journal-vectors.ts && tsx --conditions=@bombadil/source tools/gen-peer-permanent-journal-vectors.ts",
+    "gen-command-vectors": "tsx --conditions=@bombadil/source tools/gen-command-vectors.ts && tsx --conditions=@bombadil/source tools/gen-command-execution-vectors.ts && tsx --conditions=@bombadil/source tools/gen-command-tower-vectors.ts",
+    "demo": "tsx --conditions=@bombadil/source demo/demo.ts",
+    "playground:build": "esbuild --conditions=@bombadil/source demo/playground/playground.ts --bundle --format=iife --outfile=demo/playground/bundle.js",
+    "docs:build": "esbuild --conditions=@bombadil/source demo/tour/tour.ts --bundle --format=iife --outfile=../../docs/tour.bundle.js && esbuild --conditions=@bombadil/source demo/playground/playground.ts --bundle --format=iife --outfile=../../docs/playground.bundle.js && esbuild --conditions=@bombadil/source demo/site/landing.ts --bundle --format=iife --outfile=../../docs/landing.bundle.js && tsx --conditions=@bombadil/source tools/build-vision-page.ts",
+    "gen-evidence-vectors": "tsx --conditions=@bombadil/source tools/gen-evidence-vectors.ts",
+    "gen-materialization-vectors": "cd ../.. && python3 vectors/materialization/description-oracle.py && implementations/ts/node_modules/.bin/tsx --conditions=@bombadil/source implementations/ts/tools/gen-materialization-source-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=@bombadil/source implementations/ts/tools/gen-scoped-source-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=@bombadil/source implementations/ts/tools/gen-scoped-command-vectors.ts && implementations/ts/node_modules/.bin/tsx --conditions=@bombadil/source implementations/ts/tools/gen-materialization-command-vectors.ts"
   },
   "workspaces": [
     "packages/*"

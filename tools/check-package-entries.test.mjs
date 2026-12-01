@@ -93,9 +93,45 @@ test("the real package passes", () => {
 
 test("the copied package passes", () => passed(run()));
 
+// §10.2, stage E1: each tarball carries its readme and both licence files. npm adds README.md
+// and package.json on its own, but not LICENSE-MIT or LICENSE-APACHE.
+// The npm cache is a new directory under the OS temp directory, so the test runs where the
+// user's cache is read-only.
+test("each of the six tarballs holds README.md, LICENSE-MIT, LICENSE-APACHE and package.json", () => {
+  const cache = mkdtempSync(join(tmpdir(), "rhz-npm-cache-"));
+  let pack;
+  try {
+    pack = spawnSync(
+      "npm",
+      ["pack", "--dry-run", "--json", "--ignore-scripts", "--workspaces", "--include-workspace-root", "--cache", cache],
+      {
+        cwd: fileURLToPath(new URL("../implementations/ts/", import.meta.url)),
+        encoding: "utf8",
+        shell: process.platform === "win32",
+        timeout: 120_000,
+      },
+    );
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
+  assert.equal(pack.status, 0, pack.stderr);
+  const tarballs = JSON.parse(pack.stdout);
+  assert.equal(tarballs.length, 6);
+  for (const t of tarballs)
+    for (const file of ["README.md", "LICENSE-MIT", "LICENSE-APACHE", "package.json"])
+      assert.ok(t.files.some((f) => f.path === file), `${t.name} packs no ${file}`);
+});
+
 test("an export map other than the pinned one fails", () => {
   refused(
     run({ manifest: (m) => (m.exports["./node"].default = "./dist/index.js") }),
+    /the package\.json export map is not the pinned map/,
+  );
+});
+
+test("an aggregate export map without ./package.json fails against the pin", () => {
+  refused(
+    run({ manifest: (m) => delete m.exports["./package.json"] }),
     /the package\.json export map is not the pinned map/,
   );
 });
@@ -376,18 +412,55 @@ test("a JSDoc example that names a package subpath is no declaration dependency"
   );
 });
 
-test("a tier export map other than source, types and default, in that order, fails (C-4)", () => {
+test("a tier export map other than @bombadil/source, types and default, in that order, fails (C-4)", () => {
+  const SOURCE = "@bombadil/source";
   for (const change of [
-    (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, source: m.exports["./internal"].source, default: m.exports["./internal"].default }),
-    (m) => delete m.exports["./internal"].source,
-    (m) => (m.exports["./internal"].source = "./src/index.ts"),
+    (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, [SOURCE]: m.exports["./internal"][SOURCE], default: m.exports["./internal"].default }),
+    (m) => delete m.exports["./internal"][SOURCE],
+    (m) => (m.exports["./internal"][SOURCE] = "./src/index.ts"),
+    (m) => (m.exports["./internal"] = { source: m.exports["./internal"][SOURCE], types: m.exports["./internal"].types, default: m.exports["./internal"].default }),
     (m) => delete m.exports["./internal"],
     (m) => (m.exports["./extra"] = m.exports["."]),
+    (m) => delete m.exports["./package.json"],
   ])
     refused(
       run({ tier: { store: change } }),
-      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has source, types and default, in that order/,
+      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has @bombadil\/source, types and default, in that order, and \.\/package\.json is exported/,
     );
+});
+
+test("a tier package whose declarations name a Node builtin and that does not depend on @types/node fails (§10.2)", () => {
+  refused(
+    run({ tier: { peer: (m) => delete m.dependencies["@types/node"] } }),
+    /the declarations of @bombadil\/rhizomatic-peer name a Node builtin \(packages\/peer\/dist\/federation\/http\.d\.ts\), and its dependencies do not declare @types\/node/,
+  );
+});
+
+test("an emitted declaration that names node:http without the preserved node reference fails (§10.2)", () => {
+  refused(
+    run({
+      files: {
+        "federation/http.ts": replace('/// <reference types="node" preserve="true" />\n', ""),
+      },
+    }),
+    /packages\/peer\/dist\/federation\/http\.d\.ts names node:http without \/\/\/ <reference types="node" preserve="true" \/>/,
+  );
+});
+
+test("a side-effect import of a Node builtin counts: without the reference, and without the dependency, it fails (§10.2)", () => {
+  refused(
+    run({ files: { "storage/sqlite-store.ts": (t) => `import "node:fs";\n${t}` } }),
+    /packages\/store-sqlite\/dist\/storage\/sqlite-store\.d\.ts names node:fs without \/\/\/ <reference types="node" preserve="true" \/>/,
+  );
+  refused(
+    run({
+      files: {
+        "storage/sqlite-store.ts": (t) =>
+          `/// <reference types="node" preserve="true" />\nimport "node:fs";\n${t}`,
+      },
+    }),
+    /the declarations of @bombadil\/rhizomatic-store-sqlite name a Node builtin \(packages\/store-sqlite\/dist\/storage\/sqlite-store\.d\.ts\), and its dependencies do not declare @types\/node/,
+  );
 });
 
 test("a build that strips @internal declarations fails", () => {

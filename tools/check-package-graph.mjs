@@ -450,6 +450,7 @@ for (const e of edges)
 // C-12: each bare specifier that a package's source names, other than a Node builtin, is in that
 // package's own dependencies or peerDependencies. A type-only use, and a load by the pinned
 // loader, may name an optional peer dependency. The workspace root's devDependencies do not count.
+// A package whose source names a Node builtin declares @types/node itself (§10.2, stage E1).
 const builtins = new Set(builtinModules);
 const manifests = new Map();
 const manifestOf = (name) => {
@@ -469,7 +470,16 @@ for (const from of files) {
   const uses = [...bareUses.get(from)];
   for (const load of hostModules[fileName(from)]?.loader?.loads ?? []) uses.push({ specifier: load, optional: true });
   for (const { specifier, optional } of uses) {
-    if (specifier.startsWith("node:") || builtins.has(specifier)) continue;
+    if (specifier.startsWith("node:") || builtins.has(specifier)) {
+      if (
+        manifest.dependencies?.["@types/node"] === undefined &&
+        manifest.devDependencies?.["@types/node"] === undefined
+      )
+        throw new Error(
+          `${fileName(from)} imports ${specifier}, and ${manifest.name ?? name} does not declare @types/node in dependencies or devDependencies`,
+        );
+      continue;
+    }
     const parts = specifier.split("/");
     const dependency = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
     const peer = manifest.peerDependencies?.[dependency] !== undefined;

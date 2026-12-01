@@ -182,6 +182,9 @@ that differs. It compares the complete set of declared names of each target, and
 and its types. It refuses a build that sets `stripInternal`, because it reads the forwarding
 declarations and cannot see a stripped definition. `--surface` prints the surfaces of the emitted build.
 
+Every package, the aggregate and the five tiers, exports `./package.json`. The check refuses a
+tier export map without it, and the pin of the aggregate holds it.
+
 The entry check does not compare value declarations. Two modules that each merge their own
 `const` with one type-imported interface of the same name can pass as one binding. Stage C closes
 this by construction, because a package imports only from another package's entry.
@@ -236,21 +239,23 @@ C-1 to C-20 that this section cites.
 - Tests, tools and the demo may import any source file by relative path, such as
   `../packages/algebra/src/delta/set.js`.
 
-### The `source` condition
+### The `@bombadil/source` condition
 
-Each subpath in a tier package's export map has three conditions, in this order: `source` (the
-`.ts` file), `types` and `default` (the `dist` files). The gates read the `source` file, so they
-run with no `dist` (C-4). CI deletes every `dist` before the TypeScript gates.
+Each subpath in a tier package's export map has three conditions, in this order:
+`@bombadil/source` (the `.ts` file), `types` and `default` (the `dist` files). The gates read the
+`.ts` file, so they run with no `dist` (C-4). CI deletes every `dist` before the TypeScript gates.
+The name has the scope of this repository. A consumer tool that sets a plain `source` condition
+thus still reads `dist`.
 
 Every resolver must set the condition:
 
-- `tsconfig.json` sets `customConditions: ["source"]`. A tool that makes its own TypeScript
-  program sets the same option.
+- `tsconfig.json` sets `customConditions: ["@bombadil/source"]`. A tool that makes its own
+  TypeScript program sets the same option.
 - `vitest.config.ts` sets it for the client and for SSR.
-- Every Node or tsx process that loads TypeScript source gets `--conditions=source`, for example
-  `tsx --conditions=source tools/gen-vectors.ts`.
-- The esbuild command line gets `--conditions=source`. The esbuild JavaScript API gets
-  `conditions: ["source"]`.
+- Every Node or tsx process that loads TypeScript source gets `--conditions=@bombadil/source`,
+  for example `tsx --conditions=@bombadil/source tools/gen-vectors.ts`.
+- The esbuild command line gets `--conditions=@bombadil/source`. The esbuild JavaScript API gets
+  `conditions: ["@bombadil/source"]`.
 
 A launch without the condition reads `dist`, which can be stale or absent.
 `tools/check-source-resolution.test.mjs` runs each resolver with no `dist` and fails if a tier

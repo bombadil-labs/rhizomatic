@@ -1,6 +1,9 @@
 // The blessed HTTP federation binding (ERRATA-6 F5): POST /rhz/v0/sync over the Peer protocol.
 // Transport only — partitioning, the signature boundary, and admission all live in Peer (F3/§5).
 
+/// <reference types="node" preserve="true" />
+// SPEC-19 §10.2: the emitted declaration keeps this reference, so a consumer whose tsconfig sets
+// `types: []` still resolves node:http.
 import { createServer, type Server } from "node:http";
 import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
 import { Peer } from "./peer.js";

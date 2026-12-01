@@ -25,19 +25,23 @@
   },
   "exports": {
     ".": {
-      "source": "./src/index.ts",
+      "@bombadil/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./internal": {
-      "source": "./src/internal.ts",
+      "@bombadil/source": "./src/internal.ts",
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "publishConfig": {
     "access": "public"

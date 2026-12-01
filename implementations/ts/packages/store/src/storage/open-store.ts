@@ -35,7 +35,7 @@ export type StoreFactory = (url: string, options: OpenOptions) => Promise<Store>
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/;
 // One text for every unrouted URL; it names the built-in scheme that a host most often forgets.
 const UNKNOWN =
-  "no store is registered for this URL's scheme. The sqlite scheme is registered when the host imports @bombadil/rhizomatic/store/sqlite";
+  "no store is registered for this URL's scheme. The sqlite scheme is registered when the host imports @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite";
 const OPTIONS =
   "openStore: the options must be an object, requires a list of names, and restored a boolean";
 

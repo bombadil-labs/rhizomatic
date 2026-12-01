@@ -22,7 +22,7 @@ assert.deepEqual(Object.keys(selection).sort(),packet.required_scenarios.M2.slic
 const capabilities={format:'rhizomatic-command-capabilities/1',witnesses:['ts','rust'].map(id=>({id,state:'supported',buildId:builds[id],profiles:[],stages:[...new Set(stages.map(s=>s.contract))],stage_evidence:Object.fromEntries(stages.map(s=>[s.contract,Object.keys(selection)]))})).concat(['elixir','haskell'].map(id=>({id,state:'not_implemented',stages:[],profiles:[]})))};
 const out=resolve(process.env.M2_ARTIFACT_DIR??join(root,'artifacts/materialization-m2'));mkdirSync(out,{recursive:true});
 const replayIndex=process.argv.indexOf('--replay'),replayDir=replayIndex<0?null:resolve(process.argv[replayIndex+1]);
-const run=(w,input)=>{const r=spawnSync(w==='ts'?tsx:rust,w==='ts'?['--conditions=source',adapter]:[],{cwd:root,input:JSON.stringify(input),encoding:'utf8',maxBuffer:40*1024*1024});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);};
+const run=(w,input)=>{const r=spawnSync(w==='ts'?tsx:rust,w==='ts'?['--conditions=@bombadil/source',adapter]:[],{cwd:root,input:JSON.stringify(input),encoding:'utf8',maxBuffer:40*1024*1024});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);};
 const evidence={format:'rhizomatic.materialization-m2-executed/1',scope:'M2 batch ports only; no lifecycle/native stack interchangeability/execution proof',seed:process.env.M2_SEED??'M2-2026-10-05',builds,toolchains:{node:process.version,rust:spawnSync(process.env.RUSTC??'rustc',['--version','--verbose'],{encoding:'utf8'}).stdout.trim()},fixed:[],towers:[],negative:[],caseIds:['cmd_fixed_mixed_routes::batch']};
 function validateStage(mode,f,actual){
  if(mode==='construct'){assert.deepEqual(actual.request,f.request);assert.deepEqual(actual.delivery,f.delivery);}

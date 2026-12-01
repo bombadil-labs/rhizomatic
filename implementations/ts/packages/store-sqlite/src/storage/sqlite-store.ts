@@ -95,7 +95,7 @@ function location(): string {
     return import.meta.url;
   if (typeof __filename === "string" && isAbsolute(__filename)) return __filename;
   throw new Error(
-    `@bombadil/rhizomatic/store/sqlite cannot find its own module location, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,
+    `The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, cannot find the location of its own module, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,
   );
 }
 
@@ -111,7 +111,7 @@ function loadDriver(): typeof BetterSqlite3 {
   } catch (cause) {
     if ((cause as { code?: unknown } | null)?.code !== "MODULE_NOT_FOUND") throw cause;
     throw new Error(
-      `@bombadil/rhizomatic/store/sqlite needs the package ${DRIVER}, an optional peer dependency, and Node could not find it or a module it needs. Install it: npm install ${DRIVER}`,
+      `The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, needs the package ${DRIVER}. It is an optional peer dependency, and Node could not find it or a module that it needs. Install it: npm install ${DRIVER}`,
       { cause },
     );
   }

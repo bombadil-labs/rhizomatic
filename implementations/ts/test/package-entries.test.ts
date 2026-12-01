@@ -43,7 +43,7 @@ function bothPaths(order: readonly string[]): { status: number | null; output: s
   try {
     const run = spawnSync(
       process.execPath,
-      ["--conditions=source", "--import", "tsx", "--input-type=module", "-e", script],
+      ["--conditions=@bombadil/source", "--import", "tsx", "--input-type=module", "-e", script],
       { cwd: pkg, encoding: "utf8", timeout: 120_000 },
     );
     return { status: run.status, output: `${run.stdout}${run.stderr}` };

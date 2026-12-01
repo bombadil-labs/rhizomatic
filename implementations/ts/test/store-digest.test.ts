@@ -457,7 +457,7 @@ function churn(path: string, peer: string) {
   const proc = spawn(
     process.execPath,
     [
-      "--conditions=source",
+      "--conditions=@bombadil/source",
       "--import",
       "tsx",
       resolve(here, "support/sqlite-fsck-child.ts"),

@@ -27,7 +27,7 @@ const capabilities={format:'rhizomatic-command-capabilities/1',witnesses:['ts','
 const replayAt=process.argv.indexOf('--replay');
 const replayDir=replayAt<0?null:resolve(process.argv[replayAt+1]);
 const outdir=resolve(process.env.M1_ARTIFACT_DIR??join(root,'artifacts/materialization-m1'));mkdirSync(outdir,{recursive:true});
-const run=(w,input)=>{const r=spawnSync(w==='ts'?tsx:rust,w==='ts'?['--conditions=source',fixture]:[],{input:JSON.stringify(input),cwd:root,encoding:'utf8',maxBuffer:20*1024*1024});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);};
+const run=(w,input)=>{const r=spawnSync(w==='ts'?tsx:rust,w==='ts'?['--conditions=@bombadil/source',fixture]:[],{input:JSON.stringify(input),cwd:root,encoding:'utf8',maxBuffer:20*1024*1024});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);};
 const evidence={toolchains:{node:process.version,rust:spawnSync('rustc',['--version','--verbose'],{encoding:'utf8'}).stdout.trim()},format:'rhizomatic.materialization-m1-executed/1',seed:process.env.M1_SEED??'M1-2026-10-05',builds:ids,fixed:[],towers:[],negative:[],caseIds:[]};
 const fixtures=vectors.positives.filter(v=>['original','metadata','legacy','reserved-keys'].includes(v.variant));
 function validateCrossing(v,produced,received){

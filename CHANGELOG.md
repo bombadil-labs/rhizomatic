@@ -9,6 +9,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
 packages together.
 
+### Tier packages: what each tarball carries (SPEC-19 stage E1)
+
+- Each tier package carries `README.md`, `LICENSE-MIT` and `LICENSE-APACHE`.
+- Every package, `@bombadil/rhizomatic` included, exports `./package.json`.
+- `@bombadil/rhizomatic-peer` depends on `@types/node` (range `*`). Its declarations for
+  `./node/http` name the `Server` type of `node:http`.
+- The tier export maps name the source condition `@bombadil/source`. Before, it was `source`. A
+  tool that sets a plain `source` condition now reads `dist`, not the `.ts` files.
+- The SQLite errors name both imports of the store: `@bombadil/rhizomatic-store-sqlite` and
+  `@bombadil/rhizomatic/store/sqlite`. This covers the install error, the location error and
+  the unknown-scheme error of `openStore`.
+
 ### ⚠️ Breaking: `DerivationHost` takes a clock (issue #187)
 
 - `new DerivationHost(reactor, clock)` in TypeScript and `DerivationHost::new(reactor, clock)`

@@ -177,7 +177,7 @@ function watch(
 function child(job: Record<string, unknown>) {
   const proc = spawn(
     process.execPath,
-    ["--conditions=source", "--import", "tsx", childScript, JSON.stringify(job)],
+    ["--conditions=@bombadil/source", "--import", "tsx", childScript, JSON.stringify(job)],
     {
       cwd: pkg,
       stdio: ["ignore", "pipe", "pipe"],

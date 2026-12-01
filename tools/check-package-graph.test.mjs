@@ -1129,7 +1129,7 @@ test("the source fixture links each package name to its own copy and shares only
     const run = spawnSync(
       process.execPath,
       [
-        "--conditions=source",
+        "--conditions=@bombadil/source",
         "--import",
         "tsx",
         "--input-type=module",
@@ -1201,6 +1201,11 @@ test("a package that imports a dependency it does not declare fails, though the 
   wholeCopy((fixture) => {
     editJson(join(fixture.ts, "packages/algebra/package.json"), (m) => delete m.dependencies["@noble/curves"]);
   }, /delta\/sign\.ts imports @noble\/curves\/ed25519, which @bombadil\/rhizomatic-algebra does not declare in dependencies or peerDependencies/));
+
+test("a package whose source imports a Node builtin and that does not declare @types/node fails (§10.2)", () =>
+  wholeCopy((fixture) => {
+    editJson(join(fixture.ts, "packages/store-sqlite/package.json"), (m) => delete m.devDependencies["@types/node"]);
+  }, /storage\/sqlite-store\.ts imports node:crypto, and @bombadil\/rhizomatic-store-sqlite does not declare @types\/node in dependencies or devDependencies/));
 
 test("an optional peer serves a type-only import and the pinned loader, not a runtime import (C-12)", () =>
   wholeCopy((fixture) => {

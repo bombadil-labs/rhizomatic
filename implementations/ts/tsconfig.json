@@ -11,7 +11,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["node"],
-    "customConditions": ["source"]
+    "customConditions": ["@bombadil/source"]
   },
   "include": ["src", "packages/*/src", "test", "tools", "demo"]
 }

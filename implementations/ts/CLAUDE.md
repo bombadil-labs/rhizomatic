@@ -27,9 +27,10 @@ npm run build                       # deletes every dist, then builds the six pa
 ```
 
 `npm run check` is the green-gate: it must pass before a slice is committed. It needs no `dist`.
-The gates read each tier package's source through the `source` export condition. A new script
-that runs TypeScript source with Node, tsx or the esbuild command line must pass
-`--conditions=source`. A call of the esbuild JavaScript API passes `conditions: ["source"]`.
+The gates read each tier package's source through the `@bombadil/source` export condition. A
+new script that runs TypeScript source with Node, tsx or the esbuild command line must pass
+`--conditions=@bombadil/source`. A call of the esbuild JavaScript API passes
+`conditions: ["@bombadil/source"]`.
 
 ## Conventions
 

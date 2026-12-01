@@ -3,7 +3,7 @@
 // build` (C-5): algebra, store, store-sqlite, peer, command, then the aggregate. Each build reads
 // its own tsconfig.build.json, and the compiler host serves the declarations of the earlier
 // builds to the later ones, so no file on disk under a package's dist is read. A separate program
-// over every source root, with the `source` condition, gives the provenance of each name.
+// over every source root, with the `@bombadil/source` condition, gives the provenance of each name.
 // The value names of a module are the names that its emitted .js exports, and all its names are
 // those of its emitted .d.ts. A name is a type when the TypeScript checker gives it the type
 // meaning. The check refuses:
@@ -26,7 +26,7 @@
 // freeze. The source files, their keys and their packages come from the map in
 // package-boundary-scan.mjs (SPEC-19 C-3). `--surface` prints the export map and its surfaces,
 // and checks nothing more.
-import { createRequire } from "node:module";
+import { builtinModules, createRequire } from "node:module";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,31 +109,32 @@ const outputOf = (key, extension) => {
       .find((o) => o.endsWith(extension)),
   );
 };
-// C-4: each tier package gives each entry the conditions source, types and default, in that
-// order, before any build reads the map.
+// C-4: each tier package gives each entry the conditions @bombadil/source, types and default, in
+// that order, before any build reads the map. Each package also exports ./package.json (stage E1).
 for (const name of order.filter((n) => n !== "aggregate")) {
   const at = directoryOf(name);
   const manifest = json(join(at, "package.json"));
   if (manifest.name !== packageName(name))
     throw new Error(`${packageDirectories[name]}/package.json is not named ${packageName(name)}`);
   const entries = Object.entries(packageEntries).filter(([, e]) => e.package === name);
-  const want = Object.fromEntries(
-    entries.map(([key, e]) => [
+  const want = Object.fromEntries([
+    ...entries.map(([key, e]) => [
       e.subpath,
       {
-        source: `./${relative(at, pathOf(key)).split(sep).join("/")}`,
+        "@bombadil/source": `./${relative(at, pathOf(key)).split(sep).join("/")}`,
         types: `./${relative(at, outputOf(key, ".d.ts")).split(sep).join("/")}`,
         default: `./${relative(at, outputOf(key, ".js")).split(sep).join("/")}`,
       },
     ]),
-  );
+    ["./package.json", "./package.json"],
+  ]);
   if (
     !manifest.exports ||
     !sameKeys(manifest.exports, want) ||
     Object.keys(want).some((k) => JSON.stringify(manifest.exports[k]) !== JSON.stringify(want[k]))
   )
     throw new Error(
-      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has source, types and default, in that order`,
+      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has @bombadil/source, types and default, in that order, and ./package.json is exported`,
     );
   // A consumer that resolves by `moduleResolution: node` reads main, types and typesVersions.
   if (manifest.main !== want["."].default || manifest.types !== want["."].types)
@@ -151,22 +152,30 @@ for (const name of order.filter((n) => n !== "aggregate")) {
 const outDirs = Object.values(configs).map((c) => real(c.options.outDir ?? pkg));
 const inDist = (path) => outDirs.some((d) => path === d || path.startsWith(d + sep));
 const emitted = new Map();
-for (const name of order) {
-  const config = configs[name];
-  const host = ts.createCompilerHost(config.options, true);
+// A compiler host that serves each file under a dist from what the builds emitted, and the
+// files of `extra` by their path.
+function emittedHost(options, extra = new Map()) {
+  const host = ts.createCompilerHost(options, true);
   const { fileExists, readFile, getSourceFile, directoryExists } = host;
-  host.realpath = real;
-  host.fileExists = (p) => (inDist(real(p)) ? emitted.has(real(p)) : fileExists(p));
-  host.readFile = (p) => (inDist(real(p)) ? emitted.get(real(p)) : readFile(p));
+  const served = (p) => inDist(real(p)) || extra.has(resolve(p));
+  const text = (p) => extra.get(resolve(p)) ?? emitted.get(real(p));
+  host.realpath = (p) => (extra.has(resolve(p)) ? resolve(p) : real(p));
+  host.fileExists = (p) => (served(p) ? text(p) !== undefined : fileExists(p));
+  host.readFile = (p) => (served(p) ? text(p) : readFile(p));
   host.directoryExists = (p) =>
     inDist(real(p))
       ? [...emitted.keys()].some((k) => k.startsWith(real(p) + sep))
       : (directoryExists?.(p) ?? true);
   host.getSourceFile = (p, language, onError, create) => {
-    if (!inDist(real(p))) return getSourceFile(p, language, onError, create);
-    const text = emitted.get(real(p));
-    return text === undefined ? undefined : ts.createSourceFile(p, text, language, true);
+    if (!served(p)) return getSourceFile(p, language, onError, create);
+    const t = text(p);
+    return t === undefined ? undefined : ts.createSourceFile(p, t, language, true);
   };
+  return host;
+}
+for (const name of order) {
+  const config = configs[name];
+  const host = emittedHost(config.options);
   const program = ts.createProgram({ rootNames: config.fileNames, options: config.options, host });
   diagnostics(ts.getPreEmitDiagnostics(program), `the build of ${name}`);
   const before = emitted.size;
@@ -175,6 +184,53 @@ for (const name of order) {
   if (emitted.size === before) throw new Error(`the build of ${name} emits no files`);
 }
 
+// §10.2, stage E1: an emitted declaration that names a Node builtin, in any form that the
+// parser reads, carries `/// <reference types="node" preserve="true" />`, and its package
+// declares @types/node in dependencies. A consumer whose tsconfig sets `types: []` reads the
+// Node types only through that reference.
+const nodeBuiltin = (spec) => spec.startsWith("node:") || builtinModules.includes(spec);
+for (const name of order) {
+  const out = real(configs[name].options.outDir);
+  for (const [path, text] of emitted) {
+    if (!path.startsWith(out + sep) || !path.endsWith(".d.ts")) continue;
+    const spec = declarationSpecifiers(path, text).find(nodeBuiltin);
+    if (!spec) continue;
+    const shown = relative(pkg, path).split(sep).join("/");
+    const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+    if (!file.typeReferenceDirectives.some((d) => d.fileName === "node" && d.preserve))
+      throw new Error(
+        `${shown} names ${spec} without /// <reference types="node" preserve="true" />; a consumer with types: [] cannot resolve it. Put the reference in its source.`,
+      );
+    if (json(join(directoryOf(name), "package.json")).dependencies?.["@types/node"] === undefined)
+      throw new Error(
+        `the declarations of ${packageName(name)} name a Node builtin (${shown}), and its dependencies do not declare @types/node`,
+      );
+  }
+}
+// A consumer whose tsconfig sets `types: []` imports servePeer through peer's ./node/http and
+// through the aggregate, and type-checks against the emitted declarations.
+{
+  const consumer = join(pkg, "stage-e1-consumer.ts");
+  const options = {
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    target: ts.ScriptTarget.ES2022,
+    strict: true,
+    noEmit: true,
+    types: [],
+  };
+  const text = [
+    'import { servePeer as viaPeer } from "@bombadil/rhizomatic-peer/node/http";',
+    'import { servePeer as viaAggregate } from "@bombadil/rhizomatic";',
+    "export const serves = [viaPeer, viaAggregate];",
+    "",
+  ].join("\n");
+  const host = emittedHost(options, new Map([[consumer, text]]));
+  diagnostics(
+    ts.getPreEmitDiagnostics(ts.createProgram({ rootNames: [consumer], options, host })),
+    "a consumer with types: [] that imports servePeer",
+  );
+}
 for (const [key, e] of Object.entries(packageEntries))
   for (const extension of [".js", ".d.ts"])
     if (!emitted.has(outputOf(key, extension)))
@@ -279,7 +335,7 @@ const surface = (names) => ({
 });
 
 // The export maps. The aggregate's is pinned; the conditions inside one target keep their order.
-// Each tier package gives each entry the conditions source, types and default, in that order
+// Each tier package gives each entry the conditions @bombadil/source, types and default, in that order
 // (C-4), and the build emits each target.
 const exportMap = json(join(pkg, "package.json")).exports;
 const frozen = json(option("--frozen", join(root, "contracts", "aggregate-surface.json")));
@@ -298,6 +354,7 @@ const outputs = new Map(
 );
 const surfaces = {};
 for (const [subpath, targets] of Object.entries(exportMap)) {
+  if (subpath === "./package.json" && targets === "./package.json") continue;
   const [dts, js] = [targets.types, targets.default].map((t) => real(resolve(pkg, String(t))));
   if (!outputs.has(dts) || !emitted.has(dts) || !emitted.has(js))
     throw new Error(`exports["${subpath}"] names a target that the build does not emit`);

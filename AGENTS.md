@@ -187,7 +187,7 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
 ## Commands
 
 - TypeScript: `cd implementations/ts && npm ci && npm run check`. The gates read each tier
-  package's source through the `source` export condition and need no `dist`.
+  package's source through the `@bombadil/source` export condition and need no `dist`.
 - One TypeScript test bucket: `cd implementations/ts && npm run test:package -- <bucket>`. The
   buckets are `algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` and `integration`.
 - TypeScript build: `cd implementations/ts && npm run build`. It deletes every `dist`, then builds
