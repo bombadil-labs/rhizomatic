@@ -8,7 +8,7 @@ import {
 } from "../packages/command/src/derivation/derivation.js";
 import { Reactor } from "../packages/peer/src/reactor/reactor.js";
 import { makeDelta } from "../packages/algebra/src/delta/set.js";
-import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
 import { encode } from "../packages/algebra/src/delta/cbor.js";
 import { bytesToHex, contentAddress } from "../packages/algebra/src/delta/hash.js";
 import { hviewCanonicalHex, hviewToCbor } from "../packages/algebra/src/algebra/hview.js";
@@ -19,6 +19,7 @@ import type { Claims, Delta, HView, Pointer, Schema } from "../src/index.js";
 const DERIVED_SEED = "0d".repeat(32);
 const MOVIE = "movie:matrix";
 const ONE_RATING_FROM = "1e203c9cea892f3cb4a24753a9bd105c989b4e896503221ef124cf6e71bc1448e3a8";
+const REFUSAL_NOTICE_ID = "1e20d9ea203ab384438a060380f2f17b83b06f02687c3a6eccb48851aa3df744fdfe";
 
 // The watched materialization: everything pointing at the root, by target-context.
 const movieBody = parseTerm({
@@ -405,6 +406,279 @@ describe("derived.from carries the content hash of the input view (SPEC-7 §4, #
     const two = fromOf(emittedAfter([8, 9]).emitted);
     expect(two).not.toBe(one);
     expect(two).toHaveLength(one.length);
+  });
+});
+
+describe("a function output may not use a reserved rhizomatic. role (SPEC-7 §9, #177)", () => {
+  const FROM = `${VOCAB_PREFIX}.derived.from`;
+  const SUSPENDED = `${VOCAB_PREFIX}.derived.suspended`;
+  const REFUSED = `${VOCAB_PREFIX}.derived.refused`;
+  const BAD_SEED = "0e".repeat(32);
+  const INVOICE = "invoice:x";
+  const badSpec: BindingSpec = { ...spec, name: "binding:bad", fnId: "fn:bad" };
+  const marked =
+    (role: string, value: string): DerivedFn =>
+    () => [
+      [
+        {
+          role: "subject",
+          target: { kind: "entity", entity: { id: INVOICE, context: "derived:bad" } },
+        },
+        { role, target: { kind: "primitive", value } },
+      ],
+    ];
+  const run = (role: string) => {
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    host.install(spec, avgRating, DERIVED_SEED);
+    const bad = host.install(badSpec, marked(role, "invoice:source"), BAD_SEED);
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    const view = reactor.materializedView("movie", MOVIE)!;
+    const invoice = reactor.materializedView("movie", INVOICE);
+    return { host, reactor, bad, view, invoice };
+  };
+
+  for (const role of [
+    FROM,
+    `${VOCAB_PREFIX}.derived.by`,
+    `${VOCAB_PREFIX}.txn.x`,
+    `${VOCAB_PREFIX}.aliases`,
+  ]) {
+    it(`the host refuses ${role}, suspends the binding, names the role, and a bystander binding's emission survives`, () => {
+      const { host, reactor, bad, view, invoice } = run(role);
+      expect(invoice?.props.has("derived:bad") ?? false).toBe(false);
+      expect(host.isSuspended("binding:bad")).toBe(true);
+      const store = [...reactor.snapshot()];
+      expect(
+        store.some((d) =>
+          d.claims.pointers.some(
+            (p) =>
+              p.role === role &&
+              p.target.kind === "primitive" &&
+              p.target.value === "invoice:source",
+          ),
+        ),
+      ).toBe(false);
+      expect(store.some((d) => d.claims.pointers.filter((p) => p.role === FROM).length > 1)).toBe(
+        false,
+      );
+      const notice = store.filter(
+        (d) => d.claims.author === bad && d.claims.pointers.some((p) => p.role === SUSPENDED),
+      );
+      expect(notice).toHaveLength(1);
+      expect(notice[0]!.claims.pointers).toEqual([
+        {
+          role: SUSPENDED,
+          target: { kind: "entity", entity: { id: "binding:bad", context: "suspensions" } },
+        },
+        { role: REFUSED, target: { kind: "primitive", value: role } },
+      ]);
+      expect(host.isSuspended("binding:avgRating")).toBe(false);
+      const bystander = view.props.get("derived:avgRating") ?? [];
+      expect(bystander).toHaveLength(1);
+      const value = bystander[0]!.delta.claims.pointers.find((p) => p.role === "value");
+      expect(value?.target.kind === "primitive" && value.target.value).toBe(8);
+    });
+  }
+
+  it("the refusal notice for rhizomatic.derived.from has the same id in TS and Rust", () => {
+    const { reactor, bad } = run(FROM);
+    const notice = [...reactor.snapshot()].find(
+      (d) => d.claims.author === bad && d.claims.pointers.some((p) => p.role === REFUSED),
+    );
+    expect(notice?.id).toBe(REFUSAL_NOTICE_ID);
+  });
+
+  for (const role of [`${VOCAB_PREFIX}.alias.fragment`, "value"]) {
+    it(`the host accepts ${role} in a function output and the delta is in the store`, () => {
+      const { host, reactor, bad, invoice } = run(role);
+      expect(host.isSuspended("binding:bad")).toBe(false);
+      expect(
+        [...reactor.snapshot()].some(
+          (d) => d.claims.author === bad && d.claims.pointers.some((p) => p.role === role),
+        ),
+      ).toBe(true);
+      const entries = invoice?.props.get("derived:bad") ?? [];
+      expect(entries).toHaveLength(1);
+      expect(
+        entries[0]!.delta.claims.pointers.some(
+          (p) =>
+            p.role === role && p.target.kind === "primitive" && p.target.value === "invoice:source",
+        ),
+      ).toBe(true);
+      expect(entries[0]!.delta.claims.pointers.filter((p) => p.role === FROM)).toHaveLength(1);
+    });
+  }
+
+  it("verifyPureDerivation refuses a receipt with two rhizomatic.derived.from pointers, whether the first holds a foreign value or the genuine hash", () => {
+    const { view } = run("value");
+    const viewHex = hviewCanonicalHex(view);
+    const hash = contentAddress(encode(hviewToCbor(view)));
+    const author = authorForSeed(DERIVED_SEED);
+    for (const first of ["invoice:source", hash]) {
+      const fn: DerivedFn = (_v, root) => [
+        [
+          {
+            role: "subject",
+            target: { kind: "entity", entity: { id: root, context: "derived:k" } },
+          },
+          { role: FROM, target: { kind: "primitive", value: first } },
+        ],
+      ];
+      const [substantive] = fn(view, MOVIE);
+      const receipt = signClaims(derivedClaims(spec, author, substantive!, viewHex), DERIVED_SEED);
+      expect(receipt.claims.pointers.filter((p) => p.role === FROM)).toHaveLength(2);
+      expect(verifyPureDerivation(receipt, spec, fn, view, MOVIE, viewHex)).toBe(false);
+    }
+  });
+  it("the host signs the role it checked: a role getter that changes its answer cannot add a second rhizomatic.derived.from", () => {
+    const shifting: DerivedFn = () => {
+      let reads = 0;
+      const pointer = {
+        get role() {
+          reads += 1;
+          return reads === 1 ? "value" : FROM;
+        },
+        target: { kind: "primitive", value: "invoice:source" },
+      } as Pointer;
+      return [
+        [
+          {
+            role: "subject",
+            target: { kind: "entity", entity: { id: INVOICE, context: "derived:bad" } },
+          },
+          pointer,
+        ],
+      ];
+    };
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    const bad = host.install(badSpec, shifting, BAD_SEED);
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    const emitted = [...reactor.snapshot()].filter(
+      (d) => d.claims.author === bad && d.claims.pointers.some((p) => p.role === "subject"),
+    );
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.claims.pointers.map((p) => p.role)).toEqual([
+      "subject",
+      "value",
+      `${VOCAB_PREFIX}.derived.by`,
+      FROM,
+      `${VOCAB_PREFIX}.derived.under`,
+    ]);
+    expect(host.isSuspended("binding:bad")).toBe(false);
+  });
+
+  it("rhizomatic.derived.from names the view as given to the function, when the function changes the view in place", () => {
+    let given = "";
+    const mutating: DerivedFn = (view) => {
+      given = contentAddress(encode(hviewToCbor(view)));
+      (view.props as Map<string, unknown>).delete("rating");
+      return [
+        [
+          {
+            role: "subject",
+            target: { kind: "entity", entity: { id: INVOICE, context: "derived:bad" } },
+          },
+          { role: "value", target: { kind: "primitive", value: 1 } },
+        ],
+      ];
+    };
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    const bad = host.install(badSpec, mutating, BAD_SEED);
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    const emitted = [...reactor.snapshot()].filter(
+      (d) => d.claims.author === bad && d.claims.pointers.some((p) => p.role === "subject"),
+    );
+    expect(emitted).toHaveLength(1);
+    const from = emitted[0]!.claims.pointers.find((p) => p.role === FROM);
+    expect(given).toHaveLength(68);
+    expect(from?.target).toEqual({ kind: "primitive", value: given });
+  });
+  it("the host reads each output list once, through its iterator: a pointer that only the iterator yields is checked, and a reordered output still replays", () => {
+    const subject = (id: string): Pointer => ({
+      role: "subject",
+      target: { kind: "entity", entity: { id, context: "derived:bad" } },
+    });
+    const hidden: DerivedFn = () => {
+      const list: Pointer[] = [subject(INVOICE)];
+      const extra: Pointer = { role: FROM, target: { kind: "primitive", value: "invoice:source" } };
+      Object.defineProperty(list, Symbol.iterator, {
+        value: () => [subject(INVOICE), extra][Symbol.iterator](),
+      });
+      return [list];
+    };
+    const reversed: DerivedFn = (_view, root) => {
+      const list: Pointer[] = [
+        subject(root),
+        { role: "value", target: { kind: "primitive", value: 1 } },
+      ];
+      Object.defineProperty(list, Symbol.iterator, {
+        value: () => [list[1]!, list[0]!][Symbol.iterator](),
+      });
+      return [list];
+    };
+    const start = (fn: DerivedFn) => {
+      const reactor = new Reactor();
+      reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+      const host = new DerivationHost(reactor);
+      const bad = host.install(badSpec, fn, BAD_SEED);
+      host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+      const own = [...reactor.snapshot()].filter((d) => d.claims.author === bad);
+      return { host, own };
+    };
+
+    const a = start(hidden);
+    expect(a.host.isSuspended("binding:bad")).toBe(true);
+    expect(a.own.some((d) => d.claims.pointers.some((p) => p.role === "subject"))).toBe(false);
+    expect(
+      a.own.some((d) =>
+        d.claims.pointers.some(
+          (p) => p.role === REFUSED && p.target.kind === "primitive" && p.target.value === FROM,
+        ),
+      ),
+    ).toBe(true);
+
+    const b = start(reversed);
+    expect(b.host.isSuspended("binding:bad")).toBe(false);
+    const emitted = b.own.filter((d) => d.claims.pointers.some((p) => p.role === "subject"));
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.claims.pointers.slice(0, 2).map((p) => p.role)).toEqual([
+      "value",
+      "subject",
+    ]);
+    const probe = new Reactor();
+    probe.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+    probe.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    expect(
+      verifyPureDerivation(
+        emitted[0]!,
+        badSpec,
+        reversed,
+        probe.materializedView("movie", MOVIE)!,
+        MOVIE,
+        probe.materializedHex("movie", MOVIE)!,
+      ),
+    ).toBe(true);
+  });
+  it("the host skips an empty slot of the output list and still refuses the reserved role beside it", () => {
+    const sparse: DerivedFn = () => {
+      const output = new Array<Pointer[]>(2);
+      output[0] = [{ role: FROM, target: { kind: "primitive", value: 1 } }];
+      return output;
+    };
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE, INVOICE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor);
+    host.install(spec, avgRating, DERIVED_SEED);
+    host.install(badSpec, sparse, BAD_SEED);
+    expect(host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8))).status).toBe("accepted");
+    expect(host.isSuspended("binding:bad")).toBe(true);
+    expect(host.isSuspended("binding:avgRating")).toBe(false);
   });
 });
 

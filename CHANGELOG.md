@@ -9,6 +9,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
 packages together.
 
+### ⚠️ Breaking: a function output may not use a reserved role (issue #177)
+
+- A derived function can use a role with the prefix `rhizomatic.` only from the allow-list in
+  SPEC-7 §9. The list holds one family: `rhizomatic.alias`.
+- When a function output holds another `rhizomatic.` role, the host writes nothing from that
+  trigger. It suspends the binding. The `rhizomatic.derived.suspended` annotation also carries
+  `rhizomatic.derived.refused`, which names the first refused role.
+- `verifyPureDerivation` and `verify_pure_derivation` refuse a receipt with zero or more than one
+  `rhizomatic.derived.from` pointer. Before, TypeScript read the first match and Rust accepted
+  any match.
+- Migration: a function that wrote a `rhizomatic.` role outside `rhizomatic.alias` must use a
+  role of its own vocabulary.
+
 ### ⚠️ Breaking: `rhizomatic.derived.from` is a content hash (issue #168)
 
 - `rhizomatic.derived.from` now carries the content address of the canonical HView bytes of the

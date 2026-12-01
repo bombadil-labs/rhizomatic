@@ -568,6 +568,209 @@ fn a_view_with_one_more_input_delta_gives_a_different_pointer_of_the_same_length
     assert_eq!(one.len(), two.len());
 }
 
+// --- a function output may not use a reserved rhizomatic. role (SPEC-7 §9, #177) ------------------
+
+const REFUSAL_NOTICE_ID: &str =
+    "1e20d9ea203ab384438a060380f2f17b83b06f02687c3a6eccb48851aa3df744fdfe";
+const INVOICE: &str = "invoice:x";
+
+fn vocab(suffix: &str) -> String {
+    format!("{}.{suffix}", rhizomatic::schema_deltas::VOCAB_PREFIX)
+}
+
+fn marked(role: String) -> DerivedFn {
+    Box::new(move |_: &HView, _: &str| {
+        vec![vec![
+            Pointer {
+                role: "subject".to_string(),
+                target: Target::Entity(EntityRef {
+                    id: INVOICE.to_string(),
+                    context: Some("derived:bad".to_string()),
+                }),
+            },
+            Pointer {
+                role: role.clone(),
+                target: Target::Primitive(Primitive::Str("invoice:source".to_string())),
+            },
+        ]]
+    })
+}
+
+// A bystander binding on the movie, and a binding whose output carries `role` about INVOICE.
+fn run_marked(role: &str) -> (DerivationHost, String) {
+    let mut reactor = Reactor::new();
+    reactor
+        .register(
+            "movie",
+            movie_body(),
+            &[MOVIE.to_string(), INVOICE.to_string()],
+            None,
+        )
+        .unwrap();
+    let mut host = DerivationHost::new(reactor);
+    host.install(spec("binding:avgRating", 10), avg_rating(), DERIVED_SEED);
+    let bad_spec = BindingSpec {
+        name: "binding:bad".to_string(),
+        fn_id: "fn:bad".to_string(),
+        ..spec("binding:bad", 10)
+    };
+    let bad = host.install(bad_spec, marked(role.to_string()), &"0e".repeat(32));
+    host.ingest(make_delta(rating_claim(1.0, "did:key:zA", 8.0), None).unwrap());
+    (host, bad)
+}
+
+fn has_invoice_source(d: &rhizomatic::types::Delta, role: &str) -> bool {
+    d.claims.pointers.iter().any(|p| {
+        p.role == role
+            && matches!(&p.target, Target::Primitive(Primitive::Str(s)) if s == "invoice:source")
+    })
+}
+
+#[test]
+#[allow(deprecated)] // the deprecated whole-set reactor methods are this test's oracle or subject
+fn the_host_refuses_a_reserved_role_suspends_names_the_role_and_a_bystander_survives() {
+    for role in [
+        vocab("derived.from"),
+        vocab("derived.by"),
+        vocab("txn.x"),
+        vocab("aliases"),
+    ] {
+        let (host, bad) = run_marked(&role);
+        let invoice = host.reactor.materialized_view("movie", INVOICE);
+        assert!(
+            !invoice.is_some_and(|v| v.props.contains_key("derived:bad")),
+            "{role}"
+        );
+        assert!(host.is_suspended("binding:bad"), "{role}");
+        let store = host.reactor.snapshot();
+        assert!(
+            !store.iter().any(|d| has_invoice_source(d, &role)),
+            "{role}"
+        );
+        let from = vocab("derived.from");
+        assert!(!store
+            .iter()
+            .any(|d| d.claims.pointers.iter().filter(|p| p.role == from).count() > 1));
+        let notices: Vec<_> = store
+            .iter()
+            .filter(|d| {
+                d.claims.author == bad
+                    && d.claims
+                        .pointers
+                        .iter()
+                        .any(|p| p.role == vocab("derived.suspended"))
+            })
+            .collect();
+        assert_eq!(notices.len(), 1, "{role}");
+        assert_eq!(
+            notices[0].claims.pointers,
+            vec![
+                Pointer {
+                    role: vocab("derived.suspended"),
+                    target: Target::Entity(EntityRef {
+                        id: "binding:bad".to_string(),
+                        context: Some("suspensions".to_string()),
+                    }),
+                },
+                Pointer {
+                    role: vocab("derived.refused"),
+                    target: Target::Primitive(Primitive::Str(role.clone())),
+                },
+            ]
+        );
+        assert!(!host.is_suspended("binding:avgRating"));
+        let view = host.reactor.materialized_view("movie", MOVIE).unwrap();
+        let bystander = &view.props["derived:avgRating"];
+        assert_eq!(bystander.len(), 1);
+        assert!(bystander[0]
+            .delta
+            .claims
+            .pointers
+            .iter()
+            .any(|p| p.role == "value"
+                && matches!(p.target, Target::Primitive(Primitive::Num(n)) if n == 8.0)));
+    }
+}
+
+#[test]
+#[allow(deprecated)] // the deprecated whole-set reactor methods are this test's oracle or subject
+fn the_refusal_notice_for_rhizomatic_derived_from_has_the_same_id_in_ts_and_rust() {
+    let (host, bad) = run_marked(&vocab("derived.from"));
+    let refused = vocab("derived.refused");
+    let notice = host
+        .reactor
+        .snapshot()
+        .iter()
+        .find(|d| d.claims.author == bad && d.claims.pointers.iter().any(|p| p.role == refused))
+        .map(|d| d.id.clone());
+    assert_eq!(notice.as_deref(), Some(REFUSAL_NOTICE_ID));
+}
+
+#[test]
+#[allow(deprecated)] // the deprecated whole-set reactor methods are this test's oracle or subject
+fn the_host_accepts_an_alias_family_role_and_an_ordinary_role_and_the_delta_is_in_the_store() {
+    for role in [vocab("alias.fragment"), "value".to_string()] {
+        let (host, bad) = run_marked(&role);
+        assert!(!host.is_suspended("binding:bad"), "{role}");
+        assert!(host
+            .reactor
+            .snapshot()
+            .iter()
+            .any(|d| d.claims.author == bad && has_invoice_source(d, &role)));
+        let invoice = host.reactor.materialized_view("movie", INVOICE).unwrap();
+        let entries = &invoice.props["derived:bad"];
+        assert_eq!(entries.len(), 1, "{role}");
+        assert!(has_invoice_source(&entries[0].delta, &role), "{role}");
+        let from = vocab("derived.from");
+        let froms = entries[0]
+            .delta
+            .claims
+            .pointers
+            .iter()
+            .filter(|p| p.role == from);
+        assert_eq!(froms.count(), 1, "{role}");
+    }
+}
+
+#[test]
+fn verify_refuses_two_derived_from_pointers_whether_the_first_is_foreign_or_genuine() {
+    let (host, _) = run_marked("value");
+    let view = host
+        .reactor
+        .materialized_view("movie", MOVIE)
+        .unwrap()
+        .clone();
+    let view_hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let author = rhizomatic::sign::author_for_seed(DERIVED_SEED).unwrap();
+    let s = spec("binding:avgRating", 10);
+    for first in ["invoice:source".to_string(), hash_of(&view)] {
+        let fn_ = move |_: &HView, root: &str| {
+            vec![vec![
+                Pointer {
+                    role: "subject".to_string(),
+                    target: Target::Entity(EntityRef {
+                        id: root.to_string(),
+                        context: Some("derived:k".to_string()),
+                    }),
+                },
+                Pointer {
+                    role: vocab("derived.from"),
+                    target: Target::Primitive(Primitive::Str(first.clone())),
+                },
+            ]]
+        };
+        let substantive = fn_(&view, MOVIE).remove(0);
+        let claims = rhizomatic::derivation::derived_claims(&s, &author, substantive, &view_hex);
+        let receipt = rhizomatic::sign::sign_claims(&claims, DERIVED_SEED).unwrap();
+        let from = vocab("derived.from");
+        let froms = receipt.claims.pointers.iter().filter(|p| p.role == from);
+        assert_eq!(froms.count(), 2);
+        assert!(!verify_pure_derivation(
+            &receipt, &s, &fn_, &view, MOVIE, &view_hex
+        ));
+    }
+}
+
 // --- keyed emission (G4): supersede per-subject ---------------------------------------------------
 
 #[test]
