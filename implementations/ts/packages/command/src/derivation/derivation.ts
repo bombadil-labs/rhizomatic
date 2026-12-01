@@ -73,9 +73,12 @@ function refusedRole(output: readonly (readonly Pointer[])[]): string | undefine
 // iterator, each role read once, an empty slot of the outer list skipped. The host checks and
 // signs this copy; the verifier replays it.
 function ownOutput(output: readonly (readonly Pointer[])[]): Pointer[][] {
-  return Array.from(output)
-    .filter((pointers) => pointers !== undefined)
-    .map((pointers) => Array.from(pointers, (p): Pointer => ({ role: p.role, target: p.target })));
+  const own: Pointer[][] = [];
+  for (const pointers of output) {
+    if (pointers === undefined) continue;
+    own.push(Array.from(pointers, (p): Pointer => ({ role: p.role, target: p.target })));
+  }
+  return own;
 }
 
 function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
