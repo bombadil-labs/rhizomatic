@@ -64,6 +64,19 @@ struct Installed {
     suspended: bool,
 }
 
+/// The `rhizomatic.*` role families that a function output may use (SPEC-7 §9). A family joins
+/// only by a recorded decision; `rhizomatic.derived.*` never joins.
+const FUNCTION_ROLE_FAMILIES: &[&str] = &["alias"];
+
+/// The first role in a function output that the host refuses (SPEC-7 §9), if any.
+fn refused_role(output: &[Vec<Pointer>]) -> Option<String> {
+    let reserved = format!("{VOCAB_PREFIX}.");
+    output.iter().flatten().find_map(|p| {
+        let family = p.role.strip_prefix(&reserved)?.split('.').next()?;
+        (!FUNCTION_ROLE_FAMILIES.contains(&family)).then(|| p.role.clone())
+    })
+}
+
 fn role(suffix: &str) -> String {
     format!("{VOCAB_PREFIX}.derived.{suffix}")
 }
@@ -234,6 +247,34 @@ impl DerivationHost {
         }
     }
 
+    /// Suspend the binding with a signed `rhizomatic.derived.suspended` annotation; a refusal
+    /// also names the refused role (SPEC-7 §6, §9).
+    fn suspend(&mut self, name: &str, refused: Option<String>) -> Vec<MaterializationChange> {
+        let b = self.bindings.get_mut(name).unwrap();
+        b.suspended = true;
+        let mut pointers = vec![Pointer {
+            role: role("suspended"),
+            target: Target::Entity(EntityRef {
+                id: b.spec.name.clone(),
+                context: Some("suspensions".to_string()),
+            }),
+        }];
+        if let Some(refused) = refused {
+            pointers.push(Pointer {
+                role: role("refused"),
+                target: Target::Primitive(Primitive::Str(refused)),
+            });
+        }
+        let claims = Claims {
+            timestamp: 0.0,
+            valid_from: 0.0,
+            valid_until: None,
+            author: b.author.clone(),
+            pointers,
+        };
+        self.emit_signed(name, claims)
+    }
+
     fn trigger(
         &mut self,
         name: &str,
@@ -261,23 +302,9 @@ impl DerivationHost {
         if own {
             return Vec::new();
         }
+        // Divergence becomes an observable event, not a melted reactor (G2).
         if trigger_count >= budget {
-            self.bindings.get_mut(name).unwrap().suspended = true;
-            // Divergence becomes an observable event, not a melted reactor (G2).
-            let claims = Claims {
-                timestamp: 0.0,
-                valid_from: 0.0,
-                valid_until: None,
-                author: author.clone(),
-                pointers: vec![Pointer {
-                    role: role("suspended"),
-                    target: Target::Entity(EntityRef {
-                        id: spec.name.clone(),
-                        context: Some("suspensions".to_string()),
-                    }),
-                }],
-            };
-            return self.emit_signed(name, claims);
+            return self.suspend(name, None);
         }
         self.bindings.get_mut(name).unwrap().trigger_count += 1;
         let Some(view) = self
@@ -287,6 +314,10 @@ impl DerivationHost {
         else {
             return Vec::new();
         };
+        let emissions = (self.bindings[name].fn_)(&view, &change.root);
+        if let Some(refused) = refused_role(&emissions) {
+            return self.suspend(name, Some(refused));
+        }
         let mut out = Vec::new();
         if emit == Emit::Supersede {
             // Wholesale supersession: negate every live emission before emitting anew (G4).
@@ -299,7 +330,6 @@ impl DerivationHost {
         }
         // derived.from names the view the function reads, not the queued change's snapshot.
         let from = content_address(&encode(&hview_to_cbor(&view)));
-        let emissions = (self.bindings[name].fn_)(&view, &change.root);
         for substantive in emissions {
             let key = match &emit {
                 Emit::Keyed(contexts) => emission_key(&substantive, contexts),
@@ -377,11 +407,17 @@ pub fn verify_pure_derivation(
         return false;
     }
     let from = content_address(&bytes);
-    let from_ok = emitted.claims.pointers.iter().any(|p| {
-        p.role == role("from")
-            && matches!(&p.target, Target::Primitive(Primitive::Str(s)) if *s == from)
-    });
-    if !from_ok {
+    // Exactly one rhizomatic.derived.from pointer (SPEC-7 §4).
+    let from_role = role("from");
+    let mut from_ptrs = emitted
+        .claims
+        .pointers
+        .iter()
+        .filter(|p| p.role == from_role);
+    let (Some(from_ptr), None) = (from_ptrs.next(), from_ptrs.next()) else {
+        return false;
+    };
+    if !matches!(&from_ptr.target, Target::Primitive(Primitive::Str(s)) if *s == from) {
         return false;
     }
     fn_(view, root).into_iter().any(|substantive| {

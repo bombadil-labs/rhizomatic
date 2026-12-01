@@ -46,3 +46,20 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   policy negation.
 - A suspension delta keeps its id.
 - The Lean 4 kernel of GitHub user stevefan found this (finding 3).
+
+## G7 — Reserved roles in a function output (issue #177)
+
+- A function could return a pointer with the role `rhizomatic.derived.from`. The host then
+  appended the genuine pointer with the same role, and the signed delta held two.
+- The TypeScript verifier read the first match. It refused a receipt that its own host signed.
+- The Rust verifier accepted the receipt when any match was correct.
+- Decision (Myk, in chat, 2026-11-30): `rhizomatic.derived.from` is one reference to one input
+  view. A function must not write a role of the host's provenance family.
+- Decision (Myk, in chat, 2026-11-30): a function output can use a `rhizomatic.` role only from
+  a named allow-list. The list starts with the `rhizomatic.alias` family (§8).
+- §9 now states the allow-list and the refusal. §4 now requires exactly one
+  `rhizomatic.derived.from` pointer in a receipt.
+- On a refusal, the host suspends the binding and names the refused role with
+  `rhizomatic.derived.refused` on the suspension annotation.
+- A function that wrote another `rhizomatic.` role now suspends its binding. No function in the
+  code, tests, demos or vectors wrote one.

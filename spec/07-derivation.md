@@ -46,7 +46,7 @@ Bindings are themselves expressed as deltas (`rhizomatic.derived.*` vocabulary, 
 
 Declared at registration; normative consequences differ:
 
-- **`pure`:** output is a function of `(fnHash, binding root, input HyperView)` only. A native function receives the view as the host holds it, which can show data that the canonical bytes omit (issue #182). Pure derived authors are **replayable**: any party holding the function, the binding's root and the input view, or evidence to rebuild it, can recompute and verify the claims; the input hash names that view. The verification recipe is normative: check the emission's `rhizomatic.derived.from` equals the input view's content hash, re-run the function, rebuild the full claims through the same provenance recipe (§5), recompute the content address — it MUST equal the emitted delta's id, and the signature MUST verify. The content hash is the content address (SPEC-1 §4) of the canonical HView bytes that `hviewCanonicalHex` renders and SPEC-16 MR-01 keeps unchanged. Conformance Level 4 tests exactly this. Pure derivations are the system's safe extension mechanism — deterministic computation that simply wasn't worth an algebra operator (aggregates, format converters, derived metrics).
+- **`pure`:** output is a function of `(fnHash, binding root, input HyperView)` only. A native function receives the view as the host holds it, which can show data that the canonical bytes omit (issue #182). Pure derived authors are **replayable**: any party holding the function, the binding's root and the input view, or evidence to rebuild it, can recompute and verify the claims; the input hash names that view. The verification recipe is normative: check that the emission carries exactly one `rhizomatic.derived.from` pointer and that it equals the input view's content hash (zero or two such pointers fail), re-run the function, rebuild the full claims through the same provenance recipe (§5), recompute the content address — it MUST equal the emitted delta's id, and the signature MUST verify. The content hash is the content address (SPEC-1 §4) of the canonical HView bytes that `hviewCanonicalHex` renders and SPEC-16 MR-01 keeps unchanged. Conformance Level 4 tests exactly this. Pure derivations are the system's safe extension mechanism — deterministic computation that simply wasn't worth an algebra operator (aggregates, format converters, derived metrics).
 - **`effectful`:** consults the world — clocks, randomness, models, networks, humans. Its claims are *testimony*, not *computation*: unverifiable by replay, weighable only by trust (`byAuthorRank`, track record). LLM adjudicators and human review queues are effectful by definition. The spec makes no attempt to launder testimony into proof; it only guarantees the testimony is signed, timestamped, input-pinned, and negatable.
 
 ## 5. Emission & Provenance
@@ -103,7 +103,16 @@ The trade, stated once more for honesty: all of these are **eventually consisten
 
 ## 9. Vocabulary (`rhizomatic.derived.*`, draft)
 
-`binds`, `by`, `from`, `under`, `supersedes`, `suspended`, `capability`, `budget` — to be pinned with the conformance vectors, same status as SPEC-3 §5's encoding.
+`binds`, `by`, `from`, `under`, `supersedes`, `suspended`, `refused`, `capability`, `budget` — to be pinned with the conformance vectors, same status as SPEC-3 §5's encoding.
+
+**Reserved roles in a function output.** The `rhizomatic.derived.*` roles are the host's provenance marks.
+
+- A function output MAY use a role with the prefix `rhizomatic.` only when the role is in a family of the allow-list.
+- The allow-list has one family: `rhizomatic.alias`. It covers the role `rhizomatic.alias` and each role that starts with `rhizomatic.alias.` (§8, SPEC-5 §6).
+- A family joins the allow-list only by a recorded decision. The `rhizomatic.derived` family never joins.
+- The rule reads the pointer roles of the function output only. It does not read a `context`, an entity id, a primitive value or a pointer that the host adds.
+- When a function output breaks the rule, the host refuses the whole output of that trigger. It writes no emission and no supersede negation for that trigger.
+- The host then suspends the binding and writes the `rhizomatic.derived.suspended` annotation (§6). The annotation also carries `{ role: "rhizomatic.derived.refused", target: <the first refused role, as a string primitive> }`.
 
 ## 10. Open Questions (L7)
 

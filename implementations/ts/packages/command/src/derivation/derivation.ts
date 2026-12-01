@@ -54,6 +54,21 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
   return pairs.sort().join("");
 }
 
+// The rhizomatic.* role families that a function output may use (SPEC-7 §9). A family joins
+// only by a recorded decision; rhizomatic.derived.* never joins.
+const FUNCTION_ROLE_FAMILIES: readonly string[] = ["alias"];
+
+// The first role in a function output that the host refuses (SPEC-7 §9), or undefined.
+function refusedRole(output: readonly (readonly Pointer[])[]): string | undefined {
+  const reserved = `${VOCAB_PREFIX}.`;
+  for (const p of output.flat()) {
+    if (!p.role.startsWith(reserved)) continue;
+    const family = p.role.slice(reserved.length).split(".")[0]!;
+    if (!FUNCTION_ROLE_FAMILIES.includes(family)) return p.role;
+  }
+  return undefined;
+}
+
 function provenancePointers(spec: BindingSpec, inputHash: string): Pointer[] {
   return [
     {
@@ -173,6 +188,25 @@ export class DerivationHost {
     return result.status === "accepted" ? [...this.reactor.changesFromLastIngest()] : [];
   }
 
+  // Suspend the binding with a signed rhizomatic.derived.suspended annotation; a refusal also
+  // names the refused role (SPEC-7 §6, §9).
+  private suspend(b: Installed, refused?: string): MaterializationChange[] {
+    b.suspended = true;
+    const pointers: Pointer[] = [
+      {
+        role: `${VOCAB_PREFIX}.derived.suspended`,
+        target: { kind: "entity", entity: { id: b.spec.name, context: "suspensions" } },
+      },
+    ];
+    if (refused !== undefined) {
+      pointers.push({
+        role: `${VOCAB_PREFIX}.derived.refused`,
+        target: { kind: "primitive", value: refused },
+      });
+    }
+    return this.emitSigned(b, { timestamp: 0, validFrom: 0, author: b.author, pointers });
+  }
+
   private trigger(b: Installed, change: MaterializationChange): MaterializationChange[] {
     if (b.suspended) return [];
     // The default non-reentrancy guard (SPEC-7 §6): skip when the trigger is entirely our own.
@@ -180,24 +214,14 @@ export class DerivationHost {
       (id) => this.reactor.get(id)?.claims.author === b.author,
     );
     if (own) return [];
-    if (b.triggerCount >= b.spec.budget) {
-      b.suspended = true;
-      // Divergence becomes an observable event, not a melted reactor (G2).
-      return this.emitSigned(b, {
-        timestamp: 0,
-        validFrom: 0,
-        author: b.author,
-        pointers: [
-          {
-            role: `${VOCAB_PREFIX}.derived.suspended`,
-            target: { kind: "entity", entity: { id: b.spec.name, context: "suspensions" } },
-          },
-        ],
-      });
-    }
+    // Divergence becomes an observable event, not a melted reactor (G2).
+    if (b.triggerCount >= b.spec.budget) return this.suspend(b);
     b.triggerCount += 1;
     const view = this.reactor.materializedView(change.materialization, change.root);
     if (view === undefined) return [];
+    const output = b.fn(view, change.root);
+    const refused = refusedRole(output);
+    if (refused !== undefined) return this.suspend(b, refused);
     const out: MaterializationChange[] = [];
     if (b.spec.emit === "supersede") {
       // Wholesale supersession: negate every live emission before emitting anew (G4).
@@ -209,7 +233,7 @@ export class DerivationHost {
     const keyed = typeof b.spec.emit === "object" ? b.spec.emit.keyed : undefined;
     // derived.from names the view the function reads, not the queued change's snapshot.
     const from = contentAddress(encode(hviewToCbor(view)));
-    for (const substantive of b.fn(view, change.root)) {
+    for (const substantive of output) {
       const claims = claimsFrom(b.spec, b.author, substantive, from);
       const signed = signClaims(claims, b.seedHex);
       const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
@@ -252,9 +276,10 @@ export function verifyPureDerivation(
   } catch {
     return false;
   }
-  const fromPtr = emitted.claims.pointers.find(
-    (p) => p.role === `${VOCAB_PREFIX}.derived.from` && p.target.kind === "primitive",
-  );
+  // Exactly one rhizomatic.derived.from pointer (SPEC-7 §4).
+  const fromPtrs = emitted.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.derived.from`);
+  if (fromPtrs.length !== 1) return false;
+  const fromPtr = fromPtrs[0]!;
   let bytes: Uint8Array;
   try {
     bytes = encode(hviewToCbor(view));
@@ -263,7 +288,7 @@ export function verifyPureDerivation(
   }
   if (viewHex !== bytesToHex(bytes)) return false;
   const from = contentAddress(bytes);
-  if (fromPtr?.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
+  if (fromPtr.target.kind !== "primitive" || fromPtr.target.value !== from) return false;
   // Re-derive ids: the replayed claims must content-address to the emitted delta's id.
   const ids = fn(view, root).map((substantive) =>
     computeId(claimsFrom(spec, emitted.claims.author, substantive, from)),
