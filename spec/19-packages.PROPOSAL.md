@@ -235,7 +235,7 @@ Each stage is one pull request or a short stack, and each leaves every gate gree
 | A | PK-1 data on every card; PK-2 and PK-3 in the graph check, with tests that a planted upward import and a planted missing assignment fail; the vector accountability record of §4. | no | done (#159) |
 | B | Create each package root and its specified subpath entries inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no | done (#163) |
 | C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. The aggregate is the workspace root. Gates resolve package names to source through a `source` export condition. No release runs between stage C and stage E. §10.1 has the decisions. | yes | done (#165, #166, #167, #170), except the items of §10.2 |
-| D | Rust: the interfaces of §7, then the workspace. | yes | not started |
+| D | Rust: the interfaces of §7, then the workspace. §10.3 has the decisions. | yes | done (#171, #172, #173, #174, #175), except the items of §10.2 |
 | E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. The items of §10.2 also come first. | no | not started |
 
 Stages A and B gave the boundaries and the entry points with no path churn. Stage C was
@@ -505,7 +505,7 @@ root's `devDependencies` do not count.
 the aggregate and of each tier package before the build. So each `dist` holds only what this
 build emits. `tools/check-build-clean.test.mjs` proves it.
 
-### 10.2 Owed by stage C to stage E
+### 10.2 Owed by stages C and D to stage E
 
 - No tier manifest declares `@types/node`. The source of `peer` and `store-sqlite` imports `node:`
   modules.
@@ -523,6 +523,118 @@ build emits. `tools/check-build-clean.test.mjs` proves it.
 - A consumer trial ran on the six tarballs of `57834ca`: the `rhizomatic-atp` gates pass with no
   change, 574 of 574 tests, and one copy of `@bombadil/rhizomatic-store`. Stage E repeats it on the
   release candidates.
+- Every Rust package sets `publish = false`. Stage E decides whether the crates go to crates.io.
+
+### 10.3 Stage D decisions (settled)
+
+The stage D plan (#171) decided these points. D1 (#172), D2 (#173) and D3 (#174) built them, and
+D4 (#175) deleted the plan. Each states what the tree does. Code comments cite them by number.
+
+**D-1. The facade is the workspace root package.** `implementations/rust/Cargo.toml` is the
+package `rhizomatic` and holds `[workspace]`. The members are
+`implementations/rust/crates/{algebra,store,peer,command}`. The lockfile, the target directory,
+the two test programs, the examples and every `--manifest-path` kept their paths (as C-1).
+
+**D-2. Names.** The packages are `rhizomatic-algebra`, `rhizomatic-store`, `rhizomatic-peer` and
+`rhizomatic-command`. Each has `publish = false`, the workspace version and
+`#![forbid(deprecated)]`. `[workspace.dependencies]` states each shared third-party version once,
+with the `float_roundtrip` feature of `serde_json`. The profiles are in the root manifest only.
+The workspace sets `resolver = "2"`. Each package declares what its own targets import. The
+facade keeps `serde_json` for `wasm.rs`, and declares as dev-dependencies the crates that its
+tests, examples and tools import.
+
+**D-3. `default-members` names every package.** A plain `cargo test`, `cargo clippy` or
+`cargo fmt` covers the whole workspace. `tools/check-rust-workspace.mjs` checks the member sets
+from `cargo metadata` and the reach of `cargo fmt`.
+
+**D-4. A moved file kept its text.** Each member root brings the modules of lower crates in with
+private `use` lines, for example `use rhizomatic_algebra::{cbor, delta, hash, json_profile, set,
+types};` in `store`. A path such as `crate::types::Delta` in a moved file thus resolves unchanged.
+A member file outside its crate root names a lower module as `crate::<module>`, not
+`rhizomatic_algebra::` (`tools/check-rust-workspace.mjs`). In the move, only three `include_str!` path literals changed,
+because their depth changed: `eval.rs:1270`, `eval.rs:1478` and `materialization_source.rs:884`.
+After the move, D4 changed doc comments only: the broken link in `alias.rs` and the plan
+reference in the three `<tier>_internal` files. CI runs `cargo doc --no-deps` with
+`-D warnings` for the host and for `wasm32`.
+
+**D-5. The facade re-exports whole modules.** `rhizomatic`'s `lib.rs` has 69 module re-exports
+(`pub use rhizomatic_algebra::sign;`), its own conditional `pub mod wasm`, and the 42 root
+`pub use` lines with their names. The `#[doc(hidden)]` and `cfg` attributes stay on the same
+names. The facade record (D-15) did not change. `ordinary_journal` had four stacked
+`#[doc(hidden)]` attributes; it now has one.
+
+**D-6. Each provider crate has an `internal` module, and the facade omits it.** A workspace gives
+no visibility between `pub(crate)` and `pub`. The cross-tier functions are thus public free
+functions in `algebra_internal`, `store_internal` and `peer_internal`. Each is a
+`#[doc(hidden)] pub mod` of its crate, and each function forwards to a `pub(crate)` item. This is
+the Rust form of the `./internal` subpath (PK-13). `CaptureBasisChecker` and its `validate` method
+are `pub` in `materialization_source.rs`. Its fields are private and it has no constructor; only
+validated decoding through `peer_internal` makes one. `contracts/command/rust-internal.json` is
+reviewed by hand. It names the owners that may import each function.
+`tools/check-rust-command-boundaries.mjs` enforces it, and its test file holds the compile-fail
+probes. The inventory classes the internal modules and functions as `implementation_helper`.
+
+**D-7. The two manifest functions are in `algebra`.** `make_manifest_claims` and
+`manifest_member_ids` moved from `reactor.rs` to `delta.rs`. `reactor.rs` re-exports both, so
+their old paths resolve. `pack.rs` imports `manifest_member_ids` from `delta`. This removed the
+one upward edge.
+
+**D-8. `command` does not depend on `store`.** Its manifest names `algebra` and `peer` only. It
+reaches store types through `peer` (SPEC-16 MR-22), as the TypeScript `command` package does.
+
+**D-9. `wasm.rs` and the `cdylib` stay in the facade.** The artifact kept its name and path.
+`peer`'s manifest declares `tiny_http`, `ureq` and `tempfile` for targets other than `wasm32`.
+`tools/check-rust-wasm-artifact.mjs` checks the fresh module. `docs/rust-witness.wasm` was not
+rebuilt.
+
+**D-10. `wrong-holders` belongs to `peer`, and the facade forwards it.** The facade's
+dev-dependency on itself turns it on for the tests. `tools/check-rust-workspace.mjs` reads from
+Cargo where the feature is on.
+
+**D-11. Tests and examples stay in the facade.** `witness` and `private_source` are the only two
+`[[test]]` programs. Each member sets `autotests = false` and has no `tests/` directory. The 29
+unit tests stayed in their files, because 23 of them use private items of `memory_store.rs`.
+`algebra` (2 tests), `store` (26) and `peer` (1) each have a unit-test binary. `command` and the
+facade set `test = false`.
+
+**D-12. A gate that selects tests by a filter states its package and requires a count.** A filter
+on the wrong package passes cargo with zero tests. Such a call thus names `-p <package>` and
+checks its output with `tools/cargo-test-count.mjs`.
+
+**D-13. One Rust source map.** `rustMap` in `tools/package-boundary-scan.mjs` gives each module
+its crate, package and path. The tools and the Rust tests that read source take their paths from
+it. `checkRustSourceMap` in the same file refuses other Rust source paths.
+
+**D-14. The inventory records the crate of each export, and the check enforces the tiers.**
+`contracts/command/rust-exports.json` records the `crate` of each row. Every `syn-import` and
+`syn-resolved-path` dependency row records a `route`; other rows do not.
+`validateRustBoundaries` and `validateRustCrates` in `tools/check-rust-command-boundaries.mjs`
+hold the rules and their exceptions for crate roots. The check refuses an upward dependency and
+an edge that the member manifest does not declare. `command` may reach `store` and `reactor`
+items through `materialization_peer` (MR-22).
+
+**D-15. No behaviour or vector changed, and the facade grew by four named paths.** Stage D
+changed no vector and no witness result. The four added paths are
+`materialization_source::CaptureBasisChecker`, its `validate` method,
+`delta::make_manifest_claims` and `delta::manifest_member_ids`. `contracts/command/rust-facade.json`
+records the facade paths with the item, the `cfg` and the doc visibility of each. It does not
+repeat the members of a type (methods, variants) under a re-export path. The `about` text of the
+record defines what it lists. The move
+left the record unchanged. `--adopt-facade` rewrites it, only for a reviewed change.
+
+Measured in D3 (#174):
+
+- `tools/check-rust-move-evidence.mjs` proved the move between two fixed commits: 77 files equal
+  except the three literals, the facade record unchanged, every export and dependency row found
+  through the map, and the same tests and vector receipts. D4 deleted the tool; #174 records its
+  result.
+- `cargo test` took 230 s at the base and 232 s at the head. Peak memory fell from 1.18 GB to
+  0.92 GB. The target directory grew from 1.18 GB to 1.21 GB.
+- Unit tests: `algebra` 2, `store` 26, `peer` 1. Five doc-test programs.
+- The contracts CI job installs `rustfmt` and `clippy`, because `check-rust-workspace.test.mjs`
+  runs them.
+- The heavy CI tier (the command towers and materialization M0 to M4) passed on the D3 head
+  `1eb7423`.
 
 ## 11. Settled in review (Astra, 2026-11-29)
 

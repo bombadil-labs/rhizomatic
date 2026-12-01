@@ -21,11 +21,12 @@ allowed. The memory store (`memory_store.rs`) may hold its shared in-process sta
 behind `std::sync::Mutex`; environment, clocks, process spawning and filesystem access are not
 implicit semantic capabilities.
 
-The cross-tier functions of SPEC-19 PK-13 are in three `pub(crate)` modules:
-`algebra_internal`, `store_internal` and `peer_internal`. Each function forwards to one
-`pub(crate)` item. `contracts/command/rust-internal.json` is reviewed by hand, and `--adopt`
-never writes it. It lists each function, the item it forwards to, and the owners that may import
-it. The gate refuses:
+The cross-tier functions of SPEC-19 PK-13 are in three modules: `algebra_internal`,
+`store_internal` and `peer_internal`. Each is a `#[doc(hidden)] pub mod` of the root of its tier
+crate, and the facade does not re-export it. Each function forwards to one `pub(crate)` item.
+`contracts/command/rust-internal.json` is reviewed by hand, and `--adopt` never writes it. It
+lists each function, the item it forwards to, and the owners that may import it. The gate
+refuses:
 
 - an import or call of an internal function by an owner that the record does not name, also when
   that owner is in a permitted tier;
@@ -68,9 +69,9 @@ Unknown production modules, redirected module files, foreign interfaces and unsu
 `rustMap` in `tools/package-boundary-scan.mjs` is the one place that says where a Rust module
 lives. It gives each module (a file stem) one crate: `algebra`, `store`, `peer`, `command` or the
 facade (`lib`, the facade root, and `wasm`). It gives each crate a package name and a directory.
-A crate's source root is the directory `src` under `<directory>/<crateDirectory(crate)>`. In stage
-D2 every crate is in the package `rhizomatic`, with one source root. D3 changes the four package
-names and `crateDirectory`, and nothing else in the map.
+A crate's source root is the directory `src` under `<directory>/<crateDirectory(crate)>`. The
+facade is the package `rhizomatic` at the workspace root. Each tier crate is the package
+`rhizomatic-<crate>` in `crates/<crate>`.
 
 The facade crate holds `lib` and `wasm` only. The check pins that list itself; it does not read
 it from the map. A map that gives another module to the facade is refused.
@@ -176,8 +177,8 @@ an import of it gives E0432 "no `<module>` in the root", and a call through it g
 consumer of the tier package reaches it. A workspace fixture that cargo builds proves each of
 these diagnostics.
 
-The workspace layout is tested in fixtures only: four member crates under `crates/` and the
-facade at the root.
+The live tree has the workspace layout: four member crates under `crates/` and the facade at
+the root. The fixtures also test the layout of one crate.
 
 ## The frozen facade record
 
@@ -192,9 +193,9 @@ production file is refused, because the record does not read macro paths; there 
 An inherent impl with a public item for a type that its file does not define is refused, because
 the record reads public methods only beside their type. The pinned list of exceptions is empty:
 no such impl exists today.
-The gate compares the live facade with the file and refuses any difference. D3 must leave the file
-unchanged. `node tools/check-rust-command-boundaries.mjs --adopt-facade` rewrites it, only for a
-reviewed change of the facade.
+The gate compares the live facade with the file and refuses any difference. The move of stage D
+left the file unchanged (D-15). `node tools/check-rust-command-boundaries.mjs --adopt-facade`
+rewrites it, only for a reviewed change of the facade.
 
 ## The count rule (SPEC-19 D-12)
 
@@ -231,53 +232,50 @@ of D-10: `rhizomatic-peer`'s `wrong-holders = []` and the facade's
 `wrong-holders = ["rhizomatic-peer/wrong-holders"]`, each in `[features]`. In both: the facade's
 `rhizomatic = { path = ".", features = ["wrong-holders"] }` in `[dev-dependencies]`. Any other
 line with the text is refused, a `default` entry included. The layout selects the form. These
-rules read text. D3 adds the check of the build that D-10 requires: which features Cargo actually
-enables for `rhizomatic-peer` in the feature-off clippy and in the `witness` build.
+rules read text. `tools/check-rust-workspace.mjs` checks the build that D-10 requires (below).
 
-## The D3 handoff, measured
+## The workspace check (SPEC-19 D-3, D-4, D-5, D-10)
 
-A dry run set `rustMap` to its D3 values (the four tier packages renamed, `crateDirectory` giving
-`crates/<crate>`), with the files not moved, and ran every Rust-side tool test and gate. For the
-wrong-holders tests, a scratch copy of the `store_views` file stood at its D3 place during the run
-and was removed after. Every fixture test passed, including both wrong-holders forms and the
-workspace probe diagnostics. Each failure that remained was caused by a file that is not moved
-yet:
+`node tools/check-rust-workspace.mjs` reads Cargo's own output (`cargo metadata`, `cargo fmt` and
+Cargo's JSON messages), not the manifest text. It also reads source lines. CI runs it in the
+Rust job after `cargo test`, because it builds the `witness` program again and that build is then
+fresh. It refuses:
 
-- `check-package-graph.mjs` and `check-rust-source-map.test.mjs` (live tree): the source root
-  of `algebra` under `crates/` does not exist;
-- `check-rust-command-boundaries.mjs` and the two live tests of `rust-inventory-adopt.test.mjs`:
-  the workspace has one package, and the file that the map gives `algebra_internal` does not
-  exist;
-- `check-rust-command-boundaries.test.mjs`, two live probes: the facade still holds the internal
-  modules privately. `use rhizomatic::<x>_internal;` gives E0603 where the moved facade gives
-  E0432, and the call of "a consumer of rhizomatic cannot construct a CaptureBasisChecker through
-  peer_internal" gives E0603 where the moved facade gives E0433. The expected codes already
-  follow the map, so after the move they pass with no edit;
-- `check-rust-test-programs.test.mjs` and `check-rust-wrong-holders.test.mjs`, the live tests
-  only: the member manifests do not exist;
-- `check-command-acceptance.test.mjs`, the `#[ignore]` scan: the member source roots do not exist.
+- a workspace member that is not a default member, a default member that is not a workspace
+  member, and a directory under `crates/` that is not a member (D-3). A plain `cargo test`,
+  `cargo clippy` or `cargo fmt` thus covers every package;
+- a module file of the map or a member root that `cargo fmt --check` does not read (D-3). The
+  check does not read the files of `tests/` and `examples/`;
+- a line of a member file, other than a crate root, that names a tier crate (`rhizomatic_algebra`).
+  A file names a module of a lower crate as `crate::<module>`, through the private `use` line of
+  its root (D-4);
+- a line of the facade root that names a tier crate and is not
+  `pub use rhizomatic_<crate>::<module>;` for a module of that crate in the map (D-5);
+- a test, example or `tools/*.rs` file that names a tier crate outside a line comment. These
+  files use the facade paths (`rhizomatic::`) (D-5);
+- a feature-off clippy (`cargo clippy --lib`) that does not check the library of every package,
+  or that compiles `rhizomatic-peer` or the facade with `wrong-holders` (D-10);
+- a build of the `witness` program that compiles `rhizomatic-peer` without `wrong-holders` (D-10).
 
-No tool failed for another reason, and no tool test needs an edit in D3. D3 must still make these
-edits, which a dry run cannot show:
+The check reads the features from Cargo's JSON messages. `tools/check-rust-workspace.test.mjs`
+runs the live checks and plants these failures: a formatter run that misses a member file; a
+tier crate path in a member file; three wrong facade root lines; a test file that names a tier
+crate; default members that differ from the members; a feature-off clippy that misses a package;
+a directory under `crates/` that is not a member; and, in a fixture workspace, a dependency in
+`command` that turns the feature on. It does not plant a `witness` build without the feature. A
+fixture run shows only that the feature is on there.
 
-1. In `rustMap`: the four package names and `crateDirectory`, as in the dry run.
-2. `tests/support/rust_source.rs`: five `SOURCE_DIRS`, five `CRATE_ROOTS`, and `REACTOR_RS` at the
-   file that the map gives `reactor`.
-3. The five `#[path]` literals of `tests/private_source.rs`.
-4. The manifests: each member sets `autotests = false` under `[package]` and has no `tests`
-   directory. `rhizomatic-peer` declares `wrong-holders = []`, and the facade's `[features]` line
-   becomes `wrong-holders = ["rhizomatic-peer/wrong-holders"]`. No member declares a dependency,
-   of any kind, that PK-2 or D-8 forbids.
-5. The member roots: only `mod` declarations and private `use` lines. Each provider root declares
-   `#[doc(hidden)] pub mod <x>_internal`. Each root's `use` lines name exactly the lower modules
-   and items that its files use.
-6. The facade root re-exports whole modules and keeps `rust-facade.json` unchanged.
-7. `rust-exports.json` regenerated in its own commit.
-8. The three `include_str!` depths (`eval.rs:1269`, `eval.rs:1478`,
-   `materialization_source.rs:878`).
-9. The build observation of D-10: the features of `rhizomatic-peer` in the feature-off clippy and
-   in the `witness` build, and a planted dependency in `command` that enables `wrong-holders`,
-   which must turn the feature-off gate red. The text rules above do not replace it.
-10. Each member manifest passes the member-manifest checks: `autotests = false` under
-    `[package]`, no `tests` directory, no forbidden dependency of any kind, and no line with
-    `wrong-holders` outside the pinned lines.
+## The WASM artifact (SPEC-19 D-9)
+
+`node tools/check-rust-wasm-artifact.mjs <module.wasm>` loads a freshly built module as the docs
+tour does. It refuses a module that does not export `rhz_alloc`, `rhz_call`, `rhz_dealloc` and
+`memory`. It sends each case of `vectors/l0-delta/deltas.json` through the `canonical` operation,
+and refuses an answer whose hex or id differs from the vector. CI runs it in the Rust job on
+`target/wasm32-unknown-unknown/release/rhizomatic.wasm`, after the `wasm32` clippy and build.
+`docs/rust-witness.wasm` is a separate, committed file, and this check does not read it.
+
+## The rustdoc gate (SPEC-19 D-4)
+
+The Rust job runs `cargo doc --no-deps` with `RUSTDOCFLAGS="-D warnings"`, for the host and for
+`--target wasm32-unknown-unknown`. A broken intra-doc link in any package fails it. Write a
+bracketed value in a doc comment as code (`` `[role, context]` ``) or escape the brackets.

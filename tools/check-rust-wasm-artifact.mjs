@@ -2,7 +2,7 @@
 // The WASM witness, as the docs tour loads it: instantiate a freshly built module, find the three
 // exports of the hand-rolled ABI (`rhz_alloc`, `rhz_call`, `rhz_dealloc`) and the memory, and run
 // every case of the canonical-bytes vector through the `canonical` operation. Each answer must
-// give the vector's canonical CBOR hex and content address. SPEC-19 stage D §5: the workspace
+// give the vector's canonical CBOR hex and content address. SPEC-19 D-9: the workspace
 // still builds the artifact that the facade's `wasm` module makes.
 //   node tools/check-rust-wasm-artifact.mjs <module.wasm> [--vectors <deltas.json>]
 import { readFileSync } from 'node:fs';

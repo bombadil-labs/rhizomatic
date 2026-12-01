@@ -6,17 +6,29 @@ govern here. This file is only the Rust-specific usage patterns.
 
 ## Stack
 
-- **Rust, edition 2021.** Use the host's stable rustup toolchain. CI checks the Linux host build
-  and the browser WASM target; the Windows GNU setup below is for Windows workstations only.
+- **Rust, edition 2021, toolchain 1.100.0.** CI pins it, and `AGENTS.md` ("Commands") says how to
+  install it. CI checks the Linux host build and the browser WASM target. The Windows GNU setup
+  below is for Windows workstations only.
 - **blake3** for hashing and **ed25519-dalek** for signatures. Crypto primitives we *consume*.
-- **serde / serde_json + hex** only for loading the shared JSON vectors in tests.
-- The canonical CBOR encoder is **hand-rolled** (`src/cbor.rs`), not `ciborium`/`serde_cbor` — it must
-  reproduce the TypeScript encoder byte-for-byte, and the only way to guarantee that is to own both.
+- **serde_json** and **hex**: every tier crate depends on both, and the facade uses `serde_json`
+  in `wasm.rs`.
+- The canonical CBOR encoder is **hand-rolled** (`crates/algebra/src/cbor.rs`), not
+  `ciborium`/`serde_cbor`. It must reproduce the TypeScript encoder byte for byte, and the only
+  way to guarantee that is to own both.
 
 ## Commands
 
 Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` before
-committing. On Linux, install through rustup if needed and put `~/.cargo/bin` on `PATH`.
+committing. Run them in `implementations/rust`, the workspace root. Every package is a default
+member, so each command covers the whole workspace. CI also runs these, in the same directory:
+
+- `cargo clippy --lib -- -D warnings`: the feature-off gate (no `wrong-holders`).
+- `node ../../tools/check-rust-workspace.mjs`, after `cargo test`
+  (`../../tools/rust-command-boundaries.md`).
+- `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, for the host and for
+  `--target wasm32-unknown-unknown`. A broken intra-doc link fails it.
+
+On Linux, install through rustup if needed and put `~/.cargo/bin` on `PATH`.
 On the Windows workstation where rustup lives under scoop, use this setup (PowerShell):
 
 ```powershell
@@ -33,8 +45,10 @@ a shim.
 
 ### The WASM witness
 
-The crate also builds for `wasm32-unknown-unknown` (cdylib) so the interactive tour
-(`docs/`) can run the Rust witness in the browser next to the TypeScript one:
+The facade package `rhizomatic` also builds for `wasm32-unknown-unknown` (cdylib), so the
+interactive tour (`docs/`) can run the Rust witness in the browser next to the TypeScript one.
+The build compiles the four tier crates into the facade's one module. Run it at the workspace
+root:
 
 ```powershell
 rustup target add wasm32-unknown-unknown   # once
@@ -42,16 +56,22 @@ cargo build --release --target wasm32-unknown-unknown
 Copy-Item target\wasm32-unknown-unknown\release\rhizomatic.wasm ..\..\docs\rust-witness.wasm
 ```
 
-The ABI lives in `src/wasm.rs` (JSON request/response over a hand-rolled (ptr, len)
-interface — no wasm-bindgen). `src/http.rs` is host-only (`#[cfg]`-gated); CI builds and
-clippy-checks the wasm target on every push.
+The ABI lives in the facade's `src/wasm.rs` (JSON request/response over a hand-rolled (ptr, len)
+interface — no wasm-bindgen). `crates/peer/src/http.rs` is host-only (`#[cfg]`-gated), and so are
+the peer crate's `tiny_http`, `ureq` and `tempfile` dependencies. CI clippy-checks and builds the
+wasm target in the Rust job. The job `Decide what runs` in `ci.yml` decides when that job runs.
+After the build, this command checks the fresh module:
+
+```
+node ../../tools/check-rust-wasm-artifact.mjs target/wasm32-unknown-unknown/release/rhizomatic.wasm
+```
 
 ## Conventions
 
 - **Bytes are `Vec<u8>`/`&[u8]` internally; hex `String` only at boundaries** (vectors, ids, sigs).
 - **No `unsafe`. Pure functions, no I/O in the core** (L0–L2). Tests may read `../../vectors`.
-  The single exception: `src/wasm.rs` may use `unsafe` for raw-pointer marshaling at the WASM
-  boundary — and nowhere else.
+  The single exception: the facade's `src/wasm.rs` may use `unsafe` for raw-pointer marshaling at
+  the WASM boundary — and nowhere else.
 - Reject illegal input at construction (return `Result`, never panic on bad data): NaN/±Infinity,
   empty pointer lists, empty role/context (SPEC-4 §2: reject, never repair).
 - Boring over clever at L0–L2. This code should be re-readable by a TypeScript author — mirror the
@@ -59,24 +79,46 @@ clippy-checks the wasm target on every push.
 
 ## Layout
 
+`implementations/rust` is one Cargo workspace (SPEC-19 stage D; the decisions D-1 to D-15 are in
+`../../spec/19-packages.PROPOSAL.md` §10.3).
+
 ```
+Cargo.toml      the facade package `rhizomatic` and the [workspace]: members, default-members,
+                shared dependency versions and the profiles
 src/
-  lib.rs      public surface
-  types.rs    Delta, Claims, Pointer, EntityRef, DeltaRef, Primitive
-  cbor.rs     deterministic CBOR encoder (must match ../ts/packages/algebra/src/delta/cbor.ts)
-  hash.rs     BLAKE3-256 + multihash wrapping
-  delta.rs    canonical bytes, id computation, delta-set ops
-  store.rs    the SPEC-18 store interface: synchronous traits, profile, errors, `scope_source`
-  memory_store.rs       the memory reference store; every map sits behind one counting door
-  store_open.rs         `StoreSchemes` and `open_store` (errors name the scheme, never the URL)
-  store_conformance.rs  `run_store_conformance`: the shared store vectors against any store
-  store_read.rs         the store-backed read (reactor boundary): rounds over one snapshot with a
-                        fetch cache and an evaluation memo, `fetch_scope`, `StoreReactor`, and
-                        the explicit `read_full_surface` through a peer exporter
+  lib.rs        the facade root: `pub use rhizomatic_<crate>::<module>;` for each public module,
+                and the 42 root `pub use` lines. It re-exports no `<tier>_internal` module.
+  wasm.rs       the WASM ABI, the facade's only module of its own
+crates/
+  algebra/      rhizomatic-algebra: deltas, canonical bytes (cbor.rs), hashes, signatures, terms,
+                schemas and their evaluation
+  store/        rhizomatic-store: the SPEC-18 store interface (store.rs), the memory reference
+                store (memory_store.rs), packs and the store conformance runner
+  peer/         rhizomatic-peer: the reactor, admission, journals, materialization sources, the
+                store-backed read (store_read.rs) and the HTTP binding (http.rs)
+  command/      rhizomatic-command: command descriptions and the materialization commands
+tests/          the facade's two test programs (AGENTS.md, "Build size")
+examples/       fixtures and the export inventory generator (command_inventory.rs)
+```
+
+- Each member is `crates/<crate>/` with `Cargo.toml` and `src/lib.rs`, its member root.
+- A member root declares its modules. Its private `use` lines bring the modules of lower crates
+  into the root, so a file names them as `crate::<module>` (D-4).
+- The tier order is `algebra` < `store` < `peer` < `command`. `command` does not depend on
+  `store`; it reaches store types through `peer` (D-8).
+- `algebra`, `store` and `peer` each have a `#[doc(hidden)] pub mod <tier>_internal` for the
+  functions that a higher tier calls (D-6).
+- `rustMap` in `../../tools/package-boundary-scan.mjs` gives each module its crate.
+  `../../docs/package-graph.md` says how to add a module.
+- Unit tests stay in their files: `algebra` has 2, `store` 26 and `peer` 1.
+- The facade's `tests/` holds the two test programs. `examples/command_fixture.rs` is also a test
+  target (`test = true` in `Cargo.toml`) and holds 5 tests.
+
+```
 tests/          each file is a module of a test program, almost always witness.rs (AGENTS.md, "Build size");
                 run one with `cargo test cbor::`
   witness.rs    the test program: one `mod` line per file
-  private_source.rs  the second program, for tests that compile private src/ files as modules
+  private_source.rs  the second program, for tests that compile private member files as modules
   cbor.rs       encoder vs. external ground-truth (RFC 8949 Appendix A)
   vectors.rs    loads ../../vectors/l0-delta and asserts byte-exact parity
   store_vectors.rs  every script and scope case of ../../vectors/store on the memory store
