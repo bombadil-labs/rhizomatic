@@ -238,8 +238,6 @@ export class DerivationHost {
     const refused = refusedRole(output);
     if (refused !== undefined) return this.suspend(b, refused);
     const out: MaterializationChange[] = [];
-    // derived.from names the view the function reads, not the queued change's snapshot.
-    const from = contentAddress(encode(hviewToCbor(view)));
     // A policy negation carries the provenance pointers after `negates` (SPEC-7 §5).
     const negate = (prior: string): MaterializationChange[] =>
       this.emitSigned(

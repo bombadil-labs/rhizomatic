@@ -5701,7 +5701,6 @@
       const refused = refusedRole(output);
       if (refused !== void 0) return this.suspend(b, refused);
       const out = [];
-      const from = contentAddress(encode(hviewToCbor(view)));
       const negate = (prior) => this.emitSigned(
         b,
         claimsFrom(b.spec, b.author, makeNegationClaims(b.author, 0, prior).pointers, from)
