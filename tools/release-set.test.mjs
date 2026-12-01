@@ -1,12 +1,13 @@
 // The release set: the check that the six packages agree, the publish order, the version change
-// and the release command. Each test works on a copy of the manifests and the lockfile.
+// and the release command. Each test works on a copy of the manifests and the lockfile, moved to
+// the version BASE, so no test depends on the version of the live tree.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
+  checkMain,
   checkReleaseSet,
   compareVersions,
   parseVersion,
@@ -15,99 +16,123 @@ import {
   releaseCommand,
   setVersion,
 } from "./release-set.mjs";
+import { BASE, editJson as edit, fakeLock, liveTs, makeFixture as fixture, readJson as read, snapshot } from "./release-set-fixture.mjs";
 
-const ts = fileURLToPath(new URL("../implementations/ts", import.meta.url));
+const NEXT = "1.4.0-next.8";
 const NAMES = ["algebra", "store", "store-sqlite", "peer", "command"].map((n) => `@bombadil/rhizomatic-${n}`);
 
-function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), "rhz-release-set-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(join(ts, "package.json"), join(dir, "package.json"));
-  cpSync(join(ts, "package-lock.json"), join(dir, "package-lock.json"));
-  for (const p of readdirSync(join(ts, "packages"))) {
-    mkdirSync(join(dir, "packages", p), { recursive: true });
-    cpSync(join(ts, "packages", p, "package.json"), join(dir, "packages", p, "package.json"));
-  }
-  return dir;
-}
-const read = (f) => JSON.parse(readFileSync(f, "utf8"));
-const edit = (f, change) => {
-  const j = read(f);
-  change(j);
-  writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
-};
-const snapshot = (dir) => {
-  const files = ["package.json", "package-lock.json", ...readdirSync(join(dir, "packages")).map((p) => `packages/${p}/package.json`)];
-  return new Map(files.map((f) => [f, readFileSync(join(dir, f), "utf8")]));
-};
-// Rewrites the lockfile as `npm install --package-lock-only` does for a version change.
-const fakeLock = (version) => (dir) =>
-  edit(join(dir, "package-lock.json"), (lock) => {
-    lock.version = version;
-    for (const [key, entry] of Object.entries(lock.packages))
-      if (key === "" || key.startsWith("packages/")) {
-        entry.version = version;
-        for (const n of Object.keys(entry.dependencies ?? {})) if (n.startsWith("@bombadil/rhizomatic")) entry.dependencies[n] = version;
-      }
-  });
-
-test("the set is the aggregate and the five tier packages, and the tree agrees at one version", () => {
-  const set = readReleaseSet(ts);
-  assert.deepEqual(
-    set.members.map((m) => m.manifest.name).sort(),
-    ["@bombadil/rhizomatic", ...NAMES].sort(),
-  );
-  const { version, problems } = checkReleaseSet(ts, { tag: `rhizomatic-v${set.members[0].manifest.version}` });
+test("the set is the aggregate and the five tier packages, and the live tree agrees at one version", () => {
+  const set = readReleaseSet(liveTs);
+  assert.deepEqual(set.problems, []);
+  assert.deepEqual(set.members.map((m) => m.manifest.name).sort(), ["@bombadil/rhizomatic", ...NAMES].sort());
+  const live = read(join(liveTs, "package.json")).version;
+  const { version, problems } = checkReleaseSet(liveTs, { tag: `rhizomatic-v${live}` });
   assert.deepEqual(problems, []);
-  assert.ok(parseVersion(version));
+  assert.equal(version, live);
 });
 
 test("the check refuses one manifest that is behind the others", (t) => {
   const dir = fixture(t);
   assert.deepEqual(checkReleaseSet(dir).problems, []);
-  edit(join(dir, "packages/peer/package.json"), (j) => (j.version = "0.11.0-next.11"));
+  edit(join(dir, "packages/peer/package.json"), (j) => (j.version = "1.4.0-next.6"));
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    "@bombadil/rhizomatic-peer (packages/peer/package.json) has version 0.11.0-next.11, not 0.11.0-next.12.",
+    `@bombadil/rhizomatic-peer (packages/peer/package.json) has version 1.4.0-next.6, not ${BASE}.`,
   ]);
 });
 
 test("the check refuses one stale pin of a package on another", (t) => {
   const dir = fixture(t);
-  edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies["@bombadil/rhizomatic-peer"] = "^0.11.0-next.12"));
+  edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies["@bombadil/rhizomatic-peer"] = `^${BASE}`));
   const { problems } = checkReleaseSet(dir);
-  assert.deepEqual(problems, [
-    "@bombadil/rhizomatic-command pins @bombadil/rhizomatic-peer at ^0.11.0-next.12 in dependencies. The pin must be exactly 0.11.0-next.12.",
-  ]);
+  assert.equal(
+    problems[0],
+    `@bombadil/rhizomatic-command pins @bombadil/rhizomatic-peer at ^${BASE} in dependencies. The pin must be exactly ${BASE}.`,
+  );
 });
 
 test("the check refuses a stale lockfile: an old version and an old pin", (t) => {
   const dir = fixture(t);
   edit(join(dir, "package-lock.json"), (lock) => {
-    lock.packages["packages/store"].version = "0.11.0-next.11";
-    lock.packages["packages/command"].dependencies["@bombadil/rhizomatic-algebra"] = "0.11.0-next.11";
+    lock.packages["packages/store"].version = "1.4.0-next.6";
+    lock.packages["packages/command"].dependencies["@bombadil/rhizomatic-algebra"] = "1.4.0-next.6";
+  });
+  const { problems } = checkReleaseSet(dir);
+  assert.equal(problems.length, 2, problems.join("\n"));
+  assert.equal(problems[0], `package-lock.json records @bombadil/rhizomatic-store at version 1.4.0-next.6, not ${BASE}.`);
+  assert.match(problems[1], /records the pins of @bombadil\/rhizomatic-command as \[dependencies @bombadil\/rhizomatic-algebra 1\.4\.0-next\.6;/);
+});
+
+test("the check refuses a lock entry that lost a pin the manifest still has", (t) => {
+  const dir = fixture(t);
+  edit(join(dir, "package-lock.json"), (lock) => delete lock.packages["packages/command"].dependencies["@bombadil/rhizomatic-peer"]);
+  assert.deepEqual(checkReleaseSet(dir).problems, [
+    `package-lock.json records the pins of @bombadil/rhizomatic-command as [dependencies @bombadil/rhizomatic-algebra ${BASE}], but package.json has [dependencies @bombadil/rhizomatic-algebra ${BASE}; dependencies @bombadil/rhizomatic-peer ${BASE}].`,
+  ]);
+});
+
+test("the check refuses another copy of a set package anywhere in the lockfile", (t) => {
+  const dir = fixture(t);
+  edit(join(dir, "package-lock.json"), (lock) => {
+    lock.packages["packages/command/node_modules/@bombadil/rhizomatic-peer"] = { version: "1.4.0-next.6" };
   });
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    "package-lock.json records the pin of @bombadil/rhizomatic-command on @bombadil/rhizomatic-algebra as 0.11.0-next.11, not 0.11.0-next.12.",
-    "package-lock.json records @bombadil/rhizomatic-store at version 0.11.0-next.11, not 0.11.0-next.12.",
+    "package-lock.json holds another copy of @bombadil/rhizomatic-peer at packages/command/node_modules/@bombadil/rhizomatic-peer, version 1.4.0-next.6.",
+  ]);
+});
+
+test("the check refuses a package that the workspaces leave out, and a workspace outside the set", (t) => {
+  const dir = fixture(t);
+  edit(join(dir, "package.json"), (j) => {
+    j.workspaces = ["packages/algebra", "packages/store", "packages/store-sqlite", "packages/peer"];
+  });
+  edit(join(dir, "packages/command/package.json"), (j) => (j.version = "1.4.0-next.6"));
+  const { problems } = checkReleaseSet(dir, { tag: `rhizomatic-v${BASE}` });
+  assert.ok(problems.includes("@bombadil/rhizomatic-command (packages/command) is not a workspace of package.json."), problems.join("\n"));
+  assert.ok(problems.some((p) => p.startsWith("@bombadil/rhizomatic-command (packages/command/package.json) has version 1.4.0-next.6")));
+  assert.throws(() => publishOrder(readReleaseSet(dir)), /not a workspace/);
+  const other = fixture(t);
+  mkdirSync(join(other, "packages/extra"));
+  writeFileSync(join(other, "packages/extra/package.json"), JSON.stringify({ name: "@bombadil/rhizomatic-extra", version: BASE }));
+  assert.deepEqual(checkReleaseSet(other).problems, [
+    "The workspace packages/extra is not in the release set (packageDirectories in tools/package-boundary-scan.mjs).",
   ]);
 });
 
 test("the check refuses a tag that does not match the version", (t) => {
   const dir = fixture(t);
-  assert.deepEqual(checkReleaseSet(dir, { tag: "rhizomatic-v0.11.0-next.12" }).problems, []);
-  assert.deepEqual(checkReleaseSet(dir, { tag: "rhizomatic-v0.12.0-next.0" }).problems, [
-    "The tag rhizomatic-v0.12.0-next.0 does not match the version. The tag for 0.11.0-next.12 is rhizomatic-v0.11.0-next.12.",
+  assert.deepEqual(checkReleaseSet(dir, { tag: `rhizomatic-v${BASE}` }).problems, []);
+  assert.deepEqual(checkReleaseSet(dir, { tag: `rhizomatic-v${NEXT}` }).problems, [
+    `The tag rhizomatic-v${NEXT} does not match the version. The tag for ${BASE} is rhizomatic-v${BASE}.`,
   ]);
 });
 
+test("the check command line reads --tag in both forms and refuses an unknown argument", (t) => {
+  const dir = fixture(t);
+  const run = (argv) => {
+    const lines = [];
+    const code = checkMain(argv, { tsDir: dir, log: (s) => lines.push(s), error: (s) => lines.push(s) });
+    return { code, text: lines.join("\n") };
+  };
+  assert.equal(run(["check", `--tag=rhizomatic-v${BASE}`]).code, 0);
+  assert.equal(run(["check", "--tag", `rhizomatic-v${BASE}`]).code, 0);
+  assert.equal(run(["check", `--tag=rhizomatic-v${NEXT}`]).code, 1);
+  assert.equal(run(["check", "--tag", `rhizomatic-v${NEXT}`]).code, 1);
+  const unknown = run(["check", "--tga", `rhizomatic-v${NEXT}`]);
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.text, /The argument "--tga" is not known\./);
+  assert.match(run(["check", "--tag"]).text, /--tag needs a value/);
+  assert.match(run(["check", "--tag="]).text, /--tag needs a value/);
+  assert.equal(run([]).code, 1);
+  assert.equal(run(["check", "extra"]).code, 1);
+});
+
 test("the publish order puts each package after the packages it depends on, and the aggregate last", (t) => {
-  const order = publishOrder(readReleaseSet(ts)).map((m) => m.manifest.name);
+  const set = readReleaseSet(liveTs);
+  const order = publishOrder(set).map((m) => m.manifest.name);
   assert.equal(order.at(-1), "@bombadil/rhizomatic");
-  const set = readReleaseSet(ts);
-  for (const m of set.members) {
-    const deps = Object.keys(m.manifest.dependencies ?? {}).filter((n) => set.names.has(n));
-    for (const d of deps) assert.ok(order.indexOf(d) < order.indexOf(m.manifest.name), `${d} before ${m.manifest.name}`);
-  }
+  for (const m of set.members)
+    for (const d of Object.keys(m.manifest.dependencies ?? {}).filter((n) => set.names.has(n)))
+      assert.ok(order.indexOf(d) < order.indexOf(m.manifest.name), `${d} before ${m.manifest.name}`);
   const dir = fixture(t);
   assert.ok(order.indexOf("@bombadil/rhizomatic-store") < order.indexOf("@bombadil/rhizomatic-peer"), order.join(" "));
   edit(join(dir, "packages/peer/package.json"), (j) => delete j.dependencies["@bombadil/rhizomatic-store"]);
@@ -118,8 +143,24 @@ test("the publish order puts each package after the packages it depends on, and 
   assert.throws(() => publishOrder(readReleaseSet(dir)), /cycle/);
 });
 
-test("versions compare by semver precedence, prereleases included", () => {
-  const ordered = ["0.11.0-next.2", "0.11.0-next.12", "0.11.0", "0.12.0-alpha", "0.12.0-next.0", "0.12.0-next.0.1", "0.12.0"];
+test("versions compare by semver precedence, prereleases and large numbers included", () => {
+  const ordered = [
+    "0.11.0-next.2",
+    "0.11.0-next.9",
+    "0.11.0-next.10",
+    "0.11.0-next.12",
+    "0.11.0",
+    "0.12.0-alpha",
+    "0.12.0-next.0",
+    "0.12.0-next.0.1",
+    "0.12.0-next.9007199254740992",
+    "0.12.0-next.9007199254740993",
+    "0.12.0",
+    "1.0.0-next.1",
+    "1.0.0",
+    "9007199254740992.0.0",
+    "9007199254740993.0.0",
+  ];
   for (let i = 0; i + 1 < ordered.length; i++) {
     assert.equal(compareVersions(ordered[i], ordered[i + 1]), -1, `${ordered[i]} < ${ordered[i + 1]}`);
     assert.equal(compareVersions(ordered[i + 1], ordered[i]), 1, `${ordered[i + 1]} > ${ordered[i]}`);
@@ -130,13 +171,13 @@ test("versions compare by semver precedence, prereleases included", () => {
 
 test("setVersion changes every manifest, every pin and the lockfile together", (t) => {
   const dir = fixture(t);
-  setVersion(dir, "0.12.0-next.0", { updateLock: fakeLock("0.12.0-next.0") });
-  assert.deepEqual(checkReleaseSet(dir, { tag: "rhizomatic-v0.12.0-next.0" }).problems, []);
+  setVersion(dir, NEXT, { updateLock: fakeLock(NEXT) });
+  assert.deepEqual(checkReleaseSet(dir, { tag: `rhizomatic-v${NEXT}` }).problems, []);
   const set = readReleaseSet(dir);
   for (const m of set.members) {
-    assert.equal(m.manifest.version, "0.12.0-next.0");
+    assert.equal(m.manifest.version, NEXT);
     for (const [n, spec] of Object.entries(m.manifest.dependencies ?? {}))
-      if (set.names.has(n)) assert.equal(spec, "0.12.0-next.0", `${m.manifest.name} -> ${n}`);
+      if (set.names.has(n)) assert.equal(spec, NEXT, `${m.manifest.name} -> ${n}`);
   }
   assert.equal(read(join(dir, "packages/algebra/package.json")).dependencies["@noble/hashes"], "^1.5.0");
 });
@@ -144,21 +185,21 @@ test("setVersion changes every manifest, every pin and the lockfile together", (
 test("setVersion puts every file back when the lockfile step fails, leaves it stale, or a later step fails", (t) => {
   const dir = fixture(t);
   const before = snapshot(dir);
-  assert.throws(
-    () => setVersion(dir, "0.12.0-next.0", { updateLock: () => { throw new Error("npm install failed"); } }),
-    /npm install failed/,
-  );
-  assert.deepEqual(snapshot(dir), before);
-  assert.throws(() => setVersion(dir, "0.12.0-next.0", { updateLock: () => {} }), /does not agree after the change[\s\S]*package-lock\.json has version 0\.11\.0-next\.12/);
+  const fail = (message) => () => {
+    throw new Error(message);
+  };
+  assert.throws(() => setVersion(dir, NEXT, { updateLock: fail("npm install failed") }), /npm install failed/);
   assert.deepEqual(snapshot(dir), before);
   assert.throws(
-    () => setVersion(dir, "0.12.0-next.0", { updateLock: fakeLock("0.12.0-next.0"), after: () => { throw new Error("build failed"); } }),
-    /build failed/,
+    () => setVersion(dir, NEXT, { updateLock: () => {} }),
+    new RegExp(`does not agree after the change[\\s\\S]*package-lock\\.json has version ${BASE.replaceAll(".", "\\.")}`),
   );
+  assert.deepEqual(snapshot(dir), before);
+  assert.throws(() => setVersion(dir, NEXT, { updateLock: fakeLock(NEXT), after: fail("build failed") }), /build failed/);
   assert.deepEqual(snapshot(dir), before);
 });
 
-function command(dir, argv, { porcelain = "" } = {}) {
+function command(dir, argv, { porcelain = "", failAt } = {}) {
   const calls = [];
   const lines = [];
   const code = releaseCommand(argv, {
@@ -167,7 +208,8 @@ function command(dir, argv, { porcelain = "" } = {}) {
     error: (s) => lines.push(s),
     run: (cmd, args) => {
       calls.push([cmd, ...args].join(" "));
-      if (args[0] === "install") fakeLock("0.12.0-next.0")(dir);
+      if (args[0] === "install") fakeLock(NEXT)(dir);
+      if (failAt && args[0] === failAt) throw new Error(`${cmd} ${failAt} failed`);
     },
     out: (cmd, args) => {
       calls.push([cmd, ...args].join(" "));
@@ -184,7 +226,7 @@ test("the release command refuses patch, minor and major, and says why", (t) => 
     assert.equal(r.code, 1);
     assert.deepEqual(r.calls, []);
     assert.match(r.text, new RegExp(`no longer takes "${bump}"`));
-    assert.match(r.text, /patch of 0\.11\.0-next\.12 is 0\.11\.0/);
+    assert.match(r.text, /A bump of a prerelease gives a stable version/);
     assert.match(r.text, /--version 0\.12\.0-next\.0/);
   }
 });
@@ -194,11 +236,13 @@ test("the release command refuses a version that is invalid, not greater, or sta
   const before = snapshot(dir);
   const cases = [
     [[], /Give the new version with --version/],
-    [["--version", "0.12"], /0\.12 is not a valid version/],
-    [["--version", "0.11.0-next.12"], /not greater than the current version 0\.11\.0-next\.12/],
-    [["--version", "0.11.0-next.9"], /not greater than the current version/],
-    [["--version", "0.12.0"], /stable release needs the owner's word[\s\S]*--stable/],
-    [["--version", "0.12.0-next.0", "--force"], /does not know the argument "--force"/],
+    [["--version"], /--version needs a value/],
+    [["--version", "1.4"], /1\.4 is not a valid version/],
+    [["--version", BASE], new RegExp(`not greater than the current version ${BASE.replaceAll(".", "\\.")}`)],
+    [["--version", "1.4.0-next.6"], /not greater than the current version/],
+    [["--version", "1.4.0"], /stable release needs the owner's word[\s\S]*--stable/],
+    [["--version", NEXT, "--force"], /The argument "--force" is not known/],
+    [["--version", NEXT, "extra"], /The argument "extra" is not known/],
   ];
   for (const [argv, message] of cases) {
     const r = command(dir, argv);
@@ -206,36 +250,37 @@ test("the release command refuses a version that is invalid, not greater, or sta
     assert.match(r.text, message);
     assert.deepEqual(r.calls, [], argv.join(" "));
   }
-  assert.equal(command(dir, ["--version", "0.12.0", "--stable", "--dry-run"]).code, 0);
+  assert.equal(command(dir, ["--version", "1.4.0", "--stable", "--dry-run"]).code, 0);
+  assert.equal(command(dir, [`--version=${NEXT}`, "--dry-run"]).code, 0);
   assert.deepEqual(snapshot(dir), before);
 });
 
 test("a dry run prints the plan, runs nothing and changes nothing", (t) => {
   const dir = fixture(t);
   const before = snapshot(dir);
-  const r = command(dir, ["--version", "0.12.0-next.0", "--dry-run"]);
+  const r = command(dir, ["--version", NEXT, "--dry-run"]);
   assert.equal(r.code, 0, r.text);
   assert.deepEqual(r.calls, []);
   assert.deepEqual(snapshot(dir), before);
-  assert.match(r.text, /Release 0\.11\.0-next\.12 -> 0\.12\.0-next\.0, npm dist-tag next, tag rhizomatic-v0\.12\.0-next\.0\./);
-  assert.match(r.text, /@bombadil\/rhizomatic-command dependencies @bombadil\/rhizomatic-peer: 0\.11\.0-next\.12 -> 0\.12\.0-next\.0/);
-  assert.match(r.text, /git push origin HEAD rhizomatic-v0\.12\.0-next\.0/);
+  assert.ok(r.text.includes(`Release ${BASE} -> ${NEXT}, npm dist-tag next, tag rhizomatic-v${NEXT}.`), r.text);
+  assert.ok(r.text.includes(`@bombadil/rhizomatic-command dependencies @bombadil/rhizomatic-peer: ${BASE} -> ${NEXT}`), r.text);
+  assert.ok(r.text.includes(`git push origin HEAD rhizomatic-v${NEXT}`), r.text);
   assert.match(r.text, /This was a dry run\. The command changed nothing\./);
 });
 
 test("--no-git --skip-gates changes the set through npm and runs no git command", (t) => {
   const dir = fixture(t);
-  const r = command(dir, ["--version", "0.12.0-next.0", "--no-git", "--skip-gates"]);
+  const r = command(dir, ["--version", NEXT, "--no-git", "--skip-gates"]);
   assert.equal(r.code, 0, r.text);
   assert.deepEqual(r.calls, ["npm install --package-lock-only --ignore-scripts --no-audit --no-fund"]);
-  assert.deepEqual(checkReleaseSet(dir, { tag: "rhizomatic-v0.12.0-next.0" }).problems, []);
+  assert.deepEqual(checkReleaseSet(dir, { tag: `rhizomatic-v${NEXT}` }).problems, []);
 });
 
 test("the full command runs the gates, then commits, tags and pushes, in that order", (t) => {
   const dir = fixture(t);
-  const r = command(dir, ["--version", "0.12.0-next.0"]);
+  const r = command(dir, ["--version", NEXT]);
   assert.equal(r.code, 0, r.text);
-  const message = "@bombadil/rhizomatic and its tier packages 0.12.0-next.0";
+  const message = `@bombadil/rhizomatic and its tier packages ${NEXT}`;
   assert.deepEqual(
     r.calls.map((c) => (c.startsWith("git add ") ? "git add" : c)),
     [
@@ -245,17 +290,66 @@ test("the full command runs the gates, then commits, tags and pushes, in that or
       "npm run build",
       "git add",
       `git commit -m ${message}`,
-      `git tag -a rhizomatic-v0.12.0-next.0 -m ${message}`,
-      "git push origin HEAD rhizomatic-v0.12.0-next.0",
+      `git tag -a rhizomatic-v${NEXT} -m ${message}`,
+      `git push origin HEAD rhizomatic-v${NEXT}`,
     ],
   );
-  assert.equal(r.calls.find((c) => c.startsWith("git add ")).split(" ").length, 2 + 7);
+  assert.equal(r.calls.find((c) => c.startsWith("git add ")).split(" ").length, 3 + 7);
+});
+
+test("a failed commit unstages and restores every file, and nothing is tagged or pushed", (t) => {
+  const dir = fixture(t);
+  const before = snapshot(dir);
+  const r = command(dir, ["--version", NEXT], { failAt: "commit" });
+  assert.equal(r.code, 1);
+  assert.match(r.text, /git commit failed/);
+  const tail = r.calls.slice(r.calls.findIndex((c) => c.startsWith("git commit")));
+  assert.equal(tail.length, 2, tail.join("\n"));
+  assert.match(tail[1], /^git reset -q -- /);
+  assert.equal(tail[1].split(" ").length, 4 + 7);
+  assert.deepEqual(snapshot(dir), before);
+});
+
+test("a pre-commit hook that rejects the commit leaves a clean git tree with the old bytes", (t) => {
+  const dir = fixture(t);
+  const git = (...args) => {
+    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  git("init", "-q");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "user.name", "test");
+  git("config", "core.hooksPath", ".git/hooks");
+  git("config", "commit.gpgsign", "false");
+  git("add", "-A");
+  git("commit", "-q", "--no-verify", "-m", "fixture");
+  writeFileSync(join(dir, ".git/hooks/pre-commit"), "#!/bin/sh\necho rejected >&2\nexit 1\n");
+  chmodSync(join(dir, ".git/hooks/pre-commit"), 0o755);
+  const before = snapshot(dir);
+  const lines = [];
+  const code = releaseCommand(["--version", NEXT, "--skip-gates"], {
+    tsDir: dir,
+    log: (s) => lines.push(s),
+    error: (s) => lines.push(s),
+    run: (cmd, args) => {
+      if (cmd === "npm") return fakeLock(NEXT)(dir);
+      if (args[0] === "push" || args[0] === "tag") throw new Error("this test never tags or pushes");
+      git(...args);
+    },
+    out: (_cmd, args) => git(...args),
+  });
+  assert.equal(code, 1, lines.join("\n"));
+  assert.match(lines.join("\n"), /rejected/);
+  assert.equal(git("status", "--porcelain"), "");
+  assert.deepEqual(snapshot(dir), before);
+  assert.equal(git("tag", "--list"), "");
 });
 
 test("the command refuses a dirty git tree before it changes anything", (t) => {
   const dir = fixture(t);
   const before = snapshot(dir);
-  const r = command(dir, ["--version", "0.12.0-next.0"], { porcelain: " M README.md" });
+  const r = command(dir, ["--version", NEXT], { porcelain: " M README.md" });
   assert.equal(r.code, 1);
   assert.match(r.text, /The git tree is not clean/);
   assert.deepEqual(r.calls, ["git status --porcelain"]);

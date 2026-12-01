@@ -9,23 +9,33 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packageDirectories } from "./package-boundary-scan.mjs";
 
 export const TAG_PREFIX = "rhizomatic-v";
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?$/;
 
+// The six packages and their directories under implementations/ts. The list comes from the one
+// record of package directories (SPEC-19 C-2), not from the `workspaces` field.
+export const RELEASE_PACKAGES = Object.entries(packageDirectories).map(([key, dir]) => ({
+  name: key === "aggregate" ? "@bombadil/rhizomatic" : `@bombadil/rhizomatic-${key}`,
+  dir,
+}));
+
 export function parseVersion(text) {
   const m = SEMVER.exec(String(text));
   if (!m) return null;
-  return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] === undefined ? [] : m[4].split(".") };
+  return { core: [BigInt(m[1]), BigInt(m[2]), BigInt(m[3])], pre: m[4] === undefined ? [] : m[4].split(".") };
 }
+
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function compareVersions(a, b) {
   const x = parseVersion(a);
   const y = parseVersion(b);
-  if (!x || !y) throw new Error(`cannot compare ${a} and ${b}`);
-  for (const k of ["major", "minor", "patch"]) if (x[k] !== y[k]) return x[k] < y[k] ? -1 : 1;
+  if (!x || !y) throw new Error(`Cannot compare ${a} and ${b}: one is not a valid version.`);
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return cmp(x.core[i], y.core[i]);
   if (x.pre.length === 0 || y.pre.length === 0) return Math.sign(y.pre.length - x.pre.length);
   for (let i = 0; i < Math.min(x.pre.length, y.pre.length); i++) {
     const p = x.pre[i];
@@ -33,9 +43,9 @@ export function compareVersions(a, b) {
     if (p === q) continue;
     const pn = /^\d+$/.test(p);
     const qn = /^\d+$/.test(q);
-    if (pn && qn) return +p < +q ? -1 : 1;
+    if (pn && qn) return cmp(BigInt(p), BigInt(q));
     if (pn !== qn) return pn ? -1 : 1;
-    return p < q ? -1 : 1;
+    return cmp(p, q);
   }
   return Math.sign(x.pre.length - y.pre.length);
 }
@@ -48,25 +58,71 @@ export function distTagFor(version) {
   return isPrerelease(version) ? "next" : "latest";
 }
 
+// Reads `--name value`, `--name=value` and boolean `--name`. Any other dash argument, a value flag
+// with no value and a boolean flag with a value are errors. Other arguments are positionals.
+export function parseFlags(argv, { values = [], booleans = [] }) {
+  const flags = {};
+  const positionals = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith("-")) {
+      positionals.push(a);
+      continue;
+    }
+    if (!a.startsWith("--")) return { error: `The argument "${a}" is not known.` };
+    const eq = a.indexOf("=");
+    const name = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (values.includes(name)) {
+      const value = eq < 0 ? argv[++i] : a.slice(eq + 1);
+      if (value === undefined || value === "" || (eq < 0 && value.startsWith("-")))
+        return { error: `The argument --${name} needs a value, for example --${name} <value>.` };
+      flags[name] = value;
+    } else if (booleans.includes(name) && eq < 0) flags[name] = true;
+    else return { error: `The argument "${a}" is not known.` };
+  }
+  return { flags, positionals };
+}
+
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
-// The members are the workspace root and every directory that its `workspaces` globs name.
-export function readReleaseSet(tsDir) {
-  const rootManifest = readJson(join(tsDir, "package.json"));
-  const members = [{ dir: ".", path: tsDir, manifest: rootManifest, root: true }];
-  for (const pattern of rootManifest.workspaces ?? []) {
-    const dirs = pattern.endsWith("/*")
-      ? readdirSync(join(tsDir, pattern.slice(0, -2)), { withFileTypes: true })
-          .filter((e) => e.isDirectory())
-          .map((e) => `${pattern.slice(0, -2)}/${e.name}`)
-          .sort()
-      : [pattern];
-    for (const dir of dirs) {
-      const file = join(tsDir, dir, "package.json");
-      if (existsSync(file)) members.push({ dir, path: join(tsDir, dir), manifest: readJson(file), root: false });
-    }
+function workspaceDirs(tsDir, manifest) {
+  const dirs = new Set(["."]);
+  for (const pattern of manifest.workspaces ?? []) {
+    if (pattern.endsWith("/*")) {
+      const base = pattern.slice(0, -2);
+      if (!existsSync(join(tsDir, base))) continue;
+      for (const e of readdirSync(join(tsDir, base), { withFileTypes: true }))
+        if (e.isDirectory() && existsSync(join(tsDir, base, e.name, "package.json"))) dirs.add(`${base}/${e.name}`);
+    } else dirs.add(pattern);
   }
-  return { tsDir, members, names: new Set(members.map((m) => m.manifest.name)) };
+  return dirs;
+}
+
+// The members are RELEASE_PACKAGES. `problems` lists each difference between that list and the
+// workspaces of package.json, in either direction, and each manifest that is missing or misnamed.
+export function readReleaseSet(tsDir) {
+  const problems = [];
+  const members = [];
+  for (const p of RELEASE_PACKAGES) {
+    const file = join(tsDir, p.dir, "package.json");
+    if (!existsSync(file)) {
+      problems.push(`${p.name} has no package.json at ${p.dir}.`);
+      continue;
+    }
+    const manifest = readJson(file);
+    if (manifest.name !== p.name) problems.push(`${p.dir}/package.json names ${manifest.name}, not ${p.name}.`);
+    members.push({ dir: p.dir, path: join(tsDir, p.dir), manifest, root: p.dir === "." });
+  }
+  const root = members.find((m) => m.root);
+  if (root) {
+    const found = workspaceDirs(tsDir, root.manifest);
+    for (const p of RELEASE_PACKAGES)
+      if (!found.has(p.dir)) problems.push(`${p.name} (${p.dir}) is not a workspace of package.json.`);
+    for (const dir of found)
+      if (!RELEASE_PACKAGES.some((p) => p.dir === dir))
+        problems.push(`The workspace ${dir} is not in the release set (packageDirectories in tools/package-boundary-scan.mjs).`);
+  }
+  return { tsDir, members, problems, names: new Set(RELEASE_PACKAGES.map((p) => p.name)) };
 }
 
 function pinsOf(manifest, names) {
@@ -77,8 +133,9 @@ function pinsOf(manifest, names) {
   return pins;
 }
 
-// Every package after the packages it depends on, the workspace root last.
+// Every package after the packages it depends on, the aggregate last.
 export function publishOrder(set) {
+  if (set.problems.length) throw new Error(["The release set is not complete:", ...set.problems].join("\n"));
   const tiers = set.members.filter((m) => !m.root);
   const root = set.members.find((m) => m.root);
   const order = [];
@@ -91,19 +148,25 @@ export function publishOrder(set) {
       const left = tiers.filter((m) => !done.has(m.manifest.name)).map((m) => m.manifest.name);
       throw new Error(`The tier packages depend on each other in a cycle, or on the aggregate: ${left.join(", ")}.`);
     }
-    ready.sort((a, b) => (a.manifest.name < b.manifest.name ? -1 : 1));
+    ready.sort((a, b) => cmp(a.manifest.name, b.manifest.name));
     order.push(ready[0]);
     done.add(ready[0].manifest.name);
   }
   return [...order, root];
 }
 
+const pinKey = (pins) =>
+  pins
+    .map((p) => `${p.field} ${p.name} ${p.spec}`)
+    .sort()
+    .join("; ");
+
 // The answer to one question: does the whole set say one version, and does the tag say it too?
 // It returns the problems it finds. An empty list means that the set agrees.
 export function checkReleaseSet(tsDir, { tag } = {}) {
   const set = readReleaseSet(tsDir);
-  const problems = [];
-  const version = set.members[0].manifest.version;
+  const problems = [...set.problems];
+  const version = set.members.find((m) => m.root)?.manifest.version;
   if (!parseVersion(version)) problems.push(`The version ${version} of package.json is not a valid semver version.`);
   for (const m of set.members) {
     const name = m.manifest.name;
@@ -117,10 +180,11 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
   if (!existsSync(lockFile)) problems.push("package-lock.json is missing.");
   else {
     const lock = readJson(lockFile);
+    const packages = lock.packages ?? {};
     if (lock.version !== version) problems.push(`package-lock.json has version ${lock.version}, not ${version}.`);
     for (const m of set.members) {
       const key = m.root ? "" : m.dir;
-      const entry = lock.packages?.[key];
+      const entry = packages[key];
       const name = m.manifest.name;
       if (!entry) {
         problems.push(`package-lock.json has no entry for ${name} at "${key}".`);
@@ -128,22 +192,27 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
       }
       if (entry.version !== version)
         problems.push(`package-lock.json records ${name} at version ${entry.version}, not ${version}.`);
-      for (const p of pinsOf(entry, set.names))
-        if (p.spec !== version)
-          problems.push(`package-lock.json records the pin of ${name} on ${p.name} as ${p.spec}, not ${version}.`);
+      const want = pinKey(pinsOf(m.manifest, set.names));
+      const got = pinKey(pinsOf(entry, set.names));
+      if (want !== got)
+        problems.push(`package-lock.json records the pins of ${name} as [${got}], but package.json has [${want}].`);
       if (!m.root) {
-        const link = lock.packages?.[`node_modules/${name}`];
+        const link = packages[`node_modules/${name}`];
         if (!link?.link || link.resolved !== m.dir)
           problems.push(`package-lock.json does not link ${name} to the workspace directory ${m.dir}.`);
       }
     }
+    for (const [key, entry] of Object.entries(packages))
+      for (const name of set.names)
+        if (key.endsWith(`node_modules/${name}`) && key !== `node_modules/${name}`)
+          problems.push(`package-lock.json holds another copy of ${name} at ${key}, version ${entry.version}.`);
   }
   if (tag !== undefined && tag !== `${TAG_PREFIX}${version}`)
     problems.push(`The tag ${tag} does not match the version. The tag for ${version} is ${TAG_PREFIX}${version}.`);
   return { version, problems };
 }
 
-function setFiles(set) {
+export function setFiles(set) {
   return [...set.members.map((m) => join(m.path, "package.json")), join(set.tsDir, "package-lock.json")];
 }
 
@@ -170,7 +239,7 @@ export function setVersion(tsDir, version, { updateLock, after = () => {} }) {
     updateLock(tsDir);
     const { problems } = checkReleaseSet(tsDir);
     if (problems.length) throw new Error(["The set does not agree after the change:", ...problems].join("\n"));
-    after();
+    after(files);
   } catch (err) {
     for (const [f, bytes] of saved) writeFileSync(f, bytes);
     throw err;
@@ -190,24 +259,7 @@ CI publishes the packages when the tag arrives (.github/workflows/release.yml).
   --stable        Permit a version with no prerelease identifier. A stable release needs the owner's word.
 
 The command changes every package.json of the set, each pin of one package on another, and package-lock.json.
-If a step fails before the commit, the command puts every file back as it was.`;
-
-function parseArgs(argv) {
-  const opts = { dryRun: false, git: true, gates: true, stable: false, help: false };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === "--dry-run") opts.dryRun = true;
-    else if (a === "--no-git") opts.git = false;
-    else if (a === "--skip-gates") opts.gates = false;
-    else if (a === "--stable") opts.stable = true;
-    else if (a === "--help" || a === "-h") opts.help = true;
-    else if (a === "--version") opts.version = argv[++i];
-    else if (a.startsWith("--version=")) opts.version = a.slice("--version=".length);
-    else if (a === "patch" || a === "minor" || a === "major") opts.bump = a;
-    else opts.unknown = a;
-  }
-  return opts;
-}
+If a step fails before the commit succeeds, the command unstages and restores every file.`;
 
 function refuseBump(bump) {
   return [
@@ -233,26 +285,40 @@ export function releaseCommand(argv, deps = {}) {
   const error = deps.error ?? console.error;
   const run = deps.run ?? defaultRun(tsDir);
   const out = deps.out ?? defaultOut(tsDir);
-  const opts = parseArgs(argv);
-  if (opts.help) {
+  if (argv.includes("-h")) {
     log(HELP);
     return 0;
   }
-  if (opts.bump) {
-    error(refuseBump(opts.bump));
+  const parsed = parseFlags(argv, {
+    values: ["version"],
+    booleans: ["dry-run", "no-git", "skip-gates", "stable", "help"],
+  });
+  if (parsed.error) {
+    error(`${parsed.error}\n\n${HELP}`);
     return 1;
   }
-  if (opts.unknown !== undefined) {
-    error(`The release command does not know the argument "${opts.unknown}".\n\n${HELP}`);
+  const { flags, positionals } = parsed;
+  if (flags.help) {
+    log(HELP);
+    return 0;
+  }
+  const bump = positionals.find((p) => p === "patch" || p === "minor" || p === "major");
+  if (bump) {
+    error(refuseBump(bump));
     return 1;
   }
-  if (opts.version === undefined) {
+  if (positionals.length) {
+    error(`The argument "${positionals[0]}" is not known.\n\n${HELP}`);
+    return 1;
+  }
+  const opts = { git: !flags["no-git"], gates: !flags["skip-gates"], dryRun: !!flags["dry-run"] };
+  const version = flags.version;
+  if (version === undefined) {
     error(`Give the new version with --version.\n\n${HELP}`);
     return 1;
   }
-  const version = opts.version;
-  const parsed = parseVersion(version);
-  if (!parsed) {
+  const v = parseVersion(version);
+  if (!v) {
     error(
       `${version} is not a valid version. Write MAJOR.MINOR.PATCH, with an optional prerelease such as -next.0.\nBuild metadata (+...) is not permitted.`,
     );
@@ -267,7 +333,7 @@ export function releaseCommand(argv, deps = {}) {
     error(`${version} is not greater than the current version ${before.version}. Give a greater version.`);
     return 1;
   }
-  if (parsed.pre.length === 0 && !opts.stable) {
+  if (v.pre.length === 0 && !flags.stable) {
     error(
       [
         `${version} has no prerelease identifier, so it is a stable release.`,
@@ -315,16 +381,28 @@ export function releaseCommand(argv, deps = {}) {
       return 1;
     }
     if (opts.gates) run("npm", ["run", "check"]);
-    const files = setVersion(tsDir, version, {
+    setVersion(tsDir, version, {
       updateLock: () => run("npm", lockArgs),
-      after: () => opts.gates && run("npm", ["run", "build"]),
+      after: (files) => {
+        if (opts.gates) run("npm", ["run", "build"]);
+        if (!opts.git) return;
+        try {
+          run("git", ["add", "--", ...files]);
+          run("git", ["commit", "-m", message]);
+        } catch (err) {
+          try {
+            run("git", ["reset", "-q", "--", ...files]);
+          } catch {
+            error("git reset failed. Unstage the release files by hand.");
+          }
+          throw err;
+        }
+      },
     });
     if (!opts.git) {
       log(`\nThe set is now at ${version}. The command made no commit and no tag.`);
       return 0;
     }
-    run("git", ["add", ...files]);
-    run("git", ["commit", "-m", message]);
     run("git", ["tag", "-a", tag, "-m", message]);
     run("git", ["push", "origin", "HEAD", tag]);
     log(`\nCut ${tag}. CI publishes it: https://github.com/bombadil-labs/rhizomatic/actions`);
@@ -335,23 +413,27 @@ export function releaseCommand(argv, deps = {}) {
   }
 }
 
-function main(argv) {
-  const [command, ...rest] = argv;
-  if (command !== "check") {
-    console.error("Usage: node tools/release-set.mjs check [--tag rhizomatic-vX.Y.Z]");
+const CHECK_USAGE = "Usage: node tools/release-set.mjs check [--tag rhizomatic-vX.Y.Z]";
+
+// The `check` command line. It returns an exit code.
+export function checkMain(argv, deps = {}) {
+  const tsDir = deps.tsDir ?? resolve(fileURLToPath(new URL("..", import.meta.url)), "implementations/ts");
+  const log = deps.log ?? console.log;
+  const error = deps.error ?? console.error;
+  const parsed = parseFlags(argv, { values: ["tag"] });
+  if (parsed.error || parsed.positionals.length !== 1 || parsed.positionals[0] !== "check") {
+    error(`${parsed.error ?? "Give the command check."}\n${CHECK_USAGE}`);
     return 1;
   }
-  const i = rest.indexOf("--tag");
-  const tag = i >= 0 ? rest[i + 1] : undefined;
-  const tsDir = resolve(fileURLToPath(new URL("..", import.meta.url)), "implementations/ts");
+  const tag = parsed.flags.tag;
   const { version, problems } = checkReleaseSet(tsDir, { tag });
   if (problems.length) {
-    console.error(["The release set does not agree:", ...problems].join("\n"));
+    error(["The release set does not agree:", ...problems].join("\n"));
     return 1;
   }
-  console.log(`The release set agrees at ${version}${tag === undefined ? "" : ` and matches the tag ${tag}`}.`);
+  log(`The release set agrees at ${version}${tag === undefined ? "" : ` and matches the tag ${tag}`}.`);
   return 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exit(main(process.argv.slice(2)));
+  process.exit(checkMain(process.argv.slice(2)));

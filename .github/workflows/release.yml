@@ -4,9 +4,11 @@
 # @bombadil/rhizomatic and its five tier packages (SPEC-19). The registry-side half lives in each
 # package's npmjs.com settings: Trusted Publisher = GitHub Actions, bombadil-labs/rhizomatic,
 # workflow release.yml. tools/publish-set.mjs publishes them in dependency order, the aggregate
-# last, under `next` for a prerelease. A re-run skips a package that npm already holds with the
-# same tarball, and stops on a different one.
-# workflow_dispatch exists for re-running a tag whose push predated this workflow.
+# last, under `next` for a prerelease. A stable version needs the dispatch input `stable`.
+# A re-run skips a package that npm already holds with the same tarball, and stops on a
+# different one.
+# workflow_dispatch re-runs an existing tag. The job checks out the tag and runs the release
+# tools from it, so it works only for a tag that holds them (0.12.0-next.0 and later).
 # Before anything publishes, `verify` runs the whole CI workflow on the exact tag, the heavy
 # release-candidate tier included: nothing ships that the full suite has not passed.
 name: release
@@ -19,6 +21,10 @@ on:
       tag:
         description: "Existing rhizomatic-vX.Y.Z tag to publish"
         required: true
+      stable:
+        description: "Publish a stable version under latest. A stable release needs the owner's word."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      # Only a dispatch can set this. A tag push never publishes a stable version.
+      STABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.stable && 'true' || 'false' }}
     defaults:
       run:
         working-directory: implementations/ts
@@ -62,7 +70,14 @@ jobs:
       - name: green-gate (format + lint + typecheck + tests)
         run: npm run check
       - name: publish in dependency order (OIDC trusted publishing)
-        # Each package goes out with `npm publish --provenance`, and `--tag next` for a prerelease.
+        # Each package goes out with `npm publish --provenance` and an explicit dist-tag: `next`
+        # for a prerelease, `latest` for a stable version. The script refuses a stable version
+        # without --stable.
         # --provenance is spelled out despite docs claiming it's automatic (field reports differ).
         # Verified 2026-07-10: token exchange 201 against the package's Trusted Publisher config.
-        run: node ../../tools/publish-set.mjs --tag "$TAG"
+        run: |
+          if [ "$STABLE" = "true" ]; then
+            node ../../tools/publish-set.mjs --tag "$TAG" --stable
+          else
+            node ../../tools/publish-set.mjs --tag "$TAG"
+          fi

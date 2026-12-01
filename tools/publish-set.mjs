@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Publishes the release set in dependency order, the aggregate last (SPEC-19 stage E).
-//   node tools/publish-set.mjs --tag rhizomatic-vX.Y.Z
+//   node tools/publish-set.mjs --tag rhizomatic-vX.Y.Z [--stable]
 // .github/workflows/release.yml runs it after `npm ci` built every package. It checks the set
-// against the tag first. A prerelease goes to the npm dist-tag `next`; a stable version goes to
-// `latest`, as before stage C.
+// against the tag first. A prerelease goes to the npm dist-tag `next`. A stable version goes to
+// `latest`, and only with --stable, because a stable release needs the owner's word.
 // A retry is safe. Before each publish it asks the registry for <name>@<version>. When that
 // version exists, the registry's dist.shasum and dist.integrity must equal those of a local
 // `npm pack` of the same package. Then it skips the package. A difference stops the run.
@@ -12,14 +12,31 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkReleaseSet, distTagFor, publishOrder, readReleaseSet } from "./release-set.mjs";
+import { checkReleaseSet, distTagFor, isPrerelease, parseFlags, publishOrder, readReleaseSet } from "./release-set.mjs";
+
+export function refuseStable(version) {
+  return [
+    `${version} has no prerelease identifier, so it is a stable release.`,
+    "A stable release needs the owner's word. Nothing is published.",
+    "When the owner agrees, dispatch release.yml with the input stable set to true.",
+  ].join("\n");
+}
 
 // `registry` has four functions, so a test can give a fake registry:
 //   view(name, version) -> { shasum, integrity } | null   (null: the version is not published)
 //   pack(member) -> { shasum, integrity }                  (the local tarball)
 //   publish(member, distTag)
 //   resolveTag(name, distTag) -> version | null
-export async function publishSet({ order, version, registry, log = console.log, attempts = 5, wait = async () => {} }) {
+export async function publishSet({
+  order,
+  version,
+  registry,
+  stable = false,
+  log = console.log,
+  attempts = 5,
+  wait = async () => {},
+}) {
+  if (!isPrerelease(version) && !stable) throw new Error(refuseStable(version));
   const distTag = distTagFor(version);
   for (const member of order) {
     const name = member.manifest.name;
@@ -72,60 +89,88 @@ export function readView({ status, stdout, stderr }) {
   return { shasum: data["dist.shasum"], integrity: data["dist.integrity"] };
 }
 
-const npm = (args, cwd) =>
-  spawnSync("npm", args, { cwd, encoding: "utf8", shell: process.platform === "win32", maxBuffer: 64 * 1024 * 1024 });
+const npmExec = (args, { cwd, inherit = false } = {}) =>
+  spawnSync("npm", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: inherit ? "inherit" : "pipe",
+    shell: process.platform === "win32",
+    maxBuffer: 64 * 1024 * 1024,
+  });
 
-export const npmRegistry = {
-  view(name, version) {
-    return readView(npm(["view", `${name}@${version}`, "version", "dist.shasum", "dist.integrity", "--json"]));
-  },
-  pack(member) {
-    const r = npm(["pack", "--dry-run", "--json", "--ignore-scripts"], member.path);
-    if (r.status !== 0) throw new Error(`npm pack failed in ${member.dir}:\n${r.stderr}`);
-    const [entry] = JSON.parse(r.stdout);
-    if (entry?.name !== member.manifest.name)
-      throw new Error(`npm pack in ${member.dir} packed ${entry?.name}, not ${member.manifest.name}.`);
-    return { shasum: entry.shasum, integrity: entry.integrity };
-  },
-  publish(member, distTag) {
-    const args = ["publish", "--provenance", ...(distTag === "latest" ? [] : ["--tag", distTag])];
-    const r = spawnSync("npm", args, { cwd: member.path, stdio: "inherit", shell: process.platform === "win32" });
-    if (r.status !== 0) throw new Error(`npm ${args.join(" ")} failed for ${member.manifest.name}.`);
-  },
-  resolveTag(name, distTag) {
-    const r = npm(["view", `${name}@${distTag}`, "version"]);
-    return r.status === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : null;
-  },
-};
+// The registry through the npm command line. `exec(args, { cwd, inherit })` runs npm and returns
+// { status, stdout, stderr }. A test gives a fake `exec` and reads the arguments.
+export function npmRegistry(exec = npmExec) {
+  return {
+    view(name, version) {
+      return readView(exec(["view", `${name}@${version}`, "version", "dist.shasum", "dist.integrity", "--json"]));
+    },
+    pack(member) {
+      const r = exec(["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: member.path });
+      if (r.status !== 0) throw new Error(`npm pack failed in ${member.dir}:\n${r.stderr}`);
+      const [entry] = JSON.parse(r.stdout);
+      if (entry?.name !== member.manifest.name)
+        throw new Error(`npm pack in ${member.dir} packed ${entry?.name}, not ${member.manifest.name}.`);
+      return { shasum: entry.shasum, integrity: entry.integrity };
+    },
+    publish(member, distTag) {
+      const args = ["publish", "--provenance", "--tag", distTag];
+      const r = exec(args, { cwd: member.path, inherit: true });
+      if (r.status !== 0) throw new Error(`npm ${args.join(" ")} failed for ${member.manifest.name}.`);
+    },
+    resolveTag(name, distTag) {
+      const r = exec(["view", `${name}@${distTag}`, "version"]);
+      return r.status === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : null;
+    },
+  };
+}
 
-async function main(argv) {
-  const i = argv.indexOf("--tag");
-  const tag = i >= 0 ? argv[i + 1] : undefined;
-  if (!tag) {
-    console.error("Usage: node tools/publish-set.mjs --tag rhizomatic-vX.Y.Z");
+const USAGE = "Usage: node tools/publish-set.mjs --tag rhizomatic-vX.Y.Z [--stable]";
+
+// The command line. It returns an exit code.
+export async function publishMain(argv, deps = {}) {
+  const tsDir = deps.tsDir ?? resolve(fileURLToPath(new URL("..", import.meta.url)), "implementations/ts");
+  const log = deps.log ?? console.log;
+  const error = deps.error ?? console.error;
+  const parsed = parseFlags(argv, { values: ["tag"], booleans: ["stable"] });
+  const problem =
+    parsed.error ??
+    (parsed.positionals.length
+      ? `The argument "${parsed.positionals[0]}" is not known.`
+      : parsed.flags.tag === undefined
+        ? "Give the release tag with --tag."
+        : undefined);
+  if (problem) {
+    error(`${problem}\n${USAGE}`);
     return 1;
   }
-  const tsDir = resolve(fileURLToPath(new URL("..", import.meta.url)), "implementations/ts");
+  const { tag, stable = false } = parsed.flags;
   const { version, problems } = checkReleaseSet(tsDir, { tag });
   if (problems.length) {
-    console.error(["The release set does not agree with the tag. Nothing is published:", ...problems].join("\n"));
+    error(["The release set does not agree with the tag. Nothing is published:", ...problems].join("\n"));
+    return 1;
+  }
+  if (!isPrerelease(version) && !stable) {
+    error(refuseStable(version));
     return 1;
   }
   const order = publishOrder(readReleaseSet(tsDir));
-  console.log(`Publish order: ${order.map((m) => m.manifest.name).join(", ")}.`);
+  log(`Publish order: ${order.map((m) => m.manifest.name).join(", ")}.`);
   try {
     await publishSet({
       order,
       version,
-      registry: npmRegistry,
-      wait: () => new Promise((r) => setTimeout(r, 15_000)),
+      stable,
+      log,
+      registry: deps.registry ?? npmRegistry(),
+      wait: deps.wait ?? (() => new Promise((r) => setTimeout(r, 15_000))),
     });
     return 0;
   } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
+    error(err instanceof Error ? err.message : String(err));
     return 1;
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exit(await main(process.argv.slice(2)));
+  process.exit(await publishMain(process.argv.slice(2)));
