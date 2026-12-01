@@ -1559,3 +1559,476 @@ mod restart {
                 && matches!(p.target, Target::Primitive(Primitive::Num(v)) if v == 8.5)));
     }
 }
+
+// --- several sources reach one binding through one composed HyperView (SPEC-7 §5) ---------------
+
+mod composition {
+    use super::*;
+    use rhizomatic::hview::hview_canonical_hex;
+    use rhizomatic::schema::{HyperSchema, SchemaRegistry};
+    use rhizomatic::types::Delta;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    const PAIR: &str = "pair:ab";
+    const COMPOSED_FROM: &str =
+        "1e204dea7a7e916a556455d702a65117c4adcc06345528a8410eaadec765bda93c1d";
+
+    fn role(suffix: &str) -> String {
+        format!(
+            "{}.derived.{suffix}",
+            rhizomatic::schema_deltas::VOCAB_PREFIX
+        )
+    }
+
+    fn group_at_root() -> serde_json::Value {
+        json!({
+            "op": "group",
+            "key": "byTargetContext",
+            "in": {
+                "op": "select",
+                "pred": { "hasPointer": { "targetEntity": { "var": "root" } } },
+                "in": { "op": "mask", "policy": "drop", "in": "input" }
+            }
+        })
+    }
+
+    fn registry() -> SchemaRegistry {
+        SchemaRegistry::build(
+            vec![HyperSchema {
+                name: "Sensor".to_string(),
+                alg: 1,
+                body: parse_term(&group_at_root()).unwrap(),
+            }],
+            vec![],
+        )
+        .unwrap()
+    }
+
+    fn pair_body() -> rhizomatic::eval::Term {
+        parse_term(&json!({
+            "op": "expand",
+            "role": { "exact": "member" },
+            "schema": "Sensor",
+            "in": group_at_root()
+        }))
+        .unwrap()
+    }
+
+    fn sum_spec() -> BindingSpec {
+        BindingSpec {
+            name: "binding:sum".to_string(),
+            fn_id: "fn:sum".to_string(),
+            materialization: "pair".to_string(),
+            pure: true,
+            budget: 10,
+            emit: Emit::Supersede,
+        }
+    }
+
+    fn readings_of(view: &HView) -> Vec<f64> {
+        let mut out = Vec::new();
+        for entry in view.props.get("members").into_iter().flatten() {
+            let Some(at) = entry
+                .delta
+                .claims
+                .pointers
+                .iter()
+                .position(|p| p.role == "member")
+            else {
+                continue;
+            };
+            let Some(child) = entry.expanded.get(&at) else {
+                continue;
+            };
+            for r in child.props.get("reading").into_iter().flatten() {
+                for p in &r.delta.claims.pointers {
+                    if let (true, Target::Primitive(Primitive::Num(n))) =
+                        (p.role == "value", &p.target)
+                    {
+                        out.push(*n);
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        out
+    }
+
+    fn sum_at(subject: fn(&str) -> String) -> DerivedFn {
+        Box::new(move |view: &HView, root: &str| {
+            let values = readings_of(view);
+            if values.is_empty() {
+                return Vec::new();
+            }
+            vec![vec![
+                Pointer {
+                    role: "subject".to_string(),
+                    target: Target::Entity(EntityRef {
+                        id: subject(root),
+                        context: Some("derived:sum".to_string()),
+                    }),
+                },
+                Pointer {
+                    role: "value".to_string(),
+                    target: Target::Primitive(Primitive::Num(values.iter().sum())),
+                },
+            ]]
+        })
+    }
+
+    fn sum() -> DerivedFn {
+        sum_at(|root| root.to_string())
+    }
+
+    fn elsewhere() -> DerivedFn {
+        sum_at(|_| "total:ab".to_string())
+    }
+
+    fn plus_one(f: DerivedFn) -> DerivedFn {
+        Box::new(move |view: &HView, root: &str| {
+            f(view, root)
+                .into_iter()
+                .map(|pointers| {
+                    pointers
+                        .into_iter()
+                        .map(|mut p| {
+                            if let (true, Target::Primitive(Primitive::Num(n))) =
+                                (p.role == "value", &p.target)
+                            {
+                                p.target = Target::Primitive(Primitive::Num(n + 1.0));
+                            }
+                            p
+                        })
+                        .collect()
+                })
+                .collect()
+        })
+    }
+
+    /// Each member entry: (member id, expanded child id, the child's sorted readings).
+    fn children(view: &HView) -> Vec<(String, Option<String>, Vec<f64>)> {
+        let mut out: Vec<(String, Option<String>, Vec<f64>)> = view
+            .props
+            .get("members")
+            .into_iter()
+            .flatten()
+            .map(|entry| {
+                let at = entry
+                    .delta
+                    .claims
+                    .pointers
+                    .iter()
+                    .position(|p| p.role == "member")
+                    .unwrap();
+                let member = match &entry.delta.claims.pointers[at].target {
+                    Target::Entity(e) => e.id.clone(),
+                    _ => String::new(),
+                };
+                let child = entry.expanded.get(&at);
+                let mut readings: Vec<f64> = child
+                    .and_then(|c| c.props.get("reading"))
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|r| r.delta.claims.pointers.iter())
+                    .filter_map(|p| match &p.target {
+                        Target::Primitive(Primitive::Num(n)) if p.role == "value" => Some(*n),
+                        _ => None,
+                    })
+                    .collect();
+                readings.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                (member, child.map(|c| c.id.clone()), readings)
+            })
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
+    fn child(member: &str, readings: &[f64]) -> (String, Option<String>, Vec<f64>) {
+        (
+            member.to_string(),
+            Some(member.to_string()),
+            readings.to_vec(),
+        )
+    }
+
+    fn entity(role: &str, id: &str, context: &str) -> Pointer {
+        Pointer {
+            role: role.to_string(),
+            target: Target::Entity(EntityRef {
+                id: id.to_string(),
+                context: Some(context.to_string()),
+            }),
+        }
+    }
+
+    fn reading(ts: f64, sensor: &str, value: f64) -> Delta {
+        let claims = Claims {
+            timestamp: ts,
+            valid_from: ts,
+            valid_until: None,
+            author: "did:key:zSensor".to_string(),
+            pointers: vec![
+                entity("subject", sensor, "reading"),
+                Pointer {
+                    role: "value".to_string(),
+                    target: Target::Primitive(Primitive::Num(value)),
+                },
+            ],
+        };
+        make_delta(claims, None).unwrap()
+    }
+
+    fn member(ts: f64, sensor: &str) -> Delta {
+        let claims = Claims {
+            timestamp: ts,
+            valid_from: ts,
+            valid_until: None,
+            author: "did:key:zOwner".to_string(),
+            pointers: vec![
+                entity("pair", PAIR, "members"),
+                entity("member", sensor, "pairs"),
+            ],
+        };
+        make_delta(claims, None).unwrap()
+    }
+
+    fn value_of(d: &Delta) -> f64 {
+        d.claims
+            .pointers
+            .iter()
+            .find_map(|p| match &p.target {
+                Target::Primitive(Primitive::Num(n)) if p.role == "value" => Some(*n),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    struct Composed {
+        host: DerivationHost,
+        author: String,
+        seen: Rc<RefCell<Vec<HView>>>,
+    }
+
+    impl Composed {
+        fn new(f: DerivedFn) -> Self {
+            let mut reactor = Reactor::new();
+            reactor
+                .register("pair", pair_body(), &[PAIR.to_string()], Some(registry()))
+                .unwrap();
+            let mut host = DerivationHost::new(reactor);
+            let seen = Rc::new(RefCell::new(Vec::<HView>::new()));
+            let seen_in = seen.clone();
+            let author = host.install(
+                sum_spec(),
+                Box::new(move |v: &HView, r: &str| {
+                    seen_in.borrow_mut().push(v.clone());
+                    f(v, r)
+                }),
+                DERIVED_SEED,
+            );
+            for d in [
+                reading(1.0, "sensor:a", 2.0),
+                reading(2.0, "sensor:b", 3.0),
+                member(3.0, "sensor:a"),
+                member(4.0, "sensor:b"),
+            ] {
+                host.ingest(d);
+            }
+            Composed { host, author, seen }
+        }
+
+        fn last_seen(&self) -> HView {
+            self.seen.borrow().last().unwrap().clone()
+        }
+
+        fn calls(&self) -> usize {
+            self.seen.borrow().len()
+        }
+
+        fn written(&self, last: &str) -> Vec<Delta> {
+            let r = &self.host.reactor;
+            r.by_target("binding:sum")
+                .iter()
+                .map(|id| r.get(id).unwrap().clone())
+                .filter(|d| {
+                    d.claims.author == self.author && d.claims.pointers.last().unwrap().role == last
+                })
+                .collect()
+        }
+
+        fn live(&self) -> Vec<Delta> {
+            let view = self.host.reactor.materialized_view("pair", PAIR).unwrap();
+            view.props
+                .get("derived:sum")
+                .into_iter()
+                .flatten()
+                .map(|e| e.delta.clone())
+                .collect()
+        }
+    }
+
+    fn sorted_values(ds: &[Delta]) -> Vec<f64> {
+        let mut v: Vec<f64> = ds.iter().map(value_of).collect();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v
+    }
+
+    #[test]
+    fn the_function_reads_both_nested_child_views_of_the_composed_root_and_files_their_sum_at_the_root(
+    ) {
+        let c = Composed::new(sum());
+        assert_eq!(c.last_seen().id, PAIR);
+        assert_eq!(
+            children(&c.last_seen()),
+            vec![child("sensor:a", &[2.0]), child("sensor:b", &[3.0])]
+        );
+        assert_eq!(sorted_values(&c.written(&role("under"))), vec![2.0, 5.0]);
+        assert_eq!(c.written("negates").len(), 1);
+        let live = c.live();
+        assert_eq!(live.len(), 1);
+        assert_eq!(value_of(&live[0]), 5.0);
+    }
+
+    #[test]
+    fn a_reading_that_points_only_at_a_composed_child_changes_the_composed_view_and_the_binding_negates_its_prior_once(
+    ) {
+        let mut c = Composed::new(sum());
+        let prior = c.live().remove(0);
+        let calls = c.calls();
+        c.host.ingest(reading(5.0, "sensor:a", 10.0));
+        assert_eq!(c.calls(), calls + 1);
+        assert_eq!(
+            children(&c.last_seen()),
+            vec![child("sensor:a", &[2.0, 10.0]), child("sensor:b", &[3.0])]
+        );
+        let live = c.live();
+        assert_eq!(live.len(), 1);
+        assert_eq!(value_of(&live[0]), 15.0);
+        let negations = c.host.reactor.negations_of(&prior.id);
+        assert_eq!(negations.len(), 1);
+        let negation = c.host.reactor.get(&negations[0]).unwrap();
+        assert_eq!(negation.claims.author, c.author);
+        assert_eq!(negation.claims.pointers.last().unwrap().role, "negates");
+        assert_eq!(
+            sorted_values(&c.written(&role("under"))),
+            vec![2.0, 5.0, 15.0]
+        );
+    }
+
+    #[test]
+    fn the_receipt_replays_against_the_composed_view_a_wrong_sum_does_not_replay_and_a_new_reading_in_one_child_changes_derived_from(
+    ) {
+        let mut c = Composed::new(elsewhere());
+        let s = sum_spec();
+        let f = elsewhere();
+        let emitted = |c: &Composed, value: f64| {
+            c.written(&role("under"))
+                .into_iter()
+                .find(|d| value_of(d) == value)
+                .unwrap()
+        };
+        let first = emitted(&c, 5.0);
+        let view = c.last_seen();
+        let hex = hview_canonical_hex(&view);
+        assert_eq!(from_of(&first), hash_of(&view));
+        assert!(verify_pure_derivation(&first, &s, &f, &view, PAIR, &hex));
+        let wrong = plus_one(elsewhere());
+        assert!(!verify_pure_derivation(
+            &first, &s, &wrong, &view, PAIR, &hex
+        ));
+        c.host.ingest(reading(5.0, "sensor:b", 10.0));
+        let after = c.last_seen();
+        assert_eq!(
+            children(&after),
+            vec![child("sensor:a", &[2.0]), child("sensor:b", &[3.0, 10.0])]
+        );
+        let second = emitted(&c, 15.0);
+        assert_ne!(from_of(&second), from_of(&first));
+        assert_eq!(from_of(&second), hash_of(&after));
+        let after_hex = hview_canonical_hex(&after);
+        assert!(verify_pure_derivation(
+            &second, &s, &f, &after, PAIR, &after_hex
+        ));
+        assert!(!verify_pure_derivation(
+            &first, &s, &f, &after, PAIR, &after_hex
+        ));
+    }
+
+    #[test]
+    fn a_reading_for_a_sensor_that_the_pair_does_not_compose_refreshes_nothing_and_writes_no_delta_from_the_binding(
+    ) {
+        let mut c = Composed::new(sum());
+        let calls = c.calls();
+        let size = c.host.reactor.len();
+        let evals = c.host.reactor.eval_count_of("pair");
+        let before = c.written(&role("under")).len() + c.written("negates").len();
+        c.host.ingest(reading(5.0, "sensor:z", 100.0));
+        assert!(c.host.reactor.changes_from_last_ingest().is_empty());
+        assert_eq!(c.host.reactor.eval_count_of("pair"), evals);
+        assert_eq!(c.calls(), calls);
+        assert_eq!(c.host.reactor.len(), size + 1);
+        assert_eq!(
+            c.written(&role("under")).len() + c.written("negates").len(),
+            before
+        );
+        assert_eq!(value_of(&c.live()[0]), 5.0);
+    }
+
+    /// [gap: verify_pure_derivation does not compare its root argument with the view id]
+    #[test]
+    fn provenance_holds_no_dedicated_root_pointer_on_an_emission_and_on_a_policy_negation_from_the_same_trigger_gap_verify_ignores_root_vs_view_id(
+    ) {
+        let c = Composed::new(elsewhere());
+        let view = c.last_seen();
+        let provenance = vec![
+            Target::Entity(EntityRef {
+                id: "fn:sum".to_string(),
+                context: None,
+            }),
+            Target::Primitive(Primitive::Str(hash_of(&view))),
+            Target::Entity(EntityRef {
+                id: "binding:sum".to_string(),
+                context: None,
+            }),
+        ];
+        let names_pair = |d: &Delta| {
+            d.claims
+                .pointers
+                .iter()
+                .any(|p| matches!(&p.target, Target::Entity(e) if e.id == PAIR))
+        };
+        let targets = |ps: &[Pointer]| ps.iter().map(|p| p.target.clone()).collect::<Vec<_>>();
+        let emitted = c
+            .written(&role("under"))
+            .into_iter()
+            .find(|d| value_of(d) == 5.0)
+            .unwrap();
+        let n = emitted.claims.pointers.len();
+        assert!(!names_pair(&emitted));
+        assert_eq!(targets(&emitted.claims.pointers[n - 3..]), provenance);
+        let negations = c.written("negates");
+        assert_eq!(negations.len(), 1);
+        let negation = &negations[0];
+        assert!(!names_pair(negation));
+        assert_eq!(negation.claims.pointers.len(), 4);
+        assert_eq!(targets(&negation.claims.pointers[..3]), provenance);
+        let hex = hview_canonical_hex(&view);
+        assert_eq!(view.id, PAIR);
+        assert!(hex.contains(&hex::encode(PAIR)));
+        let s = sum_spec();
+        let f = elsewhere();
+        assert!(verify_pure_derivation(&emitted, &s, &f, &view, PAIR, &hex));
+        assert!(verify_pure_derivation(
+            &emitted, &s, &f, &view, "sensor:z", &hex
+        ));
+    }
+
+    #[test]
+    fn derived_from_for_the_composed_fixture_view_is_the_same_literal_in_ts_and_rust() {
+        let c = Composed::new(sum());
+        let live = c.live().remove(0);
+        assert_eq!(from_of(&live), hash_of(&c.last_seen()));
+        assert_eq!(from_of(&live), COMPOSED_FROM);
+    }
+}

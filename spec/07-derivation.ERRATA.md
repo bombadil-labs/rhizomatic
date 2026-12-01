@@ -114,3 +114,32 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - `verifyPureDerivation` and `verify_pure_derivation` do not verify a policy negation. The
   replay rebuilds function emissions only. This stays so.
 
+
+## G9 — Several sources reach one binding through one composed HyperView
+
+- Decision (Myk, in chat, 2026-11-30): a binding has one input view; composition of sources
+  happens at the HyperView layer.
+- §5 now says how a function reads several sources. The tests in `derivation.test.ts` and
+  `derivation.rs` (module `composition`) prove it in TypeScript and in Rust.
+- The fixture: a root `pair:ab` with one membership delta for each of `sensor:a` and
+  `sensor:b`. The term uses `expand` along the `member` role into the schema `Sensor`.
+- The function reads the readings in both nested views and files their sum.
+- A new reading that points only at `sensor:a` triggers the binding. Under `supersede`, the
+  host negates the prior emission once.
+- The reactor refreshes a root when a delta points at an entity of its support, or negates a
+  delta that does. The fixture's term is anchored and has no lowering hook. For such a term,
+  the support is the scope of the anchored read. That scope holds each entity that the view
+  expands.
+- A reading for `sensor:z`, which the pair does not compose, refreshes nothing. The binding
+  writes nothing.
+- The receipt replays against the composed view. A function that returns a wrong sum does not
+  replay. A new reading in one child changes `rhizomatic.derived.from`.
+- TypeScript and Rust give the same `rhizomatic.derived.from` for the fixture view.
+- The provenance pointers hold no dedicated root pointer. This is true for an emission and
+  for a policy negation.
+- A receipt can still name the root. A function output can point at it.
+  `rhizomatic.derived.under` names it when the binding name equals the root id.
+- In the fixture, the view id is the root, and the canonical view bytes hold it.
+- Gap: `verifyPureDerivation` and `verify_pure_derivation` do not compare their `root`
+  argument with the view id. For a function that does not read the root, a wrong root also
+  verifies. A test pins this.

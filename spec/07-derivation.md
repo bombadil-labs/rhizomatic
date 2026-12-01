@@ -61,6 +61,8 @@ Every delta emitted by a derived author MUST carry derivation provenance pointer
 
 plus the substantive claim pointers, signed by the derived author's key. **All derived emissions — including supersede negations — use timestamp 0:** a pure function's output must be a function of (fn, binding root, input view) only (§4), and a wall-clock timestamp would break replayability. The claimed-time ordering of derived claims is therefore meaningless by design; policies rank them by author (`byAuthorRank`) or input freshness, exactly as SPEC-5 §3 prescribes. `explain` (SPEC-4 §7) traces any derived value to: function → exact input snapshot → the underlying deltas in that snapshot → *their* authors. Judgment all the way down, with receipts.
 
+**Several sources.** Each function call receives one view and one root, and each emission has one `rhizomatic.derived.from`. A function that needs several sources reads one composed HyperView. For example, the root entity points at each source, and the term uses `expand` along those pointers. The view then holds a nested HyperView for each source. The provenance pointers hold no dedicated root pointer. Gap: the replay check does not compare the root that it receives with the view id.
+
 **EmissionPolicy** — what happens when inputs change and the author recomputes:
 
 - `append` — accumulate claims (a running log of judgments; readers resolve by recency or rank).
