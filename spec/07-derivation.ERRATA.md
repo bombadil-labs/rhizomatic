@@ -34,14 +34,15 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - §4 said that replay compares `rhizomatic.derived.from` with the input view's canonical hex.
 - §5, SPEC-2 §3 and the ABI proposal say that the pointer carries a content hash.
 - Both implementations followed §4. The pointer held the canonical hex of the queued snapshot.
-- When an earlier binding in the same drain had written, that snapshot was not the view that
-  the function read. When no earlier binding had written, the two were the same view.
+- When an earlier binding in the same drain had changed the watched view, that snapshot was not
+  the view that the function read. In each other case, the two were the same view.
 - Each derived delta held the content of each input delta as the HView renders it: its id,
   author, pointers, timestamp and signature.
 - Decision: the pointer is the content address of the canonical HView bytes of the view that the
   function read.
 - §4 now says "content hash". No migration ships.
 - The id changes for each derived delta that carries `rhizomatic.derived.from`.
-- The id also changes for each delta that names such a delta, for example a policy negation.
+- The id also changes for each delta that the host builds to name such a delta, for example a
+  policy negation.
 - A suspension delta keeps its id.
 - The Lean 4 kernel of GitHub user stevefan found this (finding 3).
