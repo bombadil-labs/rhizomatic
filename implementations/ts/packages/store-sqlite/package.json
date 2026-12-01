@@ -41,5 +41,8 @@
     "better-sqlite3": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
   }
 }

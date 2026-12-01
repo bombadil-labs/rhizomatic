@@ -175,6 +175,18 @@ for (const name of order) {
   if (emitted.size === before) throw new Error(`the build of ${name} emits no files`);
 }
 
+// §10.2, stage E1: a tier package whose emitted declarations name a Node builtin declares
+// @types/node in dependencies, because a consumer's type check reads those declarations.
+for (const name of order.filter((n) => n !== "aggregate")) {
+  const out = real(configs[name].options.outDir);
+  const named = [...emitted]
+    .filter(([path]) => path.startsWith(out + sep) && path.endsWith(".d.ts"))
+    .find(([, text]) => /\bfrom\s+["']node:|import\(["']node:/.test(text));
+  if (named && json(join(directoryOf(name), "package.json")).dependencies?.["@types/node"] === undefined)
+    throw new Error(
+      `the declarations of ${packageName(name)} name a Node builtin (${relative(pkg, named[0]).split(sep).join("/")}), and its dependencies do not declare @types/node`,
+    );
+}
 for (const [key, e] of Object.entries(packageEntries))
   for (const extension of [".js", ".d.ts"])
     if (!emitted.has(outputOf(key, extension)))

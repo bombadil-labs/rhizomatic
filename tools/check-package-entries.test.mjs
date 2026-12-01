@@ -392,6 +392,13 @@ test("a tier export map other than @bombadil/source, types and default, in that 
     );
 });
 
+test("a tier package whose declarations name a Node builtin and that does not depend on @types/node fails (§10.2)", () => {
+  refused(
+    run({ tier: { peer: (m) => delete m.dependencies["@types/node"] } }),
+    /the declarations of @bombadil\/rhizomatic-peer name a Node builtin \(packages\/peer\/dist\/federation\/http\.d\.ts\), and its dependencies do not declare @types\/node/,
+  );
+});
+
 test("a build that strips @internal declarations fails", () => {
   refused(
     run({
