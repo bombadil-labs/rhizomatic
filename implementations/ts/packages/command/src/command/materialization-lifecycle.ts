@@ -2,20 +2,12 @@
 // image, stage 6 checks the explicit source, stage 7 the stored or supplied program, stage 8
 // computes every root and the prospective transition and image, and stage 9 performs the CAS.
 // Nothing here reaches a store except through the explicit boot capability.
-import {
-  array,
-  bstr,
-  encode,
-  float,
-  map,
-  tstr,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import type { Delta, Target } from "@bombadil/rhizomatic-algebra";
+import { array, bstr, encode, float, map, tstr, type CborValue } from "rhizomatic-algebra";
+import { canonicalBytes } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import { bytesToHex } from "rhizomatic-algebra/internal";
+import { contentAddress } from "rhizomatic-algebra";
+import type { Delta, Target } from "rhizomatic-algebra";
 import {
   commandBytes,
   commandNumber,
@@ -40,11 +32,11 @@ import {
   MaterializationSourceError,
   type MaterializationSourceCapability,
   type MaterializationSourceSnapshot,
-} from "@bombadil/rhizomatic-peer";
+} from "rhizomatic-peer";
 import {
   decodeMaterializationSnapshotEvidence,
   decodeMaterializationCaptureBasis,
-} from "@bombadil/rhizomatic-peer/internal";
+} from "rhizomatic-peer/internal";
 import {
   decodeMaterializationControl,
   emptyMaterializationControl,
@@ -59,17 +51,17 @@ import {
   type MaterializationControlLimits,
   type MaterializationControlSelection,
   type MaterializationControlTransition,
-} from "@bombadil/rhizomatic-peer";
-import { type MaterializationControlCasStore } from "@bombadil/rhizomatic-peer/internal";
-import { readMaterializationDefinitions } from "@bombadil/rhizomatic-algebra/internal";
-import { validateMaterializationProgram } from "@bombadil/rhizomatic-algebra/internal";
-import { CommandProgramError } from "@bombadil/rhizomatic-algebra";
-import { EvaluationResourceLimit } from "@bombadil/rhizomatic-algebra/internal";
-import { evalMaterializationTerm } from "@bombadil/rhizomatic-algebra/internal";
-import { encodeHViewEnvelope, hviewCanonicalHex } from "@bombadil/rhizomatic-algebra";
-import { EvidenceCodecError } from "@bombadil/rhizomatic-algebra";
-import { bindReadingVariables } from "@bombadil/rhizomatic-algebra/internal";
-import { resolveView, viewCanonicalHex } from "@bombadil/rhizomatic-algebra";
+} from "rhizomatic-peer";
+import { type MaterializationControlCasStore } from "rhizomatic-peer/internal";
+import { readMaterializationDefinitions } from "rhizomatic-algebra/internal";
+import { validateMaterializationProgram } from "rhizomatic-algebra/internal";
+import { CommandProgramError } from "rhizomatic-algebra";
+import { EvaluationResourceLimit } from "rhizomatic-algebra/internal";
+import { evalMaterializationTerm } from "rhizomatic-algebra/internal";
+import { encodeHViewEnvelope, hviewCanonicalHex } from "rhizomatic-algebra";
+import { EvidenceCodecError } from "rhizomatic-algebra";
+import { bindReadingVariables } from "rhizomatic-algebra/internal";
+import { resolveView, viewCanonicalHex } from "rhizomatic-algebra";
 import type { CommandSigner } from "./endpoint.js";
 import { gatherMaterializationBasis } from "./materialization-basis.js";
 import {

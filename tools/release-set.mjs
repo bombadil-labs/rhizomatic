@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The release set: the aggregate @bombadil/rhizomatic and its tier packages, one version (PK-5).
+// The release set: the aggregate rhizomatic and its tier packages, one version (PK-5).
 // This module reads the set, checks that it agrees with itself and with a tag, derives the
 // publish order, sets a new version on all of it at once, and runs the release command.
 //   node tools/release-set.mjs check [--tag rhizomatic-vX.Y.Z]
@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packageDirectories, tsWorkspaces } from "./package-boundary-scan.mjs";
+import { FORMER_SCOPE, packageDirectories, tsWorkspaces } from "./package-boundary-scan.mjs";
 
 export const TAG_PREFIX = "rhizomatic-v";
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
@@ -19,9 +19,12 @@ const SEMVER =
 // The six packages and their directories under implementations/ts. The list comes from the one
 // record of package directories (SPEC-19 C-2), not from the `workspaces` field.
 export const RELEASE_PACKAGES = Object.entries(packageDirectories).map(([key, dir]) => ({
-  name: key === "aggregate" ? "@bombadil/rhizomatic" : `@bombadil/rhizomatic-${key}`,
+  name: key === "aggregate" ? "rhizomatic" : `rhizomatic-${key}`,
   dir,
 }));
+// SPEC-19 §10.4: each member's name before 2026-12-02, in the scope @bombadil/. A manifest that
+// names one is refused, and a lock entry under one counts as another copy of the member.
+export const FORMER_NAMES = new Map(RELEASE_PACKAGES.map((p) => [`${FORMER_SCOPE}${p.name}`, p.name]));
 
 export function parseVersion(text) {
   const m = SEMVER.exec(String(text));
@@ -126,6 +129,20 @@ export function readReleaseSet(tsDir) {
   return { tsDir, members, problems, names: new Set(RELEASE_PACKAGES.map((p) => p.name)) };
 }
 
+// The package names that the `resolved` value of a lock entry can name: each segment of the
+// path, without a `.tgz`, `.tar.gz`, `.tar` or `.git` suffix, and also without a `-<version>`
+// suffix. A registry tarball of a member names it under any scope, so the rule refuses such a copy.
+function resolvedNames(resolved) {
+  const names = new Set();
+  for (const part of String(resolved ?? "").split(/[/#?:]/)) {
+    const bare = part.replace(/\.(tgz|tar\.gz|tar|git)$/, "");
+    names.add(bare);
+    const m = /^(.+?)-(\d+\.\d+\.\d+.*)$/.exec(bare);
+    if (m && parseVersion(m[2])) names.add(m[1]);
+  }
+  return names;
+}
+
 function pinsOf(manifest, names) {
   const pins = [];
   for (const field of DEP_FIELDS)
@@ -156,11 +173,16 @@ export function publishOrder(set) {
   return [...order, root];
 }
 
-const pinKey = (pins) =>
-  pins
-    .map((p) => `${p.field} ${p.name} ${p.spec}`)
-    .sort()
-    .join("; ");
+// The lock entry of a workspace package must hold the same dependency maps as its manifest:
+// the same keys with the same values, and no other key. An absent map equals an empty map.
+const LOCK_MAPS = [...DEP_FIELDS, "peerDependenciesMeta"];
+const isMap = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+// A map with its keys in sorted order, so that key order never makes a difference. The manifest
+// rule gives every value of these maps one flat form, so only the keys of the map need a sort.
+const mapKey = (map) =>
+  JSON.stringify(Object.fromEntries(Object.entries(map ?? {}).sort(([a], [b]) => cmp(a, b))));
+// Outside the six workspace entries and the five tier links, every lock entry comes from here.
+export const REGISTRY = "https://registry.npmjs.org/";
 
 // The manifest rule is an allow-list. Each manifest may hold only the top-level keys of its list.
 // The lists are the keys that the six manifests held when stage E2 landed.
@@ -214,7 +236,8 @@ const RANGE = /^(\*|\^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 // PK-5, as an allow-list. Every dependency key matches the pinned pattern, and no two keys differ
 // only in case. A package of the set names another member only in
 // `dependencies`, under the member's own name, with exactly the set version. Every other
-// dependency is `*` or `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency.
+// dependency is `*` or `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency,
+// and each value is {"optional": true} or {"optional": false}.
 function manifestProblems(m, names, version) {
   const problems = [];
   const name = m.manifest.name;
@@ -232,6 +255,8 @@ function manifestProblems(m, names, version) {
   const written = new Map();
   for (const field of [...DEP_FIELDS, "peerDependenciesMeta"])
     for (const dep of Object.keys(m.manifest[field] ?? {})) {
+      if (FORMER_NAMES.has(dep))
+        problems.push(`${name} names ${dep} in ${field}. That is the former name of ${FORMER_NAMES.get(dep)}. Name the member.`);
       if (!PACKAGE_NAME.test(dep))
         problems.push(`${name} names ${JSON.stringify(dep)} in ${field}. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.`);
       const other = written.get(foldName(dep));
@@ -249,9 +274,15 @@ function manifestProblems(m, names, version) {
       } else if (typeof spec !== "string" || !RANGE.test(spec))
         problems.push(`${name} gives ${dep} the spec ${JSON.stringify(spec)} in ${field}. Only * or ^MAJOR.MINOR.PATCH is permitted.`);
     }
-  for (const dep of Object.keys(m.manifest.peerDependenciesMeta ?? {}))
+  for (const [dep, meta] of Object.entries(m.manifest.peerDependenciesMeta ?? {})) {
     if (!Object.hasOwn(m.manifest.peerDependencies ?? {}, dep))
       problems.push(`${name} names ${dep} in peerDependenciesMeta, but not in peerDependencies.`);
+    const flat = isMap(meta) && Object.keys(meta).length === 1 && typeof meta.optional === "boolean";
+    if (!flat)
+      problems.push(
+        `${name} gives ${dep} the value ${JSON.stringify(meta)} in peerDependenciesMeta. Only {"optional":true} or {"optional":false} is permitted.`,
+      );
+  }
   return problems;
 }
 
@@ -291,10 +322,19 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
       if (entry.name !== name) problems.push(`package-lock.json names the entry at "${key}" ${entry.name}, not ${name}.`);
       if (entry.version !== version)
         problems.push(`package-lock.json records ${name} at version ${entry.version}, not ${version}.`);
-      const want = pinKey(pinsOf(m.manifest, set.names));
-      const got = pinKey(pinsOf(entry, set.names));
-      if (want !== got)
-        problems.push(`package-lock.json records the pins of ${name} as [${got}], but package.json has [${want}].`);
+      for (const field of LOCK_MAPS) {
+        const bad = [
+          ["package-lock.json records", entry[field]],
+          ["package.json has", m.manifest[field]],
+        ].filter(([, v]) => v !== undefined && !isMap(v));
+        for (const [where, v] of bad)
+          problems.push(`${where} the ${field} of ${name} as ${JSON.stringify(v)}, which is not a map.`);
+        if (bad.length > 0) continue;
+        const want = mapKey(m.manifest[field]);
+        const got = mapKey(entry[field]);
+        if (want !== got)
+          problems.push(`package-lock.json records the ${field} of ${name} as ${got}, but package.json has ${want}.`);
+      }
       if (!m.root) {
         const link = packages[`node_modules/${name}`];
         allowed.add(`node_modules/${name}`);
@@ -305,15 +345,23 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
     const memberDirs = new Set(set.members.map((m) => m.dir));
     for (const [key, entry] of Object.entries(packages)) {
       if (allowed.has(key)) continue;
+      const resolved = resolvedNames(entry.resolved);
       const named = [...set.names].find(
         (n) =>
-          key === `node_modules/${n}` ||
-          key.endsWith(`/node_modules/${n}`) ||
-          entry.name === n ||
-          String(entry.resolved ?? "").includes(n),
+          resolved.has(n) ||
+          [n, `${FORMER_SCOPE}${n}`].some(
+            (spelling) =>
+              key === `node_modules/${spelling}` ||
+              key.endsWith(`/node_modules/${spelling}`) ||
+              entry.name === spelling,
+          ),
       );
       if (named || (entry.link && memberDirs.has(posix.normalize(String(entry.resolved)))))
         problems.push(`package-lock.json holds another copy of ${named ?? entry.resolved} at ${key}, version ${entry.version}.`);
+      else if (entry.link || typeof entry.resolved !== "string" || !entry.resolved.startsWith(REGISTRY))
+        problems.push(
+          `package-lock.json resolves ${key} from ${JSON.stringify(entry.resolved)}${entry.link ? " as a link" : ""}. Only the six workspace entries and the five tier links may come from outside ${REGISTRY}.`,
+        );
     }
   }
   if (tag !== undefined && tag !== `${TAG_PREFIX}${version}`)
@@ -358,7 +406,7 @@ export function setVersion(tsDir, version, { updateLock, after = () => {} }) {
 
 export const HELP = `Usage: npm run release -- --version <version> [--dry-run] [--no-git] [--skip-gates] [--stable]
 
-Sets one version on @bombadil/rhizomatic and its tier packages, and cuts the release tag.
+Sets one version on rhizomatic and its tier packages, and cuts the release tag.
 CI publishes the packages when the tag arrives (.github/workflows/release.yml).
 
   --version <v>   The exact new version, for example 0.12.0-next.0. It must be greater than the current version.
@@ -464,7 +512,7 @@ export function releaseCommand(argv, deps = {}) {
   }
   const set = readReleaseSet(tsDir);
   const tag = `${TAG_PREFIX}${version}`;
-  const message = `@bombadil/rhizomatic and its tier packages ${version}`;
+  const message = `rhizomatic and its tier packages ${version}`;
   const lockArgs = ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"];
   const plan = [
     `Release ${before.version} -> ${version}, npm dist-tag ${distTagFor(version)}, tag ${tag}.`,

@@ -1,5 +1,5 @@
 {
-  "name": "@bombadil/rhizomatic-algebra",
+  "name": "rhizomatic-algebra",
   "version": "0.11.0-next.12",
   "type": "module",
   "description": "Rhizomatic tier 1: deltas, canonical encoding, terms, schemas, HyperViews and their evaluation. Pure, with no host access.",
@@ -25,12 +25,12 @@
   },
   "exports": {
     ".": {
-      "@bombadil/source": "./src/index.ts",
+      "rhizomatic-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./internal": {
-      "@bombadil/source": "./src/internal.ts",
+      "rhizomatic-source": "./src/internal.ts",
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"
     },

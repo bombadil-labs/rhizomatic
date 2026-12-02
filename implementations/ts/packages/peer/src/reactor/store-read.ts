@@ -3,36 +3,36 @@
 // at a time from one snapshot and evaluates in memory between rounds. It never scans: a term
 // with no anchors is refused, not served some other way.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import type { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import type { DeltaSet } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
 import {
   anchorAnalysis,
   hviewAnchors,
   scopeIds,
   type AnchoredRead,
   type UnanchoredReason,
-} from "@bombadil/rhizomatic-algebra";
-import type { HView } from "@bombadil/rhizomatic-algebra";
-import { evalTerm, type ChildMemo, type EvalResult } from "@bombadil/rhizomatic-algebra";
-import type { SchemaRegistry } from "@bombadil/rhizomatic-algebra";
-import type { SchemaRefT } from "@bombadil/rhizomatic-algebra/internal";
-import type { Term } from "@bombadil/rhizomatic-algebra";
-import type { Bindings } from "@bombadil/rhizomatic-algebra/internal";
-import type { ArrivalRecord } from "@bombadil/rhizomatic-store";
-import { isPlainObject } from "@bombadil/rhizomatic-algebra/internal";
-import { ownFields } from "@bombadil/rhizomatic-store/internal";
-import { createReadCache, type HeldMembers } from "@bombadil/rhizomatic-store/internal";
+} from "rhizomatic-algebra";
+import type { HView } from "rhizomatic-algebra";
+import { evalTerm, type ChildMemo, type EvalResult } from "rhizomatic-algebra";
+import type { SchemaRegistry } from "rhizomatic-algebra";
+import type { SchemaRefT } from "rhizomatic-algebra/internal";
+import type { Term } from "rhizomatic-algebra";
+import type { Bindings } from "rhizomatic-algebra/internal";
+import type { ArrivalRecord } from "rhizomatic-store";
+import { isPlainObject } from "rhizomatic-algebra/internal";
+import { ownFields } from "rhizomatic-store/internal";
+import { createReadCache, type HeldMembers } from "rhizomatic-store/internal";
 import {
   makeCapture,
   rawScope,
   validityWindow,
   type Capture,
   type ValidityWindow,
-} from "@bombadil/rhizomatic-store";
-import { followFeed, positionOf, type FeedCursor, type Position } from "@bombadil/rhizomatic-store";
-import { withSnapshot } from "@bombadil/rhizomatic-store";
-import type { ScopeSource } from "@bombadil/rhizomatic-store";
+} from "rhizomatic-store";
+import { followFeed, positionOf, type FeedCursor, type Position } from "rhizomatic-store";
+import { withSnapshot } from "rhizomatic-store";
+import type { ScopeSource } from "rhizomatic-store";
 import {
   StoreError,
   StoreFaultError,
@@ -47,8 +47,8 @@ import {
   type ScopeRequest,
   type Snapshot,
   type VerifiedDelta,
-} from "@bombadil/rhizomatic-store";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+} from "rhizomatic-store";
+import { ownField } from "rhizomatic-algebra/internal";
 
 /**
  * Files a `scope` answer in the read's cache. A member the cache refuses came from the store, so

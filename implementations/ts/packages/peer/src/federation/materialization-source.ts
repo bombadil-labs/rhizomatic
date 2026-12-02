@@ -1,24 +1,16 @@
 // SPEC-16 MR-09/10: represented source testimony, separate from native host grants.
-import {
-  array,
-  bstr,
-  encode,
-  float,
-  map,
-  tstr,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { compareUtf8, decodeWithGuard } from "@bombadil/rhizomatic-algebra/internal";
-import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
-import { parseClaims } from "@bombadil/rhizomatic-algebra";
-import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
-import { verifyCanonicalDelta } from "@bombadil/rhizomatic-algebra/internal";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
-import { scopeIds } from "@bombadil/rhizomatic-algebra";
-import { cborToJson } from "@bombadil/rhizomatic-algebra";
+import { array, bstr, encode, float, map, tstr, type CborValue } from "rhizomatic-algebra";
+import { compareUtf8, decodeWithGuard } from "rhizomatic-algebra/internal";
+import { canonicalBytes } from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
+import { bytesToHex } from "rhizomatic-algebra/internal";
+import { parseClaims } from "rhizomatic-algebra";
+import { ownDelta, ownField } from "rhizomatic-algebra/internal";
+import { verifyCanonicalDelta } from "rhizomatic-algebra/internal";
+import { DeltaSet } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
+import { scopeIds } from "rhizomatic-algebra";
+import { cborToJson } from "rhizomatic-algebra";
 
 export class MaterializationSourceError extends Error {
   constructor(readonly code: "invalid-source" | "resource-limit") {

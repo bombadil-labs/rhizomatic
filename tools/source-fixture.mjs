@@ -34,9 +34,10 @@ export function copySourceTree(scratch, { tools = [], contracts = ["contracts/co
     copy(path);
   const copied = join(scratch, tsDirectory);
   const modules = join(copied, "node_modules");
-  mkdirSync(join(modules, "@bombadil"), { recursive: true });
+  const workspace = new Set(Object.keys(packageDirectories).map(packageName));
+  mkdirSync(modules, { recursive: true });
   for (const name of readdirSync(join(ts, "node_modules")))
-    if (name !== "@bombadil" && (!name.startsWith(".") || name === ".bin"))
+    if (!workspace.has(name) && (!name.startsWith(".") || name === ".bin"))
       symlinkSync(join(ts, "node_modules", name), join(modules, name), "junction");
   for (const [name, directory] of Object.entries(packageDirectories))
     if (name !== "aggregate")

@@ -20,17 +20,17 @@
 // none of the payload. A pass that fails applies nothing and keeps the payload. A host that erases
 // runs a pass that succeeds (`refresh`), or forgets the views (`drop`), before it reports.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
-import { resultCanonicalHex } from "@bombadil/rhizomatic-algebra";
-import { anchorAnalysis } from "@bombadil/rhizomatic-algebra";
-import type { SchemaRegistry } from "@bombadil/rhizomatic-algebra";
-import type { Term } from "@bombadil/rhizomatic-algebra";
-import { advanceCapture, answeredOnly, checkedThrough } from "@bombadil/rhizomatic-store/internal";
-import { touching, type Capture } from "@bombadil/rhizomatic-store";
-import { ownFields } from "@bombadil/rhizomatic-store/internal";
-import { positionOf, type Position } from "@bombadil/rhizomatic-store";
-import { withSnapshot } from "@bombadil/rhizomatic-store";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import type { Delta } from "rhizomatic-algebra";
+import { resultCanonicalHex } from "rhizomatic-algebra";
+import { anchorAnalysis } from "rhizomatic-algebra";
+import type { SchemaRegistry } from "rhizomatic-algebra";
+import type { Term } from "rhizomatic-algebra";
+import { advanceCapture, answeredOnly, checkedThrough } from "rhizomatic-store/internal";
+import { touching, type Capture } from "rhizomatic-store";
+import { ownFields } from "rhizomatic-store/internal";
+import { positionOf, type Position } from "rhizomatic-store";
+import { withSnapshot } from "rhizomatic-store";
 import {
   StoreError,
   type ChangeRecord,
@@ -38,7 +38,7 @@ import {
   type Id,
   type PeerStore,
   type Snapshot,
-} from "@bombadil/rhizomatic-store";
+} from "rhizomatic-store";
 import {
   STANDARD_ROUNDS,
   UnanchoredTermError,

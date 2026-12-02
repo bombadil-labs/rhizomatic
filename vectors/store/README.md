@@ -32,7 +32,7 @@ runner's default is both. `rounds.json` is run by each witness's own tests again
 store-backed read (§5).
 
 The TypeScript witness runs `scripts.json`, `scope.json`, `freshness.json`, `follow.json` and
-`views.json` against its SQLite store too (`@bombadil/rhizomatic/store/sqlite`), with the store
+`views.json` against its SQLite store too (`rhizomatic/store/sqlite`), with the store
 built as asked by each case and in the runs of the paged and bounded feed.
 
 ## 1. What a witness must provide

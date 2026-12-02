@@ -275,9 +275,7 @@ describe("openStore", () => {
     )) as StoreError;
     const other = (await openStore(`${SECRET}:x`).catch((e: unknown) => e)) as StoreError;
     expect([sqlite.code, sqlite.message]).toEqual(["unknown-scheme", other.message]);
-    expect(sqlite.message).toContain(
-      "imports @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite",
-    );
+    expect(sqlite.message).toContain("imports rhizomatic-store-sqlite or rhizomatic/store/sqlite");
   });
 
   it("a registered scheme may be named; its address is not echoed", async () => {

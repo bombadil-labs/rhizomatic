@@ -57,7 +57,7 @@ test("a prerelease publishes all six under next in dependency order, and the fin
   await publishSet({ order, version: PRE, registry: reg, log: (s) => log.push(s) });
   assert.deepEqual(only(reg.calls, "publish"), names.map((n) => `publish ${n} next`));
   assert.deepEqual(only(reg.calls, "resolve"), names.map((n) => `resolve ${n}@next`));
-  assert.equal(names.at(-1), "@bombadil/rhizomatic");
+  assert.equal(names.at(-1), "rhizomatic");
   assert.equal(names.length, 6);
   assert.equal(log.at(-1), `All 6 packages resolve at ${PRE} under next.`);
 });
@@ -124,13 +124,13 @@ test("the npm adapter always passes an explicit dist-tag to publish and to the f
   const member = order[0];
   reg.publish(member, "next");
   reg.publish(member, "latest");
-  assert.equal(reg.resolveTag("@bombadil/rhizomatic", "next"), "1.0.0");
-  assert.equal(reg.resolveTag("@bombadil/rhizomatic", "latest"), "1.0.0");
+  assert.equal(reg.resolveTag("rhizomatic", "next"), "1.0.0");
+  assert.equal(reg.resolveTag("rhizomatic", "latest"), "1.0.0");
   assert.deepEqual(seen, [
     ["publish", "--provenance", "--tag", "next"],
     ["publish", "--provenance", "--tag", "latest"],
-    ["view", "@bombadil/rhizomatic@next", "version"],
-    ["view", "@bombadil/rhizomatic@latest", "version"],
+    ["view", "rhizomatic@next", "version"],
+    ["view", "rhizomatic@latest", "version"],
   ]);
 });
 
@@ -229,7 +229,7 @@ test("a manifest with a tag key never reaches the publisher, so it cannot move a
     error: (s) => lines.push(s),
   });
   assert.equal(code, 1);
-  assert.match(lines.join("\n"), /@bombadil\/rhizomatic-command has the key "tag"\./);
+  assert.match(lines.join("\n"), /rhizomatic-command has the key "tag"\./);
   assert.deepEqual(reg.calls, []);
 });
 

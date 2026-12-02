@@ -1,20 +1,20 @@
 // The derivation layer (SPEC-7, ERRATA-7): everything that computes is an author. Derived
 // authors read materializations and write signed claims back through the ordinary ingest path.
 
-import { computeId, contentAddress } from "@bombadil/rhizomatic-algebra";
+import { computeId, contentAddress } from "rhizomatic-algebra";
 import {
   bytesToHex,
   hexToBytes,
   hviewToCbor,
   ownDelta,
   ownField,
-} from "@bombadil/rhizomatic-algebra/internal";
-import { encode, type HView } from "@bombadil/rhizomatic-algebra";
-import { Reactor, type IngestResult, type MaterializationChange } from "@bombadil/rhizomatic-peer";
-import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
-import { makeNegationClaims } from "@bombadil/rhizomatic-algebra";
-import { authorForSeed, signClaims, verifyDelta } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta, Pointer } from "@bombadil/rhizomatic-algebra";
+} from "rhizomatic-algebra/internal";
+import { encode, type HView } from "rhizomatic-algebra";
+import { Reactor, type IngestResult, type MaterializationChange } from "rhizomatic-peer";
+import { VOCAB_PREFIX } from "rhizomatic-algebra";
+import { makeNegationClaims } from "rhizomatic-algebra";
+import { authorForSeed, signClaims, verifyDelta } from "rhizomatic-algebra";
+import type { Claims, Delta, Pointer } from "rhizomatic-algebra";
 
 // A v0 derived function: substantive pointer lists, one per claim to emit (G1).
 export type DerivedFn = (view: HView, root: string) => Pointer[][];

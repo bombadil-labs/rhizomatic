@@ -9,8 +9,8 @@
 // scope (trust, grants, a clock other than the window). A host keeps its own epoch for that
 // state and compares it itself.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import type { Delta } from "rhizomatic-algebra";
 import {
   StoreError,
   StoreFaultError,

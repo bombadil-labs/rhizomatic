@@ -1,8 +1,8 @@
 // SPEC-16 MR-20: contextual readback labels attested commitments separately from recomputed bytes.
-import { type CborValue } from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { type CborValue } from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
+import { bytesToHex } from "rhizomatic-algebra/internal";
+import type { Delta } from "rhizomatic-algebra";
 import {
   commandText,
   commandRef,
@@ -21,9 +21,9 @@ import {
   type MaterializationLimits,
   type MaterializationVerb,
 } from "../command-data/materialization-codec.js";
-import { decodeMaterializationSnapshotEvidence } from "@bombadil/rhizomatic-peer/internal";
-import { type MaterializationSourceSnapshot } from "@bombadil/rhizomatic-peer";
-import { decodeView, viewCanonicalHex, type View } from "@bombadil/rhizomatic-algebra";
+import { decodeMaterializationSnapshotEvidence } from "rhizomatic-peer/internal";
+import { type MaterializationSourceSnapshot } from "rhizomatic-peer";
+import { decodeView, viewCanonicalHex, type View } from "rhizomatic-algebra";
 import {
   MATERIALIZATION_BASIS_FIELDS,
   materializationBasisProgram,
@@ -52,7 +52,7 @@ import {
   mEqual,
   mFail,
 } from "./materialization-values.js";
-import { validBefore } from "@bombadil/rhizomatic-algebra/internal";
+import { validBefore } from "rhizomatic-algebra/internal";
 
 export interface MaterializationResultContext {
   readonly receiver: string;

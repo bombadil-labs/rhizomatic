@@ -1,7 +1,7 @@
 # Publishing is cutting a tag: push `rhizomatic-vX.Y.Z` and this workflow runs the TS witness's
 # full green-gate, checks that all six packages agree with the tag, and publishes them to npm via
 # TRUSTED PUBLISHING (OIDC): no token, no secret, nothing to rotate. The six are
-# @bombadil/rhizomatic and its five tier packages (SPEC-19). The registry-side half lives in each
+# rhizomatic and its five tier packages (SPEC-19). The registry-side half lives in each
 # package's npmjs.com settings: Trusted Publisher = GitHub Actions, bombadil-labs/rhizomatic,
 # workflow release.yml. tools/publish-set.mjs publishes them in dependency order, the aggregate
 # last, under `next` for a prerelease. A stable version needs the dispatch input `stable`.

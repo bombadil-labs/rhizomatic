@@ -1,4 +1,4 @@
-// The release command: one exact version for @bombadil/rhizomatic and its tier packages, then the
+// The release command: one exact version for rhizomatic and its tier packages, then the
 // release tag. CI publishes the packages when the tag arrives (.github/workflows/release.yml).
 // The logic lives in tools/release-set.mjs at the repository root, where its tests run.
 //

@@ -85,7 +85,7 @@ async function main(rounds: number): Promise<void> {
     const proc = spawn(
       process.execPath,
       [
-        "--conditions=@bombadil/source",
+        "--conditions=rhizomatic-source",
         "--import",
         "tsx",
         fileURLToPath(import.meta.url),

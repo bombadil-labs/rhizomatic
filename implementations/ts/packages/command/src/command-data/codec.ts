@@ -1,21 +1,13 @@
 // SPEC-15: pure description codecs. Verification is attribution, never installation.
-import {
-  decode,
-  encode,
-  map,
-  tstr,
-  float,
-  bool,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
-import { validClaims } from "@bombadil/rhizomatic-algebra/internal";
-import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
-import { asObject } from "@bombadil/rhizomatic-algebra/internal";
-import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
-import { signClaims, verifyDelta, authorForSeed } from "@bombadil/rhizomatic-algebra";
-import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta, Pointer, Primitive, Target } from "@bombadil/rhizomatic-algebra";
+import { decode, encode, map, tstr, float, bool, type CborValue } from "rhizomatic-algebra";
+import { canonicalBytes } from "rhizomatic-algebra";
+import { validClaims } from "rhizomatic-algebra/internal";
+import { ownDelta, ownField } from "rhizomatic-algebra/internal";
+import { asObject } from "rhizomatic-algebra/internal";
+import { claimsToJson, parseClaims } from "rhizomatic-algebra";
+import { signClaims, verifyDelta, authorForSeed } from "rhizomatic-algebra";
+import { VOCAB_PREFIX } from "rhizomatic-algebra";
+import type { Claims, Delta, Pointer, Primitive, Target } from "rhizomatic-algebra";
 
 export const COMMAND_PREFIX = `${VOCAB_PREFIX}.command.`;
 export const COMMAND_PROFILE = `${VOCAB_PREFIX}.command/1`;

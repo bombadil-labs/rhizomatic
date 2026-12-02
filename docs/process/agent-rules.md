@@ -55,7 +55,7 @@ paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
 
 1. In `implementations/ts`: `npm ci`, `npm run gen-vectors`, `npm run docs:build`, then
    `npm run check`. The TypeScript gates need no `dist`. They read each tier package's source
-   through the `@bombadil/source` export condition (`docs/package-graph.md`).
+   through the `rhizomatic-source` export condition (`docs/package-graph.md`).
 2. In `implementations/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    `cargo test`, `cargo clippy --lib -- -D warnings`.
 3. In `implementations/rust`, the two release cost rails:

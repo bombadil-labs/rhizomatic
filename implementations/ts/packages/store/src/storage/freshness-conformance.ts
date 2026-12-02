@@ -3,8 +3,8 @@
 // the capture, `touching` and `checkFresh`. `vectors/store/README.md` §9 is the normative text;
 // this file follows it and must not accept anything the text does not.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import type { Delta } from "rhizomatic-algebra";
 import {
   captureDefect,
   parseCapture,

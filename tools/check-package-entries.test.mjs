@@ -185,7 +185,7 @@ test("an aggregate export that no entry carries fails in the build of the aggreg
   refused(
     run({
       files: {
-        "index.ts": (t) => `${t}export { canonicalBytes } from "@bombadil/rhizomatic-store";\n`,
+        "index.ts": (t) => `${t}export { canonicalBytes } from "rhizomatic-store";\n`,
       },
     }),
     /the build of aggregate:[\s\S]*has no exported member[^\n]*canonicalBytes/,
@@ -242,7 +242,7 @@ const CARRY = (e) => {
 
 test("a new cross-package use that no entry exports fails in the build", () => {
   refused(
-    run({ files: USE("@bombadil/rhizomatic-store/internal") }),
+    run({ files: USE("rhizomatic-store/internal") }),
     /the build of peer:[\s\S]*has no exported member[^\n]*copyArrival/,
   );
 });
@@ -251,7 +251,7 @@ test("a new cross-package use passes once the internal entry and the record carr
   passed(
     run({
       files: {
-        ...USE("@bombadil/rhizomatic-store/internal"),
+        ...USE("rhizomatic-store/internal"),
         [INTERNAL]: replace("export { ownFields } from", "export { copyArrival, ownFields } from"),
       },
       record: CARRY,
@@ -263,7 +263,7 @@ test("a name that only another package imports belongs in the internal entry, no
   refused(
     run({
       files: {
-        ...USE("@bombadil/rhizomatic-store"),
+        ...USE("rhizomatic-store"),
         [STORE]: (t) => `${t}export { copyArrival } from "./storage/copy.js";\n`,
       },
     }),
@@ -278,7 +278,7 @@ test("a public name in an internal entry fails (C-7)", () => {
         [STORE]: replace("  openStore,\n", ""),
         [INTERNAL]: (t) => `${t}export { openStore } from "./storage/open-store.js";\n`,
         "index.ts": (t) =>
-          `${replace("  openStore,\n", "")(t)}export { openStore } from "@bombadil/rhizomatic-store/internal";\n`,
+          `${replace("  openStore,\n", "")(t)}export { openStore } from "rhizomatic-store/internal";\n`,
       },
     }),
     /packages\/store-internal\.ts exports openStore, which the aggregate publishes; a public name is never internal/,
@@ -392,11 +392,11 @@ test("the later builds read the declarations that the earlier builds emit in mem
 
 test("a tier package's main, types and typesVersions must serve a consumer without the export map", () => {
   for (const [name, change, pattern] of [
-    ["algebra", (m) => (m.main = "./dist/internal.js"), /@bombadil\/rhizomatic-algebra gives main \.\/dist\/internal\.js/],
-    ["store", (m) => delete m.types, /@bombadil\/rhizomatic-store gives main \.\/dist\/index\.js and types undefined/],
-    ["peer", (m) => delete m.typesVersions["*"]["node/http"], /names @bombadil\/rhizomatic-peer\/node\/http, which the typesVersions of @bombadil\/rhizomatic-peer does not map/],
-    ["store", (m) => (m.typesVersions["*"].driver = ["./dist/driver.d.ts"]), /typesVersions of @bombadil\/rhizomatic-store maps driver, which no emitted declaration names/],
-    ["peer", (m) => (m.typesVersions["*"].node = ["./dist/index.d.ts"]), /typesVersions of @bombadil\/rhizomatic-peer maps node to \["\.\/dist\/index\.d\.ts"\]/],
+    ["algebra", (m) => (m.main = "./dist/internal.js"), /rhizomatic-algebra gives main \.\/dist\/internal\.js/],
+    ["store", (m) => delete m.types, /rhizomatic-store gives main \.\/dist\/index\.js and types undefined/],
+    ["peer", (m) => delete m.typesVersions["*"]["node/http"], /names rhizomatic-peer\/node\/http, which the typesVersions of rhizomatic-peer does not map/],
+    ["store", (m) => (m.typesVersions["*"].driver = ["./dist/driver.d.ts"]), /typesVersions of rhizomatic-store maps driver, which no emitted declaration names/],
+    ["peer", (m) => (m.typesVersions["*"].node = ["./dist/index.d.ts"]), /typesVersions of rhizomatic-peer maps node to \["\.\/dist\/index\.d\.ts"\]/],
   ])
     refused(run({ tier: { [name]: change } }), pattern);
 });
@@ -406,14 +406,14 @@ test("a JSDoc example that names a package subpath is no declaration dependency"
     run({
       files: {
         "federation/single-peer.ts": (t) =>
-          `/**\n * Example: import { admit } from "@bombadil/rhizomatic-store/driver";\n */\nexport const exampleNote = 1;\n${t}`,
+          `/**\n * Example: import { admit } from "rhizomatic-store/driver";\n */\nexport const exampleNote = 1;\n${t}`,
       },
     }),
   );
 });
 
-test("a tier export map other than @bombadil/source, types and default, in that order, fails (C-4)", () => {
-  const SOURCE = "@bombadil/source";
+test("a tier export map other than rhizomatic-source, types and default, in that order, fails (C-4)", () => {
+  const SOURCE = "rhizomatic-source";
   for (const change of [
     (m) => (m.exports["./internal"] = { types: m.exports["./internal"].types, [SOURCE]: m.exports["./internal"][SOURCE], default: m.exports["./internal"].default }),
     (m) => delete m.exports["./internal"][SOURCE],
@@ -425,14 +425,14 @@ test("a tier export map other than @bombadil/source, types and default, in that 
   ])
     refused(
       run({ tier: { store: change } }),
-      /the export map of @bombadil\/rhizomatic-store is not .*: each entry has @bombadil\/source, types and default, in that order, and \.\/package\.json is exported/,
+      /the export map of rhizomatic-store is not .*: each entry has rhizomatic-source, types and default, in that order, and \.\/package\.json is exported/,
     );
 });
 
 test("a tier package whose declarations name a Node builtin and that does not depend on @types/node fails (§10.2)", () => {
   refused(
     run({ tier: { peer: (m) => delete m.dependencies["@types/node"] } }),
-    /the declarations of @bombadil\/rhizomatic-peer name a Node builtin \(packages\/peer\/dist\/federation\/http\.d\.ts\), and its dependencies do not declare @types\/node/,
+    /the declarations of rhizomatic-peer name a Node builtin \(packages\/peer\/dist\/federation\/http\.d\.ts\), and its dependencies do not declare @types\/node/,
   );
 });
 
@@ -459,7 +459,7 @@ test("a side-effect import of a Node builtin counts: without the reference, and 
           `/// <reference types="node" preserve="true" />\nimport "node:fs";\n${t}`,
       },
     }),
-    /the declarations of @bombadil\/rhizomatic-store-sqlite name a Node builtin \(packages\/store-sqlite\/dist\/storage\/sqlite-store\.d\.ts\), and its dependencies do not declare @types\/node/,
+    /the declarations of rhizomatic-store-sqlite name a Node builtin \(packages\/store-sqlite\/dist\/storage\/sqlite-store\.d\.ts\), and its dependencies do not declare @types\/node/,
   );
 });
 
@@ -482,7 +482,7 @@ test("an export type * target is read from what the build emits, and refused", (
   refused(
     run({
       files: {
-        "node.ts": () => 'export type * from "@bombadil/rhizomatic-peer/node";\n',
+        "node.ts": () => 'export type * from "rhizomatic-peer/node";\n',
       },
     }),
     /dist\/node\.d\.ts: the build emits a form that the check does not read/,
@@ -512,7 +512,7 @@ test("a const enum that a peer module reads as a value fails: the build emits no
       files: {
         ...KIND("const enum"),
         "federation/single-peer.ts": (t) =>
-          `import { ArrivalKind } from "@bombadil/rhizomatic-store/internal";\nexport const localKind = ArrivalKind.Local;\n${t}`,
+          `import { ArrivalKind } from "rhizomatic-store/internal";\nexport const localKind = ArrivalKind.Local;\n${t}`,
       },
       record: KIND_RECORD,
     }),
@@ -526,7 +526,7 @@ test("a qualified import type names its top-level binding, and an outside import
       files: {
         ...KIND("enum"),
         "federation/single-peer.ts": (t) =>
-          `${t}\nexport type LocalKind = import("@bombadil/rhizomatic-store/internal").ArrivalKind.Local;\n`,
+          `${t}\nexport type LocalKind = import("rhizomatic-store/internal").ArrivalKind.Local;\n`,
         "delta/hash.ts": (t) =>
           `${t}\nexport type Hex = typeof import("@noble/hashes/utils").bytesToHex;\n`,
       },
@@ -548,19 +548,19 @@ test("an internal name that its entry carries as a type only fails when a peer m
 for (const [form, line] of [
   [
     "a namespace import",
-    'import * as storing from "@bombadil/rhizomatic-store";\nvoid storing;',
+    'import * as storing from "rhizomatic-store";\nvoid storing;',
   ],
-  ["a side-effect import", 'import "@bombadil/rhizomatic-store";'],
+  ["a side-effect import", 'import "rhizomatic-store";'],
   [
     "a dynamic import",
-    'export const load = () => import("@bombadil/rhizomatic-store");',
+    'export const load = () => import("rhizomatic-store");',
   ],
   [
     "an indexed import type",
-    'export type Open = (typeof import("@bombadil/rhizomatic-store"))["openStore"];',
+    'export type Open = (typeof import("rhizomatic-store"))["openStore"];',
   ],
-  ["export *", 'export * from "@bombadil/rhizomatic-store/driver";'],
-  ["its own package by name", 'import { OrdinaryJournalPeer } from "@bombadil/rhizomatic-peer";\nvoid OrdinaryJournalPeer;'],
+  ["export *", 'export * from "rhizomatic-store/driver";'],
+  ["its own package by name", 'import { OrdinaryJournalPeer } from "rhizomatic-peer";\nvoid OrdinaryJournalPeer;'],
 ])
   test(`${form} from another package fails`, () => {
     refused(
@@ -574,7 +574,7 @@ test("a default import from another package fails in the build", () => {
     run({
       files: {
         "federation/single-peer.ts": (t) =>
-          `import storing from "@bombadil/rhizomatic-store";\nvoid storing;\n${t}`,
+          `import storing from "rhizomatic-store";\nvoid storing;\n${t}`,
       },
     }),
     /the build of peer:[\s\S]*has no default export/,
@@ -589,7 +589,7 @@ test("a cross-package import of a renamed re-export fails", () => {
           `${t}\nexport { copyArrival as cloneArrival };\n`,
         [INTERNAL]: (t) => `${t}export { cloneArrival } from "./storage/copy.js";\n`,
         "federation/single-peer.ts": (t) =>
-          `import { cloneArrival } from "@bombadil/rhizomatic-store/internal";\nvoid cloneArrival;\n${t}`,
+          `import { cloneArrival } from "rhizomatic-store/internal";\nvoid cloneArrival;\n${t}`,
       },
     }),
     /federation\/single-peer\.ts: unsupported cross-package import form \(cloneArrival renames copyArrival\)/,
@@ -621,7 +621,7 @@ test("an aggregate target that declares one more name fails the freeze", () => {
     run({
       files: {
         "index.ts": (t) =>
-          `${t}export { type createReadCache } from "@bombadil/rhizomatic-store/internal";\n`,
+          `${t}export { type createReadCache } from "rhizomatic-store/internal";\n`,
       },
     }),
     /the declarations of the aggregate's \. differ from the freeze: lost none; added createReadCache/,

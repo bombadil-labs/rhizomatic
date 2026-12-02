@@ -2,9 +2,9 @@
 // with the same ids. Claims are kept once per id and counted by holdings; membership, indexes,
 // arrivals, signatures, head and revision are per peer.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { computeId } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta } from "@bombadil/rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { computeId } from "rhizomatic-algebra";
+import type { Claims, Delta } from "rhizomatic-algebra";
 import type { ArrivalRecord } from "./arrival-record.js";
 import {
   EMPTY_DIGEST,
@@ -17,7 +17,7 @@ import {
   type DigestRow,
   type DigestStore,
 } from "./digest.js";
-import { ownClaims } from "@bombadil/rhizomatic-algebra/internal";
+import { ownClaims } from "rhizomatic-algebra/internal";
 import { copyArrival, isPlainObject, ownFields } from "./copy.js";
 import { LOCAL_HISTORY_PREFIX } from "./freshness.js";
 import {

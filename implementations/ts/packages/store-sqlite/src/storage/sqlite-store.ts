@@ -21,12 +21,12 @@ import { createRequire } from "node:module";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import type BetterSqlite3 from "better-sqlite3";
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { decode, type CborValue } from "@bombadil/rhizomatic-algebra";
-import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta, Pointer, Target } from "@bombadil/rhizomatic-algebra";
-import type { ArrivalRecord } from "@bombadil/rhizomatic-store";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { decode, type CborValue } from "rhizomatic-algebra";
+import { canonicalBytes } from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
+import type { Claims, Delta, Pointer, Target } from "rhizomatic-algebra";
+import type { ArrivalRecord } from "rhizomatic-store";
 import {
   DIGEST_LEAF,
   childrenOf,
@@ -35,13 +35,13 @@ import {
   nodeHash,
   updateDigest,
   type DigestStore,
-} from "@bombadil/rhizomatic-store/driver";
-import { EMPTY_DIGEST, type DigestNode } from "@bombadil/rhizomatic-store";
-import { isPlainObject } from "@bombadil/rhizomatic-algebra/internal";
-import { ownFields } from "@bombadil/rhizomatic-store/internal";
-import { LOCAL_HISTORY_PREFIX } from "@bombadil/rhizomatic-store";
-import { refuseMissing } from "@bombadil/rhizomatic-store/driver";
-import { registerStoreScheme, type OpenOptions } from "@bombadil/rhizomatic-store";
+} from "rhizomatic-store/driver";
+import { EMPTY_DIGEST, type DigestNode } from "rhizomatic-store";
+import { isPlainObject } from "rhizomatic-algebra/internal";
+import { ownFields } from "rhizomatic-store/internal";
+import { LOCAL_HISTORY_PREFIX } from "rhizomatic-store";
+import { refuseMissing } from "rhizomatic-store/driver";
+import { registerStoreScheme, type OpenOptions } from "rhizomatic-store";
 import {
   admit,
   strings,
@@ -51,7 +51,7 @@ import {
   wellFormed,
   wellFormedSig,
   type Admitted,
-} from "@bombadil/rhizomatic-store/driver";
+} from "rhizomatic-store/driver";
 import { SQLITE_SCHEMA, SQLITE_STATEMENTS } from "./sqlite-statements.js";
 import {
   PURGE_BOUNDARY,
@@ -79,7 +79,7 @@ import {
   type Store,
   type StoreProfile,
   type SurfaceState,
-} from "@bombadil/rhizomatic-store";
+} from "rhizomatic-store";
 
 /** The package that this module needs, named in the error when a host has not installed it. */
 const DRIVER = "better-sqlite3";
@@ -95,7 +95,7 @@ function location(): string {
     return import.meta.url;
   if (typeof __filename === "string" && isAbsolute(__filename)) return __filename;
   throw new Error(
-    `The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, cannot find the location of its own module, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,
+    `The SQLite store, rhizomatic-store-sqlite or rhizomatic/store/sqlite, cannot find the location of its own module, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,
   );
 }
 
@@ -111,7 +111,7 @@ function loadDriver(): typeof BetterSqlite3 {
   } catch (cause) {
     if ((cause as { code?: unknown } | null)?.code !== "MODULE_NOT_FOUND") throw cause;
     throw new Error(
-      `The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, needs the package ${DRIVER}. It is an optional peer dependency, and Node could not find it or a module that it needs. Install it: npm install ${DRIVER}`,
+      `The SQLite store, rhizomatic-store-sqlite or rhizomatic/store/sqlite, needs the package ${DRIVER}. It is an optional peer dependency, and Node could not find it or a module that it needs. Install it: npm install ${DRIVER}`,
       { cause },
     );
   }

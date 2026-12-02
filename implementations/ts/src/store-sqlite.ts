@@ -5,4 +5,4 @@ export {
   type SqliteExporter,
   type SqliteStore,
   type SqliteStoreOptions,
-} from "@bombadil/rhizomatic-store-sqlite";
+} from "rhizomatic-store-sqlite";

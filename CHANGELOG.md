@@ -1,13 +1,26 @@
 # Changelog
 
-All notable changes to **`@bombadil/rhizomatic`**. This project is pre-1.0, so breaking changes may
-land in **minor** bumps (see [CLAUDE.md → Releasing](CLAUDE.md#releasing-bombadilrhizomatic-to-npm)).
+All notable changes to **`rhizomatic`** and its tier packages. This project is pre-1.0, so breaking
+changes may land in **minor** bumps (see [AGENTS.md → Releasing](AGENTS.md#releasing-the-six-npm-packages)).
 Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 
 ## Unreleased
 
 Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
 packages together.
+
+### ⚠️ Breaking: the six packages have no scope (SPEC-19 §10.4)
+
+- The aggregate `@bombadil/rhizomatic` is now `rhizomatic`.
+- The tier packages are `rhizomatic-algebra`, `rhizomatic-store`, `rhizomatic-store-sqlite`,
+  `rhizomatic-peer` and `rhizomatic-command`. npm never published them under `@bombadil/`.
+- The export condition `@bombadil/source` is now `rhizomatic-source`. A tool that sets the old
+  condition now reads `dist`, not the `.ts` files.
+- `@bombadil/rhizomatic` stays on npm at `0.11.0-next.12` and earlier versions. It gets no new
+  version.
+- Migration: run `npm install rhizomatic@next`. Then replace `@bombadil/rhizomatic` with
+  `rhizomatic` in each import, for example `rhizomatic/store/sqlite`. Remove
+  `@bombadil/rhizomatic` from your dependencies.
 
 ### Releasing the six packages (SPEC-19 stage E2)
 
@@ -22,13 +35,13 @@ packages together.
 ### Tier packages: what each tarball carries (SPEC-19 stage E1)
 
 - Each tier package carries `README.md`, `LICENSE-MIT` and `LICENSE-APACHE`.
-- Every package, `@bombadil/rhizomatic` included, exports `./package.json`.
-- `@bombadil/rhizomatic-peer` depends on `@types/node` (range `*`). Its declarations for
+- Every package, `rhizomatic` included, exports `./package.json`.
+- `rhizomatic-peer` depends on `@types/node` (range `*`). Its declarations for
   `./node/http` name the `Server` type of `node:http`.
-- The tier export maps name the source condition `@bombadil/source`. Before, it was `source`. A
+- The tier export maps name the source condition `rhizomatic-source`. Before, it was `source`. A
   tool that sets a plain `source` condition now reads `dist`, not the `.ts` files.
-- The SQLite errors name both imports of the store: `@bombadil/rhizomatic-store-sqlite` and
-  `@bombadil/rhizomatic/store/sqlite`. This covers the install error, the location error and
+- The SQLite errors name both imports of the store: `rhizomatic-store-sqlite` and
+  `rhizomatic/store/sqlite`. This covers the install error, the location error and
   the unknown-scheme error of `openStore`.
 
 ### ⚠️ Breaking: `DerivationHost` takes a clock (issue #187)
@@ -98,13 +111,13 @@ packages together.
 
 ### ⚠️ Breaking: installed file paths (SPEC-19 stage C)
 
-- Five new workspace packages hold the TypeScript source: `@bombadil/rhizomatic-algebra`,
-  `@bombadil/rhizomatic-store`, `@bombadil/rhizomatic-store-sqlite`, `@bombadil/rhizomatic-peer`
-  and `@bombadil/rhizomatic-command`. None is on npm yet.
-- `@bombadil/rhizomatic` re-exports them. It depends on each at the same exact version as its
+- Five new workspace packages hold the TypeScript source: `rhizomatic-algebra`,
+  `rhizomatic-store`, `rhizomatic-store-sqlite`, `rhizomatic-peer`
+  and `rhizomatic-command`. None is on npm yet.
+- `rhizomatic` re-exports them. It depends on each at the same exact version as its
   own.
-- `@bombadil/rhizomatic` keeps its three entry points with the same names: `@bombadil/rhizomatic`,
-  `@bombadil/rhizomatic/node` and `@bombadil/rhizomatic/store/sqlite`. Each keeps every exported
+- `rhizomatic` keeps its three entry points with the same names: `rhizomatic`,
+  `rhizomatic/node` and `rhizomatic/store/sqlite`. Each keeps every exported
   name.
 - The installed source and build paths change. The 29 compatibility forwarding files are gone:
   `src/set.ts`, `src/cbor.ts`, `src/reactor.ts` and the others at the old source root, with their
@@ -112,7 +125,7 @@ packages together.
   from the aggregate's tarball too. The aggregate's `src` holds only
   `index.ts`, `node.ts` and `store-sqlite.ts`, and its `dist` holds only their build output.
 - Only a consumer that loads an installed file by its path, around the export map, is affected.
-- Migration: import the names from `@bombadil/rhizomatic` (or `./node`, `./store/sqlite`).
+- Migration: import the names from `rhizomatic` (or `./node`, `./store/sqlite`).
   Each name that the aggregate published before is still there. A forwarding file also carried
   names that the aggregate does not publish. Those have no stable path. Some are in a tier
   package's `./internal` subpath, which can change in any release (SPEC-19 PK-13).

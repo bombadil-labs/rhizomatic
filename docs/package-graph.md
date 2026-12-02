@@ -4,7 +4,7 @@ This document records the TypeScript import graph: the 14 source owners, the fiv
 that hold them (SPEC-19), and the rules that the checks enforce. The section
 [The workspace](#the-workspace-spec-19-stage-c) says how to work in the tree.
 [The Rust workspace](#the-rust-workspace-spec-19-stage-d) gives the same for the Rust crates.
-`@bombadil/rhizomatic`, the aggregate, is the public API. It re-exports the tier packages.
+`rhizomatic`, the aggregate, is the public API. It re-exports the tier packages.
 
 Run `node tools/check-package-graph.mjs --report` to print every local import with its runtime or
 type classification. The checker parses TypeScript import and export declarations, resolves local
@@ -192,7 +192,7 @@ this by construction, because a package imports only from another package's entr
 
 ## The workspace (SPEC-19 stage C)
 
-`implementations/ts` is an npm workspace. Its `package.json` is `@bombadil/rhizomatic`, the
+`implementations/ts` is an npm workspace. Its `package.json` is `rhizomatic`, the
 aggregate, and also the workspace root. The tier packages are in `implementations/ts/packages/`.
 [spec/19-packages.PROPOSAL.md](../spec/19-packages.PROPOSAL.md) §10.1 records the decisions
 C-1 to C-20 that this section cites.
@@ -201,12 +201,12 @@ C-1 to C-20 that this section cites.
 
 | Package | Directory under `implementations/ts/` | Owners |
 | --- | --- | --- |
-| `@bombadil/rhizomatic-algebra` | `packages/algebra/` | `delta`, `syntax`, `schema`, `algebra`, `resolve-kernel`, `resolve`, `schema-load` |
-| `@bombadil/rhizomatic-store` | `packages/store/` | `storage`, without the two SQLite files |
-| `@bombadil/rhizomatic-store-sqlite` | `packages/store-sqlite/` | `storage/sqlite-store.ts`, `storage/sqlite-statements.ts` |
-| `@bombadil/rhizomatic-peer` | `packages/peer/` | `reactor`, `principal`, `federation` |
-| `@bombadil/rhizomatic-command` | `packages/command/` | `command-data`, `command`, `derivation` |
-| `@bombadil/rhizomatic` | `.` (the workspace root) | the three files of `src/` |
+| `rhizomatic-algebra` | `packages/algebra/` | `delta`, `syntax`, `schema`, `algebra`, `resolve-kernel`, `resolve`, `schema-load` |
+| `rhizomatic-store` | `packages/store/` | `storage`, without the two SQLite files |
+| `rhizomatic-store-sqlite` | `packages/store-sqlite/` | `storage/sqlite-store.ts`, `storage/sqlite-statements.ts` |
+| `rhizomatic-peer` | `packages/peer/` | `reactor`, `principal`, `federation` |
+| `rhizomatic-command` | `packages/command/` | `command-data`, `command`, `derivation` |
+| `rhizomatic` | `.` (the workspace root) | the three files of `src/` |
 
 - Each tier package has `package.json`, `tsconfig.build.json` and `src/`.
 - An owner is a directory under its package's `src`: `packages/algebra/src/delta/`.
@@ -218,8 +218,8 @@ C-1 to C-20 that this section cites.
 ### Imports
 
 - Inside a package, a module imports by relative path: `./set.js`, `../delta/hash.js`.
-- Across packages, a module imports by package name: `@bombadil/rhizomatic-algebra`, or a subpath
-  such as `@bombadil/rhizomatic-store/internal` (C-6). A relative path that leaves the package
+- Across packages, a module imports by package name: `rhizomatic-algebra`, or a subpath
+  such as `rhizomatic-store/internal` (C-6). A relative path that leaves the package
   is refused.
 - A cross-package import is a named import, a named re-export or a qualified import type. Every
   other form is refused (C-7).
@@ -239,23 +239,23 @@ C-1 to C-20 that this section cites.
 - Tests, tools and the demo may import any source file by relative path, such as
   `../packages/algebra/src/delta/set.js`.
 
-### The `@bombadil/source` condition
+### The `rhizomatic-source` condition
 
 Each subpath in a tier package's export map has three conditions, in this order:
-`@bombadil/source` (the `.ts` file), `types` and `default` (the `dist` files). The gates read the
+`rhizomatic-source` (the `.ts` file), `types` and `default` (the `dist` files). The gates read the
 `.ts` file, so they run with no `dist` (C-4). CI deletes every `dist` before the TypeScript gates.
 The name has the scope of this repository. A consumer tool that sets a plain `source` condition
 thus still reads `dist`.
 
 Every resolver must set the condition:
 
-- `tsconfig.json` sets `customConditions: ["@bombadil/source"]`. A tool that makes its own
+- `tsconfig.json` sets `customConditions: ["rhizomatic-source"]`. A tool that makes its own
   TypeScript program sets the same option.
 - `vitest.config.ts` sets it for the client and for SSR.
-- Every Node or tsx process that loads TypeScript source gets `--conditions=@bombadil/source`,
-  for example `tsx --conditions=@bombadil/source tools/gen-vectors.ts`.
-- The esbuild command line gets `--conditions=@bombadil/source`. The esbuild JavaScript API gets
-  `conditions: ["@bombadil/source"]`.
+- Every Node or tsx process that loads TypeScript source gets `--conditions=rhizomatic-source`,
+  for example `tsx --conditions=rhizomatic-source tools/gen-vectors.ts`.
+- The esbuild command line gets `--conditions=rhizomatic-source`. The esbuild JavaScript API gets
+  `conditions: ["rhizomatic-source"]`.
 
 A launch without the condition reads `dist`, which can be stale or absent.
 `tools/check-source-resolution.test.mjs` runs each resolver with no `dist` and fails if a tier
@@ -286,12 +286,12 @@ root. When a record differs, `check-package-entries.mjs` prints the value that i
 2. Forward it from the aggregate file that forwards that entry, by the entry's own package name
    and subpath:
    - a name of a main entry other than `store-sqlite`, or of `peer`'s `./node/http`, goes in `src/index.ts` (the
-     aggregate's `.`), as `export { name } from "@bombadil/rhizomatic-<package>"` or
-     `"@bombadil/rhizomatic-peer/node/http"`;
+     aggregate's `.`), as `export { name } from "rhizomatic-<package>"` or
+     `"rhizomatic-peer/node/http"`;
    - a name of `peer`'s `./node` goes in `src/node.ts` (`./node`), from
-     `"@bombadil/rhizomatic-peer/node"`;
+     `"rhizomatic-peer/node"`;
    - a name of `store-sqlite` goes in `src/store-sqlite.ts` (`./store/sqlite`), from
-     `"@bombadil/rhizomatic-store-sqlite"`.
+     `"rhizomatic-store-sqlite"`.
 3. `contracts/aggregate-surface.json` holds PK-10's record of the aggregate's names. It started
    as the surface of `edca8e9`, and the check refuses any added or lost name. A new public name
    is a change to the public API, so it changes this record. Add the name to `values` or `types`
@@ -315,8 +315,8 @@ root. When a record differs, `check-package-entries.mjs` prints the value that i
 
 1. Export it from the providing package's `src/internal.ts`, or from `store/src/driver.ts` when
    only `store-sqlite` needs it.
-2. Import it in the other package by `@bombadil/rhizomatic-<package>/internal` (or
-   `@bombadil/rhizomatic-store/driver`). The check refuses an internal name that no other package
+2. Import it in the other package by `rhizomatic-<package>/internal` (or
+   `rhizomatic-store/driver`). The check refuses an internal name that no other package
    imports.
 3. In `contracts/package-entries.json`, under the internal entry's key, add the name to the
    `internal` part and add its `routes` entry, as for a public export.

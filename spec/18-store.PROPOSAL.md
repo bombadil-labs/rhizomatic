@@ -3409,10 +3409,10 @@ cache.
 rules of this section: several tier packages take the place of one npm package with subpath
 exports and of Cargo features. The aggregate package keeps the subpaths named here.
 
-- **TypeScript:** one npm package, `@bombadil/rhizomatic`, as today. The store interface, the
+- **TypeScript:** one npm package, `rhizomatic`, as today. The store interface, the
   memory store, compositions, `openStore` and the conformance runner live in the `storage`
   package boundary, which depends only on `delta`. Each implementation is a subpath export. The
-  SQLite store is `@bombadil/rhizomatic/store/sqlite`: importing it registers the `sqlite:`
+  SQLite store is `rhizomatic/store/sqlite`: importing it registers the `sqlite:`
   scheme of `openStore`, and its `openSqliteStore(path, options)` takes the store's own options.
   Native and platform dependencies (`better-sqlite3`, and later others) are optional peer
   dependencies. The package root never imports them, so a browser bundle never pulls SQLite.
@@ -3434,7 +3434,7 @@ possible: Loam moves in slice 5, before stored views and derived indexes exist.
 | 2 | Reactor reads through a store: rounds, fetch cache and evaluation memo; `snapshot()` moves to the `Exporter`. Every existing vector passes on the memory store. |
 | 3 | Revisions and the change feed: `changes(from, to)`, retention, `resync-required`, the freshness check, raw-stream subscriptions from a revision, held views. **Built in both witnesses:** the feed (#79), freshness (#80), the feed cursor (#81), held views (#83). |
 | 4 | SQLite stores (TS and Rust) with proven erasure and posture gating; the journal split (small checkpoint, holdings Merkle root, open from the tail, `fsck`, format markers). |
-| 5 | Loam moves onto `@bombadil/rhizomatic/store/sqlite` (§10.1). Its boot replay, its generic SQLite code and its `data_version` check are deleted; its repair layer stays. |
+| 5 | Loam moves onto `rhizomatic/store/sqlite` (§10.1). Its boot replay, its generic SQLite code and its `data_version` check are deleted; its repair layer stays. |
 | 6 | Stored views and durable dispatch; derived indexes and their lifecycle; generalized anchors, lazy value indexes and `aliased` anchoring. |
 | later | SQLite WASM over OPFS, IndexedDB (unprovable), Postgres, segments, the remote store, digest reconciliation, delegated index peers, `attested`, key destruction, expansion pushdown, background scrub. |
 

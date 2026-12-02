@@ -63,7 +63,7 @@ Rhizomatic is not a database. A database is one machine you can build on it.
 - **In a browser:** [the live example](https://bombadil-labs.github.io/rhizomatic/demo.html)
   and [the playground](https://bombadil-labs.github.io/rhizomatic/playground.html).
 - **In a terminal:** `cd implementations/ts && npm install && npm run demo`.
-- **In your own code:** `npm install @bombadil/rhizomatic@next`. The package is pre-1.0.
+- **In your own code:** `npm install rhizomatic@next`. The package is pre-1.0.
   Prereleases ship under the npm tag `next`.
 - **With an agent:** point your agent at this repository and ask it to turn one thing you
   already have into claims. Issues with what it finds are welcome.
@@ -78,7 +78,7 @@ HTTP probe checks cross-language convergence. Elixir and Haskell cover Level 0.
 gives the rules of engagement.
 
 Applications live in their own repositories and consume
-[`@bombadil/rhizomatic`](https://www.npmjs.com/package/@bombadil/rhizomatic) as a dependency.
+[`rhizomatic`](https://www.npmjs.com/package/rhizomatic) as a dependency.
 The code here is in active change. The specification and the vectors are the stable surface.
 
 ---
@@ -186,5 +186,5 @@ Dual-licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE)
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the
 work by you shall be dual-licensed as above, without any additional terms or conditions.
 
-Published: [`@bombadil/rhizomatic`](implementations/ts) on npm. The [`rhizomatic`](implementations/rust) Rust
+Published: [`rhizomatic`](implementations/ts) on npm. The [`rhizomatic`](implementations/rust) Rust
 crate is an in-repo conformance witness (independent validation + the WASM tour), not published to crates.io.

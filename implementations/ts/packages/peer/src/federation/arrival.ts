@@ -1,4 +1,4 @@
-import type { ArrivalRecord } from "@bombadil/rhizomatic-store";
+import type { ArrivalRecord } from "rhizomatic-store";
 
 // The record type lives in storage, which keeps arrivals per peer; this module plans them.
 export type { ArrivalRecord };

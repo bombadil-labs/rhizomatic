@@ -26,14 +26,14 @@ registerHooks({
 
 /**
  * Imports one module in a process where `better-sqlite3` cannot be resolved: a tier package by
- * its name, which the `@bombadil/source` condition resolves to its source, or an aggregate file by its path.
+ * its name, which the `rhizomatic-source` condition resolves to its source, or an aggregate file by its path.
  */
 function load(module: string): { status: number | null; output: string } {
-  const url = module.startsWith("@") ? module : pathToFileURL(resolve(pkg, module)).href;
+  const url = module.startsWith("rhizomatic-") ? module : pathToFileURL(resolve(pkg, module)).href;
   const run = spawnSync(
     process.execPath,
     [
-      "--conditions=@bombadil/source",
+      "--conditions=rhizomatic-source",
       "--import",
       "tsx",
       "--import",
@@ -55,14 +55,14 @@ describe("the package root without better-sqlite3", () => {
   }, 120_000);
 
   it.each([
-    "@bombadil/rhizomatic-algebra",
-    "@bombadil/rhizomatic-algebra/internal",
-    "@bombadil/rhizomatic-store",
-    "@bombadil/rhizomatic-store/internal",
-    "@bombadil/rhizomatic-store/driver",
-    "@bombadil/rhizomatic-peer",
-    "@bombadil/rhizomatic-peer/internal",
-    "@bombadil/rhizomatic-command",
+    "rhizomatic-algebra",
+    "rhizomatic-algebra/internal",
+    "rhizomatic-store",
+    "rhizomatic-store/internal",
+    "rhizomatic-store/driver",
+    "rhizomatic-peer",
+    "rhizomatic-peer/internal",
+    "rhizomatic-command",
   ])(
     "the tier entry %s loads (SPEC-19 PK-4)",
     (entry) => {
@@ -73,12 +73,12 @@ describe("the package root without better-sqlite3", () => {
     120_000,
   );
 
-  it.each(["src/store-sqlite.ts", "@bombadil/rhizomatic-store-sqlite"])(
+  it.each(["src/store-sqlite.ts", "rhizomatic-store-sqlite"])(
     "the SQLite entry %s does not: its error names better-sqlite3 and npm install, with the resolver's error as its cause",
     (entry) => {
       const sqlite = load(entry);
       expect(sqlite.output).toContain(
-        "The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, needs the package better-sqlite3.",
+        "The SQLite store, rhizomatic-store-sqlite or rhizomatic/store/sqlite, needs the package better-sqlite3.",
       );
       expect(sqlite.output).toContain("npm install better-sqlite3");
       expect(sqlite.output).toContain("cause: MODULE_NOT_FOUND");

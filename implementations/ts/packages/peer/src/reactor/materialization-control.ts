@@ -1,18 +1,9 @@
 // SPEC-16 MR-13/14/16/17: normalized maintained selections, the canonical control image codec
 // and the pure conditional transition planner. Input is already verified by command; this owner
 // validates structure and lifetime only. Caches, sources and signing live elsewhere.
-import {
-  array,
-  bstr,
-  decode,
-  encode,
-  float,
-  map,
-  tstr,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { array, bstr, decode, encode, float, map, tstr, type CborValue } from "rhizomatic-algebra";
+import { bytesToHex } from "rhizomatic-algebra/internal";
+import { contentAddress } from "rhizomatic-algebra";
 
 export const MATERIALIZATION_CONTROL_FORMAT = "rhizomatic.materialization-control/1";
 /** External name of the initialized empty generation-0 image (MR-14). */

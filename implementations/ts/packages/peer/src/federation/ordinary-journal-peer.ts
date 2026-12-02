@@ -1,10 +1,10 @@
 // Typed signed-loose ordinary and effective-erasure admission over an atomic append journal.
-import type { Delta } from "@bombadil/rhizomatic-algebra";
-import { computeId } from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import { verifyCanonicalDelta } from "@bombadil/rhizomatic-algebra/internal";
-import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
+import { computeId } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
+import { verifyCanonicalDelta } from "rhizomatic-algebra/internal";
+import { claimsToJson, parseClaims } from "rhizomatic-algebra";
 import {
   emptyDurablePeerState,
   encodeDurablePeerState,
@@ -31,8 +31,8 @@ import {
 } from "./signed-loose-admission.js";
 import type { ArrivalOrigin, PeerImageWrite, SinglePeerTransferInput } from "./single-peer.js";
 import type { ArrivalRecord } from "./arrival.js";
-import { ownFields } from "@bombadil/rhizomatic-store/internal";
-import { ownField, sigOf } from "@bombadil/rhizomatic-algebra/internal";
+import { ownFields } from "rhizomatic-store/internal";
+import { ownField, sigOf } from "rhizomatic-algebra/internal";
 
 export type OrdinaryJournalRead =
   | { readonly status: "empty" }

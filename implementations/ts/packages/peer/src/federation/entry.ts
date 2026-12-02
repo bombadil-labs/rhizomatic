@@ -1,7 +1,7 @@
-import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
-import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
-import { verifyDelta } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { memberIdsOf } from "rhizomatic-algebra/internal";
+import { ownDelta, ownField } from "rhizomatic-algebra/internal";
+import { verifyDelta } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
 
 export type LooseEntryStatus = "invalid" | "refused" | "duplicate" | "eligible";
 

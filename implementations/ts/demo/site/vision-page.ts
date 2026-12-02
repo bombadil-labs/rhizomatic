@@ -177,7 +177,7 @@ ${renderVisionBody(markdown)}
     <li><a href="playground.html">The playground</a></li>
     <li><a href="tour.html">The format tour (older; being rewritten)</a></li>
     <li><a href="${REPO}spec/00-overview.md">The specification</a></li>
-    <li><a href="https://www.npmjs.com/package/@bombadil/rhizomatic">npm: <code>@bombadil/rhizomatic</code></a></li>
+    <li><a href="https://www.npmjs.com/package/rhizomatic">npm: <code>rhizomatic</code></a></li>
   </ul>
 </section>
 </main>

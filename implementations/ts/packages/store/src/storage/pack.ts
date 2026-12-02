@@ -12,12 +12,12 @@ import {
   map,
   tstr,
   type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
-import { DeltaSet, makeDelta } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta, Pointer, Target } from "@bombadil/rhizomatic-algebra";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+} from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
+import { memberIdsOf } from "rhizomatic-algebra/internal";
+import { DeltaSet, makeDelta } from "rhizomatic-algebra";
+import type { Claims, Delta, Pointer, Target } from "rhizomatic-algebra";
+import { ownField } from "rhizomatic-algebra/internal";
 
 const PACK_VERSION = 2;
 

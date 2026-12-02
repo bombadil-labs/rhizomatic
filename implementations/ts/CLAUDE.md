@@ -27,10 +27,10 @@ npm run build                       # deletes every dist, then builds the six pa
 ```
 
 `npm run check` is the green-gate: it must pass before a slice is committed. It needs no `dist`.
-The gates read each tier package's source through the `@bombadil/source` export condition. A
+The gates read each tier package's source through the `rhizomatic-source` export condition. A
 new script that runs TypeScript source with Node, tsx or the esbuild command line must pass
-`--conditions=@bombadil/source`. A call of the esbuild JavaScript API passes
-`conditions: ["@bombadil/source"]`.
+`--conditions=rhizomatic-source`. A call of the esbuild JavaScript API passes
+`conditions: ["rhizomatic-source"]`.
 
 ## Conventions
 
@@ -45,11 +45,11 @@ new script that runs TypeScript source with Node, tsx or the esbuild command lin
 ## Layout
 
 ```
-package.json          @bombadil/rhizomatic: the aggregate and the workspace root
+package.json          rhizomatic: the aggregate and the workspace root
 src/
   index.ts            the aggregate's `.`; node.ts is `./node`, store-sqlite.ts is `./store/sqlite`
 packages/
-  algebra/src/        @bombadil/rhizomatic-algebra
+  algebra/src/        rhizomatic-algebra
     delta/            claims, canonical CBOR, content addresses, signatures, sets, manifest vocabulary, the delta source and negation readers
     syntax/           term and policy types, JSON and CBOR syntax, predicates
     schema/           in-memory registry
@@ -57,15 +57,15 @@ packages/
     resolve-kernel/   pure View policy evaluation
     resolve/          terminal term evaluation, including resolve composition
     schema-load/      self-hosted schema delta adapter
-  store/src/          @bombadil/rhizomatic-store
+  store/src/          rhizomatic-store
     storage/          pack encoding and rehydration; the store interface, memory store and conformance runner
-  store-sqlite/src/   @bombadil/rhizomatic-store-sqlite
+  store-sqlite/src/   rhizomatic-store-sqlite
     storage/          the SQLite store (sqlite-store.ts, sqlite-statements.ts)
-  peer/src/           @bombadil/rhizomatic-peer
+  peer/src/           rhizomatic-peer
     reactor/          indexed log and materializations; the store-backed read in rounds
     principal/        principal reads and terms
     federation/       peer admission, durable journals and HTTP bindings
-  command/src/        @bombadil/rhizomatic-command
+  command/src/        rhizomatic-command
     command-data/     command descriptions and codecs
     command/          the command endpoint and materialization commands
     derivation/       derived author host
@@ -76,7 +76,7 @@ demo/                 the demo, the tour, the playground and the site
 
 Each package's `src` root holds its entry modules: `index.ts`, and `internal.ts`, `driver.ts`,
 `node.ts` or `node-http.ts` for a subpath. Inside a package, import by relative path. Across
-packages, import by package name, such as `@bombadil/rhizomatic-store/internal`. Tests and tools
+packages, import by package name, such as `rhizomatic-store/internal`. Tests and tools
 import source by relative path.
 
 `node ../../tools/check-package-graph.mjs` enforces the tier order and the owner rules for

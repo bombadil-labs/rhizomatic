@@ -9,7 +9,7 @@
 // the peer's holdings, with their arrival records, whenever its cursor stands at the peer's
 // current revision. A follower that keeps only a scope uses `checkFresh` instead.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
 import { ownFields } from "./copy.js";
 import { LOCAL_HISTORY_PREFIX, answeredOnly, checkedThrough } from "./freshness.js";
 import { withSnapshot } from "./with-snapshot.js";

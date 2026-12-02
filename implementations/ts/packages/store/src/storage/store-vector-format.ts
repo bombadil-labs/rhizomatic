@@ -2,7 +2,7 @@
 // the vectors share: the scope over a small set, and a pointwise selection. The normative text
 // for these documents is `vectors/store/README.md`.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
 import type { TouchReason } from "./freshness.js";
 import type {
   Anchor,

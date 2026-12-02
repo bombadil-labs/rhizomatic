@@ -3,7 +3,7 @@
 // build` (C-5): algebra, store, store-sqlite, peer, command, then the aggregate. Each build reads
 // its own tsconfig.build.json, and the compiler host serves the declarations of the earlier
 // builds to the later ones, so no file on disk under a package's dist is read. A separate program
-// over every source root, with the `@bombadil/source` condition, gives the provenance of each name.
+// over every source root, with the `rhizomatic-source` condition, gives the provenance of each name.
 // The value names of a module are the names that its emitted .js exports, and all its names are
 // those of its emitted .d.ts. A name is a type when the TypeScript checker gives it the type
 // meaning. The check refuses:
@@ -109,7 +109,7 @@ const outputOf = (key, extension) => {
       .find((o) => o.endsWith(extension)),
   );
 };
-// C-4: each tier package gives each entry the conditions @bombadil/source, types and default, in
+// C-4: each tier package gives each entry the conditions rhizomatic-source, types and default, in
 // that order, before any build reads the map. Each package also exports ./package.json (stage E1).
 for (const name of order.filter((n) => n !== "aggregate")) {
   const at = directoryOf(name);
@@ -121,7 +121,7 @@ for (const name of order.filter((n) => n !== "aggregate")) {
     ...entries.map(([key, e]) => [
       e.subpath,
       {
-        "@bombadil/source": `./${relative(at, pathOf(key)).split(sep).join("/")}`,
+        "rhizomatic-source": `./${relative(at, pathOf(key)).split(sep).join("/")}`,
         types: `./${relative(at, outputOf(key, ".d.ts")).split(sep).join("/")}`,
         default: `./${relative(at, outputOf(key, ".js")).split(sep).join("/")}`,
       },
@@ -134,7 +134,7 @@ for (const name of order.filter((n) => n !== "aggregate")) {
     Object.keys(want).some((k) => JSON.stringify(manifest.exports[k]) !== JSON.stringify(want[k]))
   )
     throw new Error(
-      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has @bombadil/source, types and default, in that order, and ./package.json is exported`,
+      `the export map of ${packageName(name)} is not ${JSON.stringify(want)}: each entry has rhizomatic-source, types and default, in that order, and ./package.json is exported`,
     );
   // A consumer that resolves by `moduleResolution: node` reads main, types and typesVersions.
   if (manifest.main !== want["."].default || manifest.types !== want["."].types)
@@ -220,8 +220,8 @@ for (const name of order) {
     types: [],
   };
   const text = [
-    'import { servePeer as viaPeer } from "@bombadil/rhizomatic-peer/node/http";',
-    'import { servePeer as viaAggregate } from "@bombadil/rhizomatic";',
+    'import { servePeer as viaPeer } from "rhizomatic-peer/node/http";',
+    'import { servePeer as viaAggregate } from "rhizomatic";',
     "export const serves = [viaPeer, viaAggregate];",
     "",
   ].join("\n");
@@ -335,7 +335,7 @@ const surface = (names) => ({
 });
 
 // The export maps. The aggregate's is pinned; the conditions inside one target keep their order.
-// Each tier package gives each entry the conditions @bombadil/source, types and default, in that order
+// Each tier package gives each entry the conditions rhizomatic-source, types and default, in that order
 // (C-4), and the build emits each target.
 const exportMap = json(join(pkg, "package.json")).exports;
 const frozen = json(option("--frozen", join(root, "contracts", "aggregate-surface.json")));
@@ -585,7 +585,7 @@ function declarationSpecifiers(file, text) {
     if (file.endsWith(".d.ts"))
       // The parser reads each module reference; a comment or a string names none.
       for (const spec of declarationSpecifiers(file, text)) {
-        const m = /^(@bombadil\/rhizomatic-[a-z-]+?)(?:\/(.+))?$/.exec(spec);
+        const m = /^(rhizomatic-[a-z-]+?)(?:\/(.+))?$/.exec(spec);
         if (m?.[2]) named.set(`${m[1]} ${m[2]}`, relative(pkg, file).split(sep).join("/"));
       }
   for (const name of order.filter((n) => n !== "aggregate")) {

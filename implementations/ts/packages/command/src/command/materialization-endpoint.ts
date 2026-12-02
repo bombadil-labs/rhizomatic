@@ -1,10 +1,10 @@
 // Release A: explicit boot and read-only gather/resolve. Retention cannot install this endpoint.
-import { encode, map, tstr, bstr } from "@bombadil/rhizomatic-algebra";
-import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
-import type { Delta, Target } from "@bombadil/rhizomatic-algebra";
+import { encode, map, tstr, bstr } from "rhizomatic-algebra";
+import { canonicalBytes } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
+import { bytesToHex } from "rhizomatic-algebra/internal";
+import type { Delta, Target } from "rhizomatic-algebra";
 import {
   verifyCommandAppearance,
   isCommandId,
@@ -12,14 +12,14 @@ import {
   commandNumber,
 } from "../command-data/codec.js";
 import { materializationDescriptionClaims } from "../command-data/materialization-codec.js";
-import type { MaterializationSourceCapability } from "@bombadil/rhizomatic-peer";
-import { EvaluationResourceLimit } from "@bombadil/rhizomatic-algebra/internal";
-import { evalMaterializationTerm } from "@bombadil/rhizomatic-algebra/internal";
-import { anchorAnalysis, hviewAnchors } from "@bombadil/rhizomatic-algebra";
-import { encodeHViewEnvelope, hviewCanonicalHex } from "@bombadil/rhizomatic-algebra";
-import { bindReadingVariables } from "@bombadil/rhizomatic-algebra/internal";
-import { resolveView, viewCanonicalHex } from "@bombadil/rhizomatic-algebra";
-import { EvidenceCodecError } from "@bombadil/rhizomatic-algebra";
+import type { MaterializationSourceCapability } from "rhizomatic-peer";
+import { EvaluationResourceLimit } from "rhizomatic-algebra/internal";
+import { evalMaterializationTerm } from "rhizomatic-algebra/internal";
+import { anchorAnalysis, hviewAnchors } from "rhizomatic-algebra";
+import { encodeHViewEnvelope, hviewCanonicalHex } from "rhizomatic-algebra";
+import { bindReadingVariables } from "rhizomatic-algebra/internal";
+import { resolveView, viewCanonicalHex } from "rhizomatic-algebra";
+import { EvidenceCodecError } from "rhizomatic-algebra";
 import type { CommandSigner } from "./endpoint.js";
 import {
   type MaterializationInputBoot,
@@ -48,7 +48,7 @@ import {
   runMaterializationLifecycle,
   type MaterializationLifecycleHooks,
 } from "./materialization-lifecycle.js";
-import type { MaterializationControlCasStore } from "@bombadil/rhizomatic-peer/internal";
+import type { MaterializationControlCasStore } from "rhizomatic-peer/internal";
 export interface MaterializationBoot extends MaterializationInputBoot {
   readonly signer: CommandSigner;
   readonly sourceGrants: ReadonlyMap<string, MaterializationSourceCapability>;

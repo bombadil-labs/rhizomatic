@@ -1,18 +1,10 @@
 // Canonical append records for signed-loose ordinary admissions. Storage CAS is a separate seam.
-import {
-  bstr,
-  decode,
-  encode,
-  float,
-  map,
-  tstr,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import { verifyDelta } from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
-import { packSet, unpackSet } from "@bombadil/rhizomatic-store";
+import { bstr, decode, encode, float, map, tstr, type CborValue } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import { verifyDelta } from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
+import { packSet, unpackSet } from "rhizomatic-store";
 import { planArrivals } from "./arrival.js";
 import {
   emptyDurablePeerState,
@@ -22,7 +14,7 @@ import {
 } from "./durable-state.js";
 import { isCanonicalPeerId } from "./peer-identity.js";
 import { rememberVerifiedSignature } from "./peer-state.js";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { ownField } from "rhizomatic-algebra/internal";
 
 const VERSION = 1;
 const FRAME_ID = /^1e20[0-9a-f]{64}$/;

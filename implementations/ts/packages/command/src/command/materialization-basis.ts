@@ -1,7 +1,7 @@
 // SPEC-16 MR-11/19/20: full signed program closure and compact attributed source basis.
-import { array, bstr, float, map, tstr, type CborValue } from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { array, bstr, float, map, tstr, type CborValue } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
 import {
   commandBytes,
   commandNumber,
@@ -17,10 +17,10 @@ import {
   materializationComponentCommitments,
   type MaterializationSourceSnapshot,
   MaterializationSourceError,
-} from "@bombadil/rhizomatic-peer";
-import { readMaterializationDefinitions } from "@bombadil/rhizomatic-algebra/internal";
-import { validateMaterializationProgram } from "@bombadil/rhizomatic-algebra/internal";
-import { CommandProgramError } from "@bombadil/rhizomatic-algebra";
+} from "rhizomatic-peer";
+import { readMaterializationDefinitions } from "rhizomatic-algebra/internal";
+import { validateMaterializationProgram } from "rhizomatic-algebra/internal";
+import { CommandProgramError } from "rhizomatic-algebra";
 import {
   mBytes,
   mFields,

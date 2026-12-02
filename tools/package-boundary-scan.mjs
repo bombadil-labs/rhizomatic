@@ -20,7 +20,7 @@ export const packageDrivers = { "store-sqlite": "store" };
 // at runtime. contracts/package-entries.json lists the names of each entry. A name that the
 // aggregate does not publish is internal (PK-13): it goes to the entry whose `for` names every
 // package that imports it, or else to the package's `./internal` entry. `file` is the entry's
-// path under its package's source root. The name of a package is `@bombadil/rhizomatic-<name>`.
+// path under its package's source root. The name of a package is `rhizomatic-<name>`.
 export const packageEntries = {
   "packages/algebra.ts": { package: "algebra", subpath: ".", file: "index.ts" },
   "packages/algebra-internal.ts": {
@@ -70,11 +70,18 @@ export const packageEntries = {
   },
   "packages/command.ts": { package: "command", subpath: ".", file: "index.ts" },
 };
-export const packageName = (name) => `@bombadil/rhizomatic-${name}`;
+export const packageName = (name) => `rhizomatic-${name}`;
+// SPEC-19 §10.4: until 2026-12-02 the six packages had the scope `@bombadil/`. No package of this
+// repository has that name now. A specifier with a former name gets this message.
+export const FORMER_SCOPE = "@bombadil/";
+export function formerNameProblem(specifier) {
+  if (!specifier.startsWith(`${FORMER_SCOPE}rhizomatic`)) return undefined;
+  return `imports ${specifier}, a former name. Import ${specifier.slice(FORMER_SCOPE.length)}`;
+}
 // The entry key that a package-name specifier names, or undefined for another specifier. A
 // specifier of a tier package with no such subpath is refused.
 export function entryOfSpecifier(specifier) {
-  const m = /^@bombadil\/rhizomatic-([a-z-]+?)(\/.+)?$/.exec(specifier);
+  const m = /^rhizomatic-([a-z-]+?)(\/.+)?$/.exec(specifier);
   const name = m && Object.keys(packageTiers).find((p) => p !== "aggregate" && p === m[1]);
   if (!name) return undefined;
   const subpath = m[2] ? `.${m[2]}` : ".";
@@ -710,7 +717,7 @@ export const hostModules = {
           "    return import.meta.url;",
           '  if (typeof __filename === "string" && isAbsolute(__filename)) return __filename;',
           "  throw new Error(",
-          "    `The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, cannot find the location of its own module, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,",
+          "    `The SQLite store, rhizomatic-store-sqlite or rhizomatic/store/sqlite, cannot find the location of its own module, so it does not know where to load ${DRIVER} from. Load the package as a module, or as a CommonJS bundle from a file.`,",
           "  );",
           "}",
         ].join("\n"),
@@ -814,8 +821,10 @@ export function scanBoundarySource(ts, ast, file, owner) {
   // `form` names the shape of a reference to another package: "named" for named imports, named
   // re-exports and a qualified import type, or the shape that the checks refuse.
   const add = (specifier, kind, bindings, form) => {
-    if (specifier === "@bombadil/rhizomatic" || specifier.startsWith("@bombadil/rhizomatic/"))
+    if (specifier === "rhizomatic" || specifier.startsWith("rhizomatic/"))
       fail("imports its own aggregate package");
+    const former = formerNameProblem(specifier);
+    if (former) fail(former);
     if (specifier.startsWith(".") || entryOfSpecifier(specifier)) {
       imports.push({ specifier, kind, bindings, form });
       return;

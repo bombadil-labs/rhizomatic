@@ -2,12 +2,12 @@
 // store boundary is asynchronous; evaluation is not. A host fetches a scope, builds this, and
 // evaluates over it without another store call.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { idOfOwn } from "@bombadil/rhizomatic-algebra/internal";
-import type { DeltaSource } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { idOfOwn } from "rhizomatic-algebra/internal";
+import type { DeltaSource } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
 import type { ArrivalRecord } from "./arrival-record.js";
-import { ownDelta } from "@bombadil/rhizomatic-algebra/internal";
+import { ownDelta } from "rhizomatic-algebra/internal";
 import { copyArrival, copyMember, ownFields } from "./copy.js";
 import { StoreError, type Entity, type Id, type VerifiedDelta } from "./store.js";
 

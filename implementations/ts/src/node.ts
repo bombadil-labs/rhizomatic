@@ -1,1 +1,1 @@
-export { FileDurablePeerStore } from "@bombadil/rhizomatic-peer/node";
+export { FileDurablePeerStore } from "rhizomatic-peer/node";

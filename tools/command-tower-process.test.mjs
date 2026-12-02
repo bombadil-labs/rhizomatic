@@ -117,20 +117,20 @@ test('a workspace link counts only when it leads to its declared package directo
   const dir = mkdtempSync(join(tmpdir(), 'tower-workspace-links-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const modules = join(dir, 'node_modules');
-  for (const d of ['packages/algebra', 'packages/other', 'node_modules/@bombadil', 'node_modules/third/lib']) mkdirSync(join(dir, d), { recursive: true });
+  for (const d of ['packages/algebra', 'packages/other', 'node_modules/third/lib']) mkdirSync(join(dir, d), { recursive: true });
   writeFileSync(join(modules, 'third/lib/index.js'), 'export {};');
   const link = (target) => {
-    rmSync(join(modules, '@bombadil/rhizomatic-algebra'), { force: true });
-    symlinkSync(join(dir, target), join(modules, '@bombadil/rhizomatic-algebra'));
+    rmSync(join(modules, 'rhizomatic-algebra'), { force: true });
+    symlinkSync(join(dir, target), join(modules, 'rhizomatic-algebra'));
   };
-  const links = { '@bombadil/rhizomatic-algebra': realpathSync(join(dir, 'packages/algebra')) };
+  const links = { 'rhizomatic-algebra': realpathSync(join(dir, 'packages/algebra')) };
   link('packages/algebra');
   const pinned = directoryDigest(modules, links);
   assert.match(pinned, /^[0-9a-f]{64}$/);
   link('packages/other');
-  assert.throws(() => directoryDigest(modules, links), /unpinned symlink dependency: @bombadil\/rhizomatic-algebra/);
+  assert.throws(() => directoryDigest(modules, links), /unpinned symlink dependency: rhizomatic-algebra/);
   link('packages/algebra');
-  assert.throws(() => directoryDigest(modules, {}), /unpinned symlink dependency: @bombadil\/rhizomatic-algebra/);
+  assert.throws(() => directoryDigest(modules, {}), /unpinned symlink dependency: rhizomatic-algebra/);
   symlinkSync(join(dir, 'packages/other'), join(modules, 'third/extra'));
   assert.throws(() => directoryDigest(modules, links), /unpinned symlink dependency: third\/extra/);
 });
@@ -138,7 +138,7 @@ test('a workspace link counts only when it leads to its declared package directo
 test('the declared workspace links of this checkout are the five tier packages', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const links = workspaceLinks(root);
-  assert.deepEqual(Object.keys(links).sort(), ['algebra', 'command', 'peer', 'store', 'store-sqlite'].map(n => `@bombadil/rhizomatic-${n}`));
+  assert.deepEqual(Object.keys(links).sort(), ['algebra', 'command', 'peer', 'store', 'store-sqlite'].map(n => `rhizomatic-${n}`));
   for (const [name, at] of Object.entries(links))
     assert.equal(realpathSync(join(root, 'implementations/ts/node_modules', name)), at, name);
 });

@@ -5,11 +5,11 @@
 // holdings in a plain list and answers every question by scanning it, so it is easy to check
 // against the proposal by reading. It is the oracle: do not make it faster.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { claimsToJson } from "@bombadil/rhizomatic-algebra";
-import { makeDelta, makeNegationClaims } from "@bombadil/rhizomatic-algebra";
-import { authorForSeed, signClaims } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta, Pointer } from "@bombadil/rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { claimsToJson } from "rhizomatic-algebra";
+import { makeDelta, makeNegationClaims } from "rhizomatic-algebra";
+import { authorForSeed, signClaims } from "rhizomatic-algebra";
+import type { Claims, Delta, Pointer } from "rhizomatic-algebra";
 import { MEMORY_STORE_FORMAT } from "./memory-store.js";
 import { APP_FORMAT_MAX_BYTES } from "./request.js";
 import {
@@ -31,7 +31,7 @@ import {
   type VectorRequirement,
 } from "./store-vector-format.js";
 import type { ErasurePosture, PurgeOutcome, Pushdown, VerifiedDelta } from "./store.js";
-import { ownField, sigOf } from "@bombadil/rhizomatic-algebra/internal";
+import { ownField, sigOf } from "rhizomatic-algebra/internal";
 
 // ---- corpus -------------------------------------------------------------------------------
 
