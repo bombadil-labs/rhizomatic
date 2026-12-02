@@ -3,6 +3,7 @@
 // Since issue #23 it also holds resolution Schemas ("readings"), indexed the same two ways, so an
 // expand term can name both halves of a child's lens and be validated at build time.
 
+import { unknownTermKind } from "../syntax/term-analysis.js";
 import type { SchemaRefT, Term } from "../syntax/model.js";
 import type { Schema } from "../syntax/model.js";
 import { schemaHash, termHash } from "../syntax/term-io.js";
@@ -39,6 +40,8 @@ export function collectRefs(term: Term): SchemaRefT[] {
       case "fix":
         out.push(t.schema);
         return;
+      default:
+        unknownTermKind(t);
     }
   };
   walk(term);
@@ -70,6 +73,8 @@ export function collectReadingRefs(term: Term): SchemaRefT[] {
         if (t.reading !== undefined) out.push(t.reading);
         walk(t.of);
         return;
+      default:
+        unknownTermKind(t);
     }
   };
   walk(term);

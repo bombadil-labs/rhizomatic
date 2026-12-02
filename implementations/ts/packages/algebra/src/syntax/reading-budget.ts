@@ -1,4 +1,5 @@
 // SPEC-16 MR-04: explicit semantic AST traversal, not JS/CBOR container counting.
+import { unknownTermKind } from "./term-analysis.js";
 import type { GroupKey, MaskPolicy, Order, Policy, Schema, SchemaRefT, Term } from "./model.js";
 import type { EntityMatch, Hole, InViewExtract, PPred, Pred, StrMatch, ValMatch } from "./pred.js";
 import {
@@ -209,6 +210,8 @@ export function checkReadingSyntax(schema: Schema, limits: ReadingAppearanceLimi
           reading(value.schema, depth + 1);
           term(value.of, depth + 1);
           break;
+        default:
+          unknownTermKind(value);
       }
     });
   }

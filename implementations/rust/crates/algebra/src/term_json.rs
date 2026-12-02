@@ -28,9 +28,9 @@ pub(crate) const TERM_KEYS: [(&str, &[&str]); 9] = [
     ("resolve", &["op", "schema", "in"]),
 ];
 
-const STR_MATCH_TAGS: [&str; 4] = ["exact", "prefix", "inSet", "aliased"];
-const VAL_MATCH_TAGS: [&str; 3] = ["vcmp", "between", "inSet"];
-const PRED_TAGS: [&str; 7] = [
+pub(crate) const STR_MATCH_TAGS: [&str; 4] = ["exact", "prefix", "inSet", "aliased"];
+pub(crate) const VAL_MATCH_TAGS: [&str; 3] = ["vcmp", "between", "inSet"];
+pub(crate) const PRED_TAGS: [&str; 7] = [
     "match",
     "hasPointer",
     "and",
@@ -39,15 +39,15 @@ const PRED_TAGS: [&str; 7] = [
     "inView",
     "actsFor",
 ];
-const ORDER_TAGS: [&str; 5] = [
+pub(crate) const ORDER_TAGS: [&str; 5] = [
     "byTimestamp",
     "byValidFrom",
     "byAuthorRank",
     "byPred",
     "chain",
 ];
-const POLICY_TAGS: [&str; 5] = ["pick", "all", "merge", "conflicts", "absentAs"];
-const EXTRACT_TAGS: [&str; 2] = ["field", "role"];
+pub(crate) const POLICY_TAGS: [&str; 5] = ["pick", "all", "merge", "conflicts", "absentAs"];
+pub(crate) const EXTRACT_TAGS: [&str; 2] = ["field", "role"];
 
 /// A hole in Const position: {"hole": "name"} (E15). Speculative — a non-hole returns None so the
 /// caller can try a primitive — but once the `hole` key is present the node IS a hole, and its

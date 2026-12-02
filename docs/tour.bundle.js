@@ -1412,9 +1412,12 @@
   function asOpenMap(x, what) {
     return asRecord(x, what);
   }
-  function asDispatched(x, what, tagKey, table) {
+  function asDispatched(x, what, tagKey, table, removed = {}) {
     const raw = asRecord(x, what);
     const tag = raw[tagKey];
+    if (typeof tag === "string" && Object.prototype.hasOwnProperty.call(removed, tag)) {
+      throw new ParseError("unknown-op", removed[tag], x, tagKey);
+    }
     if (typeof tag !== "string" || !Object.prototype.hasOwnProperty.call(table, tag)) {
       throw new ParseError(
         "unknown-op",
@@ -3332,209 +3335,6 @@
     return "verified";
   }
 
-  // packages/algebra/src/syntax/term-io.ts
-  function paramToJson(v) {
-    return typeof v === "object" ? { hole: v.name } : v;
-  }
-  function strMatchToJson(m) {
-    switch (m.kind) {
-      case "exact":
-        return { exact: m.value };
-      case "prefix":
-        return { prefix: m.value };
-      case "inSet":
-        return { inSet: [...m.values] };
-      case "aliased": {
-        const a = { name: m.name };
-        if (m.via !== void 0) a["via"] = m.via;
-        if (m.trust !== void 0) a["trust"] = predToJson(m.trust);
-        return { aliased: a };
-      }
-    }
-  }
-  function valMatchToJson(m) {
-    switch (m.kind) {
-      case "vcmp":
-        return { vcmp: { cmp: m.cmp, value: paramToJson(m.value) } };
-      case "between":
-        return { between: [m.lo, m.hi] };
-      case "inSet":
-        return { inSet: [...m.values] };
-    }
-  }
-  function ppredToJson(p) {
-    const out = {};
-    if (p.role !== void 0) out["role"] = strMatchToJson(p.role);
-    if (p.targetEntity !== void 0) {
-      out["targetEntity"] = p.targetEntity.kind === "const" ? p.targetEntity.id : p.targetEntity.kind === "hole" ? { hole: p.targetEntity.name } : { var: "root" };
-    }
-    if (p.targetDelta !== void 0) out["targetDelta"] = p.targetDelta;
-    if (p.context !== void 0) out["context"] = strMatchToJson(p.context);
-    if (p.targetIsPrimitive !== void 0) out["targetIsPrimitive"] = p.targetIsPrimitive;
-    if (p.targetValue !== void 0) out["targetValue"] = valMatchToJson(p.targetValue);
-    return out;
-  }
-  function predToJson(pred) {
-    switch (pred.kind) {
-      case "true":
-        return "true";
-      case "false":
-        return "false";
-      case "match":
-        return {
-          match: {
-            field: pred.field,
-            cmp: pred.cmp,
-            const: Array.isArray(pred.constant) ? [...pred.constant] : paramToJson(pred.constant)
-          }
-        };
-      case "hasPointer":
-        return { hasPointer: ppredToJson(pred.ppred) };
-      case "and":
-        return { and: [predToJson(pred.left), predToJson(pred.right)] };
-      case "or":
-        return { or: [predToJson(pred.left), predToJson(pred.right)] };
-      case "not":
-        return { not: predToJson(pred.pred) };
-      case "actsFor":
-        return { actsFor: { root: pred.root, policy: pred.policy } };
-      case "inView":
-        return {
-          inView: {
-            term: termToJson(pred.term),
-            field: pred.field,
-            extract: pred.extract.kind === "field" ? { field: pred.extract.field } : { role: pred.extract.role }
-          }
-        };
-    }
-  }
-  function orderToJson(o) {
-    switch (o.kind) {
-      case "byTimestamp":
-        return { byTimestamp: o.dir };
-      case "byValidFrom":
-        return { byValidFrom: o.dir };
-      case "byAuthorRank":
-        return { byAuthorRank: [...o.authors] };
-      case "byPred":
-        return { byPred: { pred: predToJson(o.pred), then: orderToJson(o.then) } };
-      case "chain":
-        return { chain: o.orders.map(orderToJson) };
-      case "lexById":
-        return "lexById";
-    }
-  }
-  function policyToJson(pp) {
-    switch (pp.kind) {
-      case "pick":
-        return { pick: { order: orderToJson(pp.order) } };
-      case "all":
-        return pp.distinct === true ? { all: { order: orderToJson(pp.order), distinct: true } } : { all: { order: orderToJson(pp.order) } };
-      case "merge":
-        return { merge: pp.fn };
-      case "conflicts":
-        return { conflicts: { order: orderToJson(pp.order) } };
-      case "absentAs":
-        return { absentAs: { const: pp.constant, then: policyToJson(pp.then) } };
-    }
-  }
-  function schemaToJson(p) {
-    const props = Object.fromEntries(
-      [...p.props].map(([key, policy]) => [key, policyToJson(policy)])
-    );
-    const out = { props, default: policyToJson(p.default) };
-    if (p.name !== void 0) out.name = p.name;
-    if (p.alg !== void 0) out.alg = p.alg;
-    return out;
-  }
-  function termToJson(term) {
-    switch (term.kind) {
-      case "input":
-        return "input";
-      case "select":
-        return { op: "select", pred: predToJson(term.pred), in: termToJson(term.of) };
-      case "union":
-        return { op: "union", left: termToJson(term.left), right: termToJson(term.right) };
-      case "intersect":
-        return { op: "intersect", left: termToJson(term.left), right: termToJson(term.right) };
-      case "mask": {
-        const policy = term.policy.kind === "trust" ? { trust: predToJson(term.policy.pred) } : term.policy.kind;
-        return { op: "mask", policy, in: termToJson(term.of) };
-      }
-      case "group": {
-        const key = term.key.kind === "const" ? { const: term.key.prop } : term.key.kind;
-        return { op: "group", key, in: termToJson(term.of) };
-      }
-      case "prune":
-        return {
-          op: "prune",
-          keep: term.keep === "all" ? "all" : strMatchToJson(term.keep),
-          in: termToJson(term.of)
-        };
-      case "expand": {
-        const out = {
-          op: "expand",
-          role: strMatchToJson(term.role),
-          schema: schemaRefToJson(term.schema)
-        };
-        if (term.reading !== void 0) out["reading"] = schemaRefToJson(term.reading);
-        out["in"] = termToJson(term.of);
-        return out;
-      }
-      case "fix": {
-        const out = {
-          op: "fix",
-          schema: schemaRefToJson(term.schema),
-          entity: term.entity
-        };
-        if (term.bindings !== void 0 && term.bindings.size > 0) {
-          const bindings = Object.fromEntries(
-            [...term.bindings].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-          );
-          out["bindings"] = bindings;
-        }
-        return out;
-      }
-      case "resolve":
-        return { op: "resolve", schema: schemaToJson(term.schema), in: termToJson(term.of) };
-    }
-  }
-  function schemaRefToJson(ref) {
-    return ref.kind === "name" ? ref.name : { pinned: ref.hash };
-  }
-  function jsonToCbor(v) {
-    if (typeof v === "string") return tstr(v);
-    if (typeof v === "number") return float(v);
-    if (typeof v === "boolean") return bool(v);
-    if (Array.isArray(v)) return array(v.map(jsonToCbor));
-    if (typeof v === "object" && v !== null) {
-      return map(
-        Object.entries(v).map(([k, x]) => [
-          k,
-          jsonToCbor(x)
-        ])
-      );
-    }
-    throw new Error("json value outside the CBOR profile (null/undefined are not representable)");
-  }
-  function termCanonicalBytes(term) {
-    return encode(jsonToCbor(termToJson(term)));
-  }
-  function termHash(term) {
-    return contentAddress(termCanonicalBytes(term));
-  }
-  function schemaHash(schema) {
-    const body = schemaToJson({ props: schema.props, default: schema.default });
-    return contentAddress(encode(jsonToCbor(body)));
-  }
-
-  // packages/algebra/src/syntax/evidence-codec.ts
-  var DEFAULT_READING_APPEARANCE_LIMITS = Object.freeze({
-    artifactBytes: 16777216,
-    syntaxDepth: 64,
-    syntaxNodes: 16384
-  });
-
   // packages/algebra/src/syntax/pred.ts
   function resolveParam(p, bindings) {
     if (typeof p !== "object") return p;
@@ -3764,8 +3564,221 @@
       case "expand":
       case "resolve":
         return termContainsInView(t.of);
+      default:
+        return unknownTermKind(t);
     }
   }
+  function unknownTermKind(t) {
+    const kind = String(t?.kind);
+    throw new Error(
+      kind === "difference" ? 'unknown term kind "difference": the operator was removed from the algebra (rhizomatic issue #202)' : `unknown term kind "${kind}"`
+    );
+  }
+
+  // packages/algebra/src/syntax/term-io.ts
+  function paramToJson(v) {
+    return typeof v === "object" ? { hole: v.name } : v;
+  }
+  function strMatchToJson(m) {
+    switch (m.kind) {
+      case "exact":
+        return { exact: m.value };
+      case "prefix":
+        return { prefix: m.value };
+      case "inSet":
+        return { inSet: [...m.values] };
+      case "aliased": {
+        const a = { name: m.name };
+        if (m.via !== void 0) a["via"] = m.via;
+        if (m.trust !== void 0) a["trust"] = predToJson(m.trust);
+        return { aliased: a };
+      }
+    }
+  }
+  function valMatchToJson(m) {
+    switch (m.kind) {
+      case "vcmp":
+        return { vcmp: { cmp: m.cmp, value: paramToJson(m.value) } };
+      case "between":
+        return { between: [m.lo, m.hi] };
+      case "inSet":
+        return { inSet: [...m.values] };
+    }
+  }
+  function ppredToJson(p) {
+    const out = {};
+    if (p.role !== void 0) out["role"] = strMatchToJson(p.role);
+    if (p.targetEntity !== void 0) {
+      out["targetEntity"] = p.targetEntity.kind === "const" ? p.targetEntity.id : p.targetEntity.kind === "hole" ? { hole: p.targetEntity.name } : { var: "root" };
+    }
+    if (p.targetDelta !== void 0) out["targetDelta"] = p.targetDelta;
+    if (p.context !== void 0) out["context"] = strMatchToJson(p.context);
+    if (p.targetIsPrimitive !== void 0) out["targetIsPrimitive"] = p.targetIsPrimitive;
+    if (p.targetValue !== void 0) out["targetValue"] = valMatchToJson(p.targetValue);
+    return out;
+  }
+  function predToJson(pred) {
+    switch (pred.kind) {
+      case "true":
+        return "true";
+      case "false":
+        return "false";
+      case "match":
+        return {
+          match: {
+            field: pred.field,
+            cmp: pred.cmp,
+            const: Array.isArray(pred.constant) ? [...pred.constant] : paramToJson(pred.constant)
+          }
+        };
+      case "hasPointer":
+        return { hasPointer: ppredToJson(pred.ppred) };
+      case "and":
+        return { and: [predToJson(pred.left), predToJson(pred.right)] };
+      case "or":
+        return { or: [predToJson(pred.left), predToJson(pred.right)] };
+      case "not":
+        return { not: predToJson(pred.pred) };
+      case "actsFor":
+        return { actsFor: { root: pred.root, policy: pred.policy } };
+      case "inView":
+        return {
+          inView: {
+            term: termToJson(pred.term),
+            field: pred.field,
+            extract: pred.extract.kind === "field" ? { field: pred.extract.field } : { role: pred.extract.role }
+          }
+        };
+    }
+  }
+  function orderToJson(o) {
+    switch (o.kind) {
+      case "byTimestamp":
+        return { byTimestamp: o.dir };
+      case "byValidFrom":
+        return { byValidFrom: o.dir };
+      case "byAuthorRank":
+        return { byAuthorRank: [...o.authors] };
+      case "byPred":
+        return { byPred: { pred: predToJson(o.pred), then: orderToJson(o.then) } };
+      case "chain":
+        return { chain: o.orders.map(orderToJson) };
+      case "lexById":
+        return "lexById";
+    }
+  }
+  function policyToJson(pp) {
+    switch (pp.kind) {
+      case "pick":
+        return { pick: { order: orderToJson(pp.order) } };
+      case "all":
+        return pp.distinct === true ? { all: { order: orderToJson(pp.order), distinct: true } } : { all: { order: orderToJson(pp.order) } };
+      case "merge":
+        return { merge: pp.fn };
+      case "conflicts":
+        return { conflicts: { order: orderToJson(pp.order) } };
+      case "absentAs":
+        return { absentAs: { const: pp.constant, then: policyToJson(pp.then) } };
+    }
+  }
+  function schemaToJson(p) {
+    const props = Object.fromEntries(
+      [...p.props].map(([key, policy]) => [key, policyToJson(policy)])
+    );
+    const out = { props, default: policyToJson(p.default) };
+    if (p.name !== void 0) out.name = p.name;
+    if (p.alg !== void 0) out.alg = p.alg;
+    return out;
+  }
+  function termToJson(term) {
+    switch (term.kind) {
+      case "input":
+        return "input";
+      case "select":
+        return { op: "select", pred: predToJson(term.pred), in: termToJson(term.of) };
+      case "union":
+        return { op: "union", left: termToJson(term.left), right: termToJson(term.right) };
+      case "intersect":
+        return { op: "intersect", left: termToJson(term.left), right: termToJson(term.right) };
+      case "mask": {
+        const policy = term.policy.kind === "trust" ? { trust: predToJson(term.policy.pred) } : term.policy.kind;
+        return { op: "mask", policy, in: termToJson(term.of) };
+      }
+      case "group": {
+        const key = term.key.kind === "const" ? { const: term.key.prop } : term.key.kind;
+        return { op: "group", key, in: termToJson(term.of) };
+      }
+      case "prune":
+        return {
+          op: "prune",
+          keep: term.keep === "all" ? "all" : strMatchToJson(term.keep),
+          in: termToJson(term.of)
+        };
+      case "expand": {
+        const out = {
+          op: "expand",
+          role: strMatchToJson(term.role),
+          schema: schemaRefToJson(term.schema)
+        };
+        if (term.reading !== void 0) out["reading"] = schemaRefToJson(term.reading);
+        out["in"] = termToJson(term.of);
+        return out;
+      }
+      case "fix": {
+        const out = {
+          op: "fix",
+          schema: schemaRefToJson(term.schema),
+          entity: term.entity
+        };
+        if (term.bindings !== void 0 && term.bindings.size > 0) {
+          const bindings = Object.fromEntries(
+            [...term.bindings].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+          );
+          out["bindings"] = bindings;
+        }
+        return out;
+      }
+      case "resolve":
+        return { op: "resolve", schema: schemaToJson(term.schema), in: termToJson(term.of) };
+      default:
+        return unknownTermKind(term);
+    }
+  }
+  function schemaRefToJson(ref) {
+    return ref.kind === "name" ? ref.name : { pinned: ref.hash };
+  }
+  function jsonToCbor(v) {
+    if (typeof v === "string") return tstr(v);
+    if (typeof v === "number") return float(v);
+    if (typeof v === "boolean") return bool(v);
+    if (Array.isArray(v)) return array(v.map(jsonToCbor));
+    if (typeof v === "object" && v !== null) {
+      return map(
+        Object.entries(v).map(([k, x]) => [
+          k,
+          jsonToCbor(x)
+        ])
+      );
+    }
+    throw new Error("json value outside the CBOR profile (null/undefined are not representable)");
+  }
+  function termCanonicalBytes(term) {
+    return encode(jsonToCbor(termToJson(term)));
+  }
+  function termHash(term) {
+    return contentAddress(termCanonicalBytes(term));
+  }
+  function schemaHash(schema) {
+    const body = schemaToJson({ props: schema.props, default: schema.default });
+    return contentAddress(encode(jsonToCbor(body)));
+  }
+
+  // packages/algebra/src/syntax/evidence-codec.ts
+  var DEFAULT_READING_APPEARANCE_LIMITS = Object.freeze({
+    artifactBytes: 16777216,
+    syntaxDepth: 64,
+    syntaxNodes: 16384
+  });
 
   // packages/algebra/src/syntax/term-json.ts
   var CMPS = ["eq", "neq", "lt", "lte", "gt", "gte", "prefix", "inSet"];
@@ -4153,11 +4166,7 @@
   };
   function parseTermImpl(raw) {
     if (raw === "input") return { kind: "input" };
-    const op = typeof raw === "object" && raw !== null ? raw["op"] : void 0;
-    if (typeof op === "string" && Object.prototype.hasOwnProperty.call(REMOVED_OPS, op)) {
-      throw new ParseError("unknown-op", REMOVED_OPS[op], raw, "op");
-    }
-    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
+    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS, REMOVED_OPS);
     switch (tag) {
       case "select":
         return { kind: "select", pred: parsePred(o["pred"]), of: parseTerm(o["in"]) };
@@ -5072,6 +5081,8 @@
           view: resolveView(bindReadingVariables(term.schema, bindings), of.hview)
         };
       }
+      default:
+        return unknownTermKind(term);
     }
   }
   function evalTerm(term, input, now, root, registry, bindings, memo) {
@@ -5280,11 +5291,16 @@
         case "resolve":
           walk(t.of, b);
           return;
+        default:
+          unknownTermKind(t);
       }
     };
     const top = term.kind === "resolve" ? term.of : term;
-    if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix")
+    if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix") {
+      const dset = ["input", "select", "union", "intersect", "mask"];
+      if (!dset.includes(top.kind)) unknownTermKind(top);
       return { anchored: false, reason: "result-sort" };
+    }
     try {
       walk(term, bindings);
     } catch (e) {
@@ -5381,6 +5397,8 @@
         case "fix":
           out.push(t.schema);
           return;
+        default:
+          unknownTermKind(t);
       }
     };
     walk(term);
@@ -5409,6 +5427,8 @@
           if (t.reading !== void 0) out.push(t.reading);
           walk(t.of);
           return;
+        default:
+          unknownTermKind(t);
       }
     };
     walk(term);

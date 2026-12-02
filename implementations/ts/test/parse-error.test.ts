@@ -69,3 +69,17 @@ it("refuses a term that says difference, and names select with not and issue 202
   expect(error.message).toContain('{"not": q}');
   expect(error.message).toContain("issue #202");
 });
+
+it("reads the op of a term once: an op that changes between reads cannot turn union into intersect", () => {
+  let reads = 0;
+  const raw = {
+    get op() {
+      reads += 1;
+      return reads === 1 ? "union" : "intersect";
+    },
+    left: "input",
+    right: { op: "select", pred: "false", in: "input" },
+  };
+  expect(parseTerm(raw).kind).toBe("union");
+  expect(reads).toBe(1);
+});

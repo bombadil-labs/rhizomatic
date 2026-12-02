@@ -1366,6 +1366,35 @@
     }
   }
 
+  // packages/algebra/src/syntax/term-analysis.ts
+  function termContainsInView(t) {
+    switch (t.kind) {
+      case "input":
+      case "fix":
+        return false;
+      case "select":
+        return predContainsInView(t.pred) || termContainsInView(t.of);
+      case "union":
+      case "intersect":
+        return termContainsInView(t.left) || termContainsInView(t.right);
+      case "mask":
+        return t.policy.kind === "trust" && predContainsInView(t.policy.pred) || termContainsInView(t.of);
+      case "group":
+      case "prune":
+      case "expand":
+      case "resolve":
+        return termContainsInView(t.of);
+      default:
+        return unknownTermKind(t);
+    }
+  }
+  function unknownTermKind(t) {
+    const kind = String(t?.kind);
+    throw new Error(
+      kind === "difference" ? 'unknown term kind "difference": the operator was removed from the algebra (rhizomatic issue #202)' : `unknown term kind "${kind}"`
+    );
+  }
+
   // packages/algebra/src/resolve-kernel/resolution.ts
   function isBytesView(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v) && v.value instanceof Uint8Array;
@@ -1760,27 +1789,6 @@
   }
   function fork(a, p) {
     return a.filtered(p);
-  }
-
-  // packages/algebra/src/syntax/term-analysis.ts
-  function termContainsInView(t) {
-    switch (t.kind) {
-      case "input":
-      case "fix":
-        return false;
-      case "select":
-        return predContainsInView(t.pred) || termContainsInView(t.of);
-      case "union":
-      case "intersect":
-        return termContainsInView(t.left) || termContainsInView(t.right);
-      case "mask":
-        return t.policy.kind === "trust" && predContainsInView(t.policy.pred) || termContainsInView(t.of);
-      case "group":
-      case "prune":
-      case "expand":
-      case "resolve":
-        return termContainsInView(t.of);
-    }
   }
 
   // packages/algebra/src/resolve/eval.ts
@@ -2178,6 +2186,8 @@
           view: resolveView(bindReadingVariables(term.schema, bindings), of.hview)
         };
       }
+      default:
+        return unknownTermKind(term);
     }
   }
   function evalTerm(term, input, now, root, registry, bindings, memo) {
@@ -2348,9 +2358,12 @@
   function asOpenMap(x, what) {
     return asRecord(x, what);
   }
-  function asDispatched(x, what, tagKey, table) {
+  function asDispatched(x, what, tagKey, table, removed = {}) {
     const raw = asRecord(x, what);
     const tag = raw[tagKey];
+    if (typeof tag === "string" && Object.prototype.hasOwnProperty.call(removed, tag)) {
+      throw new ParseError("unknown-op", removed[tag], x, tagKey);
+    }
     if (typeof tag !== "string" || !Object.prototype.hasOwnProperty.call(table, tag)) {
       throw new ParseError(
         "unknown-op",
@@ -4467,11 +4480,7 @@
   };
   function parseTermImpl(raw) {
     if (raw === "input") return { kind: "input" };
-    const op = typeof raw === "object" && raw !== null ? raw["op"] : void 0;
-    if (typeof op === "string" && Object.prototype.hasOwnProperty.call(REMOVED_OPS, op)) {
-      throw new ParseError("unknown-op", REMOVED_OPS[op], raw, "op");
-    }
-    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
+    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS, REMOVED_OPS);
     switch (tag) {
       case "select":
         return { kind: "select", pred: parsePred(o["pred"]), of: parseTerm(o["in"]) };

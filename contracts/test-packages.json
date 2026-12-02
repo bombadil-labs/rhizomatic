@@ -65,6 +65,7 @@
     "test/reactor-deprecations.test.ts": "integration",
     "test/reactor.test.ts": "peer",
     "test/reflective.test.ts": "peer",
+    "test/removed-native-terms.test.ts": "peer",
     "test/resolve.test.ts": "algebra",
     "test/schema-deltas.test.ts": "algebra",
     "test/set.test.ts": "algebra",
