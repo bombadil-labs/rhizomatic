@@ -112,9 +112,13 @@ export function asDispatched(
   what: string,
   tagKey: string,
   table: Readonly<Record<string, readonly string[]>>,
+  removed: Readonly<Record<string, string>> = {},
 ): { o: Record<string, unknown>; tag: string } {
   const raw = asRecord(x, what);
   const tag = raw[tagKey];
+  if (typeof tag === "string" && Object.prototype.hasOwnProperty.call(removed, tag)) {
+    throw new ParseError("unknown-op", removed[tag]!, x, tagKey);
+  }
   if (typeof tag !== "string" || !Object.prototype.hasOwnProperty.call(table, tag)) {
     throw new ParseError(
       "unknown-op",

@@ -29,7 +29,6 @@ const TERM_KEYS: Readonly<Record<string, readonly string[]>> = {
   select: ["op", "pred", "in"],
   union: ["op", "left", "right"],
   intersect: ["op", "left", "right"],
-  difference: ["op", "of", "without"],
   mask: ["op", "policy", "in"],
   group: ["op", "key", "in"],
   prune: ["op", "keep", "in"],
@@ -456,11 +455,18 @@ export function parseTerm(raw: unknown): Term {
   return withParseError(raw, () => parseTermImpl(raw));
 }
 
+// A removed operator is refused by name, with its replacement, never read as an unknown one.
+const REMOVED_OPS: Readonly<Record<string, string>> = {
+  difference:
+    "the operator `difference` was removed from the algebra (rhizomatic issue #202); to exclude " +
+    'deltas, write `select` with the predicate {"and": [p, {"not": q}]}',
+};
+
 function parseTermImpl(raw: unknown): Term {
   if (raw === "input") return { kind: "input" };
-  // Dispatched node: the `op` is checked first (the §8 tag rule), then the keys are checked
-  // against exactly that operator's row of the closed grammar (issue #25).
-  const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
+  // Dispatched node: the `op` is read once and checked first (the §8 tag rule), then the keys are
+  // checked against exactly that operator's row of the closed grammar (issue #25).
+  const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS, REMOVED_OPS);
   switch (tag) {
     case "select":
       return { kind: "select", pred: parsePred(o["pred"]), of: parseTerm(o["in"]) };
@@ -468,8 +474,6 @@ function parseTermImpl(raw: unknown): Term {
       return { kind: "union", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
     case "intersect":
       return { kind: "intersect", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
-    case "difference":
-      return { kind: "difference", of: parseTerm(o["of"]), without: parseTerm(o["without"]) };
     case "mask":
       return { kind: "mask", policy: parseMaskPolicy(o["policy"]), of: parseTerm(o["in"]) };
     case "group":

@@ -1649,9 +1649,12 @@
   function asOpenMap(x, what) {
     return asRecord(x, what);
   }
-  function asDispatched(x, what, tagKey, table) {
+  function asDispatched(x, what, tagKey, table, removed = {}) {
     const raw = asRecord(x, what);
     const tag = raw[tagKey];
+    if (typeof tag === "string" && Object.prototype.hasOwnProperty.call(removed, tag)) {
+      throw new ParseError("unknown-op", removed[tag], x, tagKey);
+    }
     if (typeof tag !== "string" || !Object.prototype.hasOwnProperty.call(table, tag)) {
       throw new ParseError(
         "unknown-op",
@@ -3425,6 +3428,48 @@
     return "verified";
   }
 
+  // packages/algebra/src/syntax/term-analysis.ts
+  function termContainsInView(t) {
+    switch (t.kind) {
+      case "input":
+      case "fix":
+        return false;
+      case "select":
+        return predContainsInView(t.pred) || termContainsInView(t.of);
+      case "union":
+      case "intersect":
+        return termContainsInView(t.left) || termContainsInView(t.right);
+      case "mask":
+        return t.policy.kind === "trust" && predContainsInView(t.policy.pred) || termContainsInView(t.of);
+      case "group":
+      case "prune":
+      case "expand":
+      case "resolve":
+        return termContainsInView(t.of);
+      default:
+        return unknownTermKind(t);
+    }
+  }
+  var KINDS = {
+    input: true,
+    select: true,
+    union: true,
+    intersect: true,
+    mask: true,
+    group: true,
+    prune: true,
+    expand: true,
+    fix: true,
+    resolve: true
+  };
+  var TERM_KINDS = new Set(Object.keys(KINDS));
+  function unknownTermKind(t) {
+    const kind = String(t?.kind);
+    throw new Error(
+      kind === "difference" ? 'unknown term kind "difference": the operator was removed from the algebra (rhizomatic issue #202)' : `unknown term kind "${kind}"`
+    );
+  }
+
   // packages/algebra/src/syntax/term-io.ts
   function paramToJson(v) {
     return typeof v === "object" ? { hole: v.name } : v;
@@ -3550,8 +3595,6 @@
         return { op: "union", left: termToJson(term.left), right: termToJson(term.right) };
       case "intersect":
         return { op: "intersect", left: termToJson(term.left), right: termToJson(term.right) };
-      case "difference":
-        return { op: "difference", of: termToJson(term.of), without: termToJson(term.without) };
       case "mask": {
         const policy = term.policy.kind === "trust" ? { trust: predToJson(term.policy.pred) } : term.policy.kind;
         return { op: "mask", policy, in: termToJson(term.of) };
@@ -3592,6 +3635,8 @@
       }
       case "resolve":
         return { op: "resolve", schema: schemaToJson(term.schema), in: termToJson(term.of) };
+      default:
+        return unknownTermKind(term);
     }
   }
   function schemaRefToJson(ref) {
@@ -3624,36 +3669,12 @@
     syntaxNodes: 16384
   });
 
-  // packages/algebra/src/syntax/term-analysis.ts
-  function termContainsInView(t) {
-    switch (t.kind) {
-      case "input":
-      case "fix":
-        return false;
-      case "select":
-        return predContainsInView(t.pred) || termContainsInView(t.of);
-      case "union":
-      case "intersect":
-        return termContainsInView(t.left) || termContainsInView(t.right);
-      case "difference":
-        return termContainsInView(t.of) || termContainsInView(t.without);
-      case "mask":
-        return t.policy.kind === "trust" && predContainsInView(t.policy.pred) || termContainsInView(t.of);
-      case "group":
-      case "prune":
-      case "expand":
-      case "resolve":
-        return termContainsInView(t.of);
-    }
-  }
-
   // packages/algebra/src/syntax/term-json.ts
   var CMPS = ["eq", "neq", "lt", "lte", "gt", "gte", "prefix", "inSet"];
   var TERM_KEYS = {
     select: ["op", "pred", "in"],
     union: ["op", "left", "right"],
     intersect: ["op", "left", "right"],
-    difference: ["op", "of", "without"],
     mask: ["op", "policy", "in"],
     group: ["op", "key", "in"],
     prune: ["op", "keep", "in"],
@@ -4029,9 +4050,12 @@
   function parseTerm(raw) {
     return withParseError(raw, () => parseTermImpl(raw));
   }
+  var REMOVED_OPS = {
+    difference: 'the operator `difference` was removed from the algebra (rhizomatic issue #202); to exclude deltas, write `select` with the predicate {"and": [p, {"not": q}]}'
+  };
   function parseTermImpl(raw) {
     if (raw === "input") return { kind: "input" };
-    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
+    const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS, REMOVED_OPS);
     switch (tag) {
       case "select":
         return { kind: "select", pred: parsePred(o["pred"]), of: parseTerm(o["in"]) };
@@ -4039,8 +4063,6 @@
         return { kind: "union", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
       case "intersect":
         return { kind: "intersect", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
-      case "difference":
-        return { kind: "difference", of: parseTerm(o["of"]), without: parseTerm(o["without"]) };
       case "mask":
         return { kind: "mask", policy: parseMaskPolicy(o["policy"]), of: parseTerm(o["in"]) };
       case "group":
@@ -4612,17 +4634,6 @@
         );
         return dsetResult(fork(left.set, (d) => right.set.has(d.id)));
       }
-      case "difference": {
-        const of = expectDSet(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "difference"
-        );
-        const without = expectDSet(
-          evalTermWithin(term.without, input, root, registry, bindings, budget, memo),
-          "difference"
-        );
-        return dsetResult(fork(of.set, (d) => !without.set.has(d.id)));
-      }
       case "mask": {
         const of = expectDSet(
           evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
@@ -4758,6 +4769,8 @@
           view: resolveView(bindReadingVariables(term.schema, bindings), of.hview)
         };
       }
+      default:
+        return unknownTermKind(term);
     }
   }
   function evalTerm(term, input, now, root, registry, bindings, memo) {
@@ -4922,10 +4935,6 @@
           walk(t.left, b);
           walk(t.right, b);
           return;
-        case "difference":
-          walk(t.of, b);
-          walk(t.without, b);
-          return;
         case "mask":
           if (t.policy.kind === "trust") pred(t.policy.pred, b);
           walk(t.of, b);
@@ -4955,11 +4964,15 @@
         case "resolve":
           walk(t.of, b);
           return;
+        default:
+          unknownTermKind(t);
       }
     };
     const top = term.kind === "resolve" ? term.of : term;
-    if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix")
+    if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix") {
+      if (!TERM_KINDS.has(top.kind)) unknownTermKind(top);
       return { anchored: false, reason: "result-sort" };
+    }
     try {
       walk(term, bindings);
     } catch (e) {

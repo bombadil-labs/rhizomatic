@@ -221,10 +221,6 @@ impl Analyzer<'_> {
                 self.walk(left, b)?;
                 self.walk(right, b)
             }
-            Term::Difference { of, without } => {
-                self.walk(of, b)?;
-                self.walk(without, b)
-            }
             Term::Mask { policy, of } => {
                 if let MaskPolicy::Trust(p) = policy {
                     self.pred(p, b)?;

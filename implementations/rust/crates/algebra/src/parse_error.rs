@@ -109,11 +109,9 @@ pub(crate) fn diagnose_term(raw: &Value, path: &str) -> Option<ParseError> {
         }
         "expand" => {
             if let Some(role) = o.get("role") {
-                if let Some(err) = diagnose_match(
-                    role,
-                    &at(path, "role"),
-                    &["exact", "prefix", "inSet", "aliased"],
-                ) {
+                if let Some(err) =
+                    diagnose_match(role, &at(path, "role"), &crate::term_json::STR_MATCH_TAGS)
+                {
                     return Some(err);
                 }
             }
@@ -134,18 +132,16 @@ pub(crate) fn diagnose_term(raw: &Value, path: &str) -> Option<ParseError> {
         }
         "prune" => {
             if let Some(value) = o.get("keep") {
-                if let Some(err) = diagnose_match(
-                    value,
-                    &at(path, "keep"),
-                    &["exact", "prefix", "inSet", "aliased"],
-                ) {
+                if let Some(err) =
+                    diagnose_match(value, &at(path, "keep"), &crate::term_json::STR_MATCH_TAGS)
+                {
                     return Some(err);
                 }
             }
         }
         _ => {}
     }
-    for child in ["in", "left", "right", "of", "without"] {
+    for child in ["in", "left", "right"] {
         if let Some(value) = o.get(child) {
             if let Some(err) = diagnose_term(value, &at(path, child)) {
                 return Some(err);
@@ -157,9 +153,17 @@ pub(crate) fn diagnose_term(raw: &Value, path: &str) -> Option<ParseError> {
 
 pub(crate) fn diagnose_pred(raw: &Value, path: &str) -> Option<ParseError> {
     let o = raw.as_object()?;
-    const TAGS: &[&str] = &["match", "hasPointer", "and", "or", "not", "inView"];
-    if let Some(err) = unknown_key(o, path, TAGS) {
+    if let Some(err) = unknown_key(o, path, &crate::term_json::PRED_TAGS) {
         return Some(err);
+    }
+    if let Some(a) = o.get("actsFor").and_then(Value::as_object) {
+        let apath = at(path, "actsFor");
+        if let Some(err) = unknown_key(a, &apath, &["root", "policy"]) {
+            return Some(err);
+        }
+        if let Some(policy) = a.get("policy") {
+            return diagnose_tag(policy, &at(&apath, "policy"), &["kind", "scope"]);
+        }
     }
     if let Some(m) = o.get("match").and_then(Value::as_object) {
         let mpath = at(path, "match");
@@ -188,11 +192,9 @@ pub(crate) fn diagnose_pred(raw: &Value, path: &str) -> Option<ParseError> {
         }
         for child in ["role", "context"] {
             if let Some(value) = p.get(child) {
-                if let Some(err) = diagnose_match(
-                    value,
-                    &at(&ppath, child),
-                    &["exact", "prefix", "inSet", "aliased"],
-                ) {
+                if let Some(err) =
+                    diagnose_match(value, &at(&ppath, child), &crate::term_json::STR_MATCH_TAGS)
+                {
                     return Some(err);
                 }
             }
@@ -211,7 +213,7 @@ pub(crate) fn diagnose_pred(raw: &Value, path: &str) -> Option<ParseError> {
             return diagnose_match(
                 value,
                 &at(&ppath, "targetValue"),
-                &["vcmp", "between", "inSet"],
+                &crate::term_json::VAL_MATCH_TAGS,
             );
         }
     }
@@ -238,7 +240,11 @@ pub(crate) fn diagnose_pred(raw: &Value, path: &str) -> Option<ParseError> {
             }
         }
         if let Some(value) = iv.get("extract") {
-            return diagnose_tag(value, &at(&ivpath, "extract"), &["field", "role"]);
+            return diagnose_tag(
+                value,
+                &at(&ivpath, "extract"),
+                &crate::term_json::EXTRACT_TAGS,
+            );
         }
     }
     None
@@ -311,7 +317,7 @@ fn diagnose_mask(raw: &Value, path: &str) -> Option<ParseError> {
 
 fn diagnose_policy(raw: &Value, path: &str) -> Option<ParseError> {
     let o = raw.as_object()?;
-    if let Some(err) = unknown_key(o, path, &["pick", "all", "merge", "conflicts", "absentAs"]) {
+    if let Some(err) = unknown_key(o, path, &crate::term_json::POLICY_TAGS) {
         return Some(err);
     }
     for (tag, keys) in [
@@ -340,17 +346,7 @@ fn diagnose_policy(raw: &Value, path: &str) -> Option<ParseError> {
 
 fn diagnose_order(raw: &Value, path: &str) -> Option<ParseError> {
     let o = raw.as_object()?;
-    if let Some(err) = unknown_key(
-        o,
-        path,
-        &[
-            "byTimestamp",
-            "byValidFrom",
-            "byAuthorRank",
-            "byPred",
-            "chain",
-        ],
-    ) {
+    if let Some(err) = unknown_key(o, path, &crate::term_json::ORDER_TAGS) {
         return Some(err);
     }
     if let Some(bp) = o.get("byPred").and_then(Value::as_object) {

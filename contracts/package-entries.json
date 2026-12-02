@@ -390,7 +390,8 @@
           "values": [
             "bindReadingVariables",
             "evalPredOn",
-            "termContainsInView"
+            "termContainsInView",
+            "unknownTermKind"
           ],
           "types": [
             "Bindings",
@@ -425,6 +426,7 @@
         "readMaterializationDefinitions": "schema-load/command-definitions.ts",
         "sigOf": "delta/own.ts",
         "termContainsInView": "syntax/term-analysis.ts",
+        "unknownTermKind": "syntax/term-analysis.ts",
         "validBefore": "delta/own.ts",
         "validClaims": "delta/delta.ts",
         "validUntilOf": "delta/own.ts",

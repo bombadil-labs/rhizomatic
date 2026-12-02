@@ -9,6 +9,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### ⚠️ Breaking: the term operator `difference` is removed (issue #202)
+
+- A term with `{"op": "difference", …}` is refused at parse, in TS and Rust. The error kind is
+  `unknown-op` at the `op` path. The message names the replacement and issue #202.
+- Among the DSet operators, only `mask` and a `select` whose predicate reads other deltas can now
+  drop a member when a delta is added. Today those predicates use `inView`, `aliased` or `actsFor`. The algebra version stays `alg: 1` (SPEC-2 §8, ERRATA-2 E24).
+- The `Term` type loses its `difference` variant in TS and `Term::Difference` in Rust.
+- Migration: write `difference(select(p, X), select(q, X))` as
+  `select({"and": [p, {"not": q}]}, X)`.
+- Migration: when `without` is a term that `inView` admits (`input`, `select`, `union` or `mask`,
+  with no `inView` inside), write `difference(X, W)` as
+  `select({"not": {"inView": {"term": W, "field": "id", "extract": {"field": "id"}}}}, X)`. For
+  example, `difference(input, mask(drop, input))` becomes that `select` over `input` with
+  `W = mask(drop, input)`.
+
 ## 0.12.0-next.0 — 2026-12-02
 
 ### What this release is

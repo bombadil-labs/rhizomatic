@@ -1455,8 +1455,8 @@ that a vector can pin.
     *Where a schema body reads.* An anchored body (SPEC-17 §5) reads deltas only in these places:
     a `group` at the evaluation root; an `inView` or a `group const` pinned at the root, at a
     constant or at a bound hole; a `select`, which decides each delta by its predicate; a `mask`,
-    which decides a delta by its negation chains; a set operator (`union`, `intersect`,
-    `difference`), which decides a delta by its membership in both operands; an `expand`, which
+    which decides a delta by its negation chains; a set operator (`union`, `intersect`), which
+    decides a delta by its membership in both operands; an `expand`, which
     evaluates children; and a `fix`, whose body runs at its own entity. Constants and bound holes are static anchors. The HView-sort spine of
     a body (`prune` and `expand` over their operand) ends in a `group` or a `fix`. When it ends in
     a `group`, the HView id is the root. When it ends in a `fix`, the body reads nothing at its
@@ -1475,10 +1475,11 @@ that a vector can pin.
     - `mask`: by the SPEC-17 closure lemma, a member of `M_k` has the same negation status in the
       operand over `M_k` as over D. So the mask decides each delta of `X(D) ∩ M_k` the same way,
       and the hypothesis on the operand gives the rule.
-    - `union`, `intersect`, `difference`: these are not pointwise, because whether a delta stays
-      depends on its membership in the other operand. The rule holds by the hypothesis on both
-      operands: intersection with the one set `M_k` distributes over union, intersection and
-      difference, so `(X(D) ∩ M_k) op (Y(D) ∩ M_k) = (X(D) op Y(D)) ∩ M_k`.
+    - `union`, `intersect`: these are pointwise in the id. For one id, `union` is the OR of its
+      two membership bits and `intersect` is the AND. Another id cannot change those bits. So
+      the rule holds by the hypothesis on both operands: intersection with the one set `M_k`
+      distributes over union and intersection, and
+      `(X(D) ∩ M_k) op (Y(D) ∩ M_k) = (X(D) op Y(D)) ∩ M_k`.
 
     *The induction.* Go down V from the top. Take a level whose root a is in E_k. Every delta of D
     that points at a is in `S0(a)`, so it is in `M_k`. A `group` at a files only deltas that point
@@ -1557,8 +1558,8 @@ that a vector can pin.
     through `readFullSurface`), the SPEC-17 read cases through `readAnchored` with their scope
     and members, its scope cases through `fetchScope` with the exclusions as a pushdown, the
     negation-witness cases of `vectors/l2-reactor/governed.json` over the scope of the entities
-    the target points at, and the principal cases (slice 2 step 3). Of the 112 evaluation cases,
-    56 are anchored and 56 are not. The rejects, the parse and strict-key files, the schema
+    the target points at, and the principal cases (slice 2 step 3). Of the 108 evaluation cases,
+    56 are anchored and 52 are not. The rejects, the parse and strict-key files, the schema
     loads and the whole-set `governed` and `latestByKey` cases are not run again: a store adds
     nothing to a refusal, and a whole-set load is a full-surface read. Ingest, dispatch and the
     journal (transaction, atomic-transfer, materialization, command and peer families) move in

@@ -124,7 +124,7 @@ occurrences. No definition body is implicitly traversed through a reference.
 | ValMatch vcmp | Hole only when value is a hole |
 | EntityMatch, Hole, PrincipalPolicy, SchemaRefT, GroupKey, InViewExtract | none; EntityMatch hole is one node |
 | MaskPolicy trust | Pred |
-| Term select; union/intersect; difference | Pred, of Term; left/right Term; of/without Term respectively |
+| Term select; union/intersect | Pred, of Term; left/right Term respectively |
 | Term mask; group; prune | MaskPolicy, of Term; GroupKey, of Term; StrMatch unless keep=all, of Term respectively |
 | Term expand; fix; resolve | role StrMatch, SchemaRefT, optional reading SchemaRefT, of Term; SchemaRefT; inline Schema, of Term respectively |
 

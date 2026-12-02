@@ -94,13 +94,13 @@ const TERMS: Record<string, unknown> = {
     op: "group",
     key: "byRole",
     in: {
-      op: "difference",
-      of: {
+      op: "intersect",
+      left: {
         op: "select",
         pred: { hasPointer: { targetEntity: { var: "root" } } },
         in: { op: "mask", policy: "drop", in: "input" },
       },
-      without: {
+      right: {
         op: "select",
         pred: { match: { field: "author", cmp: "eq", const: AUTHORS[1] } },
         in: "input",

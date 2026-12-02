@@ -5,6 +5,7 @@
 import { b64uEncode } from "../delta/b64u.js";
 import { type CborValue, array, bool, encode, float, map, tstr } from "../delta/cbor.js";
 import type { Term } from "./model.js";
+import { unknownTermKind } from "./term-analysis.js";
 import { bytesToHex, contentAddress } from "../delta/hash.js";
 import type { Order, Schema, Policy } from "./model.js";
 import type { Hole, Pred, PPred, StrMatch, ValMatch } from "./pred.js";
@@ -159,8 +160,6 @@ export function termToJson(term: Term): unknown {
       return { op: "union", left: termToJson(term.left), right: termToJson(term.right) };
     case "intersect":
       return { op: "intersect", left: termToJson(term.left), right: termToJson(term.right) };
-    case "difference":
-      return { op: "difference", of: termToJson(term.of), without: termToJson(term.without) };
     case "mask": {
       const policy =
         term.policy.kind === "trust" ? { trust: predToJson(term.policy.pred) } : term.policy.kind;
@@ -203,6 +202,8 @@ export function termToJson(term: Term): unknown {
     }
     case "resolve":
       return { op: "resolve", schema: schemaToJson(term.schema), in: termToJson(term.of) };
+    default:
+      return unknownTermKind(term);
   }
 }
 

@@ -80,6 +80,7 @@ import type { GroupKey, SchemaRefT, Term } from "../syntax/model.js";
 import { ownField, validBefore } from "../delta/own.js";
 export type { GroupKey, MaskPolicy, SchemaRefT, Term } from "../syntax/model.js";
 export { termContainsInView } from "../syntax/term-analysis.js";
+import { unknownTermKind } from "../syntax/term-analysis.js";
 
 interface DSetResult {
   readonly sort: "dset";
@@ -441,18 +442,6 @@ function evalTermWithin(
       );
       return dsetResult(fork(left.set, (d) => right.set.has(d.id)));
     }
-    case "difference": {
-      // of ∖ without, keyed by id (SPEC-2 §4.9). Asymmetric operands `of`/`without`.
-      const of = expectDSet(
-        evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-        "difference",
-      );
-      const without = expectDSet(
-        evalTermWithin(term.without, input, root, registry, bindings, budget, memo),
-        "difference",
-      );
-      return dsetResult(fork(of.set, (d) => !without.set.has(d.id)));
-    }
     case "mask": {
       const of = expectDSet(
         evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
@@ -595,6 +584,8 @@ function evalTermWithin(
         view: resolveView(bindReadingVariables(term.schema, bindings), of.hview),
       };
     }
+    default:
+      return unknownTermKind(term);
   }
 }
 

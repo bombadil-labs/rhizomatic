@@ -60,7 +60,6 @@ export type Term =
   | { readonly kind: "select"; readonly pred: Pred; readonly of: Term }
   | { readonly kind: "union"; readonly left: Term; readonly right: Term }
   | { readonly kind: "intersect"; readonly left: Term; readonly right: Term }
-  | { readonly kind: "difference"; readonly of: Term; readonly without: Term }
   | { readonly kind: "mask"; readonly policy: MaskPolicy; readonly of: Term }
   | { readonly kind: "group"; readonly key: GroupKey; readonly of: Term }
   | { readonly kind: "prune"; readonly keep: "all" | StrMatch; readonly of: Term }

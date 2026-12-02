@@ -56,9 +56,9 @@ describe("l1-eval vectors (select/union/mask)", () => {
   }
 });
 
-// Set algebra over delta-sets: difference/intersect (SPEC-2 §4.9, ERRATA-2 E17). `rejects` pins the
-// §8 fail-closed guards — parse-time (unknown op, wrong operand keys) and eval-time (HView operand,
-// E9), so the guard drives parse ∘ eval and asserts a throw either way.
+// Set algebra over delta-sets: intersect (SPEC-2 §4.9, ERRATA-2 E17). `rejects` pins the §8
+// fail-closed guards — parse-time (unknown op, removed op, wrong operand keys) and eval-time (HView
+// operand, E9), so the guard drives parse ∘ eval and asserts a throw either way.
 const evalSetAlgebra = JSON.parse(
   readFileSync(resolve(here, "../../../vectors/l1-eval/eval-setalgebra.json"), "utf8"),
 ) as {
@@ -76,7 +76,7 @@ const setAlgebraSet = DeltaSet.from(
   evalSetAlgebra.fixture.deltas.map((d) => makeDelta(parseClaims(d.claims))),
 );
 
-describe("l1-eval set algebra vectors (difference/intersect)", () => {
+describe("l1-eval set algebra vectors (intersect)", () => {
   it("fixture ids match the pinned ids", () => {
     for (const d of evalSetAlgebra.fixture.deltas) {
       expect(makeDelta(parseClaims(d.claims)).id).toBe(d.id);
@@ -138,7 +138,7 @@ describe("l1-eval relational-completeness vectors", () => {
 
   it("Codd's identity: ∩ evaluates byte-identically to R − (R − S)", () => {
     const a = evalRelational.cases.find((c) => c.name === "intersect-of-instances");
-    const b = evalRelational.cases.find((c) => c.name === "intersect-via-double-difference");
+    const b = evalRelational.cases.find((c) => c.name === "intersect-via-double-minus");
     expect(a?.expectedCanonicalHex).toBeDefined();
     expect(a?.expectedCanonicalHex).toBe(b?.expectedCanonicalHex);
   });

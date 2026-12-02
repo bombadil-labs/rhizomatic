@@ -2564,13 +2564,6 @@
     },
     {
       "cfg": [],
-      "defines": "crate::eval::Term::Difference",
-      "hidden": false,
-      "kind": "variant",
-      "path": "rhizomatic::eval::Term::Difference"
-    },
-    {
-      "cfg": [],
       "defines": "crate::eval::Term::Expand",
       "hidden": false,
       "kind": "variant",

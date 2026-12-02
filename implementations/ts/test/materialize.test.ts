@@ -132,7 +132,7 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
     const emptyBag = parseTerm({
       op: "group",
       key: { const: "all" },
-      in: { op: "difference", of: "input", without: "input" },
+      in: { op: "select", pred: "false", in: "input" },
     });
     let include = false;
     r.register("external", bagTerm, ["movie:matrix"], now, undefined, () => ({

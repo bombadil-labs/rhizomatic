@@ -33,10 +33,6 @@ pub fn collect_refs(term: &Term) -> Vec<SchemaRef> {
                 walk(left, out);
                 walk(right, out);
             }
-            Term::Difference { of, without } => {
-                walk(of, out);
-                walk(without, out);
-            }
             Term::Expand { schema, of, .. } => {
                 out.push(schema.clone());
                 walk(of, out);
@@ -63,10 +59,6 @@ pub fn collect_reading_refs(term: &Term) -> Vec<SchemaRef> {
             Term::Union { left, right } | Term::Intersect { left, right } => {
                 walk(left, out);
                 walk(right, out);
-            }
-            Term::Difference { of, without } => {
-                walk(of, out);
-                walk(without, out);
             }
             Term::Expand { reading, of, .. } => {
                 if let Some(r) = reading {
@@ -412,12 +404,6 @@ impl ProgramInspection {
             Term::Union { left, right } | Term::Intersect { left, right } => {
                 let l = self.term(left, b);
                 let r = self.term(right, b);
-                (l == Some(ProgramSort::DSet) && r == Some(ProgramSort::DSet))
-                    .then_some(ProgramSort::DSet)
-            }
-            Term::Difference { of, without } => {
-                let l = self.term(of, b);
-                let r = self.term(without, b);
                 (l == Some(ProgramSort::DSet) && r == Some(ProgramSort::DSet))
                     .then_some(ProgramSort::DSet)
             }

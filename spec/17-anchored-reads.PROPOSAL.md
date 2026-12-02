@@ -81,7 +81,7 @@ name. The static check below decides it. A term that fails the check is **unanch
 
 | Form | Rule |
 |---|---|
-| `input`, `select`, `union`, `intersect`, `difference` | allowed; pointwise |
+| `input`, `select`, `union`, `intersect` | allowed; pointwise (`union` and `intersect` take the OR and the AND of the two membership bits of one id) |
 | predicates (`hasPointer`, `match`, `and`, `or`, `not`, …) | allowed when pure; `aliased` makes the term unanchored |
 | `mask drop`, `mask annotate` | allowed (closure lemma) |
 | `mask trust(p)` | allowed when `p` is allowed |

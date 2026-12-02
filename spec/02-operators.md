@@ -94,10 +94,9 @@ Normative semantics:
 
 - **The sub-term `t`** MUST be one of the reflection-free DSet-sort roots `input` | `select` |
   `union` | `mask`; any other root operator is rejected at parse time. This is an explicit
-  allowlist, not "any DSet-sort term": `difference`/`intersect` (§4.9), though DSet-sort, are
-  deliberately **not** admitted as reflective sub-terms in `alg: 1` — no consumer needs a
-  reflected view defined by exclusion, and adding them later is an additive, parse-visible
-  extension (§8, no bump). It is evaluated against the **ambient input** — the full
+  allowlist, not "any DSet-sort term": `intersect` (§4.9), though DSet-sort, is deliberately
+  **not** admitted as a reflective sub-term in `alg: 1`. Adding it later is an additive,
+  parse-visible extension (§8, no bump). It is evaluated against the **ambient input** — the full
   delta set the enclosing evaluation received, *not* the enclosing operator's operand — with the
   same ambient root and hole bindings. (A grant landing anywhere in the set may flip a negation's
   standing, even when the enclosing mask's operand is a narrow selection.) A `mask(annotate)`
@@ -160,7 +159,7 @@ alongside, as an auditable artifact. Running both is normal.
 
 ## 4. The Instruction Set
 
-Ten operators. Each entry: signature, semantics, notes.
+Nine operators. Each entry: signature, semantics, notes.
 
 ### 4.1 `select : Pred → DSet → DSet`
 
@@ -172,11 +171,9 @@ The σ of the system. Defines relevance boundaries; every schema begins here. Co
 
 ### 4.2 `union : DSet → DSet → DSet`
 
-Set union by `id`. Its companions `intersect` (∩) and `difference` (−) are first-class operators
-too — see §4.9. The three together are the boolean set algebra over delta sets. (Historically ∩/−
-were noted here as *derivable within one set* — `select(and(p,q))`, `select(and(p, not(q)))` — but
-that derivation only reaches predicates over a single delta; differencing one *term* against
-another needs the operator, ERRATA-2 E17.)
+Set union by `id`. Its companion `intersect` (∩) is a first-class operator too — see §4.9. The
+algebra has no set difference between terms (ERRATA-2 E24). A per-delta exclusion is
+`select(and(p, not(q)))`.
 
 ### 4.3 `mask : MaskPolicy → DSet → DSet`
 
@@ -260,33 +257,31 @@ Registry and the root variable:
 - Schema bodies are functions of their root: predicates may use the **root variable** (`targetEntity: {"var": "root"}`), resolved against the ambient root at evaluation time. A root-variable predicate evaluated with no ambient root matches nothing.
 - `fix` sets the ambient root to its entity explicitly (ignoring any enclosing root); `expand` sets it to each expanded target entity. `fix`'s optional `bindings` introduce the ambient hole environment (§6), flowing through `expand` beneath it.
 
-### 4.9 `difference` and `intersect` — the rest of the set algebra
+### 4.9 `intersect` — the companion of `union`
 
 ```
-difference : DSet → DSet → DSet        difference(of, without) = { d ∈ of : d.id ∉ ids(without) }
-intersect  : DSet → DSet → DSet        intersect(left, right)  = { d ∈ left : d.id ∈ ids(right) }
+intersect : DSet → DSet → DSet        intersect(left, right)  = { d ∈ left : d.id ∈ ids(right) }
 ```
 
-The two companions of `union` (§4.2). With `union` they close the boolean algebra over delta sets:
-`∪`, `∩`, `∖`. Both are **whole-delta, keyed by content-addressed `id`**, DSet-sort in and out, and
-nestable to any depth — a `difference` may difference against a `difference`, which the reflective
-`select(not(inView(…)))` route cannot express (it is stratified at depth 1, §3.1). This composability
-is the point: containers defined relative to other containers (read scope = active containers ∖
-excluded containers) need it (ERRATA-2 E17).
+`intersect` is whole-delta, keyed by content-addressed `id`, DSet-sort in and out, and nestable to
+any depth (ERRATA-2 E17).
 
 Pinned semantics:
 
-- **Keying is by `id` only** — membership in `without`/`right` is decided by delta id, the content
-  address, so identical claims from the same author collapse to one member (SPEC-1 §4.1) and the ops
-  inherit set semantics for free. Neither op inspects claims; they are pure set operations over the
-  operand results.
-- **`difference` is asymmetric**, hence `of`/`without` (not `left`/`right`): it keeps members of `of`
-  absent from `without`. `intersect` is symmetric and mirrors `union`'s `left`/`right`.
-- **The annotate tag channel does not survive** (§4.3, E14): if an operand is a `mask(annotate, …)`,
-  its `negated` tags are dropped — a set-op result is a plain DSet, never the `{ids, negated}` map.
-  The audit idiom stays `group(key, mask(annotate, …))` with no DSet op between.
-- **Empty operands are ordinary:** `intersect` with an empty operand is `∅`; `difference(of, ∅) =
-  of`; `difference(X, X) = ∅`. No set literals exist in the algebra (E17 Q7).
+- **Keying is by `id` only.** Membership in `right` is decided by delta id, the content address.
+  Identical claims from the same author collapse to one member (SPEC-1 §4.1). The operator does
+  not inspect claims.
+- **`intersect` is symmetric** and mirrors `union`'s `left`/`right`.
+- **The annotate tag channel does not survive** (§4.3, E14): if an operand is a
+  `mask(annotate, …)`, its `negated` tags are dropped. The result is a plain DSet, never the
+  `{ids, negated}` map. The audit idiom stays `group(key, mask(annotate, …))` with no DSet op
+  between.
+- **Empty operands are ordinary:** `intersect` with an empty operand is `∅`. No set literals
+  exist in the algebra (E17 Q7).
+- **No difference operator.** The algebra has no `difference` between terms (E24, issue #202).
+  So a set operator never drops a member when a delta is added. Among the DSet operators, only
+  `mask` and a `select` whose predicate reads other deltas can do that (§5). A per-delta
+  exclusion is `select(and(p, not(q)))`.
 
 ## 5. Evaluation Semantics
 
@@ -316,7 +311,7 @@ read.
 
 - **Deterministic (P5):** same term, same set, same `now` ⇒ identical canonical output. Conformance vectors test this byte-for-byte.
 - **Order-blind:** no operator may observe delta-set ordering or pointer ordering (SPEC-1 §4.1).
-- **Monotone where claimed:** `select`, `union`, `group`, `expand`, and `intersect` are monotone in `D` (more deltas in ⇒ superset of deltas out). `mask` and `resolve` are **not** monotone (a new negation can remove; a new claim can change a resolved value). `difference` is monotone in its `of` operand but **antitone in `without`**: a delta landing in the `without` sub-result *removes* an output, so the reactor must treat the `without` branch as a retraction source, exactly like a negation edge (SPEC-4 §4.3). This split is normative: it tells the reactor exactly which operators need retraction logic (SPEC-4 §4.3). A `select` whose predicate contains `inView` (§3.1) forfeits monotonicity: a delta landing anywhere can shrink the reflected set (a revocation negating a grant), removing previously selected deltas. Reflection-free `select` remains monotone.
+- **Monotone where claimed:** `select`, `union`, `group`, `expand`, and `intersect` are monotone in `D` (more deltas in ⇒ superset of deltas out). `mask` and `resolve` are **not** monotone (a new negation can remove; a new claim can change a resolved value). This split is normative: it tells the reactor exactly which operators need retraction logic (SPEC-4 §4.3). A `select` whose predicate reads only the candidate delta is monotone. A `select` whose predicate reads other deltas is not guaranteed to be monotone: a new delta can change what the predicate reads and remove a previously selected delta. Three predicate forms read other deltas today: `inView` (§3.1, a revocation negating a grant shrinks the reflected set), `aliased` (SPEC-9, a new negation of an alias mapping stops a spelling from matching) and `actsFor` (SPEC-14 §5, a new negation of a delegation removes an authority). No other form in the §3 grammar reads other deltas.
 - **Complexity envelope:** for a term `t` and set `D`, evaluation MUST be achievable in O(|D| · |t|) without indexes; the entire point of L4 is to do far better incrementally.
 
 Canonical result encodings (what the conformance vectors compare, byte for byte):
@@ -349,8 +344,8 @@ algebra expression `E` when `dec(eval(T, enc(db))) = E(db)` for every instance. 
 | Projection π_A | `group` + `prune(A)` — projection *with lineage*; set-semantic duplicate elimination is content addressing itself when re-asserted, or a View-boundary dedup (NOTE §4) |
 | Cartesian product × / Join ⋈ | **inexpressible as a term — proven** (NOTE Thm 2, from the no-minting lemma: every DSet-sort result ⊆ its input; no operator constructs a delta). Expressed by the system: joins are **materialized at write time** as multi-pointer deltas with `expand` as join *navigation*, and ad-hoc ×/⋈ is one L7 derivation stratum — an identified author emitting the pairs as signed deltas (NOTE Thm 3) |
 | Union ∪ | `union` |
-| Difference − | `difference(of, without)` (§4.9); `select(and(p, not(q)))` remains the single-set special case |
-| Intersection ∩ | `intersect(left, right)` (§4.9); `= R − (R − S)`, pinned as a vector |
+| Difference − | `select(and(p, not(q)))`: over the encoding, every expression of σ, ∪, ∩ and − is one `select` (NOTE-13 Lemma 3) |
+| Intersection ∩ | `intersect(left, right)` (§4.9); `= R − (R − S)` with − as `select` and `not`, pinned as a vector |
 | Rename ρ | absorbed at the boundaries — Schema prop naming and alias mapping at L5; product-side renames live inside the emitting derivation (NOTE Thm 3) |
 
 The former "honest open edge" is now a theorem with a defense: the no-minting lemma that makes ×
@@ -421,11 +416,11 @@ partition (the same hazard, one layer up, that SPEC-1 §5.1 pins for signatures)
 **Rejection message (SHOULD).** Because additive operators enter *without* an `alg` bump, an
 unrecognized tag most often means **version skew** — the term was authored by a newer witness.
 Implementations SHOULD name the offending tag and point at that possibility rather than emit a bare
-parse error, e.g. *"unknown operator `difference` — this term may have been generated by a newer
+parse error, e.g. *"unknown operator `intersect` — this term may have been generated by a newer
 rhizomatic/loam; check whether support for it shipped in a release you haven't installed."* Note
 the `alg` number **cannot** carry this diagnosis: an additive feature shares the `alg` of the
 witnesses that predate it (§4.9 entered at `alg: 1`, unchanged), so a per-node `alg` would not
-distinguish "supports `difference`" from "doesn't." The **tag name** is the actionable signal;
+distinguish "supports `intersect`" from "doesn't." The **tag name** is the actionable signal;
 this is also why `alg` stays on the wrapper and is not restated per node (ERRATA-2 E17).
 
 **Structured parse diagnosis (MUST, issue #39).** A Term or Pred JSON parser MUST expose a
@@ -444,10 +439,15 @@ This reconciles a contradiction in the prior text, which said both "adding an op
 version" *and* (for `inView`/`chain`) that parse-visible additions need no bump. The first was
 over-broad: an operator added to the closed §9 profile **is** parse-visible — an old parser hits an
 unknown `op` and rejects — so it enters under the parse-visible rule like any other closed-grammar
-extension. `inView` (§3.1), `chain` (SPEC-5 §3), and now `difference`/`intersect` (§4.9) all enter
-this way. The negative conformance vectors (`rejects[]` in `vectors/l1-eval/eval-setalgebra.json`)
-pin the fail-closed behavior across both witnesses — it is a parity requirement, not merely a
+extension. `inView` (§3.1), `chain` (SPEC-5 §3), and `intersect` (§4.9) all enter this way. The
+negative conformance vectors (`rejects[]` in `vectors/l1-eval/eval-setalgebra.json`) pin the
+fail-closed behavior across both witnesses — it is a parity requirement, not merely a
 consumer-protection one.
+
+**A removal is parse-visible too.** A removal gives no accepted form a new meaning. A current
+parser refuses the removed tag before evaluation, so a removal needs no `alg` bump. The message
+SHOULD name the replacement. `difference` is refused this way, with the `unknown-op` kind
+(ERRATA-2 E24).
 
 ## 9. Appendix: Term JSON Profile (Normative)
 
@@ -459,7 +459,6 @@ Term ::= "input"                                          // the delta set under
        | { "op": "select",     "pred": Pred, "in": Term }
        | { "op": "union",      "left": Term, "right": Term }
        | { "op": "intersect",  "left": Term, "right": Term }   // §4.9
-       | { "op": "difference", "of": Term,  "without": Term }  // §4.9 (asymmetric: of ∖ without)
        | { "op": "mask",    "policy": MaskPolicy, "in": Term }
        | { "op": "group",   "key": "byTargetContext" | "byRole" | { "const": string }, "in": Term }
        | { "op": "prune",   "keep": "all" | StrMatch, "in": Term }
@@ -498,8 +497,8 @@ Const ::= Primitive | Hole | [Primitive...]               // array form only wit
 Parse-time validation: the profile is a **closed enumeration** — an unrecognized `op` (or any
 unrecognized `policy` / `key` / `cmp` / `extract` / order / predicate tag) MUST be **rejected**,
 loudly, before evaluation (§8 fail-closed rule); never ignored or best-effort. `intersect` requires
-`left`/`right`; `difference` requires `of`/`without` (supplying `union`'s `left`/`right` to
-`difference`, or vice versa, is malformed). `prefix` requires string (or hole) operands; `match`
+`left`/`right`. A term with `"op": "difference"` is refused; the message names `select` with `not`
+as the replacement (E24). `prefix` requires string (or hole) operands; `match`
 with `cmp: inSet` requires an array const; `and`/`or` take exactly two operands; an empty `PPred`
 is rejected.
 `inView.term` must parse as a DSet-sort term (`"input"` | `select` | `union` | `mask`) and must
@@ -525,6 +524,5 @@ no operator consumes a View.
 - **Cost annotations:** should terms carry optional optimizer hints, or is that strictly an L4 concern?
 - **Reflective dispatch:** terms containing `inView` (§3.1) currently dispatch conservatively (every ingest may change the reflected set — SPEC-4 §4.2). Narrowing this — e.g., indexing the sub-term's own select predicates so only deltas relevant to the *reflected view* re-trigger — is an optimization awaiting a workload that needs it.
 - ~~**Reflective depth:**~~ **Closed (2026-07-21, issue #27).** Stratification at depth 1 is permanent, and the recursive case has two sanctioned routes selected by freshness requirement — see §3.1, "Resolving a recursive trusted set."
-- **Set-algebra incremental dispatch (E17 Q6):** `difference` is antitone in its `without` operand (§5) — a delta landing in the `without` sub-result retracts an output, so the reactor must track that branch as a retraction source (SPEC-4 §4.3), analogous to a negation edge. `intersect` is monotone in both. The exact dispatch narrowing (which incoming deltas can affect which branch) is L4 work; the monotonicity split is pinned now so the reactor knows where retraction logic is mandatory.
-- **N-ary set algebra / literals (E17 Q7):** `union`/`intersect`/`difference` are binary, matching one another; there are no `∅`/`all` set literals and no variadic forms. Binary composes to any arity today. A variadic spelling or explicit literals would be an additive, parse-visible extension (no `alg` bump, §8) if a consumer ever wants the ergonomics.
+- **N-ary set algebra / literals (E17 Q7):** `union`/`intersect` are binary, matching one another; there are no `∅`/`all` set literals and no variadic forms. Binary composes to any arity today. A variadic spelling or explicit literals would be an additive, parse-visible extension (no `alg` bump, §8) if a consumer ever wants the ergonomics.
 - **Per-lens child readings (§4.5, issue #23):** `reading` is fixed in the gather body, so sibling resolution Schemas over one HyperSchema necessarily share the child's reading. The escape, if a consumer ever needs it, is a `hole` in reading position bound at `fix` time (parameterization, above) — additive and shape-distinguishable. Deliberately not built until a real workload asks: a differing child reading is currently expressed as a different gather body, which is one delta.

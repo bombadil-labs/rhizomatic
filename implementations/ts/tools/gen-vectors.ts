@@ -902,7 +902,7 @@ console.log(
   `wrote ${evalVectors.length} eval vectors over ${fixtureSet.size} fixture deltas to vectors/l1-eval/eval-basic.json`,
 );
 
-// --- l1-eval: set algebra over delta-sets — difference/intersect (SPEC-2 §4.9, ERRATA-2 E17) ---
+// --- l1-eval: set algebra over delta-sets — intersect (SPEC-2 §4.9, ERRATA-2 E17, issue #202) ---
 // Reuses the eval-basic fixture (fx / fixtureSet) so ids are the same already-verified hashes.
 const matrixSel = sel({ hasPointer: { targetEntity: "movie:matrix" } });
 const authorSel = (a: string) => sel({ match: { field: "author", cmp: "eq", const: a } });
@@ -910,47 +910,16 @@ const maskAnnotate = { op: "mask", policy: "annotate", in: "input" };
 
 const setAlgCases: Array<{ name: string; spec: string; term: unknown; note?: string }> = [
   {
-    name: "difference-basic",
-    spec: "SPEC-2 §4.9 (difference: of ∖ without, keyed by id)",
-    note: "matrix-touching {d1,d2,d3,d6,d7} minus Bob {d2,d4} = {d1,d3,d6,d7}",
-    term: { op: "difference", of: matrixSel, without: authorSel(B) },
-  },
-  {
     name: "intersect-basic",
     spec: "SPEC-2 §4.9 (intersect: left ∩ right, keyed by id)",
     note: "matrix-touching {d1,d2,d3,d6,d7} ∩ Alice {d1,d3,d6,d8} = {d1,d3,d6}",
     term: { op: "intersect", left: matrixSel, right: authorSel(A) },
   },
   {
-    name: "difference-self-is-empty",
-    spec: "SPEC-2 §4.9 (X ∖ X = ∅)",
-    term: { op: "difference", of: authorSel(A), without: authorSel(A) },
-  },
-  {
     name: "intersect-disjoint-is-empty",
     spec: "SPEC-2 §4.9 (disjoint operands ∩ = ∅)",
     note: "Bob {d2,d4} ∩ Carol {d5,d7} = ∅",
     term: { op: "intersect", left: authorSel(B), right: authorSel(C) },
-  },
-  {
-    name: "nested-difference-of-difference",
-    spec: "SPEC-2 §4.9 + E17 (difference against a term that is itself a difference — impossible under inView depth-1 stratification, the blocker this op removes)",
-    note: "inner = matrix ∖ Bob = {d1,d3,d6,d7}; outer = matrix ∖ inner = {d2}",
-    term: {
-      op: "difference",
-      of: matrixSel,
-      without: { op: "difference", of: matrixSel, without: authorSel(B) },
-    },
-  },
-  {
-    name: "difference-then-union",
-    spec: "SPEC-2 §4.9 (composes with union — set algebra closes)",
-    note: "(matrix ∖ Alice = {d2,d7}) ∪ Carol {d5,d7} = {d2,d5,d7}",
-    term: {
-      op: "union",
-      left: { op: "difference", of: matrixSel, without: authorSel(A) },
-      right: authorSel(C),
-    },
   },
   {
     name: "intersect-over-union-operand",
@@ -963,10 +932,10 @@ const setAlgCases: Array<{ name: string; spec: string; term: unknown; note?: str
     },
   },
   {
-    name: "difference-drops-annotate-channel",
+    name: "intersect-drops-annotate-channel",
     spec: "SPEC-2 §4.9 + §4.3/E14/E17 Q4 (the mask(annotate) tag channel does not survive a DSet op — result is a plain id array, no `negated` key)",
-    note: "of = mask(annotate, input) tags d4 negated but the channel is dropped; {d1..d8} ∖ Bob {d2,d4} = {d1,d3,d5,d6,d7,d8}",
-    term: { op: "difference", of: maskAnnotate, without: authorSel(B) },
+    note: "left = mask(annotate, input) tags d4 negated but the channel is dropped; {d1..d8} ∩ Bob {d2,d4} = {d2,d4}",
+    term: { op: "intersect", left: maskAnnotate, right: authorSel(B) },
   },
 ];
 
@@ -997,22 +966,28 @@ const setAlgRejects: Array<{ name: string; spec: string; reason: string; term: u
     term: { op: "symmetricDifference", left: "input", right: "input" },
   },
   {
-    name: "difference-wrong-operand-keys-rejected",
-    spec: "SPEC-2 §9 (difference uses `of`/`without`; `left`/`right` is union's shape)",
-    reason:
-      "difference requires `of` and `without` operands; supplying union's `left`/`right` is a malformed term",
-    term: { op: "difference", left: "input", right: "input" },
+    name: "intersect-wrong-operand-keys-rejected",
+    spec: "SPEC-2 §9 (intersect uses `left`/`right`; `of` is not one of its keys)",
+    reason: "intersect requires `left` and `right` operands; an `of` key is a malformed term",
+    term: { op: "intersect", of: "input", without: "input" },
   },
   {
-    name: "difference-hview-operand-rejected",
+    name: "intersect-hview-operand-rejected",
     spec: "SPEC-2 §4.9 + E9 (operands are DSet-sort; a group result is HView-sort)",
     reason:
-      "difference operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting)",
+      "intersect operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting)",
     term: {
-      op: "difference",
-      of: "input",
-      without: { op: "group", key: "byTargetContext", in: "input" },
+      op: "intersect",
+      left: "input",
+      right: { op: "group", key: "byTargetContext", in: "input" },
     },
+  },
+  {
+    name: "removed-difference-rejected",
+    spec: "SPEC-2 §8, §9 (issue #202: `difference` is not in the Term profile; per-delta exclusion is `select` with `not`)",
+    reason:
+      "the operator `difference` was removed; a conformant parser refuses it and names `select` with `not` as the replacement",
+    term: { op: "difference", of: "input", without: "input" },
   },
 ];
 for (const r of setAlgRejects) {
@@ -1028,7 +1003,7 @@ for (const r of setAlgRejects) {
 }
 
 const setAlgOut = {
-  note: "Set algebra over delta-sets: first-class `difference` and `intersect` term ops (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time).",
+  note: "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time).",
   fixture: {
     note: "identical to eval-basic.json — the same 8 content-addressed deltas",
     deltas: Object.entries(fx).map(([name, f]) => ({ name, id: f.id, claims: f.claims })),
@@ -1079,6 +1054,12 @@ const relFixtureSet = DeltaSet.from(
 const movies = sel({ hasPointer: { targetEntity: "rel:Movies" } });
 const attrEq = (role: string, value: unknown, of: unknown = movies) =>
   sel({ hasPointer: { role: { exact: role }, targetValue: { vcmp: { cmp: "eq", value } } } }, of);
+const genreScifi = {
+  hasPointer: { role: { exact: "genre" }, targetValue: { vcmp: { cmp: "eq", value: "scifi" } } },
+};
+const yearRange = {
+  hasPointer: { role: { exact: "year" }, targetValue: { between: [1990, 2010] } },
+};
 
 const relCases: Array<{ name: string; spec: string; term: unknown; note?: string }> = [
   {
@@ -1135,10 +1116,10 @@ const relCases: Array<{ name: string; spec: string; term: unknown; note?: string
     term: { op: "union", left: attrEq("genre", "scifi"), right: attrEq("year", 2014) },
   },
   {
-    name: "difference-of-instances",
-    spec: "NOTE-13 Thm 1 (R̂ ∖ σ_{genre=scifi})",
+    name: "minus-of-instances",
+    spec: "NOTE-13 Thm 1 (R̂ ∖ σ_{genre=scifi}, as select with not)",
     note: "m2, m4, m5",
-    term: { op: "difference", of: movies, without: attrEq("genre", "scifi") },
+    term: sel({ not: genreScifi }, movies),
   },
   {
     name: "intersect-of-instances",
@@ -1154,24 +1135,10 @@ const relCases: Array<{ name: string; spec: string; term: unknown; note?: string
     },
   },
   {
-    name: "intersect-via-double-difference",
-    spec: "NOTE-13 Thm 1 (Codd's identity ∩ = R − (R − S), as an evaluated equality)",
+    name: "intersect-via-double-minus",
+    spec: "NOTE-13 Thm 1 (Codd's identity ∩ = R − (R − S), as an evaluated equality; − is select with not)",
     note: "must produce byte-identical output to intersect-of-instances",
-    term: {
-      op: "difference",
-      of: sel(
-        { hasPointer: { role: { exact: "year" }, targetValue: { between: [1990, 2010] } } },
-        movies,
-      ),
-      without: {
-        op: "difference",
-        of: sel(
-          { hasPointer: { role: { exact: "year" }, targetValue: { between: [1990, 2010] } } },
-          movies,
-        ),
-        without: attrEq("genre", "scifi"),
-      },
-    },
+    term: sel({ and: [yearRange, { not: { and: [yearRange, { not: genreScifi }] } }] }, movies),
   },
   {
     name: "sigma-provenance-column",
@@ -1198,7 +1165,7 @@ const relVectors = relCases.map(({ name, spec, term, note }) => {
 // drift apart silently.
 {
   const a = relVectors.find((v) => v.name === "intersect-of-instances");
-  const b = relVectors.find((v) => v.name === "intersect-via-double-difference");
+  const b = relVectors.find((v) => v.name === "intersect-via-double-minus");
   if (a === undefined || b === undefined || a.expectedCanonicalHex !== b.expectedCanonicalHex) {
     throw new Error("relational: ∩ ≠ R − (R − S); the Codd identity does not hold");
   }
@@ -3536,6 +3503,24 @@ const parseErrorCases = [
     parse: "term",
     input: { in: "input" },
     error: { kind: "unknown-op", path: "/op" },
+  },
+  {
+    name: "removed-difference-op",
+    parse: "term",
+    input: { op: "difference", of: "input", without: "input" },
+    error: { kind: "unknown-op", path: "/op" },
+  },
+  {
+    name: "removed-op-under-a-valid-actsfor-select",
+    parse: "term",
+    input: {
+      op: "select",
+      pred: {
+        actsFor: { root: "ed25519:" + "0".repeat(64), policy: { kind: "exact", scope: "s" } },
+      },
+      in: { op: "difference", of: "input", without: "input" },
+    },
+    error: { kind: "unknown-op", path: "/in/op" },
   },
   {
     name: "unknown-nested-term-op",

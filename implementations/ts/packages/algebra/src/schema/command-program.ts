@@ -1,4 +1,5 @@
 // Complete selected-program closure validation. Semantic references belong to schema, not intake.
+import { unknownTermKind } from "../syntax/term-analysis.js";
 import type { Schema, Term, SchemaRefT, Order, Policy } from "../syntax/model.js";
 import type { Bindings, Pred, StrMatch } from "../syntax/pred.js";
 import { schemaHash, termHash } from "../syntax/term-io.js";
@@ -122,10 +123,6 @@ function features(definition: CommandProgramDefinition): Features {
         requireSort(term(t.left), "dset");
         requireSort(term(t.right), "dset");
         return "dset";
-      case "difference":
-        requireSort(term(t.of), "dset");
-        requireSort(term(t.without), "dset");
-        return "dset";
       case "group":
         requireSort(term(t.of), "dset");
         return "hview";
@@ -151,6 +148,8 @@ function features(definition: CommandProgramDefinition): Features {
         reading(t.schema);
         requireSort(term(t.of), "hview");
         return "view";
+      default:
+        return unknownTermKind(t);
     }
   };
   if (definition.kind === "hyper") requireSort(term(definition.hyper.body), "hview");

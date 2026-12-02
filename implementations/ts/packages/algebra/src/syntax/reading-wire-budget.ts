@@ -101,10 +101,6 @@ export function checkProgramWireSyntax(
             child("left", "term");
             child("right", "term");
             break;
-          case "difference":
-            child("of", "term");
-            child("without", "term");
-            break;
           case "mask":
             child("policy", "mask");
             child("in", "term");

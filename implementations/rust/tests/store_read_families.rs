@@ -284,7 +284,7 @@ const ROUTING: [(&str, usize, usize); 12] = [
     ("eval-reflective", 0, 5),
     ("eval-relational", 0, 9),
     ("eval-resolve", 15, 0),
-    ("eval-setalgebra", 0, 8),
+    ("eval-setalgebra", 0, 4),
     ("eval-time", 4, 9),
 ];
 
@@ -308,8 +308,8 @@ fn every_evaluation_case_answers_its_bytes_through_the_store() {
     let unanchored: usize = got.iter().map(|r| r.2).sum();
     assert_eq!(
         (anchored, unanchored),
-        (56, 56),
-        "reading 29: 56 and 56 of 112"
+        (56, 52),
+        "reading 29: 56 and 52 of 108"
     );
 }
 

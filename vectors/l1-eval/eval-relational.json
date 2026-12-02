@@ -399,23 +399,13 @@
       "expectedCanonicalHex": "83784431653230303963303264353436623531663038303536646363306130333863333634646361383736386130373138303835373439643063336164633832373036333466397844316532303338663137636133306133343831346564383764663066633735393631656464316364653739343034376663396435646132393835333462393435613439313278443165323036313839376337313265316635373330343933633138386361336362396137353061666164663165653539323265323031386337663764333265383864633466"
     },
     {
-      "name": "difference-of-instances",
-      "spec": "NOTE-13 Thm 1 (R̂ ∖ σ_{genre=scifi})",
+      "name": "minus-of-instances",
+      "spec": "NOTE-13 Thm 1 (R̂ ∖ σ_{genre=scifi}, as select with not)",
       "note": "m2, m4, m5",
       "term": {
-        "op": "difference",
-        "of": {
-          "op": "select",
-          "pred": {
-            "hasPointer": {
-              "targetEntity": "rel:Movies"
-            }
-          },
-          "in": "input"
-        },
-        "without": {
-          "op": "select",
-          "pred": {
+        "op": "select",
+        "pred": {
+          "not": {
             "hasPointer": {
               "role": {
                 "exact": "genre"
@@ -427,16 +417,16 @@
                 }
               }
             }
-          },
-          "in": {
-            "op": "select",
-            "pred": {
-              "hasPointer": {
-                "targetEntity": "rel:Movies"
-              }
-            },
-            "in": "input"
           }
+        },
+        "in": {
+          "op": "select",
+          "pred": {
+            "hasPointer": {
+              "targetEntity": "rel:Movies"
+            }
+          },
+          "in": "input"
         }
       },
       "expected": {
@@ -513,41 +503,14 @@
       "expectedCanonicalHex": "8178443165323030396330326435343662353166303830353664636330613033386333363464636138373638613037313830383537343964306333616463383237303633346639"
     },
     {
-      "name": "intersect-via-double-difference",
-      "spec": "NOTE-13 Thm 1 (Codd's identity ∩ = R − (R − S), as an evaluated equality)",
+      "name": "intersect-via-double-minus",
+      "spec": "NOTE-13 Thm 1 (Codd's identity ∩ = R − (R − S), as an evaluated equality; − is select with not)",
       "note": "must produce byte-identical output to intersect-of-instances",
       "term": {
-        "op": "difference",
-        "of": {
-          "op": "select",
-          "pred": {
-            "hasPointer": {
-              "role": {
-                "exact": "year"
-              },
-              "targetValue": {
-                "between": [
-                  1990,
-                  2010
-                ]
-              }
-            }
-          },
-          "in": {
-            "op": "select",
-            "pred": {
-              "hasPointer": {
-                "targetEntity": "rel:Movies"
-              }
-            },
-            "in": "input"
-          }
-        },
-        "without": {
-          "op": "difference",
-          "of": {
-            "op": "select",
-            "pred": {
+        "op": "select",
+        "pred": {
+          "and": [
+            {
               "hasPointer": {
                 "role": {
                   "exact": "year"
@@ -560,41 +523,50 @@
                 }
               }
             },
-            "in": {
-              "op": "select",
-              "pred": {
-                "hasPointer": {
-                  "targetEntity": "rel:Movies"
-                }
-              },
-              "in": "input"
+            {
+              "not": {
+                "and": [
+                  {
+                    "hasPointer": {
+                      "role": {
+                        "exact": "year"
+                      },
+                      "targetValue": {
+                        "between": [
+                          1990,
+                          2010
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "not": {
+                      "hasPointer": {
+                        "role": {
+                          "exact": "genre"
+                        },
+                        "targetValue": {
+                          "vcmp": {
+                            "cmp": "eq",
+                            "value": "scifi"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "in": {
+          "op": "select",
+          "pred": {
+            "hasPointer": {
+              "targetEntity": "rel:Movies"
             }
           },
-          "without": {
-            "op": "select",
-            "pred": {
-              "hasPointer": {
-                "role": {
-                  "exact": "genre"
-                },
-                "targetValue": {
-                  "vcmp": {
-                    "cmp": "eq",
-                    "value": "scifi"
-                  }
-                }
-              }
-            },
-            "in": {
-              "op": "select",
-              "pred": {
-                "hasPointer": {
-                  "targetEntity": "rel:Movies"
-                }
-              },
-              "in": "input"
-            }
-          }
+          "in": "input"
         }
       },
       "expected": {

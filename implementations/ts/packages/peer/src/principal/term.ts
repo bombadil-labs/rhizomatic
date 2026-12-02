@@ -5,6 +5,7 @@ import type { DeltaSet } from "rhizomatic-algebra";
 import type { SchemaRegistry } from "rhizomatic-algebra";
 import type { Order, Policy, Schema, Term } from "rhizomatic-algebra";
 import type { Bindings } from "rhizomatic-algebra/internal";
+import { unknownTermKind } from "rhizomatic-algebra/internal";
 import type { Pred, StrMatch } from "rhizomatic-algebra";
 import { authorsForPrincipal, type PrincipalSuppression } from "./read.js";
 
@@ -135,8 +136,6 @@ export function lowerPrincipalTerm(
       case "union":
       case "intersect":
         return { ...node, left: lowerTerm(node.left), right: lowerTerm(node.right) };
-      case "difference":
-        return { ...node, of: lowerTerm(node.of), without: lowerTerm(node.without) };
       case "mask":
         return {
           ...node,
@@ -156,8 +155,10 @@ export function lowerPrincipalTerm(
           keep: node.keep === "all" ? "all" : lowerMatch(node.keep),
           of: lowerTerm(node.of),
         };
-      default:
+      case "group":
         return { ...node, of: lowerTerm(node.of) };
+      default:
+        return unknownTermKind(node);
     }
   };
   return lowerTerm(term);

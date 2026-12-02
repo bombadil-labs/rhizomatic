@@ -59,10 +59,6 @@ pub enum Term {
         left: Box<Term>,
         right: Box<Term>,
     },
-    Difference {
-        of: Box<Term>,
-        without: Box<Term>,
-    },
     Mask {
         policy: MaskPolicy,
         of: Box<Term>,
@@ -399,9 +395,6 @@ pub fn term_contains_in_view(t: &Term) -> bool {
         Term::Select { pred, of } => pred_contains_in_view(pred) || term_contains_in_view(of),
         Term::Union { left, right } | Term::Intersect { left, right } => {
             term_contains_in_view(left) || term_contains_in_view(right)
-        }
-        Term::Difference { of, without } => {
-            term_contains_in_view(of) || term_contains_in_view(without)
         }
         Term::Mask { policy, of } => {
             let trust_reflective = match policy {
@@ -776,20 +769,6 @@ fn eval_term_inner(
                 r.contains(&d.id)
             }))))
         }
-        Term::Difference { of, without } => {
-            // of ∖ without, keyed by id (SPEC-2 §4.9). Asymmetric operands `of`/`without`.
-            let (o, _) = expect_dset(
-                eval_term_inner(of, input, root, registry, bindings, scope, memo)?,
-                "difference",
-            )?;
-            let (w, _) = expect_dset(
-                eval_term_inner(without, input, root, registry, bindings, scope, memo)?,
-                "difference",
-            )?;
-            Ok(EvalStep::plain(dset_result(fork(&o, |d: &Delta| {
-                !w.contains(&d.id)
-            }))))
-        }
         Term::Mask { policy, of } => {
             let (set, _) = expect_dset(
                 eval_term_inner(of, input, root, registry, bindings, scope, memo)?,
@@ -1093,10 +1072,6 @@ fn bind_program_term(t: &Term, b: &Bindings) -> Result<Term, String> {
         Term::Intersect { left, right } => Term::Intersect {
             left: Box::new(bind_program_term(left, b)?),
             right: Box::new(bind_program_term(right, b)?),
-        },
-        Term::Difference { of, without } => Term::Difference {
-            of: Box::new(bind_program_term(of, b)?),
-            without: Box::new(bind_program_term(without, b)?),
         },
         Term::Mask { policy, of } => Term::Mask {
             policy: match policy {
