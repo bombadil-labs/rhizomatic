@@ -80,6 +80,7 @@ import type { GroupKey, SchemaRefT, Term } from "../syntax/model.js";
 import { ownField, validBefore } from "../delta/own.js";
 export type { GroupKey, MaskPolicy, SchemaRefT, Term } from "../syntax/model.js";
 export { termContainsInView } from "../syntax/term-analysis.js";
+import { unknownTermKind } from "../syntax/term-analysis.js";
 
 interface DSetResult {
   readonly sort: "dset";
@@ -579,6 +580,8 @@ function evalTermWithin(
         view: resolveView(bindReadingVariables(term.schema, bindings), of.hview),
       };
     }
+    default:
+      return unknownTermKind(term);
   }
 }
 

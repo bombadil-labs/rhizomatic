@@ -23,5 +23,18 @@ export function termContainsInView(t: Term): boolean {
     case "expand":
     case "resolve":
       return termContainsInView(t.of);
+    default:
+      return unknownTermKind(t);
   }
+}
+
+// A native Term whose kind is not in the algebra is refused, never read as a known one. A caller
+// can pass such a node without the JSON parser, for example an AST built by an older release.
+export function unknownTermKind(t: never): never {
+  const kind = String((t as { kind?: unknown } | null | undefined)?.kind);
+  throw new Error(
+    kind === "difference"
+      ? 'unknown term kind "difference": the operator was removed from the algebra (rhizomatic issue #202)'
+      : `unknown term kind "${kind}"`,
+  );
 }

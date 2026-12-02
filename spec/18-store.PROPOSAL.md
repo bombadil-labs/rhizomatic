@@ -1475,9 +1475,10 @@ that a vector can pin.
     - `mask`: by the SPEC-17 closure lemma, a member of `M_k` has the same negation status in the
       operand over `M_k` as over D. So the mask decides each delta of `X(D) ∩ M_k` the same way,
       and the hypothesis on the operand gives the rule.
-    - `union`, `intersect`: these are not pointwise, because whether a delta stays depends on its
-      membership in the other operand. The rule holds by the hypothesis on both operands:
-      intersection with the one set `M_k` distributes over union and intersection, so
+    - `union`, `intersect`: these are pointwise in the id. For one id, `union` is the OR of its
+      two membership bits and `intersect` is the AND. Another id cannot change those bits. So
+      the rule holds by the hypothesis on both operands: intersection with the one set `M_k`
+      distributes over union and intersection, and
       `(X(D) ∩ M_k) op (Y(D) ∩ M_k) = (X(D) op Y(D)) ∩ M_k`.
 
     *The induction.* Go down V from the top. Take a level whose root a is in E_k. Every delta of D

@@ -3502,6 +3502,18 @@ const parseErrorCases = [
     error: { kind: "unknown-op", path: "/op" },
   },
   {
+    name: "removed-op-under-a-valid-actsfor-select",
+    parse: "term",
+    input: {
+      op: "select",
+      pred: {
+        actsFor: { root: "ed25519:" + "0".repeat(64), policy: { kind: "exact", scope: "s" } },
+      },
+      in: { op: "difference", of: "input", without: "input" },
+    },
+    error: { kind: "unknown-op", path: "/in/op" },
+  },
+  {
     name: "unknown-nested-term-op",
     parse: "term",
     input: { op: "union", left: "input", right: { op: "futureOperator" } },

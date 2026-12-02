@@ -25,12 +25,16 @@ version.
 
 - A term with `{"op": "difference", …}` is refused at parse, in TS and Rust. The error kind is
   `unknown-op` at the `op` path. The message names the replacement and issue #202.
-- Among the DSet operators, only `mask` and a `select` that contains `inView` are now not
-  monotone. The algebra version stays `alg: 1` (SPEC-2 §8, ERRATA-2 E24).
+- Among the DSet operators, only `mask` and a `select` that contains `inView` or uses `aliased`
+  are now not monotone. The algebra version stays `alg: 1` (SPEC-2 §8, ERRATA-2 E24).
 - The `Term` type loses its `difference` variant in TS and `Term::Difference` in Rust.
 - Migration: write `difference(select(p, X), select(q, X))` as
-  `select({"and": [p, {"not": q}]}, X)`. A `difference` whose `without` is not a predicate over
-  the same operand, for example a `mask`, has no one-term replacement.
+  `select({"and": [p, {"not": q}]}, X)`.
+- Migration: when `without` is a term that `inView` admits (`input`, `select`, `union` or `mask`,
+  with no `inView` inside), write `difference(X, W)` as
+  `select({"not": {"inView": {"term": W, "field": "id", "extract": {"field": "id"}}}}, X)`. For
+  example, `difference(input, mask(drop, input))` becomes that `select` over `input` with
+  `W = mask(drop, input)`.
 
 ## 0.12.0-next.0 — 2026-12-02
 

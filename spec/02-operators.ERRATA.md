@@ -386,7 +386,7 @@ Decision (Myk, in chat, 2026-12-02): remove `difference` between terms from the 
   reads only the delta in hand, and `mask` is the one exception.
 - **Replacement.** A per-delta exclusion is `select` with `{"and": [p, {"not": q}]}`. `intersect`
   and `union` stay. Among the DSet operators, only `mask` and a `select` that contains `inView`
-  are now not monotone (§5).
+  or uses `aliased` are now not monotone (§5).
 - **Version.** No `alg` bump (§8). A removal gives no accepted form a new meaning. A current
   parser refuses `{"op": "difference", …}` with the `unknown-op` kind at the `op` path. The
   message names the replacement and this issue.

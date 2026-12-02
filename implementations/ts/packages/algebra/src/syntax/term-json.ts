@@ -474,14 +474,9 @@ const REMOVED_OPS: Readonly<Record<string, string>> = {
 
 function parseTermImpl(raw: unknown): Term {
   if (raw === "input") return { kind: "input" };
-  const op =
-    typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["op"] : undefined;
-  if (typeof op === "string" && Object.prototype.hasOwnProperty.call(REMOVED_OPS, op)) {
-    throw new ParseError("unknown-op", REMOVED_OPS[op]!, raw, "op");
-  }
-  // Dispatched node: the `op` is checked first (the §8 tag rule), then the keys are checked
-  // against exactly that operator's row of the closed grammar (issue #25).
-  const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
+  // Dispatched node: the `op` is read once and checked first (the §8 tag rule), then the keys are
+  // checked against exactly that operator's row of the closed grammar (issue #25).
+  const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS, REMOVED_OPS);
   switch (tag) {
     case "select":
       return { kind: "select", pred: parsePred(o["pred"]), of: parseTerm(o["in"]) };
