@@ -177,19 +177,10 @@ export function publishOrder(set) {
 // the same keys with the same values, and no other key. An absent map equals an empty map.
 const LOCK_MAPS = [...DEP_FIELDS, "peerDependenciesMeta"];
 const isMap = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-// The same value with the keys of every object in sorted order, so that key order never makes a
-// difference. An object stays an object and a list stays a list, in its own order.
-const sorted = (v) =>
-  Array.isArray(v)
-    ? v.map(sorted)
-    : isMap(v)
-      ? Object.fromEntries(
-          Object.entries(v)
-            .sort(([a], [b]) => cmp(a, b))
-            .map(([k, x]) => [k, sorted(x)]),
-        )
-      : v;
-const mapKey = (map) => JSON.stringify(sorted(map ?? {}));
+// A map with its keys in sorted order, so that key order never makes a difference. The manifest
+// rule gives every value of these maps one flat form, so only the keys of the map need a sort.
+const mapKey = (map) =>
+  JSON.stringify(Object.fromEntries(Object.entries(map ?? {}).sort(([a], [b]) => cmp(a, b))));
 // Outside the six workspace entries and the five tier links, every lock entry comes from here.
 export const REGISTRY = "https://registry.npmjs.org/";
 
@@ -245,7 +236,8 @@ const RANGE = /^(\*|\^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 // PK-5, as an allow-list. Every dependency key matches the pinned pattern, and no two keys differ
 // only in case. A package of the set names another member only in
 // `dependencies`, under the member's own name, with exactly the set version. Every other
-// dependency is `*` or `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency.
+// dependency is `*` or `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency,
+// and each value is {"optional": true} or {"optional": false}.
 function manifestProblems(m, names, version) {
   const problems = [];
   const name = m.manifest.name;
@@ -282,9 +274,15 @@ function manifestProblems(m, names, version) {
       } else if (typeof spec !== "string" || !RANGE.test(spec))
         problems.push(`${name} gives ${dep} the spec ${JSON.stringify(spec)} in ${field}. Only * or ^MAJOR.MINOR.PATCH is permitted.`);
     }
-  for (const dep of Object.keys(m.manifest.peerDependenciesMeta ?? {}))
+  for (const [dep, meta] of Object.entries(m.manifest.peerDependenciesMeta ?? {})) {
     if (!Object.hasOwn(m.manifest.peerDependencies ?? {}, dep))
       problems.push(`${name} names ${dep} in peerDependenciesMeta, but not in peerDependencies.`);
+    const flat = isMap(meta) && Object.keys(meta).length === 1 && typeof meta.optional === "boolean";
+    if (!flat)
+      problems.push(
+        `${name} gives ${dep} the value ${JSON.stringify(meta)} in peerDependenciesMeta. Only {"optional":true} or {"optional":false} is permitted.`,
+      );
+  }
   return problems;
 }
 

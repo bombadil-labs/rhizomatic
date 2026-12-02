@@ -123,34 +123,65 @@ test("a lock entry of a workspace package holds exactly the dependency maps of i
   }
 });
 
-test("the map comparison ignores key order at every depth, keeps list order, and never takes a list for a map", (t) => {
-  const meta = { "left-pad": { optional: true, hint: [{ a: 1, b: 2 }, "x"] } };
+test("the map comparison ignores the key order of a map and never takes a list for an object", (t) => {
+  const peers = { "left-pad": "*", "right-pad": "*" };
+  const meta = { "left-pad": { optional: true }, "right-pad": { optional: false } };
+  const has = `package.json has {"left-pad":{"optional":true},"right-pad":{"optional":false}}.`;
   const cases = [
-    [{ "left-pad": { hint: [{ b: 2, a: 1 }, "x"], optional: true } }, []],
+    [{ "right-pad": { optional: false }, "left-pad": { optional: true } }, []],
     [
-      { "left-pad": [["optional", true]] },
+      { "left-pad": [["optional", true]], "right-pad": { optional: false } },
       [
-        `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":[["optional",true]]}, but package.json has {"left-pad":{"hint":[{"a":1,"b":2},"x"],"optional":true}}.`,
+        `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":[["optional",true]],"right-pad":{"optional":false}}, but ${has}`,
       ],
     ],
     [
-      { "left-pad": { optional: true, hint: ["x", { a: 1, b: 2 }] } },
+      { "left-pad": { optional: true, hint: 1 }, "right-pad": { optional: false } },
       [
-        `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":{"hint":["x",{"a":1,"b":2}],"optional":true}}, but package.json has {"left-pad":{"hint":[{"a":1,"b":2},"x"],"optional":true}}.`,
+        `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":{"optional":true,"hint":1},"right-pad":{"optional":false}}, but ${has}`,
+      ],
+    ],
+    [
+      { "left-pad": { optional: true }, "right-pad": { optional: null } },
+      [
+        `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":{"optional":true},"right-pad":{"optional":null}}, but ${has}`,
       ],
     ],
   ];
   for (const [locked, problems] of cases) {
     const dir = fixture(t);
     edit(join(dir, "packages/algebra/package.json"), (j) => {
-      j.peerDependencies = { "left-pad": "*" };
+      j.peerDependencies = peers;
       j.peerDependenciesMeta = meta;
     });
     edit(join(dir, "package-lock.json"), (lock) => {
-      lock.packages["packages/algebra"].peerDependencies = { "left-pad": "*" };
+      lock.packages["packages/algebra"].peerDependencies = peers;
       lock.packages["packages/algebra"].peerDependenciesMeta = locked;
     });
     assert.deepEqual(checkReleaseSet(dir).problems, problems);
+  }
+});
+
+test("a value of peerDependenciesMeta in a manifest is exactly one optional flag", (t) => {
+  for (const [value, shown] of [
+    [{ optional: true, hint: [{ a: 1 }] }, '{"optional":true,"hint":[{"a":1}]}'],
+    [{ optional: "yes" }, '{"optional":"yes"}'],
+    [[["optional", true]], '[["optional",true]]'],
+    [{}, "{}"],
+    [{ optional: null }, '{"optional":null}'],
+  ]) {
+    const dir = fixture(t);
+    edit(join(dir, "packages/algebra/package.json"), (j) => {
+      j.peerDependencies = { "left-pad": "*" };
+      j.peerDependenciesMeta = { "left-pad": value };
+    });
+    edit(join(dir, "package-lock.json"), (lock) => {
+      lock.packages["packages/algebra"].peerDependencies = { "left-pad": "*" };
+      lock.packages["packages/algebra"].peerDependenciesMeta = { "left-pad": value };
+    });
+    assert.deepEqual(checkReleaseSet(dir).problems, [
+      `rhizomatic-algebra gives left-pad the value ${shown} in peerDependenciesMeta. Only {"optional":true} or {"optional":false} is permitted.`,
+    ]);
   }
 });
 
