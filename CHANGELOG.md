@@ -6,8 +6,37 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 
 ## Unreleased
 
-Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
-packages together.
+Nothing in this section is published. A release publishes all six packages together, at one
+version.
+
+## 0.12.0-next.0 — 2026-12-02
+
+### What this release is
+
+- The first release of six packages under new names: `rhizomatic`, `rhizomatic-algebra`,
+  `rhizomatic-store`, `rhizomatic-store-sqlite`, `rhizomatic-peer` and `rhizomatic-command`.
+- `rhizomatic` replaces `@bombadil/rhizomatic`. It re-exports the five tier packages and keeps its
+  three entry points: `rhizomatic`, `rhizomatic/node` and `rhizomatic/store/sqlite`.
+- Migration: run `npm install rhizomatic@next`. Replace `@bombadil/rhizomatic` with `rhizomatic`
+  in each import. Remove `@bombadil/rhizomatic` from your dependencies.
+- The five tier packages are new. Each one has the same version as `rhizomatic`. Install them at
+  that same version.
+- A browser consumer imports `rhizomatic-peer`, not `rhizomatic`. The main entry of `rhizomatic`
+  forwards `servePeer`, `offerFor` and `pullFromUrl` from `rhizomatic-peer/node/http`, which
+  imports `node:http`.
+- The breaking changes, from the change that touches the most consumers to the one that touches
+  the fewest:
+  1. The packages have no scope. Every consumer changes its imports.
+  2. `DerivationHost` takes a clock. Every host of derived functions changes its constructor call.
+  3. `rhizomatic.derived.from` is a content hash. The id of each derived delta that carries it
+     changes.
+  4. Policy negations carry provenance. The id of each policy negation changes.
+  5. A suspended derivation binding stays suspended after a restart. It resumes when the derived
+     author has lifted each suspension annotation that is not yet lifted.
+  6. A function output may not use a reserved role, except the `rhizomatic.alias` family.
+  7. The installed file paths change. Only a consumer that loads a file by its path is affected.
+- The consumer trial: the ATProto bridge `rhizomatic-atp` installed the six tarballs of this
+  version. It needed only the name change. Its gate passed, with 574 of 574 tests.
 
 ### ⚠️ Breaking: the six packages have no scope (SPEC-19 §10.4)
 
@@ -104,8 +133,9 @@ packages together.
   When an earlier binding in the same drain had changed the watched view, that snapshot was not
   the view that the function read.
 - The id changes for each derived delta that carries `rhizomatic.derived.from`, and for each
-  delta that the host builds to name it, for example a policy negation. A suspension delta keeps
-  its id. No migration ships.
+  delta that the host builds to name it, for example a policy negation. This change alone does
+  not change the id of a suspension delta. The clock change of this release does. No migration
+  ships.
 - `derivedClaims` still takes the view's canonical hex, and hashes it. Malformed hex throws.
 - `verifyPureDerivation` refuses a view hex that is not the canonical hex of the given view.
 
@@ -113,7 +143,7 @@ packages together.
 
 - Five new workspace packages hold the TypeScript source: `rhizomatic-algebra`,
   `rhizomatic-store`, `rhizomatic-store-sqlite`, `rhizomatic-peer`
-  and `rhizomatic-command`. None is on npm yet.
+  and `rhizomatic-command`. This release is their first on npm.
 - `rhizomatic` re-exports them. It depends on each at the same exact version as its
   own.
 - `rhizomatic` keeps its three entry points with the same names: `rhizomatic`,

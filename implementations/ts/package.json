@@ -1,6 +1,6 @@
 {
   "name": "rhizomatic",
-  "version": "0.11.0-next.12",
+  "version": "0.12.0-next.0",
   "type": "module",
   "description": "Rhizomatic (TypeScript) — a portable format for arbitrarily-relational data: signed, content-addressed deltas; union merge (grow-only CRDT); truth resolved per-reader. One of two parallel witnesses to the spec.",
   "license": "MIT OR Apache-2.0",
@@ -78,11 +78,11 @@
     "packages/*"
   ],
   "dependencies": {
-    "rhizomatic-algebra": "0.11.0-next.12",
-    "rhizomatic-store": "0.11.0-next.12",
-    "rhizomatic-store-sqlite": "0.11.0-next.12",
-    "rhizomatic-peer": "0.11.0-next.12",
-    "rhizomatic-command": "0.11.0-next.12"
+    "rhizomatic-algebra": "0.12.0-next.0",
+    "rhizomatic-store": "0.12.0-next.0",
+    "rhizomatic-store-sqlite": "0.12.0-next.0",
+    "rhizomatic-peer": "0.12.0-next.0",
+    "rhizomatic-command": "0.12.0-next.0"
   },
   "peerDependencies": {
     "better-sqlite3": "^12.0.0"

@@ -1,6 +1,6 @@
 {
   "name": "rhizomatic-algebra",
-  "version": "0.11.0-next.12",
+  "version": "0.12.0-next.0",
   "type": "module",
   "description": "Rhizomatic tier 1: deltas, canonical encoding, terms, schemas, HyperViews and their evaluation. Pure, with no host access.",
   "license": "MIT OR Apache-2.0",
