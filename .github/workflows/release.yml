@@ -7,8 +7,10 @@
 # last, under `next` for a prerelease. A stable version needs the dispatch input `stable`.
 # A re-run skips a package that npm already holds with the same tarball, and stops on a
 # different one.
-# workflow_dispatch re-runs an existing tag. The job checks out the tag and runs the release
-# tools from it, so it works only for a tag that holds them (0.12.0-next.0 and later).
+# workflow_dispatch re-runs an existing tag. Both jobs check out refs/tags/<tag>, so a branch
+# with a tag-like name cannot be selected, and `publish` checks that HEAD is the tag's commit.
+# The job runs the release tools from the tag, so it works only for a tag that holds them
+# (0.12.0-next.0 and later).
 # Before anything publishes, `verify` runs the whole CI workflow on the exact tag, the heavy
 # release-candidate tier included: nothing ships that the full suite has not passed.
 name: release
@@ -36,7 +38,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       heavy: true
-      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
   publish:
     name: Publish the six packages
@@ -52,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
       # Node 24 bundles npm >= 11.5.1, the floor for trusted publishing. Do NOT "upgrade" npm
       # in-place instead (npm i -g npm@latest overwrites the tree npm is running from and can
       # leave it half-replaced — we hit a missing-sigstore crash exactly that way).
@@ -64,6 +66,15 @@ jobs:
           cache: npm
           cache-dependency-path: implementations/ts/package-lock.json
       - run: npm -v
+      - name: the checkout is the commit that the tag names
+        run: |
+          want="$(git rev-parse --verify "refs/tags/$TAG^{commit}")" || {
+            echo "The tag $TAG does not exist in the checkout."; exit 1
+          }
+          have="$(git rev-parse HEAD)"
+          if [ "$want" != "$have" ]; then
+            echo "The checkout is $have, but the tag $TAG names $want."; exit 1
+          fi
       - run: npm ci
       - name: all six packages agree with the tag (a mistagged release must fail loudly)
         run: node ../../tools/release-set.mjs check --tag "$TAG"

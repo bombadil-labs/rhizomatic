@@ -202,12 +202,18 @@ const LIFECYCLE = new Set([
   "dependencies",
   "shrinkwrap",
 ]);
+// The form of every dependency key: a lowercase npm package name, scoped or not. It has only
+// lowercase letters, digits, `-`, `.`, `_` and `~`, and it starts with no `.` or `_`. So a key
+// that equals no member name cannot fold to one.
+const PACKAGE_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+const foldName = (key) => key.normalize("NFC").toLowerCase();
 // The registry ranges that the six manifests use: `*` and `^MAJOR.MINOR.PATCH`.
 const RANGE = /^(\*|\^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 
-// PK-5, as an allow-list. A package of the set names another member only in `dependencies`, under
-// the member's own name, with exactly the set version. Every other dependency is `*` or
-// `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency.
+// PK-5, as an allow-list. Every dependency key is a lowercase npm package name, and no two keys
+// differ only in case or Unicode form. A package of the set names another member only in
+// `dependencies`, under the member's own name, with exactly the set version. Every other
+// dependency is `*` or `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency.
 function manifestProblems(m, names, version) {
   const problems = [];
   const name = m.manifest.name;
@@ -222,6 +228,16 @@ function manifestProblems(m, names, version) {
   for (const script of Object.keys(m.manifest.scripts ?? {}))
     if ((LIFECYCLE.has(script) || /^(pre|post)/.test(script)) && !HOOK_SCRIPTS.includes(script))
       problems.push(`${name} has the script "${script}", which npm runs by itself. The release set permits only: ${HOOK_SCRIPTS.join(", ")}.`);
+  const written = new Map();
+  for (const field of [...DEP_FIELDS, "peerDependenciesMeta"])
+    for (const dep of Object.keys(m.manifest[field] ?? {})) {
+      if (!PACKAGE_NAME.test(dep))
+        problems.push(`${name} names ${JSON.stringify(dep)} in ${field}. A dependency key must be a lowercase npm package name.`);
+      const other = written.get(foldName(dep));
+      if (other !== undefined && other !== dep)
+        problems.push(`${name} names both ${JSON.stringify(other)} and ${JSON.stringify(dep)}. They differ only in case or form.`);
+      written.set(foldName(dep), dep);
+    }
   for (const field of DEP_FIELDS)
     for (const [dep, spec] of Object.entries(m.manifest[field] ?? {})) {
       if (names.has(dep)) {

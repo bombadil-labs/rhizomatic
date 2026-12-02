@@ -10,6 +10,7 @@ const order = publishOrder(readReleaseSet(liveTs));
 const names = order.map((m) => m.manifest.name);
 const PRE = "1.4.0-next.0";
 const tarball = (name, version) => ({ shasum: `sha-${name}-${version}`, integrity: `int-${name}-${version}` });
+const release = (name, version) => ({ version, ...tarball(name, version) });
 
 // A registry that holds `published` (name -> tarball at `version`) and records each call. Its
 // dist-tags are per name and per tag: a publish moves only the tag it names.
@@ -19,10 +20,11 @@ function fakeRegistry(version, published = {}, tag = "next") {
   const store = new Map(Object.entries(published));
   return {
     calls,
+    store,
     tags,
     view(name, v) {
       calls.push(`view ${name}@${v}`);
-      return v === version ? (store.get(name) ?? null) : null;
+      return store.get(name) ?? null;
     },
     pack(member) {
       calls.push(`pack ${member.manifest.name}`);
@@ -30,7 +32,7 @@ function fakeRegistry(version, published = {}, tag = "next") {
     },
     publish(member, distTag) {
       calls.push(`publish ${member.manifest.name} ${distTag}`);
-      store.set(member.manifest.name, tarball(member.manifest.name, version));
+      store.set(member.manifest.name, release(member.manifest.name, version));
       tags.set(`${member.manifest.name}@${distTag}`, version);
     },
     resolveTag(name, distTag) {
@@ -125,25 +127,28 @@ test("the npm adapter always passes an explicit dist-tag to publish and to the f
 });
 
 test("a retry verifies each package already published, skips it and publishes the rest", async () => {
-  const done = Object.fromEntries(names.slice(0, 2).map((n) => [n, tarball(n, PRE)]));
+  const done = Object.fromEntries(names.slice(0, 2).map((n) => [n, release(n, PRE)]));
   const reg = fakeRegistry(PRE, done);
   const log = [];
   await publishSet({ order, version: PRE, registry: reg, log: (s) => log.push(s) });
-  assert.deepEqual(only(reg.calls, "pack"), names.slice(0, 2).map((n) => `pack ${n}`));
+  assert.deepEqual(only(reg.calls, "pack"), names.map((n) => `pack ${n}`));
   assert.deepEqual(only(reg.calls, "publish"), names.slice(2).map((n) => `publish ${n} next`));
   assert.match(log[0], /is already on npm with the same tarball\. Skipped\./);
 });
 
 test("a retry stops when a published tarball differs from the local one", async () => {
-  const other = { [names[1]]: { shasum: "sha-other", integrity: `int-${names[1]}-${PRE}` } };
-  const reg = fakeRegistry(PRE, { [names[0]]: tarball(names[0], PRE), ...other });
+  const other = { [names[1]]: { version: PRE, shasum: "sha-other", integrity: `int-${names[1]}-${PRE}` } };
+  const reg = fakeRegistry(PRE, { [names[0]]: release(names[0], PRE), ...other });
   await assert.rejects(
     publishSet({ order, version: PRE, registry: reg, log: () => {} }),
-    (err) => err.message.startsWith(`${names[1]}@${PRE} is on npm, but its tarball differs from the local one.`),
+    (err) => err.message.startsWith(`npm answers for ${names[1]}@${PRE}, but not with the local release.\nnpm has shasum sha-other.`),
   );
   assert.deepEqual(only(reg.calls, "publish"), []);
-  const sameSha = { [names[0]]: { shasum: tarball(names[0], PRE).shasum, integrity: "int-other" } };
-  await assert.rejects(publishSet({ order, version: PRE, registry: fakeRegistry(PRE, sameSha), log: () => {} }), /tarball differs/);
+  const sameSha = { [names[0]]: { version: PRE, shasum: tarball(names[0], PRE).shasum, integrity: "int-other" } };
+  await assert.rejects(
+    publishSet({ order, version: PRE, registry: fakeRegistry(PRE, sameSha), log: () => {} }),
+    /not with the local release\.\nnpm has integrity int-other\./,
+  );
 });
 
 test("the run fails when a package does not resolve at the version under its dist-tag", async () => {
@@ -174,11 +179,12 @@ test("readView: absent is null, present gives the tarball sums, any other failur
   assert.equal(readView({ status: 0, stdout: "", stderr: "" }), null);
   assert.equal(readView({ status: 1, stdout: '{\n  "error": {\n    "code": "E404"\n  }\n}', stderr: "npm error 404" }), null);
   assert.deepEqual(readView({ status: 0, stdout: '{"version":"1.0.0","dist.shasum":"abc","dist.integrity":"sha512-x"}', stderr: "" }), {
+    version: "1.0.0",
     shasum: "abc",
     integrity: "sha512-x",
   });
   assert.throws(() => readView({ status: 1, stdout: '{"error":{"code":"ETIMEDOUT"}}', stderr: "timeout" }), /npm view failed/);
-  assert.throws(() => readView({ status: 0, stdout: '{"version":"1.0.0"}', stderr: "" }), /no dist\.shasum/);
+  assert.throws(() => readView({ status: 0, stdout: '{"version":"1.0.0"}', stderr: "" }), /no version, dist\.shasum or dist\.integrity/);
 });
 
 test("a publish that npm reports as done but the registry lacks stops the run before the next package", async () => {
@@ -221,4 +227,57 @@ test("help does not skip the argument check in the publish command line", async 
   assert.equal(await run(["--help"]), 0);
   assert.equal(await run(["-h", "--tag", "a", "--tag", "b"]), 1);
   assert.equal(await run(["-h", "--dry"]), 1);
+});
+
+const BIG = "1.4.0-next.9007199254740993";
+const NEAR = "1.4.0-next.9007199254740992";
+
+test("after a publish, different hashes on npm stop the run before the next package", async () => {
+  const reg = fakeRegistry(PRE);
+  const publish = reg.publish;
+  reg.publish = (member, distTag) => {
+    publish(member, distTag);
+    if (member.manifest.name === names[0]) reg.store.set(names[0], { version: PRE, shasum: "sha-other", integrity: "int-other" });
+  };
+  await assert.rejects(
+    publishSet({ order, version: PRE, registry: reg, log: () => {} }),
+    (err) => err.message.startsWith(`npm reported that it published ${names[0]}@${PRE}, but the registry holds another release.\nnpm has shasum sha-other.`),
+  );
+  assert.deepEqual(only(reg.calls, "publish"), [`publish ${names[0]} next`]);
+});
+
+test("after a publish, an answer with a nearby version is not a confirmation", async () => {
+  const reg = fakeRegistry(BIG);
+  const publish = reg.publish;
+  reg.publish = (member, distTag) => {
+    publish(member, distTag);
+    reg.store.set(member.manifest.name, release(member.manifest.name, NEAR));
+  };
+  await assert.rejects(
+    publishSet({ order, version: BIG, registry: reg, log: () => {} }),
+    (err) => err.message.includes(`npm answers with version ${NEAR}, not ${BIG}.`),
+  );
+  assert.deepEqual(only(reg.calls, "publish"), [`publish ${names[0]} next`]);
+});
+
+test("on a retry, an answer with a nearby version is refused", async () => {
+  const reg = fakeRegistry(BIG, { [names[0]]: release(names[0], NEAR) });
+  await assert.rejects(
+    publishSet({ order, version: BIG, registry: reg, log: () => {} }),
+    (err) => err.message === `npm answers for ${names[0]}@${BIG}, but not with the local release.\nnpm answers with version ${NEAR}, not ${BIG}.\nThe run stops. Compare the two tarballs before you publish anything more.`,
+  );
+  assert.deepEqual(only(reg.calls, "publish"), []);
+});
+
+test("the final check needs the exact version string under the dist-tag", async () => {
+  const reg = fakeRegistry(BIG);
+  const publish = reg.publish;
+  reg.publish = (member, distTag) => {
+    publish(member, distTag);
+    if (member.manifest.name === names[3]) reg.tags.set(`${names[3]}@next`, NEAR);
+  };
+  await assert.rejects(
+    publishSet({ order, version: BIG, registry: reg, log: () => {}, attempts: 1 }),
+    (err) => err.message === `Not every package resolves at the version:\n${names[3]}@next resolves to ${NEAR}, not ${BIG}.`,
+  );
 });

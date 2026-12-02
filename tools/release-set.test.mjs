@@ -145,6 +145,30 @@ test("each manifest holds only its allowed keys, and every dependency is a membe
       '@bombadil/rhizomatic-command has publishConfig {"access":"public","tag":"latest"}. It must be exactly {"access":"public"}.',
     ],
     [
+      (j) => (j.dependencies["@bombadil/Rhizomatic-peer"] = "*"),
+      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in dependencies. A dependency key must be a lowercase npm package name.',
+    ],
+    [
+      (j) => (j.dependencies["@bombadil/Rhizomatic-peer"] = "*"),
+      '@bombadil/rhizomatic-command names both "@bombadil/rhizomatic-peer" and "@bombadil/Rhizomatic-peer". They differ only in case or form.',
+    ],
+    [
+      (j) => (j.devDependencies = { "Left-Pad": "^1.3.0" }),
+      '@bombadil/rhizomatic-command names "Left-Pad" in devDependencies. A dependency key must be a lowercase npm package name.',
+    ],
+    [
+      (j) => (j.dependencies["@bombadil/rhizomatic-peer "] = "*"),
+      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-peer " in dependencies. A dependency key must be a lowercase npm package name.',
+    ],
+    [
+      (j) => (j.dependencies["@bombadil/rhizomatic-p\u0435er"] = "*"),
+      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-p\u0435er" in dependencies. A dependency key must be a lowercase npm package name.',
+    ],
+    [
+      (j) => (j.peerDependenciesMeta = { "@bombadil/Rhizomatic-peer": { optional: true } }),
+      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in peerDependenciesMeta. A dependency key must be a lowercase npm package name.',
+    ],
+    [
       (j) => (j.peerDependenciesMeta = { "@bombadil/rhizomatic-peer": { optional: true } }),
       "@bombadil/rhizomatic-command names @bombadil/rhizomatic-peer in peerDependenciesMeta, but not in peerDependencies.",
     ],

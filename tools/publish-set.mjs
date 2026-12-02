@@ -5,9 +5,10 @@
 // against the tag first. A prerelease goes to the npm dist-tag `next`. A stable version goes to
 // `latest`, and only with --stable, because a stable release needs the owner's word.
 // A retry is safe. Before each publish it asks the registry for <name>@<version>. When that
-// version exists, the registry's dist.shasum and dist.integrity must equal those of a local
-// `npm pack` of the same package. Then it skips the package. A difference stops the run.
-// After each publish it waits until the registry has that version, before the next package.
+// version exists, the registry's version string, dist.shasum and dist.integrity must equal those
+// of a local `npm pack` of the same package. Then it skips the package. A difference stops the
+// run. After each publish it waits until the registry has that exact release, before the next
+// package.
 // At the end, every package must resolve at the version under its dist-tag.
 
 import { spawnSync } from "node:child_process";
@@ -31,9 +32,22 @@ export function refuseStable(version) {
   ].join("\n");
 }
 
+// The one comparison for every registry answer. It returns null when the answer is the release
+// that the run expects, and a reason otherwise. The version must be the same string: npm can
+// answer a request with a nearby version. When `expected` has tarball hashes, both must match.
+export function releaseMismatch(remote, expected) {
+  if (remote?.version !== expected.version)
+    return `npm answers with version ${remote?.version ?? "nothing"}, not ${expected.version}.`;
+  if (expected.shasum !== undefined && remote.shasum !== expected.shasum)
+    return `npm has shasum ${remote.shasum}. The local pack has shasum ${expected.shasum}.`;
+  if (expected.integrity !== undefined && remote.integrity !== expected.integrity)
+    return `npm has integrity ${remote.integrity}. The local pack has integrity ${expected.integrity}.`;
+  return null;
+}
+
 // `registry` has four functions, so a test can give a fake registry:
-//   view(name, version) -> { shasum, integrity } | null   (null: the version is not published)
-//   pack(member) -> { shasum, integrity }                  (the local tarball)
+//   view(name, version) -> { version, shasum, integrity } | null   (null: not published)
+//   pack(member) -> { shasum, integrity }                           (the local tarball)
 //   publish(member, distTag)
 //   resolveTag(name, distTag) -> version | null
 export async function publishSet({
@@ -51,20 +65,34 @@ export async function publishSet({
     const name = member.manifest.name;
     const remote = registry.view(name, version);
     if (remote) {
-      const local = registry.pack(member);
-      if (remote.shasum !== local.shasum || remote.integrity !== local.integrity)
+      const why = releaseMismatch(remote, { version, ...registry.pack(member) });
+      if (why)
         throw new Error(
           [
-            `${name}@${version} is on npm, but its tarball differs from the local one.`,
-            `npm has shasum ${remote.shasum}. The local pack has shasum ${local.shasum}.`,
+            `npm answers for ${name}@${version}, but not with the local release.`,
+            why,
             "The run stops. Compare the two tarballs before you publish anything more.",
           ].join("\n"),
         );
       log(`${name}@${version} is already on npm with the same tarball. Skipped.`);
       continue;
     }
+    const local = registry.pack(member);
     registry.publish(member, distTag);
-    for (let attempt = 1; !registry.view(name, version); attempt++) {
+    for (let attempt = 1; ; attempt++) {
+      const after = registry.view(name, version);
+      if (after) {
+        const why = releaseMismatch(after, { version, ...local });
+        if (why)
+          throw new Error(
+            [
+              `npm reported that it published ${name}@${version}, but the registry holds another release.`,
+              why,
+              "The run stops before it publishes a package that depends on it.",
+            ].join("\n"),
+          );
+        break;
+      }
       if (attempt >= attempts)
         throw new Error(
           [
@@ -81,7 +109,8 @@ export async function publishSet({
     for (const member of order) {
       const name = member.manifest.name;
       const got = registry.resolveTag(name, distTag);
-      if (got !== version) wrong.push(`${name}@${distTag} resolves to ${got ?? "nothing"}, not ${version}.`);
+      if (releaseMismatch({ version: got }, { version }))
+        wrong.push(`${name}@${distTag} resolves to ${got ?? "nothing"}, not ${version}.`);
     }
     if (wrong.length === 0) {
       log(`All ${order.length} packages resolve at ${version} under ${distTag}.`);
@@ -103,9 +132,9 @@ export function readView({ status, stdout, stderr }) {
     throw new Error(`npm view failed with exit code ${status}:\n${stderr}`);
   }
   const data = JSON.parse(text);
-  if (typeof data["dist.shasum"] !== "string" || typeof data["dist.integrity"] !== "string")
-    throw new Error(`npm view gave no dist.shasum or dist.integrity:\n${text}`);
-  return { shasum: data["dist.shasum"], integrity: data["dist.integrity"] };
+  if (typeof data.version !== "string" || typeof data["dist.shasum"] !== "string" || typeof data["dist.integrity"] !== "string")
+    throw new Error(`npm view gave no version, dist.shasum or dist.integrity:\n${text}`);
+  return { version: data.version, shasum: data["dist.shasum"], integrity: data["dist.integrity"] };
 }
 
 const npmExec = (args, { cwd, inherit = false } = {}) =>
