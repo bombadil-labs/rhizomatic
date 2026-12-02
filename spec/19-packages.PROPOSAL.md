@@ -544,10 +544,11 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
       dependency is `*` or `^MAJOR.MINOR.PATCH`, the two forms that the six use. A strict matcher
       checks this; the tools do not depend on a semver package. Each key of
       `peerDependenciesMeta` must also be a key of `peerDependencies`.
-    - Every key of a dependency map and of `peerDependenciesMeta` is a lowercase npm package name:
-      lowercase letters, digits, `-`, `.`, `_` and `~`, with an optional `@scope/`. So a key that
-      is not a member name cannot fold to one. No two keys of one manifest may differ only in case
-      or Unicode form. The manifest's own `name` must equal its pinned name exactly.
+    - Every key of a dependency map and of `peerDependenciesMeta` must match a pinned character
+      pattern: lowercase letters, digits, `-`, `.`, `_` and `~`, with an optional `@scope/`. The
+      pattern is stricter than what can fold to a member name, so a key that is not a member name
+      cannot fold to one. It is not npm's full name rule. No two keys of one manifest may differ
+      only in case. The manifest's own `name` must equal its pinned name exactly.
     - In `package-lock.json`, the root entry has the manifest's `workspaces`. Each workspace
       entry has the member's name, the version and the same member pins as its manifest. Each tier
       has one link at `node_modules/<name>`. No other entry names, resolves to or links to a

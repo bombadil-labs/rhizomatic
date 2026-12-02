@@ -293,15 +293,16 @@ asked to cut a release:
    lockfile does not hold. It accepts stale workspace data inside the lockfile, and the set check
    refuses that. The set check also permits only a pinned list of top-level keys in each
    manifest, so `private`, `tag` and `acceptDependencies` cannot change a publish. Every
-   dependency key must be a lowercase npm package name. It does not judge what a script does.
-   After each publish, the script waits until the registry has the exact version string and the
-   local tarball hashes, then goes on. `tools/publish-set.mjs` then publishes the six in dependency order, the
-   aggregate last, each with `npm publish --provenance` and an explicit dist-tag: `--tag next`
-   for a prerelease, `--tag latest` for a stable version. The script refuses a stable version
-   unless `release.yml` was dispatched with the input `stable` set to true. A tag push never
-   publishes a stable version. No npm tokens, secrets, or OTPs exist anywhere — the registry
-   trusts this repo's `release.yml` per each package's npmjs.com Trusted Publisher setting.
-   Never reintroduce token auth.
+   dependency key must match a pinned character pattern: lowercase letters, digits, `-`, `.`, `_`
+   and `~`, with an optional `@scope/`. The set check does not judge what a script does.
+   `tools/publish-set.mjs` then publishes the six in dependency order, the aggregate last, each
+   with `npm publish --provenance` and an explicit dist-tag: `--tag next` for a prerelease,
+   `--tag latest` for a stable version. After each publish, it waits until the registry has the
+   exact version string and the local tarball hashes, then goes on. The script refuses a stable
+   version unless `release.yml` was dispatched with the input `stable` set to true. A tag push
+   never publishes a stable version. No npm tokens, secrets, or OTPs exist anywhere — the
+   registry trusts this repo's `release.yml` per each package's npmjs.com Trusted Publisher
+   setting. Never reintroduce token auth.
 6. The retry rule: before each publish, the script asks npm for `<name>@<version>`. If npm holds
    it, the script compares npm's `dist.shasum` and `dist.integrity` with a local `npm pack` of the
    same package. If they are equal, it skips the package. If they differ, the run stops. So a
