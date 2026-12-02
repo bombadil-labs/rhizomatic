@@ -176,7 +176,15 @@ export function publishOrder(set) {
 // The lock entry of a workspace package must hold the same dependency maps as its manifest:
 // the same keys with the same values, and no other key. An absent map equals an empty map.
 const LOCK_MAPS = [...DEP_FIELDS, "peerDependenciesMeta"];
-const mapKey = (map) => JSON.stringify(Object.entries(map ?? {}).sort(([a], [b]) => cmp(a, b)));
+const isMap = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+// A map as sorted entries, at every depth, so that key order never makes a difference.
+const sorted = (v) =>
+  isMap(v)
+    ? Object.entries(v)
+        .sort(([a], [b]) => cmp(a, b))
+        .map(([k, x]) => [k, sorted(x)])
+    : v;
+const mapKey = (map) => JSON.stringify(sorted(map ?? {}));
 // Outside the six workspace entries and the five tier links, every lock entry comes from here.
 export const REGISTRY = "https://registry.npmjs.org/";
 
@@ -312,6 +320,13 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
       if (entry.version !== version)
         problems.push(`package-lock.json records ${name} at version ${entry.version}, not ${version}.`);
       for (const field of LOCK_MAPS) {
+        const bad = [
+          ["package-lock.json records", entry[field]],
+          ["package.json has", m.manifest[field]],
+        ].filter(([, v]) => v !== undefined && !isMap(v));
+        for (const [where, v] of bad)
+          problems.push(`${where} the ${field} of ${name} as ${JSON.stringify(v)}, which is not a map.`);
+        if (bad.length > 0) continue;
         const want = mapKey(m.manifest[field]);
         const got = mapKey(entry[field]);
         if (want !== got)

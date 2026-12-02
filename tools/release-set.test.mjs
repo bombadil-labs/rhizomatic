@@ -91,6 +91,26 @@ test("a lock entry of a workspace package holds exactly the dependency maps of i
       (entry) => (entry.devDependencies = { typescript: "^5.7.0" }),
       `package-lock.json records the devDependencies of rhizomatic-algebra as [["typescript","^5.7.0"]], but package.json has [].`,
     ],
+    [
+      (entry) => (entry.peerDependencies = { "left-pad": "*" }),
+      `package-lock.json records the peerDependencies of rhizomatic-algebra as [["left-pad","*"]], but package.json has [].`,
+    ],
+    [
+      (entry) => (entry.optionalDependencies = { "left-pad": "*" }),
+      `package-lock.json records the optionalDependencies of rhizomatic-algebra as [["left-pad","*"]], but package.json has [].`,
+    ],
+    [
+      (entry) => (entry.peerDependenciesMeta = { "left-pad": { optional: true } }),
+      `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as [["left-pad",[["optional",true]]]], but package.json has [].`,
+    ],
+    [
+      (entry) => (entry.optionalDependencies = false),
+      `package-lock.json records the optionalDependencies of rhizomatic-algebra as false, which is not a map.`,
+    ],
+    [
+      (entry) => (entry.peerDependencies = ["*"]),
+      `package-lock.json records the peerDependencies of rhizomatic-algebra as ["*"], which is not a map.`,
+    ],
   ];
   for (const [change, message] of cases) {
     const dir = fixture(t);
@@ -339,8 +359,11 @@ test("the check refuses stale workspace metadata and an extra copy of a member i
       "package-lock.json resolves node_modules/left-pad from undefined. Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.",
     ],
     [
-      (lock) => (lock.packages["node_modules/vendor-link"] = { resolved: "vendor/left-pad", link: true }),
-      'package-lock.json resolves node_modules/vendor-link from "vendor/left-pad" as a link. Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.',
+      (lock) => (lock.packages["node_modules/vendor-link"] = {
+          resolved: "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz",
+          link: true,
+        }),
+      'package-lock.json resolves node_modules/vendor-link from "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz" as a link. Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.',
     ],
     [
       (lock) =>
