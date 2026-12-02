@@ -1,6 +1,6 @@
 {
   "name": "rhizomatic-store",
-  "version": "0.11.0-next.12",
+  "version": "0.12.0-next.0",
   "type": "module",
   "description": "Rhizomatic tier 2: the store interface, the memory reference store, packs and the store conformance runner.",
   "license": "MIT OR Apache-2.0",
@@ -52,6 +52,6 @@
     "access": "public"
   },
   "dependencies": {
-    "rhizomatic-algebra": "0.11.0-next.12"
+    "rhizomatic-algebra": "0.12.0-next.0"
   }
 }
