@@ -146,27 +146,27 @@ test("each manifest holds only its allowed keys, and every dependency is a membe
     ],
     [
       (j) => (j.dependencies["@bombadil/Rhizomatic-peer"] = "*"),
-      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in dependencies. A dependency key must be a lowercase npm package name.',
+      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
       (j) => (j.dependencies["@bombadil/Rhizomatic-peer"] = "*"),
-      '@bombadil/rhizomatic-command names both "@bombadil/rhizomatic-peer" and "@bombadil/Rhizomatic-peer". They differ only in case or form.',
+      '@bombadil/rhizomatic-command names both "@bombadil/rhizomatic-peer" and "@bombadil/Rhizomatic-peer". They differ only in case.',
     ],
     [
       (j) => (j.devDependencies = { "Left-Pad": "^1.3.0" }),
-      '@bombadil/rhizomatic-command names "Left-Pad" in devDependencies. A dependency key must be a lowercase npm package name.',
+      '@bombadil/rhizomatic-command names "Left-Pad" in devDependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
       (j) => (j.dependencies["@bombadil/rhizomatic-peer "] = "*"),
-      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-peer " in dependencies. A dependency key must be a lowercase npm package name.',
+      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-peer " in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
       (j) => (j.dependencies["@bombadil/rhizomatic-p\u0435er"] = "*"),
-      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-p\u0435er" in dependencies. A dependency key must be a lowercase npm package name.',
+      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-p\u0435er" in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
       (j) => (j.peerDependenciesMeta = { "@bombadil/Rhizomatic-peer": { optional: true } }),
-      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in peerDependenciesMeta. A dependency key must be a lowercase npm package name.',
+      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in peerDependenciesMeta. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
       (j) => (j.peerDependenciesMeta = { "@bombadil/rhizomatic-peer": { optional: true } }),
@@ -194,6 +194,18 @@ test("each manifest holds only its allowed keys, and every dependency is a membe
   const dir = fixture(t);
   edit(join(dir, "packages/store/package.json"), (j) => (j.scripts = { build: "tsc" }));
   assert.ok(checkReleaseSet(dir).problems.some((p) => p.startsWith('@bombadil/rhizomatic-store has the key "scripts".')));
+});
+
+test("a composed and a decomposed spelling of one key are each refused by the key pattern", (t) => {
+  const dir = fixture(t);
+  const composed = "caf\u00e9";
+  const decomposed = "cafe\u0301";
+  edit(join(dir, "packages/command/package.json"), (j) => Object.assign(j.dependencies, { [composed]: "*", [decomposed]: "*" }));
+  const rule = "A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.";
+  assert.deepEqual(checkReleaseSet(dir).problems, [
+    `@bombadil/rhizomatic-command names ${JSON.stringify(composed)} in dependencies. ${rule}`,
+    `@bombadil/rhizomatic-command names ${JSON.stringify(decomposed)} in dependencies. ${rule}`,
+  ]);
 });
 
 test("the check refuses stale workspace metadata and an extra copy of a member in the lockfile", (t) => {

@@ -202,16 +202,17 @@ const LIFECYCLE = new Set([
   "dependencies",
   "shrinkwrap",
 ]);
-// The form of every dependency key: a lowercase npm package name, scoped or not. It has only
-// lowercase letters, digits, `-`, `.`, `_` and `~`, and it starts with no `.` or `_`. So a key
-// that equals no member name cannot fold to one.
+// The pinned pattern of every dependency key: lowercase letters, digits, `-`, `.`, `_` and `~`,
+// with an optional `@scope/`, and no `.` or `_` first. It is stricter than what can fold to a
+// member name, so a key that equals no member name cannot fold to one. It is not npm's full
+// name rule: npm also refuses some names that the pattern accepts, such as `node_modules`.
 const PACKAGE_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
-const foldName = (key) => key.normalize("NFC").toLowerCase();
+const foldName = (key) => key.toLowerCase();
 // The registry ranges that the six manifests use: `*` and `^MAJOR.MINOR.PATCH`.
 const RANGE = /^(\*|\^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 
-// PK-5, as an allow-list. Every dependency key is a lowercase npm package name, and no two keys
-// differ only in case or Unicode form. A package of the set names another member only in
+// PK-5, as an allow-list. Every dependency key matches the pinned pattern, and no two keys differ
+// only in case. A package of the set names another member only in
 // `dependencies`, under the member's own name, with exactly the set version. Every other
 // dependency is `*` or `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency.
 function manifestProblems(m, names, version) {
@@ -232,10 +233,10 @@ function manifestProblems(m, names, version) {
   for (const field of [...DEP_FIELDS, "peerDependenciesMeta"])
     for (const dep of Object.keys(m.manifest[field] ?? {})) {
       if (!PACKAGE_NAME.test(dep))
-        problems.push(`${name} names ${JSON.stringify(dep)} in ${field}. A dependency key must be a lowercase npm package name.`);
+        problems.push(`${name} names ${JSON.stringify(dep)} in ${field}. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.`);
       const other = written.get(foldName(dep));
       if (other !== undefined && other !== dep)
-        problems.push(`${name} names both ${JSON.stringify(other)} and ${JSON.stringify(dep)}. They differ only in case or form.`);
+        problems.push(`${name} names both ${JSON.stringify(other)} and ${JSON.stringify(dep)}. They differ only in case.`);
       written.set(foldName(dep), dep);
     }
   for (const field of DEP_FIELDS)

@@ -12,19 +12,27 @@ const PRE = "1.4.0-next.0";
 const tarball = (name, version) => ({ shasum: `sha-${name}-${version}`, integrity: `int-${name}-${version}` });
 const release = (name, version) => ({ version, ...tarball(name, version) });
 
-// A registry that holds `published` (name -> tarball at `version`) and records each call. Its
-// dist-tags are per name and per tag: a publish moves only the tag it names.
+// A registry that holds `published` (name -> release) and records each call. A lookup answers
+// only for the exact `name@version` it holds, or for `name@<dist-tag>` through its dist-tags.
+// `answers` sets the answer for one `name@request` by hand, for a test that needs npm to answer
+// with another release. Dist-tags are per name and per tag: a publish moves only the tag it names.
 function fakeRegistry(version, published = {}, tag = "next") {
   const calls = [];
-  const tags = new Map(Object.keys(published).map((n) => [`${n}@${tag}`, version]));
-  const store = new Map(Object.entries(published));
+  const releases = new Map(Object.entries(published).map(([n, r]) => [`${n}@${r.version}`, r]));
+  const tags = new Map(Object.entries(published).map(([n, r]) => [`${n}@${tag}`, r.version]));
+  const answers = new Map();
   return {
     calls,
-    store,
+    releases,
     tags,
+    answers,
     view(name, v) {
       calls.push(`view ${name}@${v}`);
-      return store.get(name) ?? null;
+      const key = `${name}@${v}`;
+      if (answers.has(key)) return answers.get(key);
+      if (releases.has(key)) return releases.get(key);
+      const tagged = tags.get(key);
+      return tagged === undefined ? null : (releases.get(`${name}@${tagged}`) ?? null);
     },
     pack(member) {
       calls.push(`pack ${member.manifest.name}`);
@@ -32,7 +40,7 @@ function fakeRegistry(version, published = {}, tag = "next") {
     },
     publish(member, distTag) {
       calls.push(`publish ${member.manifest.name} ${distTag}`);
-      store.set(member.manifest.name, release(member.manifest.name, version));
+      releases.set(`${member.manifest.name}@${version}`, release(member.manifest.name, version));
       tags.set(`${member.manifest.name}@${distTag}`, version);
     },
     resolveTag(name, distTag) {
@@ -184,7 +192,12 @@ test("readView: absent is null, present gives the tarball sums, any other failur
     integrity: "sha512-x",
   });
   assert.throws(() => readView({ status: 1, stdout: '{"error":{"code":"ETIMEDOUT"}}', stderr: "timeout" }), /npm view failed/);
-  assert.throws(() => readView({ status: 0, stdout: '{"version":"1.0.0"}', stderr: "" }), /no version, dist\.shasum or dist\.integrity/);
+  for (const stdout of [
+    '{"version":"1.0.0"}',
+    '{"dist.shasum":"abc","dist.integrity":"sha512-x"}',
+    '{"version":1,"dist.shasum":"abc","dist.integrity":"sha512-x"}',
+  ])
+    assert.throws(() => readView({ status: 0, stdout, stderr: "" }), /no version, dist\.shasum or dist\.integrity/, stdout);
 });
 
 test("a publish that npm reports as done but the registry lacks stops the run before the next package", async () => {
@@ -237,7 +250,7 @@ test("after a publish, different hashes on npm stop the run before the next pack
   const publish = reg.publish;
   reg.publish = (member, distTag) => {
     publish(member, distTag);
-    if (member.manifest.name === names[0]) reg.store.set(names[0], { version: PRE, shasum: "sha-other", integrity: "int-other" });
+    if (member.manifest.name === names[0]) reg.answers.set(`${names[0]}@${PRE}`, { version: PRE, shasum: "sha-other", integrity: "int-other" });
   };
   await assert.rejects(
     publishSet({ order, version: PRE, registry: reg, log: () => {} }),
@@ -251,7 +264,7 @@ test("after a publish, an answer with a nearby version is not a confirmation", a
   const publish = reg.publish;
   reg.publish = (member, distTag) => {
     publish(member, distTag);
-    reg.store.set(member.manifest.name, release(member.manifest.name, NEAR));
+    reg.answers.set(`${member.manifest.name}@${BIG}`, release(member.manifest.name, NEAR));
   };
   await assert.rejects(
     publishSet({ order, version: BIG, registry: reg, log: () => {} }),
@@ -261,7 +274,8 @@ test("after a publish, an answer with a nearby version is not a confirmation", a
 });
 
 test("on a retry, an answer with a nearby version is refused", async () => {
-  const reg = fakeRegistry(BIG, { [names[0]]: release(names[0], NEAR) });
+  const reg = fakeRegistry(BIG);
+  reg.answers.set(`${names[0]}@${BIG}`, release(names[0], NEAR));
   await assert.rejects(
     publishSet({ order, version: BIG, registry: reg, log: () => {} }),
     (err) => err.message === `npm answers for ${names[0]}@${BIG}, but not with the local release.\nnpm answers with version ${NEAR}, not ${BIG}.\nThe run stops. Compare the two tarballs before you publish anything more.`,
@@ -280,4 +294,31 @@ test("the final check needs the exact version string under the dist-tag", async 
     publishSet({ order, version: BIG, registry: reg, log: () => {}, attempts: 1 }),
     (err) => err.message === `Not every package resolves at the version:\n${names[3]}@next resolves to ${NEAR}, not ${BIG}.`,
   );
+});
+
+test("after a publish, an integrity that differs alone stops the run", async () => {
+  const reg = fakeRegistry(PRE);
+  const publish = reg.publish;
+  reg.publish = (member, distTag) => {
+    publish(member, distTag);
+    reg.answers.set(`${member.manifest.name}@${PRE}`, { ...release(member.manifest.name, PRE), integrity: "int-other" });
+  };
+  await assert.rejects(
+    publishSet({ order, version: PRE, registry: reg, log: () => {} }),
+    (err) =>
+      err.message ===
+      `npm reported that it published ${names[0]}@${PRE}, but the registry holds another release.\nnpm has integrity int-other. The local pack has integrity int-${names[0]}-${PRE}.\nThe run stops before it publishes a package that depends on it.`,
+  );
+  assert.deepEqual(only(reg.calls, "publish"), [`publish ${names[0]} next`]);
+});
+
+test("on a retry, an integrity that differs alone is refused", async () => {
+  const reg = fakeRegistry(PRE, { [names[0]]: { ...release(names[0], PRE), integrity: "int-other" } });
+  await assert.rejects(
+    publishSet({ order, version: PRE, registry: reg, log: () => {} }),
+    (err) =>
+      err.message ===
+      `npm answers for ${names[0]}@${PRE}, but not with the local release.\nnpm has integrity int-other. The local pack has integrity int-${names[0]}-${PRE}.\nThe run stops. Compare the two tarballs before you publish anything more.`,
+  );
+  assert.deepEqual(only(reg.calls, "publish"), []);
 });
