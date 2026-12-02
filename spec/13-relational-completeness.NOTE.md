@@ -67,8 +67,8 @@ something Codd cannot say at all — *who asserts each row*, queryable in σ (§
 operator constructs a delta.
 
 *Proof.* Structural induction over the §9 grammar. `input` evaluates to `I`; `select` ⊆ its
-operand (§4.1); `union(L,R)` ⊆ eval(L) ∪ eval(R); `intersect`/`difference` return members of
-their first operand (§4.9); `mask` under every policy returns a subset of its operand (§4.3 —
+operand (§4.1); `union(L,R)` ⊆ eval(L) ∪ eval(R); `intersect` returns members of its first
+operand (§4.9); `mask` under every policy returns a subset of its operand (§4.3 —
 `annotate` adds a tag channel, not members); the `inView` sub-evaluation (§3.1) is itself a
 DSet-sort term over the ambient input and only narrows the enclosing predicate. The HView-sort
 operators (`group`, `expand`, `prune`) restructure entries drawn from their operands, and
@@ -93,11 +93,19 @@ projection-with-lineage is expressed by an L2 term, exactly (`dec ∘ eval ∘ e
 |---|---|---|
 | σ_{A θ c} | `select(hasPointer({role: {exact: "A"}, targetValue: {vcmp: {cmp: θ, value: c}}}), R̂)` | θ ∈ {eq, neq, lt, lte, gt, gte, prefix, inSet} plus `between` — strictly more than Codd's θ-set. Every encoded tuple carries every attribute, so `not(hasPointer(…))` and the negated comparator coincide. |
 | ∪ | `union(R̂₁, R̂₂)` | Id-keyed; by Lemma 2, exactly tuple union. |
-| − | `difference(of, without)` | §4.9; by Lemma 2, exactly Codd's −. |
-| ∩ | `intersect(left, right)` | §4.9; equals R − (R − S), pinned as a vector. |
+| − | `select(and(p, not(q)), input)` | By Lemma 3 and Lemma 2, exactly Codd's −. |
+| ∩ | `intersect(left, right)` | §4.9; equals R − (R − S) with − as above, pinned as a vector. |
 | π_A (with lineage) | `prune({inSet: [A…, "rel"]}, group(byTargetContext, R̂))` | Entries stay keyed by source-tuple id — projection *with lineage*. |
 
-Proof is by the constructions plus Lemma 2; the positive half of
+**Lemma 3 (one select).** Over Definition 1's encoding, every expression built from
+attribute-vs-constant selection, ∪, ∩ and − over relation extents equals `select(φ, input)` for one
+predicate φ. *Proof.* Each extent is `select(marker, input)`. Each selection reads one tuple only.
+So membership of a tuple in each sub-expression is a boolean function of that tuple. Then
+`select(p) ∪ select(q) = select(or(p, q))`, `select(p) ∩ select(q) = select(and(p, q))` and
+`select(p) − select(q) = select(and(p, not(q)))`. Induction on the expression gives φ. ∎ The algebra
+has no `difference` between terms (SPEC-2 ERRATA-2 E24); Lemma 3 is why Codd's − needs none.
+
+Proof is by the constructions plus Lemmas 2 and 3; the positive half of
 `vectors/l1-eval/eval-relational.json` pins each row byte-exactly. ∎
 
 **Projection's duplicates.** Codd's π eliminates duplicates; the HView keeps them, distinguished
@@ -174,7 +182,7 @@ price §3.1 names for recursive trusted sets. ∎
 | π (with lineage) | ✅ term | ✅ term | group + prune |
 | π (set-semantic) | ↻ boundary | ✅ free | View-canonical dedup, or re-assertion |
 | ×, ⋈_θ | ❌ impossible (Thm 2) | ↻ route 1 / 2 | materialized joins + expand, or derivation |
-| ∪, −, ∩ | ✅ term | ✅ term | §4.2, §4.9 |
+| ∪, −, ∩ | ✅ term | ✅ term | §4.2, §4.9; − as `select` with `not` (Lemma 3) |
 | ρ | ↻ boundary | ✅ absorbed | Schema prop names, group keys, alias deltas |
 | count/sum/min/max | ✅ policy | ✅ policy | beyond first-order RA; closed MergeFn set |
 | σ over provenance | ✅ term | ✅ term | beyond Codd: author/timestamp/id are fields |

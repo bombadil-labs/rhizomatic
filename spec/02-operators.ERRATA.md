@@ -186,6 +186,8 @@ generation time). Both witnesses implement it, byte-exact and at parity: TS `eva
 `inView.term` deliberately **not** — the reflective allowlist stays `input | select | union | mask`
 in `alg: 1` (§3.1); difference/intersect inside `inView.term` reject at parse in both witnesses.
 
+**Superseded in part (2026-12-02):** E24 removes `difference`. `intersect` stays as E17 describes it.
+
 
 ## E18 — `expand` names the child's reading; no parent-Schema fallback (2026-07-18, issue #23)
 
@@ -374,3 +376,23 @@ This contradicted byte-honest author-chosen keys and the closed/open map distinc
 data-property construction, including nested paths. SPEC-16 records the approved compatibility
 exception: previously lossy TS inputs change their broken prior hashes to the lawful encoding;
 all unaffected encodings stay exact. Shared reserved-key and bridge/prototype rails cover this.
+
+## E24 — `difference` is removed (2026-12-02, issue #202)
+
+Decision (Myk, in chat, 2026-12-02): remove `difference` between terms from the algebra.
+
+- **Why.** `difference(of, without)` is antitone in `without` (E17 Q6), so the reactor had to track
+  that branch as a second source of retraction. The design rule of issue #202 is that an operator
+  reads only the delta in hand, and `mask` is the one exception.
+- **Replacement.** A per-delta exclusion is `select` with `{"and": [p, {"not": q}]}`. `intersect`
+  and `union` stay. Among the DSet operators, only `mask` and a `select` that contains `inView`
+  are now not monotone (§5).
+- **Version.** No `alg` bump (§8). A removal gives no accepted form a new meaning. A current
+  parser refuses `{"op": "difference", …}` with the `unknown-op` kind at the `op` path. The
+  message names the replacement and this issue.
+- **Relational completeness holds.** Over the NOTE-13 encoding, every expression of σ, ∪, ∩ and −
+  is one `select` (NOTE-13 Lemma 3). So Codd's − is `select(and(p, not(q)))`.
+- **Vectors.** `eval-setalgebra.json` drops its five `difference` cases. Its annotate-channel case
+  and its two malformed-term rejects now use `intersect`. A new reject refuses `difference`.
+  `eval-relational.json` writes Codd's − as `select` with `not`, with the same expected bytes.
+  `eval-parse-errors.json` pins the refusal as `unknown-op` at `/op`.
