@@ -236,7 +236,7 @@ Each stage is one pull request or a short stack, and each leaves every gate gree
 | B | Create each package root and its specified subpath entries inside the present source tree. The check treats each as a forwarding module of its declared package. The stage records the runtime and type exports of each entry: first the present public exports that belong to that tier, then, listed apart, the exports that another package needs. The aggregate's entry points re-export from them, and PK-10's freeze test lands. | no | done (#163) |
 | C | npm workspace: one directory per package under `implementations/ts/packages/`, each with its own `package.json` and build. One shared test tree stays, with a selection that runs for each package alone. Tools, generators and the two Rust tests that read a TypeScript file by path change in the same stack. The aggregate is the workspace root. Gates resolve package names to source through a `source` export condition. No release runs between stage C and stage E. §10.1 has the decisions. | yes | done (#165, #166, #167, #170), except the items of §10.2 |
 | D | Rust: the interfaces of §7, then the workspace. §10.3 has the decisions. | yes | done (#171, #172, #173, #174, #175), except the items of §10.2 |
-| E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. The items of §10.2 also come first. | no | E1 done (#196). E2 done: the release command and `release.yml` (§10.2). E3, the release, not started. |
+| E | Release `0.12.0-next.0`. Before it, the release command learns to take an exact prerelease version and to update all six manifests, their pins on each other and the lockfile together. `release.yml` checks all six against the tag and publishes under `next` in dependency order, the aggregate last. On a retry it verifies each package already published at that version, then continues. E is complete when all six resolve at the tagged version. The heavy gate, the changelog entry and a Trusted Publisher entry for each new name come first. The items of §10.2 also come first. | no | E1 done (#196). E2 done: the release command and `release.yml` (§10.2). E3 prepared: the six manifests, their pins and the lockfile at `0.12.0-next.0`, the changelog entry, and the consumer trial on the release candidates (§10.2). The release itself still owes: the heavy gate on the merged head, a Trusted Publisher entry for each new name, the tag and its publish, the check that all six resolve under `next`, and the deprecation notice on `@bombadil/rhizomatic`. |
 
 Stages A and B gave the boundaries and the entry points with no path churn. Stage C was
 mechanical and large.
@@ -513,7 +513,8 @@ build emits. `tools/check-build-clean.test.mjs` proves it.
 
 Renamed on 2026-12-02, see §10.4. The items below keep the names of their time.
 
-Stage E1 closed six items and stage E2 one. Each item keeps its first text.
+Stage E1 closed six items, stage E2 one and the stage E3 preparation three. Each item keeps its first
+text.
 
 - No tier manifest declares `@types/node`. The source of `peer` and `store-sqlite` imports `node:`
   modules. **Done in stage E1.** `peer` declares it in `dependencies`, with the range `*`,
@@ -597,16 +598,24 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
   - `release.yml` pins Node 24.14.0, so a re-run packs the same bytes.
 - The packed aggregate still says `0.11.0-next.12`, the version of the last published package.
   Stage E sets the new version before any pack leaves the tree.
+  **Done in the stage E3 preparation.** The release command, run with `--no-git`, set
+  `0.12.0-next.0` on the six manifests, their pins and the lockfile. Each packed manifest says
+  `0.12.0-next.0` and pins the other members at exactly that version.
 - No tier manifest exports `./package.json`. Stage E decides whether to export it. **Done in
   stage E1.** Decision (steward): every package, the aggregate and the five tiers, exports
   `./package.json`. The pin of the aggregate export map holds it. The three frozen surfaces do
   not change.
 - The aggregate's main entry forwards `servePeer`, `offerFor` and `pullFromUrl` from
   `@bombadil/rhizomatic-peer/node/http`, as the frozen surface requires. The release notes tell a
-  browser consumer to import `@bombadil/rhizomatic-peer`.
+  browser consumer to import `@bombadil/rhizomatic-peer`. **Done in the stage E3 preparation.** The
+  changelog entry for `0.12.0-next.0` tells a browser consumer to import `rhizomatic-peer`.
 - A consumer trial ran on the six tarballs of `57834ca`: the `rhizomatic-atp` gates pass with no
   change, 574 of 574 tests, and one copy of `@bombadil/rhizomatic-store`. Stage E repeats it on the
-  release candidates.
+  release candidates. **Done in the stage E3 preparation.** The bridge installed the six tarballs
+  of `0.12.0-next.0` from this change. It needed only the name change: each import of
+  `@bombadil/rhizomatic` names `rhizomatic`. Its gate passed, 574 of 574 tests, with one copy of each
+  of the six packages. The trial branch stays local, because its `file:` paths name a temp
+  directory.
 - Every Rust package sets `publish = false`. Stage E decides whether the crates go to crates.io.
   **Done in stage E1.** Decision (steward, 2026-12-01): not now; the Rust packages keep
   `publish = false` until a consumer asks.
