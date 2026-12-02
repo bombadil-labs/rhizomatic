@@ -7,7 +7,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageDirectories, tsWorkspaces } from "./package-boundary-scan.mjs";
 
@@ -86,6 +86,11 @@ export function parseFlags(argv, { values = [], booleans = [] }) {
   return { flags, positionals };
 }
 
+export const withLongHelp = (argv) => argv.map((a) => (a === "-h" ? "--help" : a));
+
+// Quotes a path for a POSIX shell, so that a space or a quote in it stays inside one word.
+export const shellQuote = (text) => `'${String(text).replaceAll("'", `'\\''`)}'`;
+
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const RECORD = "tools/package-boundary-scan.mjs";
 
@@ -157,15 +162,66 @@ const pinKey = (pins) =>
     .sort()
     .join("; ");
 
-// PK-5, as a whitelist. A package of the set names another member only in `dependencies`, under
-// the member's own name, with exactly the set version. Every other dependency is a registry
-// range: no protocol (`npm:`, `file:`, `workspace:`, `git+...:`), no path or git shorthand, and
-// no name of the set. The set uses no `overrides` and no bundled dependencies.
-function dependencyProblems(m, names, version) {
+// The manifest rule is an allow-list. Each manifest may hold only the top-level keys of its list.
+// The lists are the keys that the six manifests held when stage E2 landed.
+const COMMON_KEYS = [
+  "name",
+  "version",
+  "type",
+  "description",
+  "license",
+  "author",
+  "homepage",
+  "repository",
+  "bugs",
+  "main",
+  "types",
+  "exports",
+  "files",
+  "publishConfig",
+  "dependencies",
+  "peerDependencies",
+  "peerDependenciesMeta",
+  "devDependencies",
+];
+export const TIER_KEYS = [...COMMON_KEYS, "typesVersions"];
+export const AGGREGATE_KEYS = [...COMMON_KEYS, "keywords", "scripts", "workspaces"];
+export const PUBLISH_CONFIG = { access: "public" };
+// Script names that npm runs by itself: lifecycle events, and every pre or post hook. Only the
+// aggregate has scripts, and only these three of them are such names. The check does not judge
+// what a script does.
+export const HOOK_SCRIPTS = ["prepare", "preversion", "version"];
+const LIFECYCLE = new Set([
+  "install",
+  "uninstall",
+  "prepare",
+  "pack",
+  "publish",
+  "prepublishOnly",
+  "version",
+  "dependencies",
+  "shrinkwrap",
+]);
+// The registry ranges that the six manifests use: `*` and `^MAJOR.MINOR.PATCH`.
+const RANGE = /^(\*|\^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
+
+// PK-5, as an allow-list. A package of the set names another member only in `dependencies`, under
+// the member's own name, with exactly the set version. Every other dependency is `*` or
+// `^MAJOR.MINOR.PATCH`. Each key of peerDependenciesMeta is a peer dependency.
+function manifestProblems(m, names, version) {
   const problems = [];
   const name = m.manifest.name;
-  for (const field of ["overrides", "bundleDependencies", "bundledDependencies"])
-    if (m.manifest[field] !== undefined) problems.push(`${name} has ${field}. The release set does not use ${field}.`);
+  const keys = m.root ? AGGREGATE_KEYS : TIER_KEYS;
+  for (const key of Object.keys(m.manifest))
+    if (!keys.includes(key))
+      problems.push(`${name} has the key "${key}". The release set permits only: ${keys.join(", ")}.`);
+  if (JSON.stringify(m.manifest.publishConfig) !== JSON.stringify(PUBLISH_CONFIG))
+    problems.push(
+      `${name} has publishConfig ${JSON.stringify(m.manifest.publishConfig)}. It must be exactly ${JSON.stringify(PUBLISH_CONFIG)}.`,
+    );
+  for (const script of Object.keys(m.manifest.scripts ?? {}))
+    if ((LIFECYCLE.has(script) || /^(pre|post)/.test(script)) && !HOOK_SCRIPTS.includes(script))
+      problems.push(`${name} has the script "${script}", which npm runs by itself. The release set permits only: ${HOOK_SCRIPTS.join(", ")}.`);
   for (const field of DEP_FIELDS)
     for (const [dep, spec] of Object.entries(m.manifest[field] ?? {})) {
       if (names.has(dep)) {
@@ -173,9 +229,12 @@ function dependencyProblems(m, names, version) {
           problems.push(`${name} names ${dep} in ${field}. A member may name another only in dependencies.`);
         else if (spec !== version)
           problems.push(`${name} pins ${dep} at ${spec} in ${field}. The pin must be exactly ${version}.`);
-      } else if (typeof spec !== "string" || /[:/]/.test(spec) || spec.includes("@bombadil/rhizomatic"))
-        problems.push(`${name} gives ${dep} the spec ${JSON.stringify(spec)} in ${field}. Only a registry range is permitted.`);
+      } else if (typeof spec !== "string" || !RANGE.test(spec))
+        problems.push(`${name} gives ${dep} the spec ${JSON.stringify(spec)} in ${field}. Only * or ^MAJOR.MINOR.PATCH is permitted.`);
     }
+  for (const dep of Object.keys(m.manifest.peerDependenciesMeta ?? {}))
+    if (!Object.hasOwn(m.manifest.peerDependencies ?? {}, dep))
+      problems.push(`${name} names ${dep} in peerDependenciesMeta, but not in peerDependencies.`);
   return problems;
 }
 
@@ -190,7 +249,7 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
   for (const m of set.members) {
     if (m.manifest.version !== version)
       problems.push(`${m.manifest.name} (${m.dir}/package.json) has version ${m.manifest.version}, not ${version}.`);
-    problems.push(...dependencyProblems(m, set.names, version));
+    problems.push(...manifestProblems(m, set.names, version));
   }
   const lockFile = join(tsDir, "package-lock.json");
   if (!existsSync(lockFile)) problems.push("package-lock.json is missing.");
@@ -222,7 +281,7 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
       if (!m.root) {
         const link = packages[`node_modules/${name}`];
         allowed.add(`node_modules/${name}`);
-        if (!link?.link || link.resolved !== m.dir)
+        if (!link?.link || posix.normalize(String(link.resolved)) !== m.dir)
           problems.push(`package-lock.json does not link ${name} to the workspace directory ${m.dir}.`);
       }
     }
@@ -236,7 +295,7 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
           entry.name === n ||
           String(entry.resolved ?? "").includes(n),
       );
-      if (named || (entry.link && memberDirs.has(entry.resolved)))
+      if (named || (entry.link && memberDirs.has(posix.normalize(String(entry.resolved)))))
         problems.push(`package-lock.json holds another copy of ${named ?? entry.resolved} at ${key}, version ${entry.version}.`);
     }
   }
@@ -321,11 +380,7 @@ export function releaseCommand(argv, deps = {}) {
   const run = deps.run ?? defaultRun(tsDir);
   const out = deps.out ?? defaultOut(tsDir);
   const env = deps.env ?? process.env;
-  if (argv.includes("-h")) {
-    log(HELP);
-    return 0;
-  }
-  const parsed = parseFlags(argv, {
+  const parsed = parseFlags(withLongHelp(argv), {
     values: ["version"],
     booleans: ["dry-run", "no-git", "skip-gates", "stable", "help"],
   });
@@ -444,7 +499,7 @@ export function releaseCommand(argv, deps = {}) {
               [
                 "git reset failed, so the git index may still hold the staged release files.",
                 "The command restores the files on disk. To unstage them, run:",
-                `  git reset -- ${files.join(" ")}`,
+                `  git reset -- ${files.map(shellQuote).join(" ")}`,
               ].join("\n"),
             );
           }
@@ -473,7 +528,11 @@ export function checkMain(argv, deps = {}) {
   const tsDir = deps.tsDir ?? resolve(fileURLToPath(new URL("..", import.meta.url)), "implementations/ts");
   const log = deps.log ?? console.log;
   const error = deps.error ?? console.error;
-  const parsed = parseFlags(argv, { values: ["tag"] });
+  const parsed = parseFlags(withLongHelp(argv), { values: ["tag"], booleans: ["help"] });
+  if (!parsed.error && parsed.flags.help) {
+    log(CHECK_USAGE);
+    return 0;
+  }
   if (parsed.error || parsed.positionals.length !== 1 || parsed.positionals[0] !== "check") {
     error(`${parsed.error ?? "Give the command check."}\n${CHECK_USAGE}`);
     return 1;

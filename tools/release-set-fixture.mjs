@@ -43,8 +43,8 @@ export function setFixtureVersion(dir, version) {
   fakeLock(version)(dir);
 }
 
-export function makeFixture(t, version = BASE) {
-  const dir = mkdtempSync(join(tmpdir(), "rhz-release-set-"));
+export function makeFixture(t, version = BASE, prefix = "rhz-release-set-") {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(join(liveTs, "package-lock.json"), join(dir, "package-lock.json"));
   for (const p of RELEASE_PACKAGES) {

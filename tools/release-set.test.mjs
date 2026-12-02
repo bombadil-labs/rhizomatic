@@ -106,11 +106,23 @@ test("the check refuses any workspaces value but the pinned one, and any extra d
   ]);
 });
 
-test("a member may name another only in dependencies, with the exact version", (t) => {
+test("each manifest holds only its allowed keys, and every dependency is a member pin or a plain range", (t) => {
   const cases = [
     [
       (j) => (j.dependencies["old-peer"] = "npm:@bombadil/rhizomatic-peer@0.11.0-next.12"),
-      '@bombadil/rhizomatic-command gives old-peer the spec "npm:@bombadil/rhizomatic-peer@0.11.0-next.12" in dependencies. Only a registry range is permitted.',
+      '@bombadil/rhizomatic-command gives old-peer the spec "npm:@bombadil/rhizomatic-peer@0.11.0-next.12" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
+    ],
+    [
+      (j) => (j.dependencies["peer-copy"] = "old-peer.tgz"),
+      '@bombadil/rhizomatic-command gives peer-copy the spec "old-peer.tgz" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
+    ],
+    [
+      (j) => (j.dependencies["left-pad"] = "latest"),
+      '@bombadil/rhizomatic-command gives left-pad the spec "latest" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
+    ],
+    [
+      (j) => (j.dependencies["peer-copy"] = "file:../peer"),
+      '@bombadil/rhizomatic-command gives peer-copy the spec "file:../peer" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
     ],
     [
       (j) => (j.devDependencies = { "@bombadil/rhizomatic-store": "1.4.0-next.6" }),
@@ -121,19 +133,43 @@ test("a member may name another only in dependencies, with the exact version", (
       `@bombadil/rhizomatic-command pins @bombadil/rhizomatic-peer at ^${BASE} in dependencies. The pin must be exactly ${BASE}.`,
     ],
     [
-      (j) => (j.dependencies["peer-copy"] = "file:../peer"),
-      '@bombadil/rhizomatic-command gives peer-copy the spec "file:../peer" in dependencies. Only a registry range is permitted.',
+      (j) => (j.acceptDependencies = { "@bombadil/rhizomatic-peer": "1.4.0-next.6" }),
+      /^@bombadil\/rhizomatic-command has the key "acceptDependencies"\. The release set permits only: name, version,/,
+    ],
+    [(j) => (j.tag = "latest"), /^@bombadil\/rhizomatic-command has the key "tag"\./],
+    [(j) => (j.private = true), /^@bombadil\/rhizomatic-command has the key "private"\./],
+    [(j) => (j.overrides = { x: "1.0.0" }), /^@bombadil\/rhizomatic-command has the key "overrides"\./],
+    [(j) => (j.funding = "x"), /^@bombadil\/rhizomatic-command has the key "funding"\./],
+    [
+      (j) => (j.publishConfig = { access: "public", tag: "latest" }),
+      '@bombadil/rhizomatic-command has publishConfig {"access":"public","tag":"latest"}. It must be exactly {"access":"public"}.',
     ],
     [
-      (j) => (j.overrides = { "@bombadil/rhizomatic-peer": "1.4.0-next.6" }),
-      "@bombadil/rhizomatic-command has overrides. The release set does not use overrides.",
+      (j) => (j.peerDependenciesMeta = { "@bombadil/rhizomatic-peer": { optional: true } }),
+      "@bombadil/rhizomatic-command names @bombadil/rhizomatic-peer in peerDependenciesMeta, but not in peerDependencies.",
     ],
   ];
-  for (const [change, message] of cases) {
+  for (const [change, expected] of cases) {
     const dir = fixture(t);
     edit(join(dir, "packages/command/package.json"), change);
-    assert.ok(checkReleaseSet(dir).problems.includes(message), checkReleaseSet(dir).problems.join("\n"));
+    const { problems } = checkReleaseSet(dir);
+    const hit = typeof expected === "string" ? problems.includes(expected) : problems.some((p) => expected.test(p));
+    assert.ok(hit, `${expected}\n${problems.join("\n")}`);
   }
+  for (const [change, expected] of [
+    [(j) => (j.scripts.postpublish = "echo"), 'has the script "postpublish", which npm runs by itself'],
+    [(j) => (j.scripts.prepack = "echo"), 'has the script "prepack", which npm runs by itself'],
+    [(j) => (j.scripts.prebuild = "echo"), 'has the script "prebuild", which npm runs by itself'],
+    [(j) => (j.scripts.install = "echo"), 'has the script "install", which npm runs by itself'],
+  ]) {
+    const dir = fixture(t);
+    edit(join(dir, "package.json"), change);
+    const { problems } = checkReleaseSet(dir);
+    assert.ok(problems.some((p) => p.startsWith(`@bombadil/rhizomatic ${expected}`)), problems.join("\n"));
+  }
+  const dir = fixture(t);
+  edit(join(dir, "packages/store/package.json"), (j) => (j.scripts = { build: "tsc" }));
+  assert.ok(checkReleaseSet(dir).problems.some((p) => p.startsWith('@bombadil/rhizomatic-store has the key "scripts".')));
 });
 
 test("the check refuses stale workspace metadata and an extra copy of a member in the lockfile", (t) => {
@@ -160,8 +196,20 @@ test("the check refuses stale workspace metadata and an extra copy of a member i
       "package-lock.json holds another copy of @bombadil/rhizomatic-peer at node_modules/old-peer, version 1.4.0-next.6.",
     ],
     [
+      (lock) =>
+        (lock.packages["node_modules/peer-tarball"] = {
+          version: "1.4.0-next.6",
+          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic-peer/-/rhizomatic-peer-1.4.0-next.6.tgz",
+        }),
+      "package-lock.json holds another copy of @bombadil/rhizomatic-peer at node_modules/peer-tarball, version 1.4.0-next.6.",
+    ],
+    [
       (lock) => (lock.packages["node_modules/peer-link"] = { resolved: "packages/peer", link: true }),
       "package-lock.json holds another copy of packages/peer at node_modules/peer-link, version undefined.",
+    ],
+    [
+      (lock) => (lock.packages["node_modules/peer-copy"] = { resolved: "./packages/peer", link: true }),
+      "package-lock.json holds another copy of ./packages/peer at node_modules/peer-copy, version undefined.",
     ],
   ];
   for (const [change, message] of cases) {
@@ -400,6 +448,34 @@ test("when git reset also fails, the files are restored and the message gives th
   assert.equal(recovery.trim().split(" ").length, 3 + 7);
   assert.ok(recovery.includes(join(dir, "package-lock.json")), recovery);
   assert.ok(!r.calls.some((c) => c.startsWith("git tag") || c.startsWith("git push")), r.calls.join("\n"));
+});
+
+test("the recovery command quotes each path, so a space or a quote stays inside one word", (t) => {
+  const dir = fixture(t, BASE, "rhz release'set-");
+  const r = command(dir, ["--version", NEXT], { failAt: ["commit", "reset"] });
+  assert.equal(r.code, 1);
+  const recovery = r.text.split("\n").find((l) => l.startsWith("  git reset -- "));
+  assert.ok(recovery, r.text);
+  const words = spawnSync("sh", ["-c", `printf '%s\\n' ${recovery.slice("  git reset -- ".length)}`], { encoding: "utf8" });
+  assert.equal(words.status, 0, words.stderr);
+  const paths = words.stdout.trimEnd().split("\n");
+  assert.equal(paths.length, 7, words.stdout);
+  assert.ok(paths.includes(join(dir, "package-lock.json")), words.stdout);
+  assert.ok(paths.every((p) => p.startsWith(dir)), words.stdout);
+});
+
+test("help does not skip the argument check in any command line", (t) => {
+  const dir = fixture(t);
+  assert.equal(command(dir, ["-h"]).code, 0);
+  assert.equal(command(dir, ["--help"]).code, 0);
+  assert.match(command(dir, ["--version", "1.4.0", "--version", "1.5.0", "-h"]).text, /--version is given twice/);
+  assert.equal(command(dir, ["--version", "1.4.0", "--version", "1.5.0", "-h"]).code, 1);
+  assert.equal(command(dir, ["-h", "--bogus"]).code, 1);
+  const check = (argv) => checkMain(argv, { tsDir: dir, log: () => {}, error: () => {} });
+  assert.equal(check(["-h"]), 0);
+  assert.equal(check(["check", "--help"]), 0);
+  assert.equal(check(["-h", "--tga", "x"]), 1);
+  assert.equal(check(["-h", "--tag", "a", "--tag", "b"]), 1);
 });
 
 test("the release command does not run when GIT_DIR or GIT_WORK_TREE is set", (t) => {

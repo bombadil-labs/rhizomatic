@@ -7,12 +7,21 @@
 // A retry is safe. Before each publish it asks the registry for <name>@<version>. When that
 // version exists, the registry's dist.shasum and dist.integrity must equal those of a local
 // `npm pack` of the same package. Then it skips the package. A difference stops the run.
+// After each publish it waits until the registry has that version, before the next package.
 // At the end, every package must resolve at the version under its dist-tag.
 
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkReleaseSet, distTagFor, isPrerelease, parseFlags, publishOrder, readReleaseSet } from "./release-set.mjs";
+import {
+  checkReleaseSet,
+  distTagFor,
+  isPrerelease,
+  parseFlags,
+  publishOrder,
+  readReleaseSet,
+  withLongHelp,
+} from "./release-set.mjs";
 
 export function refuseStable(version) {
   return [
@@ -55,6 +64,16 @@ export async function publishSet({
       continue;
     }
     registry.publish(member, distTag);
+    for (let attempt = 1; !registry.view(name, version); attempt++) {
+      if (attempt >= attempts)
+        throw new Error(
+          [
+            `npm reported that it published ${name}@${version}, but the registry does not have it.`,
+            "The run stops before it publishes a package that depends on it.",
+          ].join("\n"),
+        );
+      await wait();
+    }
     log(`${name}@${version} published under ${distTag}.`);
   }
   for (let attempt = 1; ; attempt++) {
@@ -132,7 +151,11 @@ export async function publishMain(argv, deps = {}) {
   const tsDir = deps.tsDir ?? resolve(fileURLToPath(new URL("..", import.meta.url)), "implementations/ts");
   const log = deps.log ?? console.log;
   const error = deps.error ?? console.error;
-  const parsed = parseFlags(argv, { values: ["tag"], booleans: ["stable"] });
+  const parsed = parseFlags(withLongHelp(argv), { values: ["tag"], booleans: ["stable", "help"] });
+  if (!parsed.error && parsed.flags.help) {
+    log(USAGE);
+    return 0;
+  }
   const problem =
     parsed.error ??
     (parsed.positionals.length

@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { publishOrder, readReleaseSet } from "./release-set.mjs";
 import { npmRegistry, publishMain, publishSet, readView } from "./publish-set.mjs";
-import { liveTs, makeFixture } from "./release-set-fixture.mjs";
+import { editJson, liveTs, makeFixture } from "./release-set-fixture.mjs";
+import { join } from "node:path";
 
 const order = publishOrder(readReleaseSet(liveTs));
 const names = order.map((m) => m.manifest.name);
@@ -107,7 +108,7 @@ test("the publish command reads --tag in both forms and refuses an unknown or em
 test("the npm adapter always passes an explicit dist-tag to publish and to the final lookup", () => {
   const seen = [];
   const reg = npmRegistry((args, opts) => {
-    seen.push(args.join(" "));
+    seen.push(args);
     return { status: 0, stdout: "1.0.0\n", stderr: "", opts };
   });
   const member = order[0];
@@ -116,10 +117,10 @@ test("the npm adapter always passes an explicit dist-tag to publish and to the f
   assert.equal(reg.resolveTag("@bombadil/rhizomatic", "next"), "1.0.0");
   assert.equal(reg.resolveTag("@bombadil/rhizomatic", "latest"), "1.0.0");
   assert.deepEqual(seen, [
-    "publish --provenance --tag next",
-    "publish --provenance --tag latest",
-    "view @bombadil/rhizomatic@next version",
-    "view @bombadil/rhizomatic@latest version",
+    ["publish", "--provenance", "--tag", "next"],
+    ["publish", "--provenance", "--tag", "latest"],
+    ["view", "@bombadil/rhizomatic@next", "version"],
+    ["view", "@bombadil/rhizomatic@latest", "version"],
   ]);
 });
 
@@ -178,4 +179,46 @@ test("readView: absent is null, present gives the tarball sums, any other failur
   });
   assert.throws(() => readView({ status: 1, stdout: '{"error":{"code":"ETIMEDOUT"}}', stderr: "timeout" }), /npm view failed/);
   assert.throws(() => readView({ status: 0, stdout: '{"version":"1.0.0"}', stderr: "" }), /no dist\.shasum/);
+});
+
+test("a publish that npm reports as done but the registry lacks stops the run before the next package", async () => {
+  const reg = fakeRegistry(PRE);
+  const publish = reg.publish;
+  const lost = names[1];
+  reg.publish = (member, distTag) => {
+    if (member.manifest.name === lost) return reg.calls.push(`publish ${lost} ${distTag}`);
+    publish(member, distTag);
+  };
+  let waits = 0;
+  await assert.rejects(
+    publishSet({ order, version: PRE, registry: reg, log: () => {}, attempts: 3, wait: async () => void waits++ }),
+    (err) => err.message.startsWith(`npm reported that it published ${lost}@${PRE}, but the registry does not have it.`),
+  );
+  assert.deepEqual(only(reg.calls, "publish"), names.slice(0, 2).map((n) => `publish ${n} next`));
+  assert.equal(waits, 2);
+});
+
+test("a manifest with a tag key never reaches the publisher, so it cannot move a dist-tag", async (t) => {
+  const dir = makeFixture(t, PRE);
+  editJson(join(dir, "packages/command/package.json"), (j) => (j.tag = "latest"));
+  const reg = fakeRegistry(PRE);
+  const lines = [];
+  const code = await publishMain(["--tag", `rhizomatic-v${PRE}`], {
+    tsDir: dir,
+    registry: reg,
+    log: (s) => lines.push(s),
+    error: (s) => lines.push(s),
+  });
+  assert.equal(code, 1);
+  assert.match(lines.join("\n"), /@bombadil\/rhizomatic-command has the key "tag"\./);
+  assert.deepEqual(reg.calls, []);
+});
+
+test("help does not skip the argument check in the publish command line", async (t) => {
+  const dir = makeFixture(t, PRE);
+  const run = (argv) => publishMain(argv, { tsDir: dir, registry: fakeRegistry(PRE), log: () => {}, error: () => {} });
+  assert.equal(await run(["-h"]), 0);
+  assert.equal(await run(["--help"]), 0);
+  assert.equal(await run(["-h", "--tag", "a", "--tag", "b"]), 1);
+  assert.equal(await run(["-h", "--dry"]), 1);
 });
