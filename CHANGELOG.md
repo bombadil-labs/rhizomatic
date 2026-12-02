@@ -13,8 +13,8 @@ version.
 
 - A term with `{"op": "difference", …}` is refused at parse, in TS and Rust. The error kind is
   `unknown-op` at the `op` path. The message names the replacement and issue #202.
-- Among the DSet operators, only `mask` and a `select` whose predicate reads other deltas are now
-  not monotone. Today those predicates use `inView`, `aliased` or `actsFor`. The algebra version stays `alg: 1` (SPEC-2 §8, ERRATA-2 E24).
+- Among the DSet operators, only `mask` and a `select` whose predicate reads other deltas can now
+  drop a member when a delta is added. Today those predicates use `inView`, `aliased` or `actsFor`. The algebra version stays `alg: 1` (SPEC-2 §8, ERRATA-2 E24).
 - The `Term` type loses its `difference` variant in TS and `Term::Difference` in Rust.
 - Migration: write `difference(select(p, X), select(q, X))` as
   `select({"and": [p, {"not": q}]}, X)`.
