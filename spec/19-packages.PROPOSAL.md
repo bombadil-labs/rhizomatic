@@ -526,17 +526,36 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
   `@bombadil/source` (C-4).
 - Stage E removes both release refusals (C-14) and `tools/check-release-closed.test.mjs`.
   **Done in stage E2.** Decisions (steward, 2026-12-01):
-  - `tools/release-set.mjs` holds one check. The six packages are the ones that
-    `packageDirectories` in `tools/package-boundary-scan.mjs` lists. The `workspaces` field must
-    name the same six. All six manifests carry one version, and every pin of one package on another
-    is exactly that version. In `package-lock.json`, each workspace entry has that version and the
-    same pins as its manifest, and no other copy of a set package exists. A given tag must be
-    `rhizomatic-v<version>`. The release command, `release.yml` and the tests use the check.
+  - `tools/release-set.mjs` holds one check. Each of its rules says what is permitted and
+    refuses everything else:
+    - The six packages are the ones that `packageDirectories` in `tools/package-boundary-scan.mjs`
+      lists. The aggregate is the workspace root. Its `workspaces` field must equal `tsWorkspaces`
+      in the same file, `["packages/*"]`, and `packages/` must hold exactly the five tier
+      directories.
+    - All six manifests carry one version. A package names another member only in
+      `dependencies`, under the member's name, with exactly that version (PK-5). Every other
+      dependency is a registry range: no protocol, no path, no git shorthand and no member name.
+      The six use no `overrides` and no bundled dependencies.
+    - In `package-lock.json`, the root entry has the manifest's `workspaces`. Each workspace
+      entry has the member's name, the version and the same member pins as its manifest. Each tier
+      has one link at `node_modules/<name>`. No other entry names, resolves to or links to a
+      member.
+    - A given tag must be `rhizomatic-v<version>`.
+    The release command, `release.yml` and the tests use the check.
+  - `npm ci` refuses a manifest dependency that the lockfile does not hold. It accepts a lockfile
+    whose own workspace data is stale: its workspaces, a workspace entry's name, version or pins,
+    and an extra copy of a member. The check refuses each of these. In `release.yml` the check runs
+    after `npm ci`, and the release command writes the lockfile only through npm.
   - `npm run release -- --version <v>` takes an exact version, greater than the current one. It
     sets the version on the six manifests and their pins, and updates the lockfile through
-    `npm install --package-lock-only`. A failed step before a successful commit unstages and
-    restores every file. `--dry-run` prints the
-    plan. `--no-git` and `--skip-gates` let a test run it without git or the gates.
+    `npm install --package-lock-only`. If a step fails before a successful commit, the command
+    restores every file. It also unstages them when git can write its index. When it cannot, the
+    command says so and prints the `git reset` command that unstages them. When `GIT_DIR` or
+    `GIT_WORK_TREE` is set, the command refuses to run, unless `--no-git` is given. `--dry-run`
+    prints the plan.
+    `--no-git` and `--skip-gates` let a test run it without git or the gates.
+  - Both command lines read `--flag value` and `--flag=value`. They refuse an unknown, empty or
+    repeated flag.
   - The command refuses `patch`, `minor` and `major`. A bump of a prerelease gives a stable
     version, and a stable release needs the owner's word. A stable version also needs `--stable`.
   - `tools/publish-set.mjs` derives the publish order from the manifests: each package after the
