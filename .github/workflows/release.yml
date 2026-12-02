@@ -1,9 +1,16 @@
 # Publishing is cutting a tag: push `rhizomatic-vX.Y.Z` and this workflow runs the TS witness's
-# full green-gate, verifies the tag matches package.json, and publishes @bombadil/rhizomatic to
-# npm via TRUSTED PUBLISHING (OIDC) — no token, no secret, nothing to rotate. The registry-side
-# half lives in the package's npmjs.com settings: Trusted Publisher = GitHub Actions,
-# bombadil-labs/rhizomatic, workflow release.yml. Provenance is automatic under OIDC.
-# workflow_dispatch exists for re-running a tag whose push predated this workflow.
+# full green-gate, checks that all six packages agree with the tag, and publishes them to npm via
+# TRUSTED PUBLISHING (OIDC): no token, no secret, nothing to rotate. The six are
+# @bombadil/rhizomatic and its five tier packages (SPEC-19). The registry-side half lives in each
+# package's npmjs.com settings: Trusted Publisher = GitHub Actions, bombadil-labs/rhizomatic,
+# workflow release.yml. tools/publish-set.mjs publishes them in dependency order, the aggregate
+# last, under `next` for a prerelease. A stable version needs the dispatch input `stable`.
+# A re-run skips a package that npm already holds with the same tarball, and stops on a
+# different one.
+# workflow_dispatch re-runs an existing tag. Both jobs check out refs/tags/<tag>, so a branch
+# with a tag-like name cannot be selected, and `publish` checks that HEAD is the tag's commit.
+# The job runs the release tools from the tag, so it works only for a tag that holds them
+# (0.12.0-next.0 and later).
 # Before anything publishes, `verify` runs the whole CI workflow on the exact tag, the heavy
 # release-candidate tier included: nothing ships that the full suite has not passed.
 name: release
@@ -16,6 +23,10 @@ on:
       tag:
         description: "Existing rhizomatic-vX.Y.Z tag to publish"
         required: true
+      stable:
+        description: "Publish a stable version under latest. A stable release needs the owner's word."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,51 +38,57 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       heavy: true
-      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
   publish:
-    name: Publish @bombadil/rhizomatic
+    name: Publish the six packages
     needs: verify
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      # Only a dispatch can set this. A tag push never publishes a stable version.
+      STABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.stable && 'true' || 'false' }}
     defaults:
       run:
         working-directory: implementations/ts
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
       # Node 24 bundles npm >= 11.5.1, the floor for trusted publishing. Do NOT "upgrade" npm
       # in-place instead (npm i -g npm@latest overwrites the tree npm is running from and can
       # leave it half-replaced — we hit a missing-sigstore crash exactly that way).
+      # The exact version keeps `npm pack` byte-identical across re-runs of a tag, so the retry
+      # rule can compare a local tarball with the published one.
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 24.14.0
           cache: npm
           cache-dependency-path: implementations/ts/package-lock.json
       - run: npm -v
-      - run: npm ci
-      - name: tag matches package.json (a mistagged release must fail loudly)
+      - name: the checkout is the commit that the tag names
         run: |
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          PKG="rhizomatic-v$(node -p "require('./package.json').version")"
-          if [ "$TAG" != "$PKG" ]; then
-            echo "tag $TAG != package version $PKG"; exit 1
+          want="$(git rev-parse --verify "refs/tags/$TAG^{commit}")" || {
+            echo "The tag $TAG does not exist in the checkout."; exit 1
+          }
+          have="$(git rev-parse HEAD)"
+          if [ "$want" != "$have" ]; then
+            echo "The checkout is $have, but the tag $TAG names $want."; exit 1
           fi
+      - run: npm ci
+      - name: all six packages agree with the tag (a mistagged release must fail loudly)
+        run: node ../../tools/release-set.mjs check --tag "$TAG"
       - name: green-gate (format + lint + typecheck + tests)
         run: npm run check
-      - name: publish (OIDC trusted publishing)
+      - name: publish in dependency order (OIDC trusted publishing)
+        # Each package goes out with `npm publish --provenance` and an explicit dist-tag: `next`
+        # for a prerelease, `latest` for a stable version. The script refuses a stable version
+        # without --stable.
         # --provenance is spelled out despite docs claiming it's automatic (field reports differ).
         # Verified 2026-07-10: token exchange 201 against the package's Trusted Publisher config.
-        # SPEC-19 C-14: this step refuses until stage E, which removes the refusal.
         run: |
-          echo "Publishing is closed until SPEC-19 stage E."
-          echo "Stage C split @bombadil/rhizomatic into six workspace packages that share one version."
-          echo "This step publishes only the aggregate, whose dependencies would not be on npm."
-          echo "Stage E publishes all six in order (spec/19-packages.PROPOSAL.md §10.1, C-14)."
-          exit 1
-          VERSION="$(node -p "require('./package.json').version")"
-          if [[ "$VERSION" == *-* ]]; then
-            npm publish --provenance --tag next
+          if [ "$STABLE" = "true" ]; then
+            node ../../tools/publish-set.mjs --tag "$TAG" --stable
           else
-            npm publish --provenance
+            node ../../tools/publish-set.mjs --tag "$TAG"
           fi

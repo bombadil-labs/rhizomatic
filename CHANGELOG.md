@@ -9,6 +9,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. No release runs until SPEC-19 stage E publishes all six
 packages together.
 
+### Releasing the six packages (SPEC-19 stage E2)
+
+- Maintainers: `npm run release -- --version <v>` replaces `npm run release:patch|minor|major`.
+  It sets one exact version on all six packages, their pins on each other and the lockfile.
+  `--dry-run` prints the plan.
+- `release.yml` publishes all six in dependency order, the aggregate last. A prerelease goes to
+  the dist-tag `next`. A re-run skips a package that npm already holds with the same tarball.
+- A stable version goes to `latest` only when a maintainer dispatches `release.yml` with the
+  input `stable`. A tag push never publishes a stable version.
+
 ### Tier packages: what each tarball carries (SPEC-19 stage E1)
 
 - Each tier package carries `README.md`, `LICENSE-MIT` and `LICENSE-APACHE`.

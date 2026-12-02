@@ -335,9 +335,9 @@ Run one bucket with `npm run test:package -- <bucket>` from `implementations/ts`
 
 ### Publishing
 
-Publishing is closed until stage E (C-14). `npm run release:*` and the publish step of
-`release.yml` refuse to run. No tier package is on npm yet. Stage E publishes all six packages
-together, at one version.
+The six packages share one version and publish together. `npm run release -- --version <v>`
+sets the version on all six, their pins and the lockfile. `release.yml` publishes them in
+dependency order, the aggregate last. AGENTS.md, "Releasing", gives the steps.
 
 ## The Rust workspace (SPEC-19 stage D)
 
