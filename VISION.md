@@ -200,7 +200,7 @@ A specification with shared conformance vectors, and four independent implementa
 against them. TypeScript and Rust cover conformance levels 0 to 4 and are checked byte for byte
 against the same vectors, including federation between them. Elixir and Haskell cover level 0.
 The TypeScript package is on npm as
-[`@bombadil/rhizomatic`](https://www.npmjs.com/package/@bombadil/rhizomatic). It is pre-1.0,
+[`rhizomatic`](https://www.npmjs.com/package/rhizomatic). It is pre-1.0,
 and the newest work ships as `next` prereleases.
 
 To see it run, clone this repository and run the terminal demo: `cd implementations/ts &&

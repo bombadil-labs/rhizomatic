@@ -10,7 +10,7 @@ in #590 are evidence of present behavior, not the desired answers.
 The principal package reads verified deltas, the reactor's indexes, and the step 4 negation
 reader. It does not import federation, a network registry, a host clock, or Loam roles. Federation
 may use principal output to make an admission decision; that dependency goes one way. The package
-exports through the existing `@bombadil/rhizomatic` barrel.
+exports through the existing `rhizomatic` barrel.
 
 `actsFor` must not make the lower algebra or reactor packages import principal. Its JSON syntax
 and canonical bytes live with other predicates in `syntax`. Evaluation receives an explicit

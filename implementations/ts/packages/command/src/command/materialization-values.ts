@@ -1,6 +1,6 @@
 // Shared pure command validation; no host lookup, clock or fallback.
-import { type CborValue, encode } from "@bombadil/rhizomatic-algebra";
-import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
+import { type CborValue, encode } from "rhizomatic-algebra";
+import { bytesToHex } from "rhizomatic-algebra/internal";
 import { canonicalCommandCbor } from "../command-data/codec.js";
 import { compareMaterializationText } from "../command-data/materialization-codec.js";
 export class MaterializationInputError extends Error {

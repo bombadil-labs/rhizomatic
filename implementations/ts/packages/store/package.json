@@ -1,5 +1,5 @@
 {
-  "name": "@bombadil/rhizomatic-store",
+  "name": "rhizomatic-store",
   "version": "0.11.0-next.12",
   "type": "module",
   "description": "Rhizomatic tier 2: the store interface, the memory reference store, packs and the store conformance runner.",
@@ -25,17 +25,17 @@
   },
   "exports": {
     ".": {
-      "@bombadil/source": "./src/index.ts",
+      "rhizomatic-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./internal": {
-      "@bombadil/source": "./src/internal.ts",
+      "rhizomatic-source": "./src/internal.ts",
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"
     },
     "./driver": {
-      "@bombadil/source": "./src/driver.ts",
+      "rhizomatic-source": "./src/driver.ts",
       "types": "./dist/driver.d.ts",
       "default": "./dist/driver.js"
     },
@@ -52,6 +52,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@bombadil/rhizomatic-algebra": "0.11.0-next.12"
+    "rhizomatic-algebra": "0.11.0-next.12"
   }
 }

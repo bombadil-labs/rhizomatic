@@ -2,37 +2,37 @@
 // the truth; the four core indexes are derived and reconstructible. Materializations arrive in
 // M2.2; this layer guarantees idempotence and order-convergence.
 
-import { evalTerm, type EvalResult, type Term } from "@bombadil/rhizomatic-algebra";
-import { termContainsInView } from "@bombadil/rhizomatic-algebra/internal";
-import { array, encode } from "@bombadil/rhizomatic-algebra";
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { bytesToHex } from "@bombadil/rhizomatic-algebra/internal";
-import { hvEntryToCbor } from "@bombadil/rhizomatic-algebra/internal";
-import { hviewCanonicalHex, type HView } from "@bombadil/rhizomatic-algebra";
-import { collectRefs } from "@bombadil/rhizomatic-algebra";
-import { comparePrimitives, type Pred, type ValMatch } from "@bombadil/rhizomatic-algebra";
-import { type Bindings } from "@bombadil/rhizomatic-algebra/internal";
+import { evalTerm, type EvalResult, type Term } from "rhizomatic-algebra";
+import { termContainsInView } from "rhizomatic-algebra/internal";
+import { array, encode } from "rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { bytesToHex } from "rhizomatic-algebra/internal";
+import { hvEntryToCbor } from "rhizomatic-algebra/internal";
+import { hviewCanonicalHex, type HView } from "rhizomatic-algebra";
+import { collectRefs } from "rhizomatic-algebra";
+import { comparePrimitives, type Pred, type ValMatch } from "rhizomatic-algebra";
+import { type Bindings } from "rhizomatic-algebra/internal";
 import {
   anchorAnalysis,
   evalAnchored,
   type Admits,
   type AnchoredRead,
   type ScopeReads,
-} from "@bombadil/rhizomatic-algebra";
-import { viewCanonicalHex } from "@bombadil/rhizomatic-algebra";
-import type { SchemaRegistry } from "@bombadil/rhizomatic-algebra";
-import { negationWitnesses as witnessesOver, type Suppression } from "@bombadil/rhizomatic-algebra";
-export type { Suppression } from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import { holdChecked } from "@bombadil/rhizomatic-algebra/internal";
-import type { DeltaSource } from "@bombadil/rhizomatic-algebra";
-import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
-import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
-export { manifestMemberIds } from "@bombadil/rhizomatic-algebra";
-import { idOfOwn } from "@bombadil/rhizomatic-algebra/internal";
-import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
-import { verifyOwnDelta } from "@bombadil/rhizomatic-algebra/internal";
-import type { Delta, Primitive } from "@bombadil/rhizomatic-algebra";
+} from "rhizomatic-algebra";
+import { viewCanonicalHex } from "rhizomatic-algebra";
+import type { SchemaRegistry } from "rhizomatic-algebra";
+import { negationWitnesses as witnessesOver, type Suppression } from "rhizomatic-algebra";
+export type { Suppression } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import { holdChecked } from "rhizomatic-algebra/internal";
+import type { DeltaSource } from "rhizomatic-algebra";
+import { VOCAB_PREFIX } from "rhizomatic-algebra";
+import { memberIdsOf } from "rhizomatic-algebra/internal";
+export { manifestMemberIds } from "rhizomatic-algebra";
+import { idOfOwn } from "rhizomatic-algebra/internal";
+import { ownDelta, ownField } from "rhizomatic-algebra/internal";
+import { verifyOwnDelta } from "rhizomatic-algebra/internal";
+import type { Delta, Primitive } from "rhizomatic-algebra";
 
 // A change event carries: root, affected property paths, responsible delta ids, new content
 // hash (SPEC-4 §5).
@@ -751,8 +751,8 @@ export function makeManifestClaims(
   timestamp: number,
   memberIds: readonly string[],
   options?: { readonly prior?: string; readonly intent?: string },
-): import("@bombadil/rhizomatic-algebra").Claims {
-  const pointers: import("@bombadil/rhizomatic-algebra").Pointer[] = memberIds.map((id) => ({
+): import("rhizomatic-algebra").Claims {
+  const pointers: import("rhizomatic-algebra").Pointer[] = memberIds.map((id) => ({
     role: `${VOCAB_PREFIX}.txn.member`,
     target: { kind: "delta", deltaRef: { delta: id } },
   }));

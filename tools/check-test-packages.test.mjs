@@ -117,17 +117,17 @@ test("the rule follows support files, counts the first source module that it rea
     // A tier package name counts as the entry that it names.
     assert.deepEqual(
       plant({
-        "test/e.test.ts": 'import { openStore } from "@bombadil/rhizomatic-store"; void openStore;',
-        "test/f.test.ts": 'import type { X } from "@bombadil/rhizomatic-store/driver"; import "@bombadil/rhizomatic-store-sqlite"; export type Y = X;',
-        "test/g.test.ts": 'import "@bombadil/rhizomatic-peer/node/http"; import "@bombadil/rhizomatic-store-sqlite";',
+        "test/e.test.ts": 'import { openStore } from "rhizomatic-store"; void openStore;',
+        "test/f.test.ts": 'import type { X } from "rhizomatic-store/driver"; import "rhizomatic-store-sqlite"; export type Y = X;',
+        "test/g.test.ts": 'import "rhizomatic-peer/node/http"; import "rhizomatic-store-sqlite";',
       }),
       { "test/e.test.ts": "store", "test/f.test.ts": "store-sqlite", "test/g.test.ts": "integration" },
     );
     for (const [text, pattern] of [
       ['const m = require("../packages/algebra/src/delta/set.js");', /test\/d\.test\.ts: a require call, which the check does not read/],
-      ['import "@bombadil/rhizomatic";', /test\/d\.test\.ts: an import of @bombadil\/rhizomatic, which the check does not read/],
-      ['import "@bombadil/rhizomatic/node";', /test\/d\.test\.ts: an import of @bombadil\/rhizomatic\/node, which the check does not read/],
-      ['import "@bombadil/rhizomatic-peer/nothing";', /@bombadil\/rhizomatic-peer has no entry \.\/nothing/],
+      ['import "rhizomatic";', /test\/d\.test\.ts: an import of rhizomatic, which the check does not read/],
+      ['import "rhizomatic/node";', /test\/d\.test\.ts: an import of rhizomatic\/node, which the check does not read/],
+      ['import "rhizomatic-peer/nothing";', /rhizomatic-peer has no entry \.\/nothing/],
       ['import x = require("../packages/algebra/src/delta/set.js");', /test\/d\.test\.ts: an import-equals form/],
       ['import "./missing.js";', /test\/d\.test\.ts: unresolved local import \.\/missing\.js/],
       ['const p = "../packages/algebra/src/delta/set.js"; await import(p);', /test\/d\.test\.ts starts a process, bundles or loads a computed module, and has no runtime record/],

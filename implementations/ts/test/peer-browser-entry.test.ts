@@ -6,14 +6,14 @@ import { describe, expect, it } from "vitest";
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const scan = pathToFileURL(resolve(pkg, "../../tools/package-boundary-scan.mjs")).href;
 const entries = [
-  "@bombadil/rhizomatic-algebra",
-  "@bombadil/rhizomatic-algebra/internal",
-  "@bombadil/rhizomatic-store",
-  "@bombadil/rhizomatic-store/internal",
-  "@bombadil/rhizomatic-store/driver",
-  "@bombadil/rhizomatic-peer",
-  "@bombadil/rhizomatic-peer/internal",
-  "@bombadil/rhizomatic-command",
+  "rhizomatic-algebra",
+  "rhizomatic-algebra/internal",
+  "rhizomatic-store",
+  "rhizomatic-store/internal",
+  "rhizomatic-store/driver",
+  "rhizomatic-peer",
+  "rhizomatic-peer/internal",
+  "rhizomatic-command",
 ];
 /**
  * Bundles `contents` for a browser and reads esbuild's metafile: the declared host modules among
@@ -36,7 +36,7 @@ async function browserBundle(
     format: "esm",
     write: false,
     metafile: true,
-    conditions: ["@bombadil/source"],
+    conditions: ["rhizomatic-source"],
     external,
   });
   const inputs = Object.entries(result.metafile.inputs);

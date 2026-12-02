@@ -49,7 +49,7 @@ const walk = (dir: string): string[] =>
         : [],
   );
 
-// The gates' own compiler options, `@bombadil/source` condition included (SPEC-19 C-4), so that
+// The gates' own compiler options, `rhizomatic-source` condition included (SPEC-19 C-4), so that
 // each package name resolves to its source and no workspace type degrades to `any`.
 const config = ts.getParsedCommandLineOfConfigFile(
   join(tsDirectory, "tsconfig.json"),
@@ -66,7 +66,7 @@ const checker = program.getTypeChecker();
 
 describe("the deprecation scan reads the sources whole", () => {
   it("resolves each workspace import to source, with no diagnostic, so no type becomes any", () => {
-    expect(config.options.customConditions).toEqual(["@bombadil/source"]);
+    expect(config.options.customConditions).toEqual(["rhizomatic-source"]);
     const diagnostics = ts
       .getPreEmitDiagnostics(program)
       .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
@@ -79,7 +79,7 @@ describe("the deprecation scan reads the sources whole", () => {
           !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) ||
           !statement.moduleSpecifier ||
           !ts.isStringLiteral(statement.moduleSpecifier) ||
-          !statement.moduleSpecifier.text.startsWith("@bombadil/")
+          !/^rhizomatic-/.test(statement.moduleSpecifier.text)
         )
           continue;
         const resolved = ts.resolveModuleName(

@@ -29,7 +29,7 @@ rows agree with that image before exposing them. Rows without an image fail clos
 compares those bytes and durably persists the next
 image **and every newly admitted delta row in one transaction**. `conflict` means neither moved.
 `committed-unconfirmed` means a write may have landed, so admission must stop until backend
-recovery establishes its outcome. The Node-only `@bombadil/rhizomatic/node` subpath exports
+recovery establishes its outcome. The Node-only `rhizomatic/node` subpath exports
 `FileDurablePeerStore` for one writer and
 keeps the whole delta set inside its image. A SQLite or memory adapter must implement its own
 atomic comparison and row write; doing the two writes separately breaks the contract.

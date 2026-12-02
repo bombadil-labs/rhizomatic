@@ -1,8 +1,8 @@
 // SPEC-16 MR-04/08: closed delta-only grammar. Parsing never installs a capability.
-import { validClaims } from "@bombadil/rhizomatic-algebra/internal";
-import { float, map, encode } from "@bombadil/rhizomatic-algebra";
-import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta, Target } from "@bombadil/rhizomatic-algebra";
+import { validClaims } from "rhizomatic-algebra/internal";
+import { float, map, encode } from "rhizomatic-algebra";
+import { VOCAB_PREFIX } from "rhizomatic-algebra";
+import type { Claims, Delta, Target } from "rhizomatic-algebra";
 import {
   canonicalCommandCbor,
   commandBytes,
@@ -16,7 +16,7 @@ import {
   owned,
   type CommandFields,
 } from "./codec.js";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { ownField } from "rhizomatic-algebra/internal";
 
 export const MATERIALIZATION_PREFIX = `${VOCAB_PREFIX}.materialization.`;
 export const MATERIALIZATION_MAX_LIMITS = Object.freeze({

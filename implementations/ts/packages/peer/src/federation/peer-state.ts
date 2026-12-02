@@ -2,23 +2,14 @@
 // permanent refusals. This is not the complete SPEC-6 admission transaction: it has no
 // purge obligations, exclusion epochs, quota counters, or re-entry acts.
 
-import {
-  array,
-  bstr,
-  decode,
-  encode,
-  float,
-  map,
-  tstr,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { computeId } from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import { verifyDelta } from "@bombadil/rhizomatic-algebra";
-import { packSet, unpackSet } from "@bombadil/rhizomatic-store";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { array, bstr, decode, encode, float, map, tstr, type CborValue } from "rhizomatic-algebra";
+import { computeId } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import { verifyDelta } from "rhizomatic-algebra";
+import { packSet, unpackSet } from "rhizomatic-store";
+import type { Delta } from "rhizomatic-algebra";
 import type { ArrivalCursor, ArrivalRecord } from "./arrival.js";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { ownField } from "rhizomatic-algebra/internal";
 
 const VERSION = 1;
 const MAX_SEQUENCE = Number.MAX_SAFE_INTEGER;

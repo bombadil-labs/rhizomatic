@@ -19,12 +19,12 @@ import {
 import { BASE, editJson as edit, fakeLock, liveTs, makeFixture as fixture, readJson as read, snapshot } from "./release-set-fixture.mjs";
 
 const NEXT = "1.4.0-next.8";
-const NAMES = ["algebra", "store", "store-sqlite", "peer", "command"].map((n) => `@bombadil/rhizomatic-${n}`);
+const NAMES = ["algebra", "store", "store-sqlite", "peer", "command"].map((n) => `rhizomatic-${n}`);
 
 test("the set is the aggregate and the five tier packages, and the live tree agrees at one version", () => {
   const set = readReleaseSet(liveTs);
   assert.deepEqual(set.problems, []);
-  assert.deepEqual(set.members.map((m) => m.manifest.name).sort(), ["@bombadil/rhizomatic", ...NAMES].sort());
+  assert.deepEqual(set.members.map((m) => m.manifest.name).sort(), ["rhizomatic", ...NAMES].sort());
   const live = read(join(liveTs, "package.json")).version;
   const { version, problems } = checkReleaseSet(liveTs, { tag: `rhizomatic-v${live}` });
   assert.deepEqual(problems, []);
@@ -36,17 +36,17 @@ test("the check refuses one manifest that is behind the others", (t) => {
   assert.deepEqual(checkReleaseSet(dir).problems, []);
   edit(join(dir, "packages/peer/package.json"), (j) => (j.version = "1.4.0-next.6"));
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    `@bombadil/rhizomatic-peer (packages/peer/package.json) has version 1.4.0-next.6, not ${BASE}.`,
+    `rhizomatic-peer (packages/peer/package.json) has version 1.4.0-next.6, not ${BASE}.`,
   ]);
 });
 
 test("the check refuses one stale pin of a package on another", (t) => {
   const dir = fixture(t);
-  edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies["@bombadil/rhizomatic-peer"] = `^${BASE}`));
+  edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies["rhizomatic-peer"] = `^${BASE}`));
   const { problems } = checkReleaseSet(dir);
   assert.equal(
     problems[0],
-    `@bombadil/rhizomatic-command pins @bombadil/rhizomatic-peer at ^${BASE} in dependencies. The pin must be exactly ${BASE}.`,
+    `rhizomatic-command pins rhizomatic-peer at ^${BASE} in dependencies. The pin must be exactly ${BASE}.`,
   );
 });
 
@@ -54,29 +54,29 @@ test("the check refuses a stale lockfile: an old version and an old pin", (t) =>
   const dir = fixture(t);
   edit(join(dir, "package-lock.json"), (lock) => {
     lock.packages["packages/store"].version = "1.4.0-next.6";
-    lock.packages["packages/command"].dependencies["@bombadil/rhizomatic-algebra"] = "1.4.0-next.6";
+    lock.packages["packages/command"].dependencies["rhizomatic-algebra"] = "1.4.0-next.6";
   });
   const { problems } = checkReleaseSet(dir);
   assert.equal(problems.length, 2, problems.join("\n"));
-  assert.equal(problems[0], `package-lock.json records @bombadil/rhizomatic-store at version 1.4.0-next.6, not ${BASE}.`);
-  assert.match(problems[1], /records the pins of @bombadil\/rhizomatic-command as \[dependencies @bombadil\/rhizomatic-algebra 1\.4\.0-next\.6;/);
+  assert.equal(problems[0], `package-lock.json records rhizomatic-store at version 1.4.0-next.6, not ${BASE}.`);
+  assert.match(problems[1], /records the pins of rhizomatic-command as \[dependencies rhizomatic-algebra 1\.4\.0-next\.6;/);
 });
 
 test("the check refuses a lock entry that lost a pin the manifest still has", (t) => {
   const dir = fixture(t);
-  edit(join(dir, "package-lock.json"), (lock) => delete lock.packages["packages/command"].dependencies["@bombadil/rhizomatic-peer"]);
+  edit(join(dir, "package-lock.json"), (lock) => delete lock.packages["packages/command"].dependencies["rhizomatic-peer"]);
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    `package-lock.json records the pins of @bombadil/rhizomatic-command as [dependencies @bombadil/rhizomatic-algebra ${BASE}], but package.json has [dependencies @bombadil/rhizomatic-algebra ${BASE}; dependencies @bombadil/rhizomatic-peer ${BASE}].`,
+    `package-lock.json records the pins of rhizomatic-command as [dependencies rhizomatic-algebra ${BASE}], but package.json has [dependencies rhizomatic-algebra ${BASE}; dependencies rhizomatic-peer ${BASE}].`,
   ]);
 });
 
 test("the check refuses another copy of a set package anywhere in the lockfile", (t) => {
   const dir = fixture(t);
   edit(join(dir, "package-lock.json"), (lock) => {
-    lock.packages["packages/command/node_modules/@bombadil/rhizomatic-peer"] = { version: "1.4.0-next.6" };
+    lock.packages["packages/command/node_modules/rhizomatic-peer"] = { version: "1.4.0-next.6" };
   });
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    "package-lock.json holds another copy of @bombadil/rhizomatic-peer at packages/command/node_modules/@bombadil/rhizomatic-peer, version 1.4.0-next.6.",
+    "package-lock.json holds another copy of rhizomatic-peer at packages/command/node_modules/rhizomatic-peer, version 1.4.0-next.6.",
   ]);
 });
 
@@ -109,68 +109,68 @@ test("the check refuses any workspaces value but the pinned one, and any extra d
 test("each manifest holds only its allowed keys, and every dependency is a member pin or a plain range", (t) => {
   const cases = [
     [
-      (j) => (j.dependencies["old-peer"] = "npm:@bombadil/rhizomatic-peer@0.11.0-next.12"),
-      '@bombadil/rhizomatic-command gives old-peer the spec "npm:@bombadil/rhizomatic-peer@0.11.0-next.12" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
+      (j) => (j.dependencies["old-peer"] = "npm:rhizomatic-peer@0.11.0-next.12"),
+      'rhizomatic-command gives old-peer the spec "npm:rhizomatic-peer@0.11.0-next.12" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
     ],
     [
       (j) => (j.dependencies["peer-copy"] = "old-peer.tgz"),
-      '@bombadil/rhizomatic-command gives peer-copy the spec "old-peer.tgz" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
+      'rhizomatic-command gives peer-copy the spec "old-peer.tgz" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
     ],
     [
       (j) => (j.dependencies["left-pad"] = "latest"),
-      '@bombadil/rhizomatic-command gives left-pad the spec "latest" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
+      'rhizomatic-command gives left-pad the spec "latest" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
     ],
     [
       (j) => (j.dependencies["peer-copy"] = "file:../peer"),
-      '@bombadil/rhizomatic-command gives peer-copy the spec "file:../peer" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
+      'rhizomatic-command gives peer-copy the spec "file:../peer" in dependencies. Only * or ^MAJOR.MINOR.PATCH is permitted.',
     ],
     [
-      (j) => (j.devDependencies = { "@bombadil/rhizomatic-store": "1.4.0-next.6" }),
-      "@bombadil/rhizomatic-command names @bombadil/rhizomatic-store in devDependencies. A member may name another only in dependencies.",
+      (j) => (j.devDependencies = { "rhizomatic-store": "1.4.0-next.6" }),
+      "rhizomatic-command names rhizomatic-store in devDependencies. A member may name another only in dependencies.",
     ],
     [
-      (j) => (j.dependencies["@bombadil/rhizomatic-peer"] = `^${BASE}`),
-      `@bombadil/rhizomatic-command pins @bombadil/rhizomatic-peer at ^${BASE} in dependencies. The pin must be exactly ${BASE}.`,
+      (j) => (j.dependencies["rhizomatic-peer"] = `^${BASE}`),
+      `rhizomatic-command pins rhizomatic-peer at ^${BASE} in dependencies. The pin must be exactly ${BASE}.`,
     ],
     [
-      (j) => (j.acceptDependencies = { "@bombadil/rhizomatic-peer": "1.4.0-next.6" }),
-      /^@bombadil\/rhizomatic-command has the key "acceptDependencies"\. The release set permits only: name, version,/,
+      (j) => (j.acceptDependencies = { "rhizomatic-peer": "1.4.0-next.6" }),
+      /^rhizomatic-command has the key "acceptDependencies"\. The release set permits only: name, version,/,
     ],
-    [(j) => (j.tag = "latest"), /^@bombadil\/rhizomatic-command has the key "tag"\./],
-    [(j) => (j.private = true), /^@bombadil\/rhizomatic-command has the key "private"\./],
-    [(j) => (j.overrides = { x: "1.0.0" }), /^@bombadil\/rhizomatic-command has the key "overrides"\./],
-    [(j) => (j.funding = "x"), /^@bombadil\/rhizomatic-command has the key "funding"\./],
+    [(j) => (j.tag = "latest"), /^rhizomatic-command has the key "tag"\./],
+    [(j) => (j.private = true), /^rhizomatic-command has the key "private"\./],
+    [(j) => (j.overrides = { x: "1.0.0" }), /^rhizomatic-command has the key "overrides"\./],
+    [(j) => (j.funding = "x"), /^rhizomatic-command has the key "funding"\./],
     [
       (j) => (j.publishConfig = { access: "public", tag: "latest" }),
-      '@bombadil/rhizomatic-command has publishConfig {"access":"public","tag":"latest"}. It must be exactly {"access":"public"}.',
+      'rhizomatic-command has publishConfig {"access":"public","tag":"latest"}. It must be exactly {"access":"public"}.',
     ],
     [
-      (j) => (j.dependencies["@bombadil/Rhizomatic-peer"] = "*"),
-      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
+      (j) => (j.dependencies["Rhizomatic-peer"] = "*"),
+      'rhizomatic-command names "Rhizomatic-peer" in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
-      (j) => (j.dependencies["@bombadil/Rhizomatic-peer"] = "*"),
-      '@bombadil/rhizomatic-command names both "@bombadil/rhizomatic-peer" and "@bombadil/Rhizomatic-peer". They differ only in case.',
+      (j) => (j.dependencies["Rhizomatic-peer"] = "*"),
+      'rhizomatic-command names both "rhizomatic-peer" and "Rhizomatic-peer". They differ only in case.',
     ],
     [
       (j) => (j.devDependencies = { "Left-Pad": "^1.3.0" }),
-      '@bombadil/rhizomatic-command names "Left-Pad" in devDependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
+      'rhizomatic-command names "Left-Pad" in devDependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
-      (j) => (j.dependencies["@bombadil/rhizomatic-peer "] = "*"),
-      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-peer " in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
+      (j) => (j.dependencies["rhizomatic-peer "] = "*"),
+      'rhizomatic-command names "rhizomatic-peer " in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
-      (j) => (j.dependencies["@bombadil/rhizomatic-p\u0435er"] = "*"),
-      '@bombadil/rhizomatic-command names "@bombadil/rhizomatic-p\u0435er" in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
+      (j) => (j.dependencies["rhizomatic-p\u0435er"] = "*"),
+      'rhizomatic-command names "rhizomatic-p\u0435er" in dependencies. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
-      (j) => (j.peerDependenciesMeta = { "@bombadil/Rhizomatic-peer": { optional: true } }),
-      '@bombadil/rhizomatic-command names "@bombadil/Rhizomatic-peer" in peerDependenciesMeta. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
+      (j) => (j.peerDependenciesMeta = { "Rhizomatic-peer": { optional: true } }),
+      'rhizomatic-command names "Rhizomatic-peer" in peerDependenciesMeta. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.',
     ],
     [
-      (j) => (j.peerDependenciesMeta = { "@bombadil/rhizomatic-peer": { optional: true } }),
-      "@bombadil/rhizomatic-command names @bombadil/rhizomatic-peer in peerDependenciesMeta, but not in peerDependencies.",
+      (j) => (j.peerDependenciesMeta = { "rhizomatic-peer": { optional: true } }),
+      "rhizomatic-command names rhizomatic-peer in peerDependenciesMeta, but not in peerDependencies.",
     ],
   ];
   for (const [change, expected] of cases) {
@@ -189,11 +189,11 @@ test("each manifest holds only its allowed keys, and every dependency is a membe
     const dir = fixture(t);
     edit(join(dir, "package.json"), change);
     const { problems } = checkReleaseSet(dir);
-    assert.ok(problems.some((p) => p.startsWith(`@bombadil/rhizomatic ${expected}`)), problems.join("\n"));
+    assert.ok(problems.some((p) => p.startsWith(`rhizomatic ${expected}`)), problems.join("\n"));
   }
   const dir = fixture(t);
   edit(join(dir, "packages/store/package.json"), (j) => (j.scripts = { build: "tsc" }));
-  assert.ok(checkReleaseSet(dir).problems.some((p) => p.startsWith('@bombadil/rhizomatic-store has the key "scripts".')));
+  assert.ok(checkReleaseSet(dir).problems.some((p) => p.startsWith('rhizomatic-store has the key "scripts".')));
 });
 
 test("a composed and a decomposed spelling of one key are each refused by the key pattern", (t) => {
@@ -203,8 +203,8 @@ test("a composed and a decomposed spelling of one key are each refused by the ke
   edit(join(dir, "packages/command/package.json"), (j) => Object.assign(j.dependencies, { [composed]: "*", [decomposed]: "*" }));
   const rule = "A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.";
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    `@bombadil/rhizomatic-command names ${JSON.stringify(composed)} in dependencies. ${rule}`,
-    `@bombadil/rhizomatic-command names ${JSON.stringify(decomposed)} in dependencies. ${rule}`,
+    `rhizomatic-command names ${JSON.stringify(composed)} in dependencies. ${rule}`,
+    `rhizomatic-command names ${JSON.stringify(decomposed)} in dependencies. ${rule}`,
   ]);
 });
 
@@ -215,29 +215,29 @@ test("the check refuses stale workspace metadata and an extra copy of a member i
       'package-lock.json records workspaces ["packages/algebra"], but package.json has ["packages/*"].',
     ],
     [
-      (lock) => (lock.packages["packages/command"].name = "@bombadil/rhizomatic-peer"),
-      'package-lock.json names the entry at "packages/command" @bombadil/rhizomatic-peer, not @bombadil/rhizomatic-command.',
+      (lock) => (lock.packages["packages/command"].name = "rhizomatic-peer"),
+      'package-lock.json names the entry at "packages/command" rhizomatic-peer, not rhizomatic-command.',
     ],
     [
-      (lock) => (lock.packages["node_modules/@bombadil/rhizomatic"] = { version: "1.4.0-next.6" }),
-      "package-lock.json holds another copy of @bombadil/rhizomatic at node_modules/@bombadil/rhizomatic, version 1.4.0-next.6.",
+      (lock) => (lock.packages["node_modules/rhizomatic"] = { version: "1.4.0-next.6" }),
+      "package-lock.json holds another copy of rhizomatic at node_modules/rhizomatic, version 1.4.0-next.6.",
     ],
     [
       (lock) =>
         (lock.packages["node_modules/old-peer"] = {
-          name: "@bombadil/rhizomatic-peer",
+          name: "rhizomatic-peer",
           version: "1.4.0-next.6",
-          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic-peer/-/rhizomatic-peer-1.4.0-next.6.tgz",
+          resolved: "https://registry.npmjs.org/rhizomatic-peer/-/rhizomatic-peer-1.4.0-next.6.tgz",
         }),
-      "package-lock.json holds another copy of @bombadil/rhizomatic-peer at node_modules/old-peer, version 1.4.0-next.6.",
+      "package-lock.json holds another copy of rhizomatic-peer at node_modules/old-peer, version 1.4.0-next.6.",
     ],
     [
       (lock) =>
         (lock.packages["node_modules/peer-tarball"] = {
           version: "1.4.0-next.6",
-          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic-peer/-/rhizomatic-peer-1.4.0-next.6.tgz",
+          resolved: "https://registry.npmjs.org/rhizomatic-peer/-/rhizomatic-peer-1.4.0-next.6.tgz",
         }),
-      "package-lock.json holds another copy of @bombadil/rhizomatic-peer at node_modules/peer-tarball, version 1.4.0-next.6.",
+      "package-lock.json holds another copy of rhizomatic-peer at node_modules/peer-tarball, version 1.4.0-next.6.",
     ],
     [
       (lock) => (lock.packages["node_modules/peer-link"] = { resolved: "packages/peer", link: true }),
@@ -290,17 +290,17 @@ test("the check command line reads --tag in both forms and refuses an unknown ar
 test("the publish order puts each package after the packages it depends on, and the aggregate last", (t) => {
   const set = readReleaseSet(liveTs);
   const order = publishOrder(set).map((m) => m.manifest.name);
-  assert.equal(order.at(-1), "@bombadil/rhizomatic");
+  assert.equal(order.at(-1), "rhizomatic");
   for (const m of set.members)
     for (const d of Object.keys(m.manifest.dependencies ?? {}).filter((n) => set.names.has(n)))
       assert.ok(order.indexOf(d) < order.indexOf(m.manifest.name), `${d} before ${m.manifest.name}`);
   const dir = fixture(t);
-  assert.ok(order.indexOf("@bombadil/rhizomatic-store") < order.indexOf("@bombadil/rhizomatic-peer"), order.join(" "));
-  edit(join(dir, "packages/peer/package.json"), (j) => delete j.dependencies["@bombadil/rhizomatic-store"]);
-  edit(join(dir, "packages/store/package.json"), (j) => (j.dependencies["@bombadil/rhizomatic-peer"] = j.version));
+  assert.ok(order.indexOf("rhizomatic-store") < order.indexOf("rhizomatic-peer"), order.join(" "));
+  edit(join(dir, "packages/peer/package.json"), (j) => delete j.dependencies["rhizomatic-store"]);
+  edit(join(dir, "packages/store/package.json"), (j) => (j.dependencies["rhizomatic-peer"] = j.version));
   const moved = publishOrder(readReleaseSet(dir)).map((m) => m.manifest.name);
-  assert.ok(moved.indexOf("@bombadil/rhizomatic-peer") < moved.indexOf("@bombadil/rhizomatic-store"), moved.join(" "));
-  edit(join(dir, "packages/peer/package.json"), (j) => (j.dependencies["@bombadil/rhizomatic-command"] = j.version));
+  assert.ok(moved.indexOf("rhizomatic-peer") < moved.indexOf("rhizomatic-store"), moved.join(" "));
+  edit(join(dir, "packages/peer/package.json"), (j) => (j.dependencies["rhizomatic-command"] = j.version));
   assert.throws(() => publishOrder(readReleaseSet(dir)), /cycle/);
 });
 
@@ -425,7 +425,7 @@ test("a dry run prints the plan, runs nothing and changes nothing", (t) => {
   assert.deepEqual(r.calls, []);
   assert.deepEqual(snapshot(dir), before);
   assert.ok(r.text.includes(`Release ${BASE} -> ${NEXT}, npm dist-tag next, tag rhizomatic-v${NEXT}.`), r.text);
-  assert.ok(r.text.includes(`@bombadil/rhizomatic-command dependencies @bombadil/rhizomatic-peer: ${BASE} -> ${NEXT}`), r.text);
+  assert.ok(r.text.includes(`rhizomatic-command dependencies rhizomatic-peer: ${BASE} -> ${NEXT}`), r.text);
   assert.ok(r.text.includes(`git push origin HEAD rhizomatic-v${NEXT}`), r.text);
   assert.match(r.text, /This was a dry run\. The command changed nothing\./);
 });
@@ -442,7 +442,7 @@ test("the full command runs the gates, then commits, tags and pushes, in that or
   const dir = fixture(t);
   const r = command(dir, ["--version", NEXT]);
   assert.equal(r.code, 0, r.text);
-  const message = `@bombadil/rhizomatic and its tier packages ${NEXT}`;
+  const message = `rhizomatic and its tier packages ${NEXT}`;
   assert.deepEqual(
     r.calls.map((c) => (c.startsWith("git add ") ? "git add" : c)),
     [

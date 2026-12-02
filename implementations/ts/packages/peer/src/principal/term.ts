@@ -1,11 +1,11 @@
 // Lower the serializable actsFor predicate through an explicit principal resolver (SPEC-14 §5).
-import { evalTerm, type EvalResult } from "@bombadil/rhizomatic-algebra";
+import { evalTerm, type EvalResult } from "rhizomatic-algebra";
 import { Reactor } from "../reactor/reactor.js";
-import type { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import type { SchemaRegistry } from "@bombadil/rhizomatic-algebra";
-import type { Order, Policy, Schema, Term } from "@bombadil/rhizomatic-algebra";
-import type { Bindings } from "@bombadil/rhizomatic-algebra/internal";
-import type { Pred, StrMatch } from "@bombadil/rhizomatic-algebra";
+import type { DeltaSet } from "rhizomatic-algebra";
+import type { SchemaRegistry } from "rhizomatic-algebra";
+import type { Order, Policy, Schema, Term } from "rhizomatic-algebra";
+import type { Bindings } from "rhizomatic-algebra/internal";
+import type { Pred, StrMatch } from "rhizomatic-algebra";
 import { authorsForPrincipal, type PrincipalSuppression } from "./read.js";
 
 export type PrincipalResolver = (

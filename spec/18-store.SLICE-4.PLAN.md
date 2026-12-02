@@ -39,7 +39,7 @@ scale that rebalances. §7 is written from that.
 Each is made here under the store-arc delegation. Each moves to §12 when its step lands.
 
 - **S4-1. The binding is `better-sqlite3`,** an optional peer dependency behind the subpath
-  `@bombadil/rhizomatic/store/sqlite` (§9). Rust uses `rusqlite` behind the cargo feature
+  `rhizomatic/store/sqlite` (§9). Rust uses `rusqlite` behind the cargo feature
   `sqlite`.
 - **S4-2. A snapshot never pins pages.** A `Snapshot` holds a peer id, a history, a revision and
   a last sequence, not a read transaction. Each call runs one short read transaction: it reads

@@ -1,23 +1,15 @@
 // SPEC-15 orchestration: boot explicitly grants effects; signed descriptions never self-install.
-import {
-  array,
-  encode,
-  map,
-  tstr,
-  bstr,
-  float,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { authorForSeed, signClaims } from "@bombadil/rhizomatic-algebra";
-import { claimsToJson } from "@bombadil/rhizomatic-algebra";
-import { canonicalBytes } from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta, Target } from "@bombadil/rhizomatic-algebra";
+import { array, encode, map, tstr, bstr, float, type CborValue } from "rhizomatic-algebra";
+import { authorForSeed, signClaims } from "rhizomatic-algebra";
+import { claimsToJson } from "rhizomatic-algebra";
+import { canonicalBytes } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import type { Claims, Delta, Target } from "rhizomatic-algebra";
 import {
   OrdinaryJournalPeer,
   captureOrdinaryJournalSource,
   type DurableOrdinaryJournalStore,
-} from "@bombadil/rhizomatic-peer";
+} from "rhizomatic-peer";
 import {
   commandEntity,
   commandNumber,
@@ -36,17 +28,13 @@ import {
   commandDescriptionClaims,
   type CommandFields,
 } from "../command-data/codec.js";
-import { readCommandDefinition } from "@bombadil/rhizomatic-algebra";
-import { validateCommandProgram, CommandProgramError } from "@bombadil/rhizomatic-algebra";
-import { evalTerm } from "@bombadil/rhizomatic-algebra";
-import { bindReadingVariables } from "@bombadil/rhizomatic-algebra/internal";
-import { resolveView, viewCanonicalHex } from "@bombadil/rhizomatic-algebra";
-import {
-  lowerPrincipalTerm,
-  lowerPrincipalRegistry,
-  principalResolver,
-} from "@bombadil/rhizomatic-peer";
-import { ownField, validBefore } from "@bombadil/rhizomatic-algebra/internal";
+import { readCommandDefinition } from "rhizomatic-algebra";
+import { validateCommandProgram, CommandProgramError } from "rhizomatic-algebra";
+import { evalTerm } from "rhizomatic-algebra";
+import { bindReadingVariables } from "rhizomatic-algebra/internal";
+import { resolveView, viewCanonicalHex } from "rhizomatic-algebra";
+import { lowerPrincipalTerm, lowerPrincipalRegistry, principalResolver } from "rhizomatic-peer";
+import { ownField, validBefore } from "rhizomatic-algebra/internal";
 export class CommandTransportError extends Error {}
 /** One governing author and an explicit signing capability; no seed retrieval port. */
 export interface CommandSigner {

@@ -71,7 +71,7 @@ test("an import into a higher tier fails when the owner edge is allowed", () => 
   refused(
     run({
       files: {
-        "syntax/a.ts": 'import { x } from "@bombadil/rhizomatic-peer"; export { x };',
+        "syntax/a.ts": 'import { x } from "rhizomatic-peer"; export { x };',
         "packages/peer.ts": 'export { x } from "../delta/b.js";',
         "delta/b.ts": "export const x = 1;",
       },
@@ -86,7 +86,7 @@ test("an import into another package of the same tier fails", () => {
     run({
       files: {
         "storage/a.ts":
-          'import { x } from "@bombadil/rhizomatic-store-sqlite"; export const y = x;',
+          'import { x } from "rhizomatic-store-sqlite"; export const y = x;',
         "packages/store-sqlite.ts": 'export { x } from "../storage/sqlite-statements.js";',
         "storage/sqlite-statements.ts": "export const x = 1;",
       },
@@ -99,7 +99,7 @@ test("a driver may import the main package of its own tier", () => {
   const result = run({
     files: {
       "storage/sqlite-statements.ts":
-        'import { x } from "@bombadil/rhizomatic-store"; export const y = x;',
+        'import { x } from "rhizomatic-store"; export const y = x;',
       "packages/store.ts": 'export { x } from "../storage/a.js";',
       "storage/a.ts": "export const x = 1;",
     },
@@ -290,7 +290,7 @@ test("an import type edge into a higher tier fails", () => {
     run({
       files: {
         "syntax/a.ts":
-          'import type { X } from "@bombadil/rhizomatic-peer"; export type Y = X;',
+          'import type { X } from "rhizomatic-peer"; export type Y = X;',
         "packages/peer.ts": 'export { type X } from "../delta/b.js";',
         "delta/b.ts": "export type X = number;",
       },
@@ -304,7 +304,7 @@ test("a re-export from a higher tier fails", () => {
   refused(
     run({
       files: {
-        "syntax/a.ts": 'export { x } from "@bombadil/rhizomatic-peer";',
+        "syntax/a.ts": 'export { x } from "rhizomatic-peer";',
         "packages/peer.ts": 'export { x } from "../delta/b.js";',
         "delta/b.ts": "export const x = 1;",
       },
@@ -533,9 +533,9 @@ test("the real source tree has its eleven package entries", () => {
 
 test("a package entry that forwards another package's entry fails, whatever its tier", () => {
   for (const [entry, other, module, pattern] of [
-    ["packages/store.ts", "@bombadil/rhizomatic-peer", ["packages/peer.ts", "reactor/a.ts"], /packages\/store\.ts: the entry of store forwards packages\/peer\.ts, a module of peer/],
-    ["packages/command.ts", "@bombadil/rhizomatic-peer", ["packages/peer.ts", "reactor/a.ts"], /packages\/command\.ts: the entry of command forwards packages\/peer\.ts, a module of peer/],
-    ["packages/peer.ts", "@bombadil/rhizomatic-algebra", ["packages/algebra.ts", "delta/a.ts"], /packages\/peer\.ts: the entry of peer forwards packages\/algebra\.ts, a module of algebra/],
+    ["packages/store.ts", "rhizomatic-peer", ["packages/peer.ts", "reactor/a.ts"], /packages\/store\.ts: the entry of store forwards packages\/peer\.ts, a module of peer/],
+    ["packages/command.ts", "rhizomatic-peer", ["packages/peer.ts", "reactor/a.ts"], /packages\/command\.ts: the entry of command forwards packages\/peer\.ts, a module of peer/],
+    ["packages/peer.ts", "rhizomatic-algebra", ["packages/algebra.ts", "delta/a.ts"], /packages\/peer\.ts: the entry of peer forwards packages\/algebra\.ts, a module of algebra/],
   ])
     refused(
       run({
@@ -580,7 +580,7 @@ test("a module that names a module of another package by a relative path fails (
   );
   const result = run({
     files: {
-      "reactor/a.ts": 'import { x } from "@bombadil/rhizomatic-algebra"; export const y = x;',
+      "reactor/a.ts": 'import { x } from "rhizomatic-algebra"; export const y = x;',
       "packages/algebra.ts": 'export { x } from "../delta/b.js";',
       "delta/b.ts": "export const x = 1;",
     },
@@ -594,20 +594,20 @@ test("a reference to another package in a form other than named imports fails (C
     "delta/b.ts": "export const x = 1; export type X = number;",
   };
   for (const [line, pattern] of [
-    ['import * as all from "@bombadil/rhizomatic-algebra"; export const y = all;', /a namespace import of @bombadil\/rhizomatic-algebra/],
-    ['import all from "@bombadil/rhizomatic-algebra"; export const y = all;', /a default import of @bombadil\/rhizomatic-algebra/],
-    ['import "@bombadil/rhizomatic-algebra";', /a side-effect import of @bombadil\/rhizomatic-algebra/],
-    ['import {} from "@bombadil/rhizomatic-algebra";', /an import with no names of @bombadil\/rhizomatic-algebra/],
-    ['export * from "@bombadil/rhizomatic-algebra";', /export \* of @bombadil\/rhizomatic-algebra/],
-    ['export * as all from "@bombadil/rhizomatic-algebra";', /export \* as of @bombadil\/rhizomatic-algebra/],
-    ['export const load = () => import("@bombadil/rhizomatic-algebra");', /a dynamic import of @bombadil\/rhizomatic-algebra/],
-    ['export type All = typeof import("@bombadil/rhizomatic-algebra");', /an import type with no name of @bombadil\/rhizomatic-algebra/],
+    ['import * as all from "rhizomatic-algebra"; export const y = all;', /a namespace import of rhizomatic-algebra/],
+    ['import all from "rhizomatic-algebra"; export const y = all;', /a default import of rhizomatic-algebra/],
+    ['import "rhizomatic-algebra";', /a side-effect import of rhizomatic-algebra/],
+    ['import {} from "rhizomatic-algebra";', /an import with no names of rhizomatic-algebra/],
+    ['export * from "rhizomatic-algebra";', /export \* of rhizomatic-algebra/],
+    ['export * as all from "rhizomatic-algebra";', /export \* as of rhizomatic-algebra/],
+    ['export const load = () => import("rhizomatic-algebra");', /a dynamic import of rhizomatic-algebra/],
+    ['export type All = typeof import("rhizomatic-algebra");', /an import type with no name of rhizomatic-algebra/],
   ])
     refused(run({ files: { ...entry, "reactor/a.ts": line } }), pattern);
   const result = run({
     files: {
       ...entry,
-      "reactor/a.ts": 'export type Y = import("@bombadil/rhizomatic-algebra").X;',
+      "reactor/a.ts": 'export type Y = import("rhizomatic-algebra").X;',
       "packages/algebra.ts": 'export { x, type X } from "../delta/b.js";',
     },
   });
@@ -618,16 +618,16 @@ test("a module that imports its own package by name fails, and so does an unknow
   refused(
     run({
       files: {
-        "syntax/a.ts": 'import { x } from "@bombadil/rhizomatic-algebra"; export const y = x;',
+        "syntax/a.ts": 'import { x } from "rhizomatic-algebra"; export const y = x;',
         "packages/algebra.ts": 'export { x } from "../delta/b.js";',
         "delta/b.ts": "export const x = 1;",
       },
     }),
-    /syntax\/a\.ts imports its own package as @bombadil\/rhizomatic-algebra; inside a package, a module uses a relative path/,
+    /syntax\/a\.ts imports its own package as rhizomatic-algebra; inside a package, a module uses a relative path/,
   );
   refused(
-    run({ files: { "reactor/a.ts": 'import { x } from "@bombadil/rhizomatic-algebra/nothing"; export const y = x;' } }),
-    /@bombadil\/rhizomatic-algebra\/nothing: @bombadil\/rhizomatic-algebra has no entry \.\/nothing/,
+    run({ files: { "reactor/a.ts": 'import { x } from "rhizomatic-algebra/nothing"; export const y = x;' } }),
+    /rhizomatic-algebra\/nothing: rhizomatic-algebra has no entry \.\/nothing/,
   );
 });
 
@@ -635,7 +635,7 @@ test("a route that a module on it does not continue fails", () => {
   refused(
     run({
       files: {
-        "reactor/a.ts": 'import { x } from "@bombadil/rhizomatic-algebra"; export const y = x;',
+        "reactor/a.ts": 'import { x } from "rhizomatic-algebra"; export const y = x;',
         "packages/algebra.ts": 'export { x } from "../delta/b.js";',
         "delta/b.ts": "export const z = 1;",
       },
@@ -652,7 +652,7 @@ const ROUTES = {
   "reactor/materialization-control.ts": "export const planMaterializationControl = 1;",
   "federation/materialization-control.ts": [
     'export { planMaterializationControl } from "../reactor/materialization-control.js";',
-    'import type { MaterializationControlStore } from "@bombadil/rhizomatic-store";',
+    'import type { MaterializationControlStore } from "rhizomatic-store";',
     "export type MaterializationControlCasStore = MaterializationControlStore;",
   ].join("\n"),
   "algebra/hview.ts": "export interface HView { id: string; } export const hviewCanonicalHex = 1;",
@@ -680,53 +680,53 @@ const DIRECT = {
 };
 
 test("command reaches the control bindings through the federation facade, not through reactor", () => {
-  const user = { "command/a.ts": 'import { planMaterializationControl } from "@bombadil/rhizomatic-peer"; export const p = planMaterializationControl;' };
+  const user = { "command/a.ts": 'import { planMaterializationControl } from "rhizomatic-peer"; export const p = planMaterializationControl;' };
   const result = routes(FACADE, user);
   assert.equal(result.status, 0, result.stderr);
   refused(
     routes(DIRECT, user),
-    /undeclared runtime owner edge: command -> reactor \(command\/a\.ts -> reactor\/materialization-control\.ts, planMaterializationControl through @bombadil\/rhizomatic-peer\)/,
+    /undeclared runtime owner edge: command -> reactor \(command\/a\.ts -> reactor\/materialization-control\.ts, planMaterializationControl through rhizomatic-peer\)/,
   );
 });
 
 test("command reaches the compare-and-set store through the federation alias, not through store", () => {
   const result = routes(FACADE, {
-    "command/a.ts": 'import type { MaterializationControlCasStore } from "@bombadil/rhizomatic-peer/internal"; export type S = MaterializationControlCasStore;',
+    "command/a.ts": 'import type { MaterializationControlCasStore } from "rhizomatic-peer/internal"; export type S = MaterializationControlCasStore;',
   });
   assert.equal(result.status, 0, result.stderr);
   refused(
     routes(FACADE, {
-      "command/a.ts": 'import type { MaterializationControlStore } from "@bombadil/rhizomatic-store"; export type S = MaterializationControlStore;',
+      "command/a.ts": 'import type { MaterializationControlStore } from "rhizomatic-store"; export type S = MaterializationControlStore;',
     }),
-    /undeclared type owner edge: command -> storage \(command\/a\.ts -> storage\/materialization-store\.ts, MaterializationControlStore through @bombadil\/rhizomatic-store\)/,
+    /undeclared type owner edge: command -> storage \(command\/a\.ts -> storage\/materialization-store\.ts, MaterializationControlStore through rhizomatic-store\)/,
   );
 });
 
 test("command reaches the evidence bindings through resolve, not through algebra", () => {
-  const user = { "command/a.ts": 'import { hviewCanonicalHex } from "@bombadil/rhizomatic-algebra"; export const h = hviewCanonicalHex;' };
+  const user = { "command/a.ts": 'import { hviewCanonicalHex } from "rhizomatic-algebra"; export const h = hviewCanonicalHex;' };
   const result = routes(FACADE, user);
   assert.equal(result.status, 0, result.stderr);
   refused(
     routes(DIRECT, user),
-    /undeclared runtime owner edge: command -> algebra \(command\/a\.ts -> algebra\/hview\.ts, hviewCanonicalHex through @bombadil\/rhizomatic-algebra\)/,
+    /undeclared runtime owner edge: command -> algebra \(command\/a\.ts -> algebra\/hview\.ts, hviewCanonicalHex through rhizomatic-algebra\)/,
   );
 });
 
 test("HView has two routes: derivation reaches HView through algebra, and command reaches EvidenceHView through resolve", () => {
   const legal = routes(FACADE, {
-    "derivation/a.ts": 'import type { HView } from "@bombadil/rhizomatic-algebra"; export type V = HView;',
-    "command/a.ts": 'import type { EvidenceHView } from "@bombadil/rhizomatic-algebra/internal"; export type V = EvidenceHView;',
+    "derivation/a.ts": 'import type { HView } from "rhizomatic-algebra"; export type V = HView;',
+    "command/a.ts": 'import type { EvidenceHView } from "rhizomatic-algebra/internal"; export type V = EvidenceHView;',
   });
   assert.equal(legal.status, 0, legal.stderr);
   refused(
-    routes(FACADE, { "command/a.ts": 'import type { HView } from "@bombadil/rhizomatic-algebra"; export type V = HView;' }),
-    /undeclared type owner edge: command -> algebra \(command\/a\.ts -> algebra\/hview\.ts, HView through @bombadil\/rhizomatic-algebra\)/,
+    routes(FACADE, { "command/a.ts": 'import type { HView } from "rhizomatic-algebra"; export type V = HView;' }),
+    /undeclared type owner edge: command -> algebra \(command\/a\.ts -> algebra\/hview\.ts, HView through rhizomatic-algebra\)/,
   );
   refused(
     routes(FACADE, {
-      "derivation/a.ts": 'import type { EvidenceHView } from "@bombadil/rhizomatic-algebra/internal"; export type V = EvidenceHView;',
+      "derivation/a.ts": 'import type { EvidenceHView } from "rhizomatic-algebra/internal"; export type V = EvidenceHView;',
     }),
-    /undeclared type owner edge: derivation -> resolve \(derivation\/a\.ts -> resolve\/evidence\.ts, EvidenceHView through @bombadil\/rhizomatic-algebra\/internal\)/,
+    /undeclared type owner edge: derivation -> resolve \(derivation\/a\.ts -> resolve\/evidence\.ts, EvidenceHView through rhizomatic-algebra\/internal\)/,
   );
 });
 
@@ -803,7 +803,7 @@ test("a source-root file that is not an aggregate entry point fails", () => {
   refused(
     run({
       files: {
-        "http.ts": 'export { x } from "@bombadil/rhizomatic-peer/node/http";',
+        "http.ts": 'export { x } from "rhizomatic-peer/node/http";',
         "packages/peer-node-http.ts": 'export { x } from "../federation/a.js";',
         "federation/a.ts": "export const x = 1;",
       },
@@ -816,7 +816,7 @@ test("a pure module that names a host entry of another package fails (PK-4)", ()
   refused(
     run({
       files: {
-        "command/a.ts": 'import type { X } from "@bombadil/rhizomatic-peer/node/http"; export type Y = X;',
+        "command/a.ts": 'import type { X } from "rhizomatic-peer/node/http"; export type Y = X;',
         "packages/peer-node-http.ts": 'export { type X } from "../federation/http.js";',
         "federation/http.ts": "export type X = number;",
       },
@@ -852,7 +852,7 @@ test("the aggregate root that reaches a host module other than HTTP fails (PK-4)
   refused(
     run({
       files: {
-        "index.ts": 'export { x } from "@bombadil/rhizomatic-peer/node/http";',
+        "index.ts": 'export { x } from "rhizomatic-peer/node/http";',
         "packages/peer-node-http.ts": 'export { x } from "../federation/file-single-peer.js";',
         "federation/file-single-peer.ts": "export const x = 1;",
       },
@@ -865,7 +865,7 @@ test("an aggregate entry point that forwards a module other than its entries fai
   for (const [file, source, pattern] of [
     [
       "index.ts",
-      'export { x } from "@bombadil/rhizomatic-peer/node";',
+      'export { x } from "rhizomatic-peer/node";',
       /index\.ts: the aggregate's \. forwards packages\/peer-node\.ts/,
     ],
     [
@@ -875,7 +875,7 @@ test("an aggregate entry point that forwards a module other than its entries fai
     ],
     [
       "node.ts",
-      'export { x } from "@bombadil/rhizomatic-peer";',
+      'export { x } from "rhizomatic-peer";',
       /node\.ts: the aggregate's \.\/node forwards packages\/peer\.ts/,
     ],
     [
@@ -906,7 +906,7 @@ test("an aggregate entry point may forward one entry in several named lists, and
     "storage/sqlite-store.ts": `${LOADER}\nexport type Y = number;`,
   };
   const lists =
-    'export { driver } from "@bombadil/rhizomatic-store-sqlite";\nexport { type Y } from "@bombadil/rhizomatic-store-sqlite";';
+    'export { driver } from "rhizomatic-store-sqlite";\nexport { type Y } from "rhizomatic-store-sqlite";';
   const result = run({ files: { ...files, "store-sqlite.ts": lists } });
   assert.equal(result.status, 0, result.stderr);
   refused(
@@ -1129,12 +1129,12 @@ test("the source fixture links each package name to its own copy and shares only
     const run = spawnSync(
       process.execPath,
       [
-        "--conditions=@bombadil/source",
+        "--conditions=rhizomatic-source",
         "--import",
         "tsx",
         "--input-type=module",
         "-e",
-        'import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra"; console.log(VOCAB_PREFIX);',
+        'import { VOCAB_PREFIX } from "rhizomatic-algebra"; console.log(VOCAB_PREFIX);',
       ],
       { cwd: fixture.ts, encoding: "utf8", timeout: 120_000 },
     );
@@ -1143,11 +1143,11 @@ test("the source fixture links each package name to its own copy and shares only
     const modules = join(fixture.ts, "node_modules");
     for (const name of ["algebra", "store", "store-sqlite", "peer", "command"])
       assert.equal(
-        realpathSync(join(modules, "@bombadil", `rhizomatic-${name}`)),
+        realpathSync(join(modules, `rhizomatic-${name}`)),
         realpathSync(join(fixture.ts, "packages", name)),
         name,
       );
-    assert.deepEqual(readdirSync(join(modules, "@bombadil")).sort(), [
+    assert.deepEqual(readdirSync(modules).filter((n) => n.startsWith("rhizomatic")).sort(), [
       "rhizomatic-algebra",
       "rhizomatic-command",
       "rhizomatic-peer",
@@ -1200,18 +1200,18 @@ test("a TypeScript file of a package directory outside its src fails (C-3)", () 
 test("a package that imports a dependency it does not declare fails, though the workspace root has it (C-12)", () =>
   wholeCopy((fixture) => {
     editJson(join(fixture.ts, "packages/algebra/package.json"), (m) => delete m.dependencies["@noble/curves"]);
-  }, /delta\/sign\.ts imports @noble\/curves\/ed25519, which @bombadil\/rhizomatic-algebra does not declare in dependencies or peerDependencies/));
+  }, /delta\/sign\.ts imports @noble\/curves\/ed25519, which rhizomatic-algebra does not declare in dependencies or peerDependencies/));
 
 test("a package whose source imports a Node builtin and that does not declare @types/node fails (§10.2)", () =>
   wholeCopy((fixture) => {
     editJson(join(fixture.ts, "packages/store-sqlite/package.json"), (m) => delete m.devDependencies["@types/node"]);
-  }, /storage\/sqlite-store\.ts imports node:crypto, and @bombadil\/rhizomatic-store-sqlite does not declare @types\/node in dependencies or devDependencies/));
+  }, /storage\/sqlite-store\.ts imports node:crypto, and rhizomatic-store-sqlite does not declare @types\/node in dependencies or devDependencies/));
 
 test("an optional peer serves a type-only import and the pinned loader, not a runtime import (C-12)", () =>
   wholeCopy((fixture) => {
     const at = fixture.path("storage/sqlite-store.ts");
     writeFileSync(at, `${readFileSync(at, "utf8")}\nimport Driver from "better-sqlite3";\nexport const driverModule = Driver;\n`);
-  }, /storage\/sqlite-store\.ts imports better-sqlite3, which @bombadil\/rhizomatic-store-sqlite does not declare in dependencies or peerDependencies; write `import type` for an optional peer/));
+  }, /storage\/sqlite-store\.ts imports better-sqlite3, which rhizomatic-store-sqlite does not declare in dependencies or peerDependencies; write `import type` for an optional peer/));
 
 test("an unterminated raw string or block comment in a Rust file is refused at once, with the file's name", () => {
   for (const [text, pattern] of [

@@ -2,12 +2,12 @@
 // §4.11 readings 21 and 34; §4.13 reading 104). Each store calls these, so two stores refuse one
 // request with one code.
 
-import { idOfOwn } from "@bombadil/rhizomatic-algebra/internal";
-import type { Claims } from "@bombadil/rhizomatic-algebra";
+import { idOfOwn } from "rhizomatic-algebra/internal";
+import type { Claims } from "rhizomatic-algebra";
 import type { ArrivalRecord } from "./arrival-record.js";
 import { copyMember, isPlainObject, ownFields } from "./copy.js";
 import { StoreError, type Id, type ScopeRequest, type VerifiedDelta } from "./store.js";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { ownField } from "rhizomatic-algebra/internal";
 
 // A lone surrogate: a UTF-16 code unit that is not half of a pair. Such a string has no UTF-8
 // form, so two of them can be stored as one (§4.13 reading 104).

@@ -77,7 +77,7 @@ function child(job: Record<string, unknown>) {
 function running(args: readonly string[], path: string) {
   const proc = spawn(
     process.execPath,
-    ["--conditions=@bombadil/source", "--import", "tsx", ...args],
+    ["--conditions=rhizomatic-source", "--import", "tsx", ...args],
     {
       cwd: pkg,
       stdio: ["ignore", "pipe", "pipe"],
@@ -1183,7 +1183,7 @@ async function purgedBy(path: string, peer: string, ids: string[]): Promise<Purg
   const proc = spawn(
     process.execPath,
     [
-      "--conditions=@bombadil/source",
+      "--conditions=rhizomatic-source",
       "--import",
       "tsx",
       erasureChild,

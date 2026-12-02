@@ -1,4 +1,4 @@
-# @bombadil/rhizomatic
+# rhizomatic
 
 The TypeScript reference implementation of **Rhizomatic** — a portable format for arbitrarily
 relational data: composable, forkable, mergeable, and federatable by default.
@@ -17,13 +17,13 @@ determinism is the contract. See it run in the [interactive tour](https://bombad
 ## Install
 
 ```sh
-npm install @bombadil/rhizomatic
+npm install rhizomatic
 ```
 
 ## Quick taste
 
 ```ts
-import { authorForSeed, signClaims, verifyDelta, DeltaSet } from "@bombadil/rhizomatic";
+import { authorForSeed, signClaims, verifyDelta, DeltaSet } from "rhizomatic";
 
 const seed = "00".repeat(32); // 32-byte hex seed — use real randomness in practice
 const author = authorForSeed(seed);
@@ -48,18 +48,18 @@ world.add(delta); // deduped by id; merge two DeltaSets and you get their union
 The public surface also covers the operator algebra (`evalTerm`), schemas, resolution policies
 (`resolveView`), packs (`packSet`/`unpackSet`), the reactor, federation (`Peer`), and derivation.
 See the [spec](https://github.com/bombadil-labs/rhizomatic/tree/main/spec) for what each layer means.
-The source is in five tier packages: `@bombadil/rhizomatic-algebra`, `-store`, `-store-sqlite`,
+The source is in five tier packages: `rhizomatic-algebra`, `-store`, `-store-sqlite`,
 `-peer` and `-command` ([the package graph](https://github.com/bombadil-labs/rhizomatic/blob/main/docs/package-graph.md)).
-`@bombadil/rhizomatic` re-exports them and remains the public API. The tier packages are not on
+`rhizomatic` re-exports them and remains the public API. The tier packages are not on
 npm yet.
 
 ## The SQLite store
 
-`@bombadil/rhizomatic/store/sqlite` is a store in one file. It needs `better-sqlite3`, an
+`rhizomatic/store/sqlite` is a store in one file. It needs `better-sqlite3`, an
 optional peer dependency. The package root never loads it.
 
 ```ts
-import { openSqliteStore } from "@bombadil/rhizomatic/store/sqlite";
+import { openSqliteStore } from "rhizomatic/store/sqlite";
 
 const store = await openSqliteStore("/var/lib/app/store.db");
 ```
@@ -83,7 +83,7 @@ or [Apache-2.0](https://github.com/bombadil-labs/rhizomatic/blob/main/LICENSE-AP
 ## Releasing (maintainers)
 
 Publishing is cutting a tag. `npm run release -- --version 0.12.0-next.0` sets one version on
-`@bombadil/rhizomatic` and its five tier packages, their pins on each other and the lockfile. It
+`rhizomatic` and its five tier packages, their pins on each other and the lockfile. It
 commits, tags `rhizomatic-v<version>` and pushes. Add `--dry-run` to see the plan first. The
 [release workflow](../../.github/workflows/release.yml) then runs the full green-gate. It
 publishes the six packages to npm in dependency order, the aggregate last, via **trusted

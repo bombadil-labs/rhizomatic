@@ -1,18 +1,18 @@
 // Complete supplied evidence validation. Structure/attribution do not prove gather execution.
-import { encode } from "@bombadil/rhizomatic-algebra";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
+import { encode } from "rhizomatic-algebra";
+import { contentAddress } from "rhizomatic-algebra";
 import type { MaterializationLimits } from "../command-data/materialization-codec.js";
-import { decodeHViewEnvelope, hviewCanonicalHex } from "@bombadil/rhizomatic-algebra";
-import { type EvidenceHView } from "@bombadil/rhizomatic-algebra/internal";
-import { EvidenceCodecError } from "@bombadil/rhizomatic-algebra";
-import { validateMaterializationReading } from "@bombadil/rhizomatic-algebra/internal";
-import { CommandProgramError } from "@bombadil/rhizomatic-algebra";
+import { decodeHViewEnvelope, hviewCanonicalHex } from "rhizomatic-algebra";
+import { type EvidenceHView } from "rhizomatic-algebra/internal";
+import { EvidenceCodecError } from "rhizomatic-algebra";
+import { validateMaterializationReading } from "rhizomatic-algebra/internal";
+import { CommandProgramError } from "rhizomatic-algebra";
 import {
   materializationBasisProgram,
   validateMaterializationBasis,
 } from "./materialization-basis.js";
 import { mBytes, mFields, mText, mId, mFail, mLimit } from "./materialization-values.js";
-import type { CborValue } from "@bombadil/rhizomatic-algebra";
+import type { CborValue } from "rhizomatic-algebra";
 export function validateGatherMaterializationEvidence(
   body: CborValue,
   limits: MaterializationLimits,

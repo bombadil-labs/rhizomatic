@@ -1,5 +1,5 @@
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
 import { bundleEntry, looseEntry, type LooseEntryStatus } from "./entry.js";
 
 export type TransferUnit =

@@ -43,5 +43,5 @@ jobs:
           }
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" "$SHA" -m "@bombadil/rhizomatic and its tier packages $TAG"
+          git tag -a "$TAG" "$SHA" -m "rhizomatic and its tier packages $TAG"
           git push origin "refs/tags/$TAG"

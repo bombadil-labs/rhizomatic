@@ -43,7 +43,7 @@ const tstr=s=>Buffer.concat([Buffer.from([s.length<24?0x60+s.length:0x78,...(s.l
 const cborMap=entries=>Buffer.concat([Buffer.from([0xa0+entries.length]),...entries.flatMap(([k,v])=>[tstr(k),tstr(v)])]).toString('hex');
 let counter=0;const freshDir=label=>{const dir=join(stores,`${String(++counter).padStart(3,'0')}-${label}`);mkdirSync(dir,{recursive:true});return dir;};
 const run=(w,input)=>{
- const r=spawnSync(w==='ts'?tsx:rust,w==='ts'?['--conditions=@bombadil/source',adapter]:[],{cwd:root,input:JSON.stringify(input),encoding:'utf8',maxBuffer:40*1024*1024});
+ const r=spawnSync(w==='ts'?tsx:rust,w==='ts'?['--conditions=rhizomatic-source',adapter]:[],{cwd:root,input:JSON.stringify(input),encoding:'utf8',maxBuffer:40*1024*1024});
  return {status:r.status,output:r.status===0?JSON.parse(r.stdout):null,stderr:r.stderr};
 };
 const must=(w,input)=>{const r=run(w,input);assert.equal(r.status,0,`${w} ${input.mode}: ${r.stderr}`);return r.output;};

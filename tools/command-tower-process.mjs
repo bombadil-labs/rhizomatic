@@ -94,7 +94,7 @@ export async function prepareWitnesses(root) {
   const adapter = async (witness, input) => {
     requireThat(witness === 'ts' || witness === 'rust', `unavailable adapter: ${witness}`);
     const command = witness === 'ts' ? process.execPath : binary;
-    const args = witness === 'ts' ? ['--conditions=@bombadil/source', '--import', join(tsDirectory, 'node_modules/tsx/dist/loader.mjs'), join(tsDirectory, 'tools/command-fixture.ts')] : [];
+    const args = witness === 'ts' ? ['--conditions=rhizomatic-source', '--import', join(tsDirectory, 'node_modules/tsx/dist/loader.mjs'), join(tsDirectory, 'tools/command-fixture.ts')] : [];
     const stdout = await processOutput(command, args, { cwd: root, input: JSON.stringify(input) + '\n' });
     try { return JSON.parse(stdout); } catch { throw Error(`${witness} adapter emitted invalid JSON`); }
   };

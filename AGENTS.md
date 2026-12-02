@@ -19,7 +19,7 @@ spec/                  Normative specification — the source of truth for BEHAV
 vectors/               Language-agnostic conformance vectors — the source of truth for CORRECTNESS.
 implementations/
   ts/                  TypeScript implementation — full depth. An npm workspace:
-    package.json       @bombadil/rhizomatic, the aggregate and the workspace root.
+    package.json       rhizomatic, the aggregate and the workspace root.
     src/               the aggregate's three entry points: index.ts, node.ts, store-sqlite.ts.
     packages/<name>/   the five tier packages (SPEC-19): algebra, store, store-sqlite, peer, command.
     test/ tools/ demo/ one shared test tree, generators and demos; not packages.
@@ -36,7 +36,7 @@ ERRATA.md              (created per spec doc, on demand) recorded spec/impl cont
 import rules, and how to add a file, an export or a test.
 
 This repo is the **substrate**: normative behavior lives only in spec/ + vectors/ + implementations/.
-Product/application layers consume the witness as a published dependency (`@bombadil/rhizomatic`)
+Product/application layers consume the witness as a published dependency (`rhizomatic`)
 and live in their own repos — they never live here, and the substrate never depends on them.
 
 Two implementations grow up **in parallel and in lockstep**. They are not a primary and a port —
@@ -187,7 +187,7 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
 ## Commands
 
 - TypeScript: `cd implementations/ts && npm ci && npm run check`. The gates read each tier
-  package's source through the `@bombadil/source` export condition and need no `dist`.
+  package's source through the `rhizomatic-source` export condition and need no `dist`.
 - One TypeScript test bucket: `cd implementations/ts && npm run test:package -- <bucket>`. The
   buckets are `algebra`, `store`, `store-sqlite`, `peer`, `command`, `aggregate` and `integration`.
 - TypeScript build: `cd implementations/ts && npm run build`. It deletes every `dist`, then builds
@@ -262,7 +262,7 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
 
 ## Releasing (the six npm packages)
 
-The release set is `@bombadil/rhizomatic` and its five tier packages: `-algebra`, `-store`,
+The release set is `rhizomatic` and its five tier packages: `-algebra`, `-store`,
 `-store-sqlite`, `-peer` and `-command`. They share one version (SPEC-19 PK-5). Each pin of one
 of them on another names that exact version. Publishing is cutting a tag; CI does the rest. When
 asked to cut a release:
@@ -313,7 +313,7 @@ asked to cut a release:
    `rhizomatic-v0.12.0-next.0` on. The job runs the tools from the tag, so an older tag cannot be
    re-run with this workflow.
 7. At the end, the script checks that all six resolve at the version under the dist-tag. Verify it
-   yourself too: `npm view @bombadil/rhizomatic@<dist-tag> version`, and the same for each tier
+   yourself too: `npm view rhizomatic@<dist-tag> version`, and the same for each tier
    name. The dist-tag is `next` for a prerelease and `latest` for a stable version.
 
 Each of the six names needs a Trusted Publisher entry on npmjs.com: GitHub Actions,

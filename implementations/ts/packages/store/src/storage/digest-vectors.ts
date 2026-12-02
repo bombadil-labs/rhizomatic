@@ -6,11 +6,11 @@
 // store. The deltas are found by search: each case needs many ids that share a long prefix, so
 // that a node splits at 17 ids and merges back at 16 several digits deep.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { claimsToJson } from "@bombadil/rhizomatic-algebra";
-import { makeDelta } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
-import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { claimsToJson } from "rhizomatic-algebra";
+import { makeDelta } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
+import { VOCAB_PREFIX } from "rhizomatic-algebra";
 import { digestOf, digestRows, type DigestNode } from "./digest.js";
 import { MEMORY_STORE_FORMAT } from "./memory-store.js";
 import type { StoreErrorCode } from "./store.js";

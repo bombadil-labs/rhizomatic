@@ -3,12 +3,12 @@
 // Every read here asks the source for `targets(root)`, then `get` and `negators` on those members
 // and on their negation chains. That is the scope S({root}) (SPEC-17 §4), so a source fetched for
 // the one entity `root` answers the same as the whole set.
-import { verifyDelta } from "@bombadil/rhizomatic-algebra";
-import { computeId } from "@bombadil/rhizomatic-algebra";
-import type { Delta, Pointer, Primitive } from "@bombadil/rhizomatic-algebra";
-import { negationPredicate, type Suppression } from "@bombadil/rhizomatic-algebra";
-import type { DeltaSource } from "@bombadil/rhizomatic-algebra";
-import { ownField, validBefore, validUntilOf } from "@bombadil/rhizomatic-algebra/internal";
+import { verifyDelta } from "rhizomatic-algebra";
+import { computeId } from "rhizomatic-algebra";
+import type { Delta, Pointer, Primitive } from "rhizomatic-algebra";
+import { negationPredicate, type Suppression } from "rhizomatic-algebra";
+import type { DeltaSource } from "rhizomatic-algebra";
+import { ownField, validBefore, validUntilOf } from "rhizomatic-algebra/internal";
 
 export type ScopePolicy = "exact" | "prefix" | ((edgeScope: string, request: string) => boolean);
 export type PrincipalSuppression = "sameAuthor" | "rootOrSameAuthor" | Suppression;

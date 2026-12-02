@@ -1,23 +1,14 @@
 // Internal permanent-posture image: the v1 holding/arrival base and erasure ledger commit together.
 // Lower-posture re-entry and storage proof belong outside this local image planner.
 
-import {
-  array,
-  bstr,
-  decode,
-  encode,
-  float,
-  map,
-  tstr,
-  type CborValue,
-} from "@bombadil/rhizomatic-algebra";
-import { DeltaSet } from "@bombadil/rhizomatic-algebra";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
+import { array, bstr, decode, encode, float, map, tstr, type CborValue } from "rhizomatic-algebra";
+import { DeltaSet } from "rhizomatic-algebra";
+import type { Delta } from "rhizomatic-algebra";
 import { planArrivals } from "./arrival.js";
 import type { PeerState } from "./peer-state.js";
 import { decodePeerState, encodePeerState } from "./peer-state.js";
 import { isCanonicalPeerId } from "./peer-identity.js";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { ownField } from "rhizomatic-algebra/internal";
 
 const VERSION = 2;
 const DELTA_ID = /^1e20[0-9a-f]{64}$/;

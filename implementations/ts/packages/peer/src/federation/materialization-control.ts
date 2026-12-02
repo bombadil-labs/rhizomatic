@@ -26,8 +26,8 @@ export type {
   MaterializationControlInitialize,
   MaterializationControlRead,
   MaterializationControlWrite,
-} from "@bombadil/rhizomatic-store";
-import type { MaterializationControlStore } from "@bombadil/rhizomatic-store";
+} from "rhizomatic-store";
+import type { MaterializationControlStore } from "rhizomatic-store";
 /**
  * The storage-owned compare-and-set control store, named by federation so that command reaches it
  * through this facade (SPEC-19 C-13). Its public name stays `MaterializationControlStore` in store.

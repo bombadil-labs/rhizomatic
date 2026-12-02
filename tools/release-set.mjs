@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The release set: the aggregate @bombadil/rhizomatic and its tier packages, one version (PK-5).
+// The release set: the aggregate rhizomatic and its tier packages, one version (PK-5).
 // This module reads the set, checks that it agrees with itself and with a tag, derives the
 // publish order, sets a new version on all of it at once, and runs the release command.
 //   node tools/release-set.mjs check [--tag rhizomatic-vX.Y.Z]
@@ -19,7 +19,7 @@ const SEMVER =
 // The six packages and their directories under implementations/ts. The list comes from the one
 // record of package directories (SPEC-19 C-2), not from the `workspaces` field.
 export const RELEASE_PACKAGES = Object.entries(packageDirectories).map(([key, dir]) => ({
-  name: key === "aggregate" ? "@bombadil/rhizomatic" : `@bombadil/rhizomatic-${key}`,
+  name: key === "aggregate" ? "rhizomatic" : `rhizomatic-${key}`,
   dir,
 }));
 
@@ -358,7 +358,7 @@ export function setVersion(tsDir, version, { updateLock, after = () => {} }) {
 
 export const HELP = `Usage: npm run release -- --version <version> [--dry-run] [--no-git] [--skip-gates] [--stable]
 
-Sets one version on @bombadil/rhizomatic and its tier packages, and cuts the release tag.
+Sets one version on rhizomatic and its tier packages, and cuts the release tag.
 CI publishes the packages when the tag arrives (.github/workflows/release.yml).
 
   --version <v>   The exact new version, for example 0.12.0-next.0. It must be greater than the current version.
@@ -464,7 +464,7 @@ export function releaseCommand(argv, deps = {}) {
   }
   const set = readReleaseSet(tsDir);
   const tag = `${TAG_PREFIX}${version}`;
-  const message = `@bombadil/rhizomatic and its tier packages ${version}`;
+  const message = `rhizomatic and its tier packages ${version}`;
   const lockArgs = ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"];
   const plan = [
     `Release ${before.version} -> ${version}, npm dist-tag ${distTagFor(version)}, tag ${tag}.`,

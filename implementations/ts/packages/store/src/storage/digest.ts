@@ -9,10 +9,10 @@
 // own. A delta id is the content address of a CBOR map, so a leaf, a node and a delta never hash
 // the same bytes. The digest holds ids only: no claims, no payload and no arrival data.
 
-import { array, encode, float, tstr } from "@bombadil/rhizomatic-algebra";
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { contentAddress } from "@bombadil/rhizomatic-algebra";
-import { VOCAB_PREFIX } from "@bombadil/rhizomatic-algebra";
+import { array, encode, float, tstr } from "rhizomatic-algebra";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { contentAddress } from "rhizomatic-algebra";
+import { VOCAB_PREFIX } from "rhizomatic-algebra";
 import type { Id } from "./store.js";
 
 /** One node of the holdings digest: how many held ids share its prefix, and its hash. */

@@ -31,7 +31,7 @@ const KILLS = 50;
 async function killDuringAppends(path: string, delay: number): Promise<number> {
   const proc = spawn(
     process.execPath,
-    ["--conditions=@bombadil/source", "--import", "tsx", child, path],
+    ["--conditions=rhizomatic-source", "--import", "tsx", child, path],
     {
       cwd: pkg,
       stdio: ["ignore", "pipe", "pipe"],
@@ -117,7 +117,7 @@ describe("a commit that fails", () => {
         "sh",
         [
           "-c",
-          'ulimit -f 2048 && exec "$0" --conditions=@bombadil/source --import tsx "$1" "$2" full',
+          'ulimit -f 2048 && exec "$0" --conditions=rhizomatic-source --import tsx "$1" "$2" full',
           process.execPath,
           child,
           path,

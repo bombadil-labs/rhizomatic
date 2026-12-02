@@ -5,14 +5,14 @@
 // SPEC-19 §10.2: the emitted declaration keeps this reference, so a consumer whose tsconfig sets
 // `types: []` still resolves node:http.
 import { createServer, type Server } from "node:http";
-import { claimsToJson, parseClaims } from "@bombadil/rhizomatic-algebra";
+import { claimsToJson, parseClaims } from "rhizomatic-algebra";
 import { Peer } from "./peer.js";
-import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
-import { makeDelta } from "@bombadil/rhizomatic-algebra";
-import { verifyDelta } from "@bombadil/rhizomatic-algebra";
-import { asObject } from "@bombadil/rhizomatic-algebra/internal";
-import type { Delta } from "@bombadil/rhizomatic-algebra";
-import { ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { memberIdsOf } from "rhizomatic-algebra/internal";
+import { makeDelta } from "rhizomatic-algebra";
+import { verifyDelta } from "rhizomatic-algebra";
+import { asObject } from "rhizomatic-algebra/internal";
+import type { Delta } from "rhizomatic-algebra";
+import { ownField } from "rhizomatic-algebra/internal";
 
 interface WireDelta {
   claims: unknown;

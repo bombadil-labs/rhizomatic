@@ -1,14 +1,14 @@
 // Federation (SPEC-6, ERRATA-6): a peer is a reactor + keypair + offered lens + admission
 // predicate. Merge is union; this layer is selection and trust. Coordination without conscription.
 
-import { evalTermRaw, type Term } from "@bombadil/rhizomatic-algebra";
-import { evalPredOn } from "@bombadil/rhizomatic-algebra/internal";
-import { type Pred } from "@bombadil/rhizomatic-algebra";
-import { ownDelta, ownField } from "@bombadil/rhizomatic-algebra/internal";
+import { evalTermRaw, type Term } from "rhizomatic-algebra";
+import { evalPredOn } from "rhizomatic-algebra/internal";
+import { type Pred } from "rhizomatic-algebra";
+import { ownDelta, ownField } from "rhizomatic-algebra/internal";
 import { Reactor, type IngestResult } from "../reactor/reactor.js";
-import { memberIdsOf } from "@bombadil/rhizomatic-algebra/internal";
-import { authorForSeed, signClaims, verifyDelta } from "@bombadil/rhizomatic-algebra";
-import type { Claims, Delta } from "@bombadil/rhizomatic-algebra";
+import { memberIdsOf } from "rhizomatic-algebra/internal";
+import { authorForSeed, signClaims, verifyDelta } from "rhizomatic-algebra";
+import type { Claims, Delta } from "rhizomatic-algebra";
 
 export interface SyncReport {
   readonly offered: number;

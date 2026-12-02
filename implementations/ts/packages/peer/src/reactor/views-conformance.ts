@@ -2,18 +2,18 @@
 // `vectors/store/views.json` against a store and a witness's view holder. `vectors/store/README.md`
 // §11 is the normative text; this file follows it and must not accept anything the text does not.
 
-import { compareUtf8 } from "@bombadil/rhizomatic-algebra/internal";
-import { SchemaRegistry } from "@bombadil/rhizomatic-algebra";
-import { parseTerm } from "@bombadil/rhizomatic-algebra";
-import type { Position } from "@bombadil/rhizomatic-store";
-import { Run, missing } from "@bombadil/rhizomatic-store/internal";
-import { StoreConformanceError, type StoreConformanceFailure } from "@bombadil/rhizomatic-store";
+import { compareUtf8 } from "rhizomatic-algebra/internal";
+import { SchemaRegistry } from "rhizomatic-algebra";
+import { parseTerm } from "rhizomatic-algebra";
+import type { Position } from "rhizomatic-store";
+import { Run, missing } from "rhizomatic-store/internal";
+import { StoreConformanceError, type StoreConformanceFailure } from "rhizomatic-store";
 import type {
   StoreVectorStep,
   VectorHeader,
   VectorPushdown,
   VectorRequirement,
-} from "@bombadil/rhizomatic-store/internal";
+} from "rhizomatic-store/internal";
 import {
   StoreError,
   StoreFaultError,
@@ -24,7 +24,7 @@ import {
   type PeerStore,
   type Snapshot,
   type Store,
-} from "@bombadil/rhizomatic-store";
+} from "rhizomatic-store";
 import { UnanchoredTermError } from "./store-read.js";
 import type { Refresh, ViewProgram, ViewRead } from "./store-views.js";
 

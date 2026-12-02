@@ -21,10 +21,10 @@ afterAll(() => {
 });
 
 const INSTALL =
-  "The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, needs the package better-sqlite3.";
+  "The SQLite store, rhizomatic-store-sqlite or rhizomatic/store/sqlite, needs the package better-sqlite3.";
 
 const NO_LOCATION =
-  "The SQLite store, @bombadil/rhizomatic-store-sqlite or @bombadil/rhizomatic/store/sqlite, cannot find the location of its own module";
+  "The SQLite store, rhizomatic-store-sqlite or rhizomatic/store/sqlite, cannot find the location of its own module";
 
 /**
  * The subpath bundled in `format` into a new directory; the bundle's path. With `metaUrl`, the
@@ -38,7 +38,7 @@ async function bundle(format: "cjs" | "esm" | "iife", metaUrl?: string): Promise
     entryPoints: [resolve(pkg, "packages/store-sqlite/src/storage/sqlite-store.ts")],
     bundle: true,
     platform: "node",
-    conditions: ["@bombadil/source"],
+    conditions: ["rhizomatic-source"],
     format,
     ...(format === "iife" ? { globalName: "sqliteStore" } : {}),
     ...(metaUrl === undefined ? {} : { define: { "import.meta.url": JSON.stringify(metaUrl) } }),
