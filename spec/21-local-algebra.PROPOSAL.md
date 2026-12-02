@@ -63,21 +63,41 @@ SetRef   ::= { set: name }
 `aliased(concept)` becomes a set over the alias claims of that concept (SPEC-9), used in a
 `StrMatch`.
 
-### 3.2 A set has a root
+### 3.2 A set states its source
 
-Today the sub-term of `inView` reads the full delta set. That is why SPEC-17 has unanchored terms.
+Today the sub-term of `inView` reads the full delta set, and the term does not say so. The fault is
+that the read is implicit. The size of the read is not the fault.
 
-Proposed rule: a set term is anchored. It reads the deltas that point at a stated entity.
+Rule: `from` is a DSet term. Its `select` states which deltas the set reads. Each predicate over
+the delta in hand is legal. Examples:
 
-- The entity is a constant, a hole, or the root variable.
-- With the root variable, the set is computed for each root. Example: the members of this container.
-- The parser refuses a set term that has no anchor.
+- The deltas that point at one entity. The entity is a constant, a hole, or the root variable.
+- The deltas that assign a value under the role `bar`, on each entity.
+- The deltas in a time range.
+- The deltas of one author.
+- Each delta that the peer holds (`input`).
 
-Result: each legal program reads a bounded neighborhood of its roots. The split of SPEC-17 §5 into
-anchored and unanchored terms goes away. Reactor dispatch for a set is exact.
+Dispatch is exact in each case. The reactor tests a new delta against the predicate of the set. No
+ambient dependency stays.
 
-**Decision D1.** Refuse an unanchored set, or keep one explicit whole-store form.
-Recommendation: refuse. Loam's rosters and grant lists each have a root entity already.
+Cost is a different question, and the store answers it.
+
+- A store serves a source from an index when it has one: by entity, by role and value, by author,
+  by time.
+- A store serves each other source by a scan.
+- SPEC-17 keeps its two classes. They now state cost. They do not state what is legal.
+- A store reports the class of a program before it evaluates. A host can budget or refuse a scan
+  (SPEC-16).
+
+An earlier draft refused a set with no root entity. Myk objected (2026-12-02): a set over a role, a
+time range or the whole peer is an ordinary question. The draft mixed two things: a read that is
+explicit, and a read that is small. Only the first is a rule of the algebra.
+
+**Decision D1.** Who permits a scan.
+- Option A: the algebra accepts each source. The store reports the cost class. The host decides.
+- Option B: a program must mark a scan source with an explicit word, and the parser refuses one
+  that has no mark.
+- Recommendation: A. The cost class depends on the indexes of the store. A term cannot know them.
 
 ### 3.3 Order in one ingest
 
@@ -278,8 +298,9 @@ Program          named sets, one gather, hops
 
 - Each DSet operator except `mask` is monotone and reads one delta at a time.
 - `mask` has a meaning that a Policy defines.
-- Each program reads a bounded neighborhood of its roots.
-- The closure lemma of #198 (`AlgebraL2.anchored_pure_term_sound`) needs no side condition.
+- Each program states each read that it makes. A store knows the cost before it evaluates.
+- The closure lemma of #198 (`AlgebraL2.anchored_pure_term_sound`) covers each program whose sources
+  are anchored. For another source, the scope of the read is the predicate of the source.
 
 ## 9. Order of work
 
@@ -297,7 +318,7 @@ move after step 4. A break in them is not counted as a cost (Myk, 2026-12-02).
 
 | | Question | Recommendation |
 |---|---|---|
-| D1 | A set with no anchor | Refuse it. |
+| D1 | Who permits a scan source | The store reports the cost. The host decides. |
 | D2 | A Schema with no negation rule | Refuse it. Each Schema states `honor`. |
 | D3 | Signed and unsigned copies of one id | Keep the signed copy. |
 | D4 | Two manifests for one member | Valid while one is valid. Earliest time for order. |
@@ -309,6 +330,7 @@ move after step 4. A break in them is not counted as a cost (Myk, 2026-12-02).
 - The equation of §4.3: a decision in the Policy equals a decision in the gather, for a rule that
   is known in advance.
 - Monotonicity of each operator of §8 except `mask`.
-- Closure of an anchored program with named sets, with no side condition.
+- Closure of a program with named sets: evaluation over the stated sources equals evaluation over
+  the whole store.
 
 Credit: the simplifications of #202 items 1 to 5 are stevefan's, from the Lean work in #198.
