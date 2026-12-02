@@ -9,6 +9,7 @@ import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
 import type { Term } from "../packages/algebra/src/syntax/model.js";
 import { termCanonicalHex, termToJson } from "../packages/algebra/src/syntax/term-io.js";
 import { lowerPrincipalTerm } from "../packages/peer/src/principal/term.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const removed = { kind: "difference", of: { kind: "input" }, without: { kind: "input" } };
 const grouped = { kind: "group", key: { kind: "byRole" }, of: removed } as unknown as Term;
@@ -33,5 +34,17 @@ describe("a native difference term is refused by every public walker", () => {
   });
   it("SchemaRegistry.build throws", () => {
     expect(() => SchemaRegistry.build([{ name: "Old", alg: 1, body: grouped }])).toThrow(refusal);
+  });
+});
+
+describe("the unknown-kind guards let every known kind through", () => {
+  it("anchorAnalysis of resolve(S, resolve(S, group(byRole, input))) is result-sort, as on main", () => {
+    const S = { props: {}, default: { pick: { order: "lexById" } } };
+    const term = parseTerm({
+      op: "resolve",
+      schema: S,
+      in: { op: "resolve", schema: S, in: { op: "group", key: "byRole", in: "input" } },
+    });
+    expect(anchorAnalysis(term)).toEqual({ anchored: false, reason: "result-sort" });
   });
 });

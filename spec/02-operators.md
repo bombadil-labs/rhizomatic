@@ -280,7 +280,7 @@ Pinned semantics:
   exist in the algebra (E17 Q7).
 - **No difference operator.** The algebra has no `difference` between terms (E24, issue #202).
   So a set operator never drops a member when a delta is added. Among the DSet operators, only
-  `mask` and a `select` that contains `inView` or uses `aliased` can do that (§5). A per-delta
+  `mask` and a `select` whose predicate reads other deltas can do that (§5). A per-delta
   exclusion is `select(and(p, not(q)))`.
 
 ## 5. Evaluation Semantics
@@ -311,7 +311,7 @@ read.
 
 - **Deterministic (P5):** same term, same set, same `now` ⇒ identical canonical output. Conformance vectors test this byte-for-byte.
 - **Order-blind:** no operator may observe delta-set ordering or pointer ordering (SPEC-1 §4.1).
-- **Monotone where claimed:** `select`, `union`, `group`, `expand`, and `intersect` are monotone in `D` (more deltas in ⇒ superset of deltas out). `mask` and `resolve` are **not** monotone (a new negation can remove; a new claim can change a resolved value). This split is normative: it tells the reactor exactly which operators need retraction logic (SPEC-4 §4.3). A `select` whose predicate contains `inView` (§3.1) forfeits monotonicity: a delta landing anywhere can shrink the reflected set (a revocation negating a grant), removing previously selected deltas. A `select` that uses `aliased` (SPEC-9) forfeits it too: a new negation of an alias mapping can stop a spelling from matching, which removes a previously selected delta. A `select` with neither remains monotone.
+- **Monotone where claimed:** `select`, `union`, `group`, `expand`, and `intersect` are monotone in `D` (more deltas in ⇒ superset of deltas out). `mask` and `resolve` are **not** monotone (a new negation can remove; a new claim can change a resolved value). This split is normative: it tells the reactor exactly which operators need retraction logic (SPEC-4 §4.3). A `select` whose predicate reads only the candidate delta is monotone. A `select` whose predicate reads other deltas is not: a new delta can change what the predicate reads and remove a previously selected delta. Three predicate forms read other deltas today: `inView` (§3.1, a revocation negating a grant shrinks the reflected set), `aliased` (SPEC-9, a new negation of an alias mapping stops a spelling from matching) and `actsFor` (SPEC-14 §5, a new negation of a delegation removes an authority). No other form in the §3 grammar reads other deltas.
 - **Complexity envelope:** for a term `t` and set `D`, evaluation MUST be achievable in O(|D| · |t|) without indexes; the entire point of L4 is to do far better incrementally.
 
 Canonical result encodings (what the conformance vectors compare, byte for byte):

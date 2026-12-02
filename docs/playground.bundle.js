@@ -3450,6 +3450,19 @@
         return unknownTermKind(t);
     }
   }
+  var KINDS = {
+    input: true,
+    select: true,
+    union: true,
+    intersect: true,
+    mask: true,
+    group: true,
+    prune: true,
+    expand: true,
+    fix: true,
+    resolve: true
+  };
+  var TERM_KINDS = new Set(Object.keys(KINDS));
   function unknownTermKind(t) {
     const kind = String(t?.kind);
     throw new Error(
@@ -4957,8 +4970,7 @@
     };
     const top = term.kind === "resolve" ? term.of : term;
     if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix") {
-      const dset = ["input", "select", "union", "intersect", "mask"];
-      if (!dset.includes(top.kind)) unknownTermKind(top);
+      if (!TERM_KINDS.has(top.kind)) unknownTermKind(top);
       return { anchored: false, reason: "result-sort" };
     }
     try {

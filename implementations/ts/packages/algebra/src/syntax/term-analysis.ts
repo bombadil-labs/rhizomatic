@@ -28,6 +28,21 @@ export function termContainsInView(t: Term): boolean {
   }
 }
 
+// Every kind of the native Term, once. The record type makes the compiler refuse a missing kind.
+const KINDS: Readonly<Record<Term["kind"], true>> = {
+  input: true,
+  select: true,
+  union: true,
+  intersect: true,
+  mask: true,
+  group: true,
+  prune: true,
+  expand: true,
+  fix: true,
+  resolve: true,
+};
+export const TERM_KINDS: ReadonlySet<string> = new Set(Object.keys(KINDS));
+
 // A native Term whose kind is not in the algebra is refused, never read as a known one. A caller
 // can pass such a node without the JSON parser, for example an AST built by an older release.
 export function unknownTermKind(t: never): never {

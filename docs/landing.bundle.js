@@ -1388,6 +1388,19 @@
         return unknownTermKind(t);
     }
   }
+  var KINDS = {
+    input: true,
+    select: true,
+    union: true,
+    intersect: true,
+    mask: true,
+    group: true,
+    prune: true,
+    expand: true,
+    fix: true,
+    resolve: true
+  };
+  var TERM_KINDS = new Set(Object.keys(KINDS));
   function unknownTermKind(t) {
     const kind = String(t?.kind);
     throw new Error(

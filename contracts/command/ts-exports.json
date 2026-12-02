@@ -53291,6 +53291,16 @@
       "contract": "rhizomatic.syntax/native-api/1",
       "classification": "native_extension",
       "semantics": "Native syntax API unknownTermKind implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/term-analysis.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
+    },
+    {
+      "id": "ts:syntax/term-analysis.ts:TERM_KINDS",
+      "owner": "syntax",
+      "symbol": "TERM_KINDS",
+      "source": "implementations/ts/packages/algebra/src/syntax/term-analysis.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/term-analysis.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "native_extension",
+      "semantics": "Native syntax API TERM_KINDS implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/term-analysis.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
     }
   ]
 }
