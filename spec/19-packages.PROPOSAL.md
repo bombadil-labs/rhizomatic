@@ -33,7 +33,7 @@ Each word has one meaning in this document and in the packages.
 | connection point | An interface of a tier that code outside the tier implements. |
 | driver | An implementation of the store interface over one database. |
 | transport | Code that lets a peer exchange deltas with a remote peer over one network protocol. |
-| aggregate | The existing package `@bombadil/rhizomatic`. After the split it re-exports the tier packages. |
+| aggregate | The existing package, now `rhizomatic` (§10.4). After the split it re-exports the tier packages. |
 
 "Container" and "home" are Loam words for peers that Loam hosts. They do not appear in this
 repository. The `peer` package holds the code for a peer. The package is not a peer.
@@ -42,12 +42,12 @@ repository. The `peer` package holds the code for a peer. The package is not a p
 
 | Tier | npm package | Owners | May import |
 |---|---|---|---|
-| 1 | `@bombadil/rhizomatic-algebra` | `delta`, `syntax`, `schema`, `algebra`, `resolve-kernel`, `resolve`, `schema-load` | nothing in this repository |
-| 2 | `@bombadil/rhizomatic-store` | `storage`, without the SQLite files | tier 1 |
-| 2, driver | `@bombadil/rhizomatic-store-sqlite` | `storage/sqlite-store.ts`, `storage/sqlite-statements.ts` | tiers 1 and 2 |
-| 3 | `@bombadil/rhizomatic-peer` | `reactor`, `principal`, `federation` | tiers 1 and 2 |
-| 4 | `@bombadil/rhizomatic-command` | `command-data`, `command`, `derivation` | tiers 1, 2 and 3 |
-| above | `@bombadil/rhizomatic` (aggregate) | the source-root files | all |
+| 1 | `rhizomatic-algebra` | `delta`, `syntax`, `schema`, `algebra`, `resolve-kernel`, `resolve`, `schema-load` | nothing in this repository |
+| 2 | `rhizomatic-store` | `storage`, without the SQLite files | tier 1 |
+| 2, driver | `rhizomatic-store-sqlite` | `storage/sqlite-store.ts`, `storage/sqlite-statements.ts` | tiers 1 and 2 |
+| 3 | `rhizomatic-peer` | `reactor`, `principal`, `federation` | tiers 1 and 2 |
+| 4 | `rhizomatic-command` | `command-data`, `command`, `derivation` | tiers 1, 2 and 3 |
+| above | `rhizomatic` (aggregate) | the source-root files | all |
 
 The owner graph in `BOUNDARIES.json` already obeys this order. Every `allowed_dependencies` entry
 of an owner names an owner in the same tier or a lower tier.
@@ -159,7 +159,7 @@ and for physical erasure (SPEC-18 §10). The shared runner cannot show those.
 
 **PK-8.** The `store` package exports the interface, the runner and the registry. A driver
 package registers its scheme in that one registry. The aggregate uses the same registry, so
-`@bombadil/rhizomatic/store/sqlite` and `@bombadil/rhizomatic-store-sqlite` forward to one
+`rhizomatic/store/sqlite` and `rhizomatic-store-sqlite` forward to one
 driver module and register the same scheme once. A test imports them in both orders and opens a
 store through both `openStore` paths. The `store` package gives the driver a named subpath for
 the shared helpers that it needs (validators, digest helpers, `refuseMissing`). The native module
@@ -196,11 +196,11 @@ place: a transport is a package beside `peer`, it imports tiers 1 to 3, and noth
 
 ## 6. The aggregate
 
-**PK-10.** `@bombadil/rhizomatic` keeps its three entry points with the same exported names:
+**PK-10.** `rhizomatic` keeps its three entry points with the same exported names:
 `.`, `./node` and `./store/sqlite`. Each re-exports from the tier packages. The aggregate `.`
 keeps its three HTTP exports (`offerFor`, `pullFromUrl`, `servePeer`) through `peer`'s
-`./node/http` entry, and the browser build test of the aggregate stays green. A consumer that imports the aggregate today needs no change, Loam's slice-5 use of
-`./store/sqlite` included. `contracts/aggregate-surface.json` freezes the three surfaces, runtime
+`./node/http` entry, and the browser build test of the aggregate stays green. A consumer that imports the aggregate needs no change other than the package name of §10.4, Loam's
+slice-5 use of `./store/sqlite` included. `contracts/aggregate-surface.json` freezes the three surfaces, runtime
 and type names, at `edca8e9`, the revision before the split.
 
 **PK-11.** New code in this repository, and new consumers, import the tier packages. The
@@ -283,16 +283,18 @@ action is taken here.
 |---|---|---|
 | 1 | One package or several | Several tier packages in this one repository (Myk, 2026-11-29). This replaces the distribution rules of SPEC-18 §9 and of §12 decision 6: "subpath exports in one npm package" and "cargo features in Rust". SPEC-18 §9 gains a reference to this proposal. The rest of that decision stands: all implementations live in this repository, `openStore(url)` has ready-made schemes, and the interface and runner are published. |
 | 2 | How many tiers | Four from the start: `algebra`, `store`, `peer`, `command`. More extractions are considered at intervals (Myk, 2026-11-29; PK-12). |
-| 3 | Names | The `@bombadil` scope: `rhizomatic-algebra`, `rhizomatic-store`, `rhizomatic-store-sqlite`, `rhizomatic-peer`, `rhizomatic-command` (Myk, 2026-11-29). |
+| 3 | Names | The `@bombadil` scope: `rhizomatic-algebra`, `rhizomatic-store`, `rhizomatic-store-sqlite`, `rhizomatic-peer`, `rhizomatic-command` (Myk, 2026-11-29). Renamed on 2026-12-02: no scope (§10.4). |
 | 4 | The middle tier's name | `peer`, with the word list of §2. "Access" names one of its three jobs: admission, identity and exchange. |
 
 ### 10.1 Stage C decisions (settled)
+
+Renamed on 2026-12-02, see §10.4. The decisions below use the new package and condition names.
 
 The stage C build plan (#165) decided these points. C2 (#167) added C-16 to C-20. Each states
 what the tree does. Code comments cite them by number.
 
 **C-1. The aggregate is the workspace root.** `implementations/ts/package.json` is
-`@bombadil/rhizomatic`, with `"workspaces": ["packages/*"]`. The install root, the lockfile, the
+`rhizomatic`, with `"workspaces": ["packages/*"]`. The install root, the lockfile, the
 CI commands and `release.yml` keep their paths.
 
 **C-2. Layout.** Each tier package is `implementations/ts/packages/<name>/`, with
@@ -318,19 +320,19 @@ with its PK-1 card and file override.
 - The Rust tests read `storage/store.ts` through one path in
   `implementations/rust/tests/support/ts_source.rs`. A check proves that it is the file of the map.
 
-**C-4. The `@bombadil/source` condition.** Each tier package's export map gives every subpath
-three conditions, in this order: `@bombadil/source` (the `.ts` file), `types` and `default` (the
+**C-4. The `rhizomatic-source` condition.** Each tier package's export map gives every subpath
+three conditions, in this order: `rhizomatic-source` (the `.ts` file), `types` and `default` (the
 `dist` files). Stage C named the condition `source`; stage E1 gave it the scope of the
 repository. The aggregate's export map is frozen and has no source condition. The gates enter the
 aggregate through its source files. Every resolver sets the condition:
 
-- every TypeScript program that analyses source sets `customConditions: ["@bombadil/source"]`,
+- every TypeScript program that analyses source sets `customConditions: ["rhizomatic-source"]`,
   in `tsconfig.json` and in each tool that makes its own program;
 - `vitest.config.ts` sets it for the client and for SSR, and keeps the workspace packages in the
   transform pipeline;
-- every Node or tsx process that loads TypeScript source gets `--conditions=@bombadil/source`;
-- every esbuild command line gets `--conditions=@bombadil/source`, and every esbuild API call
-  gets `conditions: ["@bombadil/source"]`.
+- every Node or tsx process that loads TypeScript source gets `--conditions=rhizomatic-source`;
+- every esbuild command line gets `--conditions=rhizomatic-source`, and every esbuild API call
+  gets `conditions: ["rhizomatic-source"]`.
 
 `tools/check-source-resolution.test.mjs` runs each resolver with no `dist`, and fails if a tier
 package resolves to `dist`. CI deletes every `dist` before the TypeScript gates. The jobs that
@@ -347,7 +349,7 @@ file under a `dist`. A separate source program gives the provenance of each bind
 six roots. The check refuses a compiler diagnostic and a missing frozen target.
 
 **C-6. Imports.** Inside a package, a module imports by relative path. A module reaches another
-package only as `@bombadil/rhizomatic-<name>` or one of its subpaths. The graph check refuses a
+package only as `rhizomatic-<name>` or one of its subpaths. The graph check refuses a
 relative path that leaves its own package directory, and an import of a module's own package by
 name.
 
@@ -435,7 +437,7 @@ run of `vectors/store/digest.json` records Rust in `store` and TypeScript in buc
 **C-12. Manifests.** Each tier manifest declares `type: module`. Each package declares every
 direct runtime and declaration dependency (C-19). Algebra declares both Noble packages. Sibling
 dependencies name the exact common version (PK-5). `better-sqlite3` is an optional peer
-dependency of `@bombadil/rhizomatic-store-sqlite` and of the aggregate, and a development
+dependency of `rhizomatic-store-sqlite` and of the aggregate, and a development
 dependency of the workspace root.
 
 **C-13. The checks.**
@@ -508,6 +510,8 @@ the aggregate and of each tier package before the build. So each `dist` holds on
 build emits. `tools/check-build-clean.test.mjs` proves it.
 
 ### 10.2 Owed by stages C and D to stage E
+
+Renamed on 2026-12-02, see §10.4. The items below keep the names of their time.
 
 Stage E1 closed six items and stage E2 one. Each item keeps its first text.
 
@@ -717,6 +721,52 @@ Measured in D3 (#174):
   runs them.
 - The heavy CI tier (the command towers and materialization M0 to M4) passed on the D3 head
   `1eb7423`.
+
+### 10.4 Package names without a scope (2026-12-02)
+
+Decision (Myk, 2026-12-02): the six npm packages have no scope. The steward named the condition.
+
+| Before | Now |
+|---|---|
+| `@bombadil/rhizomatic` (the aggregate) | `rhizomatic` |
+| `@bombadil/rhizomatic-algebra` | `rhizomatic-algebra` |
+| `@bombadil/rhizomatic-store` | `rhizomatic-store` |
+| `@bombadil/rhizomatic-store-sqlite` | `rhizomatic-store-sqlite` |
+| `@bombadil/rhizomatic-peer` | `rhizomatic-peer` |
+| `@bombadil/rhizomatic-command` | `rhizomatic-command` |
+| condition `@bombadil/source` (C-4) | condition `rhizomatic-source` |
+
+Reasons:
+
+- The names match the names of the Rust packages (D-2).
+- The project reads as a standard, not as the library of one lab.
+- The provenance from the trusted workflow (`release.yml`) marks the official packages.
+- npm never published the five tier names, so no tier name is left behind.
+
+Consequences:
+
+- The scope `@rhizomatic` belongs to another npm account. If the owner gets it later, this
+  decision is open again.
+- `@bombadil/rhizomatic` stays on npm at `0.11.0-next.12` and the versions before it. Stage E3
+  gives it a deprecation notice. That notice is not given before E3.
+- The condition keeps its purpose: the gates resolve each package name to its source.
+- The directories under `implementations/ts/packages/` keep their names.
+- Each new name needs its own Trusted Publisher entry before stage E3 (§8).
+- The owner holds `rhizomatic` on npm: a placeholder `0.0.0` of 2026-12-02 says that the packages
+  are published as `@bombadil/rhizomatic` today. The five tier names are not on npm yet.
+
+Rules that the checks enforce:
+
+- The release set check (`tools/release-set.mjs`) refuses a manifest dependency with a former
+  name. In the lockfile, an entry under a former name counts as another copy of its member.
+- An entry whose `resolved` value has a path segment equal to a member name, with or without a
+  `-<version>`, `.tgz` or `.git` suffix, also counts as a copy. A registry tarball of a member
+  under any scope is refused. A name such as `rhizomatic-other` is not a member and passes.
+- The package graph check and the test package check refuse an import of a former name, and
+  name the import to write.
+- `tools/check-move-evidence.mjs` is not changed, and CI does not run it. It replays fixed
+  commits. The moved commit `57834ca` imports the former names. This checkout's install no longer
+  links them, so a replay of that commit cannot resolve them.
 
 ## 11. Settled in review (Astra, 2026-11-29)
 

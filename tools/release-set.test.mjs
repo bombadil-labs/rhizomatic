@@ -196,6 +196,22 @@ test("each manifest holds only its allowed keys, and every dependency is a membe
   assert.ok(checkReleaseSet(dir).problems.some((p) => p.startsWith('rhizomatic-store has the key "scripts".')));
 });
 
+test("a manifest that names a former @bombadil/ name is refused, and a non-member rhizomatic- name is not", (t) => {
+  for (const [dep, member] of [
+    ["@bombadil/rhizomatic-peer", "rhizomatic-peer"],
+    ["@bombadil/rhizomatic", "rhizomatic"],
+  ]) {
+    const dir = fixture(t);
+    edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies[dep] = "^0.11.0"));
+    assert.deepEqual(checkReleaseSet(dir).problems, [
+      `rhizomatic-command names ${dep} in dependencies. That is the former name of ${member}. Name the member.`,
+    ]);
+  }
+  const dir = fixture(t);
+  edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies["rhizomatic-other"] = "^1.0.0"));
+  assert.deepEqual(checkReleaseSet(dir).problems, []);
+});
+
 test("a composed and a decomposed spelling of one key are each refused by the key pattern", (t) => {
   const dir = fixture(t);
   const composed = "caf\u00e9";
@@ -240,6 +256,39 @@ test("the check refuses stale workspace metadata and an extra copy of a member i
       "package-lock.json holds another copy of rhizomatic-peer at node_modules/peer-tarball, version 1.4.0-next.6.",
     ],
     [
+      (lock) =>
+        (lock.packages["node_modules/@bombadil/rhizomatic-peer"] = {
+          version: "0.11.0-next.12",
+          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic-peer/-/rhizomatic-peer-0.11.0-next.12.tgz",
+        }),
+      "package-lock.json holds another copy of rhizomatic-peer at node_modules/@bombadil/rhizomatic-peer, version 0.11.0-next.12.",
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/x/node_modules/@bombadil/rhizomatic"] = {
+          version: "0.11.0-next.12",
+          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic/-/rhizomatic-0.11.0-next.12.tgz",
+        }),
+      "package-lock.json holds another copy of rhizomatic at node_modules/x/node_modules/@bombadil/rhizomatic, version 0.11.0-next.12.",
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/old-aggregate"] = {
+          name: "@bombadil/rhizomatic",
+          version: "0.11.0-next.12",
+          resolved: "https://example.org/a.tgz",
+        }),
+      "package-lock.json holds another copy of rhizomatic at node_modules/old-aggregate, version 0.11.0-next.12.",
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/repo"] = {
+          version: "0.11.0-next.12",
+          resolved: "git+ssh://git@github.com/bombadil-labs/rhizomatic.git#0123456",
+        }),
+      "package-lock.json holds another copy of rhizomatic at node_modules/repo, version 0.11.0-next.12.",
+    ],
+    [
       (lock) => (lock.packages["node_modules/peer-link"] = { resolved: "packages/peer", link: true }),
       "package-lock.json holds another copy of packages/peer at node_modules/peer-link, version undefined.",
     ],
@@ -252,6 +301,15 @@ test("the check refuses stale workspace metadata and an extra copy of a member i
     const dir = fixture(t);
     edit(join(dir, "package-lock.json"), change);
     assert.deepEqual(checkReleaseSet(dir).problems, [message]);
+  }
+  for (const [key, resolved] of [
+    ["node_modules/rhizomatic-other", "https://registry.npmjs.org/rhizomatic-other/-/rhizomatic-other-1.0.0.tgz"],
+    ["node_modules/rhizomatic-tools", "https://registry.npmjs.org/rhizomatic-tools/-/rhizomatic-tools-0.1.0.tgz"],
+    ["node_modules/@x/peer", "https://registry.npmjs.org/@x/peer/-/peer-1.0.0.tgz"],
+  ]) {
+    const dir = fixture(t);
+    edit(join(dir, "package-lock.json"), (lock) => (lock.packages[key] = { version: "1.0.0", resolved }));
+    assert.deepEqual(checkReleaseSet(dir).problems, [], key);
   }
 });
 

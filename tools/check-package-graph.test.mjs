@@ -631,6 +631,17 @@ test("a module that imports its own package by name fails, and so does an unknow
   );
 });
 
+test("a module that imports a package by its former @bombadil/ name fails", () => {
+  for (const [specifier, now] of [
+    ["@bombadil/rhizomatic-algebra", "rhizomatic-algebra"],
+    ["@bombadil/rhizomatic/store/sqlite", "rhizomatic/store/sqlite"],
+  ])
+    refused(
+      run({ files: { "reactor/a.ts": `import { x } from "${specifier}"; export const y = x;` } }),
+      new RegExp(`reactor/a\\.ts.*imports ${specifier.replaceAll("/", "\\/")}, a former name\\. Import ${now.replaceAll("/", "\\/")}`),
+    );
+});
+
 test("a route that a module on it does not continue fails", () => {
   refused(
     run({

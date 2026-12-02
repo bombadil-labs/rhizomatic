@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import {
   boundaryCards,
   entryOfSpecifier,
+  formerNameProblem,
   packageDrivers,
   packageTiers,
   sourceMap,
@@ -129,7 +130,9 @@ export function deriveTestPackages(record, repository = root) {
       // A package name counts as the entry that it names (C-4 resolves it to source).
       const entry = entryOfSpecifier(text);
       if (entry) return add(sourcePath(entry, { ts, cards }));
-      if (text.startsWith("@bombadil/") || text.startsWith("/") || text.startsWith("file:"))
+      const former = formerNameProblem(text);
+      if (former) fail(`${name}: ${former}`);
+      if (/^rhizomatic(?:$|[/-])/.test(text) || text.startsWith("/") || text.startsWith("file:"))
         fail(`${name}: an import of ${text}, which the check does not read`);
     };
     const visit = (node) => {

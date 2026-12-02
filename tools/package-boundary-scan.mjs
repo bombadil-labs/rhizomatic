@@ -71,6 +71,13 @@ export const packageEntries = {
   "packages/command.ts": { package: "command", subpath: ".", file: "index.ts" },
 };
 export const packageName = (name) => `rhizomatic-${name}`;
+// SPEC-19 §10.4: until 2026-12-02 the six packages had the scope `@bombadil/`. No package of this
+// repository has that name now. A specifier with a former name gets this message.
+export const FORMER_SCOPE = "@bombadil/";
+export function formerNameProblem(specifier) {
+  if (!specifier.startsWith(`${FORMER_SCOPE}rhizomatic`)) return undefined;
+  return `imports ${specifier}, a former name. Import ${specifier.slice(FORMER_SCOPE.length)}`;
+}
 // The entry key that a package-name specifier names, or undefined for another specifier. A
 // specifier of a tier package with no such subpath is refused.
 export function entryOfSpecifier(specifier) {
@@ -816,6 +823,8 @@ export function scanBoundarySource(ts, ast, file, owner) {
   const add = (specifier, kind, bindings, form) => {
     if (specifier === "rhizomatic" || specifier.startsWith("rhizomatic/"))
       fail("imports its own aggregate package");
+    const former = formerNameProblem(specifier);
+    if (former) fail(former);
     if (specifier.startsWith(".") || entryOfSpecifier(specifier)) {
       imports.push({ specifier, kind, bindings, form });
       return;

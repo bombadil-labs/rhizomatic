@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packageDirectories, tsWorkspaces } from "./package-boundary-scan.mjs";
+import { FORMER_SCOPE, packageDirectories, tsWorkspaces } from "./package-boundary-scan.mjs";
 
 export const TAG_PREFIX = "rhizomatic-v";
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
@@ -22,6 +22,9 @@ export const RELEASE_PACKAGES = Object.entries(packageDirectories).map(([key, di
   name: key === "aggregate" ? "rhizomatic" : `rhizomatic-${key}`,
   dir,
 }));
+// SPEC-19 §10.4: each member's name before 2026-12-02, in the scope @bombadil/. A manifest that
+// names one is refused, and a lock entry under one counts as another copy of the member.
+export const FORMER_NAMES = new Map(RELEASE_PACKAGES.map((p) => [`${FORMER_SCOPE}${p.name}`, p.name]));
 
 export function parseVersion(text) {
   const m = SEMVER.exec(String(text));
@@ -124,6 +127,20 @@ export function readReleaseSet(tsDir) {
     if (!tiers.includes(dir))
       problems.push(`${dir} is not a tier directory of the release set (packageDirectories in ${RECORD}). Remove it.`);
   return { tsDir, members, problems, names: new Set(RELEASE_PACKAGES.map((p) => p.name)) };
+}
+
+// The package names that the `resolved` value of a lock entry can name: each segment of the
+// path, without a `.tgz` or `.git` suffix, and also without a `-<version>` suffix. A registry
+// tarball of a member names it under any scope, so the rule refuses such a copy.
+function resolvedNames(resolved) {
+  const names = new Set();
+  for (const part of String(resolved ?? "").split(/[/#?:]/)) {
+    const bare = part.replace(/\.(tgz|git)$/, "");
+    names.add(bare);
+    const m = /^(.+?)-(\d+\.\d+\.\d+.*)$/.exec(bare);
+    if (m && parseVersion(m[2])) names.add(m[1]);
+  }
+  return names;
 }
 
 function pinsOf(manifest, names) {
@@ -232,6 +249,8 @@ function manifestProblems(m, names, version) {
   const written = new Map();
   for (const field of [...DEP_FIELDS, "peerDependenciesMeta"])
     for (const dep of Object.keys(m.manifest[field] ?? {})) {
+      if (FORMER_NAMES.has(dep))
+        problems.push(`${name} names ${dep} in ${field}. That is the former name of ${FORMER_NAMES.get(dep)}. Name the member.`);
       if (!PACKAGE_NAME.test(dep))
         problems.push(`${name} names ${JSON.stringify(dep)} in ${field}. A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.`);
       const other = written.get(foldName(dep));
@@ -305,12 +324,16 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
     const memberDirs = new Set(set.members.map((m) => m.dir));
     for (const [key, entry] of Object.entries(packages)) {
       if (allowed.has(key)) continue;
+      const resolved = resolvedNames(entry.resolved);
       const named = [...set.names].find(
         (n) =>
-          key === `node_modules/${n}` ||
-          key.endsWith(`/node_modules/${n}`) ||
-          entry.name === n ||
-          String(entry.resolved ?? "").includes(n),
+          resolved.has(n) ||
+          [n, `${FORMER_SCOPE}${n}`].some(
+            (spelling) =>
+              key === `node_modules/${spelling}` ||
+              key.endsWith(`/node_modules/${spelling}`) ||
+              entry.name === spelling,
+          ),
       );
       if (named || (entry.link && memberDirs.has(posix.normalize(String(entry.resolved)))))
         problems.push(`package-lock.json holds another copy of ${named ?? entry.resolved} at ${key}, version ${entry.version}.`);
