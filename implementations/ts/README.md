@@ -17,7 +17,7 @@ determinism is the contract. See it run in the [interactive tour](https://bombad
 ## Install
 
 ```sh
-npm install rhizomatic
+npm install rhizomatic@next
 ```
 
 ## Quick taste
