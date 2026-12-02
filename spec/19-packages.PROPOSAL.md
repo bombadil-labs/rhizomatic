@@ -532,14 +532,22 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
       lists. The aggregate is the workspace root. Its `workspaces` field must equal `tsWorkspaces`
       in the same file, `["packages/*"]`, and `packages/` must hold exactly the five tier
       directories.
+    - Each manifest holds only the top-level keys of a pinned list: one list for the tiers and
+      one for the aggregate. The lists are the keys that the six held at stage E2. So `private`,
+      `tag`, `acceptDependencies`, `overrides` and bundled dependencies are refused.
+      `publishConfig` must be exactly `{"access":"public"}`.
+    - Only the aggregate has `scripts`. Of the script names that npm runs by itself (lifecycle
+      events and every `pre` or `post` hook), only `prepare`, `preversion` and `version` are
+      permitted. Named limit: the check does not judge what a script does.
     - All six manifests carry one version. A package names another member only in
       `dependencies`, under the member's name, with exactly that version (PK-5). Every other
-      dependency is a registry range: no protocol, no path, no git shorthand and no member name.
-      The six use no `overrides` and no bundled dependencies.
+      dependency is `*` or `^MAJOR.MINOR.PATCH`, the two forms that the six use. A strict matcher
+      checks this; the tools do not depend on a semver package. Each key of
+      `peerDependenciesMeta` must also be a key of `peerDependencies`.
     - In `package-lock.json`, the root entry has the manifest's `workspaces`. Each workspace
       entry has the member's name, the version and the same member pins as its manifest. Each tier
       has one link at `node_modules/<name>`. No other entry names, resolves to or links to a
-      member.
+      member. Link paths are normalized before the comparison.
     - A given tag must be `rhizomatic-v<version>`.
     The release command, `release.yml` and the tests use the check.
   - `npm ci` refuses a manifest dependency that the lockfile does not hold. It accepts a lockfile
@@ -550,18 +558,20 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
     sets the version on the six manifests and their pins, and updates the lockfile through
     `npm install --package-lock-only`. If a step fails before a successful commit, the command
     restores every file. It also unstages them when git can write its index. When it cannot, the
-    command says so and prints the `git reset` command that unstages them. When `GIT_DIR` or
-    `GIT_WORK_TREE` is set, the command refuses to run, unless `--no-git` is given. `--dry-run`
-    prints the plan.
-    `--no-git` and `--skip-gates` let a test run it without git or the gates.
-  - Both command lines read `--flag value` and `--flag=value`. They refuse an unknown, empty or
-    repeated flag.
+    command says so and prints the `git reset` command that unstages them, with each path in
+    single quotes. When `GIT_DIR` or `GIT_WORK_TREE` is set, the command refuses to run, unless
+    `--no-git` is given. `--dry-run` prints the plan. `--no-git` and `--skip-gates` let a test run
+    it without git or the gates.
+  - Every command line reads `--flag value` and `--flag=value`. It refuses an unknown, empty or
+    repeated flag, also next to `-h` or `--help`.
   - The command refuses `patch`, `minor` and `major`. A bump of a prerelease gives a stable
     version, and a stable release needs the owner's word. A stable version also needs `--stable`.
   - `tools/publish-set.mjs` derives the publish order from the manifests: each package after the
     packages that it depends on, the aggregate last. Before each publish, it asks npm for the
     version. A published version must have the `dist.shasum` and `dist.integrity` of a local
-    `npm pack`, or the run stops. An equal one is skipped. Each publish names its dist-tag: `next`
+    `npm pack`, or the run stops. An equal one is skipped. After each publish, the script waits
+    until the registry has the version, and stops if it does not. So npm cannot skip a package
+    silently before a package that depends on it. Each publish names its dist-tag: `next`
     for a prerelease, `latest` for a stable version. At the end, all six must resolve at the
     version under that dist-tag.
   - The publish script refuses a stable version without `--stable`. `release.yml` passes it only

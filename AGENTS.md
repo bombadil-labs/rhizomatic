@@ -282,7 +282,7 @@ asked to cut a release:
    `package-lock.json` with `npm install --package-lock-only`. It checks that the set agrees and
    runs `npm run build`. Then it commits. If a step fails before the commit succeeds, it restores
    every file and unstages them. If git cannot write its index, the command says so and prints
-   the `git reset` command to run. Then it tags `rhizomatic-v<version>` and pushes. When
+   the command to run: `git reset -- '<path>' ...`, with each of the seven paths in single quotes. Then it tags `rhizomatic-v<version>` and pushes. When
    `GIT_DIR` or `GIT_WORK_TREE` is set, the command refuses to run, unless you give `--no-git`.
    A version with no prerelease identifier also needs `--stable`, and a stable release needs the
    owner's word. The command no longer takes `patch`, `minor` or `major`: a bump of a prerelease
@@ -291,7 +291,10 @@ asked to cut a release:
    `publish` runs `npm ci`, checks all six against the tag (`node tools/release-set.mjs check
    --tag <tag>`), and runs the green-gate. `npm ci` refuses a manifest dependency that the
    lockfile does not hold. It accepts stale workspace data inside the lockfile, and the set check
-   refuses that. `tools/publish-set.mjs` then publishes the six in dependency order, the
+   refuses that. The set check also permits only a pinned list of top-level keys in each
+   manifest, so `private`, `tag` and `acceptDependencies` cannot change a publish. It does not
+   judge what a script does. After each publish, the script waits until the registry has the
+   version, then goes on. `tools/publish-set.mjs` then publishes the six in dependency order, the
    aggregate last, each with `npm publish --provenance` and an explicit dist-tag: `--tag next`
    for a prerelease, `--tag latest` for a stable version. The script refuses a stable version
    unless `release.yml` was dispatched with the input `stable` set to true. A tag push never
