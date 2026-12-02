@@ -544,6 +544,10 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
       dependency is `*` or `^MAJOR.MINOR.PATCH`, the two forms that the six use. A strict matcher
       checks this; the tools do not depend on a semver package. Each key of
       `peerDependenciesMeta` must also be a key of `peerDependencies`.
+    - Every key of a dependency map and of `peerDependenciesMeta` is a lowercase npm package name:
+      lowercase letters, digits, `-`, `.`, `_` and `~`, with an optional `@scope/`. So a key that
+      is not a member name cannot fold to one. No two keys of one manifest may differ only in case
+      or Unicode form. The manifest's own `name` must equal its pinned name exactly.
     - In `package-lock.json`, the root entry has the manifest's `workspaces`. Each workspace
       entry has the member's name, the version and the same member pins as its manifest. Each tier
       has one link at `node_modules/<name>`. No other entry names, resolves to or links to a
@@ -570,12 +574,18 @@ Stage E1 closed six items and stage E2 one. Each item keeps its first text.
     packages that it depends on, the aggregate last. Before each publish, it asks npm for the
     version. A published version must have the `dist.shasum` and `dist.integrity` of a local
     `npm pack`, or the run stops. An equal one is skipped. After each publish, the script waits
-    until the registry has the version, and stops if it does not. So npm cannot skip a package
-    silently before a package that depends on it. Each publish names its dist-tag: `next`
+    until the registry has the release, and stops if it does not. So npm cannot skip a package
+    silently before a package that depends on it. One comparison serves the retry, the check
+    after each publish and the final check: the version npm returns must equal the set version
+    as a string, because npm can answer with a nearby version. Where the local tarball is known,
+    `dist.shasum` and `dist.integrity` must match it too. Each publish names its dist-tag: `next`
     for a prerelease, `latest` for a stable version. At the end, all six must resolve at the
     version under that dist-tag.
   - The publish script refuses a stable version without `--stable`. `release.yml` passes it only
     when a dispatch sets the boolean input `stable`. A tag push never publishes a stable version.
+  - On a dispatch, both jobs of `release.yml` check out `refs/tags/<tag>`, so a branch with a
+    tag-like name cannot be selected. Before `npm ci`, `publish` checks that HEAD is the commit
+    that the tag names.
   - Version comparison follows semver precedence with numeric identifiers of any size.
   - The release tools run from the tag. A tag from before `rhizomatic-v0.12.0-next.0` holds no
     release tools, so `release.yml` cannot publish or re-run it.

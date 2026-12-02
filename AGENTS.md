@@ -292,9 +292,10 @@ asked to cut a release:
    --tag <tag>`), and runs the green-gate. `npm ci` refuses a manifest dependency that the
    lockfile does not hold. It accepts stale workspace data inside the lockfile, and the set check
    refuses that. The set check also permits only a pinned list of top-level keys in each
-   manifest, so `private`, `tag` and `acceptDependencies` cannot change a publish. It does not
-   judge what a script does. After each publish, the script waits until the registry has the
-   version, then goes on. `tools/publish-set.mjs` then publishes the six in dependency order, the
+   manifest, so `private`, `tag` and `acceptDependencies` cannot change a publish. Every
+   dependency key must be a lowercase npm package name. It does not judge what a script does.
+   After each publish, the script waits until the registry has the exact version string and the
+   local tarball hashes, then goes on. `tools/publish-set.mjs` then publishes the six in dependency order, the
    aggregate last, each with `npm publish --provenance` and an explicit dist-tag: `--tag next`
    for a prerelease, `--tag latest` for a stable version. The script refuses a stable version
    unless `release.yml` was dispatched with the input `stable` set to true. A tag push never
@@ -305,7 +306,8 @@ asked to cut a release:
    it, the script compares npm's `dist.shasum` and `dist.integrity` with a local `npm pack` of the
    same package. If they are equal, it skips the package. If they differ, the run stops. So a
    failed run can be re-run with `gh workflow run release.yml -f tag=rhizomatic-v<version>`. For a
-   stable version, add `-f stable=true`. The workflow pins an exact Node version, so a re-run
+   stable version, add `-f stable=true`. A dispatch checks out `refs/tags/<tag>`, and the job
+   stops if HEAD is not the commit that the tag names. The workflow pins an exact Node version, so a re-run
    packs the same bytes. The rule applies only to a tag that holds the release tools, from
    `rhizomatic-v0.12.0-next.0` on. The job runs the tools from the tag, so an older tag cannot be
    re-run with this workflow.
