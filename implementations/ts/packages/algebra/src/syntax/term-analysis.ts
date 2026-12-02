@@ -14,8 +14,6 @@ export function termContainsInView(t: Term): boolean {
     case "union":
     case "intersect":
       return termContainsInView(t.left) || termContainsInView(t.right);
-    case "difference":
-      return termContainsInView(t.of) || termContainsInView(t.without);
     case "mask":
       return (
         (t.policy.kind === "trust" && predContainsInView(t.policy.pred)) || termContainsInView(t.of)

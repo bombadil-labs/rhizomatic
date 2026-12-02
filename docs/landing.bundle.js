@@ -1773,8 +1773,6 @@
       case "union":
       case "intersect":
         return termContainsInView(t.left) || termContainsInView(t.right);
-      case "difference":
-        return termContainsInView(t.of) || termContainsInView(t.without);
       case "mask":
         return t.policy.kind === "trust" && predContainsInView(t.policy.pred) || termContainsInView(t.of);
       case "group":
@@ -2044,17 +2042,6 @@
           "intersect"
         );
         return dsetResult(fork(left.set, (d) => right.set.has(d.id)));
-      }
-      case "difference": {
-        const of = expectDSet(
-          evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-          "difference"
-        );
-        const without = expectDSet(
-          evalTermWithin(term.without, input, root, registry, bindings, budget, memo),
-          "difference"
-        );
-        return dsetResult(fork(of.set, (d) => !without.set.has(d.id)));
       }
       case "mask": {
         const of = expectDSet(
@@ -4100,7 +4087,6 @@
     select: ["op", "pred", "in"],
     union: ["op", "left", "right"],
     intersect: ["op", "left", "right"],
-    difference: ["op", "of", "without"],
     mask: ["op", "policy", "in"],
     group: ["op", "key", "in"],
     prune: ["op", "keep", "in"],
@@ -4476,8 +4462,15 @@
   function parseTerm(raw) {
     return withParseError(raw, () => parseTermImpl(raw));
   }
+  var REMOVED_OPS = {
+    difference: 'the operator `difference` was removed from the algebra (rhizomatic issue #202); to exclude deltas, write `select` with the predicate {"and": [p, {"not": q}]}'
+  };
   function parseTermImpl(raw) {
     if (raw === "input") return { kind: "input" };
+    const op = typeof raw === "object" && raw !== null ? raw["op"] : void 0;
+    if (typeof op === "string" && Object.prototype.hasOwnProperty.call(REMOVED_OPS, op)) {
+      throw new ParseError("unknown-op", REMOVED_OPS[op], raw, "op");
+    }
     const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
     switch (tag) {
       case "select":
@@ -4486,8 +4479,6 @@
         return { kind: "union", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
       case "intersect":
         return { kind: "intersect", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
-      case "difference":
-        return { kind: "difference", of: parseTerm(o["of"]), without: parseTerm(o["without"]) };
       case "mask":
         return { kind: "mask", policy: parseMaskPolicy(o["policy"]), of: parseTerm(o["in"]) };
       case "group":

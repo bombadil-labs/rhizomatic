@@ -81,7 +81,7 @@ fn eval_vectors() {
     }
 }
 
-// --- set algebra vectors: difference/intersect (SPEC-2 §4.9, ERRATA-2 E17) -------------------------
+// --- set algebra vectors: intersect (SPEC-2 §4.9, ERRATA-2 E17) ----------------------------------
 
 fn load_eval_set_algebra() -> Value {
     let path = format!(

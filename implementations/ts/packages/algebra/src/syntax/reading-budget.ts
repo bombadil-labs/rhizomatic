@@ -178,10 +178,6 @@ export function checkReadingSyntax(schema: Schema, limits: ReadingAppearanceLimi
           term(value.left, depth + 1);
           term(value.right, depth + 1);
           break;
-        case "difference":
-          term(value.of, depth + 1);
-          term(value.without, depth + 1);
-          break;
         case "mask":
           mask(value.policy, depth + 1);
           term(value.of, depth + 1);

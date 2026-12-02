@@ -25,6 +25,19 @@
       }
     },
     {
+      "name": "removed-difference-op",
+      "parse": "term",
+      "input": {
+        "op": "difference",
+        "of": "input",
+        "without": "input"
+      },
+      "error": {
+        "kind": "unknown-op",
+        "path": "/op"
+      }
+    },
+    {
       "name": "unknown-nested-term-op",
       "parse": "term",
       "input": {

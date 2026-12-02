@@ -271,7 +271,7 @@ describe("the second run reaches every evaluation case", () => {
     // Measured, not chosen: the anchor analysis of each case's term decides its route.
     expect(routed).toEqual({
       "eval-basic.json": { anchored: 0, fullSurface: 15 },
-      "eval-setalgebra.json": { anchored: 0, fullSurface: 8 },
+      "eval-setalgebra.json": { anchored: 0, fullSurface: 4 },
       "eval-relational.json": { anchored: 0, fullSurface: 9 },
       "eval-reflective.json": { anchored: 0, fullSurface: 5 },
       "eval-hview.json": { anchored: 10, fullSurface: 1 },

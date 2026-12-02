@@ -12643,16 +12643,6 @@
       "semantics": "Native syntax API Term.right implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:index.ts:Term#without",
-      "owner": "syntax",
-      "symbol": "Term.without",
-      "source": "implementations/ts/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API Term.without implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:index.ts:Term#policy",
       "owner": "syntax",
       "symbol": "Term.policy",
@@ -13853,16 +13843,6 @@
       "semantics": "Native syntax API Term.right implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
-      "id": "ts:resolve/eval.ts:Term#without",
-      "owner": "syntax",
-      "symbol": "Term.without",
-      "source": "implementations/ts/packages/algebra/src/resolve/eval.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API Term.without implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
       "id": "ts:resolve/eval.ts:Term#policy",
       "owner": "syntax",
       "symbol": "Term.policy",
@@ -14301,16 +14281,6 @@
       "contract": "rhizomatic.syntax/native-api/1",
       "classification": "native_extension",
       "semantics": "Native syntax API Term.right implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
-    },
-    {
-      "id": "ts:syntax/model.ts:Term#without",
-      "owner": "syntax",
-      "symbol": "Term.without",
-      "source": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "native_extension",
-      "semantics": "Native syntax API Term.without implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
     },
     {
       "id": "ts:syntax/model.ts:Term#policy",
@@ -40311,16 +40281,6 @@
       "contract": "rhizomatic.syntax/native-api/1",
       "classification": "compatibility_reexport",
       "semantics": "Native syntax API Term.right implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
-    },
-    {
-      "id": "ts:packages/algebra.ts:Term#without",
-      "owner": "syntax",
-      "symbol": "Term.without",
-      "source": "implementations/ts/packages/algebra/src/index.ts",
-      "definition": "implementations/ts/packages/algebra/src/syntax/model.ts",
-      "contract": "rhizomatic.syntax/native-api/1",
-      "classification": "compatibility_reexport",
-      "semantics": "Native syntax API Term.without implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/model.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract. Reexport preserves the defining owner."
     },
     {
       "id": "ts:packages/algebra.ts:Term#policy",

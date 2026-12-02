@@ -49,3 +49,23 @@ it("parseSchema reports a nested unknown key without matching its message", () =
     path: "/default/pick/extra",
   });
 });
+
+it("refuses a term that says difference, and names select with not and issue 202", () => {
+  let caught: unknown;
+  try {
+    parseTerm({
+      op: "union",
+      left: "input",
+      right: { op: "difference", of: "input", without: "input" },
+    });
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(ParseError);
+  const error = caught as ParseError;
+  expect({ kind: error.kind, path: error.path }).toEqual({ kind: "unknown-op", path: "/right/op" });
+  expect(error.message).toContain("`difference` was removed");
+  expect(error.message).toContain("`select`");
+  expect(error.message).toContain('{"not": q}');
+  expect(error.message).toContain("issue #202");
+});

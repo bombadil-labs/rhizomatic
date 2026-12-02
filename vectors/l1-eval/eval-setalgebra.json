@@ -1,5 +1,5 @@
 {
-  "note": "Set algebra over delta-sets: first-class `difference` and `intersect` term ops (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time).",
+  "note": "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time).",
   "fixture": {
     "note": "identical to eval-basic.json — the same 8 content-addressed deltas",
     "deltas": [
@@ -177,43 +177,6 @@
   },
   "cases": [
     {
-      "name": "difference-basic",
-      "spec": "SPEC-2 §4.9 (difference: of ∖ without, keyed by id)",
-      "note": "matrix-touching {d1,d2,d3,d6,d7} minus Bob {d2,d4} = {d1,d3,d6,d7}",
-      "term": {
-        "op": "difference",
-        "of": {
-          "op": "select",
-          "pred": {
-            "hasPointer": {
-              "targetEntity": "movie:matrix"
-            }
-          },
-          "in": "input"
-        },
-        "without": {
-          "op": "select",
-          "pred": {
-            "match": {
-              "field": "author",
-              "cmp": "eq",
-              "const": "did:key:zBob"
-            }
-          },
-          "in": "input"
-        }
-      },
-      "expected": {
-        "ids": [
-          "1e200d2e9b436f58aea8c7be951cd61649388c646740fb17a16c76874d0df5f380b0",
-          "1e209463a17b99534a4d1c9b774499bef776e49490ed52d0fd431a5bbf680ea8692c",
-          "1e20a7e34ba656920fabbc0d0d410cb113f5346613d088d3f45ab2c2907332cef356",
-          "1e20c4442e4ade47b142b5d1389c16c7f65c296ec6a9535194fb9c1e026e261505d2"
-        ]
-      },
-      "expectedCanonicalHex": "8478443165323030643265396234333666353861656138633762653935316364363136343933383863363436373430666231376131366337363837346430646635663338306230784431653230393436336131376239393533346134643163396237373434393962656637373665343934393065643532643066643433316135626266363830656138363932637844316532306137653334626136353639323066616262633064306434313063623131336635333436363133643038386433663435616232633239303733333263656633353678443165323063343434326534616465343762313432623564313338396331366337663635633239366563366139353335313934666239633165303236653236313530356432"
-    },
-    {
       "name": "intersect-basic",
       "spec": "SPEC-2 §4.9 (intersect: left ∩ right, keyed by id)",
       "note": "matrix-touching {d1,d2,d3,d6,d7} ∩ Alice {d1,d3,d6,d8} = {d1,d3,d6}",
@@ -250,39 +213,6 @@
       "expectedCanonicalHex": "83784431653230393436336131376239393533346134643163396237373434393962656637373665343934393065643532643066643433316135626266363830656138363932637844316532306137653334626136353639323066616262633064306434313063623131336635333436363133643038386433663435616232633239303733333263656633353678443165323063343434326534616465343762313432623564313338396331366337663635633239366563366139353335313934666239633165303236653236313530356432"
     },
     {
-      "name": "difference-self-is-empty",
-      "spec": "SPEC-2 §4.9 (X ∖ X = ∅)",
-      "term": {
-        "op": "difference",
-        "of": {
-          "op": "select",
-          "pred": {
-            "match": {
-              "field": "author",
-              "cmp": "eq",
-              "const": "did:key:zAlice"
-            }
-          },
-          "in": "input"
-        },
-        "without": {
-          "op": "select",
-          "pred": {
-            "match": {
-              "field": "author",
-              "cmp": "eq",
-              "const": "did:key:zAlice"
-            }
-          },
-          "in": "input"
-        }
-      },
-      "expected": {
-        "ids": []
-      },
-      "expectedCanonicalHex": "80"
-    },
-    {
       "name": "intersect-disjoint-is-empty",
       "spec": "SPEC-2 §4.9 (disjoint operands ∩ = ∅)",
       "note": "Bob {d2,d4} ∩ Carol {d5,d7} = ∅",
@@ -315,102 +245,6 @@
         "ids": []
       },
       "expectedCanonicalHex": "80"
-    },
-    {
-      "name": "nested-difference-of-difference",
-      "spec": "SPEC-2 §4.9 + E17 (difference against a term that is itself a difference — impossible under inView depth-1 stratification, the blocker this op removes)",
-      "note": "inner = matrix ∖ Bob = {d1,d3,d6,d7}; outer = matrix ∖ inner = {d2}",
-      "term": {
-        "op": "difference",
-        "of": {
-          "op": "select",
-          "pred": {
-            "hasPointer": {
-              "targetEntity": "movie:matrix"
-            }
-          },
-          "in": "input"
-        },
-        "without": {
-          "op": "difference",
-          "of": {
-            "op": "select",
-            "pred": {
-              "hasPointer": {
-                "targetEntity": "movie:matrix"
-              }
-            },
-            "in": "input"
-          },
-          "without": {
-            "op": "select",
-            "pred": {
-              "match": {
-                "field": "author",
-                "cmp": "eq",
-                "const": "did:key:zBob"
-              }
-            },
-            "in": "input"
-          }
-        }
-      },
-      "expected": {
-        "ids": [
-          "1e20626aeba6c0deadc0743e47356addc87fa85f662d0d922f3495aad8de7053d493"
-        ]
-      },
-      "expectedCanonicalHex": "8178443165323036323661656261366330646561646330373433653437333536616464633837666138356636363264306439323266333439356161643864653730353364343933"
-    },
-    {
-      "name": "difference-then-union",
-      "spec": "SPEC-2 §4.9 (composes with union — set algebra closes)",
-      "note": "(matrix ∖ Alice = {d2,d7}) ∪ Carol {d5,d7} = {d2,d5,d7}",
-      "term": {
-        "op": "union",
-        "left": {
-          "op": "difference",
-          "of": {
-            "op": "select",
-            "pred": {
-              "hasPointer": {
-                "targetEntity": "movie:matrix"
-              }
-            },
-            "in": "input"
-          },
-          "without": {
-            "op": "select",
-            "pred": {
-              "match": {
-                "field": "author",
-                "cmp": "eq",
-                "const": "did:key:zAlice"
-              }
-            },
-            "in": "input"
-          }
-        },
-        "right": {
-          "op": "select",
-          "pred": {
-            "match": {
-              "field": "author",
-              "cmp": "eq",
-              "const": "did:key:zCarol"
-            }
-          },
-          "in": "input"
-        }
-      },
-      "expected": {
-        "ids": [
-          "1e200d2e9b436f58aea8c7be951cd61649388c646740fb17a16c76874d0df5f380b0",
-          "1e20626aeba6c0deadc0743e47356addc87fa85f662d0d922f3495aad8de7053d493",
-          "1e20a9e4d97f05897ceb98acd6e43ba3890145a48e34d8f398d5155a1e33316a57bc"
-        ]
-      },
-      "expectedCanonicalHex": "83784431653230306432653962343336663538616561386337626539353163643631363439333838633634363734306662313761313663373638373464306466356633383062307844316532303632366165626136633064656164633037343365343733353661646463383766613835663636326430643932326633343935616164386465373035336434393378443165323061396534643937663035383937636562393861636436653433626133383930313435613438653334643866333938643531353561316533333331366135376263"
     },
     {
       "name": "intersect-over-union-operand",
@@ -464,17 +298,17 @@
       "expectedCanonicalHex": "8478443165323036323661656261366330646561646330373433653437333536616464633837666138356636363264306439323266333439356161643864653730353364343933784431653230393436336131376239393533346134643163396237373434393962656637373665343934393065643532643066643433316135626266363830656138363932637844316532306137653334626136353639323066616262633064306434313063623131336635333436363133643038386433663435616232633239303733333263656633353678443165323063343434326534616465343762313432623564313338396331366337663635633239366563366139353335313934666239633165303236653236313530356432"
     },
     {
-      "name": "difference-drops-annotate-channel",
+      "name": "intersect-drops-annotate-channel",
       "spec": "SPEC-2 §4.9 + §4.3/E14/E17 Q4 (the mask(annotate) tag channel does not survive a DSet op — result is a plain id array, no `negated` key)",
-      "note": "of = mask(annotate, input) tags d4 negated but the channel is dropped; {d1..d8} ∖ Bob {d2,d4} = {d1,d3,d5,d6,d7,d8}",
+      "note": "left = mask(annotate, input) tags d4 negated but the channel is dropped; {d1..d8} ∩ Bob {d2,d4} = {d2,d4}",
       "term": {
-        "op": "difference",
-        "of": {
+        "op": "intersect",
+        "left": {
           "op": "mask",
           "policy": "annotate",
           "in": "input"
         },
-        "without": {
+        "right": {
           "op": "select",
           "pred": {
             "match": {
@@ -488,15 +322,11 @@
       },
       "expected": {
         "ids": [
-          "1e200d2e9b436f58aea8c7be951cd61649388c646740fb17a16c76874d0df5f380b0",
-          "1e205d461c990b680ed257f974d71fc0b155800f8e37386b62aa53751c8b4b33da4e",
-          "1e209463a17b99534a4d1c9b774499bef776e49490ed52d0fd431a5bbf680ea8692c",
-          "1e20a7e34ba656920fabbc0d0d410cb113f5346613d088d3f45ab2c2907332cef356",
-          "1e20a9e4d97f05897ceb98acd6e43ba3890145a48e34d8f398d5155a1e33316a57bc",
-          "1e20c4442e4ade47b142b5d1389c16c7f65c296ec6a9535194fb9c1e026e261505d2"
+          "1e20626aeba6c0deadc0743e47356addc87fa85f662d0d922f3495aad8de7053d493",
+          "1e20c4505e2294e6b025692838ace1f8d74dc3f6d0362395d1943a0dc20456d650e4"
         ]
       },
-      "expectedCanonicalHex": "86784431653230306432653962343336663538616561386337626539353163643631363439333838633634363734306662313761313663373638373464306466356633383062307844316532303564343631633939306236383065643235376639373464373166633062313535383030663865333733383662363261613533373531633862346233336461346578443165323039343633613137623939353334613464316339623737343439396265663737366534393439306564353264306664343331613562626636383065613836393263784431653230613765333462613635363932306661626263306430643431306362313133663533343636313364303838643366343561623263323930373333326365663335367844316532306139653464393766303538393763656239386163643665343362613338393031343561343865333464386633393864353135356131653333333136613537626378443165323063343434326534616465343762313432623564313338396331366337663635633239366563366139353335313934666239633165303236653236313530356432"
+      "expectedCanonicalHex": "827844316532303632366165626136633064656164633037343365343733353661646463383766613835663636326430643932326633343935616164386465373035336434393378443165323063343530356532323934653662303235363932383338616365316638643734646333663664303336323339356431393433613064633230343536643635306534"
     }
   ],
   "rejects": [
@@ -511,27 +341,37 @@
       }
     },
     {
-      "name": "difference-wrong-operand-keys-rejected",
-      "spec": "SPEC-2 §9 (difference uses `of`/`without`; `left`/`right` is union's shape)",
-      "reason": "difference requires `of` and `without` operands; supplying union's `left`/`right` is a malformed term",
+      "name": "intersect-wrong-operand-keys-rejected",
+      "spec": "SPEC-2 §9 (intersect uses `left`/`right`; `of` is not one of its keys)",
+      "reason": "intersect requires `left` and `right` operands; an `of` key is a malformed term",
       "term": {
-        "op": "difference",
-        "left": "input",
-        "right": "input"
+        "op": "intersect",
+        "of": "input",
+        "without": "input"
       }
     },
     {
-      "name": "difference-hview-operand-rejected",
+      "name": "intersect-hview-operand-rejected",
       "spec": "SPEC-2 §4.9 + E9 (operands are DSet-sort; a group result is HView-sort)",
-      "reason": "difference operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting)",
+      "reason": "intersect operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting)",
       "term": {
-        "op": "difference",
-        "of": "input",
-        "without": {
+        "op": "intersect",
+        "left": "input",
+        "right": {
           "op": "group",
           "key": "byTargetContext",
           "in": "input"
         }
+      }
+    },
+    {
+      "name": "removed-difference-rejected",
+      "spec": "SPEC-2 §8, §9 (issue #202: `difference` is not in the Term profile; per-delta exclusion is `select` with `not`)",
+      "reason": "the operator `difference` was removed; a conformant parser refuses it and names `select` with `not` as the replacement",
+      "term": {
+        "op": "difference",
+        "of": "input",
+        "without": "input"
       }
     }
   ]

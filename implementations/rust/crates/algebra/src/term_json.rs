@@ -16,11 +16,10 @@ use crate::types::Primitive;
 /// The closed key sets of the §9 profile (issue #25). Every object node in the grammar names its
 /// keys here or at its call site; the only open nodes are `fix.bindings` and `schema.props`, whose
 /// keys are author-chosen data rather than grammar.
-pub(crate) const TERM_KEYS: [(&str, &[&str]); 10] = [
+pub(crate) const TERM_KEYS: [(&str, &[&str]); 9] = [
     ("select", &["op", "pred", "in"]),
     ("union", &["op", "left", "right"]),
     ("intersect", &["op", "left", "right"]),
-    ("difference", &["op", "of", "without"]),
     ("mask", &["op", "policy", "in"]),
     ("group", &["op", "key", "in"]),
     ("prune", &["op", "keep", "in"]),
@@ -651,9 +650,20 @@ fn parse_schema_ref(raw: &Value) -> Result<SchemaRef, String> {
     Ok(SchemaRef::Pinned(h.to_string()))
 }
 
+/// A removed operator is refused by name, with its replacement, never read as an unknown one.
+const REMOVED_OPS: [(&str, &str); 1] = [(
+    "difference",
+    "the operator `difference` was removed from the algebra (rhizomatic issue #202); to exclude \
+     deltas, write `select` with the predicate {\"and\": [p, {\"not\": q}]}",
+)];
+
 pub fn parse_term(raw: &Value) -> Result<Term, String> {
     if raw == "input" {
         return Ok(Term::Input);
+    }
+    let op = raw.get("op").and_then(Value::as_str);
+    if let Some((_, message)) = REMOVED_OPS.iter().find(|(name, _)| Some(*name) == op) {
+        return Err((*message).to_string());
     }
     // Dispatched node: the `op` is checked first (the §8 tag rule), then the keys are checked
     // against exactly that operator's row of the closed grammar (issue #25).
@@ -670,10 +680,6 @@ pub fn parse_term(raw: &Value) -> Result<Term, String> {
         "intersect" => Ok(Term::Intersect {
             left: Box::new(parse_term(o.get("left").unwrap_or(&Value::Null))?),
             right: Box::new(parse_term(o.get("right").unwrap_or(&Value::Null))?),
-        }),
-        "difference" => Ok(Term::Difference {
-            of: Box::new(parse_term(o.get("of").unwrap_or(&Value::Null))?),
-            without: Box::new(parse_term(o.get("without").unwrap_or(&Value::Null))?),
         }),
         "mask" => Ok(Term::Mask {
             policy: parse_mask_policy(o.get("policy").unwrap_or(&Value::Null))?,

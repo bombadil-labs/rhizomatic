@@ -32,10 +32,6 @@ export function collectRefs(term: Term): SchemaRefT[] {
         walk(t.left);
         walk(t.right);
         return;
-      case "difference":
-        walk(t.of);
-        walk(t.without);
-        return;
       case "expand":
         out.push(t.schema);
         walk(t.of);
@@ -69,10 +65,6 @@ export function collectReadingRefs(term: Term): SchemaRefT[] {
       case "intersect":
         walk(t.left);
         walk(t.right);
-        return;
-      case "difference":
-        walk(t.of);
-        walk(t.without);
         return;
       case "expand":
         if (t.reading !== undefined) out.push(t.reading);

@@ -145,7 +145,7 @@ pub(crate) fn diagnose_term(raw: &Value, path: &str) -> Option<ParseError> {
         }
         _ => {}
     }
-    for child in ["in", "left", "right", "of", "without"] {
+    for child in ["in", "left", "right"] {
         if let Some(value) = o.get(child) {
             if let Some(err) = diagnose_term(value, &at(path, child)) {
                 return Some(err);

@@ -209,10 +209,6 @@ impl Counter {
                 self.term(left, d + 1)?;
                 self.term(right, d + 1)?;
             }
-            Term::Difference { of, without } => {
-                self.term(of, d + 1)?;
-                self.term(without, d + 1)?;
-            }
             Term::Mask { policy, of } => {
                 self.node(d + 1)?;
                 if let MaskPolicy::Trust(p) = policy {

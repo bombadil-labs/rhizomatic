@@ -162,10 +162,6 @@ export function anchorAnalysis(
         walk(t.left, b);
         walk(t.right, b);
         return;
-      case "difference":
-        walk(t.of, b);
-        walk(t.without, b);
-        return;
       case "mask":
         if (t.policy.kind === "trust") pred(t.policy.pred, b);
         walk(t.of, b);

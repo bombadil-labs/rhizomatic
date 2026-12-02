@@ -17,7 +17,7 @@ import {
   type ValMatch,
 } from "./pred.js";
 import { asDispatched, asObject, asOpenMap, oneTag } from "../delta/strict.js";
-import { withParseError } from "../delta/parse-error.js";
+import { ParseError, withParseError } from "../delta/parse-error.js";
 import type { Primitive } from "../delta/types.js";
 
 const CMPS: readonly Cmp[] = ["eq", "neq", "lt", "lte", "gt", "gte", "prefix", "inSet"];
@@ -29,7 +29,6 @@ const TERM_KEYS: Readonly<Record<string, readonly string[]>> = {
   select: ["op", "pred", "in"],
   union: ["op", "left", "right"],
   intersect: ["op", "left", "right"],
-  difference: ["op", "of", "without"],
   mask: ["op", "policy", "in"],
   group: ["op", "key", "in"],
   prune: ["op", "keep", "in"],
@@ -456,8 +455,20 @@ export function parseTerm(raw: unknown): Term {
   return withParseError(raw, () => parseTermImpl(raw));
 }
 
+// A removed operator is refused by name, with its replacement, never read as an unknown one.
+const REMOVED_OPS: Readonly<Record<string, string>> = {
+  difference:
+    "the operator `difference` was removed from the algebra (rhizomatic issue #202); to exclude " +
+    'deltas, write `select` with the predicate {"and": [p, {"not": q}]}',
+};
+
 function parseTermImpl(raw: unknown): Term {
   if (raw === "input") return { kind: "input" };
+  const op =
+    typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["op"] : undefined;
+  if (typeof op === "string" && Object.prototype.hasOwnProperty.call(REMOVED_OPS, op)) {
+    throw new ParseError("unknown-op", REMOVED_OPS[op]!, raw, "op");
+  }
   // Dispatched node: the `op` is checked first (the §8 tag rule), then the keys are checked
   // against exactly that operator's row of the closed grammar (issue #25).
   const { o, tag } = asDispatched(raw, "term", "op", TERM_KEYS);
@@ -468,8 +479,6 @@ function parseTermImpl(raw: unknown): Term {
       return { kind: "union", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
     case "intersect":
       return { kind: "intersect", left: parseTerm(o["left"]), right: parseTerm(o["right"]) };
-    case "difference":
-      return { kind: "difference", of: parseTerm(o["of"]), without: parseTerm(o["without"]) };
     case "mask":
       return { kind: "mask", policy: parseMaskPolicy(o["policy"]), of: parseTerm(o["in"]) };
     case "group":

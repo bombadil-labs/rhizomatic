@@ -441,18 +441,6 @@ function evalTermWithin(
       );
       return dsetResult(fork(left.set, (d) => right.set.has(d.id)));
     }
-    case "difference": {
-      // of ∖ without, keyed by id (SPEC-2 §4.9). Asymmetric operands `of`/`without`.
-      const of = expectDSet(
-        evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
-        "difference",
-      );
-      const without = expectDSet(
-        evalTermWithin(term.without, input, root, registry, bindings, budget, memo),
-        "difference",
-      );
-      return dsetResult(fork(of.set, (d) => !without.set.has(d.id)));
-    }
     case "mask": {
       const of = expectDSet(
         evalTermWithin(term.of, input, root, registry, bindings, budget, memo),

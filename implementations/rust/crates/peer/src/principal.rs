@@ -705,10 +705,6 @@ pub fn lower_principal_term(
             left: Box::new(lower_principal_term(left, input, at, resolver)?),
             right: Box::new(lower_principal_term(right, input, at, resolver)?),
         },
-        Term::Difference { of, without } => Term::Difference {
-            of: Box::new(lower_principal_term(of, input, at, resolver)?),
-            without: Box::new(lower_principal_term(without, input, at, resolver)?),
-        },
         Term::Mask { policy, of } => Term::Mask {
             policy: match policy {
                 MaskPolicy::Trust(pred) => {

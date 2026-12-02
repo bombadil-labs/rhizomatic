@@ -40,3 +40,23 @@ fn structured_parse_errors_match_shared_vectors() {
         assert!(!error.message.is_empty(), "{name}: missing human message");
     }
 }
+
+#[test]
+fn a_term_that_says_difference_is_refused_and_names_select_with_not_and_issue_202() {
+    let raw = serde_json::json!({
+        "op": "union",
+        "left": "input",
+        "right": { "op": "difference", "of": "input", "without": "input" }
+    });
+    let error = parse_term_diagnostic(&raw).expect_err("difference must be refused");
+    assert_eq!(error.kind.as_str(), "unknown-op");
+    assert_eq!(error.path, "/right/op");
+    assert!(
+        error.message.contains("`difference` was removed"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("`select`"), "{}", error.message);
+    assert!(error.message.contains("{\"not\": q}"), "{}", error.message);
+    assert!(error.message.contains("issue #202"), "{}", error.message);
+}

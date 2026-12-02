@@ -8101,21 +8101,6 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "resolve",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/anchored.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "Analyzer::walk",
-      "target": "crate::eval::Term::Difference",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::Term::Expand",
       "definitionOwner": "syntax",
       "form": "syn-resolved-path",
@@ -12745,21 +12730,6 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "syntax",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/eval.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "term_contains_in_view",
-      "target": "crate::eval::Term::Difference",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::Term::Expand",
       "definitionOwner": "syntax",
       "form": "syn-resolved-path",
@@ -14242,21 +14212,6 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "resolve",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/eval.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "eval_term_inner",
-      "target": "crate::eval::Term::Difference",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::Term::Expand",
       "definitionOwner": "syntax",
       "form": "syn-resolved-path",
@@ -15664,21 +15619,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "bind_program_term",
       "target": "crate::eval::Term",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "resolve",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/eval.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "bind_program_term",
-      "target": "crate::eval::Term::Difference",
       "targetOwner": "syntax"
     },
     {
@@ -30520,21 +30460,6 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "syntax",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/reading_budget.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "Counter::term",
-      "target": "crate::eval::Term::Difference",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::Term::Expand",
       "definitionOwner": "syntax",
       "form": "syn-resolved-path",
@@ -34504,21 +34429,6 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "schema",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/schema.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "walk",
-      "target": "crate::eval::Term::Difference",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::Term::Expand",
       "definitionOwner": "syntax",
       "form": "syn-resolved-path",
@@ -34764,21 +34674,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "walk",
       "target": "crate::eval::Term",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "schema",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/schema.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "walk",
-      "target": "crate::eval::Term::Difference",
       "targetOwner": "syntax"
     },
     {
@@ -36460,21 +36355,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "ProgramInspection::term",
       "target": "crate::eval::Term",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "schema",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/schema.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "ProgramInspection::term",
-      "target": "crate::eval::Term::Difference",
       "targetOwner": "syntax"
     },
     {
@@ -44007,21 +43887,6 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "syntax",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/term_io.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "term_to_json",
-      "target": "crate::eval::Term::Difference",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::Term::Expand",
       "definitionOwner": "syntax",
       "form": "syn-resolved-path",
@@ -48558,21 +48423,6 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "syntax",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/algebra/src/term_json.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "parse_term",
-      "target": "crate::eval::Term::Difference",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::Term::Expand",
       "definitionOwner": "syntax",
       "form": "syn-resolved-path",
@@ -48765,6 +48615,21 @@
       "symbol": "parse_term",
       "target": "crate::strict::as_open_map",
       "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "definedAt": "crate::term_json::REMOVED_OPS",
+      "definitionOwner": "syntax",
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::term_json::REMOVED_OPS",
+      "resolvedTarget": "crate::term_json::REMOVED_OPS",
+      "route": "term_json",
+      "source": "implementations/rust/crates/algebra/src/term_json.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "parse_term",
+      "target": "crate::term_json::REMOVED_OPS",
+      "targetOwner": "syntax"
     },
     {
       "crate": "rhizomatic-algebra",
@@ -105206,21 +105071,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "lower_principal_term",
       "target": "crate::eval::Term",
-      "targetOwner": "syntax"
-    },
-    {
-      "crate": "rhizomatic-peer",
-      "definedAt": "crate::eval::Term::Difference",
-      "definitionOwner": "syntax",
-      "form": "syn-resolved-path",
-      "owner": "principal",
-      "rawTarget": "crate::eval::Term::Difference",
-      "resolvedTarget": "crate::eval::Term::Difference",
-      "route": "eval",
-      "source": "implementations/rust/crates/peer/src/principal.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "lower_principal_term",
-      "target": "crate::eval::Term::Difference",
       "targetOwner": "syntax"
     },
     {

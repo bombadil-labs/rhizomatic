@@ -135,8 +135,6 @@ export function lowerPrincipalTerm(
       case "union":
       case "intersect":
         return { ...node, left: lowerTerm(node.left), right: lowerTerm(node.right) };
-      case "difference":
-        return { ...node, of: lowerTerm(node.of), without: lowerTerm(node.without) };
       case "mask":
         return {
           ...node,

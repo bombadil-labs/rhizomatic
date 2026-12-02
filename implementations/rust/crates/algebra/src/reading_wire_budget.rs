@@ -136,10 +136,6 @@ impl Counter {
                         self.child(v, "left", Term, d)?;
                         self.child(v, "right", Term, d)?;
                     }
-                    "difference" => {
-                        self.child(v, "of", Term, d)?;
-                        self.child(v, "without", Term, d)?;
-                    }
                     "mask" => {
                         self.child(v, "policy", Mask, d)?;
                         self.child(v, "in", Term, d)?;
