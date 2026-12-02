@@ -625,6 +625,10 @@ pub fn parse_schema(raw: &Value) -> Result<Schema, String> {
     })
 }
 
+const REMOVED_GROUP_CONST: &str = "the group key `const` was removed from the algebra (rhizomatic \
+     issue #202); group with \"byTargetContext\" or \"byRole\", which file the deltas that point \
+     at the root";
+
 fn parse_group_key(raw: &Value) -> Result<GroupKey, String> {
     if raw == "byTargetContext" {
         return Ok(GroupKey::ByTargetContext);
@@ -632,11 +636,11 @@ fn parse_group_key(raw: &Value) -> Result<GroupKey, String> {
     if raw == "byRole" {
         return Ok(GroupKey::ByRole);
     }
-    let (o, _) = one_tag(raw, &["const"], "group.key")?;
-    let s = o["const"]
-        .as_str()
-        .ok_or("group.key const must be a string")?;
-    Ok(GroupKey::Const(owned(s)))
+    if raw.get("const").is_some() {
+        return Err(REMOVED_GROUP_CONST.to_string());
+    }
+    as_object(raw, "group.key", &[])?;
+    Err("group.key must be \"byTargetContext\" or \"byRole\"".to_string())
 }
 
 fn parse_schema_ref(raw: &Value) -> Result<SchemaRef, String> {

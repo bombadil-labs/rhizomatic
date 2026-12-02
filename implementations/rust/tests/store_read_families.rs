@@ -280,7 +280,7 @@ const ROUTING: [(&str, usize, usize); 12] = [
     ("eval-distinct", 7, 0),
     ("eval-expand", 8, 0),
     ("eval-holes", 6, 0),
-    ("eval-hview", 10, 1),
+    ("eval-hview", 10, 0),
     ("eval-reflective", 0, 5),
     ("eval-relational", 0, 9),
     ("eval-resolve", 15, 0),
@@ -308,8 +308,8 @@ fn every_evaluation_case_answers_its_bytes_through_the_store() {
     let unanchored: usize = got.iter().map(|r| r.2).sum();
     assert_eq!(
         (anchored, unanchored),
-        (56, 52),
-        "reading 29: 56 and 52 of 108"
+        (56, 51),
+        "reading 29: 56 and 51 of 107"
     );
 }
 

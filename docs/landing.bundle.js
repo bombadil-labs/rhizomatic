@@ -1407,6 +1407,13 @@
       kind === "difference" ? 'unknown term kind "difference": the operator was removed from the algebra (rhizomatic issue #202)' : `unknown term kind "${kind}"`
     );
   }
+  function checkGroupKey(key) {
+    const kind = key?.kind;
+    if (kind === "byTargetContext" || kind === "byRole") return;
+    throw new Error(
+      kind === "const" ? 'unknown group key kind "const": the key was removed from the algebra (rhizomatic issue #202)' : `unknown group key kind "${String(kind)}"`
+    );
+  }
 
   // packages/algebra/src/resolve-kernel/resolution.ts
   function isBytesView(v) {
@@ -1982,6 +1989,7 @@
     }
   }
   function evalGroup(key, operand, root, budget) {
+    checkGroupKey(key);
     let entries = 0;
     const buckets = /* @__PURE__ */ new Map();
     const file = (prop, d) => {
@@ -1998,10 +2006,6 @@
       }
     };
     for (const d of operand.set) {
-      if (key.kind === "const") {
-        file(key.prop, d);
-        continue;
-      }
       for (const ptr of d.claims.pointers) {
         if (ptr.target.kind !== "entity" || ptr.target.entity.id !== root) continue;
         if (key.kind === "byTargetContext") {
@@ -4470,12 +4474,15 @@
       ...alg !== void 0 ? { alg } : {}
     };
   }
+  var REMOVED_GROUP_CONST = 'the group key `const` was removed from the algebra (rhizomatic issue #202); group with "byTargetContext" or "byRole", which file the deltas that point at the root';
   function parseGroupKey(raw) {
     if (raw === "byTargetContext") return { kind: "byTargetContext" };
     if (raw === "byRole") return { kind: "byRole" };
-    const { o } = oneTag(raw, ["const"], "group.key");
-    if (typeof o["const"] !== "string") throw new Error("group.key const must be a string");
-    return { kind: "const", prop: o["const"] };
+    if (typeof raw === "object" && raw !== null && Object.prototype.hasOwnProperty.call(raw, "const")) {
+      throw new ParseError("unknown-key", REMOVED_GROUP_CONST, raw, "const");
+    }
+    asObject(raw, "group.key", []);
+    throw new Error('group.key must be "byTargetContext" or "byRole"');
   }
   function parseSchemaRef(raw) {
     if (typeof raw === "string") return { kind: "name", name: raw };
@@ -4854,7 +4861,7 @@
         validFrom: when,
         pointers: [
           {
-            role: "build",
+            role: "decision",
             target: { kind: "entity", entity: { id: `build:${record.build}`, context: "status" } }
           },
           { role: "status", target: { kind: "primitive", value: record.status } }
@@ -4871,7 +4878,7 @@
         validFrom: when,
         pointers: [
           {
-            role: "build",
+            role: "decision",
             target: { kind: "entity", entity: { id: `build:${record.build}`, context: "verdict" } }
           },
           { role: "verdict", target: { kind: "primitive", value: record.verdict } }
@@ -4909,7 +4916,7 @@
   }
   var recallBody = (spelling) => ({
     op: "group",
-    key: { const: PROPERTY },
+    key: "byRole",
     in: {
       op: "mask",
       policy: "drop",

@@ -172,12 +172,23 @@
     {
       "name": "groupkey-unknown-key",
       "spec": "SPEC-2 §8 / E19",
-      "reason": "`const` is the only key of an object group key",
+      "reason": "`extra` is not a key of a group key; a group key is \"byTargetContext\" or \"byRole\"",
       "term": {
         "op": "group",
         "key": {
-          "const": "p",
-          "fallback": "q"
+          "extra": true
+        },
+        "in": "input"
+      }
+    },
+    {
+      "name": "groupkey-const-removed",
+      "spec": "SPEC-2 §8 / E19 / E25",
+      "reason": "the group key `const` was removed (issue #202); a group key is \"byTargetContext\" or \"byRole\"",
+      "term": {
+        "op": "group",
+        "key": {
+          "const": "p"
         },
         "in": "input"
       }

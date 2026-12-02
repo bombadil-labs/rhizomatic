@@ -92,8 +92,9 @@ Three consequences, all deliberate:
   promote it to an entity.
 - **The author's context is the default reading, not a cage.** Filing is an L2 operator
   parameter (`group` keys, SPEC-2 §4.4): `byTargetContext` defers to the author's naming, but a
-  schema MAY impose its own filing — group by the role the root plays, or bag everything under
-  a constant property. Semantics travel as payload; lenses stay sovereign.
+  schema MAY impose its own filing: group by the role the root plays. Both keys file only the
+  deltas that point at the root (SPEC-2 ERRATA-2 E25). Semantics travel as payload; lenses stay
+  sovereign.
 
 ## 3. Atomicity
 

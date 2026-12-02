@@ -2531,14 +2531,16 @@ resolveEvidence(
   "invalid-definition",
 );
 // Exponential DAG oracle: every level doubles the child occurrence count, independent of object sharing.
+// Every pointer at the root carries the context "branch", so byTargetContext files a row once.
+const branchAt = (id: string): Target => ({ kind: "entity", entity: { id, context: "branch" } });
 const branchRow = signClaims(
     {
       author: keys.peer!,
       timestamp: 10,
       validFrom: 0,
       pointers: [
-        { role: "left", target: ent(root) },
-        { role: "right", target: ent(root) },
+        { role: "left", target: branchAt(root) },
+        { role: "right", target: branchAt(root) },
         { role: "value", target: p(7) },
       ],
     },
@@ -2547,7 +2549,7 @@ const branchRow = signClaims(
   branchSource = source([branchRow]);
 const branchGroup: Term = {
   kind: "group",
-  key: { kind: "const", prop: "branch" },
+  key: { kind: "byTargetContext" },
   of: { kind: "input" },
 };
 const branchReading: Schema = {
@@ -2694,7 +2696,7 @@ const wideRow = signClaims(
       timestamp: 10,
       validFrom: 0,
       pointers: [
-        ...Array.from({ length: 99 }, (_, n) => ({ role: "link" + n, target: ent(root) })),
+        ...Array.from({ length: 99 }, (_, n) => ({ role: "link" + n, target: branchAt(root) })),
         { role: "value", target: p(7) },
       ],
     },
@@ -2703,7 +2705,7 @@ const wideRow = signClaims(
   wideSource = source([wideRow]);
 const emptyTerm: Term = {
     kind: "group",
-    key: { kind: "const", prop: "branch" },
+    key: { kind: "byTargetContext" },
     of: { kind: "select", pred: { kind: "false" }, of: { kind: "input" } },
   },
   emptyDef = definition("hyper", termCanonicalHex(emptyTerm), "EmptyBranch");

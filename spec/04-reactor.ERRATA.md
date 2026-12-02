@@ -40,8 +40,8 @@ SPEC-4 §4.1). v0 dispatch:
 - **Root anchoring**: a term is root-anchored when every `group` in it — and in every transitively
   referenced schema body — sits above a pipeline that conjunctively requires a pointer at `$root`
   (analyzer: `hasPointer{targetEntity:$root}` is required; `and` requires either side; `or`
-  requires both; everything else requires nothing). Non-anchored terms (e.g. `group(const(...))`,
-  author-keyed selects) dispatch **broadly**: every ingested delta affects every root. Over-match
+  requires both; everything else requires nothing). Non-anchored terms (e.g. an author-keyed select)
+  dispatch **broadly**: every ingested delta affects every root. Over-match
   is allowed; silence is not.
 
 ## V4 — Convergence is the tested contract

@@ -210,7 +210,6 @@ group(key, D) @ root =
 GroupKey ::= byTargetContext     // default: the pointer targeting `root`
                                  // files d under that pointer's `context`
            | byRole              // file under the role of the root-targeting pointer
-           | const(string)       // file everything under one property
 ```
 
 This is the π-flavored operator: it imposes the property structure of an object onto a flat set of edges. The default `byTargetContext` is exactly the legacy `Reference.context` behavior, now one choice among a closed set rather than a baked-in rule.
@@ -220,7 +219,8 @@ Filing rules (normative):
 - Only pointers whose target is an `EntityRef` with `id == root` are **filing pointers**.
 - `byTargetContext`: the delta files under each filing pointer's `context`; a filing pointer without a context files nothing (a property needs a name), and a delta with no filing pointer is excluded from the HView entirely.
 - `byRole`: the delta files under each filing pointer's `role` (roles are always present).
-- `const(s)`: **every** delta in the operand files under `s` — no filing pointer required (the "bag it all" projection).
+- There is no constant key (ERRATA-2 E25, issue #202). A `group` files only deltas that point at
+  its root.
 - A delta may file under several properties (one per distinct filing key); within one property a delta appears once (entries are unique by delta id).
 - The empty result is `HView{id: root, props: {}}` — present id, empty props, never null (SPEC-3 §7).
 
@@ -398,7 +398,7 @@ ignores, which is *repair* in the SPEC-4 §2 sense.
 > **1. Unknown tags** (above). **2. Unknown keys:** every object node in the §9 term profile and
 > the SPEC-5 §7 schema profile is a **closed record** — a parser MUST reject any key outside that
 > node's declared set. **3. Ambiguous tags:** a one-of node (`StrMatch`, `ValMatch`, `Pred`,
-> `Order`, `Policy`, `GroupKey`, `SchemaRef`, `inView.extract`) carries **exactly one** arm;
+> `Order`, `Policy`, `SchemaRef`, `inView.extract`) carries **exactly one** arm;
 > two or more present is ambiguous and MUST be rejected, never resolved by declaration order.
 
 Exactly two nodes in the whole profile are **open**, because their keys are author-chosen data
@@ -447,7 +447,8 @@ consumer-protection one.
 **A removal is parse-visible too.** A removal gives no accepted form a new meaning. A current
 parser refuses the removed tag before evaluation, so a removal needs no `alg` bump. The message
 SHOULD name the replacement. `difference` is refused this way, with the `unknown-op` kind
-(ERRATA-2 E24).
+(ERRATA-2 E24). The group key `const` is refused this way, with the `unknown-key` kind at its
+`const` path (ERRATA-2 E25).
 
 ## 9. Appendix: Term JSON Profile (Normative)
 
@@ -460,7 +461,7 @@ Term ::= "input"                                          // the delta set under
        | { "op": "union",      "left": Term, "right": Term }
        | { "op": "intersect",  "left": Term, "right": Term }   // §4.9
        | { "op": "mask",    "policy": MaskPolicy, "in": Term }
-       | { "op": "group",   "key": "byTargetContext" | "byRole" | { "const": string }, "in": Term }
+       | { "op": "group",   "key": "byTargetContext" | "byRole", "in": Term }
        | { "op": "prune",   "keep": "all" | StrMatch, "in": Term }
        | { "op": "expand",  "role": StrMatch, "schema": SchemaRef, "reading": SchemaRef, "in": Term }
          // "reading" required in the current vocabulary (§4.5); omitted only by legacy bodies,
@@ -498,7 +499,8 @@ Parse-time validation: the profile is a **closed enumeration** — an unrecogniz
 unrecognized `policy` / `key` / `cmp` / `extract` / order / predicate tag) MUST be **rejected**,
 loudly, before evaluation (§8 fail-closed rule); never ignored or best-effort. `intersect` requires
 `left`/`right`. A term with `"op": "difference"` is refused; the message names `select` with `not`
-as the replacement (E24). `prefix` requires string (or hole) operands; `match`
+as the replacement (E24). A group key `{"const": …}` is refused; the message names
+`"byTargetContext"` and `"byRole"` (E25). `prefix` requires string (or hole) operands; `match`
 with `cmp: inSet` requires an array const; `and`/`or` take exactly two operands; an empty `PPred`
 is rejected.
 `inView.term` must parse as a DSet-sort term (`"input"` | `select` | `union` | `mask`) and must

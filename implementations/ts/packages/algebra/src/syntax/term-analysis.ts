@@ -1,5 +1,5 @@
 import { predContainsInView } from "./pred.js";
-import type { Term } from "./model.js";
+import type { GroupKey, Term } from "./model.js";
 
 // Any inView anywhere in the term? Parse-time stratification and the reactor's conservative
 // dispatch (SPEC-4 §4.1) both hang off this walk. Schema bodies referenced by expand/fix are the
@@ -51,5 +51,16 @@ export function unknownTermKind(t: never): never {
     kind === "difference"
       ? 'unknown term kind "difference": the operator was removed from the algebra (rhizomatic issue #202)'
       : `unknown term kind "${kind}"`,
+  );
+}
+
+// A native group key outside the algebra is refused, never filed as another key (issue #202).
+export function checkGroupKey(key: GroupKey): void {
+  const kind = (key as { kind?: unknown } | null | undefined)?.kind;
+  if (kind === "byTargetContext" || kind === "byRole") return;
+  throw new Error(
+    kind === "const"
+      ? 'unknown group key kind "const": the key was removed from the algebra (rhizomatic issue #202)'
+      : `unknown group key kind "${String(kind)}"`,
   );
 }

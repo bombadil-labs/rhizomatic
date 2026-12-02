@@ -1251,13 +1251,6 @@
     },
     {
       "cfg": [],
-      "defines": "crate::anchored::UnanchoredReason::ConstGroup",
-      "hidden": false,
-      "kind": "variant",
-      "path": "rhizomatic::anchored::UnanchoredReason::ConstGroup"
-    },
-    {
-      "cfg": [],
       "defines": "crate::anchored::UnanchoredReason::Reflection",
       "hidden": false,
       "kind": "variant",
@@ -2477,13 +2470,6 @@
       "hidden": false,
       "kind": "variant",
       "path": "rhizomatic::eval::GroupKey::ByTargetContext"
-    },
-    {
-      "cfg": [],
-      "defines": "crate::eval::GroupKey::Const",
-      "hidden": false,
-      "kind": "variant",
-      "path": "rhizomatic::eval::GroupKey::Const"
     },
     {
       "cfg": [],

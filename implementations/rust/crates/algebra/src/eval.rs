@@ -35,7 +35,6 @@ pub enum SchemaRef {
 pub enum GroupKey {
     ByTargetContext,
     ByRole,
-    Const(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -459,10 +458,6 @@ fn eval_group(
         Ok(())
     };
     for d in set.iter() {
-        if let GroupKey::Const(prop) = key {
-            file(prop, d)?;
-            continue;
-        }
         for ptr in &d.claims.pointers {
             let Target::Entity(er) = &ptr.target else {
                 continue;
@@ -477,7 +472,6 @@ fn eval_group(
                     }
                 }
                 GroupKey::ByRole => file(&ptr.role, d)?,
-                GroupKey::Const(_) => unreachable!(),
             }
         }
     }

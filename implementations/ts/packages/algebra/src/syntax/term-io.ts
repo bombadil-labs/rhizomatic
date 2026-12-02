@@ -5,7 +5,7 @@
 import { b64uEncode } from "../delta/b64u.js";
 import { type CborValue, array, bool, encode, float, map, tstr } from "../delta/cbor.js";
 import type { Term } from "./model.js";
-import { unknownTermKind } from "./term-analysis.js";
+import { checkGroupKey, unknownTermKind } from "./term-analysis.js";
 import { bytesToHex, contentAddress } from "../delta/hash.js";
 import type { Order, Schema, Policy } from "./model.js";
 import type { Hole, Pred, PPred, StrMatch, ValMatch } from "./pred.js";
@@ -166,8 +166,8 @@ export function termToJson(term: Term): unknown {
       return { op: "mask", policy, in: termToJson(term.of) };
     }
     case "group": {
-      const key = term.key.kind === "const" ? { const: term.key.prop } : term.key.kind;
-      return { op: "group", key, in: termToJson(term.of) };
+      checkGroupKey(term.key);
+      return { op: "group", key: term.key.kind, in: termToJson(term.of) };
     }
     case "prune":
       return {

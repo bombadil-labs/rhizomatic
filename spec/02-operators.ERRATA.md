@@ -397,3 +397,24 @@ Decision (Myk, in chat, 2026-12-02): remove `difference` between terms from the 
   and its two malformed-term rejects now use `intersect`. A new reject refuses `difference`.
   `eval-relational.json` writes Codd's − as `select` with `not`, with the same expected bytes.
   `eval-parse-errors.json` pins the refusal as `unknown-op` at `/op`.
+
+## E25 — The group key `const` is removed (2026-12-02, issue #202)
+
+Decision (Myk, in chat, 2026-12-02): remove the constant key `{"const": s}` from `group`.
+
+- **Why.** A constant key files every delta of the operand under one property, wherever the delta
+  points. So the HView is not anchored to its root, and SPEC-17 had to treat it as a special case.
+- **Replacement.** Group with `"byTargetContext"` or `"byRole"`. Each files only the deltas that
+  point at the root. A delta that points at another entity is read through `expand` or `fix` at
+  that entity.
+- **Version.** No `alg` bump (§8). A current parser refuses `{"const": …}` in a group key with
+  the `unknown-key` kind at the `const` path. The message names the two keys and this issue.
+- **What goes with it.** The SPEC-17 row for `group const` and its static anchors are gone. The
+  anchor analysis loses the unanchored reason `const-group`. Static anchors come from `inView`
+  and `fix` only.
+- **Vectors.** `eval-hview.json` drops `group-const-bags-everything`. `eval-anchored.json` drops
+  three const-group analysis cases. Its `PinnedByHole` schema and its read of the entity named
+  root now pin their anchor with `inView`. `vectors/store/rounds.json` drops one refusal and pins
+  its hole-bound anchor with `inView`. The materialization branch cases file by target context.
+  The scoped `unanchored_program` uses an unpinned `inView`. `eval-parse-errors.json` and
+  `eval-strict-keys.json` pin the refusal.

@@ -3,7 +3,7 @@
 // unchanged; this module chooses its input. The scope lemma (SPEC-17 §4) is what makes the
 // answer identical: S(E) is closed under every negation chain that decides a member.
 
-import { TERM_KINDS, unknownTermKind } from "../syntax/term-analysis.js";
+import { TERM_KINDS, checkGroupKey, unknownTermKind } from "../syntax/term-analysis.js";
 import type { HView } from "../algebra/hview.js";
 import { compareUtf8 } from "../delta/cbor.js";
 import { DeltaSet } from "../delta/set.js";
@@ -59,7 +59,6 @@ export function scopeIds(
 export type UnanchoredReason =
   | "aliased"
   | "reflection"
-  | "const-group"
   | "acts-for"
   | "unknown-schema"
   | "result-sort";
@@ -104,7 +103,7 @@ const checkStr = (m: StrMatch | undefined): void => {
 
 /**
  * Static check (SPEC-17 §5): is every place this term reads deltas tied to an entity it can name?
- * Returns its static anchors (constant `inView`, `group const` and `fix` entities), sorted.
+ * Returns its static anchors (constant `inView` and `fix` entities), sorted.
  * Referenced schema bodies are walked through the registry.
  */
 export function anchorAnalysis(
@@ -167,15 +166,10 @@ export function anchorAnalysis(
         if (t.policy.kind === "trust") pred(t.policy.pred, b);
         walk(t.of, b);
         return;
-      case "group": {
-        if (t.key.kind === "const") {
-          const entity = t.of.kind === "select" ? pinnedEntity(t.of.pred, b) : undefined;
-          if (entity === undefined) throw new Unanchored("const-group");
-          if (entity !== AMBIENT) anchors.add(entity);
-        }
+      case "group":
+        checkGroupKey(t.key);
         walk(t.of, b);
         return;
-      }
       case "prune":
         if (t.keep !== "all") checkStr(t.keep);
         walk(t.of, b);

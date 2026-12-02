@@ -276,7 +276,7 @@ fn exact_signed_definition_act_and_all_individual_shape_failures() {
     let p = program(gather_body());
     let mut newer = gather(
         Term::Group {
-            key: GroupKey::Const("other".into()),
+            key: GroupKey::ByRole,
             of: Box::new(Term::Input),
         },
         "query.gather",
@@ -539,7 +539,7 @@ fn catalog_queries_are_ordinary_and_need_no_journal_read() {
     let mut s = ObservedStore::new(r.store.clone());
     s.unavailable = true;
     let mut p = program(Term::Group {
-        key: GroupKey::Const("catalog".into()),
+        key: GroupKey::ByRole,
         of: Box::new(Term::Input),
     });
     let mut resolution = reading_body();
@@ -548,14 +548,61 @@ fn catalog_queries_are_ordinary_and_need_no_journal_read() {
     p.reading = reading(resolution);
     let mut a = arguments(&p);
     a.source = "catalog".into();
+    a.root = r.peer.clone();
     let out = observed_query(&r, &mut s, &p, a.clone());
     let View::Obj(fields) = value(&out) else {
         panic!("obj")
     };
-    let View::Arr(contracts) = &fields["catalog"] else {
-        panic!("catalog array")
+    let View::Arr(configurations) = &fields["rhizomatic.command.receiver"] else {
+        panic!("receiver array")
     };
-    assert_eq!(contracts.len(), 3);
+    let [View::Obj(configuration)] = configurations.as_slice() else {
+        panic!("one configuration")
+    };
+    assert_eq!(
+        configuration["rhizomatic.command.kind"],
+        View::Prim(Primitive::Str("endpoint/1".into()))
+    );
+    let mut installed: Vec<String> = r.declarations.iter().map(|d| d.id.clone()).collect();
+    installed.sort();
+    assert_eq!(
+        configuration["rhizomatic.command.installed"],
+        View::Arr(
+            installed
+                .iter()
+                .map(|id| View::Prim(Primitive::Str(id.clone())))
+                .collect()
+        )
+    );
+    // Each installed declaration is read at the entity it names.
+    for declaration in &r.declarations {
+        let name = declaration
+            .claims
+            .pointers
+            .iter()
+            .find_map(|ptr| match (&ptr.target, ptr.role.as_str()) {
+                (Target::Entity(e), "rhizomatic.command.name") => Some(e.id.clone()),
+                _ => None,
+            })
+            .expect("a declaration names its operation");
+        let mut at_name = a.clone();
+        at_name.root = name.clone();
+        let out = observed_query(&r, &mut s, &p, at_name);
+        let View::Obj(fields) = value(&out) else {
+            panic!("obj")
+        };
+        let View::Arr(declarations) = &fields["rhizomatic.command.name"] else {
+            panic!("declaration array at {name}")
+        };
+        let [View::Obj(found)] = declarations.as_slice() else {
+            panic!("one declaration at {name}")
+        };
+        assert_eq!(
+            found["rhizomatic.command.kind"],
+            View::Prim(Primitive::Str("operation/1".into()))
+        );
+    }
+    assert_eq!(r.declarations.len() + 1, r.endpoint.catalog().len());
     assert_eq!(s.reads.get(), 0);
     assert_eq!(r.endpoint.catalog().len(), 3);
     let out = observed_query(&r, &mut s, &p, arguments(&p));
@@ -622,7 +669,7 @@ fn principal_profiles_use_captured_evidence_and_original_program_pins() {
         constant: MatchConst::One(Primitive::Str(named["dataConnection"].id.clone())),
     };
     let body = Term::Group {
-        key: GroupKey::Const("facts".into()),
+        key: GroupKey::ByTargetContext,
         of: Box::new(Term::Select {
             pred: Pred::And(Box::new(principal.clone()), Box::new(ordinary)),
             of: Box::new(Term::Input),
@@ -649,7 +696,7 @@ fn principal_profiles_use_captured_evidence_and_original_program_pins() {
     a.interpretation = "principal-sameAuthor/1".into();
     let (_, same) = query(&mut r, &p, a.clone(), None, 10.0);
     let expected = View::Obj(BTreeMap::from([(
-        "facts".into(),
+        "rhizomatic.principal".into(),
         View::Obj(BTreeMap::from([
             ("kind".into(), View::Prim(Primitive::Str("data".into()))),
             (
@@ -683,7 +730,7 @@ fn principal_profiles_use_captured_evidence_and_original_program_pins() {
     assert_eq!(value(&out), View::Obj(BTreeMap::new()));
     // ActsFor in the top reading is equally subject to profile selection and pin preservation.
     let mut p = program(Term::Group {
-        key: GroupKey::Const("facts".into()),
+        key: GroupKey::ByTargetContext,
         of: Box::new(Term::Select {
             pred: Pred::Match {
                 field: Field::Id,
@@ -716,7 +763,7 @@ fn principal_profiles_use_captured_evidence_and_original_program_pins() {
     let View::Obj(o) = value(&out) else {
         unreachable!()
     };
-    let View::Arr(values) = &o["facts"] else {
+    let View::Arr(values) = &o["rhizomatic.principal"] else {
         unreachable!()
     };
     let View::Obj(first) = &values[0] else {

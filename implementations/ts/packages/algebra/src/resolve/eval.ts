@@ -80,7 +80,7 @@ import type { GroupKey, SchemaRefT, Term } from "../syntax/model.js";
 import { ownField, validBefore } from "../delta/own.js";
 export type { GroupKey, MaskPolicy, SchemaRefT, Term } from "../syntax/model.js";
 export { termContainsInView } from "../syntax/term-analysis.js";
-import { unknownTermKind } from "../syntax/term-analysis.js";
+import { checkGroupKey, unknownTermKind } from "../syntax/term-analysis.js";
 
 interface DSetResult {
   readonly sort: "dset";
@@ -337,6 +337,7 @@ function evalGroup(
   root: string,
   budget?: EvaluationBudget,
 ): HView {
+  checkGroupKey(key);
   let entries = 0;
   const buckets = new Map<string, Map<string, HVEntry>>(); // prop -> deltaId -> entry
   const file = (prop: string, d: Delta) => {
@@ -353,10 +354,6 @@ function evalGroup(
     }
   };
   for (const d of operand.set) {
-    if (key.kind === "const") {
-      file(key.prop, d);
-      continue;
-    }
     for (const ptr of d.claims.pointers) {
       if (ptr.target.kind !== "entity" || ptr.target.entity.id !== root) continue;
       if (key.kind === "byTargetContext") {

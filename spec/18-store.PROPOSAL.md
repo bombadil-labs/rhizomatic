@@ -1453,8 +1453,8 @@ that a vector can pin.
     `A(V)` be the anchors V shows.
 
     *Where a schema body reads.* An anchored body (SPEC-17 §5) reads deltas only in these places:
-    a `group` at the evaluation root; an `inView` or a `group const` pinned at the root, at a
-    constant or at a bound hole; a `select`, which decides each delta by its predicate; a `mask`,
+    a `group` at the evaluation root; an `inView` pinned at the root, at a constant or at a bound
+    hole; a `select`, which decides each delta by its predicate; a `mask`,
     which decides a delta by its negation chains; a set operator (`union`, `intersect`), which
     decides a delta by its membership in both operands; an `expand`, which
     evaluates children; and a `fix`, whose body runs at its own entity. Constants and bound holes are static anchors. The HView-sort spine of
@@ -1558,8 +1558,8 @@ that a vector can pin.
     through `readFullSurface`), the SPEC-17 read cases through `readAnchored` with their scope
     and members, its scope cases through `fetchScope` with the exclusions as a pushdown, the
     negation-witness cases of `vectors/l2-reactor/governed.json` over the scope of the entities
-    the target points at, and the principal cases (slice 2 step 3). Of the 108 evaluation cases,
-    56 are anchored and 52 are not. The rejects, the parse and strict-key files, the schema
+    the target points at, and the principal cases (slice 2 step 3). Of the 107 evaluation cases,
+    56 are anchored and 51 are not. The rejects, the parse and strict-key files, the schema
     loads and the whole-set `governed` and `latestByKey` cases are not run again: a store adds
     nothing to a refusal, and a whole-set load is a full-surface read. Ingest, dispatch and the
     journal (transaction, atomic-transfer, materialization, command and peer families) move in

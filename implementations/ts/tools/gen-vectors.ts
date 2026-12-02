@@ -1310,8 +1310,15 @@ const strictKeyRejects: Array<{ name: string; spec: string; reason: string; term
   {
     name: "groupkey-unknown-key",
     spec: "SPEC-2 §8 / E19",
-    reason: "`const` is the only key of an object group key",
-    term: { op: "group", key: { const: "p", fallback: "q" }, in: "input" },
+    reason: '`extra` is not a key of a group key; a group key is "byTargetContext" or "byRole"',
+    term: { op: "group", key: { extra: true }, in: "input" },
+  },
+  {
+    name: "groupkey-const-removed",
+    spec: "SPEC-2 §8 / E19 / E25",
+    reason:
+      'the group key `const` was removed (issue #202); a group key is "byTargetContext" or "byRole"',
+    term: { op: "group", key: { const: "p" }, in: "input" },
   },
   {
     name: "schemaref-unknown-key",
@@ -1472,16 +1479,6 @@ const hviewCases: Array<{
     spec: "SPEC-2 §4.4 / E6",
     root: MATRIX,
     term: { op: "group", key: "byRole", in: sel({ hasPointer: { targetEntity: MATRIX } }) },
-  },
-  {
-    name: "group-const-bags-everything",
-    spec: "SPEC-2 §4.4 / E6 (const files without a filing pointer)",
-    root: MATRIX,
-    term: {
-      op: "group",
-      key: { const: "claims" },
-      in: sel({ match: { field: "author", cmp: "eq", const: A } }),
-    },
   },
   {
     name: "group-threads-annotate-tags",
@@ -3609,10 +3606,49 @@ const parseErrorCases = [
     error: { kind: "unknown-key", path: "/schema/props/title/pick/extra" },
   },
   {
+    name: "removed-group-const-key",
+    parse: "term",
+    input: { op: "group", key: { const: "x" }, in: "input" },
+    error: { kind: "unknown-key", path: "/key/const" },
+  },
+  {
+    name: "removed-group-const-key-wins-over-another-field",
+    parse: "term",
+    input: { op: "group", key: { a: 0, const: "p" }, in: "input" },
+    error: { kind: "unknown-key", path: "/key/const" },
+  },
+  {
     name: "unknown-group-key-field",
     parse: "term",
-    input: { op: "group", key: { const: "x", extra: true }, in: "input" },
+    input: { op: "group", key: { extra: true }, in: "input" },
     error: { kind: "unknown-key", path: "/key/extra" },
+  },
+  {
+    name: "removed-group-const-key-under-a-valid-actsfor-reading",
+    parse: "term",
+    input: {
+      op: "resolve",
+      schema: {
+        props: {},
+        default: {
+          pick: {
+            order: {
+              byPred: {
+                pred: {
+                  actsFor: {
+                    root: "ed25519:" + "0".repeat(64),
+                    policy: { kind: "exact", scope: "s" },
+                  },
+                },
+                then: "lexById",
+              },
+            },
+          },
+        },
+      },
+      in: { op: "group", key: { const: "p" }, in: "input" },
+    },
+    error: { kind: "unknown-key", path: "/in/key/const" },
   },
   {
     name: "unknown-inview-extract-key",

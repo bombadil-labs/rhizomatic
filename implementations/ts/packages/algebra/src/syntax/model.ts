@@ -50,10 +50,7 @@ export type SchemaRefT =
   | { readonly kind: "name"; readonly name: string }
   | { readonly kind: "pinned"; readonly hash: string };
 
-export type GroupKey =
-  | { readonly kind: "byTargetContext" }
-  | { readonly kind: "byRole" }
-  | { readonly kind: "const"; readonly prop: string };
+export type GroupKey = { readonly kind: "byTargetContext" } | { readonly kind: "byRole" };
 
 export type Term =
   | { readonly kind: "input" }

@@ -9,6 +9,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### ⚠️ Breaking: the group key `const` is removed (issue #202)
+
+- A group key `{"const": …}` is refused at parse, in TS and Rust. The error kind is
+  `unknown-key` at the `/key/const` path. The message names `"byTargetContext"`, `"byRole"` and
+  issue #202.
+- Every `group` now files only the deltas that point at its root. The anchor analysis no longer
+  returns the reason `const-group`.
+- `GroupKey` loses its `const` variant in TS and `GroupKey::Const` in Rust.
+  `UnanchoredReason` loses `"const-group"` in TS and `ConstGroup` in Rust.
+- Migration: point the deltas at the root and group with `"byTargetContext"` or `"byRole"`. Read a
+  delta that points at another entity with `expand` or `fix` at that entity.
+
 ### ⚠️ Breaking: the term operator `difference` is removed (issue #202)
 
 - A term with `{"op": "difference", …}` is refused at parse, in TS and Rust. The error kind is

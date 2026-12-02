@@ -70,6 +70,25 @@ it("refuses a term that says difference, and names select with not and issue 202
   expect(error.message).toContain("issue #202");
 });
 
+it("refuses a group key const, and names byTargetContext, byRole and issue 202", () => {
+  let caught: unknown;
+  try {
+    parseTerm({ op: "group", key: { const: "all" }, in: "input" });
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(ParseError);
+  const error = caught as ParseError;
+  expect({ kind: error.kind, path: error.path }).toEqual({
+    kind: "unknown-key",
+    path: "/key/const",
+  });
+  expect(error.message).toContain("group key `const` was removed");
+  expect(error.message).toContain('"byTargetContext"');
+  expect(error.message).toContain('"byRole"');
+  expect(error.message).toContain("issue #202");
+});
+
 it("reads the op of a term once: an op that changes between reads cannot turn union into intersect", () => {
   let reads = 0;
   const raw = {

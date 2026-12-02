@@ -34,17 +34,56 @@ const n1 = makeDelta(makeNegationClaims("did:key:zNeg", 900, c1.id));
 const n2 = makeDelta(makeNegationClaims("did:key:zNeg", 950, n1.id));
 const allDeltas: Delta[] = [...baseDeltas, n1, n2];
 
-// A non-anchored term: group(const) bags every delta — must dispatch broadly.
-const bagTerm = parseTerm({ op: "group", key: { const: "all" }, in: "input" });
+// A non-anchored term: a reflection over every delta — must dispatch broadly.
+const bagTerm = parseTerm({
+  op: "group",
+  key: "byTargetContext",
+  in: {
+    op: "select",
+    pred: { inView: { term: "input", field: "author", extract: { field: "author" } } },
+    in: "input",
+  },
+});
+
+// A non-anchored term whose answer at the root changes when a delta lands off the root: a claim
+// counts only when its author is named by some grantee pointer, wherever that grant points.
+const grantedTerm = parseTerm({
+  op: "group",
+  key: "byTargetContext",
+  in: {
+    op: "select",
+    pred: {
+      inView: {
+        term: { op: "select", pred: { hasPointer: { role: { exact: "grantee" } } }, in: "input" },
+        field: "author",
+        extract: { role: "grantee" },
+      },
+    },
+    in: "input",
+  },
+});
+// The grant points at "grants", not at movie:matrix, and enables Alice's existing matrix claims.
+const offRootGrant = makeDelta(
+  parseClaims({
+    timestamp: 960,
+    validFrom: 960,
+    author: "did:key:zGrantor",
+    pointers: [
+      { role: "subject", target: { id: "grants", context: "grant" } },
+      { role: "grantee", target: "did:key:zAlice" },
+    ],
+  }),
+);
 
 function batchHex(term: Term, set: DeltaSet, root: string): string {
   return resultCanonicalHex(evalTerm(term, set, 1_000_000_000_000_000, root, registry));
 }
 
 describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () => {
-  it("materializations equal batch evaluation after EVERY ingest, any order", () => {
+  it("materializations equal batch evaluation after EVERY ingest, any order, and an off-root grant refreshes a non-anchored view", () => {
+    const deltas = [...allDeltas, offRootGrant];
     fc.assert(
-      fc.property(fc.shuffledSubarray(allDeltas, { minLength: allDeltas.length }), (perm) => {
+      fc.property(fc.shuffledSubarray(deltas, { minLength: deltas.length }), (perm) => {
         const r = new Reactor();
         r.register(
           "deep",
@@ -53,7 +92,7 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
           1_000_000_000_000_000,
           registry,
         );
-        r.register("bag", bagTerm, ["movie:matrix"], 1_000_000_000_000_000, registry);
+        r.register("bag", grantedTerm, ["movie:matrix"], 1_000_000_000_000_000, registry);
         const grow = new DeltaSet();
         for (const d of perm) {
           if (r.ingest(d).status !== "accepted") return false;
@@ -64,7 +103,7 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
             }
           }
           if (
-            r.materializedHex("bag", "movie:matrix") !== batchHex(bagTerm, grow, "movie:matrix")
+            r.materializedHex("bag", "movie:matrix") !== batchHex(grantedTerm, grow, "movie:matrix")
           ) {
             return false;
           }
@@ -131,14 +170,14 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
     const now = 1_000_000_000_000_000;
     const emptyBag = parseTerm({
       op: "group",
-      key: { const: "all" },
+      key: "byTargetContext",
       in: { op: "select", pred: "false", in: "input" },
     });
     let include = false;
     r.register("external", bagTerm, ["movie:matrix"], now, undefined, () => ({
       term: include ? bagTerm : emptyBag,
     }));
-    expect(r.ingest(baseDeltas[0]!).status).toBe("accepted");
+    expect(r.ingest(byName.get("m1-matrix-title")!).status).toBe("accepted");
     const events: import("../packages/peer/src/reactor/reactor.js").MaterializationChange[] = [];
     r.subscribe("external", (change) => events.push(change));
     const before = r.materializedHex("external", "movie:matrix");
@@ -151,7 +190,7 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
       {
         materialization: "external",
         root: "movie:matrix",
-        changedProps: ["all"],
+        changedProps: ["title"],
         responsibleDeltaIds: [],
         newHex: r.materializedHex("external", "movie:matrix"),
       },

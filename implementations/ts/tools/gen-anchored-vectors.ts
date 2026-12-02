@@ -131,21 +131,33 @@ const lawful = {
     },
   },
 };
-const pinnedToRoot = {
-  op: "group",
-  key: { const: "all" },
-  in: { op: "select", pred: { hasPointer: { targetEntity: "root" } }, in: "input" },
-};
+// A gather at the root whose strikes count only when their author also wrote at `entity`.
+const trustAuthorsAt = (entity: unknown) => ({
+  ...lawful,
+  in: {
+    ...lawful.in,
+    in: {
+      op: "mask",
+      policy: {
+        trust: {
+          inView: {
+            term: { op: "select", pred: { hasPointer: { targetEntity: entity } }, in: "input" },
+            field: "author",
+            extract: { field: "author" },
+          },
+        },
+      },
+      in: "input",
+    },
+  },
+});
+const pinnedToRoot = trustAuthorsAt("root");
 const schemas = [
   { name: "Plant", alg: 1, body: leaf },
   {
     name: "PinnedByHole",
     alg: 1,
-    body: {
-      op: "group",
-      key: { const: "all" },
-      in: { op: "select", pred: { hasPointer: { targetEntity: { hole: "who" } } }, in: "input" },
-    },
+    body: trustAuthorsAt({ hole: "who" }),
   },
   {
     name: "PlantWithCuttings",
@@ -233,45 +245,8 @@ const analysisCases: { name: string; term: unknown; expected: unknown }[] = [
     expected: { anchored: false, reason: "reflection" },
   },
   {
-    name: "a const group over every delta",
-    term: { op: "group", key: { const: "all" }, in: "input" },
-    expected: { anchored: false, reason: "const-group" },
-  },
-  {
-    name: "a const group pinned to an entity",
-    term: {
-      op: "group",
-      key: { const: "all" },
-      in: { op: "select", pred: { hasPointer: { targetEntity: "grants" } }, in: "input" },
-    },
-    expected: { anchored: true, anchors: ["grants"] },
-  },
-  {
-    name: "a const group pinned to the entity named root",
-    term: pinnedToRoot,
-    expected: { anchored: true, anchors: ["root"] },
-  },
-  {
     name: "an inView pinned to the entity named root",
-    term: {
-      ...lawful,
-      in: {
-        ...lawful.in,
-        in: {
-          op: "mask",
-          policy: {
-            trust: {
-              inView: {
-                term: { op: "select", pred: { hasPointer: { targetEntity: "root" } }, in: "input" },
-                field: "author",
-                extract: { field: "author" },
-              },
-            },
-          },
-          in: "input",
-        },
-      },
-    },
+    term: pinnedToRoot,
     expected: { anchored: true, anchors: ["root"] },
   },
   {

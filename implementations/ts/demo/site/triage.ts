@@ -53,7 +53,7 @@ export function adaptReleaseScript(record: { build: string; status: string }, wh
       validFrom: when,
       pointers: [
         {
-          role: "build",
+          role: "decision",
           target: { kind: "entity", entity: { id: `build:${record.build}`, context: "status" } },
         },
         { role: "status", target: { kind: "primitive", value: record.status } },
@@ -74,7 +74,7 @@ export function adaptSupportHelper(
       validFrom: when,
       pointers: [
         {
-          role: "build",
+          role: "decision",
           target: { kind: "entity", entity: { id: `build:${record.build}`, context: "verdict" } },
         },
         { role: "verdict", target: { kind: "primitive", value: record.verdict } },
@@ -121,7 +121,7 @@ export function published(mapping: boolean): DeltaSet {
 
 export const recallBody = (spelling: string) => ({
   op: "group",
-  key: { const: PROPERTY },
+  key: "byRole",
   in: {
     op: "mask",
     policy: "drop",

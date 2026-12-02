@@ -334,13 +334,30 @@ const strikerLeaf = {
     },
   },
 };
+// Strikes count only when their author also wrote at the entity the hole names.
 const pinnedByHole = {
   op: "group",
-  key: { const: "all" },
+  key: "byTargetContext",
   in: {
     op: "select",
-    pred: { hasPointer: { targetEntity: { hole: "who" } } },
-    in: { op: "mask", policy: "drop", in: "input" },
+    pred: { hasPointer: { targetEntity: { var: "root" } } },
+    in: {
+      op: "mask",
+      policy: {
+        trust: {
+          inView: {
+            term: {
+              op: "select",
+              pred: { hasPointer: { targetEntity: { hole: "who" } } },
+              in: "input",
+            },
+            field: "author",
+            extract: { field: "author" },
+          },
+        },
+      },
+      in: "input",
+    },
   },
 };
 // The leaf filed by role, not by context: at one root, its HView differs from Leaf's.
@@ -586,13 +603,6 @@ const REFUSALS: RoundsRefusal[] = [
     root: "garden:1",
     now: NOW,
     expect: { reason: "reflection" },
-  },
-  {
-    name: "a-const-group-over-every-delta",
-    term: { op: "group", key: { const: "all" }, in: "input" },
-    root: "garden:1",
-    now: NOW,
-    expect: { reason: "const-group" },
   },
   {
     name: "a-delta-set-result",
