@@ -169,6 +169,7 @@ test("a value of peerDependenciesMeta in a manifest is exactly one optional flag
     [[["optional", true]], '[["optional",true]]'],
     [{}, "{}"],
     [{ optional: null }, '{"optional":null}'],
+    [{ required: true }, '{"required":true}'],
   ]) {
     const dir = fixture(t);
     edit(join(dir, "packages/algebra/package.json"), (j) => {
