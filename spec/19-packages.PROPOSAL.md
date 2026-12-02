@@ -738,7 +738,8 @@ Decision (Myk, 2026-12-02): the six npm packages have no scope. The steward name
 
 Reasons:
 
-- The names match the names of the Rust packages (D-2).
+- The aggregate name and four of the five tier names equal the names of Rust packages (D-2).
+  `rhizomatic-store-sqlite` has no Rust package.
 - The project reads as a standard, not as the library of one lab.
 - The provenance from the trusted workflow (`release.yml`) marks the official packages.
 - npm never published the five tier names, so no tier name is left behind.
@@ -749,7 +750,8 @@ Consequences:
   decision is open again.
 - `@bombadil/rhizomatic` stays on npm at `0.11.0-next.12` and the versions before it. Stage E3
   gives it a deprecation notice. That notice is not given before E3.
-- The condition keeps its purpose: the gates resolve each package name to its source.
+- The condition keeps its purpose: the gates resolve each of the five tier package names to its
+  source. The aggregate's export map has no such condition, so its name resolves to `dist`.
 - The directories under `implementations/ts/packages/` keep their names.
 - Each new name needs its own Trusted Publisher entry before stage E3 (§8).
 - The owner holds `rhizomatic` on npm: a placeholder `0.0.0` of 2026-12-02 says that the packages
@@ -760,8 +762,15 @@ Rules that the checks enforce:
 - The release set check (`tools/release-set.mjs`) refuses a manifest dependency with a former
   name. In the lockfile, an entry under a former name counts as another copy of its member.
 - An entry whose `resolved` value has a path segment equal to a member name, with or without a
-  `-<version>`, `.tgz` or `.git` suffix, also counts as a copy. A registry tarball of a member
-  under any scope is refused. A name such as `rhizomatic-other` is not a member and passes.
+  `-<version>`, `.tgz`, `.tar.gz`, `.tar` or `.git` suffix, also counts as a copy. A registry
+  tarball of a member under any scope is refused. A name such as `rhizomatic-other` is not a
+  member and passes.
+- The lock entry of each of the six workspace packages holds exactly the dependency maps of its
+  manifest: `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` and
+  `peerDependenciesMeta`. An extra key or a missing key is refused, under any name.
+- Every other lock entry comes from `https://registry.npmjs.org/`, except the five tier links. The
+  check refuses a `file:` entry, a git entry, another link, another registry and an entry with no
+  `resolved` value.
 - The package graph check and the test package check refuse an import of a former name, and
   name the import to write.
 - `tools/check-move-evidence.mjs` is not changed, and CI does not run it. It replays fixed

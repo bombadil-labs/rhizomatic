@@ -50,7 +50,7 @@ const walk = (dir: string): string[] =>
   );
 
 // The gates' own compiler options, `rhizomatic-source` condition included (SPEC-19 C-4), so that
-// each package name resolves to its source and no workspace type degrades to `any`.
+// each tier package name resolves to its source and no workspace type degrades to `any`.
 const config = ts.getParsedCommandLineOfConfigFile(
   join(tsDirectory, "tsconfig.json"),
   {},

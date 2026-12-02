@@ -59,15 +59,44 @@ test("the check refuses a stale lockfile: an old version and an old pin", (t) =>
   const { problems } = checkReleaseSet(dir);
   assert.equal(problems.length, 2, problems.join("\n"));
   assert.equal(problems[0], `package-lock.json records rhizomatic-store at version 1.4.0-next.6, not ${BASE}.`);
-  assert.match(problems[1], /records the pins of rhizomatic-command as \[dependencies rhizomatic-algebra 1\.4\.0-next\.6;/);
+  assert.equal(
+    problems[1],
+    `package-lock.json records the dependencies of rhizomatic-command as [["rhizomatic-algebra","1.4.0-next.6"],["rhizomatic-peer","${BASE}"]], but package.json has [["rhizomatic-algebra","${BASE}"],["rhizomatic-peer","${BASE}"]].`,
+  );
 });
 
 test("the check refuses a lock entry that lost a pin the manifest still has", (t) => {
   const dir = fixture(t);
   edit(join(dir, "package-lock.json"), (lock) => delete lock.packages["packages/command"].dependencies["rhizomatic-peer"]);
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    `package-lock.json records the pins of rhizomatic-command as [dependencies rhizomatic-algebra ${BASE}], but package.json has [dependencies rhizomatic-algebra ${BASE}; dependencies rhizomatic-peer ${BASE}].`,
+    `package-lock.json records the dependencies of rhizomatic-command as [["rhizomatic-algebra","${BASE}"]], but package.json has [["rhizomatic-algebra","${BASE}"],["rhizomatic-peer","${BASE}"]].`,
   ]);
+});
+
+test("a lock entry of a workspace package holds exactly the dependency maps of its manifest", (t) => {
+  const cases = [
+    [
+      (entry) => (entry.dependencies["@bombadil/rhizomatic-peer"] = "0.11.0-next.12"),
+      `package-lock.json records the dependencies of rhizomatic-algebra as [["@bombadil/rhizomatic-peer","0.11.0-next.12"],["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]], but package.json has [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]].`,
+    ],
+    [
+      (entry) => (entry.dependencies["left-pad"] = "^1.3.0"),
+      `package-lock.json records the dependencies of rhizomatic-algebra as [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"],["left-pad","^1.3.0"]], but package.json has [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]].`,
+    ],
+    [
+      (entry) => delete entry.dependencies["@noble/hashes"],
+      `package-lock.json records the dependencies of rhizomatic-algebra as [["@noble/curves","^1.6.0"]], but package.json has [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]].`,
+    ],
+    [
+      (entry) => (entry.devDependencies = { typescript: "^5.7.0" }),
+      `package-lock.json records the devDependencies of rhizomatic-algebra as [["typescript","^5.7.0"]], but package.json has [].`,
+    ],
+  ];
+  for (const [change, message] of cases) {
+    const dir = fixture(t);
+    edit(join(dir, "package-lock.json"), (lock) => change(lock.packages["packages/algebra"]));
+    assert.deepEqual(checkReleaseSet(dir).problems, [message]);
+  }
 });
 
 test("the check refuses another copy of a set package anywhere in the lockfile", (t) => {
@@ -202,13 +231,15 @@ test("a manifest that names a former @bombadil/ name is refused, and a non-membe
     ["@bombadil/rhizomatic", "rhizomatic"],
   ]) {
     const dir = fixture(t);
-    edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies[dep] = "^0.11.0"));
+    for (const [file, at] of [["packages/command/package.json", (j) => j], ["package-lock.json", (j) => j.packages["packages/command"]]])
+      edit(join(dir, file), (j) => (at(j).dependencies[dep] = "^0.11.0"));
     assert.deepEqual(checkReleaseSet(dir).problems, [
       `rhizomatic-command names ${dep} in dependencies. That is the former name of ${member}. Name the member.`,
     ]);
   }
   const dir = fixture(t);
-  edit(join(dir, "packages/command/package.json"), (j) => (j.dependencies["rhizomatic-other"] = "^1.0.0"));
+  for (const [file, at] of [["packages/command/package.json", (j) => j], ["package-lock.json", (j) => j.packages["packages/command"]]])
+    edit(join(dir, file), (j) => (at(j).dependencies["rhizomatic-other"] = "^1.0.0"));
   assert.deepEqual(checkReleaseSet(dir).problems, []);
 });
 
@@ -216,7 +247,8 @@ test("a composed and a decomposed spelling of one key are each refused by the ke
   const dir = fixture(t);
   const composed = "caf\u00e9";
   const decomposed = "cafe\u0301";
-  edit(join(dir, "packages/command/package.json"), (j) => Object.assign(j.dependencies, { [composed]: "*", [decomposed]: "*" }));
+  for (const [file, at] of [["packages/command/package.json", (j) => j], ["package-lock.json", (j) => j.packages["packages/command"]]])
+    edit(join(dir, file), (j) => Object.assign(at(j).dependencies, { [composed]: "*", [decomposed]: "*" }));
   const rule = "A dependency key may hold only lowercase letters, digits, -, ., _ and ~, with an optional @scope/.";
   assert.deepEqual(checkReleaseSet(dir).problems, [
     `rhizomatic-command names ${JSON.stringify(composed)} in dependencies. ${rule}`,
@@ -257,19 +289,58 @@ test("the check refuses stale workspace metadata and an extra copy of a member i
     ],
     [
       (lock) =>
-        (lock.packages["node_modules/@bombadil/rhizomatic-peer"] = {
-          version: "0.11.0-next.12",
-          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic-peer/-/rhizomatic-peer-0.11.0-next.12.tgz",
-        }),
+        (lock.packages["node_modules/@bombadil/rhizomatic-peer"] = { version: "0.11.0-next.12" }),
       "package-lock.json holds another copy of rhizomatic-peer at node_modules/@bombadil/rhizomatic-peer, version 0.11.0-next.12.",
     ],
     [
       (lock) =>
-        (lock.packages["node_modules/x/node_modules/@bombadil/rhizomatic"] = {
-          version: "0.11.0-next.12",
-          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic/-/rhizomatic-0.11.0-next.12.tgz",
-        }),
+        (lock.packages["node_modules/x/node_modules/@bombadil/rhizomatic"] = { version: "0.11.0-next.12" }),
       "package-lock.json holds another copy of rhizomatic at node_modules/x/node_modules/@bombadil/rhizomatic, version 0.11.0-next.12.",
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/old-scope"] = {
+          version: "0.11.0-next.12",
+          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic-peer/-/rhizomatic-peer-0.11.0-next.12.tgz",
+        }),
+      "package-lock.json holds another copy of rhizomatic-peer at node_modules/old-scope, version 0.11.0-next.12.",
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/cached-aggregate"] = {
+          version: "0.10.0",
+          resolved: "file:vendor/@bombadil/rhizomatic-0.10.0.tar.gz",
+        }),
+      "package-lock.json holds another copy of rhizomatic at node_modules/cached-aggregate, version 0.10.0.",
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/left-pad"] = { version: "1.3.0", resolved: "file:vendor/left-pad-1.3.0.tgz" }),
+      'package-lock.json resolves node_modules/left-pad from "file:vendor/left-pad-1.3.0.tgz". Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.',
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/left-pad"] = {
+          version: "1.3.0",
+          resolved: "git+ssh://git@github.com/someone/left-pad.git#0123456",
+        }),
+      'package-lock.json resolves node_modules/left-pad from "git+ssh://git@github.com/someone/left-pad.git#0123456". Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.',
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/left-pad"] = {
+          version: "1.3.0",
+          resolved: "https://registry.example.org/left-pad/-/left-pad-1.3.0.tgz",
+        }),
+      'package-lock.json resolves node_modules/left-pad from "https://registry.example.org/left-pad/-/left-pad-1.3.0.tgz". Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.',
+    ],
+    [
+      (lock) => (lock.packages["node_modules/left-pad"] = { version: "1.3.0" }),
+      "package-lock.json resolves node_modules/left-pad from undefined. Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.",
+    ],
+    [
+      (lock) => (lock.packages["node_modules/vendor-link"] = { resolved: "vendor/left-pad", link: true }),
+      'package-lock.json resolves node_modules/vendor-link from "vendor/left-pad" as a link. Only the six workspace entries and the five tier links may come from outside https://registry.npmjs.org/.',
     ],
     [
       (lock) =>

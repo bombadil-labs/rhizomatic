@@ -130,12 +130,12 @@ export function readReleaseSet(tsDir) {
 }
 
 // The package names that the `resolved` value of a lock entry can name: each segment of the
-// path, without a `.tgz` or `.git` suffix, and also without a `-<version>` suffix. A registry
-// tarball of a member names it under any scope, so the rule refuses such a copy.
+// path, without a `.tgz`, `.tar.gz`, `.tar` or `.git` suffix, and also without a `-<version>`
+// suffix. A registry tarball of a member names it under any scope, so the rule refuses such a copy.
 function resolvedNames(resolved) {
   const names = new Set();
   for (const part of String(resolved ?? "").split(/[/#?:]/)) {
-    const bare = part.replace(/\.(tgz|git)$/, "");
+    const bare = part.replace(/\.(tgz|tar\.gz|tar|git)$/, "");
     names.add(bare);
     const m = /^(.+?)-(\d+\.\d+\.\d+.*)$/.exec(bare);
     if (m && parseVersion(m[2])) names.add(m[1]);
@@ -173,11 +173,12 @@ export function publishOrder(set) {
   return [...order, root];
 }
 
-const pinKey = (pins) =>
-  pins
-    .map((p) => `${p.field} ${p.name} ${p.spec}`)
-    .sort()
-    .join("; ");
+// The lock entry of a workspace package must hold the same dependency maps as its manifest:
+// the same keys with the same values, and no other key. An absent map equals an empty map.
+const LOCK_MAPS = [...DEP_FIELDS, "peerDependenciesMeta"];
+const mapKey = (map) => JSON.stringify(Object.entries(map ?? {}).sort(([a], [b]) => cmp(a, b)));
+// Outside the six workspace entries and the five tier links, every lock entry comes from here.
+export const REGISTRY = "https://registry.npmjs.org/";
 
 // The manifest rule is an allow-list. Each manifest may hold only the top-level keys of its list.
 // The lists are the keys that the six manifests held when stage E2 landed.
@@ -310,10 +311,12 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
       if (entry.name !== name) problems.push(`package-lock.json names the entry at "${key}" ${entry.name}, not ${name}.`);
       if (entry.version !== version)
         problems.push(`package-lock.json records ${name} at version ${entry.version}, not ${version}.`);
-      const want = pinKey(pinsOf(m.manifest, set.names));
-      const got = pinKey(pinsOf(entry, set.names));
-      if (want !== got)
-        problems.push(`package-lock.json records the pins of ${name} as [${got}], but package.json has [${want}].`);
+      for (const field of LOCK_MAPS) {
+        const want = mapKey(m.manifest[field]);
+        const got = mapKey(entry[field]);
+        if (want !== got)
+          problems.push(`package-lock.json records the ${field} of ${name} as ${got}, but package.json has ${want}.`);
+      }
       if (!m.root) {
         const link = packages[`node_modules/${name}`];
         allowed.add(`node_modules/${name}`);
@@ -337,6 +340,10 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
       );
       if (named || (entry.link && memberDirs.has(posix.normalize(String(entry.resolved)))))
         problems.push(`package-lock.json holds another copy of ${named ?? entry.resolved} at ${key}, version ${entry.version}.`);
+      else if (entry.link || typeof entry.resolved !== "string" || !entry.resolved.startsWith(REGISTRY))
+        problems.push(
+          `package-lock.json resolves ${key} from ${JSON.stringify(entry.resolved)}${entry.link ? " as a link" : ""}. Only the six workspace entries and the five tier links may come from outside ${REGISTRY}.`,
+        );
     }
   }
   if (tag !== undefined && tag !== `${TAG_PREFIX}${version}`)
