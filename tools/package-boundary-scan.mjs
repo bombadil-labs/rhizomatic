@@ -116,6 +116,9 @@ export const packageDirectories = {
   command: "packages/command",
   aggregate: ".",
 };
+// The `workspaces` field of the aggregate's package.json. Its one pattern names each directory
+// under `packages/`, so that directory holds exactly the tier directories above (SPEC-19 §10.2).
+export const tsWorkspaces = ["packages/*"];
 // The one place where Rust tests read TypeScript source by path, and the key of each constant.
 export const rustSourceReads = {
   file: "implementations/rust/tests/support/ts_source.rs",

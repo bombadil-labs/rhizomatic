@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packageDirectories } from "./package-boundary-scan.mjs";
+import { packageDirectories, tsWorkspaces } from "./package-boundary-scan.mjs";
 
 export const TAG_PREFIX = "rhizomatic-v";
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
@@ -58,8 +58,9 @@ export function distTagFor(version) {
   return isPrerelease(version) ? "next" : "latest";
 }
 
-// Reads `--name value`, `--name=value` and boolean `--name`. Any other dash argument, a value flag
-// with no value and a boolean flag with a value are errors. Other arguments are positionals.
+// Reads `--name value`, `--name=value` and boolean `--name`. Any other dash argument, a repeated
+// flag, a value flag with no value and a boolean flag with a value are errors. Other arguments
+// are positionals.
 export function parseFlags(argv, { values = [], booleans = [] }) {
   const flags = {};
   const positionals = [];
@@ -72,34 +73,25 @@ export function parseFlags(argv, { values = [], booleans = [] }) {
     if (!a.startsWith("--")) return { error: `The argument "${a}" is not known.` };
     const eq = a.indexOf("=");
     const name = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (!values.includes(name) && !(booleans.includes(name) && eq < 0))
+      return { error: `The argument "${a}" is not known.` };
+    if (name in flags) return { error: `The argument --${name} is given twice. Give it once.` };
     if (values.includes(name)) {
       const value = eq < 0 ? argv[++i] : a.slice(eq + 1);
       if (value === undefined || value === "" || (eq < 0 && value.startsWith("-")))
         return { error: `The argument --${name} needs a value, for example --${name} <value>.` };
       flags[name] = value;
-    } else if (booleans.includes(name) && eq < 0) flags[name] = true;
-    else return { error: `The argument "${a}" is not known.` };
+    } else flags[name] = true;
   }
   return { flags, positionals };
 }
 
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+const RECORD = "tools/package-boundary-scan.mjs";
 
-function workspaceDirs(tsDir, manifest) {
-  const dirs = new Set(["."]);
-  for (const pattern of manifest.workspaces ?? []) {
-    if (pattern.endsWith("/*")) {
-      const base = pattern.slice(0, -2);
-      if (!existsSync(join(tsDir, base))) continue;
-      for (const e of readdirSync(join(tsDir, base), { withFileTypes: true }))
-        if (e.isDirectory() && existsSync(join(tsDir, base, e.name, "package.json"))) dirs.add(`${base}/${e.name}`);
-    } else dirs.add(pattern);
-  }
-  return dirs;
-}
-
-// The members are RELEASE_PACKAGES. `problems` lists each difference between that list and the
-// workspaces of package.json, in either direction, and each manifest that is missing or misnamed.
+// The members are RELEASE_PACKAGES. The `workspaces` field of the aggregate must equal
+// tsWorkspaces, and `packages/` must hold exactly the five tier directories. `problems` lists
+// each difference, and each manifest that is missing or misnamed.
 export function readReleaseSet(tsDir) {
   const problems = [];
   const members = [];
@@ -114,14 +106,18 @@ export function readReleaseSet(tsDir) {
     members.push({ dir: p.dir, path: join(tsDir, p.dir), manifest, root: p.dir === "." });
   }
   const root = members.find((m) => m.root);
-  if (root) {
-    const found = workspaceDirs(tsDir, root.manifest);
-    for (const p of RELEASE_PACKAGES)
-      if (!found.has(p.dir)) problems.push(`${p.name} (${p.dir}) is not a workspace of package.json.`);
-    for (const dir of found)
-      if (!RELEASE_PACKAGES.some((p) => p.dir === dir))
-        problems.push(`The workspace ${dir} is not in the release set (packageDirectories in tools/package-boundary-scan.mjs).`);
-  }
+  if (root && JSON.stringify(root.manifest.workspaces) !== JSON.stringify(tsWorkspaces))
+    problems.push(
+      `package.json has workspaces ${JSON.stringify(root.manifest.workspaces)}. It must be exactly ${JSON.stringify(tsWorkspaces)} (tsWorkspaces in ${RECORD}).`,
+    );
+  const tiers = RELEASE_PACKAGES.filter((p) => p.dir !== ".").map((p) => p.dir);
+  const found = existsSync(join(tsDir, "packages"))
+    ? readdirSync(join(tsDir, "packages"), { withFileTypes: true }).map((e) => `packages/${e.name}`)
+    : [];
+  for (const dir of tiers) if (!found.includes(dir)) problems.push(`The tier directory ${dir} is missing.`);
+  for (const dir of found)
+    if (!tiers.includes(dir))
+      problems.push(`${dir} is not a tier directory of the release set (packageDirectories in ${RECORD}). Remove it.`);
   return { tsDir, members, problems, names: new Set(RELEASE_PACKAGES.map((p) => p.name)) };
 }
 
@@ -161,20 +157,40 @@ const pinKey = (pins) =>
     .sort()
     .join("; ");
 
+// PK-5, as a whitelist. A package of the set names another member only in `dependencies`, under
+// the member's own name, with exactly the set version. Every other dependency is a registry
+// range: no protocol (`npm:`, `file:`, `workspace:`, `git+...:`), no path or git shorthand, and
+// no name of the set. The set uses no `overrides` and no bundled dependencies.
+function dependencyProblems(m, names, version) {
+  const problems = [];
+  const name = m.manifest.name;
+  for (const field of ["overrides", "bundleDependencies", "bundledDependencies"])
+    if (m.manifest[field] !== undefined) problems.push(`${name} has ${field}. The release set does not use ${field}.`);
+  for (const field of DEP_FIELDS)
+    for (const [dep, spec] of Object.entries(m.manifest[field] ?? {})) {
+      if (names.has(dep)) {
+        if (field !== "dependencies")
+          problems.push(`${name} names ${dep} in ${field}. A member may name another only in dependencies.`);
+        else if (spec !== version)
+          problems.push(`${name} pins ${dep} at ${spec} in ${field}. The pin must be exactly ${version}.`);
+      } else if (typeof spec !== "string" || /[:/]/.test(spec) || spec.includes("@bombadil/rhizomatic"))
+        problems.push(`${name} gives ${dep} the spec ${JSON.stringify(spec)} in ${field}. Only a registry range is permitted.`);
+    }
+  return problems;
+}
+
 // The answer to one question: does the whole set say one version, and does the tag say it too?
 // It returns the problems it finds. An empty list means that the set agrees.
 export function checkReleaseSet(tsDir, { tag } = {}) {
   const set = readReleaseSet(tsDir);
   const problems = [...set.problems];
-  const version = set.members.find((m) => m.root)?.manifest.version;
+  const root = set.members.find((m) => m.root);
+  const version = root?.manifest.version;
   if (!parseVersion(version)) problems.push(`The version ${version} of package.json is not a valid semver version.`);
   for (const m of set.members) {
-    const name = m.manifest.name;
     if (m.manifest.version !== version)
-      problems.push(`${name} (${m.dir}/package.json) has version ${m.manifest.version}, not ${version}.`);
-    for (const p of pinsOf(m.manifest, set.names))
-      if (p.spec !== version)
-        problems.push(`${name} pins ${p.name} at ${p.spec} in ${p.field}. The pin must be exactly ${version}.`);
+      problems.push(`${m.manifest.name} (${m.dir}/package.json) has version ${m.manifest.version}, not ${version}.`);
+    problems.push(...dependencyProblems(m, set.names, version));
   }
   const lockFile = join(tsDir, "package-lock.json");
   if (!existsSync(lockFile)) problems.push("package-lock.json is missing.");
@@ -182,14 +198,21 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
     const lock = readJson(lockFile);
     const packages = lock.packages ?? {};
     if (lock.version !== version) problems.push(`package-lock.json has version ${lock.version}, not ${version}.`);
+    if (root && JSON.stringify(packages[""]?.workspaces) !== JSON.stringify(root.manifest.workspaces))
+      problems.push(
+        `package-lock.json records workspaces ${JSON.stringify(packages[""]?.workspaces)}, but package.json has ${JSON.stringify(root.manifest.workspaces)}.`,
+      );
+    const allowed = new Set();
     for (const m of set.members) {
       const key = m.root ? "" : m.dir;
       const entry = packages[key];
       const name = m.manifest.name;
+      allowed.add(key);
       if (!entry) {
         problems.push(`package-lock.json has no entry for ${name} at "${key}".`);
         continue;
       }
+      if (entry.name !== name) problems.push(`package-lock.json names the entry at "${key}" ${entry.name}, not ${name}.`);
       if (entry.version !== version)
         problems.push(`package-lock.json records ${name} at version ${entry.version}, not ${version}.`);
       const want = pinKey(pinsOf(m.manifest, set.names));
@@ -198,14 +221,24 @@ export function checkReleaseSet(tsDir, { tag } = {}) {
         problems.push(`package-lock.json records the pins of ${name} as [${got}], but package.json has [${want}].`);
       if (!m.root) {
         const link = packages[`node_modules/${name}`];
+        allowed.add(`node_modules/${name}`);
         if (!link?.link || link.resolved !== m.dir)
           problems.push(`package-lock.json does not link ${name} to the workspace directory ${m.dir}.`);
       }
     }
-    for (const [key, entry] of Object.entries(packages))
-      for (const name of set.names)
-        if (key.endsWith(`node_modules/${name}`) && key !== `node_modules/${name}`)
-          problems.push(`package-lock.json holds another copy of ${name} at ${key}, version ${entry.version}.`);
+    const memberDirs = new Set(set.members.map((m) => m.dir));
+    for (const [key, entry] of Object.entries(packages)) {
+      if (allowed.has(key)) continue;
+      const named = [...set.names].find(
+        (n) =>
+          key === `node_modules/${n}` ||
+          key.endsWith(`/node_modules/${n}`) ||
+          entry.name === n ||
+          String(entry.resolved ?? "").includes(n),
+      );
+      if (named || (entry.link && memberDirs.has(entry.resolved)))
+        problems.push(`package-lock.json holds another copy of ${named ?? entry.resolved} at ${key}, version ${entry.version}.`);
+    }
   }
   if (tag !== undefined && tag !== `${TAG_PREFIX}${version}`)
     problems.push(`The tag ${tag} does not match the version. The tag for ${version} is ${TAG_PREFIX}${version}.`);
@@ -259,7 +292,9 @@ CI publishes the packages when the tag arrives (.github/workflows/release.yml).
   --stable        Permit a version with no prerelease identifier. A stable release needs the owner's word.
 
 The command changes every package.json of the set, each pin of one package on another, and package-lock.json.
-If a step fails before the commit succeeds, the command unstages and restores every file.`;
+If a step fails before the commit succeeds, the command restores every file. It also unstages them
+when git can write its index.
+The command does not run when GIT_DIR or GIT_WORK_TREE is set, unless you give --no-git.`;
 
 function refuseBump(bump) {
   return [
@@ -285,6 +320,7 @@ export function releaseCommand(argv, deps = {}) {
   const error = deps.error ?? console.error;
   const run = deps.run ?? defaultRun(tsDir);
   const out = deps.out ?? defaultOut(tsDir);
+  const env = deps.env ?? process.env;
   if (argv.includes("-h")) {
     log(HELP);
     return 0;
@@ -312,6 +348,17 @@ export function releaseCommand(argv, deps = {}) {
     return 1;
   }
   const opts = { git: !flags["no-git"], gates: !flags["skip-gates"], dryRun: !!flags["dry-run"] };
+  const gitEnv = ["GIT_DIR", "GIT_WORK_TREE"].filter((k) => env[k] !== undefined);
+  if (opts.git && gitEnv.length) {
+    error(
+      [
+        `${gitEnv.join(" and ")} is set, so git could act on another repository.`,
+        "The release command commits and tags, so it does not run.",
+        `Unset ${gitEnv.join(" and ")} and run it again.`,
+      ].join("\n"),
+    );
+    return 1;
+  }
   const version = flags.version;
   if (version === undefined) {
     error(`Give the new version with --version.\n\n${HELP}`);
@@ -393,7 +440,13 @@ export function releaseCommand(argv, deps = {}) {
           try {
             run("git", ["reset", "-q", "--", ...files]);
           } catch {
-            error("git reset failed. Unstage the release files by hand.");
+            error(
+              [
+                "git reset failed, so the git index may still hold the staged release files.",
+                "The command restores the files on disk. To unstage them, run:",
+                `  git reset -- ${files.join(" ")}`,
+              ].join("\n"),
+            );
           }
           throw err;
         }

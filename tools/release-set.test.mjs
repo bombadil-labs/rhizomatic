@@ -4,8 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   checkMain,
   checkReleaseSet,
@@ -80,22 +80,95 @@ test("the check refuses another copy of a set package anywhere in the lockfile",
   ]);
 });
 
-test("the check refuses a package that the workspaces leave out, and a workspace outside the set", (t) => {
+test("the check refuses any workspaces value but the pinned one, and any extra directory in packages", (t) => {
   const dir = fixture(t);
-  edit(join(dir, "package.json"), (j) => {
-    j.workspaces = ["packages/algebra", "packages/store", "packages/store-sqlite", "packages/peer"];
-  });
-  edit(join(dir, "packages/command/package.json"), (j) => (j.version = "1.4.0-next.6"));
-  const { problems } = checkReleaseSet(dir, { tag: `rhizomatic-v${BASE}` });
-  assert.ok(problems.includes("@bombadil/rhizomatic-command (packages/command) is not a workspace of package.json."), problems.join("\n"));
-  assert.ok(problems.some((p) => p.startsWith("@bombadil/rhizomatic-command (packages/command/package.json) has version 1.4.0-next.6")));
-  assert.throws(() => publishOrder(readReleaseSet(dir)), /not a workspace/);
+  const pinned = '["packages/*"]';
+  for (const workspaces of [
+    ["packages/*", "extras/**/*"],
+    ["packages/algebra", "packages/store", "packages/store-sqlite", "packages/peer"],
+    ["packages/*", "packages/*"],
+    [],
+  ]) {
+    edit(join(dir, "package.json"), (j) => (j.workspaces = workspaces));
+    const { problems } = checkReleaseSet(dir, { tag: `rhizomatic-v${BASE}` });
+    assert.ok(
+      problems.includes(
+        `package.json has workspaces ${JSON.stringify(workspaces)}. It must be exactly ${pinned} (tsWorkspaces in tools/package-boundary-scan.mjs).`,
+      ),
+      problems.join("\n"),
+    );
+    assert.throws(() => publishOrder(readReleaseSet(dir)), /It must be exactly/);
+  }
   const other = fixture(t);
   mkdirSync(join(other, "packages/extra"));
-  writeFileSync(join(other, "packages/extra/package.json"), JSON.stringify({ name: "@bombadil/rhizomatic-extra", version: BASE }));
   assert.deepEqual(checkReleaseSet(other).problems, [
-    "The workspace packages/extra is not in the release set (packageDirectories in tools/package-boundary-scan.mjs).",
+    "packages/extra is not a tier directory of the release set (packageDirectories in tools/package-boundary-scan.mjs). Remove it.",
   ]);
+});
+
+test("a member may name another only in dependencies, with the exact version", (t) => {
+  const cases = [
+    [
+      (j) => (j.dependencies["old-peer"] = "npm:@bombadil/rhizomatic-peer@0.11.0-next.12"),
+      '@bombadil/rhizomatic-command gives old-peer the spec "npm:@bombadil/rhizomatic-peer@0.11.0-next.12" in dependencies. Only a registry range is permitted.',
+    ],
+    [
+      (j) => (j.devDependencies = { "@bombadil/rhizomatic-store": "1.4.0-next.6" }),
+      "@bombadil/rhizomatic-command names @bombadil/rhizomatic-store in devDependencies. A member may name another only in dependencies.",
+    ],
+    [
+      (j) => (j.dependencies["@bombadil/rhizomatic-peer"] = `^${BASE}`),
+      `@bombadil/rhizomatic-command pins @bombadil/rhizomatic-peer at ^${BASE} in dependencies. The pin must be exactly ${BASE}.`,
+    ],
+    [
+      (j) => (j.dependencies["peer-copy"] = "file:../peer"),
+      '@bombadil/rhizomatic-command gives peer-copy the spec "file:../peer" in dependencies. Only a registry range is permitted.',
+    ],
+    [
+      (j) => (j.overrides = { "@bombadil/rhizomatic-peer": "1.4.0-next.6" }),
+      "@bombadil/rhizomatic-command has overrides. The release set does not use overrides.",
+    ],
+  ];
+  for (const [change, message] of cases) {
+    const dir = fixture(t);
+    edit(join(dir, "packages/command/package.json"), change);
+    assert.ok(checkReleaseSet(dir).problems.includes(message), checkReleaseSet(dir).problems.join("\n"));
+  }
+});
+
+test("the check refuses stale workspace metadata and an extra copy of a member in the lockfile", (t) => {
+  const cases = [
+    [
+      (lock) => (lock.packages[""].workspaces = ["packages/algebra"]),
+      'package-lock.json records workspaces ["packages/algebra"], but package.json has ["packages/*"].',
+    ],
+    [
+      (lock) => (lock.packages["packages/command"].name = "@bombadil/rhizomatic-peer"),
+      'package-lock.json names the entry at "packages/command" @bombadil/rhizomatic-peer, not @bombadil/rhizomatic-command.',
+    ],
+    [
+      (lock) => (lock.packages["node_modules/@bombadil/rhizomatic"] = { version: "1.4.0-next.6" }),
+      "package-lock.json holds another copy of @bombadil/rhizomatic at node_modules/@bombadil/rhizomatic, version 1.4.0-next.6.",
+    ],
+    [
+      (lock) =>
+        (lock.packages["node_modules/old-peer"] = {
+          name: "@bombadil/rhizomatic-peer",
+          version: "1.4.0-next.6",
+          resolved: "https://registry.npmjs.org/@bombadil/rhizomatic-peer/-/rhizomatic-peer-1.4.0-next.6.tgz",
+        }),
+      "package-lock.json holds another copy of @bombadil/rhizomatic-peer at node_modules/old-peer, version 1.4.0-next.6.",
+    ],
+    [
+      (lock) => (lock.packages["node_modules/peer-link"] = { resolved: "packages/peer", link: true }),
+      "package-lock.json holds another copy of packages/peer at node_modules/peer-link, version undefined.",
+    ],
+  ];
+  for (const [change, message] of cases) {
+    const dir = fixture(t);
+    edit(join(dir, "package-lock.json"), change);
+    assert.deepEqual(checkReleaseSet(dir).problems, [message]);
+  }
 });
 
 test("the check refuses a tag that does not match the version", (t) => {
@@ -124,6 +197,10 @@ test("the check command line reads --tag in both forms and refuses an unknown ar
   assert.match(run(["check", "--tag="]).text, /--tag needs a value/);
   assert.equal(run([]).code, 1);
   assert.equal(run(["check", "extra"]).code, 1);
+  const twice = run(["check", `--tag=rhizomatic-v${NEXT}`, `--tag=rhizomatic-v${BASE}`]);
+  assert.equal(twice.code, 1);
+  assert.match(twice.text, /The argument --tag is given twice\. Give it once\./);
+  assert.equal(run(["check", "--tag", `rhizomatic-v${BASE}`, "--tag", `rhizomatic-v${BASE}`]).code, 1);
 });
 
 test("the publish order puts each package after the packages it depends on, and the aggregate last", (t) => {
@@ -199,17 +276,18 @@ test("setVersion puts every file back when the lockfile step fails, leaves it st
   assert.deepEqual(snapshot(dir), before);
 });
 
-function command(dir, argv, { porcelain = "", failAt } = {}) {
+function command(dir, argv, { porcelain = "", failAt = [], env = {} } = {}) {
   const calls = [];
   const lines = [];
   const code = releaseCommand(argv, {
     tsDir: dir,
+    env,
     log: (s) => lines.push(s),
     error: (s) => lines.push(s),
     run: (cmd, args) => {
       calls.push([cmd, ...args].join(" "));
       if (args[0] === "install") fakeLock(NEXT)(dir);
-      if (failAt && args[0] === failAt) throw new Error(`${cmd} ${failAt} failed`);
+      if (failAt.includes(args[0])) throw new Error(`${cmd} ${args[0]} failed`);
     },
     out: (cmd, args) => {
       calls.push([cmd, ...args].join(" "));
@@ -300,7 +378,7 @@ test("the full command runs the gates, then commits, tags and pushes, in that or
 test("a failed commit unstages and restores every file, and nothing is tagged or pushed", (t) => {
   const dir = fixture(t);
   const before = snapshot(dir);
-  const r = command(dir, ["--version", NEXT], { failAt: "commit" });
+  const r = command(dir, ["--version", NEXT], { failAt: ["commit"] });
   assert.equal(r.code, 1);
   assert.match(r.text, /git commit failed/);
   const tail = r.calls.slice(r.calls.findIndex((c) => c.startsWith("git commit")));
@@ -310,13 +388,90 @@ test("a failed commit unstages and restores every file, and nothing is tagged or
   assert.deepEqual(snapshot(dir), before);
 });
 
-test("a pre-commit hook that rejects the commit leaves a clean git tree with the old bytes", (t) => {
+test("when git reset also fails, the files are restored and the message gives the recovery command", (t) => {
   const dir = fixture(t);
+  const before = snapshot(dir);
+  const r = command(dir, ["--version", NEXT], { failAt: ["commit", "reset"] });
+  assert.equal(r.code, 1);
+  assert.deepEqual(snapshot(dir), before);
+  assert.match(r.text, /git reset failed, so the git index may still hold the staged release files\./);
+  const recovery = r.text.split("\n").find((l) => l.startsWith("  git reset -- "));
+  assert.ok(recovery, r.text);
+  assert.equal(recovery.trim().split(" ").length, 3 + 7);
+  assert.ok(recovery.includes(join(dir, "package-lock.json")), recovery);
+  assert.ok(!r.calls.some((c) => c.startsWith("git tag") || c.startsWith("git push")), r.calls.join("\n"));
+});
+
+test("the release command does not run when GIT_DIR or GIT_WORK_TREE is set", (t) => {
+  const dir = fixture(t);
+  for (const env of [{ GIT_DIR: "/elsewhere/.git" }, { GIT_WORK_TREE: "/elsewhere" }]) {
+    const r = command(dir, ["--version", NEXT], { env });
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.calls, []);
+    assert.match(r.text, new RegExp(`${Object.keys(env)[0]} is set, so git could act on another repository\\.`));
+  }
+  assert.equal(command(dir, ["--version", NEXT, "--no-git", "--skip-gates"], { env: { GIT_DIR: "/elsewhere/.git" } }).code, 0);
+});
+
+// Every git process of a test runs with no inherited GIT_* variable and no global or system
+// configuration, and writes only after it proves that the repository is the temporary directory.
+function tempGit(dir, ceiling = dirname(dir)) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  Object.assign(env, { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CEILING_DIRECTORIES: ceiling });
+  const raw = (args) => spawnSync("git", args, { cwd: dir, encoding: "utf8", env });
   const git = (...args) => {
-    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    if (args[0] !== "init" && args[0] !== "rev-parse") {
+      const top = raw(["rev-parse", "--show-toplevel"]);
+      assert.equal(top.status, 0, top.stderr);
+      assert.equal(realpathSync(top.stdout.trim()), realpathSync(dir), "git must act on the temporary directory only");
+    }
+    const r = raw(args);
     if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
+  return git;
+}
+
+test("a test git helper refuses to act on a repository other than its temporary directory", (t) => {
+  const dir = fixture(t);
+  const outer = tempGit(dir);
+  outer("init", "-q");
+  const sub = join(dir, "packages/peer");
+  const git = tempGit(sub, dirname(dir));
+  assert.throws(() => git("status", "--porcelain"), /git must act on the temporary directory only/);
+});
+
+test("a test git helper ignores the caller's GIT_DIR and GIT_WORK_TREE", (t) => {
+  const callerDir = fixture(t);
+  const caller = tempGit(callerDir);
+  caller("init", "-q");
+  caller("config", "user.email", "test@example.invalid");
+  caller("config", "user.name", "test");
+  caller("add", "-A");
+  caller("commit", "-q", "--no-verify", "-m", "caller");
+  const head = caller("rev-parse", "HEAD");
+  const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE };
+  process.env.GIT_DIR = join(callerDir, ".git");
+  process.env.GIT_WORK_TREE = callerDir;
+  try {
+    const dir = fixture(t);
+    const git = tempGit(dir);
+    git("init", "-q");
+    git("config", "user.email", "test@example.invalid");
+    git("config", "user.name", "test");
+    git("add", "-A");
+    git("commit", "-q", "--no-verify", "-m", "fixture");
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  assert.equal(caller("rev-parse", "HEAD"), head);
+  assert.equal(caller("status", "--porcelain"), "");
+});
+
+test("a pre-commit hook that rejects the commit leaves a clean git tree with the old bytes", (t) => {
+  const dir = fixture(t);
+  const git = tempGit(dir);
   git("init", "-q");
   git("config", "user.email", "test@example.invalid");
   git("config", "user.name", "test");
@@ -330,6 +485,7 @@ test("a pre-commit hook that rejects the commit leaves a clean git tree with the
   const lines = [];
   const code = releaseCommand(["--version", NEXT, "--skip-gates"], {
     tsDir: dir,
+    env: {},
     log: (s) => lines.push(s),
     error: (s) => lines.push(s),
     run: (cmd, args) => {

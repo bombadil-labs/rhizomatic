@@ -86,12 +86,22 @@ test("the publish command reads --tag in both forms and refuses an unknown or em
   };
   assert.equal((await run([`--tag=rhizomatic-v${PRE}`])).code, 0);
   assert.equal((await run(["--tag", `rhizomatic-v${PRE}`])).code, 0);
-  for (const argv of [["--tag=rhizomatic-v1.4.0-next.1"], ["--tag", `rhizomatic-v${PRE}`, "--dry"], [], ["--tag"], ["--tag="], ["publish"]]) {
+  for (const argv of [
+    ["--tag=rhizomatic-v1.4.0-next.1"],
+    ["--tag", `rhizomatic-v${PRE}`, "--dry"],
+    [],
+    ["--tag"],
+    ["--tag="],
+    ["publish"],
+    [`--tag=rhizomatic-v1.4.0-next.1`, `--tag=rhizomatic-v${PRE}`],
+    ["--tag", `rhizomatic-v${PRE}`, "--stable", "--stable"],
+  ]) {
     const r = await run(argv);
     assert.equal(r.code, 1, argv.join(" "));
     assert.deepEqual(r.reg.calls, [], argv.join(" "));
   }
   assert.match((await run(["--tag", `rhizomatic-v${PRE}`, "--dry"])).text, /The argument "--dry" is not known\./);
+  assert.match((await run([`--tag=rhizomatic-v1.4.0-next.1`, `--tag=rhizomatic-v${PRE}`])).text, /--tag is given twice/);
 });
 
 test("the npm adapter always passes an explicit dist-tag to publish and to the final lookup", () => {
@@ -103,10 +113,12 @@ test("the npm adapter always passes an explicit dist-tag to publish and to the f
   const member = order[0];
   reg.publish(member, "next");
   reg.publish(member, "latest");
+  assert.equal(reg.resolveTag("@bombadil/rhizomatic", "next"), "1.0.0");
   assert.equal(reg.resolveTag("@bombadil/rhizomatic", "latest"), "1.0.0");
   assert.deepEqual(seen, [
     "publish --provenance --tag next",
     "publish --provenance --tag latest",
+    "view @bombadil/rhizomatic@next version",
     "view @bombadil/rhizomatic@latest version",
   ]);
 });
