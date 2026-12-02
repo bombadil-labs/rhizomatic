@@ -177,13 +177,18 @@ export function publishOrder(set) {
 // the same keys with the same values, and no other key. An absent map equals an empty map.
 const LOCK_MAPS = [...DEP_FIELDS, "peerDependenciesMeta"];
 const isMap = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-// A map as sorted entries, at every depth, so that key order never makes a difference.
+// The same value with the keys of every object in sorted order, so that key order never makes a
+// difference. An object stays an object and a list stays a list, in its own order.
 const sorted = (v) =>
-  isMap(v)
-    ? Object.entries(v)
-        .sort(([a], [b]) => cmp(a, b))
-        .map(([k, x]) => [k, sorted(x)])
-    : v;
+  Array.isArray(v)
+    ? v.map(sorted)
+    : isMap(v)
+      ? Object.fromEntries(
+          Object.entries(v)
+            .sort(([a], [b]) => cmp(a, b))
+            .map(([k, x]) => [k, sorted(x)]),
+        )
+      : v;
 const mapKey = (map) => JSON.stringify(sorted(map ?? {}));
 // Outside the six workspace entries and the five tier links, every lock entry comes from here.
 export const REGISTRY = "https://registry.npmjs.org/";

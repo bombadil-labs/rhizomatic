@@ -61,7 +61,7 @@ test("the check refuses a stale lockfile: an old version and an old pin", (t) =>
   assert.equal(problems[0], `package-lock.json records rhizomatic-store at version 1.4.0-next.6, not ${BASE}.`);
   assert.equal(
     problems[1],
-    `package-lock.json records the dependencies of rhizomatic-command as [["rhizomatic-algebra","1.4.0-next.6"],["rhizomatic-peer","${BASE}"]], but package.json has [["rhizomatic-algebra","${BASE}"],["rhizomatic-peer","${BASE}"]].`,
+    `package-lock.json records the dependencies of rhizomatic-command as {"rhizomatic-algebra":"1.4.0-next.6","rhizomatic-peer":"${BASE}"}, but package.json has {"rhizomatic-algebra":"${BASE}","rhizomatic-peer":"${BASE}"}.`,
   );
 });
 
@@ -69,7 +69,7 @@ test("the check refuses a lock entry that lost a pin the manifest still has", (t
   const dir = fixture(t);
   edit(join(dir, "package-lock.json"), (lock) => delete lock.packages["packages/command"].dependencies["rhizomatic-peer"]);
   assert.deepEqual(checkReleaseSet(dir).problems, [
-    `package-lock.json records the dependencies of rhizomatic-command as [["rhizomatic-algebra","${BASE}"]], but package.json has [["rhizomatic-algebra","${BASE}"],["rhizomatic-peer","${BASE}"]].`,
+    `package-lock.json records the dependencies of rhizomatic-command as {"rhizomatic-algebra":"${BASE}"}, but package.json has {"rhizomatic-algebra":"${BASE}","rhizomatic-peer":"${BASE}"}.`,
   ]);
 });
 
@@ -77,31 +77,35 @@ test("a lock entry of a workspace package holds exactly the dependency maps of i
   const cases = [
     [
       (entry) => (entry.dependencies["@bombadil/rhizomatic-peer"] = "0.11.0-next.12"),
-      `package-lock.json records the dependencies of rhizomatic-algebra as [["@bombadil/rhizomatic-peer","0.11.0-next.12"],["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]], but package.json has [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]].`,
+      `package-lock.json records the dependencies of rhizomatic-algebra as {"@bombadil/rhizomatic-peer":"0.11.0-next.12","@noble/curves":"^1.6.0","@noble/hashes":"^1.5.0"}, but package.json has {"@noble/curves":"^1.6.0","@noble/hashes":"^1.5.0"}.`,
     ],
     [
       (entry) => (entry.dependencies["left-pad"] = "^1.3.0"),
-      `package-lock.json records the dependencies of rhizomatic-algebra as [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"],["left-pad","^1.3.0"]], but package.json has [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]].`,
+      `package-lock.json records the dependencies of rhizomatic-algebra as {"@noble/curves":"^1.6.0","@noble/hashes":"^1.5.0","left-pad":"^1.3.0"}, but package.json has {"@noble/curves":"^1.6.0","@noble/hashes":"^1.5.0"}.`,
     ],
     [
       (entry) => delete entry.dependencies["@noble/hashes"],
-      `package-lock.json records the dependencies of rhizomatic-algebra as [["@noble/curves","^1.6.0"]], but package.json has [["@noble/curves","^1.6.0"],["@noble/hashes","^1.5.0"]].`,
+      `package-lock.json records the dependencies of rhizomatic-algebra as {"@noble/curves":"^1.6.0"}, but package.json has {"@noble/curves":"^1.6.0","@noble/hashes":"^1.5.0"}.`,
     ],
     [
       (entry) => (entry.devDependencies = { typescript: "^5.7.0" }),
-      `package-lock.json records the devDependencies of rhizomatic-algebra as [["typescript","^5.7.0"]], but package.json has [].`,
+      `package-lock.json records the devDependencies of rhizomatic-algebra as {"typescript":"^5.7.0"}, but package.json has {}.`,
     ],
     [
       (entry) => (entry.peerDependencies = { "left-pad": "*" }),
-      `package-lock.json records the peerDependencies of rhizomatic-algebra as [["left-pad","*"]], but package.json has [].`,
+      `package-lock.json records the peerDependencies of rhizomatic-algebra as {"left-pad":"*"}, but package.json has {}.`,
     ],
     [
       (entry) => (entry.optionalDependencies = { "left-pad": "*" }),
-      `package-lock.json records the optionalDependencies of rhizomatic-algebra as [["left-pad","*"]], but package.json has [].`,
+      `package-lock.json records the optionalDependencies of rhizomatic-algebra as {"left-pad":"*"}, but package.json has {}.`,
     ],
     [
       (entry) => (entry.peerDependenciesMeta = { "left-pad": { optional: true } }),
-      `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as [["left-pad",[["optional",true]]]], but package.json has [].`,
+      `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":{"optional":true}}, but package.json has {}.`,
+    ],
+    [
+      (entry) => (entry.peerDependenciesMeta = [["left-pad", { optional: true }]]),
+      `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as [["left-pad",{"optional":true}]], which is not a map.`,
     ],
     [
       (entry) => (entry.optionalDependencies = false),
@@ -116,6 +120,37 @@ test("a lock entry of a workspace package holds exactly the dependency maps of i
     const dir = fixture(t);
     edit(join(dir, "package-lock.json"), (lock) => change(lock.packages["packages/algebra"]));
     assert.deepEqual(checkReleaseSet(dir).problems, [message]);
+  }
+});
+
+test("the map comparison ignores key order at every depth, keeps list order, and never takes a list for a map", (t) => {
+  const meta = { "left-pad": { optional: true, hint: [{ a: 1, b: 2 }, "x"] } };
+  const cases = [
+    [{ "left-pad": { hint: [{ b: 2, a: 1 }, "x"], optional: true } }, []],
+    [
+      { "left-pad": [["optional", true]] },
+      [
+        `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":[["optional",true]]}, but package.json has {"left-pad":{"hint":[{"a":1,"b":2},"x"],"optional":true}}.`,
+      ],
+    ],
+    [
+      { "left-pad": { optional: true, hint: ["x", { a: 1, b: 2 }] } },
+      [
+        `package-lock.json records the peerDependenciesMeta of rhizomatic-algebra as {"left-pad":{"hint":["x",{"a":1,"b":2}],"optional":true}}, but package.json has {"left-pad":{"hint":[{"a":1,"b":2},"x"],"optional":true}}.`,
+      ],
+    ],
+  ];
+  for (const [locked, problems] of cases) {
+    const dir = fixture(t);
+    edit(join(dir, "packages/algebra/package.json"), (j) => {
+      j.peerDependencies = { "left-pad": "*" };
+      j.peerDependenciesMeta = meta;
+    });
+    edit(join(dir, "package-lock.json"), (lock) => {
+      lock.packages["packages/algebra"].peerDependencies = { "left-pad": "*" };
+      lock.packages["packages/algebra"].peerDependenciesMeta = locked;
+    });
+    assert.deepEqual(checkReleaseSet(dir).problems, problems);
   }
 });
 

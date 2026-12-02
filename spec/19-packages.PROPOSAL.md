@@ -768,8 +768,8 @@ Rules that the checks enforce:
 - The lock entry of each of the six workspace packages holds exactly the dependency maps of its
   manifest: `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` and
   `peerDependenciesMeta`. An extra key or a missing key is refused, under any name.
-- Each of those maps must be a JSON object. The check compares them with their keys sorted at
-  every depth.
+- Each of those maps must be a JSON object. The check ignores the order of keys in an object,
+  at every depth. It keeps the order of a list. A list never equals an object.
 - Every other lock entry comes from `https://registry.npmjs.org/`, except the five tier links. The
   check refuses a `file:` entry, a git entry, another link, another registry and an entry with no
   `resolved` value.
