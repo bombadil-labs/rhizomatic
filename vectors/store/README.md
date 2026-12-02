@@ -1348,7 +1348,7 @@ the purge case shows it.
 ```
 
 The read is refused, and the refusal carries `reason`: the SPEC-17 §5 reason of the anchor
-analysis (`aliased`, `reflection`, `const-group`, `result-sort`, `unknown-schema`). The reader
+analysis (`aliased`, `reflection`, `result-sort`, `unknown-schema`). The reader
 makes **no** store call. It does not fall back to another way of reading.
 
 ### 5.7 What is free
