@@ -284,11 +284,6 @@ describe("anchor analysis (SPEC-17 §5)", () => {
       "reflection",
     ],
     [
-      "a const group over every delta",
-      { op: "group", key: { const: "all" }, in: "input" },
-      "const-group",
-    ],
-    [
       "a DSet result",
       { op: "select", pred: { match: { field: "timestamp", cmp: "gte", const: 0 } }, in: "input" },
       "result-sort",
@@ -503,11 +498,36 @@ describe("an entity named root is an ordinary anchor, never the ambient root", (
   it("a warm view at e0 that reads the entity named root follows a fact landing there", () => {
     const term = parseTerm({
       op: "group",
-      key: { const: "all" },
-      in: { op: "select", pred: { hasPointer: { targetEntity: "root" } }, in: "input" },
+      key: "byTargetContext",
+      in: {
+        op: "select",
+        pred: {
+          and: [
+            { hasPointer: { targetEntity: { var: "root" } } },
+            {
+              inView: {
+                term: { op: "select", pred: { hasPointer: { targetEntity: "root" } }, in: "input" },
+                field: "author",
+                extract: { field: "author" },
+              },
+            },
+          ],
+        },
+        in: "input",
+      },
     });
     const reactor = new Reactor();
     reactor.register("pinned", term, ["e0"], 50, registry);
+    reactor.ingest(
+      makeDelta({
+        timestamp: 1,
+        validFrom: 1,
+        author: AUTHORS[0]!,
+        pointers: [
+          { role: "subject", target: { kind: "entity", entity: { id: "e0", context: "name" } } },
+        ],
+      }),
+    );
     const empty = reactor.materializedHex("pinned", "e0");
     reactor.ingest(
       makeDelta({

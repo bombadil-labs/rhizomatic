@@ -215,19 +215,18 @@
       }
     },
     {
-      "name": "unknown-group-key-field",
+      "name": "removed-group-const-key",
       "parse": "term",
       "input": {
         "op": "group",
         "key": {
-          "const": "x",
-          "extra": true
+          "const": "x"
         },
         "in": "input"
       },
       "error": {
         "kind": "unknown-key",
-        "path": "/key/extra"
+        "path": "/key/const"
       }
     },
     {

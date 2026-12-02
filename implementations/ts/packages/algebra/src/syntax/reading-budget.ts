@@ -160,9 +160,7 @@ export function checkReadingSyntax(schema: Schema, limits: ReadingAppearanceLimi
     });
   }
   function group(value: GroupKey, depth: number): void {
-    node(value, depth, () => {
-      if (value.kind === "const") text(value.prop);
-    });
+    node(value, depth, () => {});
   }
   function term(value: Term, depth: number): void {
     node(value, depth, () => {

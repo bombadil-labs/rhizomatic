@@ -6,9 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::eval::{
-    eval_term, eval_term_at, EvalResult, GroupKey, MaskPolicy, PruneKeep, SchemaRef, Term,
-};
+use crate::eval::{eval_term, eval_term_at, EvalResult, MaskPolicy, PruneKeep, SchemaRef, Term};
 use crate::hview::HView;
 use crate::pred::{Bindings, EntityMatch, Pred, StrMatch};
 use crate::schema::SchemaRegistry;
@@ -86,7 +84,6 @@ pub fn scope_ids<'a>(
 pub enum UnanchoredReason {
     Aliased,
     Reflection,
-    ConstGroup,
     ActsFor,
     UnknownSchema,
     ResultSort,
@@ -97,7 +94,6 @@ impl UnanchoredReason {
         match self {
             Self::Aliased => "aliased",
             Self::Reflection => "reflection",
-            Self::ConstGroup => "const-group",
             Self::ActsFor => "acts-for",
             Self::UnknownSchema => "unknown-schema",
             Self::ResultSort => "result-sort",
@@ -227,18 +223,7 @@ impl Analyzer<'_> {
                 }
                 self.walk(of, b)
             }
-            Term::Group { key, of } => {
-                if let GroupKey::Const(_) = key {
-                    let entity = match of.as_ref() {
-                        Term::Select { pred, .. } => pinned_entity(pred, b),
-                        _ => None,
-                    };
-                    if let Pin::Entity(entity) = entity.ok_or(UnanchoredReason::ConstGroup)? {
-                        self.anchors.insert(entity);
-                    }
-                }
-                self.walk(of, b)
-            }
+            Term::Group { of, .. } => self.walk(of, b),
             Term::Prune { keep, of } => {
                 if let PruneKeep::Match(m) = keep {
                     check_str(Some(m))?;
@@ -266,7 +251,7 @@ impl Analyzer<'_> {
 }
 
 /// Static check (SPEC-17 §5): is every place this term reads deltas tied to an entity it can name?
-/// Returns its static anchors (constant `inView`, `group const` and `fix` entities), sorted.
+/// Returns its static anchors (constant `inView` and `fix` entities), sorted.
 /// Referenced schema bodies are walked through the registry.
 pub fn anchor_analysis(
     term: &Term,

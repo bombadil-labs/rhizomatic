@@ -58,7 +58,6 @@ export function scopeIds(
 export type UnanchoredReason =
   | "aliased"
   | "reflection"
-  | "const-group"
   | "acts-for"
   | "unknown-schema"
   | "result-sort";
@@ -103,7 +102,7 @@ const checkStr = (m: StrMatch | undefined): void => {
 
 /**
  * Static check (SPEC-17 §5): is every place this term reads deltas tied to an entity it can name?
- * Returns its static anchors (constant `inView`, `group const` and `fix` entities), sorted.
+ * Returns its static anchors (constant `inView` and `fix` entities), sorted.
  * Referenced schema bodies are walked through the registry.
  */
 export function anchorAnalysis(
@@ -166,15 +165,9 @@ export function anchorAnalysis(
         if (t.policy.kind === "trust") pred(t.policy.pred, b);
         walk(t.of, b);
         return;
-      case "group": {
-        if (t.key.kind === "const") {
-          const entity = t.of.kind === "select" ? pinnedEntity(t.of.pred, b) : undefined;
-          if (entity === undefined) throw new Unanchored("const-group");
-          if (entity !== AMBIENT) anchors.add(entity);
-        }
+      case "group":
         walk(t.of, b);
         return;
-      }
       case "prune":
         if (t.keep !== "all") checkStr(t.keep);
         walk(t.of, b);

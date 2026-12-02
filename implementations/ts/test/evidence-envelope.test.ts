@@ -196,7 +196,7 @@ describe("SPEC-16 shared envelope vectors", () => {
       {
         name: "Fixed",
         alg: 1,
-        body: { kind: "group", key: { kind: "const", prop: "value" }, of: { kind: "input" } },
+        body: { kind: "group", key: { kind: "byTargetContext" }, of: { kind: "input" } },
       },
     ]);
     const fixed = evalTermRaw(

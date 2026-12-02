@@ -123,7 +123,7 @@ const configuration = describe(0, "endpoint/1", {
 });
 const boot = { configuration, declarations, bindings: [scopedBinding.delta, fullBinding.delta] };
 
-// --- programs: a bed that expands its plants, and an unanchored const group -----------------
+// --- programs: a bed that expands its plants, and an unanchored reflection -----------------
 function definition(kind: "hyper" | "reading", bodyHex: string, name: string): Delta {
   const ns = kind === "hyper" ? "hyperschema" : "schema";
   return signClaims(
@@ -161,7 +161,15 @@ const bedTree = parseTerm({
   reading: "Plant",
   in: leafJson,
 });
-const unanchored = parseTerm({ op: "group", key: { const: "all" }, in: "input" });
+const unanchored = parseTerm({
+  op: "group",
+  key: "byTargetContext",
+  in: {
+    op: "select",
+    pred: { inView: { term: "input", field: "author", extract: { field: "author" } } },
+    in: "input",
+  },
+});
 const reading = (name: string) =>
   parseSchema({ name, alg: 1, props: {}, default: { pick: { order: { byTimestamp: "desc" } } } });
 const program = (top: ReturnType<typeof parseTerm>, name: string, children: Delta[] = []) => {

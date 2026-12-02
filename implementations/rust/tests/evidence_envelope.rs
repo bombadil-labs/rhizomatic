@@ -152,7 +152,7 @@ fn actual_fix_root() {
             name: "Fixed".into(),
             alg: 1,
             body: rhizomatic::term_json::parse_term(
-                &json!({"op":"group","key":{"const":"value"},"in":"input"}),
+                &json!({"op":"group","key":"byTargetContext","in":"input"}),
             )
             .unwrap(),
         }],

@@ -407,8 +407,19 @@ fn a_grant_after_a_strike_refreshes_the_trust_view() {
 fn an_entity_named_root_is_an_ordinary_anchor() {
     let term = parse_term(&serde_json::json!({
         "op": "group",
-        "key": { "const": "all" },
-        "in": { "op": "select", "pred": { "hasPointer": { "targetEntity": "root" } }, "in": "input" }
+        "key": "byTargetContext",
+        "in": {
+            "op": "select",
+            "pred": { "and": [
+                { "hasPointer": { "targetEntity": { "var": "root" } } },
+                { "inView": {
+                    "term": { "op": "select", "pred": { "hasPointer": { "targetEntity": "root" } }, "in": "input" },
+                    "field": "author",
+                    "extract": { "field": "author" }
+                } }
+            ] },
+            "in": "input"
+        }
     }))
     .unwrap();
     let registry = property_registry();
@@ -422,6 +433,20 @@ fn an_entity_named_root_is_an_ordinary_anchor() {
             Some(registry.clone()),
         )
         .unwrap();
+    let at_e0 = Claims {
+        timestamp: 1.0,
+        valid_from: 1.0,
+        valid_until: None,
+        author: AUTHORS[0].to_string(),
+        pointers: vec![Pointer {
+            role: "subject".to_string(),
+            target: Target::Entity(EntityRef {
+                id: "e0".to_string(),
+                context: Some("name".to_string()),
+            }),
+        }],
+    };
+    reactor.ingest(make_delta(at_e0, None).unwrap());
     let empty = reactor
         .materialized_hex("pinned", "e0")
         .unwrap()

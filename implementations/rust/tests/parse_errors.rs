@@ -60,3 +60,23 @@ fn a_term_that_says_difference_is_refused_and_names_select_with_not_and_issue_20
     assert!(error.message.contains("{\"not\": q}"), "{}", error.message);
     assert!(error.message.contains("issue #202"), "{}", error.message);
 }
+
+#[test]
+fn a_group_key_const_is_refused_and_names_by_target_context_by_role_and_issue_202() {
+    let raw = serde_json::json!({ "op": "group", "key": { "const": "all" }, "in": "input" });
+    let error = parse_term_diagnostic(&raw).expect_err("a group key const must be refused");
+    assert_eq!(error.kind.as_str(), "unknown-key");
+    assert_eq!(error.path, "/key/const");
+    assert!(
+        error.message.contains("group key `const` was removed"),
+        "{}",
+        error.message
+    );
+    assert!(
+        error.message.contains("\"byTargetContext\""),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("\"byRole\""), "{}", error.message);
+    assert!(error.message.contains("issue #202"), "{}", error.message);
+}

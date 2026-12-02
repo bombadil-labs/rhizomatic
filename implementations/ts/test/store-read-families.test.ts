@@ -274,7 +274,7 @@ describe("the second run reaches every evaluation case", () => {
       "eval-setalgebra.json": { anchored: 0, fullSurface: 4 },
       "eval-relational.json": { anchored: 0, fullSurface: 9 },
       "eval-reflective.json": { anchored: 0, fullSurface: 5 },
-      "eval-hview.json": { anchored: 10, fullSurface: 1 },
+      "eval-hview.json": { anchored: 10, fullSurface: 0 },
       "eval-expand.json": { anchored: 8, fullSurface: 0 },
       "eval-holes.json": { anchored: 6, fullSurface: 0 },
       "eval-aliased.json": { anchored: 0, fullSurface: 9 },

@@ -434,12 +434,22 @@ function parseSchemaImpl(raw: unknown): Schema {
   };
 }
 
+const REMOVED_GROUP_CONST =
+  "the group key `const` was removed from the algebra (rhizomatic issue #202); group with " +
+  '"byTargetContext" or "byRole", which file the deltas that point at the root';
+
 function parseGroupKey(raw: unknown): GroupKey {
   if (raw === "byTargetContext") return { kind: "byTargetContext" };
   if (raw === "byRole") return { kind: "byRole" };
-  const { o } = oneTag(raw, ["const"], "group.key");
-  if (typeof o["const"] !== "string") throw new Error("group.key const must be a string");
-  return { kind: "const", prop: o["const"] };
+  if (
+    typeof raw === "object" &&
+    raw !== null &&
+    Object.prototype.hasOwnProperty.call(raw, "const")
+  ) {
+    throw new ParseError("unknown-key", REMOVED_GROUP_CONST, raw, "const");
+  }
+  asObject(raw, "group.key", []);
+  throw new Error('group.key must be "byTargetContext" or "byRole"');
 }
 
 function parseSchemaRef(raw: unknown): SchemaRefT {

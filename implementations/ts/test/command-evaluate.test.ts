@@ -376,7 +376,7 @@ describe("shared command exact evaluation scenarios", () => {
           }
           case "exact_definition_act": {
             const newer = publishTerm(
-              { kind: "group", key: { kind: "const", prop: "renamed" }, of: { kind: "input" } },
+              { kind: "group", key: { kind: "byRole" }, of: { kind: "input" } },
               "fixture.Generic",
               2,
             );

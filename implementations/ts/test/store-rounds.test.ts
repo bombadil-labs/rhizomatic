@@ -308,7 +308,7 @@ describe("round vectors: the document", () => {
     expect(document.cases.length).toBeGreaterThanOrEqual(21);
     expect(document.interleaved.length).toBeGreaterThanOrEqual(4);
     expect(MODES).toHaveLength(5);
-    expect(document.refusals.length).toBeGreaterThanOrEqual(5);
+    expect(document.refusals.length).toBeGreaterThanOrEqual(4);
     expect(FIELD_SUBSETS).toHaveLength(8);
     expect(pick("the-whole-garden").expect.rounds).toHaveLength(4);
   });

@@ -251,7 +251,6 @@ pub fn term_to_json(term: &Term) -> Value {
             let key = match key {
                 GroupKey::ByTargetContext => json!("byTargetContext"),
                 GroupKey::ByRole => json!("byRole"),
-                GroupKey::Const(s) => json!({ "const": s }),
             };
             json!({ "op": "group", "key": key, "in": term_to_json(of) })
         }

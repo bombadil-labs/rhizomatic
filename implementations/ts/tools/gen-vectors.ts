@@ -1308,10 +1308,11 @@ const strictKeyRejects: Array<{ name: string; spec: string; reason: string; term
     term: sel1({ inView: { term: "input", field: "author", extract: { role: "r", path: "p" } } }),
   },
   {
-    name: "groupkey-unknown-key",
-    spec: "SPEC-2 §8 / E19",
-    reason: "`const` is the only key of an object group key",
-    term: { op: "group", key: { const: "p", fallback: "q" }, in: "input" },
+    name: "groupkey-const-removed",
+    spec: "SPEC-2 §8 / E19 / E25",
+    reason:
+      'the group key `const` was removed (issue #202); a group key is "byTargetContext" or "byRole"',
+    term: { op: "group", key: { const: "p" }, in: "input" },
   },
   {
     name: "schemaref-unknown-key",
@@ -1472,16 +1473,6 @@ const hviewCases: Array<{
     spec: "SPEC-2 §4.4 / E6",
     root: MATRIX,
     term: { op: "group", key: "byRole", in: sel({ hasPointer: { targetEntity: MATRIX } }) },
-  },
-  {
-    name: "group-const-bags-everything",
-    spec: "SPEC-2 §4.4 / E6 (const files without a filing pointer)",
-    root: MATRIX,
-    term: {
-      op: "group",
-      key: { const: "claims" },
-      in: sel({ match: { field: "author", cmp: "eq", const: A } }),
-    },
   },
   {
     name: "group-threads-annotate-tags",
@@ -3597,10 +3588,10 @@ const parseErrorCases = [
     error: { kind: "unknown-key", path: "/schema/props/title/pick/extra" },
   },
   {
-    name: "unknown-group-key-field",
+    name: "removed-group-const-key",
     parse: "term",
-    input: { op: "group", key: { const: "x", extra: true }, in: "input" },
-    error: { kind: "unknown-key", path: "/key/extra" },
+    input: { op: "group", key: { const: "x" }, in: "input" },
+    error: { kind: "unknown-key", path: "/key/const" },
   },
   {
     name: "unknown-inview-extract-key",

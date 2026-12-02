@@ -68,7 +68,16 @@ proptest! {
     #[test]
     fn incremental_equals_batch_after_every_ingest(seed in any::<u64>()) {
         let (deltas, reg, body) = world();
-        let bag = parse_term(&json!({ "op": "group", "key": { "const": "all" }, "in": "input" })).unwrap();
+        let bag = parse_term(&json!({
+            "op": "group",
+            "key": "byTargetContext",
+            "in": {
+                "op": "select",
+                "pred": { "inView": { "term": "input", "field": "author", "extract": { "field": "author" } } },
+                "in": "input"
+            }
+        }))
+        .unwrap();
 
         let mut perm = deltas.clone();
         let mut s = seed;

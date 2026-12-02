@@ -165,8 +165,7 @@ export function termToJson(term: Term): unknown {
       return { op: "mask", policy, in: termToJson(term.of) };
     }
     case "group": {
-      const key = term.key.kind === "const" ? { const: term.key.prop } : term.key.kind;
-      return { op: "group", key, in: termToJson(term.of) };
+      return { op: "group", key: term.key.kind, in: termToJson(term.of) };
     }
     case "prune":
       return {

@@ -34,8 +34,16 @@ const n1 = makeDelta(makeNegationClaims("did:key:zNeg", 900, c1.id));
 const n2 = makeDelta(makeNegationClaims("did:key:zNeg", 950, n1.id));
 const allDeltas: Delta[] = [...baseDeltas, n1, n2];
 
-// A non-anchored term: group(const) bags every delta — must dispatch broadly.
-const bagTerm = parseTerm({ op: "group", key: { const: "all" }, in: "input" });
+// A non-anchored term: a reflection over every delta — must dispatch broadly.
+const bagTerm = parseTerm({
+  op: "group",
+  key: "byTargetContext",
+  in: {
+    op: "select",
+    pred: { inView: { term: "input", field: "author", extract: { field: "author" } } },
+    in: "input",
+  },
+});
 
 function batchHex(term: Term, set: DeltaSet, root: string): string {
   return resultCanonicalHex(evalTerm(term, set, 1_000_000_000_000_000, root, registry));
@@ -131,14 +139,14 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
     const now = 1_000_000_000_000_000;
     const emptyBag = parseTerm({
       op: "group",
-      key: { const: "all" },
+      key: "byTargetContext",
       in: { op: "select", pred: "false", in: "input" },
     });
     let include = false;
     r.register("external", bagTerm, ["movie:matrix"], now, undefined, () => ({
       term: include ? bagTerm : emptyBag,
     }));
-    expect(r.ingest(baseDeltas[0]!).status).toBe("accepted");
+    expect(r.ingest(byName.get("m1-matrix-title")!).status).toBe("accepted");
     const events: import("../packages/peer/src/reactor/reactor.js").MaterializationChange[] = [];
     r.subscribe("external", (change) => events.push(change));
     const before = r.materializedHex("external", "movie:matrix");
@@ -151,7 +159,7 @@ describe("incremental equivalence (SPEC-4 §1 — the defining contract)", () =>
       {
         materialization: "external",
         root: "movie:matrix",
-        changedProps: ["all"],
+        changedProps: ["title"],
         responsibleDeltaIds: [],
         newHex: r.materializedHex("external", "movie:matrix"),
       },

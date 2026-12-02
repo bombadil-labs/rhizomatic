@@ -3555,8 +3555,7 @@
         return { op: "mask", policy, in: termToJson(term.of) };
       }
       case "group": {
-        const key = term.key.kind === "const" ? { const: term.key.prop } : term.key.kind;
-        return { op: "group", key, in: termToJson(term.of) };
+        return { op: "group", key: term.key.kind, in: termToJson(term.of) };
       }
       case "prune":
         return {
@@ -4006,12 +4005,15 @@
       ...alg !== void 0 ? { alg } : {}
     };
   }
+  var REMOVED_GROUP_CONST = 'the group key `const` was removed from the algebra (rhizomatic issue #202); group with "byTargetContext" or "byRole", which file the deltas that point at the root';
   function parseGroupKey(raw) {
     if (raw === "byTargetContext") return { kind: "byTargetContext" };
     if (raw === "byRole") return { kind: "byRole" };
-    const { o } = oneTag(raw, ["const"], "group.key");
-    if (typeof o["const"] !== "string") throw new Error("group.key const must be a string");
-    return { kind: "const", prop: o["const"] };
+    if (typeof raw === "object" && raw !== null && Object.prototype.hasOwnProperty.call(raw, "const")) {
+      throw new ParseError("unknown-key", REMOVED_GROUP_CONST, raw, "const");
+    }
+    asObject(raw, "group.key", []);
+    throw new Error('group.key must be "byTargetContext" or "byRole"');
   }
   function parseSchemaRef(raw) {
     if (typeof raw === "string") return { kind: "name", name: raw };
@@ -4543,10 +4545,6 @@
       }
     };
     for (const d of operand.set) {
-      if (key.kind === "const") {
-        file(key.prop, d);
-        continue;
-      }
       for (const ptr of d.claims.pointers) {
         if (ptr.target.kind !== "entity" || ptr.target.entity.id !== root) continue;
         if (key.kind === "byTargetContext") {
@@ -4915,15 +4913,9 @@
           if (t.policy.kind === "trust") pred(t.policy.pred, b);
           walk(t.of, b);
           return;
-        case "group": {
-          if (t.key.kind === "const") {
-            const entity = t.of.kind === "select" ? pinnedEntity(t.of.pred, b) : void 0;
-            if (entity === void 0) throw new Unanchored("const-group");
-            if (entity !== AMBIENT) anchors.add(entity);
-          }
+        case "group":
           walk(t.of, b);
           return;
-        }
         case "prune":
           if (t.keep !== "all") checkStr(t.keep);
           walk(t.of, b);

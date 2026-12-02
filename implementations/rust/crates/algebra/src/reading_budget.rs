@@ -1,6 +1,6 @@
 //! Explicit semantic AST occurrences, plus a byte lower bound before serialization.
 //! Metadata/containers add no AST nodes. Their actual data still consumes artifact bytes.
-use crate::eval::{GroupKey, MaskPolicy, PruneKeep, SchemaRef, Term};
+use crate::eval::{MaskPolicy, PruneKeep, SchemaRef, Term};
 use crate::evidence_codec::{limit, ReadingAppearanceLimits, Result, INVALID};
 use crate::pred::{EntityMatch, Field, InViewExtract, MatchConst, Param, Pred, StrMatch, ValMatch};
 use crate::resolution::{Order, Policy, Schema};
@@ -216,11 +216,8 @@ impl Counter {
                 }
                 self.term(of, d + 1)?;
             }
-            Term::Group { key, of } => {
+            Term::Group { of, .. } => {
                 self.node(d + 1)?;
-                if let GroupKey::Const(s) = key {
-                    self.text(s)?;
-                }
                 self.term(of, d + 1)?;
             }
             Term::Prune { keep, of } => {

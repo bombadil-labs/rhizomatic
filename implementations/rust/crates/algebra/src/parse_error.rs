@@ -102,7 +102,7 @@ pub(crate) fn diagnose_term(raw: &Value, path: &str) -> Option<ParseError> {
         }
         "group" => {
             if let Some(key) = o.get("key") {
-                if let Some(err) = diagnose_tag(key, &at(path, "key"), &["const"]) {
+                if let Some(err) = diagnose_tag(key, &at(path, "key"), &[]) {
                     return Some(err);
                 }
             }

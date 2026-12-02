@@ -352,10 +352,6 @@ function evalGroup(
     }
   };
   for (const d of operand.set) {
-    if (key.kind === "const") {
-      file(key.prop, d);
-      continue;
-    }
     for (const ptr of d.claims.pointers) {
       if (ptr.target.kind !== "entity" || ptr.target.entity.id !== root) continue;
       if (key.kind === "byTargetContext") {
