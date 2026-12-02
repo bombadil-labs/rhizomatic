@@ -31,7 +31,8 @@ version.
   3. `rhizomatic.derived.from` is a content hash. The id of each derived delta that carries it
      changes.
   4. Policy negations carry provenance. The id of each policy negation changes.
-  5. A suspended derivation binding stays suspended after a restart. A lift resumes it.
+  5. A suspended derivation binding stays suspended after a restart. It resumes when the derived
+     author has lifted each suspension annotation that is not yet lifted.
   6. A function output may not use a reserved role, except the `rhizomatic.alias` family.
   7. The installed file paths change. Only a consumer that loads a file by its path is affected.
 - The consumer trial: the ATProto bridge `rhizomatic-atp` installed the six tarballs of this
@@ -132,8 +133,9 @@ version.
   When an earlier binding in the same drain had changed the watched view, that snapshot was not
   the view that the function read.
 - The id changes for each derived delta that carries `rhizomatic.derived.from`, and for each
-  delta that the host builds to name it, for example a policy negation. A suspension delta keeps
-  its id. No migration ships.
+  delta that the host builds to name it, for example a policy negation. This change alone does
+  not change the id of a suspension delta. The clock change of this release does. No migration
+  ships.
 - `derivedClaims` still takes the view's canonical hex, and hashes it. Malformed hex throws.
 - `verifyPureDerivation` refuses a view hex that is not the canonical hex of the given view.
 
