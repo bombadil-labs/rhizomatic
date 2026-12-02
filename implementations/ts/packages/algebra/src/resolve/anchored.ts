@@ -3,7 +3,7 @@
 // unchanged; this module chooses its input. The scope lemma (SPEC-17 §4) is what makes the
 // answer identical: S(E) is closed under every negation chain that decides a member.
 
-import { checkGroupKey, unknownTermKind } from "../syntax/term-analysis.js";
+import { TERM_KINDS, checkGroupKey, unknownTermKind } from "../syntax/term-analysis.js";
 import type { HView } from "../algebra/hview.js";
 import { compareUtf8 } from "../delta/cbor.js";
 import { DeltaSet } from "../delta/set.js";
@@ -193,8 +193,7 @@ export function anchorAnalysis(
   // Discovery reads the gathered HView; a DSet or bare View result shows no anchors.
   const top = term.kind === "resolve" ? term.of : term;
   if (top.kind !== "group" && top.kind !== "prune" && top.kind !== "expand" && top.kind !== "fix") {
-    const dset = ["input", "select", "union", "intersect", "mask"];
-    if (!dset.includes(top.kind)) unknownTermKind(top as never);
+    if (!TERM_KINDS.has(top.kind)) unknownTermKind(top as never);
     return { anchored: false, reason: "result-sort" };
   }
   try {

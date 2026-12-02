@@ -10,6 +10,7 @@ import type { Term } from "../packages/algebra/src/syntax/model.js";
 import { termCanonicalHex, termToJson } from "../packages/algebra/src/syntax/term-io.js";
 import { lowerPrincipalTerm } from "../packages/peer/src/principal/term.js";
 import { publishHyperSchemaClaims } from "../packages/algebra/src/schema-load/schema-deltas.js";
+import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const removed = { kind: "difference", of: { kind: "input" }, without: { kind: "input" } };
 const grouped = { kind: "group", key: { kind: "byRole" }, of: removed } as unknown as Term;
@@ -65,5 +66,17 @@ describe("a native group with the removed const key is refused by every public w
   });
   it("lowerPrincipalTerm throws instead of copying the key", () => {
     expect(() => lowerPrincipalTerm(constGroup, new DeltaSet(), 1, () => [])).toThrow(keyRefusal);
+  });
+});
+
+describe("the unknown-kind guards let every known kind through", () => {
+  it("anchorAnalysis of resolve(S, resolve(S, group(byRole, input))) is result-sort, as on main", () => {
+    const S = { props: {}, default: { pick: { order: "lexById" } } };
+    const term = parseTerm({
+      op: "resolve",
+      schema: S,
+      in: { op: "resolve", schema: S, in: { op: "group", key: "byRole", in: "input" } },
+    });
+    expect(anchorAnalysis(term)).toEqual({ anchored: false, reason: "result-sort" });
   });
 });
