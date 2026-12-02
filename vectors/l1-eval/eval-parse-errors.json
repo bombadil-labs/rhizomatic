@@ -255,6 +255,76 @@
       }
     },
     {
+      "name": "removed-group-const-key-wins-over-another-field",
+      "parse": "term",
+      "input": {
+        "op": "group",
+        "key": {
+          "a": 0,
+          "const": "p"
+        },
+        "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/key/const"
+      }
+    },
+    {
+      "name": "unknown-group-key-field",
+      "parse": "term",
+      "input": {
+        "op": "group",
+        "key": {
+          "extra": true
+        },
+        "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/key/extra"
+      }
+    },
+    {
+      "name": "removed-group-const-key-under-a-valid-actsfor-reading",
+      "parse": "term",
+      "input": {
+        "op": "resolve",
+        "schema": {
+          "props": {},
+          "default": {
+            "pick": {
+              "order": {
+                "byPred": {
+                  "pred": {
+                    "actsFor": {
+                      "root": "ed25519:0000000000000000000000000000000000000000000000000000000000000000",
+                      "policy": {
+                        "kind": "exact",
+                        "scope": "s"
+                      }
+                    }
+                  },
+                  "then": "lexById"
+                }
+              }
+            }
+          }
+        },
+        "in": {
+          "op": "group",
+          "key": {
+            "const": "p"
+          },
+          "in": "input"
+        }
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/in/key/const"
+      }
+    },
+    {
       "name": "unknown-inview-extract-key",
       "parse": "pred",
       "input": {

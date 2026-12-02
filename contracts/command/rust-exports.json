@@ -25201,6 +25201,21 @@
     },
     {
       "crate": "rhizomatic-algebra",
+      "definedAt": "crate::parse_error::ParseErrorKind::UnknownKey",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "syntax",
+      "rawTarget": "crate::parse_error::ParseErrorKind::UnknownKey",
+      "resolvedTarget": "crate::parse_error::ParseErrorKind::UnknownKey",
+      "route": "parse_error",
+      "source": "implementations/rust/crates/algebra/src/parse_error.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "diagnose_term",
+      "target": "crate::parse_error::ParseErrorKind::UnknownKey",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-algebra",
       "definedAt": "crate::parse_error::ParseErrorKind::UnknownOp",
       "definitionOwner": "delta",
       "form": "syn-resolved-path",

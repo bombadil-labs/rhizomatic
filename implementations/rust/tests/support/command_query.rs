@@ -556,7 +556,53 @@ fn catalog_queries_are_ordinary_and_need_no_journal_read() {
     let View::Arr(configurations) = &fields["rhizomatic.command.receiver"] else {
         panic!("receiver array")
     };
-    assert_eq!(configurations.len(), 1);
+    let [View::Obj(configuration)] = configurations.as_slice() else {
+        panic!("one configuration")
+    };
+    assert_eq!(
+        configuration["rhizomatic.command.kind"],
+        View::Prim(Primitive::Str("endpoint/1".into()))
+    );
+    let mut installed: Vec<String> = r.declarations.iter().map(|d| d.id.clone()).collect();
+    installed.sort();
+    assert_eq!(
+        configuration["rhizomatic.command.installed"],
+        View::Arr(
+            installed
+                .iter()
+                .map(|id| View::Prim(Primitive::Str(id.clone())))
+                .collect()
+        )
+    );
+    // Each installed declaration is read at the entity it names.
+    for declaration in &r.declarations {
+        let name = declaration
+            .claims
+            .pointers
+            .iter()
+            .find_map(|ptr| match (&ptr.target, ptr.role.as_str()) {
+                (Target::Entity(e), "rhizomatic.command.name") => Some(e.id.clone()),
+                _ => None,
+            })
+            .expect("a declaration names its operation");
+        let mut at_name = a.clone();
+        at_name.root = name.clone();
+        let out = observed_query(&r, &mut s, &p, at_name);
+        let View::Obj(fields) = value(&out) else {
+            panic!("obj")
+        };
+        let View::Arr(declarations) = &fields["rhizomatic.command.name"] else {
+            panic!("declaration array at {name}")
+        };
+        let [View::Obj(found)] = declarations.as_slice() else {
+            panic!("one declaration at {name}")
+        };
+        assert_eq!(
+            found["rhizomatic.command.kind"],
+            View::Prim(Primitive::Str("operation/1".into()))
+        );
+    }
+    assert_eq!(r.declarations.len() + 1, r.endpoint.catalog().len());
     assert_eq!(s.reads.get(), 0);
     assert_eq!(r.endpoint.catalog().len(), 3);
     let out = observed_query(&r, &mut s, &p, arguments(&p));

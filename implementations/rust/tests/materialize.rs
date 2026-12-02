@@ -66,18 +66,33 @@ fn batch_hex(term: &Term, set: &DeltaSet, root: &str, reg: &SchemaRegistry) -> S
 
 proptest! {
     #[test]
-    fn incremental_equals_batch_after_every_ingest(seed in any::<u64>()) {
-        let (deltas, reg, body) = world();
+    fn incremental_equals_batch_after_every_ingest_and_an_off_root_grant_refreshes_a_non_anchored_view(seed in any::<u64>()) {
+        let (mut deltas, reg, body) = world();
+        // A claim counts only when its author is named by some grantee pointer, wherever the
+        // grant points. The grant points at "grants" and enables Alice's existing matrix claims.
         let bag = parse_term(&json!({
             "op": "group",
             "key": "byTargetContext",
             "in": {
                 "op": "select",
-                "pred": { "inView": { "term": "input", "field": "author", "extract": { "field": "author" } } },
+                "pred": { "inView": {
+                    "term": { "op": "select", "pred": { "hasPointer": { "role": { "exact": "grantee" } } }, "in": "input" },
+                    "field": "author",
+                    "extract": { "role": "grantee" }
+                } },
                 "in": "input"
             }
         }))
         .unwrap();
+        deltas.push(make_delta(parse_claims(&json!({
+            "timestamp": 960,
+            "validFrom": 960,
+            "author": "did:key:zGrantor",
+            "pointers": [
+                { "role": "subject", "target": { "id": "grants", "context": "grant" } },
+                { "role": "grantee", "target": "did:key:zAlice" }
+            ]
+        })).unwrap(), None).unwrap());
 
         let mut perm = deltas.clone();
         let mut s = seed;

@@ -170,6 +170,18 @@
       }
     },
     {
+      "name": "groupkey-unknown-key",
+      "spec": "SPEC-2 §8 / E19",
+      "reason": "`extra` is not a key of a group key; a group key is \"byTargetContext\" or \"byRole\"",
+      "term": {
+        "op": "group",
+        "key": {
+          "extra": true
+        },
+        "in": "input"
+      }
+    },
+    {
       "name": "groupkey-const-removed",
       "spec": "SPEC-2 §8 / E19 / E25",
       "reason": "the group key `const` was removed (issue #202); a group key is \"byTargetContext\" or \"byRole\"",

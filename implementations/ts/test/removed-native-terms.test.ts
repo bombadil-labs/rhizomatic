@@ -9,6 +9,7 @@ import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
 import type { Term } from "../packages/algebra/src/syntax/model.js";
 import { termCanonicalHex, termToJson } from "../packages/algebra/src/syntax/term-io.js";
 import { lowerPrincipalTerm } from "../packages/peer/src/principal/term.js";
+import { publishHyperSchemaClaims } from "../packages/algebra/src/schema-load/schema-deltas.js";
 
 const removed = { kind: "difference", of: { kind: "input" }, without: { kind: "input" } };
 const grouped = { kind: "group", key: { kind: "byRole" }, of: removed } as unknown as Term;
@@ -33,5 +34,36 @@ describe("a native difference term is refused by every public walker", () => {
   });
   it("SchemaRegistry.build throws", () => {
     expect(() => SchemaRegistry.build([{ name: "Old", alg: 1, body: grouped }])).toThrow(refusal);
+  });
+});
+
+const constGroup = {
+  kind: "group",
+  key: { kind: "const", prop: "all" },
+  of: { kind: "input" },
+} as unknown as Term;
+const keyRefusal = /unknown group key kind "const".*issue #202/;
+
+describe("a native group with the removed const key is refused by every public walker", () => {
+  it("evalTerm throws instead of filing by role", () => {
+    expect(() => evalTerm(constGroup, new DeltaSet(), 1, "r")).toThrow(keyRefusal);
+  });
+  it("anchorAnalysis throws", () => {
+    expect(() => anchorAnalysis(constGroup)).toThrow(keyRefusal);
+  });
+  it("SchemaRegistry.build throws", () => {
+    expect(() => SchemaRegistry.build([{ name: "Old", alg: 1, body: constGroup }])).toThrow(
+      keyRefusal,
+    );
+  });
+  it("the term encoder throws and emits no bytes", () => {
+    expect(() => termToJson(constGroup)).toThrow(keyRefusal);
+    expect(() => termCanonicalHex(constGroup)).toThrow(keyRefusal);
+    expect(() =>
+      publishHyperSchemaClaims({ name: "Old", alg: 1, body: constGroup }, "Old", "did:key:z", 1),
+    ).toThrow(keyRefusal);
+  });
+  it("lowerPrincipalTerm throws instead of copying the key", () => {
+    expect(() => lowerPrincipalTerm(constGroup, new DeltaSet(), 1, () => [])).toThrow(keyRefusal);
   });
 });

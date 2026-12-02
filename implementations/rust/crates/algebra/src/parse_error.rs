@@ -102,7 +102,13 @@ pub(crate) fn diagnose_term(raw: &Value, path: &str) -> Option<ParseError> {
         }
         "group" => {
             if let Some(key) = o.get("key") {
-                if let Some(err) = diagnose_tag(key, &at(path, "key"), &[]) {
+                let kpath = at(path, "key");
+                // The removed key wins over any other field, as in the TS parser (issue #202).
+                if key.get("const").is_some() {
+                    let cpath = at(&kpath, "const");
+                    return Some(fault(ParseErrorKind::UnknownKey, cpath, Some("const")));
+                }
+                if let Some(err) = diagnose_tag(key, &kpath, &[]) {
                     return Some(err);
                 }
             }

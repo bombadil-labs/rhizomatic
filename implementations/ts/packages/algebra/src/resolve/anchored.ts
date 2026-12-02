@@ -3,7 +3,7 @@
 // unchanged; this module chooses its input. The scope lemma (SPEC-17 §4) is what makes the
 // answer identical: S(E) is closed under every negation chain that decides a member.
 
-import { unknownTermKind } from "../syntax/term-analysis.js";
+import { checkGroupKey, unknownTermKind } from "../syntax/term-analysis.js";
 import type { HView } from "../algebra/hview.js";
 import { compareUtf8 } from "../delta/cbor.js";
 import { DeltaSet } from "../delta/set.js";
@@ -167,6 +167,7 @@ export function anchorAnalysis(
         walk(t.of, b);
         return;
       case "group":
+        checkGroupKey(t.key);
         walk(t.of, b);
         return;
       case "prune":

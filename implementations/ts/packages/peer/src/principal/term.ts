@@ -5,7 +5,7 @@ import type { DeltaSet } from "rhizomatic-algebra";
 import type { SchemaRegistry } from "rhizomatic-algebra";
 import type { Order, Policy, Schema, Term } from "rhizomatic-algebra";
 import type { Bindings } from "rhizomatic-algebra/internal";
-import { unknownTermKind } from "rhizomatic-algebra/internal";
+import { checkGroupKey, unknownTermKind } from "rhizomatic-algebra/internal";
 import type { Pred, StrMatch } from "rhizomatic-algebra";
 import { authorsForPrincipal, type PrincipalSuppression } from "./read.js";
 
@@ -156,6 +156,7 @@ export function lowerPrincipalTerm(
           of: lowerTerm(node.of),
         };
       case "group":
+        checkGroupKey(node.key);
         return { ...node, of: lowerTerm(node.of) };
       default:
         return unknownTermKind(node);

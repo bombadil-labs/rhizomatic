@@ -389,6 +389,7 @@
         "syntax": {
           "values": [
             "bindReadingVariables",
+            "checkGroupKey",
             "evalPredOn",
             "termContainsInView",
             "unknownTermKind"
@@ -410,6 +411,7 @@
         "bytesToHex": "delta/hash.ts",
         "hexToBytes": "delta/hash.ts",
         "captureDeltaDebugDelivery": "delta/json-profile.ts",
+        "checkGroupKey": "syntax/term-analysis.ts",
         "compareUtf8": "delta/cbor.ts",
         "decodeWithGuard": "delta/cbor.ts",
         "evalMaterializationTerm": "resolve/eval.ts",

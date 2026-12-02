@@ -88,11 +88,11 @@ name. The static check below decides it. A term that fails the check is **unanch
 | `group byRole`, `group byTargetContext` | allowed; files only deltas that point at the group root |
 | `expand`, `fix` | allowed; each child root or `fix` entity is an anchor; an `aliased` role makes the term unanchored |
 | `prune` | allowed; an `aliased` keep makes the term unanchored |
-| `inView(term, …)` | allowed only when `term` is a `select` whose predicate is a conjunction containing `hasPointer{targetEntity: const G}`; G is a **static anchor** |
+| `inView(term, …)` | allowed only when `term` is a `select` whose predicate is a conjunction containing `hasPointer{targetEntity: G}`. G is a literal entity id, a hole bound at the read, or the ambient root `{var: "root"}`. A literal entity or a bound hole is a **static anchor**. The ambient root is the dynamic anchor r. An unbound hole makes the term unanchored |
 | `resolve`, every reading order | no source access |
 | `actsFor` | already refused by core/1 |
 
-A term's **static anchors** are its constant `inView` entities and its `fix` entities. A constant or a bound hole always names an entity, even the entity named `root`; only
+A term's **static anchors** are the literal and bound-hole entities of its `inView` predicates and its `fix` entities. A constant or a bound hole always names an entity, even the entity named `root`; only
 `{var: "root"}` means the ambient root, which is a dynamic anchor. Its **dynamic anchors** at a root r over D are r and every entity at which the
 evaluation runs a schema (expanded children).
 

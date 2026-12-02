@@ -26,5 +26,5 @@ export {
 export { bindReadingVariables } from "./syntax/bind-reading.js";
 export { type SchemaRefT } from "./syntax/model.js";
 export { type Bindings, evalPredOn } from "./syntax/pred.js";
-export { termContainsInView, unknownTermKind } from "./syntax/term-analysis.js";
+export { checkGroupKey, termContainsInView, unknownTermKind } from "./syntax/term-analysis.js";
 export { type EvidenceHView } from "./resolve/evidence.js";

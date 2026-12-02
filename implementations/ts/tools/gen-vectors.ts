@@ -1308,6 +1308,12 @@ const strictKeyRejects: Array<{ name: string; spec: string; reason: string; term
     term: sel1({ inView: { term: "input", field: "author", extract: { role: "r", path: "p" } } }),
   },
   {
+    name: "groupkey-unknown-key",
+    spec: "SPEC-2 §8 / E19",
+    reason: '`extra` is not a key of a group key; a group key is "byTargetContext" or "byRole"',
+    term: { op: "group", key: { extra: true }, in: "input" },
+  },
+  {
     name: "groupkey-const-removed",
     spec: "SPEC-2 §8 / E19 / E25",
     reason:
@@ -3604,6 +3610,45 @@ const parseErrorCases = [
     parse: "term",
     input: { op: "group", key: { const: "x" }, in: "input" },
     error: { kind: "unknown-key", path: "/key/const" },
+  },
+  {
+    name: "removed-group-const-key-wins-over-another-field",
+    parse: "term",
+    input: { op: "group", key: { a: 0, const: "p" }, in: "input" },
+    error: { kind: "unknown-key", path: "/key/const" },
+  },
+  {
+    name: "unknown-group-key-field",
+    parse: "term",
+    input: { op: "group", key: { extra: true }, in: "input" },
+    error: { kind: "unknown-key", path: "/key/extra" },
+  },
+  {
+    name: "removed-group-const-key-under-a-valid-actsfor-reading",
+    parse: "term",
+    input: {
+      op: "resolve",
+      schema: {
+        props: {},
+        default: {
+          pick: {
+            order: {
+              byPred: {
+                pred: {
+                  actsFor: {
+                    root: "ed25519:" + "0".repeat(64),
+                    policy: { kind: "exact", scope: "s" },
+                  },
+                },
+                then: "lexById",
+              },
+            },
+          },
+        },
+      },
+      in: { op: "group", key: { const: "p" }, in: "input" },
+    },
+    error: { kind: "unknown-key", path: "/in/key/const" },
   },
   {
     name: "unknown-inview-extract-key",
