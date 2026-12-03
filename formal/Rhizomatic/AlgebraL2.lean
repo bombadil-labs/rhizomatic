@@ -19,10 +19,10 @@
   5. `unstratified_inView_no_fixpoint` — liar-paradox proof forbidding self-referential negative
      reflection (`S d ↔ D d ∧ ¬ S d`). Note: nested stratified `inView` has no liar paradox;
      SPEC-2 §3.1 (`spec/02-operators.md:110-117`) imposes depth 1 for separate architectural reasons.
-  6. `evalPureTerm_negation_closed_agree` & `anchored_pure_term_sound` — Full-Grammar SPEC-17
+  6. `evalPureTerm_negation_closed_agree` & `anchored_pure_term_sound` — DSet-Fragment SPEC-17
      Anchored Soundness (`spec/17-anchored-reads.PROPOSAL.md:73,104`) by structural induction over
-     all 6 DSet operators of `PureTerm` (`input`, `select`, `union`, `intersect`, `mask(drop)`,
-     `mask(trust)`).
+     the 6 modelled DSet operators of `PureTerm` (`input`, `select`, `union`, `intersect`,
+     `mask(drop)`, `mask(trust)`; `mask(annotate)`, `group`, and `expand` are outside this model).
 -/
 
 import Rhizomatic.Core
@@ -218,7 +218,7 @@ theorem subsumes_sound : ∀ p q : PurePred, subsumes p q = true →
   | .pNot p, .pNot q, hSub, d, hd => by
     simp [subsumes] at hSub; subst hSub; exact hd
 
-/-- Reflection-free L2 DSet-sort operator algebra (all 6 DSet operators of SPEC-2 §4 on main; `difference` removed in E24 / PR #203). -/
+/-- Reflection-free L2 DSet-sort operator model (the 6 modelled DSet operators of SPEC-2 §4 on main; `mask(annotate)` is not modelled and `difference` was removed in E24 / PR #203). -/
 inductive PureTerm where
   | tInput
   | tSelect (p : PurePred) (t : PureTerm)
@@ -445,12 +445,12 @@ example (I : DSet) (bcI : BoundedCausal I) (sub : InViewSubTerm) (ex : ExtractFa
       select (fun d => match ex with | .exAuthor => reflected d.author | .exId => reflected (toString d.id)) X :=
   rfl
 
-/-! ### 4. Full-Grammar SPEC-17 Anchored Read Soundness Over All 6 `PureTerm` Operators -/
+/-! ### 4. DSet-Fragment SPEC-17 Anchored Read Soundness Over the 6 Modelled `PureTerm` Operators -/
 
 /--
-  **Theorem 7 — Full-AST Closure Lemma (`evalPureTerm_negation_closed_agree`, `spec/17-anchored-reads.PROPOSAL.md:73`):**
+  **Theorem 7 — DSet-Fragment Closure Lemma (`evalPureTerm_negation_closed_agree`, `spec/17-anchored-reads.PROPOSAL.md:73`):**
   For any negation-closed subset `S ⊆ D` (`NegationClosed S D`), any `PureTerm` `t` built
-  from all 6 DSet operators (`input`, `select`, `union`, `intersect`, `mask(drop)`,
+  from the 6 modelled DSet operators (`input`, `select`, `union`, `intersect`, `mask(drop)`,
   `mask(trust)`), and every `x ∈ S`:
   `evalPureTerm S bcS t x ↔ evalPureTerm D bcD t x`.
 -/
@@ -536,10 +536,12 @@ theorem evalPureTerm_negation_closed_agree {S D : DSet} (bcD : BoundedCausal D)
         0 alwaysValidWin (fun n _ => evalPurePred p n) hASx).mp hNegS)
 
 /--
-  **Theorem 8 — Full-Grammar SPEC-17 Anchored Soundness (`anchored_pure_term_sound`, `spec/17-anchored-reads.PROPOSAL.md:104`):**
+  **Theorem 8 — DSet-Fragment SPEC-17 Anchored Soundness (`anchored_pure_term_sound`, `spec/17-anchored-reads.PROPOSAL.md:104`):**
   For any `PureTerm` `t` (arbitrarily nested `select`, `union`, `intersect`, `mask(drop)`,
   `mask(trust)`), evaluating `select (targetsAny E) (evalPureTerm (Scope D E) t)` produces the
   exact same `DSet` as evaluating over the entire store `D`.
+  (`HView` `group` and `expand` are outside this fragment; see `LocalAlgebra.lean` for `group`
+  closure over general `about` scopes.)
 -/
 theorem anchored_pure_term_sound (D : DSet) (bcD : BoundedCausal D)
     (E : EntityId → Prop) (t : PureTerm) :

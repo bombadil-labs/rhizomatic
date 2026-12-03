@@ -46,12 +46,16 @@ def validDirectNegates (now : Nat) (winOf : Delta → ValidityWindow)
     (rule : Delta → Delta → Prop) (n d : Delta) : Prop :=
   validAt now (winOf n) ∧ rule n d ∧ directNegates n d
 
-/-- Fuel-indexed governed negation over `D`. -/
+/--
+  Fuel-indexed governed negation over `D` (`spec/04-reactor.md:68-72`):
+  per SPEC-4 §3.1, the target `d` MUST be held in `D` (missing or erased targets return `False`),
+  while `d`'s own validity window is not checked.
+-/
 def govNegatedFuel (D : DSet) (now : Nat) (winOf : Delta → ValidityWindow)
     (rule : Delta → Delta → Prop) : Nat → Delta → Prop
   | 0, _ => False
   | k + 1, d =>
-    ∃ n, D n ∧ validDirectNegates now winOf rule n d ∧
+    D d ∧ ∃ n, D n ∧ validDirectNegates now winOf rule n d ∧
       ¬ govNegatedFuel D now winOf rule k n
 
 /-- Fuel irrelevance once fuel exceeds `bc.bound - d.id`. -/
@@ -71,8 +75,8 @@ theorem govNegatedFuel_irrel {D : DSet} (bc : BoundedCausal D)
     | succ k₂ =>
       simp only [govNegatedFuel]
       constructor
-      · rintro ⟨n, hDn, hVNeg, hNot⟩
-        refine ⟨n, hDn, hVNeg, ?_⟩
+      · rintro ⟨hDd, n, hDn, hVNeg, hNot⟩
+        refine ⟨hDd, n, hDn, hVNeg, ?_⟩
         have hlt : d.id < n.id := bc.causal_acyclic n d hDn hVNeg.2.2
         have hle : n.id ≤ bc.bound := bc.id_le_bound n hDn
         have hsub : bc.bound - n.id < bc.bound - d.id :=
@@ -81,8 +85,8 @@ theorem govNegatedFuel_irrel {D : DSet} (bc : BoundedCausal D)
         have hk2 : bc.bound - n.id < k₂ := Nat.lt_of_lt_of_le hsub (Nat.lt_succ_iff.mp h2)
         intro h2'
         exact hNot ((ih k₂ n hk1 hk2).mpr h2')
-      · rintro ⟨n, hDn, hVNeg, hNot⟩
-        refine ⟨n, hDn, hVNeg, ?_⟩
+      · rintro ⟨hDd, n, hDn, hVNeg, hNot⟩
+        refine ⟨hDd, n, hDn, hVNeg, ?_⟩
         have hlt : d.id < n.id := bc.causal_acyclic n d hDn hVNeg.2.2
         have hle : n.id ≤ bc.bound := bc.id_le_bound n hDn
         have hsub : bc.bound - n.id < bc.bound - d.id :=
@@ -92,25 +96,25 @@ theorem govNegatedFuel_irrel {D : DSet} (bc : BoundedCausal D)
         intro h1'
         exact hNot ((ih k₂ n hk1 hk2).mp h1')
 
-/-- Canonical governed & validity-windowed negation over a finite causal `D`. -/
+/-- Canonical governed & validity-windowed negation over a bounded causal `D`. -/
 def govNegated (D : DSet) (bc : BoundedCausal D) (now : Nat)
     (winOf : Delta → ValidityWindow) (rule : Delta → Delta → Prop) (d : Delta) : Prop :=
   govNegatedFuel D now winOf rule (bc.bound + 1) d
 
 /--
-  **Theorem 1 — Governed Negation Fixpoint (SPEC-2 §4.3 + SPEC-4 §3.1):**
-  `d` is governed-negated at `now` iff there exists a held, valid, rule-permitted direct
-  negator `n` of `d` that is not itself governed-negated at `now`.
+  **Theorem 1 — Governed Negation Fixpoint (`spec/02-operators.md:178`, `spec/04-reactor.md:68-72`):**
+  `d` is governed-negated at `now` iff `d` is held in `D` and there exists a held, valid,
+  rule-permitted direct negator `n` of `d` that is not itself governed-negated at `now`.
 -/
 theorem govNegated_iff {D : DSet} (bc : BoundedCausal D) (now : Nat)
     (winOf : Delta → ValidityWindow) (rule : Delta → Delta → Prop) (d : Delta) :
     govNegated D bc now winOf rule d ↔
-      ∃ n, D n ∧ validDirectNegates now winOf rule n d ∧ ¬ govNegated D bc now winOf rule n := by
+      D d ∧ ∃ n, D n ∧ validDirectNegates now winOf rule n d ∧ ¬ govNegated D bc now winOf rule n := by
   unfold govNegated
   simp only [govNegatedFuel]
   constructor
-  · rintro ⟨n, hDn, hVNeg, hNot⟩
-    refine ⟨n, hDn, hVNeg, ?_⟩
+  · rintro ⟨hDd, n, hDn, hVNeg, hNot⟩
+    refine ⟨hDd, n, hDn, hVNeg, ?_⟩
     have hlt : d.id < n.id := bc.causal_acyclic n d hDn hVNeg.2.2
     have hle : n.id ≤ bc.bound := bc.id_le_bound n hDn
     have hpos : 0 < n.id := Nat.lt_of_le_of_lt (Nat.zero_le d.id) hlt
@@ -118,8 +122,8 @@ theorem govNegated_iff {D : DSet} (bc : BoundedCausal D) (now : Nat)
     have h2 : bc.bound - n.id < bc.bound + 1 := Nat.lt_succ_of_lt h1
     intro hN
     exact hNot ((govNegatedFuel_irrel bc now winOf rule bc.bound (bc.bound + 1) n h1 h2).mpr hN)
-  · rintro ⟨n, hDn, hVNeg, hNot⟩
-    refine ⟨n, hDn, hVNeg, ?_⟩
+  · rintro ⟨hDd, n, hDn, hVNeg, hNot⟩
+    refine ⟨hDd, n, hDn, hVNeg, ?_⟩
     have hlt : d.id < n.id := bc.causal_acyclic n d hDn hVNeg.2.2
     have hle : n.id ≤ bc.bound := bc.id_le_bound n hDn
     have hpos : 0 < n.id := Nat.lt_of_le_of_lt (Nat.zero_le d.id) hlt
@@ -128,8 +132,16 @@ theorem govNegated_iff {D : DSet} (bc : BoundedCausal D) (now : Nat)
     intro hN
     exact hNot ((govNegatedFuel_irrel bc now winOf rule bc.bound (bc.bound + 1) n h1 h2).mp hN)
 
+/-- **Missing or Erased Target Returns False (`spec/04-reactor.md:68,72`):** -/
+theorem missing_target_not_negated {D : DSet} (bc : BoundedCausal D) (now : Nat)
+    (winOf : Delta → ValidityWindow) (rule : Delta → Delta → Prop) (d : Delta)
+    (hMissing : ¬ D d) :
+    ¬ govNegated D bc now winOf rule d := by
+  intro hNeg
+  exact hMissing ((govNegated_iff bc now winOf rule d).mp hNeg).1
+
 /--
-  **Theorem 2 — Expired Negation Never Suppresses (SPEC-4 §3.1):**
+  **Theorem 2 — Expired Negation Never Suppresses (`spec/04-reactor.md:68-72`):**
   If every direct negator of `d` in `D` is invalid (not yet valid or expired) at `now`,
   then `d` is NOT negated at `now`.
 -/
@@ -138,12 +150,12 @@ theorem expired_negation_never_suppresses {D : DSet} (bc : BoundedCausal D) (now
     (hAllExpired : ∀ n, D n → directNegates n d → ¬ validAt now (winOf n)) :
     ¬ govNegated D bc now winOf rule d := by
   rw [govNegated_iff]
-  rintro ⟨n, hDn, ⟨hVal, _, hDir⟩, _⟩
+  rintro ⟨_, n, hDn, ⟨hVal, _, hDir⟩, _⟩
   exact hAllExpired n hDn hDir hVal
 
 /--
-  **Theorem 3 — Expired Historical Target Remains Negatable (SPEC-4 §3.1):**
-  A target delta's own validity window does NOT block negation queries: even when
+  **Theorem 3 — Expired Historical Target Remains Negatable (`spec/04-reactor.md:68-69`):**
+  A held target delta's own validity window does NOT block negation queries: even when
   `¬ validAt now (winOf d)`, a valid un-negated negator `n` still negates `d`.
 -/
 theorem expired_target_still_negatable :
@@ -176,28 +188,27 @@ theorem expired_target_still_negatable :
     have hLt := hVal.2 50 (by simp [winOf, d])
     omega
   · rw [govNegated_iff]
-    refine ⟨n, Or.inr rfl, ⟨⟨by simp [winOf, n], fun u hu => by simp [winOf, n] at hu⟩, trivial,
+    refine ⟨Or.inl rfl, n, Or.inr rfl, ⟨⟨by simp [winOf, n], fun u hu => by simp [winOf, n] at hu⟩, trivial,
       by simp [directNegates, n, d]⟩, ?_⟩
     rw [govNegated_iff]
-    rintro ⟨m, hDm, ⟨_, _, hDir⟩, _⟩
+    rintro ⟨_, m, hDm, ⟨_, _, hDir⟩, _⟩
     rcases hDm with rfl | rfl <;> simp [directNegates, d, n] at hDir
 
-/-- Self-retraction suppression rule (as used in `rhizomatic-atp` PR #7). -/
+/-- Self-retraction suppression rule. -/
 def selfRetractOnly (n d : Delta) : Prop :=
   n.author = d.author
 
 /--
   **Theorem 4 — Outsider Anti-Griefing Under Governed Negation:**
-  Under ANY suppression rule `rule` (including `selfRetractOnly`), if no held direct negator
-  of `d` satisfies `rule n d`, then `d` is NEVER suppressed — even if arbitrary outsiders
-  spam negations against `d`.
+  Under any suppression rule `rule` (including `selfRetractOnly`), if no held direct negator
+  of `d` satisfies `rule n d`, then `d` is never suppressed.
 -/
 theorem outsider_negation_never_suppresses {D : DSet} (bc : BoundedCausal D) (now : Nat)
     (winOf : Delta → ValidityWindow) (rule : Delta → Delta → Prop) (d : Delta)
     (hNoPermitted : ∀ n, D n → directNegates n d → ¬ rule n d) :
     ¬ govNegated D bc now winOf rule d := by
   rw [govNegated_iff]
-  rintro ⟨n, hDn, ⟨_, hRule, hDir⟩, _⟩
+  rintro ⟨_, n, hDn, ⟨_, hRule, hDir⟩, _⟩
   exact hNoPermitted n hDn hDir hRule
 
 private theorem govNegatedFuel_closure_eq {S D : DSet} (hClosed : NegationClosed S D)
@@ -213,20 +224,20 @@ private theorem govNegatedFuel_closure_eq {S D : DSet} (hClosed : NegationClosed
     intro x hSx
     simp only [govNegatedFuel]
     constructor
-    · rintro ⟨n, hSn, hVNeg, hNotS⟩
-      refine ⟨n, hClosed.1 n hSn, hVNeg, ?_⟩
+    · rintro ⟨_, n, hSn, hVNeg, hNotS⟩
+      refine ⟨hClosed.1 x hSx, n, hClosed.1 n hSn, hVNeg, ?_⟩
       intro hD
       exact hNotS ((ih n hSn).mpr hD)
-    · rintro ⟨n, hDn, hVNeg, hNotD⟩
+    · rintro ⟨_, n, hDn, hVNeg, hNotD⟩
       have hSn : S n := hClosed.2 x n hSx hDn hVNeg.2.2
-      refine ⟨n, hSn, hVNeg, ?_⟩
+      refine ⟨hSx, n, hSn, hVNeg, ?_⟩
       intro hS
       exact hNotD ((ih n hSn).mp hS)
 
 /--
-  **Theorem 5 — SPEC-17 Closure Lemma for Governed & Validity-Windowed Negation:**
-  For ANY negation-closed subset `S ⊆ D`, ANY timestamp `now`, ANY validity window map
-  `winOf`, and ANY suppression rule `rule`, governed negation over `S` agrees identically
+  **Theorem 5 — SPEC-17 Closure Lemma for Governed & Validity-Windowed Negation (`spec/17-anchored-reads.PROPOSAL.md:73`):**
+  For any negation-closed subset `S ⊆ D`, any timestamp `now`, any validity window map
+  `winOf`, and any suppression rule `rule`, governed negation over `S` agrees identically
   with governed negation over the full store `D` for every `x ∈ S`.
 -/
 theorem governed_closure_lemma {S D : DSet} (bcD : BoundedCausal D)

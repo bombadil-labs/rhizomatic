@@ -1,26 +1,27 @@
 /-
   Rhizomatic Formal Kernel — SPEC-21 (PROPOSAL) Local Algebra, Policy-vs-Gather `mask` Push-Down,
-  Monotonicity & Named-Set Program Closure
-  (`spec/21-local-algebra.PROPOSAL.md`, PR #205, Issue #202)
+  Monotonicity, Named-Set Program Closure & General `about`-Closure
+  (SPEC-21 PROPOSAL on PR #205: https://github.com/bombadil-labs/rhizomatic/pull/205, Issue #202)
 
-  Status: models a **PROPOSAL** (`SPEC-21`), directly addressing all three proof obligations in
-  SPEC-21 §11 (`spec/21-local-algebra.PROPOSAL.md` §11):
+  Status: models a **PROPOSAL** (`SPEC-21`, PR #205, not yet on `main`). Covers the three §11
+  proof obligations from the first draft plus the §4.5 general `about`-closure theorem (see PR #205
+  §11 for the full table, including remaining open items for §3.3 same-ingest and §6 manifest time):
 
   Part A — SPEC-21 §4.3 Policy-vs-Gather `mask` Push-Down Equivalence:
-  1. `struck_buildEntry_iff_govNegatedFuel` — reading `struck(by: p)` solely from an `HVEntry`'s
-     `about` tree equals `govNegatedFuel` over `D` whenever `about` carries `"negates"`.
+  1. `struck_buildEntry_iff_govNegatedFuel` — for any held `d ∈ D`, reading `struck(by: p)` solely
+     from an `HVEntry`'s `about` tree equals `govNegatedFuel` over `D` whenever `about` carries `"negates"`.
   2. `pushdown_survivor_deltas_eq` & `policy_gather_pushdown_deltaOnly` — proves SPEC-21 §4.3's
      equation `resolve(keep(not(struck(by: p)), P), group(k, about, D)) = resolve(P, group(k, about', mask(p, D)))`
-     for every delta-only SPEC-5 policy `P` (`pick`, `all`, `first`, `last`) whenever `about`
-     carries `"negates"`.
+     for every delta-only SPEC-5 policy `P` (`pick`, `all`, `merge`, `conflicts`, `absentAs`;
+     `spec/05-resolution.md:75-81`) whenever `about` carries `"negates"`.
   3. `pushdown_attested_live_eq` — proves that for `attested(role, by, atLeast)` on a non-`"negates"`
      role, the push-down preserves the exact set of attesting deltas when `attested` counts only
      un-struck (`¬ struck p`) attestations.
   4. `pushdown_fails_when_about_omits_negates` — counterexample showing `about "negates"` is
      a necessary precondition of §4.3 (e.g., `about = none` breaks the equation).
-  5. `pushdown_fails_for_raw_attested_on_struck_attestation` — counterexample surfacing a SPEC-21
-     §4.2/§4.3 edge case: if `attested` counts struck attestations in `about(e)` without checking
-     `¬ struck p`, pushing `mask(p)` down into `D` changes `attested`'s result.
+  5. `pushdown_fails_for_raw_attested_on_struck_attestation` — counterexample showing that if
+     `attested` counts struck attestations in `about(e)` without checking `¬ struck p`, pushing
+     `mask(p)` down into `D` changes `attested`'s result.
 
   Part B — SPEC-21 §8 & §11 Monotonicity of Every Operator Except `mask`:
   6. `evalLocalMonotone_monotone` — every `DSet` operator of §8 except `mask` (`input`, `select`,
@@ -36,6 +37,15 @@
   10. `evalProgram_closure_sound` & `evalProgram_anchored_sound` — evaluating a `Program` with
       ordered let-bound `SetDecl`s over the negation-closed union of its stated sources equals
       evaluating over the whole store `D`.
+
+  Part D — SPEC-21 §4.5 General `about`-Closure for `group(key, about, D)` & Named-Set Programs:
+  11. `buildEntry_about_closed_eq` — over any `about`-closed `S ⊆ D`, the entire recursive
+      `HVEntry` tree `buildEntry S about k d` equals `buildEntry D about k d` for every `d ∈ S`.
+  12. `groupHView_scopeAbout_eq` — `group(key, about, ScopeAbout about D (targetsAny {root}))`
+      equals `group(key, about, D)` as entire `HView`s (including evidence and opinion chains).
+  13. `evalProgram_groupHView_about_closure_sound` & `evalProgram_groupHViewAmbient_about_closure_sound` —
+      combines ordered named-set programs with general `about`-closed scopes (`ScopeAbout`),
+      settling SPEC-21 §4.5 for arbitrary `about` filters.
 -/
 
 import Rhizomatic.Core
@@ -137,36 +147,37 @@ def hviewDeltas {k : Nat} (H : HVEntry k → Prop) : DSet :=
 
 /--
   **Theorem 1 — `struck` Over `HVEntry.about` Equals Governed Negation Over `D`:**
-  Whenever `about` carries `"negates"`, evaluating `struck p` purely on the `HVEntry` tree
-  `buildEntry D about k d` agrees identically with `govNegatedFuel D 0 alwaysValidWin (fun n _ => p n) k d`.
+  Whenever `about` carries `"negates"`, for any held `d ∈ D`, evaluating `struck p` purely on the
+  `HVEntry` tree `buildEntry D about k d` agrees identically with
+  `govNegatedFuel D 0 alwaysValidWin (fun n _ => p n) k d`.
 -/
 theorem struck_buildEntry_iff_govNegatedFuel (D : DSet) (about : AboutFilter)
     (hNeg : about "negates") (p : Pred) :
-    ∀ (k : Nat) (d : Delta),
-      struck p (buildEntry D about k d) ↔
-        govNegatedFuel D 0 alwaysValidWin (fun n _ => p n) k d
-  | 0, _ => by
+    ∀ (k : Nat) (d : Delta), D d →
+      (struck p (buildEntry D about k d) ↔
+        govNegatedFuel D 0 alwaysValidWin (fun n _ => p n) k d)
+  | 0, _, _ => by
     simp [struck, govNegatedFuel]
-  | k + 1, d => by
+  | k + 1, d, hDd => by
     simp only [struck, buildEntry, govNegatedFuel, validDirectNegates, directNegates]
     constructor
     · rintro ⟨child, ⟨_, c, hDc, hPtr, rfl⟩, hp, hNotStruck⟩
       rw [entryDelta_buildEntry] at hp
-      refine ⟨c, hDc, ⟨⟨Nat.zero_le 0, fun u hu => by simp [alwaysValidWin] at hu⟩, hp, hPtr⟩, ?_⟩
+      refine ⟨hDd, c, hDc, ⟨⟨Nat.zero_le 0, fun u hu => by simp [alwaysValidWin] at hu⟩, hp, hPtr⟩, ?_⟩
       intro hNegC
-      exact hNotStruck ((struck_buildEntry_iff_govNegatedFuel D about hNeg p k c).mpr hNegC)
-    · rintro ⟨c, hDc, ⟨_, hp, hPtr⟩, hNotNegC⟩
+      exact hNotStruck ((struck_buildEntry_iff_govNegatedFuel D about hNeg p k c hDc).mpr hNegC)
+    · rintro ⟨_, c, hDc, ⟨_, hp, hPtr⟩, hNotNegC⟩
       refine ⟨buildEntry D about k c, ⟨hNeg, c, hDc, hPtr, rfl⟩, ?_, ?_⟩
       · rw [entryDelta_buildEntry]; exact hp
       · intro hStruckC
-        exact hNotNegC ((struck_buildEntry_iff_govNegatedFuel D about hNeg p k c).mp hStruckC)
+        exact hNotNegC ((struck_buildEntry_iff_govNegatedFuel D about hNeg p k c hDc).mp hStruckC)
 
-/-- Corollary at canonical fuel `bc.bound + 1`. -/
+/-- Corollary at canonical fuel `bc.bound + 1` for any held `d ∈ D`. -/
 theorem struck_buildEntry_iff_govNegated (D : DSet) (bc : BoundedCausal D)
-    (about : AboutFilter) (hNeg : about "negates") (p : Pred) (d : Delta) :
+    (about : AboutFilter) (hNeg : about "negates") (p : Pred) {d : Delta} (hDd : D d) :
     struck p (buildEntry D about (bc.bound + 1) d) ↔
       govNegated D bc 0 alwaysValidWin (fun n _ => p n) d :=
-  struck_buildEntry_iff_govNegatedFuel D about hNeg p (bc.bound + 1) d
+  struck_buildEntry_iff_govNegatedFuel D about hNeg p (bc.bound + 1) d hDd
 
 /--
   **Theorem 2a — SPEC-21 §4.3 Survivor-Delta Equivalence (`pushdown_survivor_deltas_eq`):**
@@ -185,9 +196,13 @@ theorem pushdown_survivor_deltas_eq (key : GroupKey) (root : EntityId) (prop : S
   · rintro ⟨e, ⟨⟨d', hFile, rfl⟩, hNotStruck⟩, hEq⟩
     rw [entryDelta_buildEntry] at hEq
     subst d'
+    have hDd : D d := by
+      cases key with
+      | byTargetContext => exact hFile.1
+      | byRole => exact hFile.1
     have hNotNeg : ¬ govNegated D bc 0 alwaysValidWin (fun n _ => p n) d := by
       intro hNegD
-      exact hNotStruck ((struck_buildEntry_iff_govNegated D bc about hNeg p d).mpr hNegD)
+      exact hNotStruck ((struck_buildEntry_iff_govNegated D bc about hNeg p hDd).mpr hNegD)
     refine ⟨buildEntry (maskPred D bc p) (aboutWithoutNegates about) (bc.bound + 1) d,
       ⟨d, ?_, rfl⟩, entryDelta_buildEntry _ _ _ _⟩
     cases key with
@@ -210,9 +225,12 @@ theorem pushdown_survivor_deltas_eq (key : GroupKey) (root : EntityId) (prop : S
       | byRole => exact ⟨hDd, hFile.2⟩
     refine ⟨buildEntry D about (bc.bound + 1) d, ⟨⟨d, hFileD, rfl⟩, ?_⟩, entryDelta_buildEntry _ _ _ _⟩
     intro hStruck
-    exact hNotNeg ((struck_buildEntry_iff_govNegated D bc about hNeg p d).mp hStruck)
+    exact hNotNeg ((struck_buildEntry_iff_govNegated D bc about hNeg p hDd).mp hStruck)
 
-/-- A SPEC-5 policy `P` is delta-only if it reads only top-level `entryDelta`s (e.g. `pick`, `all`, `first`, `last`). -/
+/--
+  A SPEC-5 policy `P` is delta-only if it reads only top-level `entryDelta`s
+  (`pick`, `all`, `merge`, `conflicts`, `absentAs`; `spec/05-resolution.md:75-81`).
+-/
 def DeltaOnlyPolicy {k : Nat} {V : Type} (P : (HVEntry k → Prop) → V) : Prop :=
   ∀ H₁ H₂, hviewDeltas H₁ = hviewDeltas H₂ → P H₁ = P H₂
 
@@ -284,7 +302,7 @@ theorem pushdown_attested_live_eq (D : DSet) (bdr : BoundedDeltaRef D)
       intro hNegC
       have hFuel : govNegatedFuel D 0 alwaysValidWin (fun n _ => p n) bc.bound c :=
         (govNegatedFuel_irrel bc 0 alwaysValidWin (fun n _ => p n) bc.bound (bc.bound + 1) c h1 h2).mpr hNegC
-      exact hNotStruck ((struck_buildEntry_iff_govNegatedFuel D about hNeg p bc.bound c).mpr hFuel)
+      exact hNotStruck ((struck_buildEntry_iff_govNegatedFuel D about hNeg p bc.bound c hDc').mpr hFuel)
     refine ⟨r, buildEntry (maskPred D bc p) (aboutWithoutNegates about) bc.bound c, hRole,
       ⟨⟨hAboutR, hNoNegRole r hRole⟩, c, ⟨hDc', hNotNeg⟩, hPtr, rfl⟩,
       entryDelta_buildEntry _ _ _ _, hBy⟩
@@ -300,7 +318,7 @@ theorem pushdown_attested_live_eq (D : DSet) (bdr : BoundedDeltaRef D)
       entryDelta_buildEntry _ _ _ _, hBy, ?_⟩
     intro hStruck
     have hFuel : govNegatedFuel D 0 alwaysValidWin (fun n _ => p n) bc.bound c :=
-      (struck_buildEntry_iff_govNegatedFuel D about hNeg p bc.bound c).mp hStruck
+      (struck_buildEntry_iff_govNegatedFuel D about hNeg p bc.bound c hDc').mp hStruck
     exact hNotNeg ((govNegatedFuel_irrel bc 0 alwaysValidWin (fun n _ => p n) bc.bound (bc.bound + 1) c h1 h2).mp hFuel)
 
 /--
@@ -348,10 +366,10 @@ theorem pushdown_fails_when_about_omits_negates :
   subst hD
   apply hFile.1.2
   rw [govNegated_iff]
-  refine ⟨retract, Or.inr rfl, ⟨⟨Nat.zero_le 0, fun u hu => by simp [alwaysValidWin] at hu⟩, trivial,
+  refine ⟨Or.inl rfl, retract, Or.inr rfl, ⟨⟨Nat.zero_le 0, fun u hu => by simp [alwaysValidWin] at hu⟩, trivial,
     by simp [directNegates, retract, claim]⟩, ?_⟩
   rw [govNegated_iff]
-  rintro ⟨m, hm, ⟨_, _, hDir⟩, _⟩
+  rintro ⟨_, m, hm, ⟨_, _, hDir⟩, _⟩
   rcases hm with rfl | rfl <;> simp [directNegates, claim, retract] at hDir
 
 /--
@@ -413,11 +431,11 @@ theorem pushdown_fails_for_raw_attested_on_struck_attestation :
     · simp [c] at hPtr
     · apply hNotNegX
       rw [govNegated_iff]
-      refine ⟨n, Or.inr (Or.inr rfl),
+      refine ⟨Or.inr (Or.inl rfl), n, Or.inr (Or.inr rfl),
         ⟨⟨Nat.zero_le 0, fun u hu => by simp [alwaysValidWin] at hu⟩, trivial,
          by simp [directNegates, n, a]⟩, ?_⟩
       rw [govNegated_iff]
-      rintro ⟨m, hDm, ⟨_, _, hDir⟩, _⟩
+      rintro ⟨_, m, hDm, ⟨_, _, hDir⟩, _⟩
       rcases hDm with rfl | rfl | rfl <;> simp [directNegates, c, a, n] at hDir
     · simp [n] at hPtr
 
@@ -517,17 +535,17 @@ theorem maskPred_not_monotone :
   have hIn1 : maskPred D₁ bc₁ (fun _ => True) claim := by
     refine ⟨rfl, ?_⟩
     rw [govNegated_iff]
-    rintro ⟨m, hm, ⟨_, _, hDir⟩, _⟩
+    rintro ⟨_, m, hm, ⟨_, _, hDir⟩, _⟩
     subst hm
     simp [directNegates, claim] at hDir
   have hIn2 : maskPred D₂ bc₂ (fun _ => True) claim := hMono claim hIn1
   apply hIn2.2
   rw [govNegated_iff]
-  refine ⟨retract, Or.inr rfl,
+  refine ⟨Or.inl rfl, retract, Or.inr rfl,
     ⟨⟨Nat.zero_le 0, fun u hu => by simp [alwaysValidWin] at hu⟩, trivial,
      by simp [directNegates, retract, claim]⟩, ?_⟩
   rw [govNegated_iff]
-  rintro ⟨m, hm, ⟨_, _, hDir⟩, _⟩
+  rintro ⟨_, m, hm, ⟨_, _, hDir⟩, _⟩
   rcases hm with rfl | rfl <;> simp [directNegates, claim, retract] at hDir
 
 /-! ### Part C: SPEC-21 §3 & §11 — Closure of a Program with Named Sets -/
@@ -800,5 +818,252 @@ theorem evalProgram_anchored_sound (D : DSet) (bcD : BoundedCausal D)
   rw [hEnvEq]
   exact evalLocalTerm_bounded_source_eq bcD hClosed (evalSets D bcD emptyEnv prog.sets)
     prog.body (targetsAny E) hBodyAnch (fun d hDd hTgt => Scope.base hDd hTgt)
+
+/-! ### Part D: SPEC-21 §4.5 — General `about`-Closure for `group(key, about, D)` & Named-Set Programs -/
+
+/--
+  A subset `S ⊆ D` is **`about`-closed** in `D` iff every delta `c ∈ D` pointing at a member
+  `x ∈ S` via a `DeltaRef` role accepted by `about` also lies in `S`.
+  (Generalizes `NegationClosed S D` from `"negates"` to arbitrary claims-about-claims:
+  negations, evidence, and opinions.)
+-/
+def AboutClosed (about : AboutFilter) (S D : DSet) : Prop :=
+  (S ⊆ᵣ D) ∧ ∀ x c r, S x → D c → about r → ⟨r, Target.delta x.id⟩ ∈ c.pointers → S c
+
+/-- If `about₁` implies `about₂`, then `about₂`-closure implies `about₁`-closure. -/
+theorem aboutClosed_mono {about₁ about₂ : AboutFilter} {S D : DSet}
+    (hImp : ∀ r, about₁ r → about₂ r) (hClosed : AboutClosed about₂ S D) :
+    AboutClosed about₁ S D :=
+  ⟨hClosed.1, fun x c r hSx hDc hA1 hPtr => hClosed.2 x c r hSx hDc (hImp r hA1) hPtr⟩
+
+/-- Any `about`-closed subset with `about "negates"` is negation-closed. -/
+theorem aboutClosed_implies_negationClosed {about : AboutFilter} {S D : DSet}
+    (hNeg : about "negates") (hClosed : AboutClosed about S D) :
+    NegationClosed S D :=
+  ⟨hClosed.1, fun x n hSx hDn hDir => hClosed.2 x n "negates" hSx hDn hNeg hDir⟩
+
+/--
+  Inductive scope `ScopeAbout about D P`: every delta in `D` matching `P`, closed transitively
+  under every `DeltaRef` role accepted by `about` (negations, attestations, and opinions).
+-/
+inductive ScopeAbout (about : AboutFilter) (D : DSet) (P : Delta → Prop) : Delta → Prop where
+  | base {d} : D d → P d → ScopeAbout about D P d
+  | claim {x c r} : ScopeAbout about D P x → D c → about r →
+      ⟨r, Target.delta x.id⟩ ∈ c.pointers → ScopeAbout about D P c
+
+theorem scopeAbout_about_closed (about : AboutFilter) (D : DSet) (P : Delta → Prop) :
+    AboutClosed about (ScopeAbout about D P) D := by
+  constructor
+  · intro d hS
+    induction hS with
+    | base hD _ => exact hD
+    | claim _ hDc _ _ => exact hDc
+  · intro x c r hSx hDc hAbout hPtr
+    exact ScopeAbout.claim hSx hDc hAbout hPtr
+
+/--
+  **Theorem 11 — Exact Recursive `HVEntry` Tree Equality Under `about`-Closure (`buildEntry_about_closed_eq`):**
+  If `S ⊆ D` is `about`-closed in `D`, then for every depth `k` and every `d ∈ S`,
+  `buildEntry S about k d = buildEntry D about k d` — the entire recursive `about` tree
+  (every negation, evidence attestation, opinion, and counter-claim) is identical over `S` and `D`.
+-/
+theorem buildEntry_about_closed_eq {about : AboutFilter} {S D : DSet}
+    (hClosed : AboutClosed about S D) :
+    ∀ (k : Nat) (d : Delta), S d → buildEntry S about k d = buildEntry D about k d
+  | 0, _, _ => rfl
+  | k + 1, d, hSd => by
+    simp only [buildEntry]
+    refine Prod.ext rfl ?_
+    funext r child
+    apply propext
+    constructor
+    · rintro ⟨hAbout, c, hSc, hPtr, rfl⟩
+      refine ⟨hAbout, c, hClosed.1 c hSc, hPtr, ?_⟩
+      exact buildEntry_about_closed_eq hClosed k c hSc
+    · rintro ⟨hAbout, c, hDc, hPtr, rfl⟩
+      have hSc : S c := hClosed.2 d c r hSd hDc hAbout hPtr
+      refine ⟨hAbout, c, hSc, hPtr, ?_⟩
+      exact (buildEntry_about_closed_eq hClosed k c hSc).symm
+
+/-- Every delta filing under `key` (`byTargetContext` or `byRole`) at `root` targets `root`. -/
+theorem filesUnder_targetsRoot (key : GroupKey) (root : EntityId) (prop : String)
+    (D : DSet) (d : Delta) (hFile : filesUnder key root prop D d) :
+    targetsAny (fun e => e = root) d := by
+  cases key with
+  | byTargetContext =>
+    rcases hFile with ⟨_, p, hp, hTgt⟩
+    exact ⟨p, hp, root, some prop, hTgt, rfl⟩
+  | byRole =>
+    rcases hFile with ⟨_, p, hp, _, ctx, hTgt⟩
+    exact ⟨p, hp, root, ctx, hTgt, rfl⟩
+
+/--
+  **Theorem 12 — SPEC-21 §4.5 General `about`-Closure for `group(key, about, D)`:**
+  For any `GroupKey` (`byTargetContext` or `byRole`), any `root`, any `prop`, any general
+  `about : AboutFilter` (negations, evidence, opinions), and any depth `k`:
+  evaluating `group(key, about)` over `ScopeAbout about D (targetsAny {root})` produces the
+  EXACT SAME `HView` (top-level entries AND full recursive `about` trees) as over the full store `D`.
+-/
+theorem groupHView_scopeAbout_eq (key : GroupKey) (root : EntityId) (prop : String)
+    (about : AboutFilter) (D : DSet) (k : Nat) :
+    let S := ScopeAbout about D (targetsAny (fun e => e = root))
+    groupHView key root about S k prop = groupHView key root about D k prop := by
+  intro S
+  have hClosed : AboutClosed about S D := scopeAbout_about_closed about D _
+  funext e
+  apply propext
+  constructor
+  · rintro ⟨d, hFileS, rfl⟩
+    have hSd : S d := by cases key <;> exact hFileS.1
+    have hFileD : filesUnder key root prop D d := by
+      cases key with
+      | byTargetContext => exact ⟨hClosed.1 d hFileS.1, hFileS.2⟩
+      | byRole => exact ⟨hClosed.1 d hFileS.1, hFileS.2⟩
+    exact ⟨d, hFileD, buildEntry_about_closed_eq hClosed k d hSd⟩
+  · rintro ⟨d, hFileD, rfl⟩
+    have hDd : D d := by cases key <;> exact hFileD.1
+    have hTgt : targetsAny (fun e => e = root) d := filesUnder_targetsRoot key root prop D d hFileD
+    have hSd : S d := ScopeAbout.base hDd hTgt
+    have hFileS : filesUnder key root prop S d := by
+      cases key with
+      | byTargetContext => exact ⟨hSd, hFileD.2⟩
+      | byRole => exact ⟨hSd, hFileD.2⟩
+    exact ⟨d, hFileS, (buildEntry_about_closed_eq hClosed k d hSd).symm⟩
+
+/--
+  `groupHView` when top-level deltas come from a filtered `DSet` `R` while `about` trees are
+  gathered from ambient `D` (or equivalently when `R = D` as in `groupHView`).
+-/
+def groupHViewAmbient (key : GroupKey) (root : EntityId) (about : AboutFilter)
+    (R D : DSet) (k : Nat) (prop : String) : HVEntry k → Prop :=
+  fun e => ∃ d, filesUnder key root prop R d ∧ e = buildEntry D about k d
+
+/--
+  **Theorem 13a — SPEC-21 §4.5 Full Program + `group(key, about, ...)` Closure (General `about`):**
+  Let `prog = { sets, body }` be any SPEC-21 program where each set `decl ∈ sets` is bounded by
+  `srcOf decl`, and let `aboutAll r := r = "negates" ∨ about r` and
+  `allSources d := targetsAny (· = root) d ∨ ∃ decl ∈ prog.sets, srcOf decl d`.
+  Let `S := ScopeAbout aboutAll D allSources`.
+  Then whenever the evaluated body `evalProgram D bcD prog` is `about`-closed in `D` (e.g. a
+  flat gather retaining the root's deltas and their `about` claims), evaluating `prog` and
+  applying `group(key, about)` over `S` yields the EXACT SAME `HView` as over the full store `D`.
+-/
+theorem evalProgram_groupHView_about_closure_sound (D : DSet) (bcD : BoundedCausal D)
+    (key : GroupKey) (root : EntityId) (prop : String) (about : AboutFilter) (k : Nat)
+    (prog : Program) (srcOf : SetDecl → (Delta → Prop))
+    (hSetsBnd : ∀ decl ∈ prog.sets, BoundedBySource decl.fromTerm (srcOf decl))
+    (hBodyAboutClosed : AboutClosed about (evalProgram D bcD prog) D) :
+    let aboutAll : AboutFilter := fun r => r = "negates" ∨ about r
+    let allSources : Delta → Prop :=
+      fun d => targetsAny (fun e => e = root) d ∨ ∃ decl ∈ prog.sets, srcOf decl d
+    let S := ScopeAbout aboutAll D allSources
+    let hAboutAllClosed := scopeAbout_about_closed aboutAll D allSources
+    let hNegClosed := aboutClosed_implies_negationClosed (Or.inl rfl) hAboutAllClosed
+    let bcS := boundedCausalOfSubset bcD hNegClosed.1
+    groupHView key root about (evalProgram S bcS prog) k prop =
+      groupHView key root about (evalProgram D bcD prog) k prop := by
+  intro aboutAll allSources S hAboutAllClosed hNegClosed bcS
+  have hEnvEq : evalSets S bcS emptyEnv prog.sets = evalSets D bcD emptyEnv prog.sets :=
+    evalSets_bounded_source_eq bcD hNegClosed srcOf prog.sets emptyEnv hSetsBnd
+      (fun decl hMem d hDd hSrc => ScopeAbout.base hDd (Or.inr ⟨decl, hMem, hSrc⟩))
+  have hProgAgree : ∀ x, S x → (evalProgram S bcS prog x ↔ evalProgram D bcD prog x) := by
+    intro x hSx
+    unfold evalProgram
+    rw [hEnvEq]
+    exact evalLocalTerm_negation_closed_agree bcD hNegClosed
+      (evalSets D bcD emptyEnv prog.sets) prog.body x hSx
+  have hProgSubS : evalProgram S bcS prog ⊆ᵣ S :=
+    evalLocalTerm_subset S bcS _ prog.body
+  have hAboutProgClosed : AboutClosed about (evalProgram S bcS prog) (evalProgram D bcD prog) := by
+    constructor
+    · intro x hRSx
+      exact (hProgAgree x (hProgSubS x hRSx)).mp hRSx
+    · intro x c r hRSx hRDc hAb hPtr
+      have hSx : S x := hProgSubS x hRSx
+      have hDc : D c := hBodyAboutClosed.1 c hRDc
+      have hSc : S c := hAboutAllClosed.2 x c r hSx hDc (Or.inr hAb) hPtr
+      exact (hProgAgree c hSc).mpr hRDc
+  funext e
+  apply propext
+  constructor
+  · rintro ⟨d, hFileS, rfl⟩
+    have hRSd : evalProgram S bcS prog d := by cases key <;> exact hFileS.1
+    have hRDd : evalProgram D bcD prog d := hAboutProgClosed.1 d hRSd
+    have hFileD : filesUnder key root prop (evalProgram D bcD prog) d := by
+      cases key with
+      | byTargetContext => exact ⟨hRDd, hFileS.2⟩
+      | byRole => exact ⟨hRDd, hFileS.2⟩
+    exact ⟨d, hFileD, buildEntry_about_closed_eq hAboutProgClosed k d hRSd⟩
+  · rintro ⟨d, hFileD, rfl⟩
+    have hRDd : evalProgram D bcD prog d := by cases key <;> exact hFileD.1
+    have hDd : D d := hBodyAboutClosed.1 d hRDd
+    have hTgt : targetsAny (fun e => e = root) d :=
+      filesUnder_targetsRoot key root prop (evalProgram D bcD prog) d hFileD
+    have hSd : S d := ScopeAbout.base hDd (Or.inl hTgt)
+    have hRSd : evalProgram S bcS prog d := (hProgAgree d hSd).mpr hRDd
+    have hFileS : filesUnder key root prop (evalProgram S bcS prog) d := by
+      cases key with
+      | byTargetContext => exact ⟨hRSd, hFileD.2⟩
+      | byRole => exact ⟨hRSd, hFileD.2⟩
+    exact ⟨d, hFileS, (buildEntry_about_closed_eq hAboutProgClosed k d hRSd).symm⟩
+
+/--
+  **Theorem 13b — Unconditional Program + Ambient-`about` `group` Closure (Zero Body Side-Condition):**
+  For ANY SPEC-21 `Program` `{ sets, body }` (even when `body` selects only top-level deltas and
+  drops `about` claims), gathering top-level deltas from `evalProgram` and `about` trees from the
+  ambient scope `S := ScopeAbout (negates ∨ about) D (targetsAny {root} ∪ setSources)` produces
+  the EXACT SAME `HView` as over the full store `D`.
+-/
+theorem evalProgram_groupHViewAmbient_about_closure_sound (D : DSet) (bcD : BoundedCausal D)
+    (key : GroupKey) (root : EntityId) (prop : String) (about : AboutFilter) (k : Nat)
+    (prog : Program) (srcOf : SetDecl → (Delta → Prop))
+    (hSetsBnd : ∀ decl ∈ prog.sets, BoundedBySource decl.fromTerm (srcOf decl)) :
+    let aboutAll : AboutFilter := fun r => r = "negates" ∨ about r
+    let allSources : Delta → Prop :=
+      fun d => targetsAny (fun e => e = root) d ∨ ∃ decl ∈ prog.sets, srcOf decl d
+    let S := ScopeAbout aboutAll D allSources
+    let hAboutAllClosed := scopeAbout_about_closed aboutAll D allSources
+    let hNegClosed := aboutClosed_implies_negationClosed (Or.inl rfl) hAboutAllClosed
+    let bcS := boundedCausalOfSubset bcD hNegClosed.1
+    groupHViewAmbient key root about (evalProgram S bcS prog) S k prop =
+      groupHViewAmbient key root about (evalProgram D bcD prog) D k prop := by
+  intro aboutAll allSources S hAboutAllClosed hNegClosed bcS
+  have hAboutClosed : AboutClosed about S D :=
+    aboutClosed_mono (fun _ h => Or.inr h) hAboutAllClosed
+  have hEnvEq : evalSets S bcS emptyEnv prog.sets = evalSets D bcD emptyEnv prog.sets :=
+    evalSets_bounded_source_eq bcD hNegClosed srcOf prog.sets emptyEnv hSetsBnd
+      (fun decl hMem d hDd hSrc => ScopeAbout.base hDd (Or.inr ⟨decl, hMem, hSrc⟩))
+  have hProgAgree : ∀ x, S x → (evalProgram S bcS prog x ↔ evalProgram D bcD prog x) := by
+    intro x hSx
+    unfold evalProgram
+    rw [hEnvEq]
+    exact evalLocalTerm_negation_closed_agree bcD hNegClosed
+      (evalSets D bcD emptyEnv prog.sets) prog.body x hSx
+  have hProgSubS : evalProgram S bcS prog ⊆ᵣ S := evalLocalTerm_subset S bcS _ prog.body
+  have hProgSubD : evalProgram D bcD prog ⊆ᵣ D := evalLocalTerm_subset D bcD _ prog.body
+  funext e
+  apply propext
+  constructor
+  · rintro ⟨d, hFileS, rfl⟩
+    have hRSd : evalProgram S bcS prog d := by cases key <;> exact hFileS.1
+    have hSd : S d := hProgSubS d hRSd
+    have hRDd : evalProgram D bcD prog d := (hProgAgree d hSd).mp hRSd
+    have hFileD : filesUnder key root prop (evalProgram D bcD prog) d := by
+      cases key with
+      | byTargetContext => exact ⟨hRDd, hFileS.2⟩
+      | byRole => exact ⟨hRDd, hFileS.2⟩
+    exact ⟨d, hFileD, buildEntry_about_closed_eq hAboutClosed k d hSd⟩
+  · rintro ⟨d, hFileD, rfl⟩
+    have hRDd : evalProgram D bcD prog d := by cases key <;> exact hFileD.1
+    have hDd : D d := hProgSubD d hRDd
+    have hTgt : targetsAny (fun e => e = root) d :=
+      filesUnder_targetsRoot key root prop (evalProgram D bcD prog) d hFileD
+    have hSd : S d := ScopeAbout.base hDd (Or.inl hTgt)
+    have hRSd : evalProgram S bcS prog d := (hProgAgree d hSd).mpr hRDd
+    have hFileS : filesUnder key root prop (evalProgram S bcS prog) d := by
+      cases key with
+      | byTargetContext => exact ⟨hRSd, hFileD.2⟩
+      | byRole => exact ⟨hRSd, hFileD.2⟩
+    exact ⟨d, hFileS, (buildEntry_about_closed_eq hAboutClosed k d hSd).symm⟩
 
 end Rhizomatic.LocalAlgebra

@@ -51,7 +51,7 @@ def groupByTargetContext (root : EntityId) (D : DSet) (prop : Context) (d : Delt
 def groupByRole (root : EntityId) (D : DSet) (r : Role) (d : Delta) : Prop :=
   D d ∧ ∃ p ∈ d.pointers, p.role = r ∧ ∃ ctx, p.target = Target.entity root ctx
 
-/-- `group(const(s), D) @ root`: every delta in `D` files under `s`, no root pointer required. -/
+/-- Historical `group(const(s), D) @ root` (removed in SPEC-2 E25, PR #204): every delta in `D` files under `s`, no root pointer required. -/
 def groupConst (D : DSet) (d : Delta) : Prop :=
   D d
 
@@ -73,8 +73,8 @@ theorem contextless_pointer_excluded_from_byTargetContext (root : EntityId) (D :
 
 /--
   **Theorem 2 (Counterexample) — Unanchored `group(const)` Diverges Under `Scope D {root}`:**
-  Justifies SPEC-17 §5's rule rejecting unanchored `group(const)`: a delta pointing to
-  `other ≠ root` is included in `groupConst D` but absent from `groupConst (Scope D {root})`.
+  Motivates the removal of `group(const)` from SPEC-2 §4.4 (SPEC-2 E25, PR #204): a delta
+  pointing to `other ≠ root` is included in `groupConst D` but absent from `groupConst (Scope D {root})`.
 -/
 theorem unanchored_groupConst_unsound :
     ∃ (D : DSet) (root : EntityId),

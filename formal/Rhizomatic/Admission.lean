@@ -27,33 +27,35 @@ namespace Rhizomatic.Admission
 
 open Rhizomatic.Core
 
-/-! ### Part A: Pure-Derivation Non-Interference (`spec/07-derivation.md:45`, supporting issue #182) -/
+/-! ### Part A: Pure-Derivation Non-Interference (`spec/07-derivation.md:49`, supporting issue #182) -/
 
 /--
-  Host-side representation of an input HyperView passed to a native derivation function:
-  carries both the hashed `canonicalBytes` (covered by `rhizomatic.derived.from`) and
-  unhashed host metadata (`readingName`, supporting issue #182).
+  Host-side invocation input passed to a native pure derivation function (`spec/07-derivation.md:49`):
+  carries the normative replay inputs `(fnHash, root, canonicalBytes)` plus unhashed host metadata
+  (`readingName`, supporting issue #182).
 -/
 structure HostView where
+  fnHash : String
+  root : EntityId
   canonicalBytes : String
   readingName : String
   deriving DecidableEq, Repr
 
-/-- The canonical projection hashed into `rhizomatic.derived.from`. -/
-def canonicalProj (v : HostView) : String :=
-  v.canonicalBytes
+/-- The normative pure-replay projection `(fnHash, binding root, input HyperView canonical bytes)`. -/
+def canonicalProj (v : HostView) : String × EntityId × String :=
+  (v.fnHash, v.root, v.canonicalBytes)
 
 /-- A derivation function `fn` is non-interfering iff it depends only on `canonicalProj`. -/
 def NonInterfering (fn : HostView → String) : Prop :=
   ∀ v₁ v₂, canonicalProj v₁ = canonicalProj v₂ → fn v₁ = fn v₂
 
-/-- `fn` factors through canonical bytes iff there exists `g : String → String` with `fn = g ∘ canonicalProj`. -/
+/-- `fn` factors through the normative replay inputs iff `fn = g ∘ canonicalProj` for some `g`. -/
 def FactorsThroughCanonical (fn : HostView → String) : Prop :=
-  ∃ g : String → String, ∀ v, fn v = g (canonicalProj v)
+  ∃ g : String × EntityId × String → String, ∀ v, fn v = g (canonicalProj v)
 
 /--
-  **Theorem 1 — Replay Soundness Characterization (`spec/07-derivation.md:45`):**
-  A pure derivation function is deterministically replayable from `rhizomatic.derived.from`
+  **Theorem 1 — Replay Soundness Characterization (`spec/07-derivation.md:49`):**
+  A pure derivation function is deterministically replayable from `(fnHash, root, derived.from)`
   (`FactorsThroughCanonical fn`) iff it satisfies `NonInterfering fn`.
 -/
 theorem replay_sound_iff_noninterfering (fn : HostView → String) :
@@ -62,21 +64,21 @@ theorem replay_sound_iff_noninterfering (fn : HostView → String) :
   · rintro ⟨g, hg⟩ v₁ v₂ hEq
     rw [hg v₁, hg v₂, hEq]
   · intro hNI
-    refine ⟨fun bytes => fn { canonicalBytes := bytes, readingName := "" }, ?_⟩
+    refine ⟨fun ⟨fh, r, bytes⟩ => fn { fnHash := fh, root := r, canonicalBytes := bytes, readingName := "" }, ?_⟩
     intro v
-    exact hNI v { canonicalBytes := v.canonicalBytes, readingName := "" } rfl
+    exact hNI v { fnHash := v.fnHash, root := v.root, canonicalBytes := v.canonicalBytes, readingName := "" } rfl
 
 /--
   **Theorem 2 (Counterexample, supporting issue #182) — Reading Unhashed Metadata Breaks Replay:**
   A native derivation function that inspects `v.readingName` violates `NonInterfering` and
-  produces two distinct outputs for two `HostView`s with the same `canonicalProj`.
+  produces two distinct outputs for two `HostView`s with identical `(fnHash, root, canonicalBytes)`.
 -/
 theorem reading_name_breaks_replay :
     ∃ (fn : HostView → String) (v₁ v₂ : HostView),
       canonicalProj v₁ = canonicalProj v₂ ∧ fn v₁ ≠ fn v₂ ∧ ¬ NonInterfering fn := by
   let fn : HostView → String := fun v => "out:" ++ v.readingName
-  let v₁ : HostView := { canonicalBytes := "cbor:abc", readingName := "reading_alpha" }
-  let v₂ : HostView := { canonicalBytes := "cbor:abc", readingName := "reading_beta" }
+  let v₁ : HostView := { fnHash := "fn:1", root := "entity:a", canonicalBytes := "cbor:abc", readingName := "reading_alpha" }
+  let v₂ : HostView := { fnHash := "fn:1", root := "entity:a", canonicalBytes := "cbor:abc", readingName := "reading_beta" }
   refine ⟨fn, v₁, v₂, rfl, ?_, ?_⟩
   · simp [fn, v₁, v₂]
   · intro hNI

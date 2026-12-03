@@ -26,8 +26,9 @@ All modules share the following modelling assumptions and omissions:
 - **L5 (`Resolution.lean`):** `byPred` and `byValidFrom` (`spec/05-resolution.md:70`) are not
   modelled.
 - **Admission (`Admission.lean`):** Part B models `spec/06-peer-admission.PROPOSAL.md` (**PROPOSAL**).
-- **Local Algebra (`LocalAlgebra.lean`):** Models `spec/21-local-algebra.PROPOSAL.md` (**PROPOSAL**,
-  PR #205). `HVEntry` trees are depth-indexed by `bound + 1` (sufficient by `BoundedDeltaRef`).
+- **Local Algebra (`LocalAlgebra.lean`):** Models the SPEC-21 **PROPOSAL** on
+  [PR #205](https://github.com/bombadil-labs/rhizomatic/pull/205) (`spec/21-local-algebra.PROPOSAL.md`,
+  not yet on `main`). `HVEntry` trees are depth-indexed by `bound + 1` (sufficient by `BoundedDeltaRef`).
 
 ## Build & Axiom Verification
 
@@ -54,17 +55,18 @@ standard Lean axioms (`propext`, `Quot.sound`, `Classical.choice`).
   negation-closed `S ⊆ D` and `x ∈ S`, `negated S x ↔ negated D x`.
 - `anchored_maskDrop_sound` — anchored `mask(drop)` read soundness (single-operator special case of
   SPEC-17 §6, `spec/17-anchored-reads.PROPOSAL.md:104`; see `AlgebraL2.anchored_pure_term_sound` for
-  the full DSet operator grammar).
+  the DSet-fragment theorem).
 - `naive_entity_lens_unsound` — counterexample supporting issue #156: entity-only selection without
   negation closure drops retractions and diverges from full-store evaluation.
 
 ### 2. [`Rhizomatic/GovernedNegation.lean`](Rhizomatic/GovernedNegation.lean) *(SPEC-1, SPEC-2, SPEC-4, SPEC-17)*
-- `govNegated_iff` — well-founded fixpoint for governed, validity-windowed (`[validFrom, validUntil)`)
-  negation under suppression rule `rule : Delta → Delta → Prop` (`spec/02-operators.md:178,286`,
-  `spec/04-reactor.md:57`).
+- `govNegated_iff`, `missing_target_not_negated` — well-founded fixpoint for governed,
+  validity-windowed (`[validFrom, validUntil)`) negation under suppression rule
+  `rule : Delta → Delta → Prop`, requiring the target to be held in `D` (`spec/02-operators.md:178,286`,
+  `spec/04-reactor.md:68-72`).
 - `expired_negation_never_suppresses`, `expired_target_still_negatable` — an invalid/expired
-  negation never suppresses its target, while an expired historical target remains negatable
-  (`spec/04-reactor.md:57`).
+  negation never suppresses its target, while an expired historical held target remains negatable
+  (`spec/04-reactor.md:68-72`).
 - `outsider_negation_never_suppresses` — under `selfRetractOnly` or any rule `rule`, unpermitted
   negations cannot suppress `d`.
 - `governed_closure_lemma` — SPEC-17 §4 Closure Lemma (`spec/17-anchored-reads.PROPOSAL.md:73`)
@@ -82,9 +84,10 @@ standard Lean axioms (`propext`, `Quot.sound`, `Classical.choice`).
   `spec/02-operators.md:110-117` is a separate architectural choice).
 - `InViewSubTerm` — restricts `spInView` sub-terms to the SPEC-2 §3.1 allowlist
   (`input | select | union | mask`, `spec/02-operators.md:95-98`).
-- `evalPureTerm_negation_closed_agree`, `anchored_pure_term_sound` — **Full-Grammar SPEC-17 §6
-  Anchored Soundness** (`spec/17-anchored-reads.PROPOSAL.md:73,104`) across all 6 DSet operators
-  (`input`, `select`, `union`, `intersect`, `mask(drop)`, `mask(trust)`).
+- `evalPureTerm_negation_closed_agree`, `anchored_pure_term_sound` — **DSet-Fragment SPEC-17 §6
+  Anchored Soundness** (`spec/17-anchored-reads.PROPOSAL.md:73,104`) across the 6 modelled DSet
+  operators (`input`, `select`, `union`, `intersect`, `mask(drop)`, `mask(trust)`; `mask(annotate)`,
+  `group`, and `expand` are outside this fragment).
 
 ### 4. [`Rhizomatic/SchemaL3.lean`](Rhizomatic/SchemaL3.lean) *(SPEC-1, SPEC-2, SPEC-3, SPEC-9 PROPOSAL, SPEC-17)*
 - `contextless_pointer_excluded_from_byTargetContext` — backpointer consent (`ctx = none` excluded
@@ -114,18 +117,20 @@ standard Lean axioms (`propext`, `Quot.sound`, `Classical.choice`).
 
 ### 6. [`Rhizomatic/Admission.lean`](Rhizomatic/Admission.lean) *(SPEC-7, SPEC-6 vNext PROPOSAL)*
 - `replay_sound_iff_noninterfering`, `reading_name_breaks_replay` — pure derivation replay factors
-  through canonical hashed bytes iff non-interfering (`spec/07-derivation.md:45`, supporting
-  issue #182).
+  through `(fnHash, binding root, input HyperView canonical bytes)` iff non-interfering
+  (`spec/07-derivation.md:49`, supporting issue #182).
 - `nonprovisional_blocks_unadmitted_grant`, `provisional_admission_unsound` — **SPEC-6 vNext §2
   (PROPOSAL, `spec/06-peer-admission.PROPOSAL.md:44`)** non-provisional batch admission safety and
   provisional-admission counterexample.
 
-### 7. [`Rhizomatic/LocalAlgebra.lean`](Rhizomatic/LocalAlgebra.lean) *(SPEC-21 PROPOSAL, PR #205, Issue #202)*
-Addresses all three proof obligations in SPEC-21 §11 (`spec/21-local-algebra.PROPOSAL.md` §11):
+### 7. [`Rhizomatic/LocalAlgebra.lean`](Rhizomatic/LocalAlgebra.lean) *(SPEC-21 PROPOSAL on [PR #205](https://github.com/bombadil-labs/rhizomatic/pull/205), Issue #202)*
+Covers the three initial SPEC-21 §11 proof obligations plus the §4.5 general `about`-closure theorem
+(see PR #205 §11 for the full table including remaining open items):
 - **§4.3 Policy-vs-Gather `mask` push-down:**
   - `struck_buildEntry_iff_govNegatedFuel`, `pushdown_survivor_deltas_eq`,
     `policy_gather_pushdown_deltaOnly` — proves `resolve(keep(not(struck(by: p)), P), group(k, about, D)) = resolve(P, group(k, about', mask(p, D)))`
-    for every delta-only SPEC-5 policy `P` whenever `about` carries `"negates"`.
+    for every delta-only SPEC-5 policy `P` (`pick`, `all`, `merge`, `conflicts`, `absentAs`;
+    `spec/05-resolution.md:75-81`) whenever `about` carries `"negates"`.
   - `pushdown_attested_live_eq` — proves the push-down preserves `attested(role, by, atLeast)` on
     non-`"negates"` roles when `attested` counts only un-struck (`¬ struck p`) attestations.
   - `pushdown_fails_when_about_omits_negates` — counterexample showing `about "negates"` is
@@ -137,6 +142,10 @@ Addresses all three proof obligations in SPEC-21 §11 (`spec/21-local-algebra.PR
   `pruneHView_monotone`, and counterexample `maskPred_not_monotone`.
 - **§3 Named-set program closure:** `evalLocalTerm_negation_closed_agree`,
   `evalLocalTerm_bounded_source_eq`, `evalProgram_closure_sound`, and `evalProgram_anchored_sound`.
+- **§4.5 General `about`-closure (`ScopeAbout`):** `buildEntry_about_closed_eq`,
+  `groupHView_scopeAbout_eq`, `evalProgram_groupHView_about_closure_sound`, and
+  `evalProgram_groupHViewAmbient_about_closure_sound` — exact `HView` equality (including recursive
+  negation, evidence, and opinion `about` trees) over `about`-closed scopes.
 
 ## Notes Surfaced by Formalization
 
