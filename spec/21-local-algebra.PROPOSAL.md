@@ -284,6 +284,21 @@ erasure purges. I do not build it without Myk's word.
 - A name resolves to a hash one time, at the boundary where a person or a host writes the term.
 - A derivation receipt names the view that it read. A view has a meaning only with its exact Schema.
 
+The reason (Myk, 2026-12-03): a schema is published as deltas. So "which schema has this name now"
+is itself a view, with its own Policy. It can change, and it can be retracted.
+
+- If the algebra read that view while it ran, the algebra would have to decide negations to learn
+  which program it is. That breaks statement 3 of §1.
+- So the algebra never takes a live schema. It takes a snapshot: one exact schema, named by hash.
+- A host resolves a name to a snapshot before evaluation, by an ordinary Policy.
+- A schema change gives a new hash. A running view does not change. The host resolves the name
+  again and starts a view for the new hash.
+- The schema that reads schema deltas is a constant with a known hash. It is the fixed end of the
+  chain.
+
+This is the rule of §3 again: a question that needs other deltas is answered first and enters as a
+plain value.
+
 ### 7.2 Gather and expansion apart
 
 This part is a sketch. It needs its own round before a build.
