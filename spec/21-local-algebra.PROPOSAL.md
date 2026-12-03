@@ -153,7 +153,11 @@ EntryPred ::= struck(by: Pred)
 - `struck(by: p)` is true for an entry `e` when `about(e)` has a delta `n` with the role `negates`,
   `p(n)` is true, and `n` is not itself `struck(by: p)`. This is the `negated` rule of SPEC-2 §4.3,
   read from the entry and not from the set.
-- `attested` counts the claims about an entry that have a matching role and pass `by`.
+- `attested` counts the claims about an entry that have a matching role and pass `by`. It counts
+  only a claim that is not itself struck under the negation rule of the Schema. A retracted
+  attestation supports nothing.
+- `struck` reads negations from the `about` list. So the gather must carry the role `negates` in
+  `about`. The registry refuses a Schema that uses `struck` over a gather that does not.
 - `by` can use a named set of the program. Then the trusted authors are data.
 
 The usual reading is `keep(not(struck(by: p)), pick(...))`.
@@ -180,10 +184,23 @@ resolve(keep(not(struck(by: p)), P), group(k, about, D))
 
 where `about'` is `about` without the role `negates`.
 
+The equation has three conditions. stevefan proved it under them in Lean
+(`formal/Rhizomatic/LocalAlgebra.lean`, #198), and proved that it fails without each one.
+
+1. `about` carries the role `negates`. Without it, `struck` sees nothing and keeps a negated claim.
+2. `P` reads only the top-level deltas of the entries (`pick`, `all`, `merge`, `conflicts`), or
+   reads `attested`.
+3. `attested` counts only claims that are not struck (§4.2). If it counts each claim, the two
+   sides differ: `mask` removes a struck attestation from the gather, and the Policy side still
+   counts it.
+
 - A host can apply `mask(p)` in the gather when the Schema's rule is known in advance.
 - A term can state `mask(p)` directly. That is the same choice, made by the author of the gather.
 - `mask(annotate)` is removed. An entry with its `about` list is the general form.
-- The equation above is a proof obligation. `GovernedNegation` in #198 has the honoring rule.
+- The proofs are `policy_gather_pushdown_deltaOnly` and `pushdown_attested_live_eq`. The two
+  counterexamples are `pushdown_fails_when_about_omits_negates` and
+  `pushdown_fails_for_raw_attested_on_struck_attestation`.
+- Condition 3 needs one negation rule for the whole Schema. That supports option A of D2.
 
 ### 4.4 The cost
 
@@ -207,7 +224,8 @@ number. A measurement on a store with real history is owed before §4 is built.
   again.
   The `about` parameter is the control: a gather with `about: none` ignores opinions.
 - **SPEC-17.** The closure rule holds by construction. A read of a root includes the claims about
-  what it gathers.
+  what it gathers. The scope of a read must close over each role in `about`, not only `negates`.
+  The Lean closure proof covers `negates` only. The wider closure is still to prove.
 - **Erasure.** This proposal changes no purge rule. A gather that carries more deltas reads more. It
   deletes nothing.
 
@@ -325,12 +343,24 @@ move after step 4. A break in them is not counted as a cost (Myk, 2026-12-02).
 | D5 | Where a child's reading lives | In the parent Schema. |
 | — | Erasure of a manifest with members | Myk decides. Not built before that. |
 
-## 11. Proofs asked of #198
+## 11. Proofs
 
-- The equation of §4.3: a decision in the Policy equals a decision in the gather, for a rule that
-  is known in advance.
-- Monotonicity of each operator of §8 except `mask`.
-- Closure of a program with named sets: evaluation over the stated sources equals evaluation over
-  the whole store.
+stevefan proved the three obligations of the first draft in `formal/Rhizomatic/LocalAlgebra.lean`
+(#198, commit `505b26aa`). The build is clean on Lean v4.36.0, with no `sorry` and no added axiom.
+
+| Obligation | Theorem | State |
+|---|---|---|
+| The equation of §4.3 | `policy_gather_pushdown_deltaOnly`, `pushdown_attested_live_eq` | Proved, under the three conditions of §4.3. |
+| Monotonicity of each operator of §8 except `mask` | `evalLocalMonotone_monotone`, `filesUnder_monotone`, `buildEntry_monotone`, `pruneHView_monotone` | Proved. `maskPred_not_monotone` shows the exception. |
+| Closure of a program with named sets | `evalProgram_closure_sound`, `evalProgram_anchored_sound` | Proved for DSet programs, for each stated source. |
+
+Two findings of that work changed this document: the rule for `attested` in §4.2, and the three
+conditions in §4.3.
+
+Still to prove:
+
+- Closure for a program whose `group` carries roles other than `negates` in `about` (§4.5).
+- The rule of §3.3: in one ingest, no view is computed with a stale set.
+- The time rule of §6, when it has a decided form.
 
 Credit: the simplifications of #202 items 1 to 5 are stevefan's, from the Lean work in #198.
