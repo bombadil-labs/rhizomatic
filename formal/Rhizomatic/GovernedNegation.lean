@@ -160,8 +160,12 @@ theorem expired_negation_never_suppresses {D : DSet} (bc : BoundedCausal D) (now
 -/
 theorem expired_target_still_negatable :
     ∃ (D : DSet) (bc : BoundedCausal D) (now : Nat) (winOf : Delta → ValidityWindow) (d : Delta),
-      D d ∧ ¬ validAt now (winOf d) ∧ govNegated D bc now winOf (fun _ _ => True) d := by
-  let d : Delta := { id := 1, author := "alice", timestamp := 10, pointers := [] }
+      D d ∧ ¬ d.pointers.isEmpty ∧ ¬ validAt now (winOf d) ∧
+        govNegated D bc now winOf (fun _ _ => True) d := by
+  let d : Delta := {
+    id := 1, author := "alice", timestamp := 10
+    pointers := [⟨"subject", Target.entity "item:1" (some "note")⟩]
+  }
   let n : Delta := {
     id := 2, author := "alice", timestamp := 20
     pointers := [⟨"negates", Target.delta 1⟩]
@@ -183,7 +187,7 @@ theorem expired_target_still_negatable :
         rw [hNeg]
         simp [n]
   }
-  refine ⟨D, bc, 100, winOf, d, Or.inl rfl, ?_, ?_⟩
+  refine ⟨D, bc, 100, winOf, d, Or.inl rfl, by simp [d], ?_, ?_⟩
   · intro hVal
     have hLt := hVal.2 50 (by simp [winOf, d])
     omega

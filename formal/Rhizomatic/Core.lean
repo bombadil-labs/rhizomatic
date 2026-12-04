@@ -114,13 +114,15 @@ def directNegates (n d : Delta) : Prop :=
 
 /--
   Assumed bounded causal rank on `D`:
-  Real delta IDs are opaque content hashes and carry no numeric order. On any finite store,
+  Real delta IDs are opaque content hashes and carry no numeric order. On a finite store,
   acyclicity of the negation relation induces a finite topological rank; here the model uses
   `d.id : Nat` directly as an assumed causal rank (`d.id < n.id`) bounded above by `bound`.
 
   Note on well-foundedness (supporting issue #169): because `negated(d, D)` recurses forward from
-  a delta `d` to its negator `n`, acyclicity alone does not yield a decreasing measure without a
-  finite upper bound `bound` so that `bound - d.id` strictly decreases.
+  a delta `d` to its negator `n`, acyclicity alone does not rule out infinite ascending negation
+  chains on infinite sets. Finiteness of `D` is sufficient (not necessary — e.g. an infinite store
+  with no negation edges terminates immediately); here `bound` bounds numeric IDs (not store
+  cardinality) so that `bound - d.id` strictly decreases.
 -/
 structure BoundedCausal (D : DSet) where
   bound : Nat
@@ -176,6 +178,20 @@ theorem negatedFuel_irrel {D : DSet} (bc : BoundedCausal D) :
 def negated (D : DSet) (bc : BoundedCausal D) (d : Delta) : Prop :=
   negatedFuel D (bc.bound + 1) d
 
+/-- Extensionality: equal delta sets yield identical `negated` regardless of `BoundedCausal` proof. -/
+theorem negated_ext {A B : DSet} (bcA : BoundedCausal A) (bcB : BoundedCausal B)
+    (hEq : A = B) (d : Delta) :
+    negated A bcA d ↔ negated B bcB d := by
+  subst hEq
+  unfold negated
+  have h1 : bcA.bound - d.id < max bcA.bound bcB.bound + 1 := by omega
+  have h2 : bcB.bound - d.id < max bcA.bound bcB.bound + 1 := by omega
+  have hA : negatedFuel A (bcA.bound + 1) d ↔ negatedFuel A (max bcA.bound bcB.bound + 1) d :=
+    negatedFuel_irrel bcA _ _ d (by omega) h1
+  have hB : negatedFuel A (bcB.bound + 1) d ↔ negatedFuel A (max bcA.bound bcB.bound + 1) d :=
+    negatedFuel_irrel bcB _ _ d (by omega) h2
+  exact hA.trans hB.symm
+
 /-- The SPEC-2 §4.3 (`spec/02-operators.md:178`) fixpoint equation holds identically for `negated`. -/
 theorem negated_iff {D : DSet} (bc : BoundedCausal D) (d : Delta) :
     negated D bc d ↔ ∃ n, D n ∧ directNegates n d ∧ ¬ negated D bc n := by
@@ -204,6 +220,13 @@ theorem negated_iff {D : DSet} (bc : BoundedCausal D) (d : Delta) :
 /-- `mask(drop, D)` keeps exactly the non-negated deltas of `D` (`spec/02-operators.md:178`). -/
 def maskDrop (D : DSet) (bc : BoundedCausal D) : DSet :=
   fun d => D d ∧ ¬ negated D bc d
+
+theorem maskDrop_ext {A B : DSet} (bcA : BoundedCausal A) (bcB : BoundedCausal B)
+    (hEq : A = B) : maskDrop A bcA = maskDrop B bcB := by
+  funext d
+  apply propext
+  simp only [maskDrop]
+  rw [negated_ext bcA bcB hEq d, hEq]
 
 /--
   Reinstatement (`spec/02-operators.md:178`): if `n` is the unique negator of `d` in `D`, and `r`

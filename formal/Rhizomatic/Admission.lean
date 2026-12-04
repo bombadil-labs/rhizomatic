@@ -1,24 +1,28 @@
 /-
-  Rhizomatic Formal Kernel — Pure-Derivation Non-Interference & Non-Provisional Batch Admission
-  (SPEC-7 `spec/07-derivation.md:45` [supporting issue #182],
+  Rhizomatic Formal Kernel — Pure-Function Non-Interference & Non-Provisional Batch Admission
+  (SPEC-7 `spec/07-derivation.md:49` [supporting issue #182],
    SPEC-6 vNext `spec/06-peer-admission.PROPOSAL.md:44` [PROPOSAL])
 
-  Theorems about a simplified model of derivation replay non-interference and non-provisional
+  Theorems about a simplified model of pure-function non-interference and non-provisional
   batch admission (zero `sorry`, zero custom axioms):
 
-  Part A — Pure-Derivation Non-Interference (`spec/07-derivation.md:45`, supporting issue #182):
-  1. `replay_sound_iff_noninterfering` — pure derivation replay over `rhizomatic.derived.from`
-     succeeds iff the function factors through canonical hashed bytes (`NonInterfering`).
-  2. `reading_name_breaks_replay` — counterexample supporting issue #182: a native derivation
-     inspecting unhashed host metadata (`readingName`) returns distinct outputs for identical
-     `rhizomatic.derived.from` hashes.
+  Part A — Pure-Function Non-Interference (`spec/07-derivation.md:49`, supporting issue #182):
+  1. `output_factors_iff_noninterfering` — a native function's output depends solely on the
+     normative SPEC-7 §4 inputs `(fnHash, binding root, input HyperView canonical bytes)` iff
+     it satisfies `NonInterfering`. (Full SPEC-7 §4 replay verification also checks the
+     `rhizomatic.derived.from` pointer, rebuilds emitted claims, compares content addresses,
+     and verifies the signature — those checks are outside this model.)
+  2. `reading_name_breaks_noninterference` — counterexample supporting issue #182: a native
+     function inspecting unhashed host metadata (`readingName`) returns distinct outputs for
+     identical `(fnHash, root, canonicalBytes)`.
 
   Part B — SPEC-6 vNext §2 Non-Provisional Batch Admission (`spec/06-peer-admission.PROPOSAL.md:44`, PROPOSAL):
   3. `nonprovisional_blocks_unadmitted_grant` — evaluating candidate guards strictly against
      `preAdmitted` ensures a grant delta `g` appearing in the same transfer cannot authorize a
      dependent delta `d` in that transfer.
-  4. `provisional_admission_unsound` — counterexample showing provisional batch evaluation lets
-     a later-rejected grant authorize a surviving delta.
+  4. `provisional_admission_unsound` — counterexample over admissible deltas (non-empty pointers)
+     where `g` genuinely fails `guard preAdmitted g`, `d` is not pre-admitted and requires `g`,
+     yet evaluating `d` against `preAdmitted ∪ {g}` admits `d` even though `g` is rejected.
 -/
 
 import Rhizomatic.Core
@@ -27,11 +31,11 @@ namespace Rhizomatic.Admission
 
 open Rhizomatic.Core
 
-/-! ### Part A: Pure-Derivation Non-Interference (`spec/07-derivation.md:49`, supporting issue #182) -/
+/-! ### Part A: Pure-Function Non-Interference (`spec/07-derivation.md:49`, supporting issue #182) -/
 
 /--
   Host-side invocation input passed to a native pure derivation function (`spec/07-derivation.md:49`):
-  carries the normative replay inputs `(fnHash, root, canonicalBytes)` plus unhashed host metadata
+  carries the normative inputs `(fnHash, root, canonicalBytes)` plus unhashed host metadata
   (`readingName`, supporting issue #182).
 -/
 structure HostView where
@@ -41,7 +45,7 @@ structure HostView where
   readingName : String
   deriving DecidableEq, Repr
 
-/-- The normative pure-replay projection `(fnHash, binding root, input HyperView canonical bytes)`. -/
+/-- The normative pure-function input projection `(fnHash, binding root, input HyperView canonical bytes)`. -/
 def canonicalProj (v : HostView) : String × EntityId × String :=
   (v.fnHash, v.root, v.canonicalBytes)
 
@@ -49,16 +53,18 @@ def canonicalProj (v : HostView) : String × EntityId × String :=
 def NonInterfering (fn : HostView → String) : Prop :=
   ∀ v₁ v₂, canonicalProj v₁ = canonicalProj v₂ → fn v₁ = fn v₂
 
-/-- `fn` factors through the normative replay inputs iff `fn = g ∘ canonicalProj` for some `g`. -/
+/-- `fn` factors through the normative inputs iff `fn = g ∘ canonicalProj` for some `g`. -/
 def FactorsThroughCanonical (fn : HostView → String) : Prop :=
   ∃ g : String × EntityId × String → String, ∀ v, fn v = g (canonicalProj v)
 
 /--
-  **Theorem 1 — Replay Soundness Characterization (`spec/07-derivation.md:49`):**
-  A pure derivation function is deterministically replayable from `(fnHash, root, derived.from)`
+  **Theorem 1 — Pure-Function Output Factoring (`spec/07-derivation.md:49`):**
+  A native function's output is a pure function of `(fnHash, binding root, input HyperView canonical bytes)`
   (`FactorsThroughCanonical fn`) iff it satisfies `NonInterfering fn`.
+  (Note: full SPEC-7 §4 replay verification additionally checks `derived.from`, claim rebuild,
+  content address equality, and signature verification, which are outside this model.)
 -/
-theorem replay_sound_iff_noninterfering (fn : HostView → String) :
+theorem output_factors_iff_noninterfering (fn : HostView → String) :
     FactorsThroughCanonical fn ↔ NonInterfering fn := by
   constructor
   · rintro ⟨g, hg⟩ v₁ v₂ hEq
@@ -69,11 +75,11 @@ theorem replay_sound_iff_noninterfering (fn : HostView → String) :
     exact hNI v { fnHash := v.fnHash, root := v.root, canonicalBytes := v.canonicalBytes, readingName := "" } rfl
 
 /--
-  **Theorem 2 (Counterexample, supporting issue #182) — Reading Unhashed Metadata Breaks Replay:**
-  A native derivation function that inspects `v.readingName` violates `NonInterfering` and
-  produces two distinct outputs for two `HostView`s with identical `(fnHash, root, canonicalBytes)`.
+  **Theorem 2 (Counterexample, supporting issue #182) — Reading Unhashed Metadata Breaks Non-Interference:**
+  A native function that inspects `v.readingName` violates `NonInterfering` and produces two
+  distinct outputs for two `HostView`s with identical `(fnHash, root, canonicalBytes)`.
 -/
-theorem reading_name_breaks_replay :
+theorem reading_name_breaks_noninterference :
     ∃ (fn : HostView → String) (v₁ v₂ : HostView),
       canonicalProj v₁ = canonicalProj v₂ ∧ fn v₁ ≠ fn v₂ ∧ ¬ NonInterfering fn := by
   let fn : HostView → String := fun v => "out:" ++ v.readingName
@@ -115,32 +121,63 @@ theorem nonprovisional_blocks_unadmitted_grant
 
 /--
   Buggy provisional admission: checks `d` against `preAdmitted ∪ {g}` while `g` is still
-  provisional, then later rejects `g` while keeping `d` admitted.
+  provisional, and independently checks `g` against `guard preAdmitted g` (so if `g` fails
+  its guard, `g` is rejected while `d` has already passed provisionally).
 -/
-def provisionalAdmitWithLateReject (guard : DSet → Delta → Prop) (preAdmitted : DSet)
+def provisionalBatchAdmit (guard : DSet → Delta → Prop) (preAdmitted : DSet)
     (g d : Delta) : DSet :=
   let provisional : DSet := fun x => preAdmitted x ∨ x = g
-  fun x => preAdmitted x ∨ (x = d ∧ guard provisional d)
+  fun x => preAdmitted x ∨ (x = g ∧ guard preAdmitted g) ∨ (x = d ∧ guard provisional d)
 
 /--
   **Theorem 4 (Counterexample) — Provisional Batch Evaluation Is Unsound:**
-  Evaluating a dependent delta `d` against a provisional grant `g` from the same transfer
-  allows `d` to enter the admitted set even though `g` is not admitted in the resulting state.
+  Over admissible deltas `g`, `d` (both carrying non-empty pointers per SPEC-1 §2.1):
+  - neither `g` nor `d` is in `preAdmitted`,
+  - `d` requires `g` (`∀ S, guard S d → S g`),
+  - `g` genuinely fails `guard preAdmitted g` and is rejected (`¬ post g`),
+  - yet `d` is newly admitted (`post d`) by evaluating against provisional `preAdmitted ∪ {g}`.
 -/
 theorem provisional_admission_unsound :
     ∃ (guard : DSet → Delta → Prop) (preAdmitted : DSet) (g d : Delta),
+      ¬ g.pointers.isEmpty ∧ ¬ d.pointers.isEmpty ∧
+      ¬ preAdmitted g ∧ ¬ preAdmitted d ∧
       (∀ S, guard S d → S g) ∧
-      let post := provisionalAdmitWithLateReject guard preAdmitted g d
+      ¬ guard preAdmitted g ∧
+      let post := provisionalBatchAdmit guard preAdmitted g d
       post d ∧ ¬ post g := by
-  let g : Delta := { id := 1, author := "admin", timestamp := 10, pointers := [] }
-  let d : Delta := { id := 2, author := "bob", timestamp := 20, pointers := [] }
-  let guard : DSet → Delta → Prop := fun S x => x = d → S g
+  let g : Delta := {
+    id := 1, author := "rogue", timestamp := 10
+    pointers := [⟨"role.grant", Target.entity "org:1" (some "grants")⟩]
+  }
+  let d : Delta := {
+    id := 2, author := "bob", timestamp := 20
+    pointers := [⟨"subject", Target.entity "org:1" (some "note")⟩]
+  }
+  -- Guard: grants must be authored by "admin" (so rogue `g` fails); `d` requires `g` in state `S`.
+  let guard : DSet → Delta → Prop := fun S x =>
+    if x = g then x.author = "admin"
+    else if x = d then S g
+    else False
   let preAdmitted : DSet := emptySet
-  refine ⟨guard, preAdmitted, g, d, fun S h => h rfl, ?_, ?_⟩
-  · exact Or.inr ⟨rfl, fun _ => Or.inr rfl⟩
-  · rintro (hEmpty | ⟨hEq, _⟩)
+  have hNe : g ≠ d := by
+    intro hEq
+    have := congrArg Delta.id hEq
+    simp [g, d] at this
+  have hGuardFailG : ¬ guard preAdmitted g := by
+    simp [guard, g]
+  refine ⟨guard, preAdmitted, g, d, by simp [g], by simp [d],
+    fun h => h, fun h => h, ?_, hGuardFailG, ?_, ?_⟩
+  · intro S hGuardD
+    have hNeDG : d ≠ g := Ne.symm hNe
+    simp [guard, hNeDG] at hGuardD
+    exact hGuardD
+  · right; right
+    refine ⟨rfl, ?_⟩
+    have hNeDG : d ≠ g := Ne.symm hNe
+    simp [guard, hNeDG]
+  · rintro (hEmpty | ⟨_, hG⟩ | ⟨hEq, _⟩)
     · exact hEmpty
-    · have := congrArg Delta.id hEq
-      simp [g, d] at this
+    · exact hGuardFailG hG
+    · exact hNe hEq
 
 end Rhizomatic.Admission

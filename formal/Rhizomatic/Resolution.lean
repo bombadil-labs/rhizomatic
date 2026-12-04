@@ -393,11 +393,17 @@ def pickNoTiebreak (o : Order) : List Delta → Option Delta
   `[d₂, d₁]` when `lexById` is omitted.
 -/
 theorem omitting_lexById_breaks_determinism :
-    ∃ (d₁ d₂ : Delta), d₁ ≠ d₂ ∧
+    ∃ (d₁ d₂ : Delta), d₁ ≠ d₂ ∧ ¬ d₁.pointers.isEmpty ∧ ¬ d₂.pointers.isEmpty ∧
       pickNoTiebreak .byTimestampDesc [d₁, d₂] ≠ pickNoTiebreak .byTimestampDesc [d₂, d₁] := by
-  let d₁ : Delta := { id := 1, author := "alice", timestamp := 100, pointers := [] }
-  let d₂ : Delta := { id := 2, author := "bob", timestamp := 100, pointers := [] }
-  refine ⟨d₁, d₂, ?_, ?_⟩
+  let d₁ : Delta := {
+    id := 1, author := "alice", timestamp := 100
+    pointers := [⟨"subject", Target.entity "item:1" (some "title")⟩]
+  }
+  let d₂ : Delta := {
+    id := 2, author := "bob", timestamp := 100
+    pointers := [⟨"subject", Target.entity "item:1" (some "title")⟩]
+  }
+  refine ⟨d₁, d₂, ?_, by simp [d₁], by simp [d₂], ?_⟩
   · intro hEq
     have := congrArg Delta.id hEq
     simp [d₁, d₂] at this

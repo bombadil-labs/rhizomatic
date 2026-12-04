@@ -8,12 +8,15 @@
   (`spec/02-operators.md:104-107,178`). `difference` was removed from SPEC-2 in E24 (PR #203).
 
   Machine-checked theorems (zero `sorry`, zero custom axioms):
-  1. `subsumes_sound` — syntactic predicate subsumption (`Pred₁ ⊑ Pred₂`, `spec/02-operators.md:40`)
-     is sound for Reactor dispatch optimization (never under-matches).
+  1. `subsumes_refl`, `subsumes_sound` — reflexive, sound syntactic predicate implication check
+     (`Pred₁ ⊑ Pred₂`, `spec/02-operators.md:40`; sound for dispatch optimization, not a complete
+     decision procedure).
   2. `select_inter`, `select_strat_comp` — safe algebraic pushdown rewrites (`spec/02-operators.md:164,260`),
-     including `select` composition under ambient `inView`.
-  3. `local_inView_breaks_select_comp` — counterexample showing why `inView` reads the ambient
-     input `I` rather than the enclosing operator's operand (`spec/02-operators.md:99-101`).
+     including `select` composition under ambient `inView` (`InViewRootTerm` + independent
+     `(candField, ex)` facets, `spec/02-operators.md:95-108`).
+  3. `local_inView_breaks_select_comp` — counterexample evaluating an actual `StratPred.spInView`
+     under operand-local semantics, showing why `inView` reads the ambient input `I` rather than
+     the enclosing operator's operand (`spec/02-operators.md:99-101`).
   4. `maskDrop_union_not_distributive` — counterexample showing pushing `mask(drop)` inside
      `union` is unsound (`spec/02-operators.md:178`).
   5. `unstratified_inView_no_fixpoint` — liar-paradox proof forbidding self-referential negative
@@ -57,166 +60,102 @@ def evalPurePred : PurePred → Delta → Prop
   | .pOr p q, d => evalPurePred p d ∨ evalPurePred q d
   | .pNot p, d => ¬ evalPurePred p d
 
-/--
-  Decidable syntactic predicate subsumption checker (`Pred₁ ⊑ Pred₂`, SPEC-2 §3)
-  used by Reactor dispatch to avoid scanning irrelevant subscriptions.
--/
-def subsumes : PurePred → PurePred → Bool
-  | .pFalse, _ => true
-  | _, .pTrue => true
-  | .pAnd p₁ p₂, q => subsumes p₁ q || subsumes p₂ q
-  | p, .pAnd q₁ q₂ => subsumes p q₁ && subsumes p q₂
-  | .pOr p₁ p₂, q => subsumes p₁ q && subsumes p₂ q
-  | p, .pOr q₁ q₂ => subsumes p q₁ || subsumes p q₂
-  | p, q => p == q
+/-- Structural size of a `PurePred` (termination measure for `subsumes`). -/
+def PurePred.size : PurePred → Nat
+  | .pTrue | .pFalse | .pAuthorEq _ | .pTargetsEntity _ | .pHasRole _ => 1
+  | .pNot p => 1 + p.size
+  | .pAnd p q | .pOr p q => 1 + p.size + q.size
 
 /--
-  **Theorem 1 — Soundness of Decidable Predicate Subsumption (SPEC-2 §3):**
-  Whenever `subsumes p q = true`, EVERY delta matching `p` also matches `q` (the Reactor's
-  dispatch optimizer can never under-match).
+  Sound, reflexive syntactic predicate implication check (`Pred₁ ⊑ Pred₂`, `spec/02-operators.md:78`).
+  Used conservatively by Reactor dispatch: `true` guarantees semantic implication (`subsumes_sound`),
+  and `subsumes p p = true` (`subsumes_refl`). This is NOT a complete decision procedure for
+  semantic implication (e.g., `subsumes (pNot (pNot p)) p = false`); `false` is conservative.
 -/
-theorem subsumes_sound : ∀ p q : PurePred, subsumes p q = true →
-    ∀ d, evalPurePred p d → evalPurePred q d
-  | .pFalse, _, _, _, h => False.elim h
-  | _, .pTrue, _, _, _ => trivial
-  | .pAnd p₁ p₂, .pFalse, hSub, d, ⟨h1, h2⟩ => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact subsumes_sound p₁ .pFalse h d h1
-    · exact subsumes_sound p₂ .pFalse h d h2
-  | .pAnd p₁ p₂, .pAuthorEq a, hSub, d, ⟨h1, h2⟩ => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact subsumes_sound p₁ (.pAuthorEq a) h d h1
-    · exact subsumes_sound p₂ (.pAuthorEq a) h d h2
-  | .pAnd p₁ p₂, .pTargetsEntity e, hSub, d, ⟨h1, h2⟩ => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact subsumes_sound p₁ (.pTargetsEntity e) h d h1
-    · exact subsumes_sound p₂ (.pTargetsEntity e) h d h2
-  | .pAnd p₁ p₂, .pHasRole r, hSub, d, ⟨h1, h2⟩ => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact subsumes_sound p₁ (.pHasRole r) h d h1
-    · exact subsumes_sound p₂ (.pHasRole r) h d h2
-  | .pAnd p₁ p₂, .pAnd q₁ q₂, hSub, d, ⟨h1, h2⟩ => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact subsumes_sound p₁ (.pAnd q₁ q₂) h d h1
-    · exact subsumes_sound p₂ (.pAnd q₁ q₂) h d h2
-  | .pAnd p₁ p₂, .pOr q₁ q₂, hSub, d, ⟨h1, h2⟩ => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact subsumes_sound p₁ (.pOr q₁ q₂) h d h1
-    · exact subsumes_sound p₂ (.pOr q₁ q₂) h d h2
-  | .pAnd p₁ p₂, .pNot q, hSub, d, ⟨h1, h2⟩ => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact subsumes_sound p₁ (.pNot q) h d h1
-    · exact subsumes_sound p₂ (.pNot q) h d h2
-  | .pTrue, .pAnd q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    exact ⟨subsumes_sound .pTrue q₁ hSub.1 d hd, subsumes_sound .pTrue q₂ hSub.2 d hd⟩
-  | .pAuthorEq a, .pAnd q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    exact ⟨subsumes_sound (.pAuthorEq a) q₁ hSub.1 d hd, subsumes_sound (.pAuthorEq a) q₂ hSub.2 d hd⟩
-  | .pTargetsEntity e, .pAnd q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    exact ⟨subsumes_sound (.pTargetsEntity e) q₁ hSub.1 d hd,
-      subsumes_sound (.pTargetsEntity e) q₂ hSub.2 d hd⟩
-  | .pHasRole r, .pAnd q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    exact ⟨subsumes_sound (.pHasRole r) q₁ hSub.1 d hd, subsumes_sound (.pHasRole r) q₂ hSub.2 d hd⟩
-  | .pOr p₁ p₂, .pAnd q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    exact ⟨subsumes_sound (.pOr p₁ p₂) q₁ hSub.1 d hd, subsumes_sound (.pOr p₁ p₂) q₂ hSub.2 d hd⟩
-  | .pNot p, .pAnd q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    exact ⟨subsumes_sound (.pNot p) q₁ hSub.1 d hd, subsumes_sound (.pNot p) q₂ hSub.2 d hd⟩
-  | .pOr p₁ p₂, .pFalse, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    rcases hd with h1 | h2
-    · exact subsumes_sound p₁ .pFalse hSub.1 d h1
-    · exact subsumes_sound p₂ .pFalse hSub.2 d h2
-  | .pOr p₁ p₂, .pAuthorEq a, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    rcases hd with h1 | h2
-    · exact subsumes_sound p₁ (.pAuthorEq a) hSub.1 d h1
-    · exact subsumes_sound p₂ (.pAuthorEq a) hSub.2 d h2
-  | .pOr p₁ p₂, .pTargetsEntity e, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    rcases hd with h1 | h2
-    · exact subsumes_sound p₁ (.pTargetsEntity e) hSub.1 d h1
-    · exact subsumes_sound p₂ (.pTargetsEntity e) hSub.2 d h2
-  | .pOr p₁ p₂, .pHasRole r, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    rcases hd with h1 | h2
-    · exact subsumes_sound p₁ (.pHasRole r) hSub.1 d h1
-    · exact subsumes_sound p₂ (.pHasRole r) hSub.2 d h2
-  | .pOr p₁ p₂, .pOr q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    rcases hd with h1 | h2
-    · exact subsumes_sound p₁ (.pOr q₁ q₂) hSub.1 d h1
-    · exact subsumes_sound p₂ (.pOr q₁ q₂) hSub.2 d h2
-  | .pOr p₁ p₂, .pNot q, hSub, d, hd => by
-    simp only [subsumes, Bool.and_eq_true] at hSub
-    rcases hd with h1 | h2
-    · exact subsumes_sound p₁ (.pNot q) hSub.1 d h1
-    · exact subsumes_sound p₂ (.pNot q) hSub.2 d h2
-  | .pTrue, .pOr q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact Or.inl (subsumes_sound .pTrue q₁ h d hd)
-    · exact Or.inr (subsumes_sound .pTrue q₂ h d hd)
-  | .pAuthorEq a, .pOr q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact Or.inl (subsumes_sound (.pAuthorEq a) q₁ h d hd)
-    · exact Or.inr (subsumes_sound (.pAuthorEq a) q₂ h d hd)
-  | .pTargetsEntity e, .pOr q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact Or.inl (subsumes_sound (.pTargetsEntity e) q₁ h d hd)
-    · exact Or.inr (subsumes_sound (.pTargetsEntity e) q₂ h d hd)
-  | .pHasRole r, .pOr q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact Or.inl (subsumes_sound (.pHasRole r) q₁ h d hd)
-    · exact Or.inr (subsumes_sound (.pHasRole r) q₂ h d hd)
-  | .pNot p, .pOr q₁ q₂, hSub, d, hd => by
-    simp only [subsumes, Bool.or_eq_true] at hSub
-    rcases hSub with h | h
-    · exact Or.inl (subsumes_sound (.pNot p) q₁ h d hd)
-    · exact Or.inr (subsumes_sound (.pNot p) q₂ h d hd)
-  | .pTrue, .pFalse, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTrue, .pAuthorEq _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTrue, .pTargetsEntity _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTrue, .pHasRole _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTrue, .pNot _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pAuthorEq a, .pFalse, hSub, _, _ => by simp [subsumes] at hSub
-  | .pAuthorEq a, .pAuthorEq b, hSub, d, hd => by
-    simp [subsumes] at hSub; subst hSub; exact hd
-  | .pAuthorEq _, .pTargetsEntity _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pAuthorEq _, .pHasRole _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pAuthorEq _, .pNot _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTargetsEntity _, .pFalse, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTargetsEntity _, .pAuthorEq _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTargetsEntity e₁, .pTargetsEntity e₂, hSub, d, hd => by
-    simp [subsumes] at hSub; subst hSub; exact hd
-  | .pTargetsEntity _, .pHasRole _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pTargetsEntity _, .pNot _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pHasRole _, .pFalse, hSub, _, _ => by simp [subsumes] at hSub
-  | .pHasRole _, .pAuthorEq _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pHasRole _, .pTargetsEntity _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pHasRole r₁, .pHasRole r₂, hSub, d, hd => by
-    simp [subsumes] at hSub; subst hSub; exact hd
-  | .pHasRole _, .pNot _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pNot _, .pFalse, hSub, _, _ => by simp [subsumes] at hSub
-  | .pNot _, .pAuthorEq _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pNot _, .pTargetsEntity _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pNot _, .pHasRole _, hSub, _, _ => by simp [subsumes] at hSub
-  | .pNot p, .pNot q, hSub, d, hd => by
-    simp [subsumes] at hSub; subst hSub; exact hd
+def subsumes (p q : PurePred) : Bool :=
+  if p == q then true
+  else match p, q with
+    | .pFalse, _ => true
+    | _, .pTrue => true
+    | p, .pAnd q₁ q₂ => subsumes p q₁ && subsumes p q₂
+    | .pOr p₁ p₂, q => subsumes p₁ q && subsumes p₂ q
+    | .pAnd p₁ p₂, .pOr q₁ q₂ =>
+      subsumes p₁ (.pOr q₁ q₂) || subsumes p₂ (.pOr q₁ q₂) ||
+      subsumes (.pAnd p₁ p₂) q₁ || subsumes (.pAnd p₁ p₂) q₂
+    | .pAnd p₁ p₂, q => subsumes p₁ q || subsumes p₂ q
+    | p, .pOr q₁ q₂ => subsumes p q₁ || subsumes p q₂
+    | _, _ => false
+termination_by p.size + q.size
+decreasing_by all_goals (simp [PurePred.size]; omega)
+
+/-- **Theorem 1a — Reflexivity of Syntactic Predicate Subsumption:** `subsumes p p = true` for all `p`. -/
+theorem subsumes_refl (p : PurePred) : subsumes p p = true := by
+  unfold subsumes
+  simp
+
+/--
+  **Theorem 1b — Soundness of Syntactic Predicate Subsumption (`spec/02-operators.md:78`):**
+  Whenever `subsumes p q = true`, every delta matching `p` also matches `q` (never under-matches).
+-/
+theorem subsumes_sound (p q : PurePred) (hSub : subsumes p q = true)
+    (d : Delta) (hd : evalPurePred p d) : evalPurePred q d := by
+  suffices h : ∀ n p q, p.size + q.size = n → subsumes p q = true →
+      evalPurePred p d → evalPurePred q d from h (p.size + q.size) p q rfl hSub hd
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro p q hSize hSub hd
+    by_cases hEq : p = q
+    · subst hEq; exact hd
+    · unfold subsumes at hSub
+      have hBeq : (p == q) = false := beq_false_of_ne hEq
+      simp only [hBeq, Bool.false_eq_true, ↓reduceIte] at hSub
+      cases p with
+      | pFalse => exact False.elim hd
+      | pAnd p₁ p₂ =>
+        cases q with
+        | pTrue => exact trivial
+        | pAnd q₁ q₂ =>
+          simp only [Bool.and_eq_true] at hSub
+          exact ⟨ih _ (by simp [PurePred.size] at hSize ⊢; omega) (.pAnd p₁ p₂) q₁ rfl hSub.1 hd,
+                 ih _ (by simp [PurePred.size] at hSize ⊢; omega) (.pAnd p₁ p₂) q₂ rfl hSub.2 hd⟩
+        | pOr q₁ q₂ =>
+          simp only [Bool.or_eq_true] at hSub
+          rcases hSub with ((h1 | h2) | h3) | h4
+          · exact ih _ (by simp [PurePred.size] at hSize ⊢; omega) p₁ (.pOr q₁ q₂) rfl h1 hd.1
+          · exact ih _ (by simp [PurePred.size] at hSize ⊢; omega) p₂ (.pOr q₁ q₂) rfl h2 hd.2
+          · exact Or.inl (ih _ (by simp [PurePred.size] at hSize ⊢; omega) (.pAnd p₁ p₂) q₁ rfl h3 hd)
+          · exact Or.inr (ih _ (by simp [PurePred.size] at hSize ⊢; omega) (.pAnd p₁ p₂) q₂ rfl h4 hd)
+        | _ =>
+          simp only [Bool.or_eq_true] at hSub
+          rcases hSub with h1 | h2
+          · exact ih _ (by simp [PurePred.size] at hSize ⊢; omega) p₁ _ rfl h1 hd.1
+          · exact ih _ (by simp [PurePred.size] at hSize ⊢; omega) p₂ _ rfl h2 hd.2
+      | pOr p₁ p₂ =>
+        cases q with
+        | pTrue => exact trivial
+        | pAnd q₁ q₂ =>
+          simp only [Bool.and_eq_true] at hSub
+          exact ⟨ih _ (by simp [PurePred.size] at hSize ⊢; omega) (.pOr p₁ p₂) q₁ rfl hSub.1 hd,
+                 ih _ (by simp [PurePred.size] at hSize ⊢; omega) (.pOr p₁ p₂) q₂ rfl hSub.2 hd⟩
+        | _ =>
+          simp only [Bool.and_eq_true] at hSub
+          rcases hd with h1 | h2
+          · exact ih _ (by simp [PurePred.size] at hSize ⊢; omega) p₁ _ rfl hSub.1 h1
+          · exact ih _ (by simp [PurePred.size] at hSize ⊢; omega) p₂ _ rfl hSub.2 h2
+      | _ =>
+        cases q with
+        | pTrue => exact trivial
+        | pAnd q₁ q₂ =>
+          simp only [Bool.and_eq_true] at hSub
+          exact ⟨ih _ (by simp [PurePred.size] at hSize ⊢; omega) _ q₁ rfl hSub.1 hd,
+                 ih _ (by simp [PurePred.size] at hSize ⊢; omega) _ q₂ rfl hSub.2 hd⟩
+        | pOr q₁ q₂ =>
+          simp only [Bool.or_eq_true] at hSub
+          rcases hSub with h1 | h2
+          · exact Or.inl (ih _ (by simp [PurePred.size] at hSize ⊢; omega) _ q₁ rfl h1 hd)
+          · exact Or.inr (ih _ (by simp [PurePred.size] at hSize ⊢; omega) _ q₂ rfl h2 hd)
+        | _ => cases hSub
 
 /-- Reflection-free L2 DSet-sort operator model (the 6 modelled DSet operators of SPEC-2 §4 on main; `mask(annotate)` is not modelled and `difference` was removed in E24 / PR #203). -/
 inductive PureTerm where
@@ -276,13 +215,18 @@ theorem select_inter (p : Pred) (A B : DSet) :
 
 /--
   **Theorem 3 (Counterexample) — Pushing `mask(drop)` Into `union` Is Unsound (`spec/02-operators.md:178`):**
-  A negation in `B` suppresses a claim in `A`, so `maskDrop (A ∪ᵣ B) ≠ maskDrop A ∪ᵣ maskDrop B`.
+  A negation in `B` suppresses a claim in `A` (all witness deltas carry non-empty pointers per
+  SPEC-1 §2.1, `spec/01-delta.md:63`), so `maskDrop (A ∪ᵣ B) ≠ maskDrop A ∪ᵣ maskDrop B`.
 -/
 theorem maskDrop_union_not_distributive :
     ∃ (A B : DSet) (bcA : BoundedCausal A) (bcB : BoundedCausal B)
       (bcAB : BoundedCausal (A ∪ᵣ B)),
+      (∀ d, (A ∪ᵣ B) d → ¬ d.pointers.isEmpty) ∧
       maskDrop (A ∪ᵣ B) bcAB ≠ (maskDrop A bcA ∪ᵣ maskDrop B bcB) := by
-  let claim : Delta := { id := 1, author := "alice", timestamp := 10, pointers := [] }
+  let claim : Delta := {
+    id := 1, author := "alice", timestamp := 10
+    pointers := [⟨"subject", Target.entity "item:1" (some "note")⟩]
+  }
   let retract : Delta := {
     id := 2, author := "alice", timestamp := 20
     pointers := [⟨"negates", Target.delta 1⟩]
@@ -309,22 +253,23 @@ theorem maskDrop_union_not_distributive :
       · simp [directNegates, claim] at hNeg
       · simp [directNegates, retract] at hNeg; rw [hNeg]; simp [retract]
   }
-  refine ⟨A, B, bcA, bcB, bcAB, ?_⟩
-  intro hEq
-  have hInRight : (maskDrop A bcA ∪ᵣ maskDrop B bcB) claim := by
-    left
-    refine ⟨rfl, ?_⟩
-    rw [negated_iff bcA claim]
-    rintro ⟨n, hn, hDir, _⟩
-    subst hn
-    simp [directNegates, claim] at hDir
-  have hInLeft : maskDrop (A ∪ᵣ B) bcAB claim := hEq.symm ▸ hInRight
-  apply hInLeft.2
-  rw [negated_iff bcAB claim]
-  refine ⟨retract, Or.inr rfl, by simp [directNegates, retract, claim], ?_⟩
-  rw [negated_iff bcAB retract]
-  rintro ⟨m, hm, hDir, _⟩
-  rcases hm with rfl | rfl <;> simp [directNegates, claim, retract] at hDir
+  refine ⟨A, B, bcA, bcB, bcAB, ?_, ?_⟩
+  · intro d h; rcases h with rfl | rfl <;> simp [claim, retract]
+  · intro hEq
+    have hInRight : (maskDrop A bcA ∪ᵣ maskDrop B bcB) claim := by
+      left
+      refine ⟨rfl, ?_⟩
+      rw [negated_iff bcA claim]
+      rintro ⟨n, hn, hDir, _⟩
+      subst hn
+      simp [directNegates, claim] at hDir
+    have hInLeft : maskDrop (A ∪ᵣ B) bcAB claim := hEq.symm ▸ hInRight
+    apply hInLeft.2
+    rw [negated_iff bcAB claim]
+    refine ⟨retract, Or.inr rfl, by simp [directNegates, retract, claim], ?_⟩
+    rw [negated_iff bcAB retract]
+    rintro ⟨m, hm, hDir, _⟩
+    rcases hm with rfl | rfl <;> simp [directNegates, claim, retract] at hDir
 
 /-! ### 3. Stratified Depth-1 `inView` Reflection (SPEC-2 §3.1, `spec/02-operators.md:81-158`) -/
 
@@ -340,32 +285,34 @@ def extractSet (ex : ExtractFacet) (R : DSet) : String → Prop :=
   | .exId => fun s => ∃ d, R d ∧ toString d.id = s
 
 /--
-  SPEC-2 §3.1 (`spec/02-operators.md:95-98`) reflective sub-term allowlist:
-  `input | select | union | mask(drop) | mask(trust)` — `intersect` is explicitly excluded.
+  SPEC-2 §3.1 (`spec/02-operators.md:95-98`) reflective sub-term root allowlist:
+  the **root** operator MUST be one of `input | select | union | mask(drop) | mask(trust)`
+  (a top-level `intersect` is excluded), while child operands may be any reflection-free `PureTerm`
+  (including `intersect`, e.g. `select(true, intersect(input, input))`).
 -/
-inductive InViewSubTerm where
+inductive InViewRootTerm where
   | ivInput
-  | ivSelect (p : PurePred) (t : InViewSubTerm)
-  | ivUnion (t₁ t₂ : InViewSubTerm)
-  | ivMaskDrop (t : InViewSubTerm)
-  | ivMaskTrust (p : PurePred) (t : InViewSubTerm)
+  | ivSelect (p : PurePred) (t : PureTerm)
+  | ivUnion (t₁ t₂ : PureTerm)
+  | ivMaskDrop (t : PureTerm)
+  | ivMaskTrust (p : PurePred) (t : PureTerm)
   deriving DecidableEq, Repr
 
-def InViewSubTerm.toPureTerm : InViewSubTerm → PureTerm
+def InViewRootTerm.toPureTerm : InViewRootTerm → PureTerm
   | .ivInput => .tInput
-  | .ivSelect p t => .tSelect p t.toPureTerm
-  | .ivUnion t₁ t₂ => .tUnion t₁.toPureTerm t₂.toPureTerm
-  | .ivMaskDrop t => .tMaskDrop t.toPureTerm
-  | .ivMaskTrust p t => .tMaskTrust p t.toPureTerm
+  | .ivSelect p t => .tSelect p t
+  | .ivUnion t₁ t₂ => .tUnion t₁ t₂
+  | .ivMaskDrop t => .tMaskDrop t
+  | .ivMaskTrust p t => .tMaskTrust p t
 
 /--
   Depth-1 stratified predicate grammar (`spec/02-operators.md:95-117`):
-  `spInView` takes an `InViewSubTerm` (reflection-free, restricted to `input | select | union | mask`)
-  so nested `inView` and `intersect` sub-terms are unrepresentable by construction.
+  `spInView` takes an `InViewRootTerm` (reflection-free root in `input | select | union | mask`),
+  an independent candidate field `candField`, and an extracted facet `ex` (`spec/02-operators.md:108`).
 -/
 inductive StratPred where
   | spPure (p : PurePred)
-  | spInView (sub : InViewSubTerm) (ex : ExtractFacet)
+  | spInView (sub : InViewRootTerm) (candField : ExtractFacet) (ex : ExtractFacet)
   | spAnd (p q : StratPred)
   | spOr (p q : StratPred)
   | spNot (p : StratPred)
@@ -374,9 +321,9 @@ inductive StratPred where
 /-- Evaluate a `StratPred` against candidate `d` using the ambient input `(I, bcI)`. -/
 def evalStratPred (I : DSet) (bcI : BoundedCausal I) : StratPred → Delta → Prop
   | .spPure p, d => evalPurePred p d
-  | .spInView sub ex, d =>
+  | .spInView sub candField ex, d =>
     let reflected := extractSet ex (evalPureTerm I bcI sub.toPureTerm)
-    match ex with
+    match candField with
     | .exAuthor => reflected d.author
     | .exId => reflected (toString d.id)
   | .spAnd p q, d => evalStratPred I bcI p d ∧ evalStratPred I bcI q d
@@ -398,29 +345,58 @@ theorem select_strat_comp (I : DSet) (bcI : BoundedCausal I)
   · rintro ⟨hX, hq, hp⟩; exact ⟨⟨hX, hq⟩, hp⟩
 
 /--
-  **Theorem 5 (Counterexample) — Evaluating `inView` Against Local Operand Breaks Composition (`spec/02-operators.md:99-101`):**
-  If `inView` read the enclosing operator's operand `X` instead of ambient `I`, then
-  filtering out a grant in the outer `select` changes what an inner/outer `inView` sees.
+  **Theorem 5 (Counterexample) — Evaluating `inView` Against Local Operand Breaks Composition (`spec/02-operators.md:90,99-101`):**
+  Uses a concrete SPEC-2 §3.1 `inView(select(hasRole "role.grant", input), author, author)` over
+  admissible deltas (all with non-empty pointers): if the outer `select` evaluated `inView`
+  against its local operand `select (hasRole "role.note") D` instead of ambient `D`, the inner
+  `select` drops the grant delta and causes `select` composition to fail.
 -/
 theorem local_inView_breaks_select_comp :
-    ∃ (D : DSet) (p : Pred) (inViewLocal : DSet → Pred),
-      (fun d => D d ∧ p d ∧ inViewLocal (select p D) d) ≠
-        (fun d => D d ∧ (p d ∧ inViewLocal D d)) := by
-  let grant : Delta := { id := 1, author := "alice", timestamp := 10, pointers := [] }
-  let claim : Delta := { id := 2, author := "bob", timestamp := 20, pointers := [] }
+    ∃ (D : DSet) (bcD : BoundedCausal D) (p : PurePred) (sub : InViewRootTerm)
+      (candField ex : ExtractFacet),
+      (∀ d, D d → ¬ d.pointers.isEmpty) ∧
+      let bcLocal := boundedCausalOfSubset bcD (fun _ h => h.1)
+      let inViewPred := StratPred.spInView sub candField ex
+      select (evalStratPred (select (evalPurePred p) D) bcLocal inViewPred)
+        (select (evalPurePred p) D) ≠
+      select (evalStratPred D bcD (.spAnd (.spPure p) inViewPred)) D := by
+  let grant : Delta := {
+    id := 1, author := "bob", timestamp := 10
+    pointers := [⟨"role.grant", Target.entity "org:1" (some "grants")⟩]
+  }
+  let claim : Delta := {
+    id := 2, author := "bob", timestamp := 20
+    pointers := [⟨"role.note", Target.entity "item:1" (some "notes")⟩]
+  }
   let D : DSet := fun d => d = grant ∨ d = claim
-  let p : Pred := fun d => d.author = "bob"
-  -- Local inView: "some delta by alice exists in the LOCAL operand"
-  let inViewLocal : DSet → Pred := fun X _ => ∃ g, X g ∧ g.author = "alice"
-  refine ⟨D, p, inViewLocal, ?_⟩
-  intro hEq
-  have hRight : (fun d => D d ∧ (p d ∧ inViewLocal D d)) claim :=
-    ⟨Or.inr rfl, rfl, grant, Or.inl rfl, rfl⟩
-  have hLeft : (fun d => D d ∧ p d ∧ inViewLocal (select p D) d) claim := hEq ▸ hRight
-  rcases hLeft.2.2 with ⟨g, ⟨_, hBob⟩, hAlice⟩
-  simp only [p] at hBob
-  rw [hAlice] at hBob
-  simp at hBob
+  have bcD : BoundedCausal D := {
+    bound := 2
+    id_le_bound := by intro d h; rcases h with rfl | rfl <;> simp [grant, claim]
+    causal_acyclic := by
+      intro n _ hn hNeg; rcases hn with rfl | rfl <;> simp [directNegates, grant, claim] at hNeg
+  }
+  let p : PurePred := .pHasRole "role.note"
+  let sub : InViewRootTerm := .ivSelect (.pHasRole "role.grant") .tInput
+  refine ⟨D, bcD, p, sub, .exAuthor, .exAuthor, ?_, ?_⟩
+  · intro d h; rcases h with rfl | rfl <;> simp [grant, claim]
+  · intro bcLocal inViewPred hEq
+    have hRight : select (evalStratPred D bcD (.spAnd (.spPure p) inViewPred)) D claim := by
+      refine ⟨Or.inr rfl, ?_, ?_⟩
+      · exact ⟨⟨"role.note", Target.entity "item:1" (some "notes")⟩, by simp [claim], rfl⟩
+      · refine ⟨grant, ?_, rfl⟩
+        exact ⟨Or.inl rfl, ⟨"role.grant", Target.entity "org:1" (some "grants")⟩, by simp [grant], rfl⟩
+    have hLeft : select (evalStratPred (select (evalPurePred p) D) bcLocal inViewPred)
+        (select (evalPurePred p) D) claim := hEq.symm ▸ hRight
+    rcases hLeft.2 with ⟨g, ⟨⟨hDg, hNote⟩, hGrant⟩, _⟩
+    rcases hDg with rfl | rfl
+    · rcases hNote with ⟨ptr, hPtr, hRole⟩
+      simp [grant] at hPtr
+      rw [hPtr] at hRole
+      simp at hRole
+    · rcases hGrant with ⟨ptr, hPtr, hRole⟩
+      simp [claim] at hPtr
+      rw [hPtr] at hRole
+      simp at hRole
 
 /--
   **Theorem 6 — Liar Paradox / No-Fixpoint Proof for Self-Referential Negative Reflection:**
@@ -439,10 +415,11 @@ theorem unstratified_inView_no_fixpoint {D : DSet} (hNonEmpty : ∃ d, D d) :
   · exact hS (h.mpr ⟨hDd, hS⟩)
 
 -- Sanity check (definitional): `spInView` lowers directly to membership in `extractSet`.
-example (I : DSet) (bcI : BoundedCausal I) (sub : InViewSubTerm) (ex : ExtractFacet) (X : DSet) :
+example (I : DSet) (bcI : BoundedCausal I) (sub : InViewRootTerm)
+    (candField ex : ExtractFacet) (X : DSet) :
     let reflected := extractSet ex (evalPureTerm I bcI sub.toPureTerm)
-    select (evalStratPred I bcI (.spInView sub ex)) X =
-      select (fun d => match ex with | .exAuthor => reflected d.author | .exId => reflected (toString d.id)) X :=
+    select (evalStratPred I bcI (.spInView sub candField ex)) X =
+      select (fun d => match candField with | .exAuthor => reflected d.author | .exId => reflected (toString d.id)) X :=
   rfl
 
 /-! ### 4. DSet-Fragment SPEC-17 Anchored Read Soundness Over the 6 Modelled `PureTerm` Operators -/

@@ -207,15 +207,16 @@ theorem hview_depth_le_schema_rank (reg : SchemaRegistry) (D : List Delta)
 termination_by reg.rank s
 
 /--
-  **Theorem 4 — Cyclic Data Terminates Cleanly Under Acyclic Schema DAG (SPEC-3 §3):**
+  **Theorem 4 — Cyclic Data Terminates Cleanly Under Acyclic Schema DAG (`spec/03-schema.md:58`):**
   Concrete 2-node data cycle (`person:keanu ↔ comic:brzrkr`) evaluated under a 2-schema DAG
-  (`PersonSchema → ComicLeafSchema`) terminates with `treeDepth ≤ 1`.
+  (`PersonSchema → ComicLeaf`) actually expands `"comic:brzrkr"` and terminates with exact
+  `treeDepth = 1`.
 -/
 theorem cyclic_data_terminates_under_dag_schema :
     ∃ (reg : SchemaRegistry) (D : List Delta),
       ("comic:brzrkr" ∈ childTargets D "person:keanu" "created") ∧
       ("person:keanu" ∈ childTargets D "comic:brzrkr" "creator") ∧
-      treeDepth (evalExpand reg D "PersonSchema" "person:keanu") ≤ 1 := by
+      treeDepth (evalExpand reg D "PersonSchema" "person:keanu") = 1 := by
   let dCycle : Delta := {
     id := 1, author := "alice", timestamp := 10
     pointers := [
@@ -240,19 +241,49 @@ theorem cyclic_data_terminates_under_dag_schema :
   refine ⟨reg, [dCycle], ?_, ?_, ?_⟩
   · simp [childTargets, dCycle]
   · simp [childTargets, dCycle]
-  · exact hview_depth_le_schema_rank reg [dCycle] "PersonSchema" "person:keanu"
+  · have hFlatAttach : ∀ {α β : Type} (xs : List α) (f : { x // x ∈ xs } → List β) (g : α → List β),
+        (∀ x, f x = g x.val) → xs.attach.flatMap f = xs.flatMap g := by
+      intro α β xs f g hfg
+      have : f = fun x => g x.val := funext hfg
+      subst this
+      induction xs with
+      | nil => rfl
+      | cons a tl ih =>
+        simp only [List.attach_cons, List.flatMap_cons, List.flatMap_map]
+        congr 1
+        exact ih (fun _ => rfl)
+    have hExpand : evalExpand reg [dCycle] "PersonSchema" "person:keanu" =
+        HViewTree.node "person:keanu" [HViewTree.node "comic:brzrkr" []] := by
+      have hR1 : reg.rules "PersonSchema" = [⟨"created", "ComicLeaf"⟩] := rfl
+      have hR2 : reg.rules "ComicLeaf" = [] := rfl
+      have hTgt : childTargets [dCycle] "person:keanu" "created" = ["comic:brzrkr"] := by
+        simp [childTargets, dCycle]
+      rw [evalExpand, hFlatAttach _ _ (fun r => (childTargets [dCycle] "person:keanu" r.role).map (evalExpand reg [dCycle] r.childSchema)) (fun ⟨_, _⟩ => rfl), hR1]
+      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+      rw [hTgt]
+      simp only [List.map_cons, List.map_nil]
+      congr 1
+      rw [evalExpand, hFlatAttach _ _ (fun r => (childTargets [dCycle] "comic:brzrkr" r.role).map (evalExpand reg [dCycle] r.childSchema)) (fun ⟨_, _⟩ => rfl), hR2]
+      rfl
+    rw [hExpand]
+    rfl
 
 /-! ### Part C: SPEC-9 (PROPOSAL, `spec/09-alias.PROPOSAL.md`) `aliased` Oriented-Slot Closure & Unanchored Counterexample -/
 
-/-- A mapping delta asserts `(fragment, slot)` (SPEC-9 §3). -/
+/-- A mapping delta asserts `(fragment, slot)` (`spec/09-alias.PROPOSAL.md:60-74`). -/
 def assertsMapping (d : Delta) (frag : String) (slot : EntityId) : Prop :=
   ⟨"rhizomatic.alias.fragment", Target.prim frag⟩ ∈ d.pointers ∧
   ∃ ctx, ⟨"rhizomatic.alias.slot", Target.entity slot ctx⟩ ∈ d.pointers
 
-/-- A slot declaration delta asserts `slot` belongs to `concept` (SPEC-9 §2). -/
+/--
+  A slot declaration delta asserts `slot` belongs to `concept` using SPEC-9 §2's two specified
+  backpointer contexts (`spec/09-alias.PROPOSAL.md:46-48`):
+  - `{ role: "rhizomatic.alias.slot",    target: EntityRef(slot,    context: "rhizomatic.alias.concept") }`
+  - `{ role: "rhizomatic.alias.concept", target: EntityRef(concept, context: "rhizomatic.alias.slots") }`
+-/
 def assertsSlotOf (d : Delta) (slot concept : EntityId) : Prop :=
-  (∃ ctx₁, ⟨"rhizomatic.alias.slot", Target.entity slot ctx₁⟩ ∈ d.pointers) ∧
-  (∃ ctx₂, ⟨"rhizomatic.alias.concept", Target.entity concept ctx₂⟩ ∈ d.pointers)
+  ⟨"rhizomatic.alias.slot", Target.entity slot (some "rhizomatic.alias.concept")⟩ ∈ d.pointers ∧
+  ⟨"rhizomatic.alias.concept", Target.entity concept (some "rhizomatic.alias.slots")⟩ ∈ d.pointers
 
 /--
   SPEC-9 §4.1 `aliased(name, via?, trust?)` closure over ambient `(D, bc)`:
@@ -273,25 +304,50 @@ def aliasClosure (D : DSet) (bc : BoundedCausal D) (trust : Pred)
       (∃ d₂, S d₂ ∧ assertsMapping d₂ frag slot)
 
 /--
-  **Theorem 5 — SPEC-9 Oriented-Slot Separation (`alias_preserves_slot_orientation`):**
-  Fragments mapped to DIFFERENT slots of the same concept (`"employer" → employment#worker`,
-  `"staff" → employment#org`) NEVER alias each other!
+  **Theorem 5a — SPEC-9 General Oriented-Slot Separation (`alias_preserves_slot_orientation`):**
+  For ANY delta set `(D, bc)`, ANY `trust`, ANY `via`, and ANY two distinct fragments `f₁ ≠ f₂`,
+  if no single slot carries surviving trusted mappings for BOTH `f₁` and `f₂` (for instance, `f₁`
+  maps only to `slot₁` and `f₂` maps only to `slot₂ ≠ slot₁` of the same concept), then
+  `¬ aliasClosure D bc trust via f₁ f₂`.
 -/
-theorem alias_preserves_slot_orientation :
-    ∃ (D : DSet) (bc : BoundedCausal D),
+theorem alias_preserves_slot_orientation (D : DSet) (bc : BoundedCausal D)
+    (trust : Pred) (via : Option EntityId) {f₁ f₂ : String} (hNe : f₂ ≠ f₁)
+    (hDisjointSlots :
+      let T : DSet := select trust D
+      let bcT : BoundedCausal T := boundedCausalOfSubset bc (fun _ h => h.1)
+      let S : DSet := maskDrop T bcT
+      ∀ slot d₁ d₂, S d₁ → assertsMapping d₁ f₁ slot → S d₂ → assertsMapping d₂ f₂ slot → False) :
+    ¬ aliasClosure D bc trust via f₁ f₂ := by
+  rintro (hEq | ⟨slot, _, ⟨d₁, hSd1, hMap1⟩, ⟨d₂, hSd2, hMap2⟩⟩)
+  · exact hNe hEq
+  · exact hDisjointSlots slot d₁ d₂ hSd1 hMap1 hSd2 hMap2
+
+/--
+  **Theorem 5b — Concrete Populated Oriented-Slot Witness (`alias_distinct_slots_populated_example`):**
+  A populated store explicitly containing valid SPEC-9 §2 slot declarations for both
+  `concept:employment#worker` and `concept:employment#org` plus mappings for `"employer"` and
+  `"staff"` keeps `"employer"` and `"staff"` strictly separate under `via = some "concept:employment"`.
+-/
+theorem alias_distinct_slots_populated_example :
+    ∃ (D : DSet) (bc : BoundedCausal D) (sd1 sd2 m1 m2 : Delta),
+      D sd1 ∧ D sd2 ∧ D m1 ∧ D m2 ∧
+      assertsSlotOf sd1 "concept:employment#worker" "concept:employment" ∧
+      assertsSlotOf sd2 "concept:employment#org" "concept:employment" ∧
+      assertsMapping m1 "employer" "concept:employment#worker" ∧
+      assertsMapping m2 "staff" "concept:employment#org" ∧
       ¬ aliasClosure D bc (fun _ => True) (some "concept:employment") "employer" "staff" := by
   let sd1 : Delta := {
     id := 1, author := "curator", timestamp := 10
     pointers := [
-      ⟨"rhizomatic.alias.slot", Target.entity "concept:employment#worker" none⟩,
-      ⟨"rhizomatic.alias.concept", Target.entity "concept:employment" none⟩
+      ⟨"rhizomatic.alias.slot", Target.entity "concept:employment#worker" (some "rhizomatic.alias.concept")⟩,
+      ⟨"rhizomatic.alias.concept", Target.entity "concept:employment" (some "rhizomatic.alias.slots")⟩
     ]
   }
   let sd2 : Delta := {
     id := 2, author := "curator", timestamp := 10
     pointers := [
-      ⟨"rhizomatic.alias.slot", Target.entity "concept:employment#org" none⟩,
-      ⟨"rhizomatic.alias.concept", Target.entity "concept:employment" none⟩
+      ⟨"rhizomatic.alias.slot", Target.entity "concept:employment#org" (some "rhizomatic.alias.concept")⟩,
+      ⟨"rhizomatic.alias.concept", Target.entity "concept:employment" (some "rhizomatic.alias.slots")⟩
     ]
   }
   let m1 : Delta := {
@@ -316,35 +372,49 @@ theorem alias_preserves_slot_orientation :
       intro n _ hn hNeg
       rcases hn with rfl | rfl | rfl | rfl <;> simp [directNegates, sd1, sd2, m1, m2] at hNeg
   }
-  refine ⟨D, bc, ?_⟩
-  rintro (hEq | ⟨slot, _, ⟨d₁, hSd1, hMap1⟩, ⟨d₂, hSd2, hMap2⟩⟩)
-  · simp at hEq
-  · have hSlot1 : slot = "concept:employment#worker" := by
-      rcases hSd1.1.1 with rfl | rfl | rfl | rfl <;>
-        simp [assertsMapping, sd1, sd2, m1, m2] at hMap1
-      exact hMap1
-    have hSlot2 : slot = "concept:employment#org" := by
-      rcases hSd2.1.1 with rfl | rfl | rfl | rfl <;>
-        simp [assertsMapping, sd1, sd2, m1, m2] at hMap2
-      exact hMap2
-    rw [hSlot1] at hSlot2
-    simp at hSlot2
+  refine ⟨D, bc, sd1, sd2, m1, m2,
+    Or.inl rfl, Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inr (Or.inr rfl)),
+    by simp [assertsSlotOf, sd1], by simp [assertsSlotOf, sd2],
+    by simp [assertsMapping, m1], by simp [assertsMapping, m2], ?_⟩
+  apply alias_preserves_slot_orientation D bc (fun _ => True) (some "concept:employment") (by decide)
+  intro S bcS surv slot d₁ d₂ hSd1 hMap1 hSd2 hMap2
+  have hSlot1 : slot = "concept:employment#worker" := by
+    rcases hSd1.1.1 with rfl | rfl | rfl | rfl <;>
+      simp [assertsMapping, sd1, sd2, m1, m2] at hMap1
+    exact hMap1
+  have hSlot2 : slot = "concept:employment#org" := by
+    rcases hSd2.1.1 with rfl | rfl | rfl | rfl <;>
+      simp [assertsMapping, sd1, sd2, m1, m2] at hMap2
+    exact hMap2
+  rw [hSlot1] at hSlot2
+  simp at hSlot2
 
 /--
-  **Theorem 6 — Untrusted Mappings & Negations Have Zero Effect on `aliasClosure` (SPEC-9 §4.1):**
-  If a delta `u` fails `trust`, adding `u` to `D` never changes `select trust D`, so
-  `aliasClosure` is completely immune to untrusted mappings and untrusted negations.
+  **Theorem 6 — Untrusted Mappings & Negations Have Zero Effect on `aliasClosure` (`spec/09-alias.PROPOSAL.md:103`):**
+  If a delta `u` fails `trust`, adding `u` to `D` leaves `aliasClosure` identically unchanged
+  for every `via`, `name`, and `frag`.
 -/
-theorem untrusted_mapping_and_negation_ignored (D : DSet)
-    (trust : Pred) (u : Delta) (hUntrusted : ¬ trust u) :
-    select trust (fun d => D d ∨ d = u) = select trust D := by
-  funext d; apply propext
-  constructor
-  · rintro ⟨hD | rfl, hT⟩
-    · exact ⟨hD, hT⟩
-    · exact False.elim (hUntrusted hT)
-  · rintro ⟨hD, hT⟩
-    exact ⟨Or.inl hD, hT⟩
+theorem untrusted_mapping_and_negation_ignored (D : DSet) (bcD : BoundedCausal D)
+    (u : Delta) (bcDu : BoundedCausal (fun d => D d ∨ d = u))
+    (trust : Pred) (hUntrusted : ¬ trust u)
+    (via : Option EntityId) (name frag : String) :
+    aliasClosure (fun d => D d ∨ d = u) bcDu trust via name frag ↔
+      aliasClosure D bcD trust via name frag := by
+  have hSelEq : select trust (fun d => D d ∨ d = u) = select trust D := by
+    funext d; apply propext
+    constructor
+    · rintro ⟨hD | rfl, hT⟩
+      · exact ⟨hD, hT⟩
+      · exact False.elim (hUntrusted hT)
+    · rintro ⟨hD, hT⟩
+      exact ⟨Or.inl hD, hT⟩
+  have hMaskEq :
+      maskDrop (select trust (fun d => D d ∨ d = u)) (boundedCausalOfSubset bcDu (fun _ h => h.1)) =
+      maskDrop (select trust D) (boundedCausalOfSubset bcD (fun _ h => h.1)) :=
+    maskDrop_ext _ _ hSelEq
+  unfold aliasClosure
+  dsimp only
+  rw [hMaskEq]
 
 /--
   **Theorem 7 (Counterexample) — Why SPEC-17 Must Reject `aliased` as Unanchored:**
