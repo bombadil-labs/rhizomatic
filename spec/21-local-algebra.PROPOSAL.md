@@ -136,6 +136,17 @@ HVEntry ::= { id, claims, sig?, about?: [HVEntry...] }
 - `about` is a required parameter. `none` is a legal value. Nothing is implicit.
 - The `negated` flag of the HVEntry is removed. The `about` list replaces it.
 
+**Decision D6.** Where `group` reads the `about` claims from.
+- A negation points at a delta, not at the root. So a body such as `select(points at root)` drops
+  each negation before `group` sees it.
+- Option A: `group` reads `about` from the ambient set, the set that the evaluation received.
+  `expand` already reads its children that way (SPEC-2 §4.5).
+- Option B: `group` reads `about` from its operand. Each gather must then keep the claims itself. A
+  gather that forgets shows a retracted claim as live, with no error.
+- Recommendation: A. The Lean work shows the difference: closure holds for each program under A
+  (`evalProgram_groupHViewAmbient_about_closure_sound`), and under B only when the body keeps the
+  claims (`evalProgram_groupHView_about_closure_sound`).
+
 Without `mask`, the gather is monotone: a new delta only adds to a HyperView. Two HyperViews of one
 root merge by union.
 
@@ -225,7 +236,7 @@ number. A measurement on a store with real history is owed before §4 is built.
   The `about` parameter is the control: a gather with `about: none` ignores opinions.
 - **SPEC-17.** The closure rule holds by construction. A read of a root includes the claims about
   what it gathers. The scope of a read must close over each role in `about`, not only `negates`.
-  The Lean closure proof covers `negates` only. The wider closure is still to prove.
+  `groupHView_scopeAbout_eq` proves that this scope gives the same HyperView as the whole store.
 - **Erasure.** This proposal changes no purge rule. A gather that carries more deltas reads more. It
   deletes nothing.
 
@@ -356,6 +367,7 @@ move after step 4. A break in them is not counted as a cost (Myk, 2026-12-02).
 | D3 | Signed and unsigned copies of one id | Keep the signed copy. |
 | D4 | Two manifests for one member | Valid while one is valid. Earliest time for order. |
 | D5 | Where a child's reading lives | In the parent Schema. |
+| D6 | Where `group` reads `about` from | The ambient set, not the operand. |
 | — | Erasure of a manifest with members | Myk decides. Not built before that. |
 
 ## 11. Proofs
@@ -368,13 +380,13 @@ stevefan proved the three obligations of the first draft in `formal/Rhizomatic/L
 | The equation of §4.3 | `policy_gather_pushdown_deltaOnly`, `pushdown_attested_live_eq` | Proved, under the three conditions of §4.3. |
 | Monotonicity of each operator of §8 except `mask` | `evalLocalMonotone_monotone`, `filesUnder_monotone`, `buildEntry_monotone`, `pruneHView_monotone` | Proved. `maskPred_not_monotone` shows the exception. |
 | Closure of a program with named sets | `evalProgram_closure_sound`, `evalProgram_anchored_sound` | Proved for DSet programs, for each stated source. |
+| Closure of `group` with a general `about` (§4.5) | `groupHView_scopeAbout_eq`, `evalProgram_groupHViewAmbient_about_closure_sound` | Proved (commit `abf89323`). |
 
 Two findings of that work changed this document: the rule for `attested` in §4.2, and the three
 conditions in §4.3.
 
 Still to prove:
 
-- Closure for a program whose `group` carries roles other than `negates` in `about` (§4.5).
 - The rule of §3.3: in one ingest, no view is computed with a stale set.
 - The time rule of §6, when it has a decided form.
 
