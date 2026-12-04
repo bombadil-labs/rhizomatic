@@ -94,6 +94,7 @@ time range or the whole peer is an ordinary question. The draft mixed two things
 explicit, and a read that is small. Only the first is a rule of the algebra.
 
 **Decision D1.** Who permits a scan.
+
 - Option A: the algebra accepts each source. The store reports the cost class. The host decides.
 - Option B: a program must mark a scan source with an explicit word, and the parser refuses one
   that has no mark.
@@ -137,6 +138,7 @@ HVEntry ::= { id, claims, sig?, about?: [HVEntry...] }
 - The `negated` flag of the HVEntry is removed. The `about` list replaces it.
 
 **Decision D6.** Where `group` reads the `about` claims from.
+
 - A negation points at a delta, not at the root. So a body such as `select(points at root)` drops
   each negation before `group` sees it.
 - Option A: `group` reads `about` from the ambient set, the set that the evaluation received.
@@ -174,6 +176,7 @@ EntryPred ::= struck(by: Pred)
 The usual reading is `keep(not(struck(by: p)), pick(...))`.
 
 **Decision D2.** What a Schema does when it names no negation rule.
+
 - Option A: each Schema states one `honor` rule at its top. The parser refuses a Schema without it.
 - Option B: a default of `struck(by: true)`. Each negation counts unless the Schema says otherwise.
 - Recommendation: A. A default is an implicit rule. A reader must say whose retraction it honors.
@@ -244,11 +247,11 @@ number. A measurement on a store with real history is owed before §4 is built.
 
 Three kinds, one channel. Each is an ordinary delta with a `DeltaRef` pointer.
 
-| Kind | Role of the pointer | Effect |
-|---|---|---|
-| Negation | `negates` | A Policy can drop the target (§4.2). |
+| Kind     | Role of the pointer  | Effect                                |
+| -------- | -------------------- | ------------------------------------- |
+| Negation | `negates`            | A Policy can drop the target (§4.2).  |
 | Evidence | `rhizomatic.attests` | A Policy can require it (`attested`). |
-| Opinion | any other role | None, unless a Policy names the role. |
+| Opinion  | any other role       | None, unless a Policy names the role. |
 
 - Evidence is how a signature after the fact is carried. "I checked this signature" and "I saw
   this delta at time T" are attestations. Each is signed by its own author.
@@ -256,6 +259,7 @@ Three kinds, one channel. Each is an ordinary delta with a `DeltaRef` pointer.
 - An unsigned delta stays legal. Its `author` is a claim. An attestation can support it.
 
 **Decision D3 (#190).** One id, two copies, and only one copy has a signature.
+
 - The signature is outside the hash, so both copies are the same delta.
 - Recommendation: a store keeps the copy with the valid signature, in each arrival order.
 - A store never drops a valid signature that it holds.
@@ -279,6 +283,7 @@ SPEC-1 changes: `timestamp` and `validFrom` become optional in the claims. A del
 time is valid in a read only when a covering manifest supplies the time.
 
 **Decision D4.** Two manifests cover one member, with different times.
+
 - Each manifest is one act of assertion. Both are true.
 - Recommendation: the member is valid while one covering manifest is valid. For an order by time,
   the member takes the earliest valid manifest. A Policy that needs each act reads the manifests.
@@ -304,8 +309,9 @@ is itself a view, with its own Policy. It can change, and it can be retracted.
 - A host resolves a name to a snapshot before evaluation, by an ordinary Policy.
 - A schema change gives a new hash. A running view does not change. The host resolves the name
   again and starts a view for the new hash.
-- The schema that reads schema deltas is a constant with a known hash. It is the fixed end of the
-  chain.
+- The chain has a fixed end. The two bootstrap schemas are constants with published hashes:
+  `rhizomatic.HyperSchemaSchema` (SPEC-3 §5) and `rhizomatic.SchemaSchema` (SPEC-3 erratum S6).
+  Each other schema is read through them.
 
 This is the rule of §3 again: a question that needs other deltas is answered first and enters as a
 plain value.
@@ -326,6 +332,7 @@ Hop         ::= { role: StrMatch, child: Hash<HyperSchema> }
   starts the root's binding.
 
 **Decision D5.** Where the reading of a child lives.
+
 - Today it is in the HyperSchema (`expand.reading`). Two Schemas over one gather must then agree
   about each child. SPEC-2 §4.5 names this tension.
 - Recommendation: move it to the parent Schema. The Policy of a property names the Schema that
@@ -360,27 +367,27 @@ move after step 4. A break in them is not counted as a cost (Myk, 2026-12-02).
 
 ## 10. Decisions asked
 
-| | Question | Recommendation |
-|---|---|---|
-| D1 | Who permits a scan source | The store reports the cost. The host decides. |
-| D2 | A Schema with no negation rule | Refuse it. Each Schema states `honor`. |
-| D3 | Signed and unsigned copies of one id | Keep the signed copy. |
-| D4 | Two manifests for one member | Valid while one is valid. Earliest time for order. |
-| D5 | Where a child's reading lives | In the parent Schema. |
-| D6 | Where `group` reads `about` from | The ambient set, not the operand. |
-| — | Erasure of a manifest with members | Myk decides. Not built before that. |
+|     | Question                             | Recommendation                                     |
+| --- | ------------------------------------ | -------------------------------------------------- |
+| D1  | Who permits a scan source            | The store reports the cost. The host decides.      |
+| D2  | A Schema with no negation rule       | Refuse it. Each Schema states `honor`.             |
+| D3  | Signed and unsigned copies of one id | Keep the signed copy.                              |
+| D4  | Two manifests for one member         | Valid while one is valid. Earliest time for order. |
+| D5  | Where a child's reading lives        | In the parent Schema.                              |
+| D6  | Where `group` reads `about` from     | The ambient set, not the operand.                  |
+| —   | Erasure of a manifest with members   | Myk decides. Not built before that.                |
 
 ## 11. Proofs
 
 stevefan proved the three obligations of the first draft in `formal/Rhizomatic/LocalAlgebra.lean`
 (#198, commit `505b26aa`). The build is clean on Lean v4.36.0, with no `sorry` and no added axiom.
 
-| Obligation | Theorem | State |
-|---|---|---|
-| The equation of §4.3 | `policy_gather_pushdown_deltaOnly`, `pushdown_attested_live_eq` | Proved, under the three conditions of §4.3. |
+| Obligation                                        | Theorem                                                                                           | State                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| The equation of §4.3                              | `policy_gather_pushdown_deltaOnly`, `pushdown_attested_live_eq`                                   | Proved, under the three conditions of §4.3.          |
 | Monotonicity of each operator of §8 except `mask` | `evalLocalMonotone_monotone`, `filesUnder_monotone`, `buildEntry_monotone`, `pruneHView_monotone` | Proved. `maskPred_not_monotone` shows the exception. |
-| Closure of a program with named sets | `evalProgram_closure_sound`, `evalProgram_anchored_sound` | Proved for DSet programs, for each stated source. |
-| Closure of `group` with a general `about` (§4.5) | `groupHView_scopeAbout_eq`, `evalProgram_groupHViewAmbient_about_closure_sound` | Proved (commit `abf89323`). |
+| Closure of a program with named sets              | `evalProgram_closure_sound`, `evalProgram_anchored_sound`                                         | Proved for DSet programs, for each stated source.    |
+| Closure of `group` with a general `about` (§4.5)  | `groupHView_scopeAbout_eq`, `evalProgram_groupHViewAmbient_about_closure_sound`                   | Proved (commit `abf89323`).                          |
 
 Two findings of that work changed this document: the rule for `attested` in §4.2, and the three
 conditions in §4.3.
