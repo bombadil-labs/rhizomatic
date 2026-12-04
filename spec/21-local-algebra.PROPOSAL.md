@@ -145,9 +145,11 @@ HVEntry ::= { id, claims, sig?, about?: [HVEntry...] }
   `expand` already reads its children that way (SPEC-2 §4.5).
 - Option B: `group` reads `about` from its operand. Each gather must then keep the claims itself. A
   gather that forgets shows a retracted claim as live, with no error.
-- Recommendation: A. The Lean work shows the difference: closure holds for each program under A
-  (`evalProgram_groupHViewAmbient_about_closure_sound`), and under B only when the body keeps the
-  claims (`evalProgram_groupHView_about_closure_sound`).
+- Recommendation: A. Under A, closure holds for each program and each entry has its claims
+  (`evalProgram_groupHViewAmbient_about_closure_sound`).
+- Under B, the Lean theorem (`evalProgram_groupHView_about_closure_sound`) proves only that the
+  scoped store and the full store give the same view. Both views can omit the same retraction. The
+  theorem does not show that B is safe.
 
 Without `mask`, the gather is monotone: a new delta only adds to a HyperView. Two HyperViews of one
 root merge by union.
@@ -198,15 +200,21 @@ resolve(keep(not(struck(by: p)), P), group(k, about, D))
 
 where `about'` is `about` without the role `negates`.
 
-The equation has three conditions. stevefan proved it under them in Lean
-(`formal/Rhizomatic/LocalAlgebra.lean`, #198), and proved that it fails without each one.
+The equation has four conditions. stevefan proved it under the first three in Lean
+(`formal/Rhizomatic/LocalAlgebra.lean`, #198), and proved that it fails without conditions 1 and 3.
 
 1. `about` carries the role `negates`. Without it, `struck` sees nothing and keeps a negated claim.
-2. `P` reads only the top-level deltas of the entries (`pick`, `all`, `merge`, `conflicts`), or
-   reads `attested`.
+2. `P` reads only the top-level deltas of the entries, or reads `attested`. A Policy that renders a
+   nested view of an expanded entry (SPEC-5 §2.1) does not meet this condition. It needs its own
+   proof.
 3. `attested` counts only claims that are not struck (§4.2). If it counts each claim, the two
    sides differ: `mask` removes a struck attestation from the gather, and the Policy side still
    counts it.
+4. On the right side, `group` reads its `about` claims from the masked set. Under decision D6
+   option A, the push-down must mask the ambient set, not only the operand. If it masks only the
+   operand, the ambient set still supplies a retracted attestation, and `about'` hides its
+   retraction. The Lean proof builds the right side from the masked store, so it agrees. The review
+   of #198 found this condition.
 
 - A host can apply `mask(p)` in the gather when the Schema's rule is known in advance.
 - A term can state `mask(p)` directly. That is the same choice, made by the author of the gather.
