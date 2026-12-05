@@ -7,9 +7,11 @@
   batch admission (zero `sorry`, zero custom axioms):
 
   Part A — Pure-Function Non-Interference (`spec/07-derivation.md:49`, supporting issue #182):
-  1. `output_factors_iff_noninterfering` — a native function's output depends solely on the
-     normative SPEC-7 §4 inputs `(fnHash, binding root, input HyperView canonical bytes)` iff
-     it satisfies `NonInterfering`. (Full SPEC-7 §4 replay verification also checks the
+  1. `output_factors_iff_noninterfering` — a native function's output depends solely on
+     `(fnHash, binding root, input HyperView canonical bytes)` iff it satisfies
+     `NonInterfering`. The canonical bytes are this model's input and a stronger condition than
+     SPEC-7 §4: the spec names the input HyperView, and a native function can see data that
+     the bytes omit (issue #182). (Full SPEC-7 §4 replay verification also checks the
      `rhizomatic.derived.from` pointer, rebuilds emitted claims, compares content addresses,
      and verifies the signature — those checks are outside this model.)
   2. `reading_name_breaks_noninterference` — counterexample supporting issue #182: a native

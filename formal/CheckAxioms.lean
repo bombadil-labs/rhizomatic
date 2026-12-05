@@ -17,13 +17,12 @@ open Lean in
     | .axiomInfo _ =>
       let priv := if isPrivateName name then 1 else 0
       pure (checked + 1, checkedPrivate + priv, bad.push (name, [name]))
-    | .thmInfo _ | .defnInfo _ | .opaqueInfo _ =>
+    | _ =>
       let priv := if isPrivateName name then 1 else 0
       let axioms ← collectAxioms name
       let disallowed := axioms.toList.filter (fun a => !allowed.contains a)
       let bad' := if !disallowed.isEmpty then bad.push (name, disallowed) else bad
       pure (checked + 1, checkedPrivate + priv, bad')
-    | _ => pure (checked, checkedPrivate, bad)
   -- 1. Every imported constant originating from any `Rhizomatic` or `Rhizomatic.*` module,
   --    including `private` declarations whose internal names are rooted at `_private`.
   for (name, cinfo) in env.constants.map₁.toList do
