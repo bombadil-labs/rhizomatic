@@ -170,7 +170,7 @@ Covers the three initial SPEC-21 §11 proof obligations plus the §4.5 general `
   `evalLocalTerm_bounded_source_eq`, `evalProgram_closure_sound`, and `evalProgram_anchored_sound`.
 - **§4.5 General `about`-closure (`ScopeAbout`):** `buildEntry_about_closed_eq`,
   `groupHView_scopeAbout_eq`, `evalProgram_groupHView_about_closure_sound` (operand-local
-  `groupHView`, unconditional), and `evalProgram_groupHViewAmbient_about_closure_sound`
+  `groupHView`; no condition on the body, each named set bounded by its source), and `evalProgram_groupHViewAmbient_about_closure_sound`
   (ambient-store `groupHViewAmbient`) — exact `HView` equality (including recursive negation,
   evidence, and opinion `about` trees) over `about`-closed scopes.
 
