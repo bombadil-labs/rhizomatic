@@ -42,6 +42,7 @@ const steps = [
   ["Rust test programs stay few", root, "node --test tools/check-rust-test-programs.test.mjs"],
   ["Rust wrong holders need their feature", root, "node --test tools/check-rust-wrong-holders.test.mjs"],
   ["Rust workspace members, one path form and the wrong-holders build", root, "node --test tools/check-rust-workspace.test.mjs"],
+  ["Lean files are imported by formal/Rhizomatic.lean", root, "node tools/check-lean-imports.mjs && node --test tools/check-lean-imports.test.mjs"],
   ["TS format, lint and types", ts, "npm run -s format:check && npm run -s lint && npm run -s typecheck"],
   ["Rust format and clippy", rust, "cargo fmt --check && cargo clippy -q --all-targets -- -D warnings && cargo clippy -q --lib -- -D warnings"],
   [

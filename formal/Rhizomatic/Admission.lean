@@ -36,9 +36,11 @@ open Rhizomatic.Core
 /-! ### Part A: Pure-Function Non-Interference (`spec/07-derivation.md:49`, supporting issue #182) -/
 
 /--
-  Host-side invocation input passed to a native pure derivation function (`spec/07-derivation.md:49`):
-  carries the normative inputs `(fnHash, root, canonicalBytes)` plus unhashed host metadata
-  (`readingName`, supporting issue #182).
+  Host-side input to a native pure derivation function (`spec/07-derivation.md:49`).
+  SPEC-7 §4 names the inputs `(fnHash, binding root, input HyperView)`.
+  The HyperView is the view as the host holds it.
+  This model stands for that view by its canonical bytes, `canonicalBytes`.
+  `readingName` is host metadata that the canonical bytes omit (supporting issue #182).
 -/
 structure HostView where
   fnHash : String
@@ -47,7 +49,11 @@ structure HostView where
   readingName : String
   deriving DecidableEq, Repr
 
-/-- The normative pure-function input projection `(fnHash, binding root, input HyperView canonical bytes)`. -/
+/--
+  The model's input projection `(fnHash, binding root, input HyperView canonical bytes)`.
+  SPEC-7 §4 names the HyperView that the host holds, not its canonical bytes.
+  So factoring through this projection is a stronger condition than the spec asks (issue #182).
+-/
 def canonicalProj (v : HostView) : String × EntityId × String :=
   (v.fnHash, v.root, v.canonicalBytes)
 
@@ -55,7 +61,7 @@ def canonicalProj (v : HostView) : String × EntityId × String :=
 def NonInterfering (fn : HostView → String) : Prop :=
   ∀ v₁ v₂, canonicalProj v₁ = canonicalProj v₂ → fn v₁ = fn v₂
 
-/-- `fn` factors through the normative inputs iff `fn = g ∘ canonicalProj` for some `g`. -/
+/-- `fn` factors through the model's projection iff `fn = g ∘ canonicalProj` for some `g`. -/
 def FactorsThroughCanonical (fn : HostView → String) : Prop :=
   ∃ g : String × EntityId × String → String, ∀ v, fn v = g (canonicalProj v)
 

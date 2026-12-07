@@ -45,17 +45,33 @@ All modules share the following modelling assumptions and omissions:
 
 ```bash
 cd formal
+node ../tools/check-lean-imports.mjs
 lake build
 lake env lean CheckAxioms.lean
 ```
 
 Builds in a few seconds using only Lean 4's standard library (`leanprover/lean4:v4.36.0`, no Mathlib).
-Because a `sorry` emits a warning while still exiting `0`, [`CheckAxioms.lean`](CheckAxioms.lean)
-inspects every imported declaration whose originating module is `Rhizomatic` or `Rhizomatic.*`
-(via `env.getModuleIdxFor?`, covering `private` declarations whose internal names start with
-`_private`) as well as all local declarations in `env.constants.map₂`, runs `Lean.collectAxioms`
-on each, and fails with a non-zero exit code if any `axiom`, `sorryAx`, or non-standard axiom
-appears. Every theorem depends only on standard Lean axioms (`propext`, `Quot.sound`, `Classical.choice`).
+CI runs the three checks in the `lean` job of `.github/workflows/ci.yml`. Each check exits non-zero on a failure.
+
+1. **Every file is built.** `lake build` builds only the modules that `Rhizomatic.lean` reaches.
+   [`tools/check-lean-imports.mjs`](../tools/check-lean-imports.mjs) follows the imports from `Rhizomatic.lean`.
+   It fails if a `.lean` file under `Rhizomatic/`, at any depth, is not reached.
+   It also fails on an import with no file.
+2. **No warning.** [`lakefile.toml`](lakefile.toml) sets `warningAsError = true` for the package.
+   A `sorry` emits a warning, so `lake build` fails on it.
+   This covers an anonymous `example`, which leaves no declaration for the axiom check.
+   It also fails on every other warning, such as a linter warning.
+   A failed module stores no build output, so a second build with a warm cache fails again.
+3. **No `sorryAx` and no custom axiom.** [`CheckAxioms.lean`](CheckAxioms.lean) reads every
+   declaration of a module named `Rhizomatic` or `Rhizomatic.*`.
+   It finds them through `env.getModuleIdxFor?`.
+   This covers `private` declarations, whose internal names start with `_private`.
+   It also reads every local declaration in `env.constants.map₂`.
+   It refuses an `axiom` declaration directly, without `collectAxioms`.
+   It runs `Lean.collectAxioms` on each other declaration.
+   It refuses a result that holds `sorryAx` or any axiom outside `propext`, `Quot.sound` and `Classical.choice`.
+
+Every theorem depends only on the standard Lean axioms `propext`, `Quot.sound` and `Classical.choice`.
 
 ## Modules & Machine-Checked Theorems
 

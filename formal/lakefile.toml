@@ -1,6 +1,9 @@
 name = "rhizomatic_formal"
 version = "0.1.0"
 defaultTargets = ["Rhizomatic"]
+# Every warning fails the build. A `sorry` warns, so `lake build` refuses it.
+# This covers an anonymous `example`, which leaves no declaration for CheckAxioms.lean.
+leanOptions = { warningAsError = true }
 
 [[lean_lib]]
 name = "Rhizomatic"
