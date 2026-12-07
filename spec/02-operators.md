@@ -184,7 +184,7 @@ negated(d, D) = ∃ n ∈ D : n has pointer {role:"negates", target: DeltaRef(d.
                 ∧ ¬ negated(n, D)            // well-founded: see below
 ```
 
-Negation chains terminate because `DeltaRef`s are content addresses: a delta can only reference deltas that existed before it was created, so the "negates" graph is a DAG and the recursion is well-founded. Even-length chains reinstate; odd-length suppress.
+Negation chains terminate for two reasons. First, `DeltaRef`s are content addresses: a delta can only reference deltas that existed before it was created. So the "negates" graph is a DAG. Second, `D` is finite. The recursion goes forward, from a delta to the deltas that negate it. An acyclic graph on an infinite set can hold an infinite forward chain. So acyclicity alone is not enough. `D` is finite and the negation graph is acyclic, so the recursion is well-founded (ERRATA-2 E26). Even-length chains reinstate; odd-length suppress.
 
 ```
 MaskPolicy ::= drop            // remove negated deltas
@@ -197,7 +197,7 @@ MaskPolicy ::= drop            // remove negated deltas
 Pinned semantics:
 
 - `mask(trust(p), D)` behaves exactly like `mask(drop, D)` computed over the restricted negation candidate set `{ n ∈ D : p(n) }`: only trusted negations negate, and negation-of-negation chains are walked within the trusted set only.
-- The `negated(d, D)` recursion is well-founded because `DeltaRef`s are content addresses — a cycle would require a hash collision, and sets verify every id on insert. Implementations still guard the recursion (memoized, with an in-progress default of "not negated") so adversarial input degrades safely instead of overflowing a stack.
+- The `negated(d, D)` recursion is well-founded because `D` is finite and the negation graph is acyclic (ERRATA-2 E26). The graph is acyclic because `DeltaRef`s are content addresses — a cycle would require a hash collision, and sets verify every id on insert. Implementations still guard the recursion (memoized, with an in-progress default of "not negated") so adversarial input degrades safely instead of overflowing a stack.
 - `mask(annotate)`'s tag channel is a property of the **immediate operand only**: it is consumed by the next operator (`group` threads tags into HVEntries) or dropped — it does not survive `select` or `union`. The audit idiom is therefore `group(key, mask(annotate, …))` with no DSet operator between. (Threading the channel through set-preserving operators would be an `alg`-versioned addition.)
 
 ### 4.4 `group : GroupKey → DSet → HView`  *(for a given root entity)*
@@ -321,11 +321,16 @@ Canonical result encodings (what the conformance vectors compare, byte for byte)
 
 ```
 HView   = CBOR map { "id": tstr(root), "props": map { propertyName: [HVEntry...] } }
-HVEntry = CBOR map { "id": tstr(deltaId), "claims": <canonical claims map, SPEC-1 §4.1>,
+HVEntry = CBOR map { "id": tstr(deltaId), "claims": HVClaims,
                      "sig"?: tstr, "negated"?: true }
+HVClaims = CBOR map { "author": tstr, "pointers": [Pointer...], "timestamp": float }
 ```
 
 Map keys sort canonically; entries within a property sort by delta id. The `negated` flag appears only when true and only when the grouped operand was a `mask(annotate)` result. Expanded entries replace targets per §4.5.
+
+`HVClaims` is not the canonical claims map of SPEC-1 §4.1 (ERRATA-2 E27). It holds exactly three keys: `author`, `pointers` and `timestamp`. It never holds `validFrom` or `validUntil`, even when the delta has them. Its keys sort by the SPEC-1 §4.1 map-key rule, so the order is `author`, `pointers`, `timestamp`. Each value uses its SPEC-1 §4.1 encoding. The `pointers` array keeps the authored order. Each `Pointer` and each target uses the SPEC-1 §4.1 layout, except a target that §4.5 replaces. SPEC-16 MR-01 freezes these bytes.
+
+So the claims map of an entry is not the full claims of the delta. Two deltas that differ only in `validFrom` or `validUntil` give entries with equal `claims` maps. Those entries differ in `id`, and in `sig` when the deltas are signed. The bytes of `HVClaims` never hash to the delta's id, because every delta has `validFrom`. A reader that needs the full claims reads the delta by its id.
 - **View result:** SPEC-5 §5.
 
 ## 6. Relational Completeness
@@ -527,4 +532,5 @@ no operator consumes a View.
 - **Reflective dispatch:** terms containing `inView` (§3.1) currently dispatch conservatively (every ingest may change the reflected set — SPEC-4 §4.2). Narrowing this — e.g., indexing the sub-term's own select predicates so only deltas relevant to the *reflected view* re-trigger — is an optimization awaiting a workload that needs it.
 - ~~**Reflective depth:**~~ **Closed (2026-07-21, issue #27).** Stratification at depth 1 is permanent, and the recursive case has two sanctioned routes selected by freshness requirement — see §3.1, "Resolving a recursive trusted set."
 - **N-ary set algebra / literals (E17 Q7):** `union`/`intersect` are binary, matching one another; there are no `∅`/`all` set literals and no variadic forms. Binary composes to any arity today. A variadic spelling or explicit literals would be an additive, parse-visible extension (no `alg` bump, §8) if a consumer ever wants the ergonomics.
+- **Full claims in an HView entry (§5, E27, issue #178):** an entry's `claims` map holds `author`, `pointers` and `timestamp` only. Whether it should carry the full SPEC-1 §4.1 claims map is decided again when the HView shape next changes (issue #202, the SPEC-21 proposal).
 - **Per-lens child readings (§4.5, issue #23):** `reading` is fixed in the gather body, so sibling resolution Schemas over one HyperSchema necessarily share the child's reading. The escape, if a consumer ever needs it, is a `hole` in reading position bound at `fix` time (parameterization, above) — additive and shape-distinguishable. Deliberately not built until a real workload asks: a differing child reading is currently expressed as a different gather body, which is one delta.

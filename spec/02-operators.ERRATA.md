@@ -418,3 +418,45 @@ Decision (Myk, in chat, 2026-12-02): remove the constant key `{"const": s}` from
   its hole-bound anchor with `inView`. The materialization branch cases file by target context.
   The scoped `unanchored_program` uses an unpinned `inView`. `eval-parse-errors.json` and
   `eval-strict-keys.json` pin the refusal.
+
+## E26 — The negation recursion is well-founded because `D` is finite and acyclic (2026-12-07, issue #169)
+
+§4.3 said that the `negated(d, D)` recursion is well-founded because the negation graph is
+acyclic. That reason is not enough.
+
+- **The gap.** The recursion goes forward, from a delta to the deltas that negate it. A negating
+  delta is made after its target. An acyclic graph on an infinite set can hold an infinite forward
+  chain. So acyclicity alone does not make the recursion well-founded.
+- **The correction.** `D` is finite and the negation graph is acyclic, so the recursion is
+  well-founded. §4.3 and its "Pinned semantics" list now say so. Finiteness is a sufficient
+  condition, not a necessary one.
+- **Source.** The Lean 4 model by stevefan found the gap. The structure `BoundedCausal` in
+  `formal/Rhizomatic/Core.lean` assumes a bounded causal rank for this reason.
+- **Effect.** No implementation changes. Each store holds a finite set, so no witness was wrong.
+  No vector changes. Only the reason in the spec text changes.
+
+## E27 — An HView entry's claims map holds `author`, `pointers` and `timestamp` only (2026-12-07, issue #178)
+
+§5 said that `HVEntry.claims` is the canonical claims map of SPEC-1 §4.1. That map holds
+`author`, `pointers`, `timestamp`, `validFrom` and the optional `validUntil`. Both renderers
+write only `author`, `pointers` and `timestamp`.
+
+- **Where.** TypeScript: `claimsToCborWithExpansions` in
+  `implementations/ts/packages/algebra/src/algebra/hview.ts`. Rust:
+  `claims_to_cbor_with_expansions` in `implementations/rust/crates/algebra/src/hview.rs`. The
+  two agree key for key. Each pointer is the map `{"role", "target"}`. A target uses the SPEC-1
+  §4.1 layout, or the §4.5 replacement form when it is expanded. Each encoder sorts map keys by
+  the SPEC-1 §4.1 rule.
+- **Decision.** The steward chose option 1 of issue #178: correct the spec to the bytes that both
+  witnesses render. §5 now defines `HVClaims` with the three keys.
+- **Why.** SPEC-16 MR-01 freezes the existing HView bytes and hashes. Both witnesses agree. The
+  other option would change every HView hash and break MR-01.
+- **Consequence.** The claims map of an entry is not the full claims of the delta. Two deltas that
+  differ only in `validFrom` or `validUntil` give entries with equal `claims` maps. The bytes of
+  `HVClaims` never hash to the delta's id. A reader that needs the full claims reads the delta by
+  its id.
+- **Effect.** No implementation changes. No vector changes. Every HView expected byte string in
+  the vectors already holds the three keys only. Some of them hold a delta with `validUntil`, or
+  with a `validFrom` that differs from its `timestamp`. No vector names this rule as its purpose.
+- **Open.** Whether an entry should carry the full claims map is decided again when the HView
+  shape next changes (issue #202, the SPEC-21 proposal). §10 lists it.
