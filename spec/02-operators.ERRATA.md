@@ -419,25 +419,29 @@ Decision (Myk, in chat, 2026-12-02): remove the constant key `{"const": s}` from
   The scoped `unanchored_program` uses an unpinned `inView`. `eval-parse-errors.json` and
   `eval-strict-keys.json` pin the refusal.
 
-## E26 — The negation recursion is well-founded because `D` is finite and acyclic (2026-12-07, issue #169)
+## E26 — The negation recursion needs a finite `D`, not only an acyclic graph (2026-12-07, issue #169)
 
 §4.3 said that the `negated(d, D)` recursion is well-founded because the negation graph is
 acyclic. That reason is not enough.
 
-- **The gap.** The recursion goes forward, from a delta to the deltas that negate it. A negating
-  delta is created after its target. This is an order of creation, not of arrival: SPEC-4 §2
-  permits any arrival order. An acyclic graph on an infinite set can hold an infinite forward
-  chain. So acyclicity alone does not make the recursion well-founded.
-- **The correction.** `D` is finite and the negation graph is acyclic, so the recursion is
-  well-founded. On a finite acyclic negation graph, each call decreases the longest remaining
-  path length. §4.3 and its "Pinned semantics" list now say so. Finiteness is a sufficient
-  condition, not a necessary one.
-- **Two more corrections in §4.3.** The old text said that a cycle would require a hash
-  collision. A cycle needs a delta whose claims name an id that depends on its own id. That is a
-  fixed point of the hash, not a collision. The old text also said "Even-length chains reinstate;
-  odd-length suppress." That holds only on an unbranched chain. With branches, any standing
-  direct negator suppresses its target. The Lean theorem `negated_reinstatement` also assumes a
-  unique negator.
+- **The gap.** The recursion goes forward, from a delta to the deltas that negate it. An acyclic
+  graph on an infinite set can hold an infinite forward chain. So acyclicity alone does not make
+  the recursion well-founded.
+- **The correction.** `D` is finite and evaluation assumes the negation graph is acyclic, so the
+  recursion is well-founded. On a finite acyclic negation graph, each call decreases the longest
+  remaining path length. §4.3 and its "Pinned semantics" list now say so. Finiteness is a
+  sufficient condition, not a necessary one.
+- **Acyclicity is an assumption of evaluation.** The old text said that a delta can only
+  reference deltas that existed before it was created. Content addresses give no such order. A
+  negator names a target ID. SPEC-4 §2 permits either arrival order. Evaluation assumes acyclic
+  negation references among members of `D`. The old text also said that a cycle would require a
+  hash collision. A verified cycle would require mutually consistent content addresses around the
+  cycle. Evaluation assumes constructing such a cycle is infeasible.
+- **The guard.** On revisiting an in-progress delta, both evaluators return 'not negated'. The
+  guard does not limit the depth along distinct deltas (issue #211).
+- **The parity rule.** The old text said "Even-length chains reinstate; odd-length suppress."
+  That holds only on an unbranched chain. With branches, any standing direct negator suppresses
+  its target. The Lean theorem `negated_reinstatement` also assumes a unique negator.
 - **Source.** The Lean 4 model by stevefan found the gap. The structure `BoundedCausal` in
   `formal/Rhizomatic/Core.lean` assumes a bounded causal rank for this reason.
 - **Effect.** No implementation changes. Each store holds a finite set, so no witness was wrong.
@@ -468,6 +472,10 @@ write only `author`, `pointers` and `timestamp`.
   hashes the full SPEC-1 §4.1 claims map, which always holds `validFrom`. A native entry keeps the
   original delta (§4.5). A reader of the bytes alone gets the full claims from the delta itself,
   by its id, or from the evidence of SPEC-16 MR-05.
+- **Known deviation.** Both witnesses retain an earlier reading when a legacy expansion replaces
+  the same pointer without naming a reading. This conflicts with SPEC-3 §4 for repeated
+  expansion. Issue #212 records it. No vector pins the case. The rule is decided with the SPEC-21
+  proposal (issue #202).
 - **Effect.** No implementation changes. No vector changes. Every HView expected byte string in
   the vectors already holds the three keys only. Some of them hold a delta with `validUntil`, or
   with a `validFrom` that differs from its `timestamp`. No vector names this rule as its purpose.
