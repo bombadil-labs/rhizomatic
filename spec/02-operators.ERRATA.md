@@ -419,7 +419,7 @@ Decision (Myk, in chat, 2026-12-02): remove the constant key `{"const": s}` from
   The scoped `unanchored_program` uses an unpinned `inView`. `eval-parse-errors.json` and
   `eval-strict-keys.json` pin the refusal.
 
-## E26 — The negation recursion needs a finite `D`, not only an acyclic graph (2026-12-07, issue #169)
+## E26 — Negation recursion terminates on a finite acyclic graph (2026-12-07, issue #169)
 
 §4.3 said that the `negated(d, D)` recursion is well-founded because the negation graph is
 acyclic. That reason is not enough.
