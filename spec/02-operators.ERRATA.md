@@ -418,3 +418,66 @@ Decision (Myk, in chat, 2026-12-02): remove the constant key `{"const": s}` from
   its hole-bound anchor with `inView`. The materialization branch cases file by target context.
   The scoped `unanchored_program` uses an unpinned `inView`. `eval-parse-errors.json` and
   `eval-strict-keys.json` pin the refusal.
+
+## E26 — Negation recursion terminates on a finite acyclic graph (2026-12-07, issue #169)
+
+§4.3 said that the `negated(d, D)` recursion is well-founded because the negation graph is
+acyclic. That reason is not enough.
+
+- **The gap.** The recursion goes forward, from a delta to the deltas that negate it. An acyclic
+  graph on an infinite set can hold an infinite forward chain. So acyclicity alone does not make
+  the recursion well-founded.
+- **The correction.** `D` is finite and evaluation assumes the negation graph is acyclic, so the
+  recursion is well-founded. On a finite acyclic negation graph, each call decreases the longest
+  remaining path length. §4.3 and its "Pinned semantics" list now say so. Finiteness is a
+  sufficient condition, not a necessary one.
+- **Acyclicity is an assumption of evaluation.** The old text said that a delta can only
+  reference deltas that existed before it was created. Content addresses give no such order. A
+  negator names a target ID. SPEC-4 §2 permits either arrival order. Evaluation assumes acyclic
+  negation references among members of `D`. The old text also said that a cycle would require a
+  hash collision. A verified cycle would require mutually consistent content addresses around the
+  cycle. Evaluation assumes constructing such a cycle is infeasible.
+- **The guard.** On revisiting an in-progress delta, both evaluators return 'not negated'. The
+  guard does not limit the depth along distinct deltas (issue #211).
+- **The parity rule.** The old text said "Even-length chains reinstate; odd-length suppress."
+  That holds only on an unbranched chain. With branches, any standing direct negator suppresses
+  its target. The Lean theorem `negated_reinstatement` also assumes a unique negator.
+- **Source.** The Lean 4 model by stevefan found the gap. The structure `BoundedCausal` in
+  `formal/Rhizomatic/Core.lean` assumes a bounded causal rank for this reason.
+- **Effect.** No implementation changes. Each store holds a finite set, so no witness was wrong.
+  No vector changes. Only the spec text changes.
+
+## E27 — An HView entry's claims map holds `author`, `pointers` and `timestamp` only (2026-12-07, issue #178)
+
+§5 said that `HVEntry.claims` is the canonical claims map of SPEC-1 §4.1. That map holds
+`author`, `pointers`, `timestamp`, `validFrom` and the optional `validUntil`. Both renderers
+write only `author`, `pointers` and `timestamp`.
+
+- **Where.** TypeScript: `claimsToCborWithExpansions` in
+  `implementations/ts/packages/algebra/src/algebra/hview.ts`. Rust:
+  `claims_to_cbor_with_expansions` in `implementations/rust/crates/algebra/src/hview.rs`. The
+  two agree key for key. Each pointer is the map `{"role", "target"}`. A target uses the SPEC-1
+  §4.1 layout, or the §4.5 replacement form when it is expanded. Each encoder sorts map keys by
+  the SPEC-1 §4.1 rule.
+- **Decision.** The steward chose option 1 of issue #178: correct the spec to the bytes that both
+  witnesses render. §5 now defines `HVClaims` with the three keys.
+- **Why.** SPEC-16 MR-01 freezes the existing HView bytes and hashes. Both witnesses agree. The
+  other option would change the canonical bytes of every HView that holds an entry, and break
+  MR-01.
+- **Consequence.** The claims map of an entry is not the full claims of the delta. Two deltas that
+  differ only in `validFrom` or `validUntil` give entries with equal `claims` maps when their
+  rendered targets are equal. Those entries differ in `id`, and in `sig` when the deltas are
+  signed. An entry that holds such a delta inside an expansion shows the difference through the
+  nested delta id. The bytes of `HVClaims` are not the bytes that the delta's id hashes. The id
+  hashes the full SPEC-1 §4.1 claims map, which always holds `validFrom`. A native entry keeps the
+  original delta (§4.5). A reader of the bytes alone gets the full claims from the delta itself,
+  by its id, or from the evidence of SPEC-16 MR-05.
+- **Known deviation.** Both witnesses retain an earlier reading when a legacy expansion replaces
+  the same pointer without naming a reading. This conflicts with SPEC-3 §4 for repeated
+  expansion. Issue #212 records it. No vector pins the case. The rule is decided with the SPEC-21
+  proposal (issue #202).
+- **Effect.** No implementation changes. No vector changes. Every HView expected byte string in
+  the vectors already holds the three keys only. Some of them hold a delta with `validUntil`, or
+  with a `validFrom` that differs from its `timestamp`. No vector names this rule as its purpose.
+- **Open.** Whether an entry should carry the full claims map is decided again when the HView
+  shape next changes (issue #202, the SPEC-21 proposal). §10 lists it.

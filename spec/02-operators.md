@@ -184,7 +184,7 @@ negated(d, D) = ∃ n ∈ D : n has pointer {role:"negates", target: DeltaRef(d.
                 ∧ ¬ negated(n, D)            // well-founded: see below
 ```
 
-Negation chains terminate because `DeltaRef`s are content addresses: a delta can only reference deltas that existed before it was created, so the "negates" graph is a DAG and the recursion is well-founded. Even-length chains reinstate; odd-length suppress.
+Negation chains terminate under two conditions. First, the "negates" graph is acyclic. A negator names a target ID. SPEC-4 §2 permits either arrival order. Evaluation assumes acyclic negation references among members of `D`. Second, `D` is finite. The recursion goes forward, from a delta to the deltas that negate it. An acyclic graph on an infinite set can hold an infinite forward chain. So acyclicity alone is not enough. On a finite acyclic negation graph, each call decreases the longest remaining path length. `D` is finite and evaluation assumes the negation graph is acyclic, so the recursion is well-founded (ERRATA-2 E26). On an unbranched chain, an odd number of edges suppresses the starting delta. An even number leaves it standing. With branches, any standing direct negator suppresses its target.
 
 ```
 MaskPolicy ::= drop            // remove negated deltas
@@ -197,7 +197,7 @@ MaskPolicy ::= drop            // remove negated deltas
 Pinned semantics:
 
 - `mask(trust(p), D)` behaves exactly like `mask(drop, D)` computed over the restricted negation candidate set `{ n ∈ D : p(n) }`: only trusted negations negate, and negation-of-negation chains are walked within the trusted set only.
-- The `negated(d, D)` recursion is well-founded because `DeltaRef`s are content addresses — a cycle would require a hash collision, and sets verify every id on insert. Implementations still guard the recursion (memoized, with an in-progress default of "not negated") so adversarial input degrades safely instead of overflowing a stack.
+- The `negated(d, D)` recursion is well-founded because `D` is finite and evaluation assumes the negation graph is acyclic (ERRATA-2 E26). A verified cycle would require mutually consistent content addresses around the cycle. Evaluation assumes constructing such a cycle is infeasible. Sets verify every id on insert. On revisiting an in-progress delta, both evaluators return 'not negated'. The guard does not limit the depth along distinct deltas (issue #211).
 - `mask(annotate)`'s tag channel is a property of the **immediate operand only**: it is consumed by the next operator (`group` threads tags into HVEntries) or dropped — it does not survive `select` or `union`. The audit idiom is therefore `group(key, mask(annotate, …))` with no DSet operator between. (Threading the channel through set-preserving operators would be an `alg`-versioned addition.)
 
 ### 4.4 `group : GroupKey → DSet → HView`  *(for a given root entity)*
@@ -235,7 +235,7 @@ For each delta in each property of the hyperview, for each pointer whose role ma
 - Expansion termination is guaranteed by SPEC-3's DAG requirement on schema references, not by anything in L2; L2 merely demands that `SchemaRef` resolution be acyclic at validation time. (Readings cannot recurse — a resolution Schema references no schemas — so they add no edges to the DAG.)
 - Joins, in relational terms, are *already materialized* in delta pointers; `expand` is join-navigation, not join-computation.
 
-Replacement form: `expand` replaces a matching pointer's `EntityRef` target with the HView evaluated at that entity, **against the same delta set the enclosing evaluation received**. In the canonical HVEntry encoding the replaced target is the nested HView map `{"id", "props"}` instead of the EntityRef map (the discriminator is the presence of `"props"`). The delta's true id and claims are never re-hashed with replacements — expansion is view structure, not data; provenance stays intact, with the in-memory entry keeping the original delta plus an expansion table keyed by pointer index (authored pointer order is hash-significant and stable, SPEC-1 §4.1). Pointers whose target is a primitive or DeltaRef never expand; a role-matching EntityRef pointer expands; everything else passes through as written (SPEC-3 §7 graceful degradation).
+Replacement form: `expand` replaces a matching pointer's `EntityRef` target with the HView evaluated at that entity, **against the same delta set the enclosing evaluation received**. In the canonical HVEntry encoding the replaced target is the nested HView map, in place of the EntityRef map. It holds `id` and `props`. It also holds `reading` exactly when the expansion names a reading. Both witnesses retain an earlier reading when a later expansion of the same pointer omits `reading` (ERRATA-2 E27, issue #212). The value of `reading` is the content address of the reading Schema, as a text string (SPEC-3 §4). The discriminator is the presence of `"props"`. The delta's true id and claims are never re-hashed with replacements — expansion is view structure, not data; provenance stays intact, with the in-memory entry keeping the original delta plus an expansion table keyed by pointer index (authored pointer order is hash-significant and stable, SPEC-1 §4.1). Pointers whose target is a primitive or DeltaRef never expand; a role-matching EntityRef pointer expands; everything else passes through as written (SPEC-3 §7 graceful degradation).
 
 ### 4.6 `prune : (roles: StrMatch | all) → HView → HView`
 
@@ -321,11 +321,16 @@ Canonical result encodings (what the conformance vectors compare, byte for byte)
 
 ```
 HView   = CBOR map { "id": tstr(root), "props": map { propertyName: [HVEntry...] } }
-HVEntry = CBOR map { "id": tstr(deltaId), "claims": <canonical claims map, SPEC-1 §4.1>,
+HVEntry = CBOR map { "id": tstr(deltaId), "claims": HVClaims,
                      "sig"?: tstr, "negated"?: true }
+HVClaims = CBOR map { "author": tstr, "pointers": [Pointer...], "timestamp": float }
 ```
 
 Map keys sort canonically; entries within a property sort by delta id. The `negated` flag appears only when true and only when the grouped operand was a `mask(annotate)` result. Expanded entries replace targets per §4.5.
+
+`HVClaims` is not the canonical claims map of SPEC-1 §4.1 (ERRATA-2 E27). It holds exactly three keys: `author`, `pointers` and `timestamp`. It never holds `validFrom` or `validUntil`, even when the delta has them. Its keys sort by the SPEC-1 §4.1 map-key rule, so the order is `author`, `pointers`, `timestamp`. Each value uses its SPEC-1 §4.1 encoding. The `pointers` array keeps the authored order. Each `Pointer` and each target uses the SPEC-1 §4.1 layout, except a target that §4.5 replaces. SPEC-16 MR-01 freezes these bytes.
+
+So the claims map of an entry is not the full claims of the delta. Two deltas that differ only in `validFrom` or `validUntil` give entries with equal `claims` maps when their rendered targets are equal. Those entries differ in `id`, and in `sig` when the deltas are signed. An entry that holds such a delta inside an expansion shows the difference through the nested delta id. The bytes of `HVClaims` are not the bytes that the delta's id hashes. The id hashes the full SPEC-1 §4.1 claims map, which always holds `validFrom`. A native entry keeps the original delta (§4.5). A reader of the bytes alone gets the full claims from the delta itself, by its id, or from the evidence of SPEC-16 MR-05.
 - **View result:** SPEC-5 §5.
 
 ## 6. Relational Completeness
@@ -527,4 +532,5 @@ no operator consumes a View.
 - **Reflective dispatch:** terms containing `inView` (§3.1) currently dispatch conservatively (every ingest may change the reflected set — SPEC-4 §4.2). Narrowing this — e.g., indexing the sub-term's own select predicates so only deltas relevant to the *reflected view* re-trigger — is an optimization awaiting a workload that needs it.
 - ~~**Reflective depth:**~~ **Closed (2026-07-21, issue #27).** Stratification at depth 1 is permanent, and the recursive case has two sanctioned routes selected by freshness requirement — see §3.1, "Resolving a recursive trusted set."
 - **N-ary set algebra / literals (E17 Q7):** `union`/`intersect` are binary, matching one another; there are no `∅`/`all` set literals and no variadic forms. Binary composes to any arity today. A variadic spelling or explicit literals would be an additive, parse-visible extension (no `alg` bump, §8) if a consumer ever wants the ergonomics.
+- **Full claims in an HView entry (§5, E27, issue #178):** an entry's `claims` map holds `author`, `pointers` and `timestamp` only. Whether it should carry the full SPEC-1 §4.1 claims map is decided again when the HView shape next changes (issue #202, the SPEC-21 proposal).
 - **Per-lens child readings (§4.5, issue #23):** `reading` is fixed in the gather body, so sibling resolution Schemas over one HyperSchema necessarily share the child's reading. The escape, if a consumer ever needs it, is a `hole` in reading position bound at `fix` time (parameterization, above) — additive and shape-distinguishable. Deliberately not built until a real workload asks: a differing child reading is currently expressed as a different gather body, which is one delta.
