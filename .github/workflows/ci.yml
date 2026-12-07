@@ -247,16 +247,12 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22.23.5
-      - name: Refuse a file that Rhizomatic.lean does not import
-        run: node ../tools/check-lean-imports.mjs
       # lakefile.toml sets warningAsError, so a `sorry` fails the build.
       - name: Build the model
         run: lake build
-      - name: Refuse sorryAx and custom axioms
-        run: lake env lean CheckAxioms.lean
+      # The audit also refuses a .lean file under formal/ that `import Rhizomatic` does not load.
+      - name: Refuse unchecked files, sorryAx and custom axioms
+        run: lake env lean -DwarningAsError=true CheckAxioms.lean
 
   contracts:
     name: Contracts, inventories and harness tests
@@ -291,7 +287,7 @@ jobs:
           node tools/check-rust-command-boundaries.mjs
       - name: Harness, planning and accounting regressions
         run: |
-          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/release-set.test.mjs tools/publish-set.test.mjs tools/check-build-clean.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs tools/check-rust-workspace.test.mjs tools/check-lean-imports.test.mjs
+          node --test tools/check-package-graph.test.mjs tools/check-package-entries.test.mjs tools/check-vector-packages.test.mjs tools/check-test-packages.test.mjs tools/check-source-resolution.test.mjs tools/release-set.test.mjs tools/publish-set.test.mjs tools/check-build-clean.test.mjs tools/command-tower*.test.mjs tools/check-rust-command-boundaries.test.mjs tools/check-command-bootstrap.test.mjs tools/check-command-acceptance.test.mjs tools/command-inventory.test.mjs tools/check-materialization-accounting.test.mjs tools/check-rust-test-programs.test.mjs tools/check-rust-wrong-holders.test.mjs tools/rust-inventory-adopt.test.mjs tools/check-rust-source-map.test.mjs tools/cargo-test-count.test.mjs tools/check-rust-workspace.test.mjs
 
   command:
     name: Command profile and mixed towers

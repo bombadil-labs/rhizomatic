@@ -45,33 +45,45 @@ All modules share the following modelling assumptions and omissions:
 
 ```bash
 cd formal
-node ../tools/check-lean-imports.mjs
 lake build
-lake env lean CheckAxioms.lean
+lake env lean -DwarningAsError=true CheckAxioms.lean
 ```
 
 Builds in a few seconds using only Lean 4's standard library (`leanprover/lean4:v4.36.0`, no Mathlib).
-CI runs the three checks in the `lean` job of `.github/workflows/ci.yml`. Each check exits non-zero on a failure.
+CI runs these two steps in the `lean` job of `.github/workflows/ci.yml`. Each step exits non-zero on a failure.
 
-1. **Every file is built.** `lake build` builds only the modules that `Rhizomatic.lean` reaches.
-   [`tools/check-lean-imports.mjs`](../tools/check-lean-imports.mjs) follows the imports from `Rhizomatic.lean`.
-   It fails if a `.lean` file under `Rhizomatic/`, at any depth, is not reached.
-   It also fails on an import with no file.
-2. **No warning.** [`lakefile.toml`](lakefile.toml) sets `warningAsError = true` for the package.
-   A `sorry` emits a warning, so `lake build` fails on it.
-   This covers an anonymous `example`, which leaves no declaration for the axiom check.
-   It also fails on every other warning, such as a linter warning.
-   A failed module stores no build output, so a second build with a warm cache fails again.
-3. **No `sorryAx` and no custom axiom.** [`CheckAxioms.lean`](CheckAxioms.lean) reads every
-   declaration of a module named `Rhizomatic` or `Rhizomatic.*`.
-   It finds them through `env.getModuleIdxFor?`.
-   This covers `private` declarations, whose internal names start with `_private`.
-   It also reads every local declaration in `env.constants.map₂`.
+### What a green job claims
+
+1. **Every file is checked.** [`CheckAxioms.lean`](CheckAxioms.lean) lists every `.lean` file under `formal/`, at any depth.
+   It skips the build directory `.lake` and the audit script itself.
+   It maps each file to its module name.
+   It fails, and names the file, when that module is not one that `import Rhizomatic` loaded.
+   So a file beside `Rhizomatic.lean`, a new directory and a second library all need an import.
+   The script finds `formal/` from its own path, not from the working directory.
+2. **The build refuses each `sorry` that gives a warning.** [`lakefile.toml`](lakefile.toml) sets `warningAsError = true` for the package.
+   So `lake build` fails on every warning, such as a `sorry` or a linter warning.
+   A failed module stores no `.olean` file, so a second build with a warm cache fails again.
+   CI runs the audit script with `-DwarningAsError=true` too, so a `sorry` in the script fails.
+3. **Every stored declaration of a project module has no `sorryAx` and no custom axiom.**
+   A project module is a module that check 1 matched to a file.
+   The script reads each declaration of those modules, also `private` ones.
+   It also reads every declaration of the script itself that comes before its audit command.
    It refuses an `axiom` declaration directly, without `collectAxioms`.
    It runs `Lean.collectAxioms` on each other declaration.
    It refuses a result that holds `sorryAx` or any axiom outside `propext`, `Quot.sound` and `Classical.choice`.
 
 Every theorem depends only on the standard Lean axioms `propext`, `Quot.sound` and `Classical.choice`.
+
+### Limits
+
+Each limit below was tested on the model at the time of writing.
+
+- An anonymous `example` or a `#check` stores no declaration. The audit cannot read its axioms.
+  For example, `example : 1 + 1 = 2 := by native_decide` passes. The same proof as a named `theorem` fails.
+- `#check (by sorry : False)` passes. It gives no warning and stores no declaration.
+- An explicit `set_option warningAsError false` or `set_option warn.sorry false` lets an anonymous `sorry` pass.
+  A named declaration with a `sorry` still fails the audit under either option.
+- A declaration that is added to the audit script after its audit command is not audited.
 
 ## Modules & Machine-Checked Theorems
 
