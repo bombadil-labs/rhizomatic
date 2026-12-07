@@ -4,10 +4,14 @@ import Lean
 /-
   The audit of the Lean model. CI runs it from `formal/`:
     lake env lean -DwarningAsError=true CheckAxioms.lean
-  1. It lists every `.lean` file under the directory of this script, at any depth.
-     It skips the build directory `.lake` and this script.
-     Each file must be a module that Lean loaded after `import Rhizomatic`.
-  2. It audits every declaration of those project modules and every local declaration.
+  1. The model is one library. It lists every `.lean` file under the directory of this script,
+     at any depth, and skips the build directory `.lake`.
+     Each file must be `Rhizomatic.lean`, a file under `Rhizomatic/`, or this script.
+     It refuses any other file by name.
+     Each allowed file other than this script must be a module that `import Rhizomatic` loaded.
+  2. It audits every declaration of each loaded module whose name is `Rhizomatic` or starts with
+     the component `Rhizomatic`, and every local declaration.
+     Check 1 makes this selection complete.
      It refuses an `axiom` directly. It runs `collectAxioms` on each other declaration.
      It allows only `propext`, `Quot.sound` and `Classical.choice`.
   A declaration below the `#eval` is not audited.
@@ -23,28 +27,39 @@ open Lean in
     | none => "."
   unless (← (dir / "lakefile.toml").pathExists) && (← (dir / "Rhizomatic.lean").pathExists) do
     throwError "the directory {dir} of {script} holds no lakefile.toml and Rhizomatic.lean"
-  -- 1. Every `.lean` file under the project directory is a loaded module.
+  -- 1. Every `.lean` file under the project directory is in the model's name space, and loaded.
   let files ← System.FilePath.walkDir dir (fun p => pure (p.fileName != some ".lake"))
   let skip := dir.components.length
   let self := dir / (script.fileName.getD "")
   let loaded : Std.HashSet Name := Std.HashSet.ofArray env.header.moduleNames
   let mut project : Std.HashSet Name := {}
+  let mut outside : Array System.FilePath := #[]
   let mut missing : Array System.FilePath := #[]
   for file in files.qsort (·.toString < ·.toString) do
     if file.extension != some "lean" || file == self then
       continue
     let parts := (file.withExtension "").components.drop skip
+    unless parts.head? == some "Rhizomatic" do
+      outside := outside.push file
+      continue
     let modName := parts.foldl Name.mkStr Name.anonymous
     if loaded.contains modName then
       project := project.insert modName
     else
       missing := missing.push file
+  unless outside.isEmpty do
+    for file in outside do
+      IO.println s!"OUTSIDE THE MODEL: {file}"
+    throwError "The model is one library. Each .lean file under {dir} must be Rhizomatic.lean, a file under Rhizomatic/, or {self}."
   unless missing.isEmpty do
     for file in missing do
       IO.println s!"NOT IMPORTED: {file} is not a module that `import Rhizomatic` loads"
     throwError "Found Lean files that the build does not check!"
-  IO.println s!"Matched {project.size} project modules to the modules that Lean loaded"
-  -- 2. Every declaration of a project module, and every local declaration, has allowed axioms.
+  IO.println s!"Matched {project.size} files to modules that Lean loaded"
+  -- 2. Every declaration of a model module, and every local declaration, has allowed axioms.
+  --    A model module is a loaded module whose root name component is `Rhizomatic`.
+  let isModel (modName : Name) : Bool := modName.getRoot == `Rhizomatic
+  let modelCount := (env.header.moduleNames.filter isModel).size
   let allowed : Std.HashSet Name := Std.HashSet.ofList [`propext, `Quot.sound, `Classical.choice]
   let mut checked := 0
   let mut checkedPrivate := 0
@@ -62,13 +77,13 @@ open Lean in
       let disallowed := axioms.toList.filter (fun a => !allowed.contains a)
       let bad' := if !disallowed.isEmpty then bad.push (name, disallowed) else bad
       pure (checked + 1, checkedPrivate + priv, bad')
-  -- 2a. Every imported constant from a project module, including `private` declarations whose
+  -- 2a. Every imported constant from a model module, including `private` declarations whose
   --     internal names are rooted at `_private`.
   for (name, cinfo) in env.constants.map₁.toList do
     match env.getModuleIdxFor? name with
     | some modIdx =>
       let modName := env.header.moduleNames[modIdx.toNat]!
-      if project.contains modName then
+      if isModel modName then
         let (c, cp, b) ← checkEntry name cinfo checked checkedPrivate bad
         checked := c; checkedPrivate := cp; bad := b
     | none => pure ()
@@ -76,7 +91,7 @@ open Lean in
   for (name, cinfo) in env.constants.map₂.toList do
     let (c, cp, b) ← checkEntry name cinfo checked checkedPrivate bad
     checked := c; checkedPrivate := cp; bad := b
-  IO.println s!"Checked {checked} declarations ({checkedPrivate} private) across {project.size} project modules"
+  IO.println s!"Checked {checked} declarations ({checkedPrivate} private) across {modelCount} model modules"
   if !bad.isEmpty then
     for (n, ax) in bad do
       IO.println s!"DISALLOWED AXIOM in {n}: {ax}"

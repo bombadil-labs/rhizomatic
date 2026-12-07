@@ -54,18 +54,24 @@ CI runs these two steps in the `lean` job of `.github/workflows/ci.yml`. Each st
 
 ### What a green job claims
 
-1. **Every file is checked.** [`CheckAxioms.lean`](CheckAxioms.lean) lists every `.lean` file under `formal/`, at any depth.
-   It skips the build directory `.lake` and the audit script itself.
-   It maps each file to its module name.
+1. **Every file is checked.** The model is one library, `Rhizomatic`.
+   [`CheckAxioms.lean`](CheckAxioms.lean) lists every `.lean` file under `formal/`, at any depth.
+   It skips the build directory `.lake`.
+   Each file must be `Rhizomatic.lean`, a file under `Rhizomatic/`, or the audit script itself.
+   The script refuses any other file by name, and states this rule.
+   So a file beside `Rhizomatic.lean`, a new directory and a second library are refused.
+   It maps each allowed file to its module name.
    It fails, and names the file, when that module is not one that `import Rhizomatic` loaded.
-   So a file beside `Rhizomatic.lean`, a new directory and a second library all need an import.
    The script finds `formal/` from its own path, not from the working directory.
+   It ignores a file whose extension is not lowercase `.lean`. Lake cannot load such a file.
 2. **The build refuses each `sorry` that gives a warning.** [`lakefile.toml`](lakefile.toml) sets `warningAsError = true` for the package.
    So `lake build` fails on every warning, such as a `sorry` or a linter warning.
    A failed module stores no `.olean` file, so a second build with a warm cache fails again.
    CI runs the audit script with `-DwarningAsError=true` too, so a `sorry` in the script fails.
-3. **Every stored declaration of a project module has no `sorryAx` and no custom axiom.**
-   A project module is a module that check 1 matched to a file.
+3. **Every stored declaration of a model module has no `sorryAx` and no custom axiom.**
+   A model module is a loaded module whose first name component is `Rhizomatic`.
+   Check 1 makes this selection complete: no other file under `formal/` can be a module.
+   No toolchain module has a name that starts with `Rhizomatic`.
    The script reads each declaration of those modules, also `private` ones.
    It also reads every declaration of the script itself that comes before its audit command.
    It refuses an `axiom` declaration directly, without `collectAxioms`.
@@ -84,6 +90,9 @@ Each limit below was tested on the model at the time of writing.
 - An explicit `set_option warningAsError false` or `set_option warn.sorry false` lets an anonymous `sorry` pass.
   A named declaration with a `sorry` still fails the audit under either option.
 - A declaration that is added to the audit script after its audit command is not audited.
+- `lakefile.toml` and `lake-manifest.json` are part of the checker.
+  A change that points a library at sources outside `formal/` needs a human review.
+  A change that adds a dependency needs a human review too.
 
 ## Modules & Machine-Checked Theorems
 
