@@ -1266,7 +1266,7 @@ function encodeAsBefore(claims: Claims): Uint8Array {
 }
 
 describe("no plain delta changes", () => {
-  it("every claims object of the shared vector files that parses has the same canonical bytes through the step as before it: 4272 of 4272", () => {
+  it("every claims object of the shared vector files that parses has the same canonical bytes through the step as before it: 4296 of 4296", () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../vectors");
     const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) =>
       f.endsWith(".json"),
@@ -1299,6 +1299,6 @@ describe("no plain delta changes", () => {
       else differ.push(JSON.stringify(json));
     }
     expect(differ).toEqual([]);
-    expect([files.length, parsed, same]).toEqual([70, 4272, 4272]);
+    expect([files.length, parsed, same]).toEqual([70, 4296, 4296]);
   });
 });
