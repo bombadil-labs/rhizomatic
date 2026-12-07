@@ -231,6 +231,27 @@ jobs:
           mix format --check-formatted
           mix test
 
+  lean:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Lean formal model
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Install elan (the toolchain comes from formal/lean-toolchain)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the model
+        run: lake build
+      - name: Refuse sorryAx and custom axioms
+        run: lake env lean CheckAxioms.lean
+
   contracts:
     name: Contracts, inventories and harness tests
     needs: changes
