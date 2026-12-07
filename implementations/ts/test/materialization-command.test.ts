@@ -13,6 +13,7 @@ import {
   commandText,
 } from "../packages/command/src/command-data/codec.js";
 import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import { readCommandDefinition } from "../packages/algebra/src/schema-load/command-definitions.js";
 import { DeltaSet } from "../packages/algebra/src/delta/set.js";
 import {
   decodeMaterializationSnapshot,
@@ -551,5 +552,36 @@ describe("shared materialization complete command oracles", () => {
       }
       expect(reads).toBe(3);
     }
+  });
+});
+
+// SPEC-15 R-22 (issue #206): the exact-definition reader refuses with the stable code
+// `invalid-definition` and no native text. The inputs and the code come from the shared vector.
+describe("exact-definition reader", () => {
+  it("refuses with the stable code", () => {
+    const refused = new Set<string>();
+    const wrong: [string, string][] = [];
+    for (const f of fixture.negatives) {
+      const code: string = f.expected.code;
+      if (code !== "invalid-definition") continue;
+      const support = new Set<string>(f.source.requiredSupport);
+      for (const d of f.delivery) {
+        if (typeof d?.id !== "string" || !support.has(d.id)) continue;
+        try {
+          readCommandDefinition(parseCommandDelta(d), f.source.servingAt);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          if (message !== code) wrong.push([f.id, message]);
+          refused.add(f.id);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    for (const id of [
+      "unparsed_definition_term",
+      "unparsed_definition_reading",
+      "bad_definition_version",
+    ])
+      expect(refused.has(id), id).toBe(true);
   });
 });

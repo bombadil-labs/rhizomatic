@@ -511,3 +511,51 @@ fn shared_complete_commands() {
     println!("materialization-native:cmd_public_basis_privacy::batch");
     let _ = assertions;
 }
+
+/// SPEC-15 R-22 (issue #206): the exact-definition reader refuses with the stable code
+/// `invalid-definition` and no native text. The inputs and the code come from the shared vector.
+#[test]
+fn exact_definition_reader_refuses_with_the_stable_code() {
+    let v: Value = serde_json::from_str(include_str!(
+        "../../../vectors/materialization/commands.json"
+    ))
+    .unwrap();
+    let mut refused = BTreeSet::new();
+    let mut wrong = Vec::new();
+    for f in v["negatives"].as_array().unwrap() {
+        let code = f["expected"]["code"].as_str().unwrap();
+        if code != "invalid-definition" {
+            continue;
+        }
+        let at = f["source"]["servingAt"].as_f64().unwrap();
+        let support: BTreeSet<&str> = f["source"]["requiredSupport"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_str().unwrap())
+            .collect();
+        for d in f["delivery"].as_array().unwrap() {
+            if !d["id"].as_str().is_some_and(|id| support.contains(id)) {
+                continue;
+            }
+            let delta = parse_delta(d).unwrap();
+            if let Err(e) = rhizomatic::schema_deltas::read_exact_definition(&delta, at) {
+                if e != code {
+                    wrong.push((f["id"].clone(), e));
+                }
+                refused.insert(f["id"].as_str().unwrap().to_string());
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "refusals with native text: {wrong:#?}");
+    for id in [
+        "unparsed_definition_term",
+        "unparsed_definition_reading",
+        "bad_definition_version",
+    ] {
+        assert!(
+            refused.contains(id),
+            "the reader accepted every definition of {id}"
+        );
+    }
+}
