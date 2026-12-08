@@ -2331,17 +2331,17 @@
     const invertedZs = FpInvertBatch(c.Fp, points.map((p) => p.Z));
     return points.map((p, i) => c.fromAffine(p.toAffine(invertedZs[i])));
   }
-  function validateW(W, bits) {
-    if (!Number.isSafeInteger(W) || W <= 0 || W > bits)
-      throw new Error("invalid window size, expected [1.." + bits + "], got W=" + W);
+  function validateW(W2, bits) {
+    if (!Number.isSafeInteger(W2) || W2 <= 0 || W2 > bits)
+      throw new Error("invalid window size, expected [1.." + bits + "], got W=" + W2);
   }
-  function calcWOpts(W, scalarBits) {
-    validateW(W, scalarBits);
-    const windows = Math.ceil(scalarBits / W) + 1;
-    const windowSize = 2 ** (W - 1);
-    const maxNumber = 2 ** W;
-    const mask = bitMask(W);
-    const shiftBy = BigInt(W);
+  function calcWOpts(W2, scalarBits) {
+    validateW(W2, scalarBits);
+    const windows = Math.ceil(scalarBits / W2) + 1;
+    const windowSize = 2 ** (W2 - 1);
+    const maxNumber = 2 ** W2;
+    const mask = bitMask(W2);
+    const shiftBy = BigInt(W2);
     return { windows, windowSize, mask, maxNumber, shiftBy };
   }
   function calcOffsets(n, window, wOpts) {
@@ -2416,8 +2416,8 @@
      * @param W window size
      * @returns precomputed point tables flattened to a single array
      */
-    precomputeWindow(point, W) {
-      const { windows, windowSize } = calcWOpts(W, this.bits);
+    precomputeWindow(point, W2) {
+      const { windows, windowSize } = calcWOpts(W2, this.bits);
       const points = [];
       let p = point;
       let base = p;
@@ -2438,12 +2438,12 @@
      * https://github.com/paulmillr/noble-secp256k1/blob/47cb1669b6e506ad66b35fe7d76132ae97465da2/index.ts#L502-L541
      * @returns real and fake (for const-time) points
      */
-    wNAF(W, precomputes, n) {
+    wNAF(W2, precomputes, n) {
       if (!this.Fn.isValid(n))
         throw new Error("invalid scalar");
       let p = this.ZERO;
       let f = this.BASE;
-      const wo = calcWOpts(W, this.bits);
+      const wo = calcWOpts(W2, this.bits);
       for (let window = 0; window < wo.windows; window++) {
         const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets(n, window, wo);
         n = nextN;
@@ -2461,8 +2461,8 @@
      * @param acc accumulator point to add result of multiplication
      * @returns point
      */
-    wNAFUnsafe(W, precomputes, n, acc = this.ZERO) {
-      const wo = calcWOpts(W, this.bits);
+    wNAFUnsafe(W2, precomputes, n, acc = this.ZERO) {
+      const wo = calcWOpts(W2, this.bits);
       for (let window = 0; window < wo.windows; window++) {
         if (n === _0n3)
           break;
@@ -2478,11 +2478,11 @@
       assert0(n);
       return acc;
     }
-    getPrecomputes(W, point, transform) {
+    getPrecomputes(W2, point, transform) {
       let comp = pointPrecomputes.get(point);
       if (!comp) {
-        comp = this.precomputeWindow(point, W);
-        if (W !== 1) {
+        comp = this.precomputeWindow(point, W2);
+        if (W2 !== 1) {
           if (typeof transform === "function")
             comp = transform(comp);
           pointPrecomputes.set(point, comp);
@@ -2491,21 +2491,21 @@
       return comp;
     }
     cached(point, scalar, transform) {
-      const W = getW(point);
-      return this.wNAF(W, this.getPrecomputes(W, point, transform), scalar);
+      const W2 = getW(point);
+      return this.wNAF(W2, this.getPrecomputes(W2, point, transform), scalar);
     }
     unsafe(point, scalar, transform, prev) {
-      const W = getW(point);
-      if (W === 1)
+      const W2 = getW(point);
+      if (W2 === 1)
         return this._unsafeLadder(point, scalar, prev);
-      return this.wNAFUnsafe(W, this.getPrecomputes(W, point, transform), scalar, prev);
+      return this.wNAFUnsafe(W2, this.getPrecomputes(W2, point, transform), scalar, prev);
     }
     // We calculate precomputes for elliptic curve point multiplication
     // using windowed method. This specifies window size and
     // stores precomputed values. Usually only base point would be precomputed.
-    createCache(P, W) {
-      validateW(W, this.bits);
-      pointWindowSizes.set(P, W);
+    createCache(P, W2) {
+      validateW(W2, this.bits);
+      pointWindowSizes.set(P, W2);
       pointPrecomputes.delete(P);
     }
     hasCache(elm) {
@@ -5689,28 +5689,46 @@
     }
   };
 
-  // demo/playground/playground.ts
-  var peers = {
-    Alice: new Peer("a1".repeat(32)),
-    Bob: new Peer("b2".repeat(32)),
-    Carol: new Peer("c3".repeat(32))
-  };
-  var clock = 0;
-  var tick = () => ++clock;
-  peers["Alice"].authorClaims(seedClaim("movie:blade_runner", "title", "Blade Runner"));
-  peers["Alice"].authorClaims(seedClaim("movie:blade_runner", "director", "Ridley Scott"));
-  peers["Bob"].authorClaims(seedClaim("movie:blade_runner", "director", "Denis Villeneuve"));
-  peers["Bob"].authorClaims(seedClaim("movie:blade_runner", "year", 1982));
-  peers["Carol"].authorClaims(seedClaim("movie:blade_runner", "rating", 9));
-  function seedClaim(entity, context2, value) {
+  // demo/playground/playground-logic.ts
+  function makePlayground() {
+    const peers = {
+      Alice: new Peer("a1".repeat(32)),
+      Bob: new Peer("b2".repeat(32)),
+      Carol: new Peer("c3".repeat(32))
+    };
+    let clock = 0;
+    const world = { peers, tick: () => ++clock, clock: () => clock };
+    peers["Alice"].authorClaims(seedClaim(world, "movie:blade_runner", "title", "Blade Runner"));
+    peers["Alice"].authorClaims(seedClaim(world, "movie:blade_runner", "director", "Ridley Scott"));
+    peers["Bob"].authorClaims(
+      seedClaim(world, "movie:blade_runner", "director", "Denis Villeneuve")
+    );
+    peers["Bob"].authorClaims(seedClaim(world, "movie:blade_runner", "year", 1982));
+    peers["Carol"].authorClaims(seedClaim(world, "movie:blade_runner", "rating", 9));
+    return world;
+  }
+  function seedClaim(world, entity, context2, value) {
     return {
-      timestamp: tick(),
-      validFrom: tick(),
+      timestamp: world.tick(),
+      validFrom: world.tick(),
       pointers: [
         { role: "movie", target: { kind: "entity", entity: { id: entity, context: context2 } } },
         { role: context2, target: { kind: "primitive", value } }
       ]
     };
+  }
+  function retract(world, peerName, targetId) {
+    const peer = world.peers[peerName];
+    const neg = makeNegationClaims(peer.author, world.tick(), targetId, "retracted in playground");
+    peer.authorClaims({
+      timestamp: neg.timestamp,
+      validFrom: neg.timestamp,
+      pointers: [...neg.pointers]
+    });
+  }
+  function syncPair(world, a, b) {
+    world.peers[a].pullFrom(world.peers[b]);
+    world.peers[b].pullFrom(world.peers[a]);
   }
   function bodyTerm(asOf, audit) {
     const base = asOf === void 0 ? "input" : {
@@ -5724,15 +5742,15 @@
       in: { op: "mask", policy: audit ? "annotate" : "drop", in: base }
     });
   }
-  function schemaFor(kind) {
+  function schemaFor(world, kind) {
     switch (kind) {
       case "trust-alice":
         return parseSchema({
-          default: { pick: { order: { byAuthorRank: [peers["Alice"].author] } } }
+          default: { pick: { order: { byAuthorRank: [world.peers["Alice"].author] } } }
         });
       case "trust-bob":
         return parseSchema({
-          default: { pick: { order: { byAuthorRank: [peers["Bob"].author] } } }
+          default: { pick: { order: { byAuthorRank: [world.peers["Bob"].author] } } }
         });
       case "conflicts":
         return parseSchema({
@@ -5750,18 +5768,8 @@
     if (result.sort !== "hview") throw new Error("expected hview");
     return result.hview;
   }
-  function el(tag, attrs = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === "class") node.className = v;
-      else node.setAttribute(k, v);
-    }
-    node.append(...children);
-    return node;
-  }
-  var $ = (id) => document.getElementById(id);
-  function whoIs(author) {
-    for (const [name, p] of Object.entries(peers)) if (p.author === author) return name;
+  function whoIs(world, author) {
+    for (const [name, p] of Object.entries(world.peers)) if (p.author === author) return name;
     return `${author.slice(8, 16)}\u2026`;
   }
   function valueOf(claims) {
@@ -5773,8 +5781,51 @@
     }
     return "(edge)";
   }
+  function viewText(world, input) {
+    const { root, viewer, schemaKind, audit, asOf } = input;
+    const peer = world.peers[viewer];
+    const hview = hviewAt(peer, root, asOf, audit);
+    let output;
+    if (audit) {
+      const lines = [];
+      for (const [prop, entries] of [...hview.props.entries()].sort()) {
+        for (const e of entries) {
+          lines.push(
+            `${e.negated ? "\u2717" : "\u2713"} ${prop} = ${valueOf(e.delta.claims)}  \u2014 ${whoIs(world, e.delta.claims.author)} @ t=${e.delta.claims.timestamp}${e.negated ? "  [retracted]" : ""}`
+          );
+        }
+      }
+      output = lines.join("\n") || "(nothing here yet)";
+    } else {
+      const resolved = resolveView(schemaFor(world, schemaKind), hview);
+      output = JSON.stringify(resolved, null, 2);
+    }
+    const plainView = hviewAt(peer, root, asOf, true);
+    const prov = [];
+    for (const [prop, entries] of [...plainView.props.entries()].sort()) {
+      for (const e of entries) {
+        prov.push(
+          `${prop}: ${e.delta.id.slice(4, 14)}\u2026 by ${whoIs(world, e.delta.claims.author)} t=${e.delta.claims.timestamp}${e.negated ? " [retracted]" : ""}`
+        );
+      }
+    }
+    return { output, provenance: prov.join("\n") || "(no contributing deltas)" };
+  }
+
+  // demo/playground/playground.ts
+  var W = makePlayground();
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") node.className = v;
+      else node.setAttribute(k, v);
+    }
+    node.append(...children);
+    return node;
+  }
+  var $ = (id) => document.getElementById(id);
   function renderPeers() {
-    for (const [name, peer] of Object.entries(peers)) {
+    for (const [name, peer] of Object.entries(W.peers)) {
       const card = $(`peer-${name}`);
       card.replaceChildren();
       card.append(
@@ -5800,12 +5851,7 @@
         if (!alreadyRetracted) {
           const btn = el("button", { class: "small" }, "retract");
           btn.onclick = () => {
-            const neg = makeNegationClaims(peer.author, tick(), d.id, "retracted in playground");
-            peer.authorClaims({
-              timestamp: neg.timestamp,
-              validFrom: neg.timestamp,
-              pointers: [...neg.pointers]
-            });
+            retract(W, name, d.id);
             refresh();
           };
           row.append(btn);
@@ -5821,19 +5867,18 @@
         if (!ctx.value || !val.value) return;
         const num = Number(val.value);
         const value = Number.isFinite(num) && val.value.trim() !== "" ? num : val.value;
-        peer.authorClaims(seedClaim(entity.value, ctx.value, value));
+        peer.authorClaims(seedClaim(W, entity.value, ctx.value, value));
         ctx.value = "";
         val.value = "";
         refresh();
       };
       card.append(el("div", { class: "form" }, entity, ctx, val, add2));
       const syncRow = el("div", { class: "sync" }, "sync \u21C4 ");
-      for (const other of Object.keys(peers)) {
+      for (const other of Object.keys(W.peers)) {
         if (other === name) continue;
         const btn = el("button", { class: "small" }, other);
         btn.onclick = () => {
-          peer.pullFrom(peers[other]);
-          peers[other].pullFrom(peer);
+          syncPair(W, name, other);
           refresh();
         };
         syncRow.append(btn);
@@ -5847,35 +5892,13 @@
     const schemaKind = $("schema").value;
     const audit = $("audit").checked;
     const asOfRaw = $("asof").value;
+    const clock = W.clock();
     const asOf = Number(asOfRaw) >= clock ? void 0 : Number(asOfRaw);
     $("asof").max = String(clock);
     $("asof-label").textContent = asOf === void 0 ? "now" : `t\u2264${asOf}`;
-    const peer = peers[viewer];
-    const hview = hviewAt(peer, root, asOf, audit);
-    if (audit) {
-      const lines = [];
-      for (const [prop, entries] of [...hview.props.entries()].sort()) {
-        for (const e of entries) {
-          lines.push(
-            `${e.negated ? "\u2717" : "\u2713"} ${prop} = ${valueOf(e.delta.claims)}  \u2014 ${whoIs(e.delta.claims.author)} @ t=${e.delta.claims.timestamp}${e.negated ? "  [retracted]" : ""}`
-          );
-        }
-      }
-      $("view-output").textContent = lines.join("\n") || "(nothing here yet)";
-    } else {
-      const resolved = resolveView(schemaFor(schemaKind), hview);
-      $("view-output").textContent = JSON.stringify(resolved, null, 2);
-    }
-    const plainView = hviewAt(peer, root, asOf, true);
-    const prov = [];
-    for (const [prop, entries] of [...plainView.props.entries()].sort()) {
-      for (const e of entries) {
-        prov.push(
-          `${prop}: ${e.delta.id.slice(4, 14)}\u2026 by ${whoIs(e.delta.claims.author)} t=${e.delta.claims.timestamp}${e.negated ? " [retracted]" : ""}`
-        );
-      }
-    }
-    $("provenance").textContent = prov.join("\n") || "(no contributing deltas)";
+    const text2 = viewText(W, { root, viewer, schemaKind, audit, asOf });
+    $("view-output").textContent = text2.output;
+    $("provenance").textContent = text2.provenance;
   }
   function refresh() {
     renderPeers();

@@ -119,22 +119,20 @@ export function published(mapping: boolean): DeltaSet {
   return DeltaSet.from(mapping ? [...TOOL_CLAIMS, ...MAPPER_CLAIMS] : TOOL_CLAIMS);
 }
 
+// Mask the full input first, then select. This example's negation names a delta, not the root
+// entity, so the select predicate does not match it. A select before the mask would drop it.
 export const recallBody = (spelling: string) => ({
   op: "group",
   key: "byRole",
   in: {
-    op: "mask",
-    policy: "drop",
-    in: {
-      op: "select",
-      pred: {
-        hasPointer: {
-          targetEntity: { var: "root" },
-          context: { aliased: { name: spelling, via: CONCEPT } },
-        },
+    op: "select",
+    pred: {
+      hasPointer: {
+        targetEntity: { var: "root" },
+        context: { aliased: { name: spelling, via: CONCEPT } },
       },
-      in: "input",
     },
+    in: { op: "mask", policy: "drop", in: "input" },
   },
 });
 
@@ -204,10 +202,13 @@ export interface GateAnswer {
 }
 
 export function gate(input: { mapping: boolean; policy: PolicyName }): GateAnswer {
-  const set = published(input.mapping);
+  return gateFrom(published(input.mapping), input.policy);
+}
+
+export function gateFrom(set: DeltaSet, policyName: PolicyName): GateAnswer {
   const hview = hyperView(GATE_HYPERSCHEMA, set);
   const entries = hview.props.get(PROPERTY) ?? [];
-  const pick = { pick: { order: POLICIES[input.policy].order } };
+  const pick = { pick: { order: POLICIES[policyName].order } };
   const schema = parseSchema({ props: { [PROPERTY]: pick }, default: pick });
   const policy = schema.props.get(PROPERTY);
   if (policy?.kind !== "pick") throw new Error("the gate's policy must pick one claim");

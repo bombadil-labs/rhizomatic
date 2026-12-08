@@ -14,6 +14,8 @@
     "test/command-signer.test.ts": "command",
     "test/definition-reader-text.test.ts": "algebra",
     "test/delta-source.test.ts": "peer",
+    "test/demo-playground.test.ts": "peer",
+    "test/demo-tour.test.ts": "command",
     "test/demo.test.ts": "aggregate",
     "test/derivation.test.ts": "aggregate",
     "test/distinct.test.ts": "algebra",
