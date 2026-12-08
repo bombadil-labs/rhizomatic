@@ -91435,6 +91435,15 @@
       "source": "implementations/rust/crates/peer/src/materialize.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "Materialization::affects",
+      "target": "std::collections::BTreeMap::new"
+    },
+    {
+      "crate": "rhizomatic-peer",
+      "form": "syn-external-path",
+      "owner": "reactor",
+      "source": "implementations/rust/crates/peer/src/materialize.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "Materialization::affects",
       "target": "std::collections::BTreeSet::from"
     },
     {
@@ -91850,6 +91859,15 @@
       "symbol": "chain_touches_support",
       "target": "crate::types::Target::Delta",
       "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-peer",
+      "form": "syn-external-path",
+      "owner": "reactor",
+      "source": "implementations/rust/crates/peer/src/materialize.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "chain_touches_support",
+      "target": "std::collections::BTreeMap"
     },
     {
       "crate": "rhizomatic-peer",

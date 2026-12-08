@@ -5533,9 +5533,10 @@
       const support = mat.supportEntities.get(root) ?? /* @__PURE__ */ new Set([root]);
       if (support === BROAD) return true;
       if (this.targetsSupport(delta, support)) return true;
+      const cleared = /* @__PURE__ */ new Map();
       for (const ptr of delta.claims.pointers) {
         if (ptr.role !== "negates" || ptr.target.kind !== "delta") continue;
-        if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, 0)) return true;
+        if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, 0, cleared)) return true;
       }
       return false;
     }
@@ -5544,15 +5545,24 @@
         (p) => p.target.kind === "entity" && support.has(p.target.entity.id)
       );
     }
-    chainTouchesSupport(id, support, depth) {
+    // `cleared` maps a delta to the greatest depth at which its chain was found clear of the support.
+    // The answer can only turn from false to true as the depth grows (the guard below), so a clear
+    // delta stays clear at that depth or less. A deeper visit walks it again. So each delta is
+    // walked at most 65 times, and the answer is the one that a walk with no memo gives.
+    chainTouchesSupport(id, support, depth, cleared) {
       if (depth > 64) return true;
+      const clearAt = cleared.get(id);
+      if (clearAt !== void 0 && clearAt >= depth) return false;
       const target2 = this.set.get(id);
       if (target2 === void 0) return false;
       if (this.targetsSupport(target2, support)) return true;
       for (const ptr of target2.claims.pointers) {
         if (ptr.role !== "negates" || ptr.target.kind !== "delta") continue;
-        if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, depth + 1)) return true;
+        if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, depth + 1, cleared)) {
+          return true;
+        }
       }
+      cleared.set(id, depth);
       return false;
     }
     // --- subscriptions (SPEC-4 §5) ---

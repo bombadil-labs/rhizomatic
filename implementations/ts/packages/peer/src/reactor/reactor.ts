@@ -616,10 +616,12 @@ export class Reactor implements DeltaSource {
     const support = mat.supportEntities.get(root) ?? new Set([root]);
     if (support === BROAD) return true;
     if (this.targetsSupport(delta, support)) return true;
-    // negation chains: walk each negates target downward toward base data (V5)
+    // negation chains: walk each negates target downward toward base data (V5). One memo serves
+    // the one question of this walk, so a delta that many paths share costs one visit per depth.
+    const cleared = new Map<string, number>();
     for (const ptr of delta.claims.pointers) {
       if (ptr.role !== "negates" || ptr.target.kind !== "delta") continue;
-      if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, 0)) return true;
+      if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, 0, cleared)) return true;
     }
     return false;
   }
@@ -630,15 +632,29 @@ export class Reactor implements DeltaSource {
     );
   }
 
-  private chainTouchesSupport(id: string, support: ReadonlySet<string>, depth: number): boolean {
+  // `cleared` maps a delta to the greatest depth at which its chain was found clear of the support.
+  // The answer can only turn from false to true as the depth grows (the guard below), so a clear
+  // delta stays clear at that depth or less. A deeper visit walks it again. So each delta is
+  // walked at most 65 times, and the answer is the one that a walk with no memo gives.
+  private chainTouchesSupport(
+    id: string,
+    support: ReadonlySet<string>,
+    depth: number,
+    cleared: Map<string, number>,
+  ): boolean {
     if (depth > 64) return true; // adversarial-depth guard: over-match rather than recurse forever
+    const clearAt = cleared.get(id);
+    if (clearAt !== undefined && clearAt >= depth) return false;
     const target = this.set.get(id);
     if (target === undefined) return false; // unknown target: nothing materialized depends on it
     if (this.targetsSupport(target, support)) return true;
     for (const ptr of target.claims.pointers) {
       if (ptr.role !== "negates" || ptr.target.kind !== "delta") continue;
-      if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, depth + 1)) return true;
+      if (this.chainTouchesSupport(ptr.target.deltaRef.delta, support, depth + 1, cleared)) {
+        return true;
+      }
     }
+    cleared.set(id, depth);
     return false;
   }
 
