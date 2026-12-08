@@ -372,13 +372,16 @@ describe("mask over a long negation chain (SPEC-2 §4.3, issue #211)", () => {
 // Rust witness pins the same answers for the same graphs (`eval.rs`, unit test
 // `mask_on_a_negation_cycle_depends_on_the_start`).
 describe("mask on a negation cycle: the answer depends on the start (E26 guard)", () => {
-  const forged = (id: string, negated: string): Delta => ({
+  const forged = (id: string, negated: string[]): Delta => ({
     id,
     claims: {
       timestamp: 1,
       validFrom: 1,
       author: "a",
-      pointers: [{ role: "negates", target: { kind: "delta", deltaRef: { delta: negated } } }],
+      pointers: negated.map((delta) => ({
+        role: "negates",
+        target: { kind: "delta", deltaRef: { delta } },
+      })),
     },
   });
   // Each entry: the graph as "x negates y" pairs, the start, and the members that stand.
@@ -431,10 +434,24 @@ describe("mask on a negation cycle: the answer depends on the start (E26 guard)"
       "c",
       ["a"],
     ],
+    // The walk meets b in progress below the start: c's answer comes from b's in-progress answer.
+    [
+      "three where b negates two, from a",
+      [
+        ["b", "a"],
+        ["b", "c"],
+        ["c", "b"],
+      ],
+      "a",
+      ["b"],
+    ],
   ];
   for (const [name, edges, start, standing] of cases) {
     it(`a cycle of ${name} keeps ${standing.join(", ")}`, () => {
-      const deltas = edges.map(([x, y]) => forged(x, y));
+      // One delta for each id of the graph, with a pointer for each delta that it negates.
+      const ids = [...new Set(edges.flat())];
+      const negates = (x: string): string[] => edges.filter(([by]) => by === x).map(([, y]) => y);
+      const deltas = ids.map((x) => forged(x, negates(x)));
       const set = new DeltaSet();
       for (const d of deltas.filter((d) => d.id === start)) holdChecked(set, d);
       for (const d of deltas.filter((d) => d.id !== start)) holdChecked(set, d);

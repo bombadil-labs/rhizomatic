@@ -1539,14 +1539,17 @@ fn a_budget_turns_the_child_memo_off() {
 fn mask_on_a_negation_cycle_depends_on_the_start() {
     let two = [("a", "b"), ("b", "a")];
     let three = [("b", "a"), ("c", "b"), ("a", "c")];
+    // The walk meets b in progress below the start: c's answer comes from b's in-progress answer.
+    let fork = [("b", "a"), ("b", "c"), ("c", "b")];
     // Each case: the graph as "x negates y" pairs, the start, and the members that stand.
     type Case<'a> = (&'a [(&'a str, &'a str)], &'a str, &'a [&'a str]);
-    let cases: [Case; 5] = [
+    let cases: [Case; 6] = [
         (&two, "a", &["a"]),
         (&two, "b", &["b"]),
         (&three, "a", &["b"]),
         (&three, "b", &["c"]),
         (&three, "c", &["a"]),
+        (&fork, "a", &["b"]),
     ];
     for (edges, start, standing) in cases {
         let mut negators: HashMap<String, Vec<String>> = HashMap::new();
@@ -1557,7 +1560,11 @@ fn mask_on_a_negation_cycle_depends_on_the_start() {
                 .push(x.to_string());
         }
         let mut order: Vec<&str> = vec![start];
-        order.extend(edges.iter().map(|(x, _)| *x).filter(|x| x != &start));
+        for id in edges.iter().flat_map(|(x, y)| [*x, *y]) {
+            if !order.contains(&id) {
+                order.push(id);
+            }
+        }
         let mut memo = HashMap::new();
         let mut kept: Vec<&str> = order
             .into_iter()
