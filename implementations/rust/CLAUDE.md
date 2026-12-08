@@ -18,9 +18,11 @@ govern here. This file is only the Rust-specific usage patterns.
 
 ## Commands
 
-Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` before
-committing. Run them in `implementations/rust`, the workspace root. Every package is a default
-member, so each command covers the whole workspace. CI also runs these, in the same directory:
+On the owner's machine, run only the test modules of your change and `cargo fmt --check`
+(`docs/process/agent-rules.md`, "The bar"). CI runs the whole workspace green-gate on each pull
+request: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`, in
+`implementations/rust`. Every package is a default member, so each command covers the whole
+workspace. CI also runs these, in the same directory:
 
 - `cargo clippy --lib -- -D warnings`: the feature-off gate (no `wrong-holders`).
 - `node ../../tools/check-rust-workspace.mjs`, after `cargo test`

@@ -17,7 +17,7 @@ govern here. This file is only the TS-specific usage patterns.
 
 ```
 npm ci                              # once; installs the workspace and links the five tier packages
-npm run check                       # package graph + format:check + lint + typecheck + test (before every commit)
+npm run check                       # full TS green-gate (CI runs it on each pull request)
 npm test                            # vitest run — conformance + property + unit tests
 npm run test:package -- <bucket>    # one bucket of contracts/test-packages.json
 npm run typecheck                   # tsc --noEmit, strict
@@ -26,7 +26,7 @@ npm run format                      # prettier --write; format:check to verify
 npm run build                       # deletes every dist, then builds the six packages in tier order
 ```
 
-`npm run check` is the green-gate: it must pass before a slice is committed. It needs no `dist`.
+`npm run check` is the green-gate: CI runs it on each pull request (`docs/process/agent-rules.md`, "The bar"). It needs no `dist`.
 The gates read each tier package's source through the `rhizomatic-source` export condition. A
 new script that runs TypeScript source with Node, tsx or the esbuild command line must pass
 `--conditions=rhizomatic-source`. A call of the esbuild JavaScript API passes

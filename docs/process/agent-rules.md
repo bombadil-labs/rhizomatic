@@ -41,12 +41,52 @@ test goes into the review.
   crate or test binary from the other checkout (`AGENTS.md`, "Build size").
 - Cargo is in `~/.cargo/bin`. Put it on `PATH`.
 - A timing rail measures time. Run it with no other heavy command beside it.
+- Never generate load on the machine. Start no loop that writes to disk, no `dd` or `fallocate`
+  fill, no fsync loop and no stress tool. Do not run a second heavy command to slow a test.
+- To reproduce a fault of timing, put the delay in the test. Use a slow fake, a stepped clock or
+  a paused child process.
+- A task writes only what its builds, tests, mutation probes, retries, and generators need. A
+  brief that needs more states a limit in bytes. When in doubt, read written sectors before and
+  after: field 7 of `/sys/block/<device>/stat`, times 512.
+- The machine is the owner's own computer. On 2026-12-08 one builder ran two `dd` loops for 90
+  minutes and wrote about 16 TB to its disk.
 - When a timing rail fails once, run it again alone. Report both runs.
 
 ## The bar
 
-Run it on each head that you push. A clean git merge does not prove that the tests pass together.
-So a merge commit needs the whole bar too.
+CI runs the bar on each pull-request head and each push to `main`. Do not run the whole bar on the
+owner's machine (the owner, 2026-12-08). One run writes about 12.5 GB to its disk, and CI costs
+nothing for this repository.
+
+On the machine, run only what your change needs:
+
+- The test files or the test modules of your change, with the red and green evidence.
+- The mutation probes of your change.
+- Run the witness formatter in its directory. Use `npx prettier --check <files>` in
+  `implementations/ts`, `cargo fmt --check` in `implementations/rust`, or `mix format --check-formatted`
+  in `implementations/elixir`.
+- Run each generator whose input you changed, in `implementations/ts`. The generators are
+  `docs:build`, `gen-vectors`, `gen-command-vectors`, `gen-evidence-vectors`, and
+  `gen-materialization-vectors`.
+- Run the export inventory tools with `--adopt` at the root when public exports change.
+
+Then push, open the pull request if none exists, and read its CI run:
+
+- `gh api "repos/bombadil-labs/rhizomatic/actions/runs?head_sha=<full sha>"` lists the runs for that head.
+- Pick the `ci` run for `pull_request` (or `push` on `main`), not a `labeled` skip run.
+- Wait in the foreground: `timeout 1800 gh run watch <run id> -R bombadil-labs/rhizomatic -i 30 --exit-status`.
+- When the wait times out, report that CI is still running. Do not report a pass.
+- Read each job: `gh api "repos/bombadil-labs/rhizomatic/actions/runs/<run id>/jobs"`.
+- A red job is yours. Read its log, correct the fault, and push again.
+- Report the conclusion of each job, with the link of the run.
+- Every fast-tier job must conclude `success`, not `skipped`. A job you did not read is not a pass.
+
+A clean git merge does not prove that the tests pass together. So a merge commit needs a green CI
+run too.
+
+The steps below describe the bar. CI runs the same checks in its own jobs. `tools/precheck.mjs`
+and `tools/check-all.mjs` are local forms of some of them. Use the steps to find the command
+behind a red job. Run a step on the machine only when the brief or the owner asks for it.
 
 Commit first. The generators must then leave the tree clean.
 
@@ -56,8 +96,9 @@ That covers the Rust steps, the WASM step and `node tools/precheck.mjs`. Install
 To raise the pin, change in one commit the seven `dtolnay/rust-toolchain` lines of `ci.yml`, this
 paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
 
-1. In `implementations/ts`: `npm ci`, `npm run gen-vectors`, `npm run docs:build`, then
-   `npm run check`. The TypeScript gates need no `dist`. They read each tier package's source
+1. In `implementations/ts`: `npm ci`, `npm run docs:build`, the four vector generators
+   that `ci.yml` runs, then `npm run check`. The TypeScript gates need no `dist`. They read each tier
+   package's source
    through the `rhizomatic-source` export condition (`docs/package-graph.md`).
 2. In `implementations/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    `cargo test`, `cargo clippy --lib -- -D warnings`.
@@ -75,7 +116,7 @@ paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
    module. Run it where GHC and Elixir are installed. When they
    are not, say so in the body. CI runs them for a code change.
 
-What a change can skip:
+What a local run of the bar can skip:
 
 - A change that touches no file under `implementations/` or `vectors/` can skip steps 1 to 4.
 - A change that touches no TypeScript and no vectors can skip step 1.
@@ -130,7 +171,8 @@ A purge, a peer delete and every success report of them are erasure code.
 - DECISIONS, for each change to what the repository promises.
 - RISKS, each in its own sentence.
 - "Where the plan was wrong" and "What I did not do", when they apply.
-- Every exit code of the bar.
+- The conclusion of each CI job on the head, with the link of the run.
+- Every exit code of what you ran on the machine.
 
 ### The Rust export inventory
 
@@ -225,8 +267,9 @@ family is more likely to ask whether the rule should exist.
 - A release needs a green heavy tier on `main` first. Publishing is closed until SPEC-19
   stage E.
 - A reviewer in a fresh context writes that review.
-- A change to Markdown alone gets no CI run. It needs the review only.
-- Read the conclusion of each CI run before the merge.
+- A Markdown-only change that `Decide what runs` skips (`code=false`) needs the review only.
+- Read the conclusion of each CI job on the reviewed head before the merge. A `skipped` job is not a
+  pass.
 - The owner merges a change that widens what erasure removes, and a stable release.
 - The owner also merges a change to what the system promises outside the active arc.
 - The steward merges the rest.
