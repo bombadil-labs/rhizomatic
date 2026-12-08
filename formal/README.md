@@ -60,7 +60,6 @@ CI runs these two steps in the `lean` job of `.github/workflows/ci.yml`. Each st
    A `.lean` file in any other directory named `.lake` must meet the rule below.
    Each file must be `Rhizomatic.lean`, a file under `Rhizomatic/`, or the audit script itself.
    The script refuses any other file by name, and states this rule.
-   So a file beside `Rhizomatic.lean` and a new directory are refused.
    The audit checks source paths and imported module names. Reviewers check library definitions in `lakefile.toml`.
    The script maps each model source to its module name.
    It fails, and names the file, when that module is not one that `import Rhizomatic` loaded.

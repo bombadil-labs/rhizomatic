@@ -38,7 +38,7 @@ open Lean in
   let mut outside : Array System.FilePath := #[]
   let mut missing : Array System.FilePath := #[]
   for file in files.qsort (·.toString < ·.toString) do
-    if file.extension != some "lean" || file == self then
+    if file.extension != some "lean" || file == self || (← file.isDir) then
       continue
     let parts := (file.withExtension "").components.drop skip
     unless parts.head? == some "Rhizomatic" do
