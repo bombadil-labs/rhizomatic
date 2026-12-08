@@ -20,6 +20,31 @@ version.
 - New vector file `vectors/l0-delta/deltas-text.json`. Each witness checks encode and decode.
 - SPEC-1 §4.1 now says that a decoder keeps every code point (ERRATA D18).
 
+### The SQLite store invites a retry only for a transient engine error (issue #162)
+
+- A refusal for `SQLITE_IOERR_LOCK` no longer says "ask again". A lock conflict gives
+  `SQLITE_BUSY`. `SQLITE_IOERR_LOCK` means the lock call itself failed.
+- The text of a lasting engine error changes. It was `the SQLite store failed: <engine message>
+  (<code>); this is not a lock, and the same call fails again until the cause is fixed`. It is
+  now `the SQLite store failed: <engine message> (<code>); this is not a lock conflict, and the
+  store does not invite a retry`. A code names a class of causes, so the old promise was too
+  strong.
+- `SQLITE_IOERR_NOMEM` joins `SQLITE_NOMEM` in the transient list. SQLite turns
+  `SQLITE_IOERR_NOMEM` into `SQLITE_NOMEM` when a statement ends. So the store does not meet
+  `SQLITE_IOERR_NOMEM` today, and no caller sees a change from it.
+- A code that only begins like a transient one, such as `SQLITE_BUSYFOO`, no longer says "ask
+  again". No SQLite code has such a name today.
+- `deletePeer` keeps its own text after the engine's part, and it never says "ask again". For
+  `SQLITE_IOERR_LOCK` its refusal now begins with the text of a lasting error.
+- A listing of `openAdmin()` (`peers`, `storedIds`, `peer(id).ids` and `peer(id).deltas`) that
+  is refused part-way no longer says "ask again". The refusal ends the listing, and its `next`
+  answers done. The text now ends `This export listing stopped. Calling next again answers done;
+  start a new listing from openAdmin().` Before, a host that asked again got a short listing and
+  no error.
+- The refusal code stays `store-unavailable`, and no API changes.
+- SPEC-18 reading 105 now states the rule, the transient classes, the present list of SQLite
+  codes, and the rule for a listing.
+
 ### ⚠️ Breaking: the exact-definition readers refuse with one code (issue #206)
 
 - Rust `read_exact_definition` now returns `Err("invalid-definition")` for every refusal, as SPEC-15

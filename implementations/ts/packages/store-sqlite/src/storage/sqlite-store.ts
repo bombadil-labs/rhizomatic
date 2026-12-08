@@ -238,19 +238,20 @@ const sorted = (ids: Iterable<Id>): Id[] => [...new Set(ids)].sort(compareUtf8);
 
 /**
  * A refusal for an error of the engine (§4.13 reading 105). Only a transient error invites a
- * retry: a busy or locked engine, a lost race for the log's lock (`SQLITE_PROTOCOL`,
- * `SQLITE_IOERR_LOCK`), an interrupted call and a failed allocation. Any other error (a
- * constraint, a damaged file, the disk) answers the same until its cause is fixed, so the message
- * says what failed and does not invite one. A call whose repeat is not the same call gives
- * `unfinished`, which says what the call left. It takes the place of the invitation of a
- * transient error, and follows the text of any other error.
+ * retry, because its usual cause passes: a busy or locked engine (the code or one of its extended
+ * codes), more than 100 lost tries at the index of the log (`SQLITE_PROTOCOL`), an interrupted
+ * call and a failed allocation (`SQLITE_NOMEM`, `SQLITE_IOERR_NOMEM`). Any other error (a
+ * constraint, a damaged file, the disk) has a cause that usually stays until fixed, so the
+ * message says what failed and does not invite a retry. That includes `SQLITE_IOERR_LOCK`: a lock
+ * conflict gives `SQLITE_BUSY`, and `SQLITE_IOERR_LOCK` means the lock call itself failed. A call
+ * whose repeat is not the same call gives `unfinished`, which says what the call left. It takes
+ * the place of the invitation of a transient error, and follows the text of any other error.
  */
 function unavailable(error: unknown, unfinished?: string): unknown {
   if (!(error instanceof Database.SqliteError)) return error;
-  const transient = /^SQLITE_(BUSY|LOCKED|PROTOCOL$|IOERR_LOCK$|INTERRUPT$|NOMEM$)/.test(
-    error.code,
-  );
-  const failed = `the SQLite store failed: ${error.message} (${error.code}); this is not a lock, and the same call fails again until the cause is fixed`;
+  const transient =
+    /^SQLITE_(?:(?:BUSY|LOCKED)(?:$|_)|(?:PROTOCOL|INTERRUPT|NOMEM|IOERR_NOMEM)$)/.test(error.code);
+  const failed = `the SQLite store failed: ${error.message} (${error.code}); this is not a lock conflict, and the store does not invite a retry`;
   return new StoreError(
     "store-unavailable",
     !transient
@@ -270,6 +271,13 @@ function unavailable(error: unknown, unfinished?: string): unknown {
  */
 const deleteUnfinished = (id: PeerId): string =>
   `This call of deletePeer for ${id} did not finish. A peer that it marked stays marked for delete until a delete ends it. A repeat of deletePeer deletes the peer that has this id at that time.`;
+
+/**
+ * What a refusal of an export listing leaves (§4.13 reading 105). A listing is one async
+ * generator, and a refusal ends it, so `next` answers done after it. It does not say "ask again".
+ */
+const EXPORT_UNFINISHED =
+  "This export listing stopped. Calling next again answers done; start a new listing from openAdmin().";
 
 /** The refusal of an open for an engine error that is not busy, with the error's code. */
 function notOpened(error: unknown): StoreError {
@@ -1694,9 +1702,10 @@ class SqliteFileStore implements SqliteStore {
   openAdmin(): SqliteExporter {
     this.#open();
     const s = this.#s;
+    // A refusal of a page ends the listing, so its text says that the listing stopped.
     const read = <T>(body: () => T): T => {
       this.#open();
-      return this.#run("read", body);
+      return this.#run("read", body, undefined, EXPORT_UNFINISHED);
     };
     // Each page is one short statement after the last key of the page before it, so a listing
     // never holds a transaction open between pages. `first` runs when the listing is first read.
