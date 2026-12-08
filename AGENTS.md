@@ -209,18 +209,19 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
 - Rust export inventory: `node tools/check-rust-command-boundaries.mjs --adopt` from the repo root
   rewrites `contracts/command/rust-exports.json` from the live source and prints what it changed.
   Without `--adopt` it only checks. The TypeScript twin is `node tools/command-inventory.mjs --adopt`.
-- Before a push, on the owner's machine: run only the tests, formatters and generators of your
-  change. CI runs the whole bar on each head (Myk, 2026-12-08;
+- Before a push, on the owner's machine: run only the tests, mutation probes, formatters and
+  generators of your change. CI runs the whole bar on each pull-request head (Myk, 2026-12-08;
   `docs/process/agent-rules.md`, "The bar"). One local run of the bar writes about 12.5 GB.
 - `node tools/precheck.mjs` from the repo root runs the cheap checks of CI in one command: the
   contract and inventory checks, the package graph, the Rust boundaries, TS format/lint/types,
   Rust fmt/clippy, and the generators. It builds Rust, so it is for a machine other than the
-  owner's, or for when the owner asks.
+  owner's, or for when the brief or the owner asks.
 - CI has two tiers (Myk, 2026-10-14). `.github/workflows/ci.yml` runs the FAST tier on every pull
   request and every push to main: the four witness gates, docs and vector freshness, and the
   contract checks. The HEAVY tier (command towers, materialization M1-M4 acceptance) runs only for
   a release candidate: dispatch `ci.yml` with `heavy: true`, or label a pull request
-  `release-candidate`. A Markdown-only change skips both tiers, and a newer push to a pull request
+  `release-candidate`. An unchecked Markdown-only change skips both tiers (`ci.yml`, `Decide what
+  runs`), and a newer push to a pull request
   cancels its older run. Any TS source change also requires `npm run docs:build` (the tour and
   playground bundles under `docs/` are committed bytes and CI diffs them).
 
@@ -254,7 +255,7 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   binary with another checkout's tests (exit 101). The other reported linking `main`'s reader crate
   into its new test. Both runs tested the wrong code.
 - Run heavy builds one at a time on one machine, even when each has its own build directory.
-- Never generate disk or processor load on purpose (`docs/process/agent-rules.md`, "The
+- Never generate synthetic disk or processor load (`docs/process/agent-rules.md`, "The
   machine"). One run of the whole bar writes about 12.5 GB, so CI runs it, not the machine.
 
 ## Probes
