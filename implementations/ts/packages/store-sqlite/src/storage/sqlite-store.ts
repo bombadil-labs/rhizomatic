@@ -277,7 +277,7 @@ const deleteUnfinished = (id: PeerId): string =>
  * generator, and a refusal ends it, so `next` answers done after it. It does not say "ask again".
  */
 const EXPORT_UNFINISHED =
-  "This export listing stopped. Calling next again answers done; start a new listing from openAdmin().";
+  "This export listing stopped. Calling next again answers done. To list again, start a new listing from openAdmin().";
 
 /** The refusal of an open for an engine error that is not busy, with the error's code. */
 function notOpened(error: unknown): StoreError {

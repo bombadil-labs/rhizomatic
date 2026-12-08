@@ -5794,6 +5794,10 @@
     world.peers[a].pullFrom(world.peers[b]);
     world.peers[b].pullFrom(world.peers[a]);
   }
+  function sliderPosition(clock, value, touched) {
+    const at = touched ? value : clock;
+    return { value: at, asOf: at >= clock ? void 0 : at };
+  }
   function bodyTerm(asOf, audit) {
     const base = asOf === void 0 ? "input" : {
       op: "select",
@@ -5955,10 +5959,15 @@
     const viewer = $("viewer").value;
     const schemaKind = $("schema").value;
     const audit = $("audit").checked;
-    const asOfRaw = $("asof").value;
+    const slider = $("asof");
     const clock = W.clock();
-    const asOf = Number(asOfRaw) >= clock ? void 0 : Number(asOfRaw);
-    $("asof").max = String(clock);
+    slider.max = String(clock);
+    const { value, asOf } = sliderPosition(
+      clock,
+      Number(slider.value),
+      slider.dataset["touched"] === "yes"
+    );
+    slider.value = String(value);
     $("asof-label").textContent = asOf === void 0 ? "now" : `t\u2264${asOf}`;
     const text2 = viewText(W, { root, viewer, schemaKind, audit, asOf });
     $("view-output").textContent = text2.output;
@@ -5968,9 +5977,13 @@
     renderPeers();
     renderView();
   }
-  for (const id of ["root", "viewer", "schema", "audit", "asof"]) {
+  for (const id of ["root", "viewer", "schema", "audit"]) {
     $(id).addEventListener("input", renderView);
   }
+  $("asof").addEventListener("input", () => {
+    $("asof").dataset["touched"] = "yes";
+    renderView();
+  });
   refresh();
 })();
 /*! Bundled license information:

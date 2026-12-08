@@ -8,6 +8,7 @@ import {
   makePlayground,
   retract,
   seedClaim,
+  sliderPosition,
   syncPair,
   valueOf,
   viewText,
@@ -106,10 +107,15 @@ function renderView(): void {
   const viewer = ($("viewer") as HTMLSelectElement).value;
   const schemaKind = ($("schema") as HTMLSelectElement).value;
   const audit = ($("audit") as HTMLInputElement).checked;
-  const asOfRaw = ($("asof") as HTMLInputElement).value;
+  const slider = $("asof") as HTMLInputElement;
   const clock = W.clock();
-  const asOf = Number(asOfRaw) >= clock ? undefined : Number(asOfRaw);
-  ($("asof") as HTMLInputElement).max = String(clock);
+  slider.max = String(clock);
+  const { value, asOf } = sliderPosition(
+    clock,
+    Number(slider.value),
+    slider.dataset["touched"] === "yes",
+  );
+  slider.value = String(value);
   $("asof-label").textContent = asOf === undefined ? "now" : `t≤${asOf}`;
 
   const text = viewText(W, { root, viewer, schemaKind, audit, asOf });
@@ -124,7 +130,11 @@ function refresh(): void {
 
 // --- wire up ----------------------------------------------------------------------------------
 
-for (const id of ["root", "viewer", "schema", "audit", "asof"]) {
+for (const id of ["root", "viewer", "schema", "audit"]) {
   $(id).addEventListener("input", renderView);
 }
+$("asof").addEventListener("input", () => {
+  $("asof").dataset["touched"] = "yes";
+  renderView();
+});
 refresh();

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   makePlayground,
   retract,
+  sliderPosition,
   syncPair,
   viewText,
   type ViewInput,
@@ -115,6 +116,26 @@ describe("the playground, without a DOM", () => {
     expect(viewText(W, at({ viewer: "Bob" })).output).toBe(
       '{\n  "director": "Denis Villeneuve",\n  "year": 1982\n}',
     );
+  });
+
+  it("the time slider follows the clock until the visitor moves it (issue #226)", () => {
+    const W = makePlayground();
+    const target = W.peers["Alice"]!.reactor.arrivalLog().find((d) => d.claims.timestamp === 3)!;
+    // The page opens with the slider at the clock, 10. The retraction moves the clock to 11.
+    retract(W, "Alice", target.id);
+    expect(W.clock()).toBe(11);
+    // A slider that the visitor did not move goes to the clock, and the view shows the retraction.
+    const followed = sliderPosition(W.clock(), 10, false);
+    expect(followed).toEqual({ value: 11, asOf: undefined });
+    expect(viewText(W, at({ asOf: followed.asOf })).output).toBe('{\n  "title": "Blade Runner"\n}');
+    // A slider that the visitor moved stays where the visitor put it.
+    const kept = sliderPosition(W.clock(), 10, true);
+    expect(kept).toEqual({ value: 10, asOf: 10 });
+    expect(viewText(W, at({ asOf: kept.asOf })).output).toBe(
+      '{\n  "title": "Blade Runner",\n  "director": "Ridley Scott"\n}',
+    );
+    // A moved slider at the clock means now.
+    expect(sliderPosition(W.clock(), 11, true)).toEqual({ value: 11, asOf: undefined });
   });
 
   it("an entity with no claims gives an empty view and no provenance", () => {
