@@ -2122,25 +2122,30 @@ decided as follows. `vectors/store/scripts.json`, `vectors/store/freshness.json`
        keeps no record (reading 110). No retry answer is false. A peer of posture `proven` keeps
        `removed` across a refusal: its records and purge debts are consumed only in the last
        transaction.
-     - A transient engine error invites the caller to ask again: the same call, asked later, can
-       succeed with no repair. The transient classes, with the SQLite codes that the reference
-       store lists today:
+     - A transient engine error invites the caller to ask again: its usual cause passes, so a
+       later repeat can succeed with no repair. A SQLite code names a class of causes, and a
+       listed code can still have a lasting cause, such as broken file locks or a call past the
+       memory cap. A caller that asks again bounds its tries. The transient classes, with the
+       SQLite codes that the reference store lists today:
        - a busy engine (`SQLITE_BUSY` and each of its extended codes);
        - a locked engine (`SQLITE_LOCKED` and each of its extended codes);
        - more than 100 lost tries at the index of the log (`SQLITE_PROTOCOL`);
        - an interrupted call (`SQLITE_INTERRUPT`);
        - a failed allocation (`SQLITE_NOMEM`, `SQLITE_IOERR_NOMEM`).
-     - Any other engine error gives the same answer until its cause is fixed. Examples are a
-       broken constraint, a damaged file and an error of the disk. Its message names what failed
-       and does not invite a retry. `SQLITE_IOERR_LOCK` is such an error. A lost race for a file
-       lock gives `SQLITE_BUSY`; `SQLITE_IOERR_LOCK` is a failure of the lock call itself.
+     - Any other engine error does not invite a retry: its usual cause stays until fixed.
+       Examples are a broken constraint, a damaged file, and a disk error. Its message names what
+       failed and does not say "ask again". `SQLITE_IOERR_LOCK` is such an error: a lock conflict
+       gives `SQLITE_BUSY`, while `SQLITE_IOERR_LOCK` means the lock call itself failed.
      - The list was checked against SQLite 3.53.2, bundled with better-sqlite3 12.11.1 (issue
        #162). That SQLite turns a lock conflict into `SQLITE_BUSY`. It gives `SQLITE_IOERR_LOCK`
        when the lock call fails for another reason, such as a bad file handle or a write lock on
-       a read-only file. Most such causes do not pass with time. Every cause of
-       `SQLITE_IOERR_NOMEM` is a failed allocation, and the engine reports it as `SQLITE_NOMEM`.
-       better-sqlite3 never interrupts a call, so the store does not meet `SQLITE_INTERRUPT`
-       today.
+       a read-only file. Every cause of `SQLITE_IOERR_NOMEM` is a failed allocation. The engine
+       reports it as `SQLITE_NOMEM` when a statement ends, so the store does not meet
+       `SQLITE_IOERR_NOMEM` today. better-sqlite3 never interrupts a call, so the store does not
+       meet `SQLITE_INTERRUPT` today.
+     - A listing of the export (`openAdmin`) reads in pages, and a refusal part-way stops it:
+       its `next` answers done after the refusal. So the refusal's text says that the listing
+       stopped, and it does not say "ask again". The caller starts a new listing.
 106. **-0 is +0** (slice 4, step 4a). The canonical encoding writes -0 as +0 (SPEC-1), so a delta
      with -0 and one with +0 have one id. A store answers the value its id hashes: every number of
      the claims that is -0 answers +0, and so does an arrival record's `at`. Admission makes the
@@ -2753,11 +2758,12 @@ decided as follows. `vectors/store/scripts.json`, `vectors/store/freshness.json`
      so far with one `engine` fault (no `peer`, `id` or `key`) whose detail names the engine's
      code; `checked` counts what was read. Any other engine error still rejects
      `store-unavailable`, a busy or locked file included. A contract read of such a page refuses
-     `store-unavailable`, with the message that it is not a lock. A file whose header or schema
-     pages are damaged cannot be opened: a new open refuses `open-failed` with the engine's code,
-     so no `fsck` can run on it; the host restores the file. On the memory store `fsck` gives the
-     same report over its own structures, in one synchronous pass. Measured on WSL with the
-     test's deltas (one or two pointers each): 50 ms at 2,000 deltas and 730 ms at 32,000.
+     `store-unavailable`, with the message that it is not a lock conflict. A file whose header or
+     schema pages are damaged cannot be opened: a new open refuses `open-failed` with the
+     engine's code, so no `fsck` can run on it; the host restores the file. On the memory store
+     `fsck` gives the same report over its own structures, in one synchronous pass. Measured on
+     WSL with the test's deltas (one or two pointers each): 50 ms at 2,000 deltas and 730 ms at
+     32,000.
 138. **Lost index entries** (slice 4, step 4d). §4.7.3 said that nothing is served silently. That
      holds for bytes: a read that meets bad claims fails (reading 136). It does not hold for an
      index row. A lost `target` or `reference` row hides its delta from `targets`, `negators` and
@@ -2905,19 +2911,19 @@ decided as follows. `vectors/store/scripts.json`, `vectors/store/freshness.json`
      another peer held when this call released it; their bytes stay. The report names no id. The
      request is checked as `createPeer` checks it: `store-closed`, then `invalid-request` for an id
      that is not a non-empty, well-formed string. A peer that does not exist is refused
-     `peer-absent`. A busy engine refuses `store-unavailable` (reading 105) until the transaction
-     that removes the `peer` row commits. After that commit the call does not refuse:
+     `peer-absent`. An engine error refuses `store-unavailable` (reading 105) until the
+     transaction that removes the `peer` row commits. After that commit the call does not refuse:
      - a refusal before it leaves the mark and the rows the call has not reached. For every
        engine error, its message says that the call did not finish, that a peer it marked stays
        marked for delete until a delete ends it, and that a repeat deletes the peer that has the
        id at that time. For a transient error (reading 105) it says that the store cannot serve
        the call now, and it does not say "ask again". For any other error it first names the
-       error and says that it is not a lock. A repeat goes on from there while the mark
-       is there, as after a delete that dies. Its counts cover only what the repeat released. If
-       another delete of the peer ended and the id was created again, the repeat is a new call
-       and deletes the new peer. A host that must not delete a new peer reads the peer before it
-       repeats. A delete that names one peer of the id, not the id, would close this; it changes
-       the call's shape and is not offered;
+       error and says that it is not a lock conflict. A repeat goes on from there while the
+       mark is there, as after a delete that dies. Its counts cover only what the repeat
+       released. If another delete of the peer ended and the id was created again, the repeat is
+       a new call and deletes the new peer. A host that must not delete a new peer reads the peer
+       before it repeats. A delete that names one peer of the id, not the id, would close this; it
+       changes the call's shape and is not offered;
      - if the commit of the transaction that removes the `peer` row fails and the store cannot
        tell whether it committed, the call refuses with the same message. When that commit was
        durable, a repeat answers `peer-absent`;

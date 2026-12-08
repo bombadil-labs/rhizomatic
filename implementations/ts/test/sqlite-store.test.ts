@@ -38,6 +38,7 @@ import {
   SQLITE_STORE_FORMAT,
   openSqliteStore,
 } from "../packages/store-sqlite/src/storage/sqlite-store.js";
+import { SQLITE_STATEMENTS } from "../packages/store-sqlite/src/storage/sqlite-statements.js";
 import { runStoreConformance } from "../packages/store/src/storage/store-conformance.js";
 import type {
   StoreFollowDocument,
@@ -615,17 +616,31 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
       "SQLITE_NOMEM",
       "SQLITE_IOERR_NOMEM",
     ];
+    // A lasting code, and a name that only begins like a transient one: neither invites a retry.
     const lasting = [
       "SQLITE_IOERR_LOCK",
       "SQLITE_IOERR_RDLOCK",
       "SQLITE_CONSTRAINT_UNIQUE",
       "SQLITE_CORRUPT",
       "SQLITE_NOTADB",
+      "SQLITE_CANTOPEN",
       "SQLITE_IOERR",
       "SQLITE_IOERR_WRITE",
       "SQLITE_FULL",
       "SQLITE_READONLY",
+      "SQLITE_READONLY_RECOVERY",
+      "SQLITE_READONLY_CANTLOCK",
+      "SQLITE_READONLY_ROLLBACK",
+      "SQLITE_READONLY_DBMOVED",
+      "SQLITE_READONLY_CANTINIT",
+      "SQLITE_READONLY_DIRECTORY",
       "SQLITE_PERM",
+      "SQLITE_BUSYFOO",
+      "SQLITE_LOCKEDFOO",
+      "SQLITE_PROTOCOL_EXT",
+      "SQLITE_INTERRUPT_X",
+      "SQLITE_NOMEM_X",
+      "SQLITE_IOERR_NOMEM_X",
     ];
     const told: Record<string, string> = {};
     try {
@@ -650,7 +665,7 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
         ]),
         ...lasting.map((code) => [
           code,
-          `the SQLite store failed: probe (${code}); this is not a lock, and the same call fails again until the cause is fixed`,
+          `the SQLite store failed: probe (${code}); this is not a lock conflict, and the store does not invite a retry`,
         ]),
       ]),
     );
@@ -688,7 +703,7 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
   });
 });
 
-describe("an engine error that is not a lock does not invite a retry", () => {
+describe("an engine error that is not transient does not invite a retry", () => {
   it("a broken constraint refuses store-unavailable, names the constraint, and changes nothing", async () => {
     const path = fixture.path();
     const store = await openSqliteStore(path);
@@ -793,6 +808,94 @@ describe("the Exporter on the SQLite store", () => {
       const listing = admin.peer(absent).ids()[Symbol.asyncIterator]();
       expect(await refusal(listing.next())).toBe("peer-absent");
     }
+  });
+
+  it("a listing refused part-way says that it stopped, not ask again, and next answers done (reading 105)", async () => {
+    const store = await fixture.open();
+    const w = await writer(store);
+    // Two pages of each listing: 257 peers, and 257 deltas held by peer:a.
+    await w.append(Array.from({ length: 257 }, (_, i) => fact(`e:${i}`, i)));
+    for (let i = 1; i < 257; i++)
+      await store.createPeer(`peer:b${String(i).padStart(3, "0")}`, { erasure: "unproven" });
+    const admin = store.openAdmin();
+    const listings: [string, keyof typeof SQLITE_STATEMENTS, () => AsyncIterable<unknown>][] = [
+      ["peers", "exportPeers", () => admin.peers()],
+      ["storedIds", "exportStored", () => admin.storedIds()],
+      ["ids", "exportIds", () => admin.peer("peer:a").ids()],
+      ["deltas", "exportDeltas", () => admin.peer("peer:a").deltas()],
+    ];
+    // The engine's codes, raised from the test side by the page statement of one listing.
+    const probe = new Database(":memory:");
+    const statement = Object.getPrototypeOf(probe.prepare("SELECT 1")) as {
+      all: (this: Database.Statement, ...args: unknown[]) => unknown;
+    };
+    probe.close();
+    const all = statement.all;
+    const stopped =
+      "This export listing stopped. Calling next again answers done; start a new listing from openAdmin().";
+    const seen: Record<string, unknown> = {};
+    try {
+      for (const [name, key, open] of listings)
+        for (const [page, code] of [
+          [1, "SQLITE_BUSY"],
+          [2, "SQLITE_BUSY"],
+          [1, "SQLITE_CORRUPT"],
+        ] as const) {
+          let calls = 0;
+          statement.all = function (this: Database.Statement, ...args: unknown[]) {
+            if (this.source === SQLITE_STATEMENTS[key] && ++calls === page)
+              throw new Database.SqliteError("probe", code);
+            return all.apply(this, args);
+          };
+          const listing = open()[Symbol.asyncIterator]();
+          let listed = 0;
+          let error: unknown;
+          for (;;) {
+            try {
+              if ((await listing.next()).done === true) break;
+              listed++;
+            } catch (e) {
+              error = e;
+              break;
+            }
+          }
+          const after = await listing.next();
+          statement.all = all;
+          seen[`${name} page ${page} ${code}`] = {
+            listed,
+            refusal: error instanceof StoreError ? [error.code, error.message] : String(error),
+            after,
+          };
+        }
+    } finally {
+      statement.all = all;
+    }
+    const busy = `the SQLite store cannot serve this call now (SQLITE_BUSY). ${stopped}`;
+    const corrupt = `the SQLite store failed: probe (SQLITE_CORRUPT); this is not a lock conflict, and the store does not invite a retry. ${stopped}`;
+    const done = { value: undefined, done: true };
+    expect(seen).toEqual(
+      Object.fromEntries(
+        listings.flatMap(([name]) => [
+          [
+            `${name} page 1 SQLITE_BUSY`,
+            { listed: 0, refusal: ["store-unavailable", busy], after: done },
+          ],
+          [
+            `${name} page 2 SQLITE_BUSY`,
+            { listed: 256, refusal: ["store-unavailable", busy], after: done },
+          ],
+          [
+            `${name} page 1 SQLITE_CORRUPT`,
+            { listed: 0, refusal: ["store-unavailable", corrupt], after: done },
+          ],
+        ]),
+      ),
+    );
+    // A new listing reads every entry.
+    const peers: string[] = [];
+    for await (const peer of admin.peers()) peers.push(peer);
+    expect(peers).toHaveLength(257);
+    await store.close();
   });
 });
 

@@ -23,8 +23,8 @@
 // store refuses `store-unavailable` with the whole text that invites a retry, for an engine code
 // of the list of reading 105 (`ASK_AGAIN`). Most often another process held a lock past
 // `busyTimeoutMs`, which a slow disk can make happen. Any other refusal passes up. The first
-// such refusal prints `busy <what>`. A call still refused after a minute ends the child with the
-// count and the time.
+// such refusal prints `busy <what>`. The child waits 5 ms before each new try, as the delete child
+// does. A call still refused after a minute ends the child with the count and the time.
 //
 // The jobs:
 //
@@ -37,8 +37,9 @@
 //   contract's `followFeed`. A pull that throws `snapshot-moved` is asked again. Prints
 //   `followed {revisions, added, delivered, pulls, moved}`.
 // - `open`: opens the store (with `restored` when asked) and prints `histories {peer: history}`,
-//   then `formats {peer: appFormat}`, then `refused-after [ms]`: the time each refused try of the
-//   open took.
+//   then `formats {peer: appFormat}`, then `refused-after [ms]`: the time that the shortest refused
+//   try of the open took, or `[]` when no try was refused. The child keeps only the shortest, so
+//   its memory does not grow with the tries.
 // - `read`: takes a snapshot, then gets `ids` on it, holding at `checked`. Prints
 //   `got {revision, ids}` or `refused <code>`.
 // - `append`: appends one batch of `size` new deltas whose arrivals start after `after`,
@@ -169,7 +170,7 @@ const ASK_AGAIN =
 
 const ASK_AGAIN_MS = 60_000;
 let asked = 0;
-const refusedAfter: number[] = [];
+let shortestRefusal: number | undefined;
 async function again<T>(what: string, call: () => Promise<T>): Promise<T> {
   const started = Date.now();
   for (let tries = 1; ; tries++) {
@@ -182,13 +183,15 @@ async function again<T>(what: string, call: () => Promise<T>): Promise<T> {
         !ASK_AGAIN.test(error.message)
       )
         throw error;
-      refusedAfter.push(performance.now() - tried);
+      const took = performance.now() - tried;
+      shortestRefusal = Math.min(shortestRefusal ?? took, took);
       const spent = Date.now() - started;
       if (spent > ASK_AGAIN_MS)
         throw new Error(
           `${what} refused store-unavailable ${tries} times in ${spent} ms, past the bound of ${ASK_AGAIN_MS} ms: ${error.message}`,
         );
       if (asked++ === 0) print("busy", what);
+      sleep(5);
     }
   }
 }
@@ -219,7 +222,7 @@ try {
       }
       print("histories", histories);
       print("formats", formats);
-      print("refused-after", refusedAfter);
+      print("refused-after", shortestRefusal === undefined ? [] : [shortestRefusal]);
       break;
     }
     case "create":
