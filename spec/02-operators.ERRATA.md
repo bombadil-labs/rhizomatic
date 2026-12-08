@@ -452,8 +452,10 @@ acyclic. That reason is not enough.
 
   §4.3 now says that an evaluator answers for a chain of any length that it holds. Both
   witnesses now walk with their own stack. The memo and the in-progress rule do not change. The
-  reader makes the same calls on its source and its suppression rule, in the same order. On a
-  failure it closes the open negator iterators, inner first, and clears each in-progress mark.
+  reader makes the same calls on its source and its suppression rule, in the same order. On
+  failure, the TypeScript reader closes each open iterator and clears its mark, innermost first.
+  The Rust reader has no error path from its source. After a panic of the source, a second read
+  with the same reader reports a cycle, as before this change (a test marked `gap` pins it).
   So every input that the old code answered gets the same answer, and no vector changes. A chain
   longer than the old limits now gets an answer in place of a crash. A test in each witness
   evaluates a chain of 50,001 negations. Another pins the answers of `mask` on a cycle of two
