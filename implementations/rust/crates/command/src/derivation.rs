@@ -22,8 +22,8 @@ pub type DerivedFn = Box<dyn Fn(&HView, &str) -> Vec<Vec<Pointer>>>;
 pub enum Emit {
     Append,
     Supersede,
-    /// Supersede per-subject: the key is the sorted (entity id, context) pairs of the
-    /// substantive entity pointers whose context is in the set; empty key appends (G4).
+    /// Supersede per-subject: the key is the (entity id, context) pairs of the substantive entity
+    /// pointers whose context is in the set, a repeated pair counted; empty key appends (G4).
     Keyed(Vec<String>),
 }
 
@@ -37,9 +37,10 @@ pub struct BindingSpec {
     pub emit: Emit,
 }
 
-// The subject key of an emission under Keyed(contexts); "" when nothing matches (G4). The pairs
-// sort by code point, id first: str order is UTF-8 byte order. Each part carries its length in
-// code points, so no id or context can make two different lists of pairs give one key (#189).
+// The subject key of an emission under Keyed(contexts); "" when nothing matches (G4). Two
+// emissions share a key exactly when they hold the same (entity id, context) pairs, each the
+// same number of times. The pairs sort by code point, id first, as in TypeScript. Each part
+// carries its length in code points, so two different lists of pairs never give one key (#189).
 fn emission_key(substantive: &[Pointer], contexts: &[String]) -> String {
     let mut pairs: Vec<(&str, &str)> = substantive
         .iter()
@@ -62,6 +63,18 @@ fn emission_key(substantive: &[Pointer], contexts: &[String]) -> String {
 // One part of an emission key: its length in code points, a colon, then the part.
 fn key_part(s: &str) -> String {
     format!("{}:{}", s.chars().count(), s)
+}
+
+// The key of an emission from its signed claims: the pointers before the three provenance
+// pointers. The running host and a reinstall both use it, so they key the same bytes.
+fn key_of(claims: &Claims, emit: &Emit) -> String {
+    match emit {
+        Emit::Keyed(contexts) => {
+            let pointers = &claims.pointers;
+            emission_key(&pointers[..pointers.len().saturating_sub(3)], contexts)
+        }
+        _ => String::new(),
+    }
 }
 
 struct Installed {
@@ -181,13 +194,9 @@ fn live_in_store(
         if reactor.negations_of(&id).iter().any(policy_negation) {
             continue;
         }
-        let key = match &spec.emit {
-            Emit::Keyed(contexts) => {
-                emission_key(&pointers[..pointers.len().saturating_sub(3)], contexts)
-            }
-            _ => String::new(),
-        };
-        live.entry(key).or_default().push(id);
+        live.entry(key_of(&d.claims, &spec.emit))
+            .or_default()
+            .push(id);
     }
     live
 }
@@ -448,10 +457,10 @@ impl DerivationHost {
             }
         }
         for substantive in emissions {
-            let key = match &emit {
-                Emit::Keyed(contexts) => emission_key(&substantive, contexts),
-                _ => String::new(),
-            };
+            let claims = claims_from(&spec, &author, substantive, &from);
+            let seed = self.bindings[name].seed_hex.clone();
+            let signed = sign_claims(&claims, &seed).expect("emission signs");
+            let key = key_of(&signed.claims, &emit);
             // Per-subject supersession: negate only same-key priors; an empty key appends (G4).
             if matches!(emit, Emit::Keyed(_)) && !key.is_empty() {
                 let priors = self
@@ -465,9 +474,6 @@ impl DerivationHost {
                     out.extend(self.emit_signed(name, negation(&prior)));
                 }
             }
-            let claims = claims_from(&spec, &author, substantive, &from);
-            let seed = self.bindings[name].seed_hex.clone();
-            let signed = sign_claims(&claims, &seed).expect("emission signs");
             let id = signed.id.clone();
             if self.reactor.ingest(signed) == IngestResult::Accepted {
                 self.bindings
@@ -494,9 +500,9 @@ fn all_finite(value: &CborValue) -> bool {
     }
 }
 
-/// Pure-replay verification (SPEC-7 §4, G5): `root` must be the id of `view` (issue #191),
-/// `view_hex` must be the canonical hex of `view`, and derived.from must be the content hash of
-/// those bytes; then replay the function and compare content addresses.
+/// Pure-replay verification (SPEC-7 §4, G5): `view_hex` must be the canonical hex of `view`, and
+/// derived.from must be the content hash of those bytes; then replay the function and compare
+/// content addresses.
 ///
 /// # Panics
 /// The `view` must come from the reactor, or from decoded canonical bytes with readings of a
@@ -511,10 +517,6 @@ pub fn verify_pure_derivation(
     view_hex: &str,
 ) -> bool {
     if verify_delta(emitted) != Verification::Verified {
-        return false;
-    }
-    // The function reads the binding root, and the view names it (SPEC-7 §4).
-    if root != view.id {
         return false;
     }
     let rendered = hview_to_cbor(view);

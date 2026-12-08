@@ -42,9 +42,10 @@ interface Installed {
 }
 
 // The subject key of an emission under keyed(contextSet): the (entity id, context) pairs of the
-// substantive entity pointers whose context is in the set; "" when none match (G4). The pairs
-// sort by code point, id first, as Rust's str order does. Each part carries its length in code
-// points, so no id or context can make two different lists of pairs give one key (#189).
+// substantive entity pointers whose context is in the set; "" when none match (G4). Two emissions
+// share a key exactly when they hold the same pairs, each the same number of times. The pairs
+// sort by code point, id first, as in Rust. Each part carries its length in code points, so two
+// different lists of pairs never give one key (#189).
 function emissionKey(substantive: readonly Pointer[], contexts: readonly string[]): string {
   const pairs: [string, string][] = [];
   for (const p of substantive) {
@@ -61,6 +62,12 @@ function emissionKey(substantive: readonly Pointer[], contexts: readonly string[
 // One part of an emission key: its length in code points, a colon, then the part.
 function keyPart(s: string): string {
   return `${[...s].length}:${s}`;
+}
+
+// The key of an emission from its signed claims: the pointers before the three provenance
+// pointers. The running host and a reinstall both use it, so they key the same bytes.
+function keyOf(claims: Claims, keyed: readonly string[] | undefined): string {
+  return keyed === undefined ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
 }
 
 // The rhizomatic.* role families that a function output may use (SPEC-7 §9). A family joins
@@ -200,7 +207,7 @@ export class DerivationHost {
       if (last.target.kind !== "entity" || last.target.entity.id !== spec.name) continue;
       if (verifyDelta(this.reactor.get(id)!) !== "verified") continue;
       if (this.reactor.negationsOf(id).some(policyNegation)) continue;
-      const key = keyed === undefined ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
+      const key = keyOf(claims, keyed);
       live.set(key, [...(live.get(key) ?? []), id]);
     }
     return live;
@@ -350,7 +357,7 @@ export class DerivationHost {
     for (const substantive of output) {
       const claims = claimsFrom(b.spec, b.author, substantive, from);
       const signed = signClaims(claims, b.seedHex);
-      const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
+      const key = keyOf(signed.claims, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
       if (keyed !== undefined && key !== "") {
         negateLive(key, [...(b.liveEmissions.get(key) ?? [])]);
@@ -367,8 +374,8 @@ export class DerivationHost {
   }
 }
 
-// Pure-replay verification (SPEC-7 §4, G5): root must be the id of view (#191); viewHex must be the
-// canonical hex of view; derived.from must be the content hash of those bytes; recompute the emission from (fn, view) and compare
+// Pure-replay verification (SPEC-7 §4, G5): viewHex must be the canonical hex of view; derived.from
+// must be the content hash of those bytes; recompute the emission from (fn, view) and compare
 // content addresses; the signature must also verify. It reads the own copy of the
 // emitted delta (`ownDelta`), once; a delta of the wrong shape or with invalid claims does not
 // verify. It answers false for a view that it cannot render.
@@ -387,8 +394,6 @@ export function verifyPureDerivation(
   } catch {
     return false;
   }
-  // The function reads the binding root, and the view names it (SPEC-7 §4).
-  if (root !== view.id) return false;
   // Exactly one rhizomatic.derived.from pointer (SPEC-7 §4).
   const fromPtrs = emitted.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.derived.from`);
   if (fromPtrs.length !== 1) return false;

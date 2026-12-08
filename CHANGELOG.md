@@ -36,23 +36,20 @@ version.
   example, `difference(input, mask(drop, input))` becomes that `select` over `input` with
   `W = mask(drop, input)`.
 
-### The replay check refuses a root that is not the view id (issue #191)
+### A keyed emission key counts each pair, and different keys never collide (issues #189, #218)
 
-- `verifyPureDerivation` and `verify_pure_derivation` now answer false when `root` is not the id
-  of `view`.
-- A caller sees a different answer only when it passed a root other than the view id. That
-  answer was `true` for a function that does not read the root. It is now `false`.
-- Both signatures stay the same. SPEC-7 §4 and ERRATA-7 G11 state the rule.
-
-### Both derivation hosts compute the same keyed emission key (issue #189)
-
-- Under `keyed`, both hosts now sort the pairs of a key by code point, id first. TypeScript
-  sorted by UTF-16 code units before.
-- Each part of the key now carries its length. Two different lists of pairs never share a key.
-- A caller sees a different answer only when an entity id under a keyed context holds U+0001 or
-  U+0002. Such a binding now negates fewer priors, the same ones in both hosts.
-- The key is never stored or signed. No delta id and no stored byte changes. SPEC-7 §5 and
-  ERRATA-7 G12 state the rule.
+- Under `keyed`, two emissions now share a key exactly when they hold the same `(entity id,
+  context)` pairs, each the same number of times. SPEC-7 §5 states this rule.
+- Before, each host joined the pairs with U+0001 and U+0002. Two different lists of pairs could
+  give one joined key.
+- A caller sees a different answer when an entity id under a keyed context holds U+0001 or U+0002.
+- A caller also sees a different answer when a context in the keyed set holds U+0001 or U+0002.
+- In both cases, a new emission could negate a prior about other subjects. Both hosts now leave
+  that prior live.
+- TypeScript also sorted the pairs in another order than Rust. So the two hosts could negate
+  different priors. They now agree.
+- The key is never stored or signed. No delta id and no stored byte changes. ERRATA-7 G12
+  records the change.
 
 ## 0.12.0-next.0 — 2026-12-02
 

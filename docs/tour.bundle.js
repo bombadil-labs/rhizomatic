@@ -5576,6 +5576,9 @@
   function keyPart(s) {
     return `${[...s].length}:${s}`;
   }
+  function keyOf(claims, keyed) {
+    return keyed === void 0 ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
+  }
   var MAX_TIME = 864e13;
   var FUNCTION_ROLE_FAMILIES = ["alias"];
   function refusedRole(output) {
@@ -5674,7 +5677,7 @@
         if (last.target.kind !== "entity" || last.target.entity.id !== spec.name) continue;
         if (verifyDelta(this.reactor.get(id)) !== "verified") continue;
         if (this.reactor.negationsOf(id).some(policyNegation)) continue;
-        const key = keyed === void 0 ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
+        const key = keyOf(claims, keyed);
         live.set(key, [...live.get(key) ?? [], id]);
       }
       return live;
@@ -5800,7 +5803,7 @@
       for (const substantive of output) {
         const claims = claimsFrom(b.spec, b.author, substantive, from);
         const signed = signClaims(claims, b.seedHex);
-        const key = keyed === void 0 ? "" : emissionKey(substantive, keyed);
+        const key = keyOf(signed.claims, keyed);
         if (keyed !== void 0 && key !== "") {
           negateLive(key, [...b.liveEmissions.get(key) ?? []]);
         }
@@ -5823,7 +5826,6 @@
     } catch {
       return false;
     }
-    if (root !== view.id) return false;
     const fromPtrs = emitted.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.derived.from`);
     if (fromPtrs.length !== 1) return false;
     const fromPtr = fromPtrs[0];

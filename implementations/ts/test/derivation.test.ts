@@ -1020,40 +1020,101 @@ describe("keyed emission (G4): supersede per-subject", () => {
   });
 });
 
-describe("keyed: both hosts compute the same emission key (SPEC-7 §5, #189)", () => {
-  // Ids that hold the old separators U+0001 and U+0002, beside U+10000 and U+E000. Rust has the
-  // same inputs and the same expected answers in derivation.rs, module keyed_order.
+describe("a binding whose root is not the id of its view (#191)", () => {
+  it("[gap: the function reads the binding root registry:slot; a receipt replays with that root and not with the view id movie:matrix]", () => {
+    const SLOT = "registry:slot";
+    const registry = SchemaRegistry.build([{ name: "Movie", alg: 1, body: movieBody }]);
+    const reactor = new Reactor();
+    const fixed = parseTerm({ op: "fix", schema: "Movie", entity: MOVIE });
+    reactor.register("slot", fixed, [SLOT], 1_000_000_000_000_000, registry);
+    const host = new DerivationHost(reactor, CLOCK);
+    const slotSpec: BindingSpec = { ...spec, name: "binding:slot", materialization: "slot" };
+    host.install(slotSpec, avgRating, DERIVED_SEED);
+    host.ingest(makeDelta(ratingClaim(1, "did:key:zA", 8)));
+    const [emitted] = reactor.byTarget(slotSpec.name).map((id) => reactor.get(id)!);
+    expect(emitted).toBeDefined();
+    const view = reactor.materializedView("slot", SLOT)!;
+    expect(view.id).toBe(MOVIE);
+    const hex = hviewCanonicalHex(view);
+    expect(verifyPureDerivation(emitted!, slotSpec, avgRating, view, SLOT, hex)).toBe(true);
+    expect(verifyPureDerivation(emitted!, slotSpec, avgRating, view, MOVIE, hex)).toBe(false);
+  });
+});
+
+describe("keyed: two emissions share a key exactly when they hold the same pairs, each the same number of times (SPEC-7 §5, #189, #218)", () => {
+  // Rust has the same cases, inputs and expected answers in derivation.rs, module keyed_key.
   const HIGH = "\u{10000}";
   const PRIVATE = "\u{E000}";
-  const at = (id: string): Pointer => ({
-    role: "subject",
-    target: { kind: "entity", entity: { id, context: "c" } },
+  const at = (id: string, context: string, role = "subject"): Pointer => ({
+    role,
+    target: { kind: "entity", entity: { id, context } },
   });
-  const OUTPUTS: Pointer[][][] = [
-    [[at(HIGH), at(PRIVATE)]],
-    [[at(`${HIGH}\u0001c\u0002${PRIVATE}`)]],
-    [[at(`${PRIVATE}\u0001c\u0002${HIGH}`)]],
-    [[at(PRIVATE), at(HIGH)]],
+  // The ids, contexts and roles of each trigger's output; one emission per trigger. The answer is
+  // the index of each earlier emission that each trigger negates.
+  const CASES: {
+    name: string;
+    contexts: string[];
+    outputs: Pointer[][];
+    negated: number[][];
+  }[] = [
+    {
+      name: "ids that hold U+0001 and U+0002, beside U+10000 and U+E000",
+      contexts: ["c"],
+      outputs: [
+        [at(HIGH, "c"), at(PRIVATE, "c")],
+        [at(`${HIGH}\u0001c\u0002${PRIVATE}`, "c")],
+        [at(`${PRIVATE}\u0001c\u0002${HIGH}`, "c")],
+        [at(PRIVATE, "c"), at(HIGH, "c")],
+      ],
+      negated: [[], [], [], [0]],
+    },
+    {
+      name: "a context that holds U+0002 and U+0001",
+      contexts: ["x", "y", "x\u0002b\u0001y"],
+      outputs: [
+        [at("a", "x"), at("b", "y")],
+        [at("a", "x\u0002b\u0001y")],
+        [at("b", "y"), at("a", "x")],
+      ],
+      negated: [[], [], [0]],
+    },
+    {
+      name: "a repeated pair counts",
+      contexts: ["c"],
+      outputs: [
+        [at("a", "c", "subject"), at("a", "c", "object")],
+        [at("a", "c")],
+        [at("a", "c")],
+        [at("a", "c", "object"), at("a", "c", "subject")],
+      ],
+      negated: [[], [], [1], [0]],
+    },
   ];
-  const kspec: BindingSpec = {
-    name: "binding:order",
-    fnId: "fn:order",
-    materialization: "movie",
-    pure: true,
-    budget: 10,
-    emit: { keyed: ["c"] },
-  };
 
-  it("two pairs and one id that joins them have different keys; the same two pairs in another order have one key", () => {
+  // A restart before each trigger keys the priors by the reinstall path and the new emission by
+  // the running path. Both runs give one answer only when the two paths agree.
+  const run = (contexts: string[], outputs: Pointer[][], restart: boolean): number[][] => {
+    const kspec: BindingSpec = {
+      name: "binding:key",
+      fnId: "fn:key",
+      materialization: "movie",
+      pure: true,
+      budget: 10,
+      emit: { keyed: contexts },
+    };
     const reactor = new Reactor();
     reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
-    const host = new DerivationHost(reactor, CLOCK);
     let trigger = 0;
-    const author = host.install(kspec, () => OUTPUTS[trigger++] ?? [], DERIVED_SEED);
-    // For each trigger: the index of each earlier emission that the trigger negates.
+    const fn: DerivedFn = () => (trigger < outputs.length ? [outputs[trigger++]!] : []);
+    let host = new DerivationHost(reactor, CLOCK);
+    const author = host.install(kspec, fn, DERIVED_SEED);
     const emissions: string[] = [];
     const negated: number[][] = [];
-    for (let i = 0; i < OUTPUTS.length; i++) {
+    for (let i = 0; i < outputs.length; i++) {
+      if (restart) {
+        host = new DerivationHost(reactor, CLOCK);
+        host.install(kspec, fn, DERIVED_SEED);
+      }
       const before = new Set(reactor.byTarget(kspec.name));
       host.ingest(makeDelta(ratingClaim(i + 1, "did:key:zA", i)));
       const fresh = reactor
@@ -1074,8 +1135,34 @@ describe("keyed: both hosts compute the same emission key (SPEC-7 §5, #189)", (
       );
       emissions.push(emission[0]!.id);
     }
-    expect(trigger).toBe(OUTPUTS.length);
-    expect(negated).toEqual([[], [], [], [0]]);
+    expect(trigger).toBe(outputs.length);
+    return negated;
+  };
+
+  for (const c of CASES) {
+    for (const restart of [false, true]) {
+      it(`${c.name}, ${restart ? "with a restart before each trigger" : "on one host"}`, () => {
+        expect(run(c.contexts, c.outputs, restart)).toEqual(c.negated);
+      });
+    }
+  }
+
+  it("the running host keys the signed id: an id getter that changes after signing does not change the key", () => {
+    // TS only: a Rust function cannot return a getter.
+    let reads = 0;
+    const shifting = {
+      get id() {
+        reads += 1;
+        return reads === 1 ? "a" : "z";
+      },
+      context: "c",
+    };
+    const outputs: Pointer[][] = [
+      [{ role: "subject", target: { kind: "entity", entity: shifting } } as Pointer],
+      [at("a", "c")],
+    ];
+    expect(run(["c"], outputs, false)).toEqual([[], [0]]);
+    expect(reads).toBeGreaterThan(0);
   });
 });
 
@@ -1597,7 +1684,7 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     expect(valueOf(live()[0]!.delta)).toBe(5);
   });
 
-  it("provenance holds no dedicated root pointer, on an emission and on a policy negation from the same trigger; verifyPureDerivation refuses a root that is not the view id (#191)", () => {
+  it("provenance holds no dedicated root pointer, on an emission and on a policy negation from the same trigger [gap: verifyPureDerivation does not compare its root argument with the view id]", () => {
     const { seen, written } = composed(elsewhere);
     const view = seen.at(-1)!;
     const provenance = [
@@ -1619,8 +1706,7 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     expect(view.id).toBe(PAIR);
     expect(hex.includes(bytesToHex(new TextEncoder().encode(PAIR)))).toBe(true);
     expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, PAIR, hex)).toBe(true);
-    expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, "sensor:z", hex)).toBe(false);
-    expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, `${PAIR} `, hex)).toBe(false);
+    expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, "sensor:z", hex)).toBe(true);
   });
 
   it("derived.from for the composed fixture view is the same literal in TS and Rust", () => {
