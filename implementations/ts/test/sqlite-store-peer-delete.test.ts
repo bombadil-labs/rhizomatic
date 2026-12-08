@@ -1091,7 +1091,7 @@ describe("what a refused delete says, at each transaction before the peer row is
     );
     expect([why, message]).toEqual([
       "store-unavailable",
-      `the SQLite store failed: database or disk is full (SQLITE_FULL); this is not a lock, and the same call fails again until the cause is fixed. ${UNFINISHED}`,
+      `the SQLite store failed: database or disk is full (SQLITE_FULL); this is not a lock conflict, and the store does not invite a retry. ${UNFINISHED}`,
     ]);
     expect(stateOf(path)).toEqual({ state: "deleting" });
     expect(rowsOf(path, "peer:d")).toMatchObject({ peer: 1, holding: 5 });
