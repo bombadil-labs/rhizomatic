@@ -4142,7 +4142,7 @@
     let seen = epoch?.();
     let inSuppression = false;
     const valid = (delta) => delta.claims.validFrom <= now && validBefore(delta.claims, now);
-    const witnesses = (id) => {
+    const open = (id, stack) => {
       if (epoch !== void 0) {
         const current = epoch();
         if (current !== seen) {
@@ -4162,28 +4162,46 @@
         );
       }
       visiting.add(id);
-      const effective = [];
+      stack.push({ id, target: target2, negators: source.negators(id)[Symbol.iterator](), effective: [] });
+      return void 0;
+    };
+    const witnesses = (id) => {
+      const stack = [];
       try {
-        for (const negationId of source.negators(id)) {
-          const negation = source.get(negationId);
+        let answer = open(id, stack);
+        while (stack.length > 0) {
+          const frame = stack[stack.length - 1];
+          if (answer !== void 0) {
+            if (answer.length === 0) frame.effective.push(frame.waiting);
+            frame.waiting = void 0;
+          }
+          const next = frame.negators.next();
+          if (next.done === true) {
+            stack.pop();
+            visiting.delete(frame.id);
+            answer = Object.freeze(frame.effective);
+            memo.set(frame.id, answer);
+            continue;
+          }
+          answer = void 0;
+          const negation = source.get(next.value);
           if (negation === void 0 || !valid(negation)) continue;
           const outer = inSuppression;
           inSuppression = true;
           let grants;
           try {
-            grants = suppression(negation, target2);
+            grants = suppression(negation, frame.target);
           } finally {
             inSuppression = outer;
           }
-          if (!grants || witnesses(negationId).length > 0) continue;
-          effective.push(negation);
+          if (!grants) continue;
+          frame.waiting = negation;
+          answer = open(next.value, stack);
         }
+        return answer;
       } finally {
-        visiting.delete(id);
+        for (const frame of stack) visiting.delete(frame.id);
       }
-      const result = Object.freeze(effective);
-      memo.set(id, result);
-      return result;
     };
     return witnesses;
   }
@@ -4409,13 +4427,37 @@
       }
     }
     const memo = /* @__PURE__ */ new Map();
-    const isNegated = (id) => {
-      const cached = memo.get(id);
+    const isNegated = (start) => {
+      const cached = memo.get(start);
       if (cached !== void 0) return cached;
-      memo.set(id, false);
-      const result = (negators.get(id) ?? []).some((nid) => !isNegated(nid));
-      memo.set(id, result);
-      return result;
+      memo.set(start, false);
+      const stack = [{ id: start, negators: negators.get(start) ?? [], next: 0 }];
+      let answer;
+      while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        if (answer === false) {
+          memo.set(frame.id, true);
+          stack.pop();
+          answer = true;
+          continue;
+        }
+        answer = void 0;
+        if (frame.next === frame.negators.length) {
+          memo.set(frame.id, false);
+          stack.pop();
+          answer = false;
+          continue;
+        }
+        const nid = frame.negators[frame.next++];
+        const known = memo.get(nid);
+        if (known !== void 0) {
+          answer = known;
+          continue;
+        }
+        memo.set(nid, false);
+        stack.push({ id: nid, negators: negators.get(nid) ?? [], next: 0 });
+      }
+      return memo.get(start);
     };
     const out = /* @__PURE__ */ new Set();
     for (const delta of d) if (isNegated(delta.id)) out.add(delta.id);
