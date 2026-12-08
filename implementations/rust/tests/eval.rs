@@ -390,7 +390,7 @@ fn standing(chain: &[Delta], n: usize) -> Vec<String> {
     let mut ids: Vec<String> = chain[..=n]
         .iter()
         .enumerate()
-        .filter(|(i, _)| (n - i) % 2 == 0)
+        .filter(|(i, _)| (n - i).is_multiple_of(2))
         .map(|(_, d)| d.id.clone())
         .collect();
     ids.sort();
@@ -406,7 +406,7 @@ fn mask_gives_the_parity_answer_on_a_long_negation_chain() {
         let reversed = DeltaSet::from_deltas(chain[..=n].iter().rev().cloned()).unwrap();
         for set in [&in_order, &reversed] {
             let (out, _) = masked(MaskPolicy::Drop, set);
-            assert_eq!(out.contains(&chain[0].id), n % 2 == 0);
+            assert_eq!(out.contains(&chain[0].id), n.is_multiple_of(2));
             assert_eq!(out.ids(), standing(&chain, n));
         }
     }
