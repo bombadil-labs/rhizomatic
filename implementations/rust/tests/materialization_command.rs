@@ -514,48 +514,201 @@ fn shared_complete_commands() {
 
 /// SPEC-15 R-22 (issue #206): the exact-definition reader refuses with the stable code
 /// `invalid-definition` and no native text. The inputs and the code come from the shared vector.
+const MATERIALIZATION: &str = "rhizomatic.materialization.";
+/// The request's own field: a delta ref's id, or a number.
+fn request_field<'a>(request: &'a Value, name: &str) -> Option<&'a Value> {
+    let target = &request["claims"]["pointers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["role"].as_str() == Some(&format!("{MATERIALIZATION}{name}")))?["target"];
+    Some(if target["delta"].is_string() {
+        &target["delta"]
+    } else {
+        target
+    })
+}
+/// Which support definitions each case's reader refuses, by the request slot that names them.
+/// A resolve request carries its time inside evidence bytes: those cases read at `servingAt`.
+const REFUSED_SLOTS: &[(&str, &[&str])] = &[
+    ("reflective_top", &["schema"]),
+    ("reflective_wrong_pin", &["schema"]),
+    ("reflective_child", &["other"]),
+    ("reflective_child_wrong_pin", &["other"]),
+    ("original_definition_before_envelope_nodes", &[]),
+    ("bad_definition_version", &["hyperschema"]),
+    ("unparsed_definition_term", &["hyperschema"]),
+    ("unparsed_definition_reading", &["schema"]),
+    (
+        "three_times_definition_not_yet_valid",
+        &["hyperschema", "schema"],
+    ),
+    ("alias_trust_principal", &["hyperschema"]),
+    ("embedded_definition_bad_signature", &[]),
+    ("bad_definition_kind", &["hyperschema"]),
+    ("bad_definition_blob", &["hyperschema"]),
+];
 #[test]
 fn exact_definition_reader_refuses_with_the_stable_code() {
     let v: Value = serde_json::from_str(include_str!(
         "../../../vectors/materialization/commands.json"
     ))
     .unwrap();
-    let mut refused = BTreeSet::new();
+    let mut actual = BTreeMap::new();
     let mut wrong = Vec::new();
     for f in v["negatives"].as_array().unwrap() {
         let code = f["expected"]["code"].as_str().unwrap();
         if code != "invalid-definition" {
             continue;
         }
-        let at = f["source"]["servingAt"].as_f64().unwrap();
+        let at = request_field(&f["request"], "definition-at")
+            .and_then(Value::as_f64)
+            .unwrap_or_else(|| f["source"]["servingAt"].as_f64().unwrap());
+        let slot = |id: &str| {
+            for name in ["hyperschema", "schema"] {
+                if request_field(&f["request"], name).and_then(Value::as_str) == Some(id) {
+                    return name;
+                }
+            }
+            "other"
+        };
         let support: BTreeSet<&str> = f["source"]["requiredSupport"]
             .as_array()
             .unwrap()
             .iter()
             .map(|id| id.as_str().unwrap())
             .collect();
+        let mut refused = Vec::new();
         for d in f["delivery"].as_array().unwrap() {
-            if !d["id"].as_str().is_some_and(|id| support.contains(id)) {
+            let Some(id) = d["id"].as_str().filter(|id| support.contains(id)) else {
                 continue;
-            }
+            };
             let delta = parse_delta(d).unwrap();
             if let Err(e) = rhizomatic::schema_deltas::read_exact_definition(&delta, at) {
                 if e != code {
                     wrong.push((f["id"].clone(), e));
                 }
-                refused.insert(f["id"].as_str().unwrap().to_string());
+                refused.push(slot(id));
             }
         }
+        refused.sort();
+        actual.insert(f["id"].as_str().unwrap().to_string(), refused);
     }
     assert!(wrong.is_empty(), "refusals with native text: {wrong:#?}");
-    for id in [
-        "unparsed_definition_term",
-        "unparsed_definition_reading",
-        "bad_definition_version",
-    ] {
-        assert!(
-            refused.contains(id),
-            "the reader accepted every definition of {id}"
-        );
-    }
+    let expected: BTreeMap<String, Vec<&str>> = REFUSED_SLOTS
+        .iter()
+        .map(|(id, slots)| (id.to_string(), slots.to_vec()))
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+/// A signed act of the vector, then damaged. The vector format cannot hold these: the endpoint
+/// refuses each one as an appearance before any definition is read. ts/test mirrors them. The
+/// TypeScript inputs of a wrong field type, a missing field, a target-less pointer and a
+/// non-object have no Rust form: the reader takes a typed `Delta`.
+#[test]
+fn exact_definition_reader_refuses_a_damaged_act_with_the_stable_code() {
+    let v: Value = serde_json::from_str(include_str!(
+        "../../../vectors/materialization/commands.json"
+    ))
+    .unwrap();
+    let plant = &v["positives"][0];
+    let id = request_field(&plant["request"], "hyperschema").unwrap();
+    let act = parse_delta(
+        plant["delivery"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| &d["id"] == id)
+            .unwrap(),
+    )
+    .unwrap();
+    let sig = act.sig.clone().unwrap();
+    let flip = |hex: &str| {
+        let mut s = hex[..hex.len() - 1].to_string();
+        s.push(if hex.ends_with('0') { '1' } else { '0' });
+        s
+    };
+    let mut emptied = act.clone();
+    emptied.claims.pointers.clear();
+    let damaged: Vec<(&str, Delta)> = vec![
+        ("the act unchanged, as a control", act.clone()),
+        ("pointers emptied, id and signature kept", emptied),
+        (
+            "validFrom not a finite number",
+            Delta {
+                claims: Claims {
+                    valid_from: f64::NAN,
+                    ..act.claims.clone()
+                },
+                ..act.clone()
+            },
+        ),
+        (
+            "the author empty",
+            Delta {
+                claims: Claims {
+                    author: String::new(),
+                    ..act.claims.clone()
+                },
+                ..act.clone()
+            },
+        ),
+        (
+            "a signature of the wrong length",
+            Delta {
+                sig: Some(sig[2..].to_string()),
+                ..act.clone()
+            },
+        ),
+        (
+            "a signature that is not hex",
+            Delta {
+                sig: Some(format!("zz{}", &sig[2..])),
+                ..act.clone()
+            },
+        ),
+        (
+            "no signature",
+            Delta {
+                sig: None,
+                ..act.clone()
+            },
+        ),
+        (
+            "an id that does not match the claims",
+            Delta {
+                id: flip(&act.id),
+                ..act.clone()
+            },
+        ),
+    ];
+    let answers: Vec<(&str, String)> = damaged
+        .iter()
+        .map(|(name, d)| {
+            (
+                *name,
+                match rhizomatic::schema_deltas::read_exact_definition(d, 1000.) {
+                    Ok(_) => "accepted".to_string(),
+                    Err(e) => e,
+                },
+            )
+        })
+        .collect();
+    let expected: Vec<(&str, String)> = damaged
+        .iter()
+        .enumerate()
+        .map(|(i, (name, _))| {
+            (
+                *name,
+                if i == 0 {
+                    "accepted"
+                } else {
+                    "invalid-definition"
+                }
+                .to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(answers, expected);
 }
