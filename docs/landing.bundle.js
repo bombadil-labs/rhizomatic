@@ -4918,18 +4918,14 @@
     op: "group",
     key: "byRole",
     in: {
-      op: "mask",
-      policy: "drop",
-      in: {
-        op: "select",
-        pred: {
-          hasPointer: {
-            targetEntity: { var: "root" },
-            context: { aliased: { name: spelling, via: CONCEPT } }
-          }
-        },
-        in: "input"
-      }
+      op: "select",
+      pred: {
+        hasPointer: {
+          targetEntity: { var: "root" },
+          context: { aliased: { name: spelling, via: CONCEPT } }
+        }
+      },
+      in: { op: "mask", policy: "drop", in: "input" }
     }
   });
   var recall = (name, spelling) => ({
@@ -4972,10 +4968,12 @@
     return result.hview;
   }
   function gate(input) {
-    const set = published(input.mapping);
+    return gateFrom(published(input.mapping), input.policy);
+  }
+  function gateFrom(set, policyName) {
     const hview = hyperView(GATE_HYPERSCHEMA, set);
     const entries = hview.props.get(PROPERTY) ?? [];
-    const pick = { pick: { order: POLICIES[input.policy].order } };
+    const pick = { pick: { order: POLICIES[policyName].order } };
     const schema = parseSchema({ props: { [PROPERTY]: pick }, default: pick });
     const policy = schema.props.get(PROPERTY);
     if (policy?.kind !== "pick") throw new Error("the gate's policy must pick one claim");

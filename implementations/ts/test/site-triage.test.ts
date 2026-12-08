@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { packSet, unpackSet } from "../packages/store/src/storage/pack.js";
 import { DeltaSet } from "../packages/algebra/src/delta/set.js";
-import { verifyDelta } from "../packages/algebra/src/delta/sign.js";
+import { makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { signClaims, verifyDelta } from "../packages/algebra/src/delta/sign.js";
 import {
   ENGINEER,
   ENGINEER_CLAIM,
@@ -13,6 +14,7 @@ import {
   TOOL_CLAIMS,
   adaptReleaseScript,
   gate,
+  gateFrom,
   published,
   report,
   reportFrom,
@@ -120,6 +122,37 @@ describe("the landing page's release triage", () => {
     expect(r.claims.map((c) => c.id)).toEqual([ENGINEER_CLAIM.id]);
     expect(r.signers).toEqual([ENGINEER.author]);
     expect(r.view).toEqual({});
+  });
+
+  // Issue #156: a reader that copies the example must not lose negations. The release script
+  // retracts its "ship" claim; the negation does not match the gate's select predicate.
+  it("a negation of the release script claim removes that claim from the gate and the report", () => {
+    const retraction = signClaims(
+      makeNegationClaims(ENGINEER.author, 4000, ENGINEER_CLAIM.id, "build failed"),
+      ENGINEER.seed,
+    );
+    for (const policy of ["latest", "engineering"] as const) {
+      const off = gateFrom(DeltaSet.from([...published(false), retraction]), policy);
+      expect(off.inView, policy).toEqual([]);
+      expect(off.answer, policy).toBeUndefined();
+      expect(off.decidedBy, policy).toBeUndefined();
+      const on = gateFrom(DeltaSet.from([...published(true), retraction]), policy);
+      expect(
+        on.inView.map((c) => c.id),
+        policy,
+      ).toEqual([SUPPORT_CLAIM.id]);
+      expect(on.answer, policy).toBe("block");
+      expect(on.decidedBy?.id, policy).toBe(SUPPORT_CLAIM.id);
+    }
+    const r = reportFrom(DeltaSet.from([...published(true), retraction]));
+    expect(r.claims.map((c) => c.id)).toEqual([SUPPORT_CLAIM.id]);
+    expect(r.view).toEqual({});
+  });
+
+  it("the gate over the published set equals gateFrom over that set", () => {
+    for (const mapping of [true, false])
+      for (const policy of ["latest", "engineering"] as const)
+        expect(gate({ mapping, policy })).toEqual(gateFrom(published(mapping), policy));
   });
 
   it("the page text names the gate answer, the deciding claim and the report view for every switch state", () => {
