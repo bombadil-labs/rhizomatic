@@ -9,6 +9,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: one ingest no longer takes time that doubles with the depth of a negation graph (issue #229)
+
+- What was wrong: when a negation arrives, the reactor walks its chain to find the views that
+  it can change. The walk had no memo.
+- Any author can write negations that share their targets. Two negations per level, each of
+  both deltas below, made the walk visit 3 * 2^k - 2 deltas for k levels.
+- Measured worst case for one ingest at 28 levels: 20 s in TypeScript, 17 s in Rust (release).
+  At 32 levels, each took more than 120 s.
+- Who was affected: a reactor with an anchored materialization, on each ingest of a negation
+  whose chain does not reach the view.
+- The walk now remembers, for each delta, the greatest depth at which its chain was clear. It
+  visits each delta at most once per depth, so at most 65 times.
+- No answer changes: each ingest refreshes the same views as before, also past the depth cap
+  of 64. One ingest at 64 levels now takes less than 1 ms in both witnesses.
+
 ### Fixed: a long negation chain no longer crashes a read (issue #211)
 
 - What was wrong: both witnesses walked a negation chain by recursion, one call per delta.

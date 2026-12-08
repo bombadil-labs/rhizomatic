@@ -169,12 +169,15 @@ impl Materialization {
         if targets_support(delta, support) {
             return true;
         }
+        // One memo serves the one question of this walk, so a delta that many paths share costs
+        // one visit per depth.
+        let mut cleared = BTreeMap::new();
         for ptr in &delta.claims.pointers {
             if ptr.role != "negates" {
                 continue;
             }
             if let Target::Delta(dr) = &ptr.target {
-                if chain_touches_support(&dr.delta, support, set, 0) {
+                if chain_touches_support(&dr.delta, support, set, 0, &mut cleared) {
                     return true;
                 }
             }
@@ -193,9 +196,22 @@ fn targets_support(delta: &Delta, support: &BTreeSet<String>) -> bool {
 
 // Walk a negation chain downward toward base data (V5): membership is checked against
 // RELEVANCE (targets a support entity), not presence, so reinstatement chains dispatch.
-fn chain_touches_support(id: &str, support: &BTreeSet<String>, set: &DeltaSet, depth: u32) -> bool {
+// `cleared` maps a delta to the greatest depth at which its chain was found clear of the support.
+// The answer can only turn from false to true as the depth grows (the guard below), so a clear
+// delta stays clear at that depth or less. A deeper visit walks it again. So each delta is
+// walked at most 65 times, and the answer is the one that a walk with no memo gives.
+fn chain_touches_support(
+    id: &str,
+    support: &BTreeSet<String>,
+    set: &DeltaSet,
+    depth: u32,
+    cleared: &mut BTreeMap<String, u32>,
+) -> bool {
     if depth > 64 {
         return true; // adversarial-depth guard: over-match rather than recurse forever
+    }
+    if cleared.get(id).is_some_and(|&clear_at| clear_at >= depth) {
+        return false;
     }
     let Some(target) = set.get(id) else {
         return false; // unknown target: nothing materialized depends on it
@@ -208,11 +224,12 @@ fn chain_touches_support(id: &str, support: &BTreeSet<String>, set: &DeltaSet, d
             continue;
         }
         if let Target::Delta(dr) = &ptr.target {
-            if chain_touches_support(&dr.delta, support, set, depth + 1) {
+            if chain_touches_support(&dr.delta, support, set, depth + 1, cleared) {
                 return true;
             }
         }
     }
+    cleared.insert(id.to_string(), depth);
     false
 }
 
