@@ -225,8 +225,11 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - Both hosts now give each part its length in code points and a colon. Both sort the pairs by
   code point, id first.
 - Both hosts compute the key from the signed claims, at a trigger and at install alike.
-- The key is never written to the store or signed. No stored byte or delta id changes.
-- A keyed binding whose ids or contexts hold U+0001 or U+0002 now negates fewer priors in both
-  hosts.
+- The key is never written to the store or signed. Existing deltas keep their IDs. Replaying a
+  former collision can change a later negation's target and ID.
+- A keyed binding negates fewer priors only where two of its old joined keys collided. A separator
+  alone changes nothing when the old keys never collided.
+- When signing fails, Rust now preserves that emission's matching priors. Earlier writes from the
+  same output remain.
 - No shared vector format covers the derivation host. Both witnesses hold the same tests with the
   same inputs and the same expected negations.

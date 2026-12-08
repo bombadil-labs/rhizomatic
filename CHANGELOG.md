@@ -57,14 +57,16 @@ version.
   context)` pairs, each the same number of times. SPEC-7 §5 states this rule.
 - Before, each host joined the pairs with U+0001 and U+0002. Two different lists of pairs could
   give one joined key.
-- A caller sees a different answer when an entity id under a keyed context holds U+0001 or U+0002.
-- A caller also sees a different answer when a context in the keyed set holds U+0001 or U+0002.
-- In both cases, a new emission could negate a prior about other subjects. Both hosts now leave
+- A caller sees a different answer only where two old joined keys collided. That needs U+0001 or
+  U+0002 in an entity id under a keyed context, or in a context of the keyed set.
+- In such a case, a new emission could negate a prior about other subjects. Both hosts now leave
   that prior live.
 - TypeScript also sorted the pairs in another order than Rust. So the two hosts could negate
   different priors. They now agree.
-- The key is never stored or signed. No delta id and no stored byte changes. ERRATA-7 G12
-  records the change.
+- The key is never stored or signed. Existing deltas keep their IDs. Replaying a former collision
+  can change a later negation's target and ID. ERRATA-7 G12 records the change.
+- When signing fails, Rust now preserves that emission's matching priors. Earlier writes from the
+  same output remain.
 
 ## 0.12.0-next.0 — 2026-12-02
 
