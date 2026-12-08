@@ -591,13 +591,13 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
     await (await openSqliteStore(path, { busyTimeoutMs: 0 })).close();
   });
 
-  it("a transient engine error says ask again; an error that repeats does not", async () => {
+  it("a transient engine error says ask again; any other engine error does not", async () => {
     const store = await fixture.open();
     const w = await writer(store);
     await w.append([fact("x", 1)]);
     // The engine's codes, raised from the test side by the statement that begins a write.
     // Reading 105: busy, locked, the log's index, an interrupt and a failed allocation invite a
-    // retry. A failed lock call (`SQLITE_IOERR_LOCK`) is not a lost race and does not.
+    // retry. A failed lock call (`SQLITE_IOERR_LOCK`) is not a lock conflict and does not.
     const probe = new Database(":memory:");
     const statement = Object.getPrototypeOf(probe.prepare("SELECT 1")) as {
       run: (this: Database.Statement, ...args: unknown[]) => unknown;
@@ -616,9 +616,11 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
       "SQLITE_NOMEM",
       "SQLITE_IOERR_NOMEM",
     ];
-    // A lasting code, and a name that only begins like a transient one: neither invites a retry.
+    // Any other code, a name that only begins like a transient one, and a transient name after a
+    // prefix: none invites a retry.
     const lasting = [
       "SQLITE_IOERR_LOCK",
+      "SQLITE_ABORT",
       "SQLITE_IOERR_RDLOCK",
       "SQLITE_CONSTRAINT_UNIQUE",
       "SQLITE_CORRUPT",
@@ -641,6 +643,7 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
       "SQLITE_INTERRUPT_X",
       "SQLITE_NOMEM_X",
       "SQLITE_IOERR_NOMEM_X",
+      "X_SQLITE_BUSY",
     ];
     const told: Record<string, string> = {};
     try {
@@ -832,7 +835,7 @@ describe("the Exporter on the SQLite store", () => {
     probe.close();
     const all = statement.all;
     const stopped =
-      "This export listing stopped. Calling next again answers done; start a new listing from openAdmin().";
+      "This export listing stopped. Calling next again answers done. To list again, start a new listing from openAdmin().";
     const seen: Record<string, unknown> = {};
     try {
       for (const [name, key, open] of listings)

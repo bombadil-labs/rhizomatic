@@ -70,9 +70,9 @@ version.
   `SQLITE_IOERR_LOCK` its refusal now begins with the text of a lasting error.
 - A listing of `openAdmin()` (`peers`, `storedIds`, `peer(id).ids` and `peer(id).deltas`) that
   is refused part-way no longer says "ask again". The refusal ends the listing, and its `next`
-  answers done. The text now ends `This export listing stopped. Calling next again answers done;
-  start a new listing from openAdmin().` Before, a host that asked again got a short listing and
-  no error.
+  answers done. The text now ends `This export listing stopped. Calling next again answers done.
+  To list again, start a new listing from openAdmin().` Before, a host that asked again got a
+  short listing and no error.
 - The refusal code stays `store-unavailable`, and no API changes.
 - SPEC-18 reading 105 now states the rule, the transient classes, the present list of SQLite
   codes, and the rule for a listing.
