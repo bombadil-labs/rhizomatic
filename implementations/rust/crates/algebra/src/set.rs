@@ -210,6 +210,17 @@ where
     visiting: BTreeSet<String>,
 }
 
+// One open step of a walk: the delta, its negators and the next one to read, the effective
+// negations so far, and the negation whose own walk the step waits on.
+struct WalkFrame {
+    id: String,
+    target: Delta,
+    negators: Vec<String>,
+    next: usize,
+    effective: Vec<Delta>,
+    waiting: Option<Delta>,
+}
+
 impl<S, F> NegationReader<'_, S, F>
 where
     S: DeltaSource + ?Sized,
@@ -218,23 +229,34 @@ where
     /// Effective direct negations, in ascending delta-id order. Target validity is independent.
     /// The suppression callback must not invoke this reader recursively; compute trust first.
     ///
+    /// The walk keeps its own stack, so a chain of any length does not grow the call stack
+    /// (issue #211). It makes the same calls on the source and the suppression rule, in the same
+    /// order, as the recursive form: each frame reads its negators in order and asks about each
+    /// one in turn.
+    ///
     /// # Panics
     ///
     /// Panics on a negation cycle. Content-addressed deltas cannot form one, so a cycle means
     /// the source broke the [`DeltaSource`] contract; an answer would depend on the walk order.
     pub fn witnesses(&mut self, id: &str) -> Vec<Delta> {
-        if let Some(cached) = self.memo.get(id) {
-            return cached.clone();
-        }
-        let Some(target) = self.source.get(id).cloned() else {
-            return Vec::new();
-        };
-        assert!(
-            self.visiting.insert(id.to_string()),
-            "negation cycle: the delta source holds deltas that are not content-addressed"
-        );
-        let mut effective = Vec::new();
-        for negation_id in self.source.negators(id) {
+        let mut stack: Vec<WalkFrame> = Vec::new();
+        // The answer of the walk that just ended, for the negation that the top frame waits on.
+        let mut answer = self.open(id, &mut stack);
+        while let Some(frame) = stack.last_mut() {
+            if let Some(done) = answer.take() {
+                let waiting = frame.waiting.take().expect("a frame waits on its negation");
+                if done.is_empty() {
+                    frame.effective.push(waiting);
+                }
+            }
+            let Some(negation_id) = frame.negators.get(frame.next).cloned() else {
+                let frame = stack.pop().expect("the top frame exists");
+                self.visiting.remove(&frame.id);
+                self.memo.insert(frame.id, frame.effective.clone());
+                answer = Some(frame.effective);
+                continue;
+            };
+            frame.next += 1;
             let Some(negation) = self.source.get(&negation_id).cloned() else {
                 continue;
             };
@@ -246,14 +268,37 @@ where
             {
                 continue;
             }
-            if !(self.suppression)(&negation, &target) || !self.witnesses(&negation_id).is_empty() {
+            if !(self.suppression)(&negation, &frame.target) {
                 continue;
             }
-            effective.push(negation);
+            frame.waiting = Some(negation);
+            answer = self.open(&negation_id, &mut stack);
         }
-        self.visiting.remove(id);
-        self.memo.insert(id.to_string(), effective.clone());
-        effective
+        answer.expect("the walk ends with an answer")
+    }
+
+    // One step of the walk for `id`, as the recursive form would call it. Answers when the
+    // answer is known; otherwise pushes a frame for `id` onto `stack` and answers `None`.
+    fn open(&mut self, id: &str, stack: &mut Vec<WalkFrame>) -> Option<Vec<Delta>> {
+        if let Some(cached) = self.memo.get(id) {
+            return Some(cached.clone());
+        }
+        let Some(target) = self.source.get(id).cloned() else {
+            return Some(Vec::new());
+        };
+        assert!(
+            self.visiting.insert(id.to_string()),
+            "negation cycle: the delta source holds deltas that are not content-addressed"
+        );
+        stack.push(WalkFrame {
+            id: id.to_string(),
+            target,
+            negators: self.source.negators(id),
+            next: 0,
+            effective: Vec::new(),
+            waiting: None,
+        });
+        None
     }
 
     pub fn is_negated(&mut self, id: &str) -> bool {

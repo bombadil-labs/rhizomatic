@@ -11,7 +11,14 @@ import {
 } from "../packages/algebra/src/resolve/eval.js";
 import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 import { evalPred, type Pred } from "../packages/algebra/src/syntax/pred.js";
-import { DeltaSet, fork, makeDelta, merge } from "../packages/algebra/src/delta/set.js";
+import {
+  DeltaSet,
+  fork,
+  holdChecked,
+  makeDelta,
+  makeNegationClaims,
+  merge,
+} from "../packages/algebra/src/delta/set.js";
 import { parsePred, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import type { Claims, Delta, Pointer } from "../packages/algebra/src/delta/types.js";
 
@@ -281,4 +288,158 @@ describe("byte-honest strings at the boundary (ERRATA D16)", () => {
     // honesty as image/PNG vs image/png, D12): different bytes, different claims
     expect(decomposed.id).not.toBe(composed.id);
   });
+});
+
+// --- a long negation chain (SPEC-2 §4.3, issue #211) ---------------------------------------------
+
+// Any author can write a chain: d0, a negation of d0, a negation of that negation, and so on. The
+// walk must not grow the call stack with the chain. The old recursive walk threw a RangeError at
+// about 2,700 negations.
+describe("mask over a long negation chain (SPEC-2 §4.3, issue #211)", () => {
+  const NEGATIONS = 50_001; // odd: d0 is negated
+  const chain: Delta[] = [
+    makeDelta({
+      timestamp: 1,
+      validFrom: 1,
+      author: "alice",
+      pointers: [{ role: "name", target: { kind: "entity", entity: { id: "e" } } }],
+    }),
+  ];
+  for (let i = 1; i <= NEGATIONS; i++) {
+    chain.push(makeDelta(makeNegationClaims("bob", 1, chain[i - 1]!.id)));
+  }
+  // A fixed-seed shuffle (xorshift32), so the arrival order is the same on every run.
+  const shuffled = (deltas: readonly Delta[]): Delta[] => {
+    const out = [...deltas];
+    let s = 0x2545f491;
+    for (let i = out.length - 1; i > 0; i--) {
+      s ^= s << 13;
+      s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      s >>>= 0;
+      const j = s % (i + 1);
+      [out[i], out[j]] = [out[j]!, out[i]!];
+    }
+    return out;
+  };
+  const mask = (policy: Extract<Term, { kind: "mask" }>["policy"], set: DeltaSet) =>
+    asDSet(evalTerm({ kind: "mask", policy, of: { kind: "input" } }, set, 2));
+  // On an unbranched chain of n negations, d_i stands exactly when n - i is even.
+  const standing = (n: number): string[] =>
+    chain
+      .slice(0, n + 1)
+      .filter((_, i) => (n - i) % 2 === 0)
+      .map((d) => d.id)
+      .sort();
+
+  const orders: Array<[string, (d: readonly Delta[]) => Delta[]]> = [
+    ["in chain order", (d) => [...d]],
+    ["in reverse order", (d) => [...d].reverse()],
+    ["shuffled with a fixed seed", shuffled],
+  ];
+  for (const [name, order] of orders) {
+    it(`drop gives the parity answer for odd and even chains, ${name}`, () => {
+      for (const n of [NEGATIONS, NEGATIONS - 1]) {
+        const out = mask({ kind: "drop" }, DeltaSet.from(order(chain.slice(0, n + 1))));
+        expect(out.set.has(chain[0]!.id)).toBe(n % 2 === 0);
+        expect(out.set.ids()).toEqual(standing(n));
+      }
+    }, 60_000);
+  }
+
+  it("trust(true) and annotate agree with drop on the chain", () => {
+    const set = DeltaSet.from(chain);
+    const kept = standing(NEGATIONS);
+    const keptSet = new Set(kept);
+    expect(mask({ kind: "trust", pred: { kind: "true" } }, set).set.ids()).toEqual(kept);
+    const annotated = mask({ kind: "annotate" }, set);
+    expect(annotated.set.size).toBe(chain.length);
+    expect([...annotated.negated].sort()).toEqual(
+      chain
+        .map((d) => d.id)
+        .filter((id) => !keptSet.has(id))
+        .sort(),
+    );
+  }, 60_000);
+});
+
+// --- the in-progress rule of mask on a negation cycle (SPEC-2 §4.3, ERRATA-2 E26) -----------------
+
+// A verified set cannot hold a cycle: each id hashes its claims. These deltas carry forged ids,
+// held without the check, to pin what the walk answers when it meets a delta that is in progress.
+// The answer depends on the delta where the walk starts: the first member in arrival order. The
+// Rust witness pins the same answers for the same graphs (`eval.rs`, unit test
+// `mask_on_a_negation_cycle_depends_on_the_start`).
+describe("mask on a negation cycle: the answer depends on the start (E26 guard)", () => {
+  const forged = (id: string, negated: string): Delta => ({
+    id,
+    claims: {
+      timestamp: 1,
+      validFrom: 1,
+      author: "a",
+      pointers: [{ role: "negates", target: { kind: "delta", deltaRef: { delta: negated } } }],
+    },
+  });
+  // Each entry: the graph as "x negates y" pairs, the start, and the members that stand.
+  const cases: Array<[string, Array<[string, string]>, string, string[]]> = [
+    [
+      "two, from a",
+      [
+        ["a", "b"],
+        ["b", "a"],
+      ],
+      "a",
+      ["a"],
+    ],
+    [
+      "two, from b",
+      [
+        ["a", "b"],
+        ["b", "a"],
+      ],
+      "b",
+      ["b"],
+    ],
+    [
+      "three, from a",
+      [
+        ["b", "a"],
+        ["c", "b"],
+        ["a", "c"],
+      ],
+      "a",
+      ["b"],
+    ],
+    [
+      "three, from b",
+      [
+        ["b", "a"],
+        ["c", "b"],
+        ["a", "c"],
+      ],
+      "b",
+      ["c"],
+    ],
+    [
+      "three, from c",
+      [
+        ["b", "a"],
+        ["c", "b"],
+        ["a", "c"],
+      ],
+      "c",
+      ["a"],
+    ],
+  ];
+  for (const [name, edges, start, standing] of cases) {
+    it(`a cycle of ${name} keeps ${standing.join(", ")}`, () => {
+      const deltas = edges.map(([x, y]) => forged(x, y));
+      const set = new DeltaSet();
+      for (const d of deltas.filter((d) => d.id === start)) holdChecked(set, d);
+      for (const d of deltas.filter((d) => d.id !== start)) holdChecked(set, d);
+      const term: Term = { kind: "mask", policy: { kind: "drop" }, of: { kind: "input" } };
+      expect(asDSet(evalTerm(term, set, 2)).set.ids()).toEqual(standing);
+    });
+  }
 });

@@ -112,21 +112,49 @@ fn dset_result(set: DeltaSet) -> EvalResult {
     }
 }
 
+/// The walk keeps its own stack, so a chain of any length does not grow the call stack (issue
+/// #211). Each frame is one call of the recursive form `negators(id).any(|n| !negated(n))`: it
+/// visits the negators in order and stops at the first one that stands.
 fn is_negated(
-    id: &str,
+    start: &str,
     negators: &HashMap<String, Vec<String>>,
     memo: &mut HashMap<String, bool>,
 ) -> bool {
-    if let Some(&v) = memo.get(id) {
+    if let Some(&v) = memo.get(start) {
         return v;
     }
-    // Guard: cycles are impossible with verified ids, but degrade safely (E5).
-    memo.insert(id.to_string(), false);
-    let result = negators
-        .get(id)
-        .is_some_and(|ns| ns.iter().any(|nid| !is_negated(nid, negators, memo)));
-    memo.insert(id.to_string(), result);
-    result
+    let none: &[String] = &[];
+    let list = |id: &str| negators.get(id).map_or(none, Vec::as_slice);
+    // Guard: cycles are impossible with verified ids, but degrade safely (E5). An id in
+    // progress answers "not negated" from the memo.
+    memo.insert(start.to_string(), false);
+    let mut stack: Vec<(&str, &[String], usize)> = vec![(start, list(start), 0)];
+    // The answer of the frame that just ended, or of a memo hit, for the frame now on top.
+    let mut answer: Option<bool> = None;
+    while let Some(frame) = stack.last_mut() {
+        if answer == Some(false) {
+            // A standing negator: this delta is negated, and its frame ends.
+            memo.insert(frame.0.to_string(), true);
+            stack.pop();
+            answer = Some(true);
+            continue;
+        }
+        answer = None;
+        let Some(nid) = frame.1.get(frame.2) else {
+            memo.insert(frame.0.to_string(), false);
+            stack.pop();
+            answer = Some(false);
+            continue;
+        };
+        frame.2 += 1;
+        if let Some(&known) = memo.get(nid.as_str()) {
+            answer = Some(known);
+            continue;
+        }
+        memo.insert(nid.clone(), false);
+        stack.push((nid.as_str(), list(nid), 0));
+    }
+    memo[start]
 }
 
 /// negated(d, D) per SPEC-2 §4.3, over candidate negations restricted by `trusted` (E4).
@@ -1499,4 +1527,43 @@ fn a_budget_turns_the_child_memo_off() {
     let (free, gets, puts) = run(&EvalScope::native(false));
     assert!(gets > 0 && puts > 0, "without a budget the memo is called");
     assert_eq!(bounded, free);
+}
+
+/// The in-progress rule of `mask` on a negation cycle (SPEC-2 §4.3, ERRATA-2 E26). A verified set
+/// cannot hold a cycle, so this test calls the walk with a negator map. `compute_negated` asks
+/// about each member in id order; here the first id asked is the start. The answer depends on
+/// the start. The TypeScript test "mask on a negation cycle: the answer depends on the start" pins
+/// the same answers for the same graphs.
+#[cfg(test)]
+#[test]
+fn mask_on_a_negation_cycle_depends_on_the_start() {
+    let two = [("a", "b"), ("b", "a")];
+    let three = [("b", "a"), ("c", "b"), ("a", "c")];
+    // Each case: the graph as "x negates y" pairs, the start, and the members that stand.
+    type Case<'a> = (&'a [(&'a str, &'a str)], &'a str, &'a [&'a str]);
+    let cases: [Case; 5] = [
+        (&two, "a", &["a"]),
+        (&two, "b", &["b"]),
+        (&three, "a", &["b"]),
+        (&three, "b", &["c"]),
+        (&three, "c", &["a"]),
+    ];
+    for (edges, start, standing) in cases {
+        let mut negators: HashMap<String, Vec<String>> = HashMap::new();
+        for (x, y) in edges {
+            negators
+                .entry(y.to_string())
+                .or_default()
+                .push(x.to_string());
+        }
+        let mut order: Vec<&str> = vec![start];
+        order.extend(edges.iter().map(|(x, _)| *x).filter(|x| x != &start));
+        let mut memo = HashMap::new();
+        let mut kept: Vec<&str> = order
+            .into_iter()
+            .filter(|id| !is_negated(id, &negators, &mut memo))
+            .collect();
+        kept.sort();
+        assert_eq!(kept, standing, "start {start}");
+    }
 }

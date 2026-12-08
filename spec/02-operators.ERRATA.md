@@ -438,14 +438,36 @@ acyclic. That reason is not enough.
   hash collision. A verified cycle would require mutually consistent content addresses around the
   cycle. Evaluation assumes constructing such a cycle is infeasible.
 - **The guard.** On revisiting an in-progress delta, both evaluators return 'not negated'. The
-  guard does not limit the depth along distinct deltas (issue #211).
+  guard does not limit the depth along distinct deltas.
+- **Chain length (2026-12-08, issue #211).** Any author can write a chain of negations. Each one
+  is an ordinary delta. Both witnesses walked the chain by recursion, one call per delta. Each
+  limit below is the length where a chain in order first failed:
+  - TypeScript `mask` walk: a `RangeError` at about 2,700 negations.
+  - TypeScript negation reader: a `RangeError` at about 3,400 negations.
+  - Rust negation reader: a stack overflow aborted the process. It came at about 3,400
+    negations on a 2 MiB thread, as the HTTP binding uses, and at about 13,800 on the 8 MiB
+    main thread.
+  - Rust `mask` walk: an abort at about 41,000 negations on a 2 MiB thread, and at about
+    79,000 on the 8 MiB main thread. These are release builds on the test machine.
+
+  §4.3 now says that an evaluator answers for a chain of any length that it holds. Both
+  witnesses now walk with their own stack. The memo and the in-progress rule do not change. The
+  reader makes the same calls on its source and its suppression rule, in the same order. On
+  failure, the TypeScript reader closes each open iterator and clears its mark, innermost first.
+  The Rust reader has no error path from its source. After a panic of the source, a second read
+  with the same reader reports a cycle, as before this change (a test marked `gap` pins it).
+  So every input that the old code answered gets the same answer, and no vector changes. A chain
+  longer than the old limits now gets an answer in place of a crash. A test in each witness
+  evaluates a chain of 50,001 negations. Another pins the answers of `mask` on a cycle of two
+  and of three, from each start.
 - **The parity rule.** The old text said "Even-length chains reinstate; odd-length suppress."
   That holds only on an unbranched chain. With branches, any standing direct negator suppresses
   its target. The Lean theorem `negated_reinstatement` also assumes a unique negator.
 - **Source.** The Lean 4 model by stevefan found the gap. The structure `BoundedCausal` in
   `formal/Rhizomatic/Core.lean` assumes a bounded causal rank for this reason.
-- **Effect.** No implementation changes. Each store holds a finite set, so no witness was wrong.
-  No vector changes. Only the spec text changes.
+- **Effect of the amendment of 2026-12-07.** No implementation changes. Each store holds a
+  finite set, so no witness was wrong. No vector changes. Only the spec text changes. The change
+  of 2026-12-08 (chain length, above) does change both witnesses.
 
 ## E27 — An HView entry's claims map holds `author`, `pointers` and `timestamp` only (2026-12-07, issue #178)
 

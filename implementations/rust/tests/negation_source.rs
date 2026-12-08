@@ -484,3 +484,183 @@ fn a_negator_the_source_lists_but_cannot_get_is_not_counted() {
     let mut reader = negation_reader(&both, 10.0, any_author).unwrap();
     assert_eq!(ids(&reader.witnesses("x")), vec!["held".to_string()]);
 }
+
+// Any author can write a chain: d0, a negation of d0, a negation of that negation, and so on. The
+// reader must not grow the call stack with the chain. The old recursive walk overflowed the
+// stack of a 2 MiB thread at about 3,400 negations (SPEC-2 §4.3, issue #211).
+#[test]
+fn a_long_negation_chain_reads_by_parity_without_overflowing_the_stack() {
+    const NEGATIONS: usize = 50_001; // odd: d0 is negated, d1 stands
+    let mut chain = vec![about("e0", "root", 1.0)];
+    for i in 1..=NEGATIONS {
+        let next = negation("ann", 1.0, &chain[i - 1]);
+        chain.push(next);
+    }
+    let mut reactor = Reactor::new();
+    for d in &chain {
+        assert_eq!(reactor.ingest(d.clone()), IngestResult::Accepted);
+    }
+    // Each reader starts its walk at the id it is first asked about.
+    assert!(reactor
+        .negation_reader(10.0, any_author)
+        .unwrap()
+        .is_negated(&chain[0].id));
+    assert!(!reactor
+        .negation_reader(10.0, any_author)
+        .unwrap()
+        .is_negated(&chain[1].id));
+    assert_eq!(
+        ids(&negation_witnesses(&reactor, &chain[0].id, 10.0, any_author).unwrap()),
+        vec![chain[1].id.clone()]
+    );
+    let mut free = negation_predicate(&reactor, 10.0, any_author).unwrap();
+    let firsts: Vec<bool> = chain[..4].iter().map(|d| free(&d.id)).collect();
+    assert_eq!(firsts, vec![true, false, true, false]);
+    assert!(!free(&chain[NEGATIONS].id));
+}
+
+// A source that records each call, in one list with the calls of the suppression rule.
+struct Recording<'a> {
+    held: Vec<Delta>,
+    negators: Vec<(&'static str, Vec<&'static str>)>,
+    log: &'a std::cell::RefCell<Vec<String>>,
+}
+
+impl DeltaSource for Recording<'_> {
+    fn get(&self, id: &str) -> Option<&Delta> {
+        self.log.borrow_mut().push(format!("get {id}"));
+        self.held.iter().find(|delta| delta.id == id)
+    }
+    fn targets(&self, _entity: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn negators(&self, id: &str) -> Vec<String> {
+        self.log.borrow_mut().push(format!("negators {id}"));
+        self.negators
+            .iter()
+            .filter(|(target, _)| *target == id)
+            .flat_map(|(_, ids)| ids.iter().map(|id| id.to_string()))
+            .collect()
+    }
+}
+
+// The recursive reader of f970493d made these calls in this order. The walk with its own stack
+// keeps them (issue #211, review round 1). The TypeScript test of the same name uses this graph.
+#[test]
+fn the_reader_makes_the_same_calls_on_the_source_and_the_rule_in_the_same_order() {
+    // t has six listed negators: n1 is itself negated by m; n2 is not valid yet; x is not held;
+    // the rule refuses n3; n4 is negated by m, whose answer is then in the memo; n5 stands.
+    let now = about("e0", "ann", 1.0);
+    let later = about("e0", "ann", 5.0);
+    let log = std::cell::RefCell::new(Vec::new());
+    let source = Recording {
+        held: vec![
+            forged("t", &now),
+            forged("n1", &now),
+            forged("n2", &later),
+            forged("n3", &now),
+            forged("n4", &now),
+            forged("n5", &now),
+            forged("m", &now),
+        ],
+        negators: vec![
+            ("t", vec!["n1", "n2", "x", "n3", "n4", "n5"]),
+            ("n1", vec!["m"]),
+            ("n4", vec!["m"]),
+        ],
+        log: &log,
+    };
+    let rule = |negation: &Delta, target: &Delta| {
+        log.borrow_mut()
+            .push(format!("suppression {} on {}", negation.id, target.id));
+        negation.id != "n3"
+    };
+    let mut reader = negation_reader(&source, 2.0, rule).unwrap();
+    assert_eq!(ids(&reader.witnesses("t")), vec!["n5".to_string()]);
+    let expected = [
+        "get t",
+        "negators t",
+        "get n1",
+        "suppression n1 on t",
+        "get n1",
+        "negators n1",
+        "get m",
+        "suppression m on n1",
+        "get m",
+        "negators m",
+        "get n2",
+        "get x",
+        "get n3",
+        "suppression n3 on t",
+        "get n4",
+        "suppression n4 on t",
+        "get n4",
+        "negators n4",
+        "get m",
+        "suppression m on n4",
+        "get n5",
+        "suppression n5 on t",
+        "get n5",
+        "negators n5",
+    ];
+    assert_eq!(*log.borrow(), expected);
+    // A second read of an answered id makes no call.
+    log.borrow_mut().clear();
+    assert_eq!(ids(&reader.witnesses("t")), vec!["n5".to_string()]);
+    assert!(log.borrow().is_empty());
+}
+
+// A source that panics on its first call of `negators(b)`. A Rust source cannot return an error:
+// `DeltaSource` has no error type, so a panic is its only failure.
+struct PanicsOnce {
+    inner: Stub,
+    failed: std::cell::Cell<bool>,
+}
+
+impl DeltaSource for PanicsOnce {
+    fn get(&self, id: &str) -> Option<&Delta> {
+        self.inner.get(id)
+    }
+    fn targets(&self, entity: &str) -> Vec<String> {
+        self.inner.targets(entity)
+    }
+    fn negators(&self, id: &str) -> Vec<String> {
+        if id == "b" && !self.failed.replace(true) {
+            panic!("busy");
+        }
+        self.inner.negators(id)
+    }
+}
+
+/// [gap: a reader used again after a caught panic of its source reports a false cycle] The
+/// TypeScript reader answers here, because a TypeScript source can throw an ordinary error. The
+/// recursive Rust reader of f970493d gave this same answer: a panic leaves the in-progress marks
+/// set. A new reader answers right.
+#[test]
+fn gap_a_reader_used_again_after_a_caught_source_panic_reports_a_false_cycle() {
+    let any = about("e0", "ann", 1.0);
+    let source = PanicsOnce {
+        inner: Stub {
+            held: vec![forged("a", &any), forged("b", &any)],
+            negators: vec![("a", vec!["b"])],
+        },
+        failed: std::cell::Cell::new(false),
+    };
+    let message = |payload: Box<dyn std::any::Any + Send>| {
+        payload
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_default()
+    };
+    let mut reader = negation_reader(&source, 2.0, any_author).unwrap();
+    let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reader.witnesses("a")));
+    assert_eq!(message(first.unwrap_err()), "busy");
+    let again = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reader.witnesses("a")));
+    assert_eq!(
+        message(again.unwrap_err()),
+        "negation cycle: the delta source holds deltas that are not content-addressed"
+    );
+    let mut fresh = negation_reader(&source, 2.0, any_author).unwrap();
+    assert_eq!(ids(&fresh.witnesses("a")), vec!["b".to_string()]);
+}

@@ -342,3 +342,84 @@ fn admits_both_spellings_as_distinct_claims() {
     assert!(decomposed.id.starts_with("1e20"));
     assert_ne!(composed.id, decomposed.id);
 }
+
+// --- a long negation chain (SPEC-2 §4.3, issue #211) ---------------------------------------------
+
+// Any author can write a chain: d0, a negation of d0, a negation of that negation, and so on. The
+// walk must not grow the call stack with the chain. The old recursive walk overflowed the stack
+// of a 2 MiB thread at about 41,000 negations in a release build, and earlier in a debug build.
+// The set enumerates by id, so arrival order cannot change the walk; the test checks two orders.
+fn negation_chain(negations: usize) -> Vec<Delta> {
+    let mut chain = vec![make_delta(
+        Claims {
+            timestamp: 1.0,
+            valid_from: 1.0,
+            valid_until: None,
+            author: "alice".to_string(),
+            pointers: vec![Pointer {
+                role: "name".to_string(),
+                target: Target::Entity(EntityRef {
+                    id: "e".to_string(),
+                    context: None,
+                }),
+            }],
+        },
+        None,
+    )
+    .unwrap()];
+    for i in 1..=negations {
+        let claims = rhizomatic::set::make_negation_claims("bob", 1.0, &chain[i - 1].id, None);
+        chain.push(make_delta(claims, None).unwrap());
+    }
+    chain
+}
+
+fn masked(policy: MaskPolicy, set: &DeltaSet) -> (DeltaSet, BTreeSet<String>) {
+    let term = Term::Mask {
+        policy,
+        of: Box::new(Term::Input),
+    };
+    match eval_term(&term, set, None, None, None).unwrap() {
+        EvalResult::DSet { set, negated, .. } => (set, negated),
+        _ => panic!("expected a DSet result"),
+    }
+}
+
+// On an unbranched chain of n negations, d_i stands exactly when n - i is even.
+fn standing(chain: &[Delta], n: usize) -> Vec<String> {
+    let mut ids: Vec<String> = chain[..=n]
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| (n - i).is_multiple_of(2))
+        .map(|(_, d)| d.id.clone())
+        .collect();
+    ids.sort();
+    ids
+}
+
+#[test]
+fn mask_gives_the_parity_answer_on_a_long_negation_chain() {
+    const NEGATIONS: usize = 50_001; // odd: d0 is negated
+    let chain = negation_chain(NEGATIONS);
+    for n in [NEGATIONS, NEGATIONS - 1] {
+        let in_order = DeltaSet::from_deltas(chain[..=n].iter().cloned()).unwrap();
+        let reversed = DeltaSet::from_deltas(chain[..=n].iter().rev().cloned()).unwrap();
+        for set in [&in_order, &reversed] {
+            let (out, _) = masked(MaskPolicy::Drop, set);
+            assert_eq!(out.contains(&chain[0].id), n.is_multiple_of(2));
+            assert_eq!(out.ids(), standing(&chain, n));
+        }
+    }
+    let set = DeltaSet::from_deltas(chain.iter().cloned()).unwrap();
+    let kept = standing(&chain, NEGATIONS);
+    assert_eq!(masked(MaskPolicy::Trust(Pred::True), &set).0.ids(), kept);
+    let (annotated, negated) = masked(MaskPolicy::Annotate, &set);
+    assert_eq!(annotated.len(), chain.len());
+    let kept: BTreeSet<String> = kept.into_iter().collect();
+    let expected: BTreeSet<String> = chain
+        .iter()
+        .map(|d| d.id.clone())
+        .filter(|id| !kept.contains(id))
+        .collect();
+    assert_eq!(negated, expected);
+}

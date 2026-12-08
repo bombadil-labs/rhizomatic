@@ -110,7 +110,7 @@ examples/       fixtures and the export inventory generator (command_inventory.r
   functions that a higher tier calls (D-6).
 - `rustMap` in `../../tools/package-boundary-scan.mjs` gives each module its crate.
   `../../docs/package-graph.md` says how to add a module.
-- Unit tests stay in their files: `algebra` has 2, `store` 26 and `peer` 1.
+- Unit tests stay in their files: `algebra` has 3, `store` 26 and `peer` 1.
 - The facade's `tests/` holds the two test programs. `examples/command_fixture.rs` is also a test
   target (`test = true` in `Cargo.toml`) and holds 5 tests.
 

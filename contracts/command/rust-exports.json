@@ -11582,18 +11582,12 @@
     },
     {
       "crate": "rhizomatic-algebra",
-      "definedAt": "crate::eval::is_negated",
-      "definitionOwner": "resolve",
-      "form": "syn-resolved-path",
+      "form": "syn-external-path",
       "owner": "resolve",
-      "rawTarget": "crate::eval::is_negated",
-      "resolvedTarget": "crate::eval::is_negated",
-      "route": "eval",
       "source": "implementations/rust/crates/algebra/src/eval.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "is_negated",
-      "target": "crate::eval::is_negated",
-      "targetOwner": "resolve"
+      "target": "std::collections::HashMap"
     },
     {
       "crate": "rhizomatic-algebra",
@@ -11602,7 +11596,18 @@
       "source": "implementations/rust/crates/algebra/src/eval.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "is_negated",
-      "target": "std::collections::HashMap"
+      "target": "std::vec::Vec::as_slice"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "macro-region",
+      "macros": [
+        "vec"
+      ],
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "is_negated"
     },
     {
       "crate": "rhizomatic-algebra",
@@ -17345,6 +17350,76 @@
       "source": "implementations/rust/crates/algebra/src/eval.rs",
       "status": "parsed-known-macro-arguments",
       "symbol": "a_budget_turns_the_child_memo_off"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "definedAt": "crate::eval::Case",
+      "definitionOwner": "resolve",
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::eval::Case",
+      "resolvedTarget": "crate::eval::Case",
+      "route": "eval",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "crate::eval::Case",
+      "targetOwner": "resolve"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "definedAt": "crate::eval::is_negated",
+      "definitionOwner": "resolve",
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::eval::is_negated",
+      "resolvedTarget": "crate::eval::is_negated",
+      "route": "eval",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "crate::eval::is_negated",
+      "targetOwner": "resolve"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "syn-external-path",
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "std::collections::HashMap"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "syn-external-path",
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "std::collections::HashMap::new"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "macro-region",
+      "macros": [
+        "assert_eq"
+      ],
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "macro-region",
+      "macros": [
+        "vec"
+      ],
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start"
     },
     {
       "crate": "rhizomatic-algebra",
@@ -40470,6 +40545,21 @@
     },
     {
       "crate": "rhizomatic-algebra",
+      "definedAt": "crate::types::Delta",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Delta",
+      "resolvedTarget": "crate::types::Delta",
+      "route": "types",
+      "source": "implementations/rust/crates/algebra/src/set.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "WalkFrame",
+      "target": "crate::types::Delta",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-algebra",
       "definedAt": "crate::set::DeltaSource",
       "definitionOwner": "delta",
       "form": "syn-resolved-path",
@@ -40539,8 +40629,77 @@
       "route": "set",
       "source": "implementations/rust/crates/algebra/src/set.rs",
       "sourceRegion": "semantic-owner",
+      "symbol": "NegationReader::open",
+      "target": "crate::set::NegationReader",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "definedAt": "crate::set::WalkFrame",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::set::WalkFrame",
+      "resolvedTarget": "crate::set::WalkFrame",
+      "route": "set",
+      "source": "implementations/rust/crates/algebra/src/set.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "NegationReader::open",
+      "target": "crate::set::WalkFrame",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "definedAt": "crate::types::Delta",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::types::Delta",
+      "resolvedTarget": "crate::types::Delta",
+      "route": "types",
+      "source": "implementations/rust/crates/algebra/src/set.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "NegationReader::open",
+      "target": "crate::types::Delta",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "syn-external-path",
+      "owner": "delta",
+      "source": "implementations/rust/crates/algebra/src/set.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "NegationReader::open",
+      "target": "std::vec::Vec::new"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "definedAt": "crate::set::NegationReader",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::set::NegationReader",
+      "resolvedTarget": "crate::set::NegationReader",
+      "route": "set",
+      "source": "implementations/rust/crates/algebra/src/set.rs",
+      "sourceRegion": "semantic-owner",
       "symbol": "NegationReader::witnesses",
       "target": "crate::set::NegationReader",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "definedAt": "crate::set::WalkFrame",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "delta",
+      "rawTarget": "crate::set::WalkFrame",
+      "resolvedTarget": "crate::set::WalkFrame",
+      "route": "set",
+      "source": "implementations/rust/crates/algebra/src/set.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "NegationReader::witnesses",
+      "target": "crate::set::WalkFrame",
       "targetOwner": "delta"
     },
     {
@@ -40576,7 +40735,7 @@
       "owner": "delta",
       "source": "implementations/rust/crates/algebra/src/set.rs",
       "status": "parsed-known-macro-arguments",
-      "symbol": "NegationReader::witnesses"
+      "symbol": "NegationReader::open"
     },
     {
       "crate": "rhizomatic-algebra",

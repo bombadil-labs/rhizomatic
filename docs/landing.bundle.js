@@ -1839,13 +1839,37 @@
       }
     }
     const memo = /* @__PURE__ */ new Map();
-    const isNegated = (id) => {
-      const cached = memo.get(id);
+    const isNegated = (start2) => {
+      const cached = memo.get(start2);
       if (cached !== void 0) return cached;
-      memo.set(id, false);
-      const result = (negators.get(id) ?? []).some((nid) => !isNegated(nid));
-      memo.set(id, result);
-      return result;
+      memo.set(start2, false);
+      const stack = [{ id: start2, negators: negators.get(start2) ?? [], next: 0 }];
+      let answer;
+      while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        if (answer === false) {
+          memo.set(frame.id, true);
+          stack.pop();
+          answer = true;
+          continue;
+        }
+        answer = void 0;
+        if (frame.next === frame.negators.length) {
+          memo.set(frame.id, false);
+          stack.pop();
+          answer = false;
+          continue;
+        }
+        const nid = frame.negators[frame.next++];
+        const known = memo.get(nid);
+        if (known !== void 0) {
+          answer = known;
+          continue;
+        }
+        memo.set(nid, false);
+        stack.push({ id: nid, negators: negators.get(nid) ?? [], next: 0 });
+      }
+      return memo.get(start2);
     };
     const out = /* @__PURE__ */ new Set();
     for (const delta of d) if (isNegated(delta.id)) out.add(delta.id);
