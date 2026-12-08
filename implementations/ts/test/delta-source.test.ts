@@ -734,6 +734,8 @@ describe("the negation reader's calls, failures and cleanup", () => {
           yield* lists[id] ?? [];
         } finally {
           log.push(`finally ${id}`);
+          // The test needs a cleanup that fails, to show that its error does not win.
+          // eslint-disable-next-line no-unsafe-finally
           if (failingCleanup) throw new Error(`cleanup ${id}`);
         }
       }
