@@ -484,3 +484,37 @@ fn a_negator_the_source_lists_but_cannot_get_is_not_counted() {
     let mut reader = negation_reader(&both, 10.0, any_author).unwrap();
     assert_eq!(ids(&reader.witnesses("x")), vec!["held".to_string()]);
 }
+
+// Any author can write a chain: d0, a negation of d0, a negation of that negation, and so on. The
+// reader must not grow the call stack with the chain. The old recursive walk overflowed the
+// stack of a 2 MiB thread at about 3,400 negations (SPEC-2 §4.3, issue #211).
+#[test]
+fn a_long_negation_chain_reads_by_parity_without_overflowing_the_stack() {
+    const NEGATIONS: usize = 50_001; // odd: d0 is negated, d1 stands
+    let mut chain = vec![about("e0", "root", 1.0)];
+    for i in 1..=NEGATIONS {
+        let next = negation("ann", 1.0, &chain[i - 1]);
+        chain.push(next);
+    }
+    let mut reactor = Reactor::new();
+    for d in &chain {
+        assert_eq!(reactor.ingest(d.clone()), IngestResult::Accepted);
+    }
+    // Each reader starts its walk at the id it is first asked about.
+    assert!(reactor
+        .negation_reader(10.0, any_author)
+        .unwrap()
+        .is_negated(&chain[0].id));
+    assert!(!reactor
+        .negation_reader(10.0, any_author)
+        .unwrap()
+        .is_negated(&chain[1].id));
+    assert_eq!(
+        ids(&negation_witnesses(&reactor, &chain[0].id, 10.0, any_author).unwrap()),
+        vec![chain[1].id.clone()]
+    );
+    let mut free = negation_predicate(&reactor, 10.0, any_author).unwrap();
+    let firsts: Vec<bool> = chain[..4].iter().map(|d| free(&d.id)).collect();
+    assert_eq!(firsts, vec![true, false, true, false]);
+    assert!(!free(&chain[NEGATIONS].id));
+}

@@ -122,6 +122,9 @@ function expectHView(r: EvalResult, op: string): HViewResult {
 
 // negated(d, D) per SPEC-2 §4.3, over candidate negations restricted by `trusted` (E4).
 // Memoized with an in-progress default of "not negated" (E5 recursion guard).
+// The walk keeps its own stack, so a chain of any length does not grow the call stack (issue
+// #211). Each frame is one call of the recursive form `negators(id).some((n) => !negated(n))`:
+// it visits the negators in order and stops at the first one that stands.
 function computeNegated(d: DeltaSet, trusted?: (n: Delta) => boolean): Set<string> {
   const negators = new Map<string, string[]>(); // target delta id -> negation delta ids
   for (const n of d) {
@@ -135,13 +138,41 @@ function computeNegated(d: DeltaSet, trusted?: (n: Delta) => boolean): Set<strin
     }
   }
   const memo = new Map<string, boolean>();
-  const isNegated = (id: string): boolean => {
-    const cached = memo.get(id);
+  const isNegated = (start: string): boolean => {
+    const cached = memo.get(start);
     if (cached !== undefined) return cached;
-    memo.set(id, false); // guard: cycles are impossible with verified ids, but degrade safely
-    const result = (negators.get(id) ?? []).some((nid) => !isNegated(nid));
-    memo.set(id, result);
-    return result;
+    // guard: cycles are impossible with verified ids, but degrade safely. An id in progress
+    // answers "not negated" from the memo.
+    memo.set(start, false);
+    const stack = [{ id: start, negators: negators.get(start) ?? [], next: 0 }];
+    // The answer of the frame that just ended, or of a memo hit, for the frame now on top.
+    let answer: boolean | undefined;
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]!;
+      if (answer === false) {
+        // A standing negator: this delta is negated, and its frame ends.
+        memo.set(frame.id, true);
+        stack.pop();
+        answer = true;
+        continue;
+      }
+      answer = undefined;
+      if (frame.next === frame.negators.length) {
+        memo.set(frame.id, false);
+        stack.pop();
+        answer = false;
+        continue;
+      }
+      const nid = frame.negators[frame.next++]!;
+      const known = memo.get(nid);
+      if (known !== undefined) {
+        answer = known;
+        continue;
+      }
+      memo.set(nid, false);
+      stack.push({ id: nid, negators: negators.get(nid) ?? [], next: 0 });
+    }
+    return memo.get(start)!;
   };
   const out = new Set<string>();
   for (const delta of d) if (isNegated(delta.id)) out.add(delta.id);

@@ -10,7 +10,7 @@ import {
   negationWitnesses,
   type Suppression,
 } from "../packages/algebra/src/delta/negation.js";
-import { makeDelta } from "../packages/algebra/src/delta/set.js";
+import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
 import type { DeltaSource } from "../packages/algebra/src/delta/source.js";
 import type { Delta, Pointer } from "../packages/algebra/src/delta/types.js";
 import { Reactor, makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
@@ -597,4 +597,33 @@ describe("negation readers over a source that breaks the contract", () => {
     // The reader never asked the suppression rule about the id it could not get.
     expect(calls).toEqual(["held"]);
   });
+});
+
+// Any author can write a chain: d0, a negation of d0, a negation of that negation, and so on. The
+// reader must not grow the call stack with the chain. The old recursive walk threw a RangeError
+// at about 3,400 negations (SPEC-2 §4.3, issue #211).
+describe("the negation reader over a long negation chain", () => {
+  const NEGATIONS = 50_001; // odd: d0 is negated, d1 stands
+  const reactor = new Reactor();
+  const chain: Delta[] = [
+    makeDelta({ timestamp: 1, validFrom: 0, author: ROOT, pointers: [entityPointer("e0")] }),
+  ];
+  for (let i = 1; i <= NEGATIONS; i++) {
+    chain.push(makeDelta(makeNegationClaims(AUTHORS[1]!, 1, chain[i - 1]!.id)));
+  }
+  for (const d of chain) {
+    if (reactor.ingest(d).status !== "accepted") throw new Error("the chain did not ingest");
+  }
+
+  it("gives the parity answer at both ends of the chain", () => {
+    // Each reader starts its walk at the id it is first asked about.
+    expect(reactor.negationPredicate(1, SUPPRESSIONS.always!)(chain[0]!.id)).toBe(true);
+    expect(reactor.negationPredicate(1, SUPPRESSIONS.always!)(chain[1]!.id)).toBe(false);
+    expect(idsOf(reactor.negationWitnesses(1, SUPPRESSIONS.always!)(chain[0]!.id))).toEqual([
+      chain[1]!.id,
+    ]);
+    const free = negationPredicate(reactor, 1, SUPPRESSIONS.always!);
+    expect(chain.slice(0, 4).map((d) => free(d.id))).toEqual([true, false, true, false]);
+    expect(free(chain[NEGATIONS]!.id)).toBe(false);
+  }, 60_000);
 });

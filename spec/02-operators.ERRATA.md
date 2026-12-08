@@ -438,7 +438,15 @@ acyclic. That reason is not enough.
   hash collision. A verified cycle would require mutually consistent content addresses around the
   cycle. Evaluation assumes constructing such a cycle is infeasible.
 - **The guard.** On revisiting an in-progress delta, both evaluators return 'not negated'. The
-  guard does not limit the depth along distinct deltas (issue #211).
+  guard does not limit the depth along distinct deltas.
+- **Chain length (2026-12-08, issue #211).** Any author can write a chain of negations. Each one
+  is an ordinary delta. Both witnesses walked the chain by recursion, one call per delta. The
+  TypeScript walk threw a `RangeError` at about 2,700 negations. The Rust walk aborted the
+  process with a stack overflow. On a 2 MiB thread, as the HTTP binding uses, that came at about
+  3,400 negations. §4.3 now says that an evaluator answers for a chain of any length that it
+  holds. Both witnesses now walk with their own stack. The memo and the in-progress rule do not
+  change. So no answer changes, and no vector changes. A test in each witness evaluates a chain
+  of 50,001 negations.
 - **The parity rule.** The old text said "Even-length chains reinstate; odd-length suppress."
   That holds only on an unbranched chain. With branches, any standing direct negator suppresses
   its target. The Lean theorem `negated_reinstatement` also assumes a unique negator.

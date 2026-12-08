@@ -112,21 +112,49 @@ fn dset_result(set: DeltaSet) -> EvalResult {
     }
 }
 
+/// The walk keeps its own stack, so a chain of any length does not grow the call stack (issue
+/// #211). Each frame is one call of the recursive form `negators(id).any(|n| !negated(n))`: it
+/// visits the negators in order and stops at the first one that stands.
 fn is_negated(
-    id: &str,
+    start: &str,
     negators: &HashMap<String, Vec<String>>,
     memo: &mut HashMap<String, bool>,
 ) -> bool {
-    if let Some(&v) = memo.get(id) {
+    if let Some(&v) = memo.get(start) {
         return v;
     }
-    // Guard: cycles are impossible with verified ids, but degrade safely (E5).
-    memo.insert(id.to_string(), false);
-    let result = negators
-        .get(id)
-        .is_some_and(|ns| ns.iter().any(|nid| !is_negated(nid, negators, memo)));
-    memo.insert(id.to_string(), result);
-    result
+    let none: &[String] = &[];
+    let list = |id: &str| negators.get(id).map_or(none, Vec::as_slice);
+    // Guard: cycles are impossible with verified ids, but degrade safely (E5). An id in
+    // progress answers "not negated" from the memo.
+    memo.insert(start.to_string(), false);
+    let mut stack: Vec<(&str, &[String], usize)> = vec![(start, list(start), 0)];
+    // The answer of the frame that just ended, or of a memo hit, for the frame now on top.
+    let mut answer: Option<bool> = None;
+    while let Some(frame) = stack.last_mut() {
+        if answer == Some(false) {
+            // A standing negator: this delta is negated, and its frame ends.
+            memo.insert(frame.0.to_string(), true);
+            stack.pop();
+            answer = Some(true);
+            continue;
+        }
+        answer = None;
+        let Some(nid) = frame.1.get(frame.2) else {
+            memo.insert(frame.0.to_string(), false);
+            stack.pop();
+            answer = Some(false);
+            continue;
+        };
+        frame.2 += 1;
+        if let Some(&known) = memo.get(nid.as_str()) {
+            answer = Some(known);
+            continue;
+        }
+        memo.insert(nid.clone(), false);
+        stack.push((nid.as_str(), list(nid), 0));
+    }
+    memo[start]
 }
 
 /// negated(d, D) per SPEC-2 §4.3, over candidate negations restricted by `trusted` (E4).
