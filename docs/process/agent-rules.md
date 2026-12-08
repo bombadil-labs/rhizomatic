@@ -34,8 +34,10 @@ test goes into the review.
 ### The machine
 
 - Ask the brief how many heavy commands can run at once. When it does not say, run one.
-- Use the build directory that the brief names. When it names none, set `CARGO_TARGET_DIR` to
-  one shared path, and run those builds one at a time.
+- Use the build directory that the brief names. When it names none, set `CARGO_TARGET_DIR` to a
+  directory of your own, outside the repository, and delete it when you finish.
+- Never build two worktrees in one build directory. Cargo can run a binary that it built from
+  the other worktree (`AGENTS.md`, "Build size").
 - Cargo is in `~/.cargo/bin`. Put it on `PATH`.
 - A timing rail measures time. Run it with no other heavy command beside it.
 - When a timing rail fails once, run it again alone. Report both runs.

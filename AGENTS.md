@@ -244,8 +244,12 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   rule").
 - Remove a worktree when its PR merges.
 - A reviewer deletes its `target` directory when it finishes.
-- To share one build directory between worktrees, set `CARGO_TARGET_DIR` to one path. Run those
-  builds one at a time.
+- Do not share one build directory between worktrees. Give each worktree its own
+  `CARGO_TARGET_DIR`, and delete that directory when the work ends.
+- On 2026-12-07 two builders shared one `CARGO_TARGET_DIR`. Each one ran a test binary that cargo
+  had built from the other worktree, and cargo did not build again from its own sources. One run
+  was a false red. One run tested the wrong code.
+- Run heavy builds one at a time on one machine, also when each has its own build directory.
 
 ## Probes
 
