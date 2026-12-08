@@ -247,10 +247,12 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # lakefile.toml sets warningAsError, so a `sorry` fails the build.
       - name: Build the model
         run: lake build
-      - name: Refuse sorryAx and custom axioms
-        run: lake env lean CheckAxioms.lean
+      # The audit also refuses a .lean file under formal/ that `import Rhizomatic` does not load.
+      - name: Refuse unchecked files, sorryAx and custom axioms
+        run: lake env lean -DwarningAsError=true CheckAxioms.lean
 
   contracts:
     name: Contracts, inventories and harness tests
