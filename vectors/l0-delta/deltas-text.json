@@ -1,0 +1,176 @@
+[
+  {
+    "name": "text-bom-leading-role",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in a role is part of the string)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "did:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "\ufefftag",
+          "target": "x"
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f72706469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c6566efbbbf7461676674617267657461786974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e20b36a0818c3f3bd98b6d54845cc21af1d1b884ded47af870941ac37a8e1deb71f"
+  },
+  {
+    "name": "text-bom-leading-string-target",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in a string primitive is part of the string)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "did:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "tag",
+          "target": "\ufefftag"
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f72706469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c65637461676674617267657466efbbbf7461676974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e20d91c1a6900f7174ccf732e0f3daaf54b95a414710da2408d1db76a99dcd08fe3"
+  },
+  {
+    "name": "text-bom-leading-entity-id-and-context",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in an entity id and a context)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "did:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "subject",
+          "target": {
+            "id": "\ufeffentity:a",
+            "context": "\ufefftags"
+          }
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f72706469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c65677375626a65637466746172676574a26269646befbbbf656e746974793a6167636f6e7465787467efbbbf746167736974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e20b74c61b6f700c5c572e940728e49d0a67e10da3dfaca54b834a8e44613aecdeb"
+  },
+  {
+    "name": "text-bom-leading-delta-ref-context",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in the context of a delta reference)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "did:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "cites",
+          "target": {
+            "delta": "1e2000000000000000000000000000000000000000000000000000000000000000",
+            "context": "\ufeffcitedBy"
+          }
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f72706469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c6565636974657366746172676574a26564656c7461784231653230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303067636f6e746578746aefbbbf636974656442796974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e204666380426702361ce8694b32957f73eca1354cbc7a15d14d79d4b2c39395a8f"
+  },
+  {
+    "name": "text-bom-leading-author",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in the author)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "\ufeffdid:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "tag",
+          "target": "x"
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f7273efbbbf6469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c65637461676674617267657461786974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e20a69cae8c89d10060ebe18dc996674802af43d0de9f5551968b3085cb46b63ea7"
+  },
+  {
+    "name": "text-bom-middle",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (U+FEFF inside a string)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "did:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "ta\ufeffg",
+          "target": "ta\ufeffg"
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f72706469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c65667461efbbbf6766746172676574667461efbbbf676974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e20252b8ed826894edf2d901078984f12aec4a6f12b4ae34f1ca03f61b5ff70df08"
+  },
+  {
+    "name": "text-bom-only",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (a string that is only U+FEFF is not empty)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "did:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "\ufeff",
+          "target": "\ufeff"
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f72706469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c6563efbbbf6674617267657463efbbbf6974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e2033043c227f932d570bacaf17906144d477fbb46b0e43df8a907ab9ce3331c9f2"
+  },
+  {
+    "name": "text-bom-doubled",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (two leading U+FEFF are both part of the string)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "did:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "tag",
+          "target": "\ufeff\ufefftag"
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f72706469643a6b65793a7a417574686f724168706f696e7465727381a264726f6c65637461676674617267657469efbbbfefbbbf7461676974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e20d43d4b47ca9be4e8929cf74bca88f079235bdd30cd0bbe770a95c1f2151588a4"
+  },
+  {
+    "name": "text-bom-every-field",
+    "spec": "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in each text field of one delta)",
+    "claims": {
+      "timestamp": 0,
+      "validFrom": 0,
+      "author": "\ufeffdid:key:zAuthorA",
+      "pointers": [
+        {
+          "role": "\ufefftag",
+          "target": "\ufefftag"
+        },
+        {
+          "role": "\ufeffsubject",
+          "target": {
+            "id": "\ufeffentity:a",
+            "context": "\ufefftags"
+          }
+        },
+        {
+          "role": "\ufeffmiddle",
+          "target": "ta\ufeffg"
+        },
+        {
+          "role": "\ufeff",
+          "target": "\ufeff"
+        }
+      ]
+    },
+    "canonicalCborHex": "a466617574686f7273efbbbf6469643a6b65793a7a417574686f724168706f696e7465727384a264726f6c6566efbbbf7461676674617267657466efbbbf746167a264726f6c656aefbbbf7375626a65637466746172676574a26269646befbbbf656e746974793a6167636f6e7465787467efbbbf74616773a264726f6c6569efbbbf6d6964646c6566746172676574667461efbbbf67a264726f6c6563efbbbf6674617267657463efbbbf6974696d657374616d70f900006976616c696446726f6df90000",
+    "id": "1e203bea9e1148f047eb8e0b7a1f6159a3cb93b1ff8dd3deb8b0c6482163efcf0242"
+  }
+]

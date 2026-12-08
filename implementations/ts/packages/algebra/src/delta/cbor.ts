@@ -299,7 +299,9 @@ export function encode(val: CborValue): Uint8Array {
 // keys. Everything else (ints, tags, indefinite lengths, null/undefined) is rejected. Canonicality
 // is checked by re-encoding where a caller needs it; this decoder checks structure only.
 
-const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+// `ignoreBOM: true` keeps a leading U+FEFF. Without it the decoder removes one from each text
+// string, and the claims differ from their bytes (ERRATA D18, issue #215).
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 class ByteReader {
   private pos = 0;

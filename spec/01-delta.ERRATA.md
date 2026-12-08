@@ -215,3 +215,18 @@ This is a decode resource boundary, not a change to the canonical encoding of ac
 The same bound applies when CBOR appears inside a pack or peer-state image. Readers MUST reject
 before recursion can exhaust the host stack or an advertised container length can reserve memory
 far beyond the bytes present. Shared malformed-length and nesting vectors pin all four witnesses.
+
+## D18 — A decoder keeps every code point of a text string (2026-12-07, issue #215)
+
+SPEC-1 §4.1 said that no witness normalizes a string at validation or at encode. It did not say
+the same for decode. The TypeScript decoder removed one leading U+FEFF from each text string: its
+`TextDecoder` lacked `ignoreBOM: true`. The Rust decoder kept the character. So the two witnesses
+read different claims from the same canonical bytes, and the TypeScript id check failed.
+
+**Decision.** A decoder keeps every code point of a text string, a leading U+FEFF too. It
+removes, replaces and normalizes nothing. It refuses invalid UTF-8 (fatal decode); it never
+substitutes U+FFFD. Byte-honesty (D16) holds on both sides of the bytes.
+
+No canonical bytes change. `vectors/l0-delta/deltas-text.json` pins the rule for all four
+witnesses: each case must encode to its bytes, and its bytes must decode and encode back unchanged.
+GPT-6.2 Astra found the fault in the review of PR #214.

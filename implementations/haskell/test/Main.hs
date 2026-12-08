@@ -28,6 +28,8 @@ main =
       ("boundary", pure boundaryTests),
       ("deltas", deltaFileTests "l0-delta/deltas.json"),
       ("deltas-bytes", deltaFileTests "l0-delta/deltas-bytes.json"),
+      ("deltas-text", deltaFileTests "l0-delta/deltas-text.json"),
+      ("deltas-text-decode", deltaDecodeTests "l0-delta/deltas-text.json"),
       ("deltas-invalid", deltasInvalidTests),
       ("keys", keysTests),
       ("deltas-signed", deltasSignedTests),
@@ -255,6 +257,23 @@ deltaCase (JObj fields) =
               ]
     _ -> [failure "delta-case" "malformed vector entry"]
 deltaCase _ = [failure "delta-case" "vector entry is not an object"]
+
+-- deltas-text.json (ERRATA D18, issue #215): the pinned bytes decode and encode back
+-- unchanged, so a leading U+FEFF of a text string survives the decoder.
+deltaDecodeTests :: String -> IO [Test]
+deltaDecodeTests file = do
+  JArr cases <- loadVectors file
+  pure (bomCase : map decodeCase cases)
+  where
+    -- 0x66, then EF BB BF 74 61 67: the text string "\xFEFFtag".
+    bomCase = expectEq "leading-bom-kept" (decodeHex "66efbbbf746167" >>= decode) (Right (TStr "\xFEFFtag"))
+    decodeCase (JObj fields) =
+      case (lookup "name" fields, lookup "canonicalCborHex" fields) of
+        (Just (JStr nameT), Just (JStr hexT)) ->
+          let hexS = T.unpack hexT
+           in expectEq (T.unpack nameT ++ "/decode-round-trip") (encodeHex . encode <$> (decodeHex hexS >>= decode)) (Right hexS)
+        _ -> failure "decode-case" "malformed vector entry"
+    decodeCase _ = failure "decode-case" "vector entry is not an object"
 
 deltasInvalidTests :: IO [Test]
 deltasInvalidTests = do

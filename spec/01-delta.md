@@ -158,7 +158,9 @@ Unicode-version-independent, which is what dissolves the D15 divergence seam. NF
 **authoring convention** (SHOULD, applied in mutation helpers *before* the hash exists —
 input conditioning, not repair; SPEC-4 §6 / SPEC-5 §6); spelling drift that reaches the set
 anyway is repaired by alias deltas and made visible by `conflicts` views, never by rejecting
-well-formed deltas at L1. **Booleans** encode as the CBOR simple values (`0xf5`/`0xf4`).
+well-formed deltas at L1. A decoder keeps every code point of a text string, a leading U+FEFF
+too; it removes, replaces and normalizes nothing (ERRATA D18). **Booleans** encode as the CBOR
+simple values (`0xf5`/`0xf4`).
 
 **Byte strings** (a `Bytes` target's `value`) encode as definite-length CBOR byte strings (major
 type 2) with the same shortest-form length head the profile applies to every other type

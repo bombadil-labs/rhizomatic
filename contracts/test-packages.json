@@ -12,6 +12,7 @@
     "test/command-evaluate.test.ts": "command",
     "test/command-retain.test.ts": "command",
     "test/command-signer.test.ts": "command",
+    "test/definition-reader-text.test.ts": "algebra",
     "test/delta-source.test.ts": "peer",
     "test/demo.test.ts": "aggregate",
     "test/derivation.test.ts": "aggregate",
