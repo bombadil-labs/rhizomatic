@@ -172,6 +172,13 @@ jobs:
           node ../../tools/cargo-test-count.mjs --exact \
             store_views::a_per_view_scan_in_the_release_turns_rail_four_red \
             store_views::a_per_view_scan_turns_the_held_views_rail_red < "$RUNNER_TEMP/cost-rails.log"
+      # Step 3 of the bar (docs/process/agent-rules.md). CI runs it, so that no machine of a person
+      # has to: the nine cost tests of the store, in the release build of the step above.
+      - name: store cost rails in release mode (nine tests)
+        run: |
+          set -o pipefail
+          cargo test --release -p rhizomatic --test witness store_cost:: 2>&1 | tee "$RUNNER_TEMP/store-cost.log"
+          node ../../tools/cargo-test-count.mjs --some store_cost:: --passes 9 < "$RUNNER_TEMP/store-cost.log"
       - name: WASM witness builds (the tour's second witness, docs/rust-witness.wasm)
         run: |
           rustup target add wasm32-unknown-unknown
