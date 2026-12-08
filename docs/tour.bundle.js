@@ -4259,6 +4259,9 @@
   }
 
   // packages/algebra/src/delta/negation.ts
+  function* negatorsOf(source, id) {
+    for (const negationId of source.negators(id)) yield negationId;
+  }
   function negationWitnesses(source, now, suppression, epoch) {
     if (!Number.isFinite(now)) throw new Error("now must be a finite number");
     const memo = /* @__PURE__ */ new Map();
@@ -4285,14 +4288,8 @@
           "negation cycle: the delta source holds deltas that are not content-addressed"
         );
       }
+      stack.push({ id, target: target2, negators: negatorsOf(source, id), effective: [], waiting: void 0 });
       visiting.add(id);
-      stack.push({
-        id,
-        target: target2,
-        negators: source.negators(id)[Symbol.iterator](),
-        effective: [],
-        waiting: void 0
-      });
       return void 0;
     };
     const witnesses = (id) => {
@@ -4314,7 +4311,8 @@
             continue;
           }
           answer = void 0;
-          const negation = source.get(next.value);
+          const negationId = next.value;
+          const negation = source.get(negationId);
           if (negation === void 0 || !valid(negation)) continue;
           const outer = inSuppression;
           inSuppression = true;
@@ -4326,11 +4324,19 @@
           }
           if (!grants) continue;
           frame.waiting = negation;
-          answer = open(next.value, stack);
+          answer = open(negationId, stack);
         }
         return answer;
-      } finally {
-        for (const frame of stack) visiting.delete(frame.id);
+      } catch (error) {
+        while (stack.length > 0) {
+          const frame = stack.pop();
+          try {
+            frame.negators.return(void 0);
+          } catch {
+          }
+          visiting.delete(frame.id);
+        }
+        throw error;
       }
     };
     return witnesses;

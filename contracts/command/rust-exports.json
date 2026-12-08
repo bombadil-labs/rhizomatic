@@ -17353,6 +17353,61 @@
     },
     {
       "crate": "rhizomatic-algebra",
+      "definedAt": "crate::eval::is_negated",
+      "definitionOwner": "resolve",
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::eval::is_negated",
+      "resolvedTarget": "crate::eval::is_negated",
+      "route": "eval",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "crate::eval::is_negated",
+      "targetOwner": "resolve"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "syn-external-path",
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "std::collections::HashMap"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "syn-external-path",
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "std::collections::HashMap::new"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "macro-region",
+      "macros": [
+        "assert_eq"
+      ],
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start"
+    },
+    {
+      "crate": "rhizomatic-algebra",
+      "form": "macro-region",
+      "macros": [
+        "vec"
+      ],
+      "owner": "resolve",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start"
+    },
+    {
+      "crate": "rhizomatic-algebra",
       "form": "syn-external-import",
       "owner": "resolve",
       "source": "implementations/rust/crates/algebra/src/evaluation_budget.rs",
