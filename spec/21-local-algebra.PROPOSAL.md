@@ -4,6 +4,9 @@ Status: PROPOSAL, draft, for Myk's and stevefan's read. Nothing here is built, e
 removals of §2. It changes SPEC-1, SPEC-2, SPEC-4, SPEC-5, SPEC-7 and SPEC-17 if adopted. Issue #202
 holds the discussion. Issue #193 holds the evidence question.
 
+Amended 2026-12-07, after a review by Gemini 4 Neon: decision D6 has a new option and a changed
+recommendation, §6.1 and decision D7 are new, and §9 proposes a pause after step 4.
+
 ## 1. The rule
 
 Myk, 2026-12-02: decomplect in ways that minimize implicit complexity before it is processed.
@@ -145,11 +148,41 @@ HVEntry ::= { id, claims, sig?, about?: [HVEntry...] }
   `expand` already reads its children that way (SPEC-2 §4.5).
 - Option B: `group` reads `about` from its operand. Each gather must then keep the claims itself. A
   gather that forgets shows a retracted claim as live, with no error.
-- Recommendation: A. Under A, closure holds for each program and each entry has its claims
+- Under A, closure holds for each program and each entry has its claims
   (`evalProgram_groupHViewAmbient_about_closure_sound`).
 - Under B, the Lean theorem (`evalProgram_groupHView_about_closure_sound`) proves only that the
   scoped store and the full store give the same view. Both views can omit the same retraction. The
   theorem does not show that B is safe.
+
+Gemini 4 Neon reviewed this decision on 2026-12-07 and found two faults in option A.
+
+- **A cut by time does not reach `about`.** SPEC-2 §3 gives time travel as a filter:
+  `select(match(timestamp, lte, T), input)`. Under A, the operand holds only deltas up to `T`, and
+  `group` still reads `about` from the full ambient set. A negation that was written after `T` then
+  enters a view of the past.
+- **A `mask` in the term does not reach `about`.** `group(k, about', mask(p, select(root, input)))`
+  masks only the operand. `group` reads `about` from the ambient set, which is not masked. That is
+  the failure of condition 4 in §4.3.
+
+Both faults have one cause. Under A the read of `about` is implicit, and §3.2 names an implicit read
+as the fault of `inView`.
+
+- Option C: `about` states its source, as a named set does (§3.2).
+
+```
+group : (key: GroupKey, about: About | none) → DSet → HView
+About ::= { roles: StrMatch, from: Term }        // from is a DSet term
+```
+
+- `from: input` is option A. A cut by time is
+  `from: select(match(timestamp, lte, T), input)`. A push-down is `from: mask(p, input)`.
+- The reactor tests a new delta against the predicate of `from`, as it does for a named set.
+- The risk of C: a `from` that is too narrow hides a retraction, as option B does. The difference
+  is that the term states the read. No check can find a source that is too narrow.
+- A hop reads the deltas of its child in the same way (SPEC-2 §4.5). The proposal of §7.2 must give
+  a hop the same rule.
+- Recommendation, changed on 2026-12-07: C. The Lean proofs cover the case `from: input`. Closure for
+  a general `from` is still to prove (§11).
 
 Without `mask`, the gather is monotone: a new delta only adds to a HyperView. Two HyperViews of one
 root merge by union.
@@ -182,6 +215,8 @@ The usual reading is `keep(not(struck(by: p)), pick(...))`.
 - Option A: each Schema states one `honor` rule at its top. The parser refuses a Schema without it.
 - Option B: a default of `struck(by: true)`. Each negation counts unless the Schema says otherwise.
 - Recommendation: A. A default is an implicit rule. A reader must say whose retraction it honors.
+- The cost of A: one Schema has one negation rule. A reader that trusts different authors for two
+  properties writes two Schemas. Condition 3 of §4.3 needs this limit.
 
 ### 4.3 `mask` is a push-down
 
@@ -214,10 +249,15 @@ The equation has four conditions. stevefan proved it under the first three in Le
    option A, the push-down must mask the ambient set, not only the operand. If it masks only the
    operand, the ambient set still supplies a retracted attestation, and `about'` hides its
    retraction. The Lean proof builds the right side from the masked store, so it agrees. The review
-   of #198 found this condition.
+   of #198 found this condition. Under option C of D6, a term can state the condition: the right
+   side is `group(k, {roles: about', from: mask(p, S)}, mask(p, D))`, where `S` is the source of
+   `about` on the left side.
 
 - A host can apply `mask(p)` in the gather when the Schema's rule is known in advance.
 - A term can state `mask(p)` directly. That is the same choice, made by the author of the gather.
+  The term must mask the source of `about` too. A mask of the operand alone is not the push-down:
+  it fails condition 4. Under option A of D6 a term cannot mask the ambient set, so only a host can
+  apply the push-down.
 - `mask(annotate)` is removed. An entry with its `about` list is the general form.
 - The proofs are `policy_gather_pushdown_deltaOnly` and `pushdown_attested_live_eq`. The two
   counterexamples are `pushdown_fails_when_about_omits_negates` and
@@ -300,6 +340,43 @@ time is valid in a read only when a covering manifest supplies the time.
 member has no time. One option purges the members with the manifest. That option widens what
 erasure purges. I do not build it without Myk's word.
 
+### 6.1 Three faults in this section
+
+Gemini 4 Neon reviewed §6 on 2026-12-07 and found three faults. Each one holds.
+
+1. **A time predicate cannot test a member.** §3.2 lists "the deltas in a time range" as a predicate
+   over the delta in hand. A member has no `timestamp`.
+2. **The validity sentence is not local.** "Valid in a read only when a covering manifest supplies
+   the time" makes the validity of one delta depend on another delta. That breaks statement 1 of §1.
+   It also changes SPEC-17: the scope of an anchored read must hold each covering manifest, or the
+   read drops a valid member with no error.
+3. **Erasure of the last manifest has no good result.** Under D4, a member survives the erasure of
+   one of two manifests. After the erasure of the last one, the store holds bytes that no read
+   shows, or erasure must also purge the member.
+
+**Decision D7.** How a member gets its time and its validity.
+
+- Option A: the sentence above stays. The validity rule of SPEC-1 §6 reads the manifests.
+- Option B: the manifest is a claim about each member, and §5 already carries such a claim. The
+  manifest points at each member with the role `rhizomatic.txn.member` (SPEC-1 §9).
+  - A gather carries the manifests of a member in `about`, under that role.
+  - A Policy decides: `keep(attested(role: "rhizomatic.txn.member", by: p), …)`. A member counts
+    when a manifest that passes `p` covers it, is valid at `now` and is not struck.
+  - D4 is then the ordinary rule of `attested`. A Policy that orders by time reads the earliest
+    such manifest.
+  - SPEC-17 does not change. The scope of a read already closes over each role in `about` (§4.5).
+  - A predicate over an absent field is false. A program that selects members by time declares a
+    named set over the manifests in the range, takes the member ids, and matches `id` against it.
+  - The validity filter of SPEC-1 §6 has no interval to test on a member, so it passes the member.
+    A Schema that reads derived data must therefore state its manifest rule. To state the rule one
+    time, as `honor` does in D2, the Schema gets one more top-level rule, and the parser refuses a
+    Schema that reads a delta with no time and states none.
+- Recommendation: B. It keeps statement 1 of §1 and adds no rule to SPEC-17.
+- Option B does not answer fault 3. After the erasure of the last manifest, no Schema with a
+  manifest rule shows the member, and the store still holds it. Whether erasure also purges the
+  member stays Myk's decision.
+- No form of §6 is built before it has a Lean model (§11).
+
 ## 7. Schema references
 
 ### 7.1 Pinned on the wire
@@ -367,11 +444,15 @@ Program          named sets, one gather, hops
 2. Named sets, with the same-ingest vector. `inView` and `aliased` are removed in the same step.
 3. Pinned schema references (§7.1).
 4. `about` on `group`, `keep` and `struck` in SPEC-5, `mask` in one form, `annotate` removed.
-5. Transactions and absent time (§6), after Myk decides the erasure question.
+5. Transactions and absent time (§6), after Myk decides D7 and the erasure question, and after the
+   Lean model of §6.
 6. The split of §7.2, from its own proposal.
 
 Each step is one pull request for each implementation tier, with vectors. Loam and rhizomatic-atp
 move after step 4. A break in them is not counted as a cost (Myk, 2026-12-02).
+
+Proposed after the review by Gemini 4 Neon: the algebra holds still after step 4. One consumer
+moves onto it and gives the size of real history (§4.4). Steps 5 and 6 start after that.
 
 ## 10. Decisions asked
 
@@ -382,7 +463,8 @@ move after step 4. A break in them is not counted as a cost (Myk, 2026-12-02).
 | D3  | Signed and unsigned copies of one id | Keep the signed copy.                              |
 | D4  | Two manifests for one member         | Valid while one is valid. Earliest time for order. |
 | D5  | Where a child's reading lives        | In the parent Schema.                              |
-| D6  | Where `group` reads `about` from     | The ambient set, not the operand.                  |
+| D6  | Where `group` reads `about` from     | A source that the term states (option C).          |
+| D7  | How a member gets time and validity  | The manifest is a claim in `about`. Policy decides. |
 | —   | Erasure of a manifest with members   | Myk decides. Not built before that.                |
 
 ## 11. Proofs
@@ -403,6 +485,8 @@ conditions in §4.3.
 Still to prove:
 
 - The rule of §3.3: in one ingest, no view is computed with a stale set.
-- The time rule of §6, when it has a decided form.
+- The time rule of §6, when it has a decided form (D7).
+- Closure of `group` when `about` states a source other than `input` (D6, option C).
 
-Credit: the simplifications of #202 items 1 to 5 are stevefan's, from the Lean work in #198.
+Credit: the simplifications of #202 items 1 to 5 are stevefan's, from the Lean work in #198. The
+faults in D6 and §6.1 are from the review by Gemini 4 Neon (2026-12-07).
