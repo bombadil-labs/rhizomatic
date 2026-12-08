@@ -93,16 +93,19 @@ Attack order at L0:
    rejected at claim construction on hosts that distinguish them (SPEC-1 §4.1, ERRATA D14) —
    get per-witness boundary tests instead.
 4. **`l0-delta/deltas-bytes.json`** — the `bytes` target kind (D12).
-5. **`keys/keys.json` + `l0-delta/deltas-signed.json`** — Ed25519: derive public keys from the
+5. **`l0-delta/deltas-text.json`** — text strings: a decoder keeps every code point, a leading
+   U+FEFF too (SPEC-1 §4.1, ERRATA D18). Decode the pinned bytes, then encode them again. A
+   text decoder of your host can remove that character without a word.
+6. **`keys/keys.json` + `l0-delta/deltas-signed.json`** — Ed25519: derive public keys from the
    seeds, *reproduce* the pinned deterministic signature bytes, verify.
-6. **`l0-delta/deltas-sig-edge.json`** — the SPEC-1 §5.1 **strict acceptance criterion**, clause
+7. **`l0-delta/deltas-sig-edge.json`** — the SPEC-1 §5.1 **strict acceptance criterion**, clause
    by clause. Do NOT delegate to your crypto library's default verifier: several cases are
    accepted by permissive (ZIP215-style) verifiers and MUST be refused, one mixed-torsion case
    must be *accepted*, and library notions of "strict" vary. Implement the five checks from the
    spec text. (Each case carries an informative `zip215Accepts` flag.)
-7. **`l0-delta/set-digest.json`** — delta-set ops + the D10 set digest (provisional; gates as
+8. **`l0-delta/set-digest.json`** — delta-set ops + the D10 set digest (provisional; gates as
    such).
-8. **`l0-pack/`** — the pack round-trip (SPEC-8): byte-exact pack bytes and `packId`.
+9. **`l0-pack/`** — the pack round-trip (SPEC-8): byte-exact pack bytes and `packId`.
 
 **Done at L0** means every case above passes, byte-exact wherever the file pins bytes, and the
 witness declares itself — a `witness.json` beside your code:
