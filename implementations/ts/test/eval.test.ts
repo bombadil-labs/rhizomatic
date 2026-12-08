@@ -14,6 +14,7 @@ import { evalPred, type Pred } from "../packages/algebra/src/syntax/pred.js";
 import {
   DeltaSet,
   fork,
+  holdChecked,
   makeDelta,
   makeNegationClaims,
   merge,
@@ -361,4 +362,84 @@ describe("mask over a long negation chain (SPEC-2 §4.3, issue #211)", () => {
         .sort(),
     );
   }, 60_000);
+});
+
+// --- the in-progress rule of mask on a negation cycle (SPEC-2 §4.3, ERRATA-2 E26) -----------------
+
+// A verified set cannot hold a cycle: each id hashes its claims. These deltas carry forged ids,
+// held without the check, to pin what the walk answers when it meets a delta that is in progress.
+// The answer depends on the delta where the walk starts: the first member in arrival order. The
+// Rust witness pins the same answers for the same graphs (`eval.rs`, unit test
+// `mask_on_a_negation_cycle_depends_on_the_start`).
+describe("mask on a negation cycle: the answer depends on the start (E26 guard)", () => {
+  const forged = (id: string, negated: string): Delta => ({
+    id,
+    claims: {
+      timestamp: 1,
+      validFrom: 1,
+      author: "a",
+      pointers: [{ role: "negates", target: { kind: "delta", deltaRef: { delta: negated } } }],
+    },
+  });
+  // Each entry: the graph as "x negates y" pairs, the start, and the members that stand.
+  const cases: Array<[string, Array<[string, string]>, string, string[]]> = [
+    [
+      "two, from a",
+      [
+        ["a", "b"],
+        ["b", "a"],
+      ],
+      "a",
+      ["a"],
+    ],
+    [
+      "two, from b",
+      [
+        ["a", "b"],
+        ["b", "a"],
+      ],
+      "b",
+      ["b"],
+    ],
+    [
+      "three, from a",
+      [
+        ["b", "a"],
+        ["c", "b"],
+        ["a", "c"],
+      ],
+      "a",
+      ["b"],
+    ],
+    [
+      "three, from b",
+      [
+        ["b", "a"],
+        ["c", "b"],
+        ["a", "c"],
+      ],
+      "b",
+      ["c"],
+    ],
+    [
+      "three, from c",
+      [
+        ["b", "a"],
+        ["c", "b"],
+        ["a", "c"],
+      ],
+      "c",
+      ["a"],
+    ],
+  ];
+  for (const [name, edges, start, standing] of cases) {
+    it(`a cycle of ${name} keeps ${standing.join(", ")}`, () => {
+      const deltas = edges.map(([x, y]) => forged(x, y));
+      const set = new DeltaSet();
+      for (const d of deltas.filter((d) => d.id === start)) holdChecked(set, d);
+      for (const d of deltas.filter((d) => d.id !== start)) holdChecked(set, d);
+      const term: Term = { kind: "mask", policy: { kind: "drop" }, of: { kind: "input" } };
+      expect(asDSet(evalTerm(term, set, 2)).set.ids()).toEqual(standing);
+    });
+  }
 });

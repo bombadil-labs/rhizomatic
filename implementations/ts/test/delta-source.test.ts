@@ -599,6 +599,166 @@ describe("negation readers over a source that breaks the contract", () => {
   });
 });
 
+// How the reader behaves toward its source and its suppression rule (issue #211, review round 1).
+// The recursive reader of f970493d set each answer below. The walk with its own stack keeps them.
+describe("the negation reader's calls, failures and cleanup", () => {
+  // Hand-written deltas: the reader reads only `get` and `negators`, so the ids need not hash.
+  const forged = (id: string, pointers: Pointer[], validFrom = 0): Delta => ({
+    id,
+    claims: { timestamp: 1, validFrom, author: AUTHORS[0]!, pointers },
+  });
+  const always: Suppression = () => true;
+
+  it("makes the same calls on the source and the suppression rule, in the same order", () => {
+    // t has six listed negators: n1 is itself negated by m; n2 is not valid yet; x is not held;
+    // the rule refuses n3; n4 is negated by m, whose answer is then in the memo; n5 stands.
+    const held = [
+      forged("t", [entityPointer("e0")]),
+      forged("n1", [negates("t")]),
+      forged("n2", [negates("t")], 5),
+      forged("n3", [negates("t")]),
+      forged("n4", [negates("t")]),
+      forged("n5", [negates("t")]),
+      forged("m", [negates("n1"), negates("n4")]),
+    ];
+    const lists: Record<string, string[]> = {
+      t: ["n1", "n2", "x", "n3", "n4", "n5"],
+      n1: ["m"],
+      n4: ["m"],
+    };
+    const calls: string[] = [];
+    const source: DeltaSource = {
+      get: (id) => (calls.push(`get ${id}`), held.find((d) => d.id === id)),
+      targets: () => [],
+      negators: (id) => (calls.push(`negators ${id}`), lists[id] ?? []),
+    };
+    const read = negationWitnesses(source, 1, (negation, target) => {
+      calls.push(`suppression ${negation.id} on ${target.id}`);
+      return negation.id !== "n3";
+    });
+    expect(idsOf(read("t"))).toEqual(["n5"]);
+    expect(calls).toEqual([
+      "get t",
+      "negators t",
+      "get n1",
+      "suppression n1 on t",
+      "get n1",
+      "negators n1",
+      "get m",
+      "suppression m on n1",
+      "get m",
+      "negators m",
+      "get n2",
+      "get x",
+      "get n3",
+      "suppression n3 on t",
+      "get n4",
+      "suppression n4 on t",
+      "get n4",
+      "negators n4",
+      "get m",
+      "suppression m on n4",
+      "get n5",
+      "suppression n5 on t",
+      "get n5",
+      "negators n5",
+    ]);
+    // A second read of an answered id makes no call.
+    calls.length = 0;
+    expect(idsOf(read("t"))).toEqual(["n5"]);
+    expect(calls).toEqual([]);
+  });
+
+  it("reads each negator once, also from an iterator that moves its cursor when `value` is read", () => {
+    // No source in this repository returns such an iterator: each returns an Array or a Set. The
+    // reader takes any iterable, so this test builds one.
+    const cursorOnRead = (ids: readonly string[]): Iterable<string> => ({
+      [Symbol.iterator]: () => {
+        let at = 0;
+        return {
+          next: () => ({
+            done: at >= ids.length,
+            get value() {
+              return ids[at++]!;
+            },
+          }),
+        };
+      },
+    });
+    const held = [
+      forged("t", [entityPointer("e0")]),
+      forged("n1", [negates("t")]),
+      forged("n2", [negates("t")]),
+    ];
+    const source: DeltaSource = {
+      get: (id) => held.find((d) => d.id === id),
+      targets: () => [],
+      negators: (id) =>
+        cursorOnRead(id === "t" ? ["n1", "n2"] : []) as unknown as readonly string[],
+    };
+    expect(idsOf(negationWitnesses(source, 1, always)("t"))).toEqual(["n1", "n2"]);
+  });
+
+  it("answers on a second read after a source call failed once, and reports no false cycle", () => {
+    // A store-backed source can fail one time, for example on a busy engine.
+    const held = [forged("a", [entityPointer("e0")]), forged("b", [negates("a")])];
+    let fail = true;
+    const source: DeltaSource = {
+      get: (id) => held.find((d) => d.id === id),
+      targets: () => [],
+      negators: (id) => {
+        if (id === "b" && fail) {
+          fail = false;
+          throw new Error("busy");
+        }
+        return id === "a" ? ["b"] : [];
+      },
+    };
+    const read = negationWitnesses(source, 1, always);
+    expect(() => read("a")).toThrow("busy");
+    expect(idsOf(read("a"))).toEqual(["b"]);
+  });
+
+  it("closes the open negator iterators, inner first, when the rule throws, and keeps the first error", () => {
+    // a <- b <- c. The rule throws when it is asked about c, inside the walks of a and of b.
+    const held = [
+      forged("a", [entityPointer("e0")]),
+      forged("b", [negates("a")]),
+      forged("c", [negates("b")]),
+    ];
+    const lists: Record<string, string[]> = { a: ["b"], b: ["c"] };
+    for (const failingCleanup of [false, true]) {
+      const log: string[] = [];
+      function* listed(id: string): Generator<string> {
+        try {
+          yield* lists[id] ?? [];
+        } finally {
+          log.push(`finally ${id}`);
+          if (failingCleanup) throw new Error(`cleanup ${id}`);
+        }
+      }
+      let refuse = true;
+      const source: DeltaSource = {
+        get: (id) => held.find((d) => d.id === id),
+        targets: () => [],
+        negators: (id) => listed(id) as unknown as readonly string[],
+      };
+      const read = negationWitnesses(source, 1, (negation) => {
+        if (negation.id === "c" && refuse) throw new Error("refused");
+        return true;
+      });
+      expect(() => read("a")).toThrow("refused");
+      expect(log).toEqual(["finally b", "finally a"]);
+      // The failed walk left no delta marked as in progress. A cleanup that throws also throws
+      // on a walk that ends normally, so only the first round reads again.
+      if (failingCleanup) continue;
+      refuse = false;
+      expect(idsOf(read("a"))).toEqual([]);
+      expect(idsOf(read("b"))).toEqual(["c"]);
+    }
+  });
+});
+
 // Any author can write a chain: d0, a negation of d0, a negation of that negation, and so on. The
 // reader must not grow the call stack with the chain. The old recursive walk threw a RangeError
 // at about 3,400 negations (SPEC-2 §4.3, issue #211).

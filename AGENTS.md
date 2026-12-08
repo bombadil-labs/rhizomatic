@@ -230,7 +230,7 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
 - Both programs belong to the facade package `rhizomatic`. The four tier packages
   (`rhizomatic-algebra`, `-store`, `-peer`, `-command`) set `autotests = false` and have no
   `tests/` directory. `tools/check-rust-test-programs.test.mjs` refuses one.
-- A plain `cargo test` also links three unit-test binaries, one each for `algebra` (2 tests),
+- A plain `cargo test` also links three unit-test binaries, one each for `algebra` (3 tests),
   `store` (26) and `peer` (1). `command` and the facade set `test = false` on their libraries.
   It also builds five doc-test programs, one for each package, and runs the 5 tests of the
   example `command_fixture` (`test = true`).

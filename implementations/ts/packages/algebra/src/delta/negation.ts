@@ -14,9 +14,15 @@ export type Suppression = (negation: Delta, target: Delta) => boolean;
 interface Frame {
   readonly id: string;
   readonly target: Delta;
-  readonly negators: Iterator<string>;
+  readonly negators: Generator<string, void, undefined>;
   readonly effective: Delta[];
   waiting: Delta | undefined;
+}
+
+// The negators of one delta, read lazily. The `for...of` reads each `value` once. Closing this
+// generator closes the source's iterator, as an interrupted `for...of` does.
+function* negatorsOf(source: DeltaSource, id: string): Generator<string, void, undefined> {
+  for (const negationId of source.negators(id)) yield negationId;
 }
 
 /**
@@ -77,19 +83,16 @@ export function negationWitnesses(
         "negation cycle: the delta source holds deltas that are not content-addressed",
       );
     }
+    // The frame goes on the stack before anything reads the source for it, so a failure always
+    // finds the frame and clears its mark.
+    stack.push({ id, target, negators: negatorsOf(source, id), effective: [], waiting: undefined });
     visiting.add(id);
-    stack.push({
-      id,
-      target,
-      negators: source.negators(id)[Symbol.iterator](),
-      effective: [],
-      waiting: undefined,
-    });
     return undefined;
   };
   // The walk keeps its own stack, so a chain of any length does not grow the call stack (issue
   // #211). It makes the same calls on the source and the suppression rule, in the same order, as
   // the recursive form: each frame reads its negators in order and asks about each one in turn.
+  // On a failure it closes the open frames as the recursive form did, inner first.
   const witnesses = (id: string): readonly Delta[] => {
     const stack: Frame[] = [];
     try {
@@ -110,7 +113,8 @@ export function negationWitnesses(
           continue;
         }
         answer = undefined;
-        const negation = source.get(next.value);
+        const negationId = next.value;
+        const negation = source.get(negationId);
         if (negation === undefined || !valid(negation)) continue;
         const outer = inSuppression;
         inSuppression = true;
@@ -122,12 +126,22 @@ export function negationWitnesses(
         }
         if (!grants) continue;
         frame.waiting = negation;
-        answer = open(next.value, stack);
+        answer = open(negationId, stack);
       }
       return answer!;
-    } finally {
-      // A throw leaves frames open. The recursive form removed each of them from `visiting`.
-      for (const frame of stack) visiting.delete(frame.id);
+    } catch (error) {
+      // Close each open frame, inner first: its iterator, then its in-progress mark. An error of
+      // a cleanup does not replace the first error.
+      while (stack.length > 0) {
+        const frame = stack.pop()!;
+        try {
+          frame.negators.return(undefined);
+        } catch {
+          // The first error wins.
+        }
+        visiting.delete(frame.id);
+      }
+      throw error;
     }
   };
   return witnesses;

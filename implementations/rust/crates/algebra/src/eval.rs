@@ -1528,3 +1528,41 @@ fn a_budget_turns_the_child_memo_off() {
     assert!(gets > 0 && puts > 0, "without a budget the memo is called");
     assert_eq!(bounded, free);
 }
+
+/// The in-progress rule of `mask` on a negation cycle (SPEC-2 §4.3, ERRATA-2 E26). A verified set
+/// cannot hold a cycle, so this test calls the walk with a negator map. `compute_negated` asks
+/// about each member in id order; here the first id asked is the start. The answer depends on
+/// the start. The TypeScript test "mask on a negation cycle: the answer depends on the start" pins
+/// the same answers for the same graphs.
+#[cfg(test)]
+#[test]
+fn mask_on_a_negation_cycle_depends_on_the_start() {
+    let two = [("a", "b"), ("b", "a")];
+    let three = [("b", "a"), ("c", "b"), ("a", "c")];
+    // Each case: the graph as "x negates y" pairs, the start, and the members that stand.
+    let cases: [(&[(&str, &str)], &str, &[&str]); 5] = [
+        (&two, "a", &["a"]),
+        (&two, "b", &["b"]),
+        (&three, "a", &["b"]),
+        (&three, "b", &["c"]),
+        (&three, "c", &["a"]),
+    ];
+    for (edges, start, standing) in cases {
+        let mut negators: HashMap<String, Vec<String>> = HashMap::new();
+        for (x, y) in edges {
+            negators
+                .entry(y.to_string())
+                .or_default()
+                .push(x.to_string());
+        }
+        let mut order: Vec<&str> = vec![start];
+        order.extend(edges.iter().map(|(x, _)| *x).filter(|x| x != &start));
+        let mut memo = HashMap::new();
+        let mut kept: Vec<&str> = order
+            .into_iter()
+            .filter(|id| !is_negated(id, &negators, &mut memo))
+            .collect();
+        kept.sort();
+        assert_eq!(kept, standing, "start {start}");
+    }
+}

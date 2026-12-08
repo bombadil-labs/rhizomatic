@@ -13,12 +13,16 @@ version.
 
 - What was wrong: both witnesses walked a negation chain by recursion, one call per delta.
 - Any author can write a chain: a delta, a negation of it, a negation of that, and so on.
-- TypeScript threw `RangeError: Maximum call stack size exceeded` at about 2,700 negations.
-- Rust aborted the process with a stack overflow. On a 2 MiB thread this came at about 3,400.
+- TypeScript threw `RangeError: Maximum call stack size exceeded`. The `mask` walk failed at
+  about 2,700 negations, and the negation reader at about 3,400.
+- Rust aborted the process with a stack overflow. On a 2 MiB thread, as the HTTP binding uses,
+  the negation reader failed at about 3,400 negations and the `mask` walk at about 41,000.
 - Who was affected: `mask`, the `aliased` closure, and every negation reader. The readers cover
   `negationWitnesses`, `negationPredicate`, the reactor's readers and the principal reads.
-- Both walks now keep their own stack. No answer changes. A chain of 1,000,000 now gives the
-  right answer in both witnesses.
+- Both walks now keep their own stack. No answer changes: every input that the old code
+  answered gets the same answer. The one difference is a chain longer than those limits. It now
+  gets the right answer in place of a crash, in both witnesses. Chains of 1,000,000 were
+  measured.
 - SPEC-2 §4.3 now says that an evaluator answers for a chain of any length (ERRATA-2 E26).
 
 ### Fixed: the TypeScript CBOR decoder keeps a leading U+FEFF (issue #215)
