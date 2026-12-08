@@ -1540,7 +1540,8 @@ fn mask_on_a_negation_cycle_depends_on_the_start() {
     let two = [("a", "b"), ("b", "a")];
     let three = [("b", "a"), ("c", "b"), ("a", "c")];
     // Each case: the graph as "x negates y" pairs, the start, and the members that stand.
-    let cases: [(&[(&str, &str)], &str, &[&str]); 5] = [
+    type Case<'a> = (&'a [(&'a str, &'a str)], &'a str, &'a [&'a str]);
+    let cases: [Case; 5] = [
         (&two, "a", &["a"]),
         (&two, "b", &["b"]),
         (&three, "a", &["b"]),
