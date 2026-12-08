@@ -1375,6 +1375,37 @@ negative(
   "invalid-definition",
   { definitions: [badSigned, schema] },
 );
+// SPEC-15 R-22 (issue #206): a body that the parser refuses is invalid-definition, with no
+// parser text. Each blob is canonical CBOR, so only the term or Schema parse refuses it.
+const unparsedTerm = definition("hyper", bytesToHex(encode(map([["op", tstr("bogus")]]))), "Plant");
+const unparsedTermRequest = request(s, config, 1000, 1000, unparsedTerm, schema);
+negative(
+  "unparsed_definition_term",
+  unparsedTermRequest,
+  sourceDelivery(unparsedTermRequest, s, [unparsedTerm, schema]),
+  "invalid-definition",
+  { definitions: [unparsedTerm, schema] },
+);
+const unparsedReading = definition(
+  "reading",
+  bytesToHex(
+    encode(
+      map([
+        ["props", map([])],
+        ["default", map([["bogus", map([])]])],
+      ]),
+    ),
+  ),
+  "Plant",
+);
+const unparsedReadingRequest = request(s, config, 1000, 1000, hyper, unparsedReading);
+negative(
+  "unparsed_definition_reading",
+  unparsedReadingRequest,
+  sourceDelivery(unparsedReadingRequest, s, [hyper, unparsedReading]),
+  "invalid-definition",
+  { definitions: [hyper, unparsedReading] },
+);
 const duplicate = signClaims({ ...hyper.claims, timestamp: 1 }, seeds.definition),
   ambiguityRequest = request(
     s,

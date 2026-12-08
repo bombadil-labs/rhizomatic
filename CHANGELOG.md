@@ -9,6 +9,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### ⚠️ Breaking: the exact-definition readers refuse with one code (issue #206)
+
+- Rust `read_exact_definition` now returns `Err("invalid-definition")` for every refusal, as SPEC-15
+  R-22 requires. The type stays `Result<ExactDefinition, String>`. The error value changes.
+- Before, the Rust error held the parser, hex or CBOR decoder message, or a fixed Rust text such as
+  `definition algebra must be 1` or `invalid signed definition validity or shape`.
+- TypeScript `readCommandDefinition` now throws `Error("invalid-definition")` for damaged claims
+  too. Before, an empty pointer list or a validFrom that is not finite threw the encoder's text.
+- Migration: match the value `invalid-definition`. Do not read other text from either reader's
+  error.
+- The Rust command endpoint diagnostics now hold `invalid-definition` for these refusals. Outcomes
+  do not change: both endpoints already refused with `invalid-definition`.
+- Two new vector cases in `vectors/materialization/commands.json` hold the rule:
+  `unparsed_definition_term` and `unparsed_definition_reading`.
+
 ### ⚠️ Breaking: the group key `const` is removed (issue #202)
 
 - A group key `{"const": …}` is refused at parse, in TS and Rust. The error kind is
