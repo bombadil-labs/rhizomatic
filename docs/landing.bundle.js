@@ -199,7 +199,7 @@
     encodeInto(sink, val);
     return sink.toUint8Array();
   }
-  var utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+  var utf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   var ByteReader = class {
     constructor(bytes2) {
       this.bytes = bytes2;

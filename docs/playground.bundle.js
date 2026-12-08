@@ -208,7 +208,7 @@
     encodeInto(sink, val);
     return sink.toUint8Array();
   }
-  var utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+  var utf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
   // node_modules/@noble/hashes/esm/crypto.js
   var crypto = typeof globalThis === "object" && "crypto" in globalThis ? globalThis.crypto : void 0;

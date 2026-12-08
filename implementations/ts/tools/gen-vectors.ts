@@ -685,6 +685,129 @@ const bytesOut = bytesInputs.map(({ name, spec, claims }) => {
 writeFileSync(resolve(outDir, "deltas-bytes.json"), `${JSON.stringify(bytesOut, null, 2)}\n`);
 console.log(`wrote ${bytesOut.length} bytes-target vectors to vectors/l0-delta/deltas-bytes.json`);
 
+// --- text strings keep every code point (ERRATA D18, issue #215) ---
+// A decoder must keep U+FEFF at the start of each text string. The JSON file spells each U+FEFF
+// as the escape \ufeff, so no editor or reader can drop it unseen. Its own file, so that the
+// deltas.json set and its pinned set digest keep their bytes.
+
+const BOM = "\uFEFF";
+const textInputs: Input[] = [
+  {
+    name: "text-bom-leading-role",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in a role is part of the string)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: "did:key:zAuthorA",
+      pointers: [{ role: `${BOM}tag`, target: "x" }],
+    },
+  },
+  {
+    name: "text-bom-leading-string-target",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in a string primitive is part of the string)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: "did:key:zAuthorA",
+      pointers: [{ role: "tag", target: `${BOM}tag` }],
+    },
+  },
+  {
+    name: "text-bom-leading-entity-id-and-context",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in an entity id and a context)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: "did:key:zAuthorA",
+      pointers: [{ role: "subject", target: { id: `${BOM}entity:a`, context: `${BOM}tags` } }],
+    },
+  },
+  {
+    name: "text-bom-leading-delta-ref-context",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in the context of a delta reference)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: "did:key:zAuthorA",
+      pointers: [
+        {
+          role: "cites",
+          target: {
+            delta: "1e2000000000000000000000000000000000000000000000000000000000000000",
+            context: `${BOM}citedBy`,
+          },
+        },
+      ],
+    },
+  },
+  {
+    name: "text-bom-leading-author",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in the author)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: `${BOM}did:key:zAuthorA`,
+      pointers: [{ role: "tag", target: "x" }],
+    },
+  },
+  {
+    name: "text-bom-middle",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (U+FEFF inside a string)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: "did:key:zAuthorA",
+      pointers: [{ role: `ta${BOM}g`, target: `ta${BOM}g` }],
+    },
+  },
+  {
+    name: "text-bom-only",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (a string that is only U+FEFF is not empty)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: "did:key:zAuthorA",
+      pointers: [{ role: BOM, target: BOM }],
+    },
+  },
+  {
+    name: "text-bom-doubled",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (two leading U+FEFF are both part of the string)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: "did:key:zAuthorA",
+      pointers: [{ role: "tag", target: `${BOM}${BOM}tag` }],
+    },
+  },
+  {
+    name: "text-bom-every-field",
+    spec: "SPEC-1 §4.1 / ERRATA D18 (a leading U+FEFF in each text field of one delta)",
+    claims: {
+      timestamp: 0,
+      validFrom: 0,
+      author: `${BOM}did:key:zAuthorA`,
+      pointers: [
+        { role: `${BOM}tag`, target: `${BOM}tag` },
+        { role: `${BOM}subject`, target: { id: `${BOM}entity:a`, context: `${BOM}tags` } },
+        { role: `${BOM}middle`, target: `ta${BOM}g` },
+        { role: BOM, target: BOM },
+      ],
+    },
+  },
+];
+
+const textOut = textInputs.map(({ name, spec, claims }) => {
+  const parsed = parseClaims(claims);
+  return { name, spec, claims, canonicalCborHex: canonicalHex(parsed), id: computeId(parsed) };
+});
+// JSON.stringify writes U+FEFF raw; it occurs only inside strings, so the escape keeps the JSON.
+writeFileSync(
+  resolve(outDir, "deltas-text.json"),
+  `${JSON.stringify(textOut, null, 2).replaceAll(BOM, "\\ufeff")}\n`,
+);
+console.log(`wrote ${textOut.length} text-string vectors to vectors/l0-delta/deltas-text.json`);
+
 // --- set digest of the deltas.json set (ERRATA D10, provisional helper) ---
 
 const dset = DeltaSet.from(inputs.map(({ claims }) => makeDelta(parseClaims(claims))));

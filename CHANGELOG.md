@@ -9,6 +9,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: the TypeScript CBOR decoder keeps a leading U+FEFF (issue #215)
+
+- What was wrong: the TypeScript decoder removed one leading U+FEFF from each text string.
+  The six bytes of `"\uFEFFtag"` decoded to `"tag"`. The Rust decoder kept the character.
+- Who was affected: a TypeScript peer that received a delta with such a string. Pack readers
+  refused affected deltas. SQLite readers could return altered claims under the original ID and
+  signature. The exact-definition reader refused such a valid definition.
+- The decoder now keeps every code point. The fix is `ignoreBOM: true` on its `TextDecoder`.
+- No stored canonical bytes change. The encoder and the hash do not change.
+- New vector file `vectors/l0-delta/deltas-text.json`. Each witness checks encode and decode.
+- SPEC-1 §4.1 now says that a decoder keeps every code point (ERRATA D18).
+
 ### The SQLite store invites a retry only for a transient engine error (issue #162)
 
 - A refusal for `SQLITE_IOERR_LOCK` no longer says "ask again". A lock conflict gives
