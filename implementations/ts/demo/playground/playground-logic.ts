@@ -72,6 +72,17 @@ export function syncPair(world: Playground, a: string, b: string): void {
   world.peers[b]!.pullFrom(world.peers[a]!);
 }
 
+// The time slider, as the tour's: it follows the clock until the visitor moves it (issue #226).
+// `value` is the slider's present value. A value at the clock means now, so `asOf` is undefined.
+export function sliderPosition(
+  clock: number,
+  value: number,
+  touched: boolean,
+): { value: number; asOf: number | undefined } {
+  const at = touched ? value : clock;
+  return { value: at, asOf: at >= clock ? undefined : at };
+}
+
 // --- view machinery ---------------------------------------------------------------------------
 
 export function bodyTerm(asOf: number | undefined, audit: boolean) {
