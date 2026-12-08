@@ -4,6 +4,7 @@
 import { computeId, contentAddress } from "rhizomatic-algebra";
 import {
   bytesToHex,
+  compareUtf8,
   hexToBytes,
   hviewToCbor,
   ownDelta,
@@ -40,18 +41,26 @@ interface Installed {
   suspended: boolean;
 }
 
-// The subject key of an emission under keyed(contextSet): sorted (entity id, context) pairs of
-// the substantive entity pointers whose context is in the set; "" when none match (G4).
+// The subject key of an emission under keyed(contextSet): the (entity id, context) pairs of the
+// substantive entity pointers whose context is in the set; "" when none match (G4). The pairs
+// sort by code point, id first, as Rust's str order does. Each part carries its length in code
+// points, so no id or context can make two different lists of pairs give one key (#189).
 function emissionKey(substantive: readonly Pointer[], contexts: readonly string[]): string {
-  const pairs: string[] = [];
+  const pairs: [string, string][] = [];
   for (const p of substantive) {
     if (p.target.kind !== "entity") continue;
     const ctx = ownField(p.target.entity, "context");
     if (ctx !== undefined && contexts.includes(ctx)) {
-      pairs.push(`${p.target.entity.id}${ctx}`);
+      pairs.push([p.target.entity.id, ctx]);
     }
   }
-  return pairs.sort().join("");
+  pairs.sort((x, y) => compareUtf8(x[0], y[0]) || compareUtf8(x[1], y[1]));
+  return pairs.map(([id, ctx]) => `${keyPart(id)}${keyPart(ctx)}`).join("");
+}
+
+// One part of an emission key: its length in code points, a colon, then the part.
+function keyPart(s: string): string {
+  return `${[...s].length}:${s}`;
 }
 
 // The rhizomatic.* role families that a function output may use (SPEC-7 §9). A family joins
@@ -358,8 +367,8 @@ export class DerivationHost {
   }
 }
 
-// Pure-replay verification (SPEC-7 §4, G5): viewHex must be the canonical hex of view; derived.from
-// must be the content hash of those bytes; recompute the emission from (fn, view) and compare
+// Pure-replay verification (SPEC-7 §4, G5): root must be the id of view (#191); viewHex must be the
+// canonical hex of view; derived.from must be the content hash of those bytes; recompute the emission from (fn, view) and compare
 // content addresses; the signature must also verify. It reads the own copy of the
 // emitted delta (`ownDelta`), once; a delta of the wrong shape or with invalid claims does not
 // verify. It answers false for a view that it cannot render.
@@ -378,6 +387,8 @@ export function verifyPureDerivation(
   } catch {
     return false;
   }
+  // The function reads the binding root, and the view names it (SPEC-7 §4).
+  if (root !== view.id) return false;
   // Exactly one rhizomatic.derived.from pointer (SPEC-7 §4).
   const fromPtrs = emitted.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.derived.from`);
   if (fromPtrs.length !== 1) return false;

@@ -1163,6 +1163,102 @@ fn keyed_negation_carries_by_from_and_under_and_another_subjects_verdict_stays_l
     assert!(host.reactor.negations_of(&vb1).is_empty());
 }
 
+// --- keyed: both hosts compute the same emission key (SPEC-7 §5, issue #189) -------------------
+
+/// Ids that hold the old separators U+0001 and U+0002, beside U+10000 and U+E000. TypeScript has
+/// the same inputs and the same expected answers in derivation.test.ts.
+mod keyed_order {
+    use super::*;
+    use rhizomatic::types::Delta;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    const HIGH: &str = "\u{10000}";
+    const PRIVATE: &str = "\u{E000}";
+
+    fn at(id: String) -> Pointer {
+        Pointer {
+            role: "subject".to_string(),
+            target: Target::Entity(EntityRef {
+                id,
+                context: Some("c".to_string()),
+            }),
+        }
+    }
+
+    fn outputs() -> Vec<Vec<Vec<Pointer>>> {
+        vec![
+            vec![vec![at(HIGH.to_string()), at(PRIVATE.to_string())]],
+            vec![vec![at(format!("{HIGH}\u{0001}c\u{0002}{PRIVATE}"))]],
+            vec![vec![at(format!("{PRIVATE}\u{0001}c\u{0002}{HIGH}"))]],
+            vec![vec![at(PRIVATE.to_string()), at(HIGH.to_string())]],
+        ]
+    }
+
+    #[test]
+    fn two_pairs_and_one_id_that_joins_them_have_different_keys_the_same_two_pairs_in_another_order_have_one_key(
+    ) {
+        let kspec = BindingSpec {
+            name: "binding:order".to_string(),
+            fn_id: "fn:order".to_string(),
+            materialization: "movie".to_string(),
+            pure: true,
+            budget: 10,
+            emit: Emit::Keyed(vec!["c".to_string()]),
+        };
+        let mut reactor = Reactor::new();
+        reactor
+            .register("movie", movie_body(), &[MOVIE.to_string()], None)
+            .unwrap();
+        let mut host = DerivationHost::new(reactor, clock);
+        let trigger = Rc::new(Cell::new(0usize));
+        let calls = trigger.clone();
+        let f: DerivedFn = Box::new(move |_: &HView, _: &str| {
+            let i = calls.get();
+            calls.set(i + 1);
+            outputs().into_iter().nth(i).unwrap_or_default()
+        });
+        let author = host.install(kspec.clone(), f, DERIVED_SEED);
+        // For each trigger: the index of each earlier emission that the trigger negates.
+        let mut emissions: Vec<String> = Vec::new();
+        let mut negated: Vec<Vec<isize>> = Vec::new();
+        let n = outputs().len();
+        for i in 0..n {
+            let before = host.reactor.by_target(&kspec.name);
+            host.ingest(
+                make_delta(rating_claim(i as f64 + 1.0, "did:key:zA", i as f64), None).unwrap(),
+            );
+            let fresh: Vec<Delta> = host
+                .reactor
+                .by_target(&kspec.name)
+                .into_iter()
+                .filter(|id| !before.contains(id))
+                .map(|id| host.reactor.get(&id).unwrap().clone())
+                .collect();
+            assert!(fresh.iter().all(|d| d.claims.author == author));
+            let ends_negates = |d: &Delta| d.claims.pointers.last().unwrap().role == "negates";
+            let emission: Vec<&Delta> = fresh.iter().filter(|d| !ends_negates(d)).collect();
+            assert_eq!(emission.len(), 1);
+            negated.push(
+                fresh
+                    .iter()
+                    .filter(|d| ends_negates(d))
+                    .map(|d| match &d.claims.pointers.last().unwrap().target {
+                        Target::Delta(r) => emissions
+                            .iter()
+                            .position(|e| *e == r.delta)
+                            .map_or(-1, |p| p as isize),
+                        _ => -1,
+                    })
+                    .collect(),
+            );
+            emissions.push(emission[0].id.clone());
+        }
+        assert_eq!(trigger.get(), n);
+        assert_eq!(negated, vec![vec![], vec![], vec![], vec![0]]);
+    }
+}
+
 // --- a restarted host rebuilds its record of live emissions from the store (SPEC-7 §5, G8) -------
 
 mod restart {
@@ -1981,9 +2077,9 @@ mod composition {
         assert_eq!(value_of(&c.live()[0]), 5.0);
     }
 
-    /// [gap: verify_pure_derivation does not compare its root argument with the view id]
+    /// `verify_pure_derivation` refuses a root that is not the view id (issue #191).
     #[test]
-    fn provenance_holds_no_dedicated_root_pointer_on_an_emission_and_on_a_policy_negation_from_the_same_trigger_gap_verify_ignores_root_vs_view_id(
+    fn provenance_holds_no_dedicated_root_pointer_on_an_emission_and_on_a_policy_negation_from_the_same_trigger_verify_refuses_a_root_that_is_not_the_view_id(
     ) {
         let c = Composed::new(elsewhere());
         let view = c.last_seen();
@@ -2025,8 +2121,12 @@ mod composition {
         let s = sum_spec();
         let f = elsewhere();
         assert!(verify_pure_derivation(&emitted, &s, &f, &view, PAIR, &hex));
-        assert!(verify_pure_derivation(
+        assert!(!verify_pure_derivation(
             &emitted, &s, &f, &view, "sensor:z", &hex
+        ));
+        let spaced = format!("{PAIR} ");
+        assert!(!verify_pure_derivation(
+            &emitted, &s, &f, &view, &spaced, &hex
         ));
     }
 

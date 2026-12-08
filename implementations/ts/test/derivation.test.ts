@@ -1020,6 +1020,65 @@ describe("keyed emission (G4): supersede per-subject", () => {
   });
 });
 
+describe("keyed: both hosts compute the same emission key (SPEC-7 §5, #189)", () => {
+  // Ids that hold the old separators U+0001 and U+0002, beside U+10000 and U+E000. Rust has the
+  // same inputs and the same expected answers in derivation.rs, module keyed_order.
+  const HIGH = "\u{10000}";
+  const PRIVATE = "\u{E000}";
+  const at = (id: string): Pointer => ({
+    role: "subject",
+    target: { kind: "entity", entity: { id, context: "c" } },
+  });
+  const OUTPUTS: Pointer[][][] = [
+    [[at(HIGH), at(PRIVATE)]],
+    [[at(`${HIGH}\u0001c\u0002${PRIVATE}`)]],
+    [[at(`${PRIVATE}\u0001c\u0002${HIGH}`)]],
+    [[at(PRIVATE), at(HIGH)]],
+  ];
+  const kspec: BindingSpec = {
+    name: "binding:order",
+    fnId: "fn:order",
+    materialization: "movie",
+    pure: true,
+    budget: 10,
+    emit: { keyed: ["c"] },
+  };
+
+  it("two pairs and one id that joins them have different keys; the same two pairs in another order have one key", () => {
+    const reactor = new Reactor();
+    reactor.register("movie", movieBody, [MOVIE], 1_000_000_000_000_000);
+    const host = new DerivationHost(reactor, CLOCK);
+    let trigger = 0;
+    const author = host.install(kspec, () => OUTPUTS[trigger++] ?? [], DERIVED_SEED);
+    // For each trigger: the index of each earlier emission that the trigger negates.
+    const emissions: string[] = [];
+    const negated: number[][] = [];
+    for (let i = 0; i < OUTPUTS.length; i++) {
+      const before = new Set(reactor.byTarget(kspec.name));
+      host.ingest(makeDelta(ratingClaim(i + 1, "did:key:zA", i)));
+      const fresh = reactor
+        .byTarget(kspec.name)
+        .filter((id) => !before.has(id))
+        .map((id) => reactor.get(id)!);
+      expect(fresh.every((d) => d.claims.author === author)).toBe(true);
+      const last = (d: Delta) => d.claims.pointers.at(-1)!;
+      const emission = fresh.filter((d) => last(d).role !== "negates");
+      expect(emission).toHaveLength(1);
+      negated.push(
+        fresh
+          .filter((d) => last(d).role === "negates")
+          .map((d) => {
+            const t = last(d).target;
+            return t.kind === "delta" ? emissions.indexOf(t.deltaRef.delta) : -1;
+          }),
+      );
+      emissions.push(emission[0]!.id);
+    }
+    expect(trigger).toBe(OUTPUTS.length);
+    expect(negated).toEqual([[], [], [], [0]]);
+  });
+});
+
 describe("a restarted host rebuilds its record of live emissions from the store (SPEC-7 §5, G8)", () => {
   const P = (suffix: string): string => `${VOCAB_PREFIX}.derived.${suffix}`;
   const SHOW = "show:x";
@@ -1538,7 +1597,7 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     expect(valueOf(live()[0]!.delta)).toBe(5);
   });
 
-  it("provenance holds no dedicated root pointer, on an emission and on a policy negation from the same trigger [gap: verifyPureDerivation does not compare its root argument with the view id]", () => {
+  it("provenance holds no dedicated root pointer, on an emission and on a policy negation from the same trigger; verifyPureDerivation refuses a root that is not the view id (#191)", () => {
     const { seen, written } = composed(elsewhere);
     const view = seen.at(-1)!;
     const provenance = [
@@ -1560,7 +1619,8 @@ describe("several sources reach one binding through one composed HyperView (SPEC
     expect(view.id).toBe(PAIR);
     expect(hex.includes(bytesToHex(new TextEncoder().encode(PAIR)))).toBe(true);
     expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, PAIR, hex)).toBe(true);
-    expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, "sensor:z", hex)).toBe(true);
+    expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, "sensor:z", hex)).toBe(false);
+    expect(verifyPureDerivation(emitted, sumSpec, elsewhere, view, `${PAIR} `, hex)).toBe(false);
   });
 
   it("derived.from for the composed fixture view is the same literal in TS and Rust", () => {

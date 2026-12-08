@@ -140,9 +140,9 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
 - A receipt can still name the root. A function output can point at it.
   `rhizomatic.derived.under` names it when the binding name equals the root id.
 - In the fixture, the view id is the root, and the canonical view bytes hold it.
-- Gap: `verifyPureDerivation` and `verify_pure_derivation` do not compare their `root`
-  argument with the view id. For a function that does not read the root, a wrong root also
-  verifies. A test pins this.
+- Gap (closed, G11): `verifyPureDerivation` and `verify_pure_derivation` did not compare their
+  `root` argument with the view id. For a function that does not read the root, a wrong root
+  also verified.
 
 ## G10 — A suspension survives a restart (issue #187)
 
@@ -201,3 +201,36 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   annotation is then a duplicate, and the store keeps the copy (issue #190). The copy does not
   count, so the binding resumes at its next trigger. With a real clock, the claims of an
   annotation are hard to guess.
+
+## G11 — The replay check compares its root with the view (issue #191)
+
+- `verifyPureDerivation` and `verify_pure_derivation` take a root and pass it to the function.
+- They did not compare the root with the id of the view.
+- For a function that does not read the root, a wrong root gave `true`.
+- Decision (steward, option 1 of issue #191): the verifier answers false when the root is not
+  the view id.
+- Both public signatures stay the same. §4 now names the check in the recipe.
+- A caller that passed a root other than the view id now gets `false`.
+- Option 2 of the issue drops the root argument. It changes two public signatures, so it waits
+  for a release boundary.
+- No shared vector format covers the verifier. Both witnesses hold a test with the same inputs.
+
+## G12 — Both hosts compute the same emission key (issue #189)
+
+- Under `keyed`, the host sorted the `(entity id, context)` pairs of an emission and joined them.
+- TypeScript sorted the joined pairs by UTF-16 code units. Rust sorted them by UTF-8 bytes.
+- The orders differ for an id above U+FFFF beside an id in U+E000 to U+FFFF.
+- The joined string used U+0001 between id and context, and U+0002 between pairs.
+- An entity id can hold U+0001 and U+0002 (SPEC-1 §2.1). So two different lists of pairs could
+  give one key.
+- Example: pairs `(U+10000, c)` and `(U+E000, c)`, then one pair whose id joins them.
+- TypeScript negated the first emission when the joined id held U+10000 first. Rust negated it
+  when the id held U+E000 first.
+- Decision (steward): both hosts sort the pairs by code point, id first. This equals UTF-8 byte
+  order.
+- Decision (steward): each part of the key carries its length in code points, then a colon.
+  Two different lists of pairs never give one key.
+- The key is never written to the store or signed. No stored byte or delta id changes.
+- A keyed binding whose ids hold U+0001 or U+0002 now negates fewer priors in both hosts.
+- No shared vector format covers the derivation host. Both witnesses hold a test with the same
+  inputs and the same expected negations.

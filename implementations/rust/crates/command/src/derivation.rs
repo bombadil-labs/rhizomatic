@@ -37,21 +37,31 @@ pub struct BindingSpec {
     pub emit: Emit,
 }
 
-// The subject key of an emission under Keyed(contexts); "" when nothing matches (G4).
+// The subject key of an emission under Keyed(contexts); "" when nothing matches (G4). The pairs
+// sort by code point, id first: str order is UTF-8 byte order. Each part carries its length in
+// code points, so no id or context can make two different lists of pairs give one key (#189).
 fn emission_key(substantive: &[Pointer], contexts: &[String]) -> String {
-    let mut pairs: Vec<String> = substantive
+    let mut pairs: Vec<(&str, &str)> = substantive
         .iter()
         .filter_map(|p| match &p.target {
-            Target::Entity(er) => er.context.as_ref().and_then(|ctx| {
-                contexts
-                    .contains(ctx)
-                    .then(|| format!("{}\u{0001}{}", er.id, ctx))
-            }),
+            Target::Entity(er) => er
+                .context
+                .as_deref()
+                .filter(|ctx| contexts.iter().any(|c| c == ctx))
+                .map(|ctx| (er.id.as_str(), ctx)),
             _ => None,
         })
         .collect();
     pairs.sort();
-    pairs.join("\u{0002}")
+    pairs
+        .iter()
+        .map(|(id, ctx)| format!("{}{}", key_part(id), key_part(ctx)))
+        .collect()
+}
+
+// One part of an emission key: its length in code points, a colon, then the part.
+fn key_part(s: &str) -> String {
+    format!("{}:{}", s.chars().count(), s)
 }
 
 struct Installed {
@@ -484,9 +494,9 @@ fn all_finite(value: &CborValue) -> bool {
     }
 }
 
-/// Pure-replay verification (SPEC-7 §4, G5): `view_hex` must be the canonical hex of `view`, and
-/// derived.from must be the content hash of those bytes; then replay the function and compare
-/// content addresses.
+/// Pure-replay verification (SPEC-7 §4, G5): `root` must be the id of `view` (issue #191),
+/// `view_hex` must be the canonical hex of `view`, and derived.from must be the content hash of
+/// those bytes; then replay the function and compare content addresses.
 ///
 /// # Panics
 /// The `view` must come from the reactor, or from decoded canonical bytes with readings of a
@@ -501,6 +511,10 @@ pub fn verify_pure_derivation(
     view_hex: &str,
 ) -> bool {
     if verify_delta(emitted) != Verification::Verified {
+        return false;
+    }
+    // The function reads the binding root, and the view names it (SPEC-7 §4).
+    if root != view.id {
         return false;
     }
     let rendered = hview_to_cbor(view);

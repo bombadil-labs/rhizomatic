@@ -5567,10 +5567,14 @@
       if (p.target.kind !== "entity") continue;
       const ctx = ownField(p.target.entity, "context");
       if (ctx !== void 0 && contexts.includes(ctx)) {
-        pairs.push(`${p.target.entity.id}${ctx}`);
+        pairs.push([p.target.entity.id, ctx]);
       }
     }
-    return pairs.sort().join("");
+    pairs.sort((x, y) => compareUtf8(x[0], y[0]) || compareUtf8(x[1], y[1]));
+    return pairs.map(([id, ctx]) => `${keyPart(id)}${keyPart(ctx)}`).join("");
+  }
+  function keyPart(s) {
+    return `${[...s].length}:${s}`;
   }
   var MAX_TIME = 864e13;
   var FUNCTION_ROLE_FAMILIES = ["alias"];
@@ -5819,6 +5823,7 @@
     } catch {
       return false;
     }
+    if (root !== view.id) return false;
     const fromPtrs = emitted.claims.pointers.filter((p) => p.role === `${VOCAB_PREFIX}.derived.from`);
     if (fromPtrs.length !== 1) return false;
     const fromPtr = fromPtrs[0];

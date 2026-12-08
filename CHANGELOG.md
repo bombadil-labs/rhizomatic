@@ -36,6 +36,24 @@ version.
   example, `difference(input, mask(drop, input))` becomes that `select` over `input` with
   `W = mask(drop, input)`.
 
+### The replay check refuses a root that is not the view id (issue #191)
+
+- `verifyPureDerivation` and `verify_pure_derivation` now answer false when `root` is not the id
+  of `view`.
+- A caller sees a different answer only when it passed a root other than the view id. That
+  answer was `true` for a function that does not read the root. It is now `false`.
+- Both signatures stay the same. SPEC-7 §4 and ERRATA-7 G11 state the rule.
+
+### Both derivation hosts compute the same keyed emission key (issue #189)
+
+- Under `keyed`, both hosts now sort the pairs of a key by code point, id first. TypeScript
+  sorted by UTF-16 code units before.
+- Each part of the key now carries its length. Two different lists of pairs never share a key.
+- A caller sees a different answer only when an entity id under a keyed context holds U+0001 or
+  U+0002. Such a binding now negates fewer priors, the same ones in both hosts.
+- The key is never stored or signed. No delta id and no stored byte changes. SPEC-7 §5 and
+  ERRATA-7 G12 state the rule.
+
 ## 0.12.0-next.0 — 2026-12-02
 
 ### What this release is
