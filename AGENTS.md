@@ -251,6 +251,8 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   binary with another checkout's tests (exit 101). The other reported linking `main`'s reader crate
   into its new test. Both runs tested the wrong code.
 - Run heavy builds one at a time on one machine, even when each has its own build directory.
+- Never generate disk or processor load on purpose (`docs/process/agent-rules.md`, "The
+  machine"). One run of the whole bar writes about 12.5 GB; that is the normal cost of a head.
 
 ## Probes
 

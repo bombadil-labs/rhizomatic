@@ -41,6 +41,15 @@ test goes into the review.
   crate or test binary from the other checkout (`AGENTS.md`, "Build size").
 - Cargo is in `~/.cargo/bin`. Put it on `PATH`.
 - A timing rail measures time. Run it with no other heavy command beside it.
+- Never generate load on the machine. Start no loop that writes to disk, no `dd` or `fallocate`
+  fill, no fsync loop and no stress tool. Do not run a second heavy command to slow a test.
+- To reproduce a fault of timing, put the delay in the test: a slow fake, a stepped clock or a
+  paused child process.
+- A task writes no more than its builds and one run of each check need. A brief that needs more
+  states a limit in bytes. When in doubt, read the count of written sectors before and after:
+  field 7 of `/sys/block/<device>/stat`, times 512.
+- The machine is the owner's own computer. On 2026-12-08 one builder ran two `dd` loops for 90
+  minutes and wrote about 16 TB to its disk.
 - When a timing rail fails once, run it again alone. Report both runs.
 
 ## The bar
