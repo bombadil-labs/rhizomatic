@@ -1163,6 +1163,199 @@ fn keyed_negation_carries_by_from_and_under_and_another_subjects_verdict_stays_l
     assert!(host.reactor.negations_of(&vb1).is_empty());
 }
 
+// --- a binding whose root is not the id of its view (issue #191) --------------------------------
+
+/// [gap: the function reads the binding root registry:slot; a receipt replays with that root and
+/// not with the view id movie:matrix]
+#[test]
+fn gap_a_receipt_of_a_binding_whose_root_is_not_its_view_id_replays_with_the_binding_root_only() {
+    use rhizomatic::schema::{HyperSchema, SchemaRegistry};
+    const SLOT: &str = "registry:slot";
+    let registry = SchemaRegistry::build(
+        vec![HyperSchema {
+            name: "Movie".to_string(),
+            alg: 1,
+            body: movie_body(),
+        }],
+        vec![],
+    )
+    .unwrap();
+    let fixed = parse_term(&json!({ "op": "fix", "schema": "Movie", "entity": MOVIE })).unwrap();
+    let mut reactor = Reactor::new();
+    reactor
+        .register("slot", fixed, &[SLOT.to_string()], Some(registry))
+        .unwrap();
+    let mut host = DerivationHost::new(reactor, clock);
+    let mut slot_spec = spec("binding:slot", 10);
+    slot_spec.materialization = "slot".to_string();
+    host.install(slot_spec.clone(), avg_rating(), DERIVED_SEED);
+    host.ingest(make_delta(rating_claim(1.0, "did:key:zA", 8.0), None).unwrap());
+    let ids = host.reactor.by_target(&slot_spec.name);
+    let emitted = host.reactor.get(&ids[0]).unwrap().clone();
+    let view = host
+        .reactor
+        .materialized_view("slot", SLOT)
+        .unwrap()
+        .clone();
+    assert_eq!(view.id, MOVIE);
+    let hex = rhizomatic::hview::hview_canonical_hex(&view);
+    let f = avg_rating();
+    assert!(verify_pure_derivation(
+        &emitted, &slot_spec, &f, &view, SLOT, &hex
+    ));
+    assert!(!verify_pure_derivation(
+        &emitted, &slot_spec, &f, &view, MOVIE, &hex
+    ));
+}
+
+// --- keyed: two emissions share a key exactly when they hold the same pairs, each the same number
+// of times (SPEC-7 §5, issues #189 and #218) --------------------------------------------------------
+
+/// TypeScript has the same cases, inputs and expected answers in derivation.test.ts.
+mod keyed_key {
+    use super::*;
+    use rhizomatic::types::Delta;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    const HIGH: &str = "\u{10000}";
+    const PRIVATE: &str = "\u{E000}";
+
+    fn at(id: &str, context: &str, role: &str) -> Pointer {
+        Pointer {
+            role: role.to_string(),
+            target: Target::Entity(EntityRef {
+                id: id.to_string(),
+                context: Some(context.to_string()),
+            }),
+        }
+    }
+
+    fn s(id: &str, context: &str) -> Pointer {
+        at(id, context, "subject")
+    }
+
+    /// One output per trigger. The answer is the index of each earlier emission that each
+    /// trigger negates. A restart before each trigger keys the priors by the reinstall path and
+    /// the new emission by the running path, so both runs agree only when the two paths agree.
+    fn run(contexts: &[&str], outputs: Vec<Vec<Pointer>>, restart: bool) -> Vec<Vec<isize>> {
+        let kspec = BindingSpec {
+            name: "binding:key".to_string(),
+            fn_id: "fn:key".to_string(),
+            materialization: "movie".to_string(),
+            pure: true,
+            budget: 10,
+            emit: Emit::Keyed(contexts.iter().map(|c| c.to_string()).collect()),
+        };
+        let outputs = Rc::new(outputs);
+        let trigger = Rc::new(Cell::new(0usize));
+        let make_fn = || -> DerivedFn {
+            let outputs = outputs.clone();
+            let trigger = trigger.clone();
+            Box::new(move |_: &HView, _: &str| {
+                let i = trigger.get();
+                if i >= outputs.len() {
+                    return Vec::new();
+                }
+                trigger.set(i + 1);
+                vec![outputs[i].clone()]
+            })
+        };
+        let mut reactor = Reactor::new();
+        reactor
+            .register("movie", movie_body(), &[MOVIE.to_string()], None)
+            .unwrap();
+        let mut host = DerivationHost::new(reactor, clock);
+        let author = host.install(kspec.clone(), make_fn(), DERIVED_SEED);
+        let mut emissions: Vec<String> = Vec::new();
+        let mut negated: Vec<Vec<isize>> = Vec::new();
+        for i in 0..outputs.len() {
+            if restart {
+                host = DerivationHost::new(host.reactor, clock);
+                host.install(kspec.clone(), make_fn(), DERIVED_SEED);
+            }
+            let before = host.reactor.by_target(&kspec.name);
+            let rating = rating_claim(i as f64 + 1.0, "did:key:zA", i as f64);
+            host.ingest(make_delta(rating, None).unwrap());
+            let fresh: Vec<Delta> = host
+                .reactor
+                .by_target(&kspec.name)
+                .into_iter()
+                .filter(|id| !before.contains(id))
+                .map(|id| host.reactor.get(&id).unwrap().clone())
+                .collect();
+            assert!(fresh.iter().all(|d| d.claims.author == author));
+            let ends_negates = |d: &Delta| d.claims.pointers.last().unwrap().role == "negates";
+            let emission: Vec<&Delta> = fresh.iter().filter(|d| !ends_negates(d)).collect();
+            assert_eq!(emission.len(), 1);
+            negated.push(
+                fresh
+                    .iter()
+                    .filter(|d| ends_negates(d))
+                    .map(|d| match &d.claims.pointers.last().unwrap().target {
+                        Target::Delta(r) => emissions
+                            .iter()
+                            .position(|e| *e == r.delta)
+                            .map_or(-1, |p| p as isize),
+                        _ => -1,
+                    })
+                    .collect(),
+            );
+            emissions.push(emission[0].id.clone());
+        }
+        assert_eq!(trigger.get(), outputs.len());
+        negated
+    }
+
+    fn both(contexts: &[&str], outputs: Vec<Vec<Pointer>>, expected: Vec<Vec<isize>>) {
+        for restart in [false, true] {
+            let got = run(contexts, outputs.clone(), restart);
+            assert_eq!(got, expected, "restart: {restart}");
+        }
+    }
+
+    #[test]
+    fn ids_that_hold_u0001_and_u0002_beside_u10000_and_ue000() {
+        both(
+            &["c"],
+            vec![
+                vec![s(HIGH, "c"), s(PRIVATE, "c")],
+                vec![s(&format!("{HIGH}\u{0001}c\u{0002}{PRIVATE}"), "c")],
+                vec![s(&format!("{PRIVATE}\u{0001}c\u{0002}{HIGH}"), "c")],
+                vec![s(PRIVATE, "c"), s(HIGH, "c")],
+            ],
+            vec![vec![], vec![], vec![], vec![0]],
+        );
+    }
+
+    #[test]
+    fn a_context_that_holds_u0002_and_u0001() {
+        both(
+            &["x", "y", "x\u{0002}b\u{0001}y"],
+            vec![
+                vec![s("a", "x"), s("b", "y")],
+                vec![s("a", "x\u{0002}b\u{0001}y")],
+                vec![s("b", "y"), s("a", "x")],
+            ],
+            vec![vec![], vec![], vec![0]],
+        );
+    }
+
+    #[test]
+    fn a_repeated_pair_counts() {
+        both(
+            &["c"],
+            vec![
+                vec![at("a", "c", "subject"), at("a", "c", "object")],
+                vec![s("a", "c")],
+                vec![s("a", "c")],
+                vec![at("a", "c", "object"), at("a", "c", "subject")],
+            ],
+            vec![vec![], vec![], vec![1], vec![0]],
+        );
+    }
+}
+
 // --- a restarted host rebuilds its record of live emissions from the store (SPEC-7 §5, G8) -------
 
 mod restart {

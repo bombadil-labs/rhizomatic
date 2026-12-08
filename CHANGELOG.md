@@ -20,6 +20,21 @@ version.
 - New vector file `vectors/l0-delta/deltas-text.json`. Each witness checks encode and decode.
 - SPEC-1 §4.1 now says that a decoder keeps every code point (ERRATA D18).
 
+### ⚠️ Breaking: the exact-definition readers refuse with one code (issue #206)
+
+- Rust `read_exact_definition` now returns `Err("invalid-definition")` for every refusal, as SPEC-15
+  R-22 requires. The type stays `Result<ExactDefinition, String>`. The error value changes.
+- Before, the Rust error held the parser, hex or CBOR decoder message, or a fixed Rust text such as
+  `definition algebra must be 1` or `invalid signed definition validity or shape`.
+- TypeScript `readCommandDefinition` now throws `Error("invalid-definition")` for damaged claims
+  too. Before, an empty pointer list or a validFrom that is not finite threw the encoder's text.
+- Migration: match the value `invalid-definition`. Do not read other text from either reader's
+  error.
+- The Rust command endpoint diagnostics now hold `invalid-definition` for these refusals. Outcomes
+  do not change: both endpoints already refused with `invalid-definition`.
+- Two new vector cases in `vectors/materialization/commands.json` hold the rule:
+  `unparsed_definition_term` and `unparsed_definition_reading`.
+
 ### ⚠️ Breaking: the group key `const` is removed (issue #202)
 
 - A group key `{"const": …}` is refused at parse, in TS and Rust. The error kind is
@@ -46,6 +61,23 @@ version.
   `select({"not": {"inView": {"term": W, "field": "id", "extract": {"field": "id"}}}}, X)`. For
   example, `difference(input, mask(drop, input))` becomes that `select` over `input` with
   `W = mask(drop, input)`.
+
+### A keyed emission key counts each pair, and different keys never collide (issues #189, #218)
+
+- Under `keyed`, two emissions now share a key exactly when they hold the same `(entity id,
+  context)` pairs, each the same number of times. SPEC-7 §5 states this rule.
+- Before, each host joined the pairs with U+0001 and U+0002. Two different lists of pairs could
+  give one joined key.
+- A caller sees a different answer only where two old joined keys collided. That needs U+0001 or
+  U+0002 in an entity id under a keyed context, or in a context of the keyed set.
+- In such a case, a new emission could negate a prior about other subjects. Both hosts now leave
+  that prior live.
+- TypeScript also sorted the pairs in another order than Rust. So the two hosts could negate
+  different priors. They now agree.
+- The key is never stored or signed. Existing deltas keep their IDs. Replaying a former collision
+  can change a later negation's target and ID. ERRATA-7 G12 records the change.
+- When signing fails, Rust now preserves that emission's matching priors. Earlier writes from the
+  same output remain.
 
 ## 0.12.0-next.0 — 2026-12-02
 

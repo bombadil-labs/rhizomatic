@@ -243,9 +243,14 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   the package with `-p` and counts the passes (`tools/rust-command-boundaries.md`, "The count
   rule").
 - Remove a worktree when its PR merges.
-- A reviewer deletes its `target` directory when it finishes.
-- To share one build directory between worktrees, set `CARGO_TARGET_DIR` to one path. Run those
-  builds one at a time.
+- Delete a checkout's Rust build directory when your work in that checkout ends. A reviewer deletes
+  its build directory when the review ends.
+- Never share one Rust build directory between two checkouts, even on the same commit. This covers
+  the main checkout, linked worktrees, and separate clones.
+- On 2026-12-07 two builders shared one `CARGO_TARGET_DIR` (PR #214 and PR #217). One ran a test
+  binary with another checkout's tests (exit 101). The other reported linking `main`'s reader crate
+  into its new test. Both runs tested the wrong code.
+- Run heavy builds one at a time on one machine, even when each has its own build directory.
 
 ## Probes
 

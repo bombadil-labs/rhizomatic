@@ -34,8 +34,11 @@ test goes into the review.
 ### The machine
 
 - Ask the brief how many heavy commands can run at once. When it does not say, run one.
-- Use the build directory that the brief names. When it names none, set `CARGO_TARGET_DIR` to
-  one shared path, and run those builds one at a time.
+- Leave `CARGO_TARGET_DIR` unset to use `implementations/rust/target`, or use a unique
+  `CARGO_TARGET_DIR` from the brief. Refuse any build directory that another checkout uses. Delete
+  your build directory when your work ends.
+- Never build two checkouts in one build directory, even on the same commit. Cargo can reuse a stale
+  crate or test binary from the other checkout (`AGENTS.md`, "Build size").
 - Cargo is in `~/.cargo/bin`. Put it on `PATH`.
 - A timing rail measures time. Run it with no other heavy command beside it.
 - When a timing rail fails once, run it again alone. Report both runs.
@@ -180,7 +183,7 @@ when you can show the harm.
 - Read the head in a checkout of your own, or read its git objects. Run mutants only where no
   other agent has uncommitted work.
 - Do not commit, push, edit the pull request or merge. Restore every file that a probe changed,
-  and delete a `target` directory that you made.
+  and delete the Rust build directory that you used.
 - A second round tests the answer to each charge and the code that the answer changed. It does
   not open the rest again.
 - Say what you tested and what you did not. End with one verdict: MERGE when you have no charge,

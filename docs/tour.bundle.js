@@ -5567,10 +5567,17 @@
       if (p.target.kind !== "entity") continue;
       const ctx = ownField(p.target.entity, "context");
       if (ctx !== void 0 && contexts.includes(ctx)) {
-        pairs.push(`${p.target.entity.id}${ctx}`);
+        pairs.push([p.target.entity.id, ctx]);
       }
     }
-    return pairs.sort().join("");
+    pairs.sort((x, y) => compareUtf8(x[0], y[0]) || compareUtf8(x[1], y[1]));
+    return pairs.map(([id, ctx]) => `${keyPart(id)}${keyPart(ctx)}`).join("");
+  }
+  function keyPart(s) {
+    return `${[...s].length}:${s}`;
+  }
+  function keyOf(claims, keyed) {
+    return keyed === void 0 ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
   }
   var MAX_TIME = 864e13;
   var FUNCTION_ROLE_FAMILIES = ["alias"];
@@ -5670,7 +5677,7 @@
         if (last.target.kind !== "entity" || last.target.entity.id !== spec.name) continue;
         if (verifyDelta(this.reactor.get(id)) !== "verified") continue;
         if (this.reactor.negationsOf(id).some(policyNegation)) continue;
-        const key = keyed === void 0 ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
+        const key = keyOf(claims, keyed);
         live.set(key, [...live.get(key) ?? [], id]);
       }
       return live;
@@ -5796,7 +5803,7 @@
       for (const substantive of output) {
         const claims = claimsFrom(b.spec, b.author, substantive, from);
         const signed = signClaims(claims, b.seedHex);
-        const key = keyed === void 0 ? "" : emissionKey(substantive, keyed);
+        const key = keyOf(signed.claims, keyed);
         if (keyed !== void 0 && key !== "") {
           negateLive(key, [...b.liveEmissions.get(key) ?? []]);
         }
