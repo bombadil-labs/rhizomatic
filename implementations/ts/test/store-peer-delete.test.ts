@@ -4,7 +4,7 @@
 // which the file removes at its end. The byte scans and the many-process rails of the SQLite store
 // are in sqlite-store-peer-delete.test.ts.
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { makeDelta } from "../packages/algebra/src/delta/set.js";
 import type { Delta } from "../packages/algebra/src/delta/types.js";
 import { admissionOf } from "../packages/store/src/storage/admission.js";
@@ -29,6 +29,13 @@ const fixture = sqliteFixture("rhizomatic-peer-delete");
 afterAll(() => fixture.cleanup());
 
 const PROVEN_HERE = process.platform === "linux";
+
+// The limit of each rail here, in place of the default 5 s. Each commit of the SQLite store waits
+// for fsync (its rule `synchronous = FULL`), and the audited store reads the file again after each
+// call. Alone, each rail on the SQLite store runs in under 150 ms: rail 6 makes 53 fsyncs. A
+// stalled disk slows every one of them: in one loaded run, they took up to 4.6 s (#179). Other
+// small SQLite rails use 60 s. The memory store's rails never come near it.
+vi.setConfig({ testTimeout: 60_000 });
 
 type Options = { mintHistory?: (peer: string) => string };
 const STORES: [

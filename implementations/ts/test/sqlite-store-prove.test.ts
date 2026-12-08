@@ -12,7 +12,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
 import { SQLITE_STATEMENTS } from "../packages/store-sqlite/src/storage/sqlite-statements.js";
 import {
@@ -48,6 +48,13 @@ const report = (claim: ProofReport["claim"], state: "absent" | "owed"): ProofRep
 });
 const PROVEN = report("proven", "absent");
 const OWED = report("unproven", "owed");
+
+// The limit of each rail here that has no limit of its own, in place of the default 5 s. Each
+// commit of the SQLite store waits for fsync (its rule `synchronous = FULL`). Alone, each rail
+// runs in under 300 ms: the first makes 26 fsyncs and starts 2 scan processes. A stalled disk
+// slows every one of them: in one loaded run, the first took 6.8 s (#179). Other small SQLite
+// rails use 60 s.
+vi.setConfig({ testTimeout: 60_000 });
 
 const spaces: (() => void)[] = [];
 const opened: Store[] = [];
