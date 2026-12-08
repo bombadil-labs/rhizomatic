@@ -56218,6 +56218,21 @@
     },
     {
       "crate": "rhizomatic-command",
+      "definedAt": "crate::derivation::key_part",
+      "definitionOwner": "derivation",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::derivation::key_part",
+      "resolvedTarget": "crate::derivation::key_part",
+      "route": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "emission_key",
+      "target": "crate::derivation::key_part",
+      "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
       "definedAt": "crate::types::Pointer",
       "definitionOwner": "delta",
       "form": "syn-resolved-path",
@@ -56256,6 +56271,17 @@
       "source": "implementations/rust/crates/command/src/derivation.rs",
       "status": "parsed-known-macro-arguments",
       "symbol": "emission_key"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "form": "macro-region",
+      "macros": [
+        "format"
+      ],
+      "owner": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "key_part"
     },
     {
       "crate": "rhizomatic-command",
