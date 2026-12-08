@@ -4,8 +4,8 @@ import Lean
 /-
   The audit of the Lean model. CI runs it from `formal/`:
     lake env lean -DwarningAsError=true CheckAxioms.lean
-  1. The model is one library. It lists every `.lean` file under the directory of this script,
-     at any depth, and skips the build directory `.lake`.
+  1. It lists every `.lean` file under the directory of this script, at any depth.
+     It skips only the build directory `.lake` beside this script.
      Each file must be `Rhizomatic.lean`, a file under `Rhizomatic/`, or this script.
      It refuses any other file by name.
      Each allowed file other than this script must be a module that `import Rhizomatic` loaded.
@@ -14,6 +14,7 @@ import Lean
      Check 1 makes this selection complete.
      It refuses an `axiom` directly. It runs `collectAxioms` on each other declaration.
      It allows only `propext`, `Quot.sound` and `Classical.choice`.
+  3. It fails when it selected no module or checked no declaration.
   A declaration below the `#eval` is not audited.
 -/
 
@@ -28,7 +29,8 @@ open Lean in
   unless (← (dir / "lakefile.toml").pathExists) && (← (dir / "Rhizomatic.lean").pathExists) do
     throwError "the directory {dir} of {script} holds no lakefile.toml and Rhizomatic.lean"
   -- 1. Every `.lean` file under the project directory is in the model's name space, and loaded.
-  let files ← System.FilePath.walkDir dir (fun p => pure (p.fileName != some ".lake"))
+  -- Only the build directory `dir / ".lake"` is skipped. A `.lake` directory elsewhere is walked.
+  let files ← System.FilePath.walkDir dir (fun p => pure (p != dir / ".lake"))
   let skip := dir.components.length
   let self := dir / (script.fileName.getD "")
   let loaded : Std.HashSet Name := Std.HashSet.ofArray env.header.moduleNames
@@ -92,6 +94,9 @@ open Lean in
     let (c, cp, b) ← checkEntry name cinfo checked checkedPrivate bad
     checked := c; checkedPrivate := cp; bad := b
   IO.println s!"Checked {checked} declarations ({checkedPrivate} private) across {modelCount} model modules"
+  -- 3. An audit that selected nothing proves nothing.
+  if project.size == 0 || modelCount == 0 || checked == 0 then
+    throwError "The audit selected no module or checked no declaration."
   if !bad.isEmpty then
     for (n, ax) in bad do
       IO.println s!"DISALLOWED AXIOM in {n}: {ax}"

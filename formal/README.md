@@ -54,13 +54,15 @@ CI runs these two steps in the `lean` job of `.github/workflows/ci.yml`. Each st
 
 ### What a green job claims
 
-1. **Every file is checked.** The model is one library, `Rhizomatic`.
+1. **Every file is checked.** [`lakefile.toml`](lakefile.toml) defines one library, `Rhizomatic`.
    [`CheckAxioms.lean`](CheckAxioms.lean) lists every `.lean` file under `formal/`, at any depth.
-   It skips the build directory `.lake`.
+   It skips only the build directory `formal/.lake`.
+   A `.lean` file in any other directory named `.lake` must meet the rule below.
    Each file must be `Rhizomatic.lean`, a file under `Rhizomatic/`, or the audit script itself.
    The script refuses any other file by name, and states this rule.
-   So a file beside `Rhizomatic.lean`, a new directory and a second library are refused.
-   It maps each allowed file to its module name.
+   So a file beside `Rhizomatic.lean` and a new directory are refused.
+   The audit checks source paths and imported module names. Reviewers check library definitions in `lakefile.toml`.
+   The script maps each model source to its module name.
    It fails, and names the file, when that module is not one that `import Rhizomatic` loaded.
    The script finds `formal/` from its own path, not from the working directory.
    It ignores a file whose extension is not lowercase `.lean`. Lake cannot load such a file.
@@ -77,6 +79,7 @@ CI runs these two steps in the `lean` job of `.github/workflows/ci.yml`. Each st
    It refuses an `axiom` declaration directly, without `collectAxioms`.
    It runs `Lean.collectAxioms` on each other declaration.
    It refuses a result that holds `sorryAx` or any axiom outside `propext`, `Quot.sound` and `Classical.choice`.
+4. **The audit checked something.** The script fails when it selected no model module or checked no declaration.
 
 Every theorem depends only on the standard Lean axioms `propext`, `Quot.sound` and `Classical.choice`.
 
