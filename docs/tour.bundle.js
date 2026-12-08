@@ -4286,7 +4286,13 @@
         );
       }
       visiting.add(id);
-      stack.push({ id, target: target2, negators: source.negators(id)[Symbol.iterator](), effective: [] });
+      stack.push({
+        id,
+        target: target2,
+        negators: source.negators(id)[Symbol.iterator](),
+        effective: [],
+        waiting: void 0
+      });
       return void 0;
     };
     const witnesses = (id) => {

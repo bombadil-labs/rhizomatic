@@ -16,7 +16,7 @@ interface Frame {
   readonly target: Delta;
   readonly negators: Iterator<string>;
   readonly effective: Delta[];
-  waiting?: Delta;
+  waiting: Delta | undefined;
 }
 
 /**
@@ -78,7 +78,13 @@ export function negationWitnesses(
       );
     }
     visiting.add(id);
-    stack.push({ id, target, negators: source.negators(id)[Symbol.iterator](), effective: [] });
+    stack.push({
+      id,
+      target,
+      negators: source.negators(id)[Symbol.iterator](),
+      effective: [],
+      waiting: undefined,
+    });
     return undefined;
   };
   // The walk keeps its own stack, so a chain of any length does not grow the call stack (issue
