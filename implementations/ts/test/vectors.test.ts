@@ -4,11 +4,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { canonicalHex, computeId } from "../packages/algebra/src/delta/delta.js";
 import { claimsToJson, parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { decode, encode } from "../packages/algebra/src/delta/cbor.js";
+import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
+import { cborToJson } from "../packages/algebra/src/syntax/term-io.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const deltasPath = resolve(here, "../../../vectors/l0-delta/deltas.json");
 const bytesPath = resolve(here, "../../../vectors/l0-delta/deltas-bytes.json");
 const invalidPath = resolve(here, "../../../vectors/l0-delta/deltas-invalid.json");
+const textPath = resolve(here, "../../../vectors/l0-delta/deltas-text.json");
 
 interface DeltaVector {
   name: string;
@@ -19,6 +23,19 @@ interface DeltaVector {
 }
 
 const deltas = JSON.parse(readFileSync(deltasPath, "utf8")) as DeltaVector[];
+
+const hexBytes = (hex: string): Uint8Array =>
+  Uint8Array.from(hex.match(/../g) ?? [], (h) => Number.parseInt(h, 16));
+
+// A peer that receives the canonical bytes must read the same claims and compute the same id.
+function expectDecodeRoundTrip(v: DeltaVector): void {
+  const bytes = hexBytes(v.canonicalCborHex);
+  const item = decode(bytes);
+  const claims = parseClaims(cborToJson(item));
+  expect(claims).toEqual(parseClaims(v.claims));
+  expect(canonicalHex(claims)).toBe(v.canonicalCborHex);
+  expect(computeId(claims)).toBe(v.id);
+}
 
 describe("l0-delta vectors (canonical bytes + content address)", () => {
   for (const v of deltas) {
@@ -38,12 +55,42 @@ describe("l0-delta vectors (canonical bytes + content address)", () => {
         expect(computeId(claims)).toBe(v.id);
       });
     }
+    it("each bytes delta decodes from its canonical bytes to the same claims and id", () => {
+      for (const v of bytesVectors) expectDecodeRoundTrip(v);
+    });
     it("the JSON profile round-trips base64url losslessly", () => {
       for (const v of bytesVectors) {
         const once = parseClaims(v.claims);
         const twice = parseClaims(claimsToJson(once));
         expect(canonicalHex(twice)).toBe(v.canonicalCborHex);
       }
+    });
+  });
+
+  it("each delta decodes from its canonical bytes to the same claims and id", () => {
+    for (const v of deltas) expectDecodeRoundTrip(v);
+  });
+
+  const textVectors = JSON.parse(readFileSync(textPath, "utf8")) as DeltaVector[];
+  describe("text strings keep every code point (issue #215, ERRATA D18)", () => {
+    it("the file holds a leading U+FEFF", () => {
+      expect(textVectors.some((v) => v.canonicalCborHex.includes("efbbbf"))).toBe(true);
+    });
+    for (const v of textVectors) {
+      it(`${v.name}: claims encode to the pinned bytes and id`, () => {
+        const claims = parseClaims(v.claims);
+        expect(canonicalHex(claims)).toBe(v.canonicalCborHex);
+        expect(computeId(claims)).toBe(v.id);
+      });
+      it(`${v.name}: the pinned bytes decode to the same claims and id`, () => {
+        expectDecodeRoundTrip(v);
+      });
+    }
+    it("the CBOR decoder keeps a leading U+FEFF of a text string", () => {
+      // 0x66, then EF BB BF 74 61 67: the text string "\uFEFFtag".
+      const item = decode(hexBytes("66efbbbf746167"));
+      expect(item).toEqual({ t: "tstr", v: "\uFEFFtag" });
+      expect(bytesToHex(encode(item))).toBe("66efbbbf746167");
     });
   });
 

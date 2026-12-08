@@ -25,6 +25,7 @@ mod command_descriptions;
 mod command_durable;
 mod command_runtime;
 mod command_signature_profile;
+mod definition_reader_text;
 mod delta_debug_size;
 mod derivation;
 mod distinct;

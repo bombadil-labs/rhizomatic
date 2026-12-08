@@ -79,6 +79,10 @@
       "package": "algebra"
     },
     {
+      "file": "vectors/l0-delta/deltas-text.json",
+      "package": "algebra"
+    },
+    {
       "file": "vectors/l0-delta/deltas.json",
       "package": "algebra"
     },
