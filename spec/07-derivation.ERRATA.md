@@ -201,3 +201,35 @@ Folded into SPEC-7 §4 (2026-06-11); history in git.
   annotation is then a duplicate, and the store keeps the copy (issue #190). The copy does not
   count, so the binding resumes at its next trigger. With a real clock, the claims of an
   annotation are hard to guess.
+
+## G12 — Two emissions share a key exactly when they hold the same pairs (issues #189, #218)
+
+- G11 is left for issue #191.
+- §5 called the key of a `keyed` emission "the sorted set" of its `(entity id, context)` pairs.
+- Both hosts kept a repeated pair twice. So an emission that names `(a, c)` twice and one that
+  names it once had different keys.
+- Each host joined the pairs into one string: U+0001 between id and context, U+0002 between pairs.
+- TypeScript sorted the joined pairs by UTF-16 code units. Rust sorted them by UTF-8 bytes.
+- An entity id and a context can hold U+0001 and U+0002 (SPEC-1 §2.1). So two different lists
+  of pairs could give one string.
+- Example 1, an id: `(U+10000, c)` and `(U+E000, c)` joined like one pair whose id holds both.
+  TypeScript matched the id with U+10000 first. Rust matched the id with U+E000 first.
+- Example 2, a context: `[(a, x), (b, y)]` joined like `[(a, "x" U+0002 "b" U+0001 "y")]` in both
+  hosts.
+- Then a new emission negated a prior about other subjects.
+- Decision (steward, review of PR 217): §5 defines the key by equality. Two emissions have one
+  key exactly when they hold the same pairs, each the same number of times. A repeated pair counts.
+- Decision (steward): the form of the key inside a host is the host's own matter. It must never
+  let two different keys compare equal.
+- §5 states no order. With a form that cannot collide, the order of the parts changes no answer.
+- Both hosts now give each part its length in code points and a colon. Both sort the pairs by
+  code point, id first.
+- Both hosts compute the key from the signed claims, at a trigger and at install alike.
+- The key is never written to the store or signed. Existing deltas keep their IDs. Replaying a
+  former collision can change a later negation's target and ID.
+- A keyed binding negates fewer priors only where two of its old joined keys collided. A separator
+  alone changes nothing when the old keys never collided.
+- When signing fails, Rust now preserves that emission's matching priors. Earlier writes from the
+  same output remain.
+- No shared vector format covers the derivation host. Both witnesses hold the same tests with the
+  same inputs and the same expected negations.

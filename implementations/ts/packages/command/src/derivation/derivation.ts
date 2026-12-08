@@ -4,6 +4,7 @@
 import { computeId, contentAddress } from "rhizomatic-algebra";
 import {
   bytesToHex,
+  compareUtf8,
   hexToBytes,
   hviewToCbor,
   ownDelta,
@@ -40,18 +41,33 @@ interface Installed {
   suspended: boolean;
 }
 
-// The subject key of an emission under keyed(contextSet): sorted (entity id, context) pairs of
-// the substantive entity pointers whose context is in the set; "" when none match (G4).
+// The subject key of an emission under keyed(contextSet): the (entity id, context) pairs of the
+// substantive entity pointers whose context is in the set; "" when none match (G4). Two emissions
+// share a key exactly when they hold the same pairs, each the same number of times. The pairs
+// sort by code point, id first, as in Rust. Each part carries its length in code points, so two
+// different lists of pairs never give one key (#189).
 function emissionKey(substantive: readonly Pointer[], contexts: readonly string[]): string {
-  const pairs: string[] = [];
+  const pairs: [string, string][] = [];
   for (const p of substantive) {
     if (p.target.kind !== "entity") continue;
     const ctx = ownField(p.target.entity, "context");
     if (ctx !== undefined && contexts.includes(ctx)) {
-      pairs.push(`${p.target.entity.id}${ctx}`);
+      pairs.push([p.target.entity.id, ctx]);
     }
   }
-  return pairs.sort().join("");
+  pairs.sort((x, y) => compareUtf8(x[0], y[0]) || compareUtf8(x[1], y[1]));
+  return pairs.map(([id, ctx]) => `${keyPart(id)}${keyPart(ctx)}`).join("");
+}
+
+// One part of an emission key: its length in code points, a colon, then the part.
+function keyPart(s: string): string {
+  return `${[...s].length}:${s}`;
+}
+
+// The key of an emission from its signed claims: the pointers before the three provenance
+// pointers. The running host and a reinstall both use it, so they key the same bytes.
+function keyOf(claims: Claims, keyed: readonly string[] | undefined): string {
+  return keyed === undefined ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
 }
 
 // The rhizomatic.* role families that a function output may use (SPEC-7 §9). A family joins
@@ -191,7 +207,7 @@ export class DerivationHost {
       if (last.target.kind !== "entity" || last.target.entity.id !== spec.name) continue;
       if (verifyDelta(this.reactor.get(id)!) !== "verified") continue;
       if (this.reactor.negationsOf(id).some(policyNegation)) continue;
-      const key = keyed === undefined ? "" : emissionKey(claims.pointers.slice(0, -3), keyed);
+      const key = keyOf(claims, keyed);
       live.set(key, [...(live.get(key) ?? []), id]);
     }
     return live;
@@ -341,7 +357,7 @@ export class DerivationHost {
     for (const substantive of output) {
       const claims = claimsFrom(b.spec, b.author, substantive, from);
       const signed = signClaims(claims, b.seedHex);
-      const key = keyed === undefined ? "" : emissionKey(substantive, keyed);
+      const key = keyOf(signed.claims, keyed);
       // Per-subject supersession: negate only the same-key priors; an empty key appends (G4).
       if (keyed !== undefined && key !== "") {
         negateLive(key, [...(b.liveEmissions.get(key) ?? [])]);

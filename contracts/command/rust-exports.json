@@ -56263,6 +56263,21 @@
     },
     {
       "crate": "rhizomatic-command",
+      "definedAt": "crate::derivation::key_part",
+      "definitionOwner": "derivation",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::derivation::key_part",
+      "resolvedTarget": "crate::derivation::key_part",
+      "route": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "emission_key",
+      "target": "crate::derivation::key_part",
+      "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
       "definedAt": "crate::types::Pointer",
       "definitionOwner": "delta",
       "form": "syn-resolved-path",
@@ -56301,6 +56316,86 @@
       "source": "implementations/rust/crates/command/src/derivation.rs",
       "status": "parsed-known-macro-arguments",
       "symbol": "emission_key"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "form": "macro-region",
+      "macros": [
+        "format"
+      ],
+      "owner": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "status": "parsed-known-macro-arguments",
+      "symbol": "key_part"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "definedAt": "crate::derivation::Emit",
+      "definitionOwner": "derivation",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::derivation::Emit",
+      "resolvedTarget": "crate::derivation::Emit",
+      "route": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "key_of",
+      "target": "crate::derivation::Emit",
+      "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "definedAt": "crate::derivation::Emit::Keyed",
+      "definitionOwner": "derivation",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::derivation::Emit::Keyed",
+      "resolvedTarget": "crate::derivation::Emit::Keyed",
+      "route": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "key_of",
+      "target": "crate::derivation::Emit::Keyed",
+      "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "definedAt": "crate::derivation::emission_key",
+      "definitionOwner": "derivation",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::derivation::emission_key",
+      "resolvedTarget": "crate::derivation::emission_key",
+      "route": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "key_of",
+      "target": "crate::derivation::emission_key",
+      "targetOwner": "derivation"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "definedAt": "crate::types::Claims",
+      "definitionOwner": "delta",
+      "form": "syn-resolved-path",
+      "owner": "derivation",
+      "rawTarget": "crate::types::Claims",
+      "resolvedTarget": "crate::types::Claims",
+      "route": "types",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "key_of",
+      "target": "crate::types::Claims",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-command",
+      "form": "syn-external-path",
+      "owner": "derivation",
+      "source": "implementations/rust/crates/command/src/derivation.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "key_of",
+      "target": "std::string::String::new"
     },
     {
       "crate": "rhizomatic-command",
@@ -56670,32 +56765,17 @@
     },
     {
       "crate": "rhizomatic-command",
-      "definedAt": "crate::derivation::Emit::Keyed",
+      "definedAt": "crate::derivation::key_of",
       "definitionOwner": "derivation",
       "form": "syn-resolved-path",
       "owner": "derivation",
-      "rawTarget": "crate::derivation::Emit::Keyed",
-      "resolvedTarget": "crate::derivation::Emit::Keyed",
+      "rawTarget": "crate::derivation::key_of",
+      "resolvedTarget": "crate::derivation::key_of",
       "route": "derivation",
       "source": "implementations/rust/crates/command/src/derivation.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "live_in_store",
-      "target": "crate::derivation::Emit::Keyed",
-      "targetOwner": "derivation"
-    },
-    {
-      "crate": "rhizomatic-command",
-      "definedAt": "crate::derivation::emission_key",
-      "definitionOwner": "derivation",
-      "form": "syn-resolved-path",
-      "owner": "derivation",
-      "rawTarget": "crate::derivation::emission_key",
-      "resolvedTarget": "crate::derivation::emission_key",
-      "route": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "live_in_store",
-      "target": "crate::derivation::emission_key",
+      "target": "crate::derivation::key_of",
       "targetOwner": "derivation"
     },
     {
@@ -56790,15 +56870,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "live_in_store",
       "target": "std::collections::BTreeMap::new"
-    },
-    {
-      "crate": "rhizomatic-command",
-      "form": "syn-external-path",
-      "owner": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "live_in_store",
-      "target": "std::string::String::new"
     },
     {
       "crate": "rhizomatic-command",
@@ -57838,17 +57909,17 @@
     },
     {
       "crate": "rhizomatic-command",
-      "definedAt": "crate::derivation::emission_key",
+      "definedAt": "crate::derivation::key_of",
       "definitionOwner": "derivation",
       "form": "syn-resolved-path",
       "owner": "derivation",
-      "rawTarget": "crate::derivation::emission_key",
-      "resolvedTarget": "crate::derivation::emission_key",
+      "rawTarget": "crate::derivation::key_of",
+      "resolvedTarget": "crate::derivation::key_of",
       "route": "derivation",
       "source": "implementations/rust/crates/command/src/derivation.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "DerivationHost::trigger",
-      "target": "crate::derivation::emission_key",
+      "target": "crate::derivation::key_of",
       "targetOwner": "derivation"
     },
     {
@@ -57979,15 +58050,6 @@
       "sourceRegion": "semantic-owner",
       "symbol": "DerivationHost::trigger",
       "target": "std::mem::take"
-    },
-    {
-      "crate": "rhizomatic-command",
-      "form": "syn-external-path",
-      "owner": "derivation",
-      "source": "implementations/rust/crates/command/src/derivation.rs",
-      "sourceRegion": "semantic-owner",
-      "symbol": "DerivationHost::trigger",
-      "target": "std::string::String::new"
     },
     {
       "crate": "rhizomatic-command",

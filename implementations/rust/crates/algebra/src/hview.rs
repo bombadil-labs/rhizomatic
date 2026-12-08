@@ -75,8 +75,10 @@ fn target_to_cbor_with_expansion(
     }
 }
 
-/// Claims rendered for an HVEntry: identical to the L1 canonical claims encoding, except that
-/// expanded pointer targets are replaced by nested HView maps (E11). Never used for hashing.
+/// Claims rendered for an HVEntry: the HVClaims map of SPEC-2 §5 (ERRATA-2 E27). It holds only
+/// author, pointers and timestamp, so it is not the L1 canonical claims map. An expanded pointer
+/// target becomes a nested HView map (E11). These bytes are part of the canonical HView bytes,
+/// and their content address names a view (SPEC-7 §4, SPEC-16 MR-01).
 fn claims_to_cbor_with_expansions(
     claims: &Claims,
     expanded: &BTreeMap<usize, HView>,
