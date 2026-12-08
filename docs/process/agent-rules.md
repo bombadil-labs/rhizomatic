@@ -54,8 +54,31 @@ test goes into the review.
 
 ## The bar
 
-Run it on each head that you push. A clean git merge does not prove that the tests pass together.
-So a merge commit needs the whole bar too.
+CI runs the bar on each head that you push. Do not run the whole bar on the owner's machine (the
+owner, 2026-12-08). One run writes about 12.5 GB to its disk, and CI costs nothing for this
+repository.
+
+On the machine, run only what your change needs:
+
+- The test files or the test modules of your change, with the red and green evidence.
+- The mutation probes of your change.
+- The formatter on each file that you changed: `npx prettier --check <files>`, `cargo fmt --check`.
+- Each generator whose input you changed, so that the committed bytes are fresh:
+  `npm run gen-vectors`, `npm run docs:build`, and the two inventory tools with `--adopt`.
+
+Then push, and read the CI run of that head:
+
+- `gh api "repos/bombadil-labs/rhizomatic/actions/runs?head_sha=<full sha>"` gives the run.
+- Wait for it in the foreground with a bounded loop. A fast-tier run takes about 15 minutes.
+- A red job is yours. Read its log, correct the fault, and push again.
+- Report the conclusion of each job, with the link of the run. A job that you did not read is not
+  a pass.
+
+A clean git merge does not prove that the tests pass together. So a merge commit needs a green CI
+run too.
+
+The steps below are what CI runs. Use them to find the command behind a red job. Run a step on
+the machine only when the brief or the owner asks for it.
 
 Commit first. The generators must then leave the tree clean.
 
@@ -84,7 +107,7 @@ paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
    module. Run it where GHC and Elixir are installed. When they
    are not, say so in the body. CI runs them for a code change.
 
-What a change can skip:
+What a local run of the bar can skip, when one is asked for:
 
 - A change that touches no file under `implementations/` or `vectors/` can skip steps 1 to 4.
 - A change that touches no TypeScript and no vectors can skip step 1.
@@ -139,7 +162,8 @@ A purge, a peer delete and every success report of them are erasure code.
 - DECISIONS, for each change to what the repository promises.
 - RISKS, each in its own sentence.
 - "Where the plan was wrong" and "What I did not do", when they apply.
-- Every exit code of the bar.
+- The conclusion of each CI job on the head, with the link of the run.
+- Every exit code of what you ran on the machine.
 
 ### The Rust export inventory
 
