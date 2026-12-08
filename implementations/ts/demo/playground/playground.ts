@@ -4,8 +4,14 @@
 // This file is DOM glue only. The logic lives in playground-logic.ts; all semantics come from
 // the tested library.
 
-import { makeNegationClaims } from "../../packages/algebra/src/delta/set.js";
-import { makePlayground, seedClaim, valueOf, viewText } from "./playground-logic.js";
+import {
+  makePlayground,
+  retract,
+  seedClaim,
+  syncPair,
+  valueOf,
+  viewText,
+} from "./playground-logic.js";
 
 const W = makePlayground();
 
@@ -57,12 +63,7 @@ function renderPeers(): void {
       if (!alreadyRetracted) {
         const btn = el("button", { class: "small" }, "retract");
         btn.onclick = () => {
-          const neg = makeNegationClaims(peer.author, W.tick(), d.id, "retracted in playground");
-          peer.authorClaims({
-            timestamp: neg.timestamp,
-            validFrom: neg.timestamp,
-            pointers: [...neg.pointers],
-          });
+          retract(W, name, d.id);
           refresh();
         };
         row.append(btn);
@@ -91,9 +92,7 @@ function renderPeers(): void {
       if (other === name) continue;
       const btn = el("button", { class: "small" }, other);
       btn.onclick = () => {
-        // pull both ways (anti-entropy)
-        peer.pullFrom(W.peers[other]!);
-        W.peers[other]!.pullFrom(peer);
+        syncPair(W, name, other);
         refresh();
       };
       syncRow.append(btn);

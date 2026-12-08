@@ -119,8 +119,8 @@ export function published(mapping: boolean): DeltaSet {
   return DeltaSet.from(mapping ? [...TOOL_CLAIMS, ...MAPPER_CLAIMS] : TOOL_CLAIMS);
 }
 
-// Mask the full input first, then select. A negation names a delta, not the root entity, so the
-// select predicate never matches it. A select before the mask would drop every negation.
+// Mask the full input first, then select. This example's negation names a delta, not the root
+// entity, so the select predicate does not match it. A select before the mask would drop it.
 export const recallBody = (spelling: string) => ({
   op: "group",
   key: "byRole",

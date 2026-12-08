@@ -9,6 +9,7 @@ import {
 } from "../../packages/algebra/src/resolve-kernel/resolution.js";
 import { type HView } from "../../packages/algebra/src/algebra/hview.js";
 import { Peer } from "../../packages/peer/src/federation/peer.js";
+import { makeNegationClaims } from "../../packages/algebra/src/delta/set.js";
 import { parseSchema, parseTerm } from "../../packages/algebra/src/syntax/term-json.js";
 
 // --- world state ------------------------------------------------------------------------------
@@ -52,6 +53,23 @@ export function seedClaim(
       { role: context, target: { kind: "primitive" as const, value } },
     ],
   };
+}
+
+// The retract button: the peer authors a negation of one claim, at the next tick.
+export function retract(world: Playground, peerName: string, targetId: string): void {
+  const peer = world.peers[peerName]!;
+  const neg = makeNegationClaims(peer.author, world.tick(), targetId, "retracted in playground");
+  peer.authorClaims({
+    timestamp: neg.timestamp,
+    validFrom: neg.timestamp,
+    pointers: [...neg.pointers],
+  });
+}
+
+// A sync button: the two peers pull from each other (anti-entropy).
+export function syncPair(world: Playground, a: string, b: string): void {
+  world.peers[a]!.pullFrom(world.peers[b]!);
+  world.peers[b]!.pullFrom(world.peers[a]!);
 }
 
 // --- view machinery ---------------------------------------------------------------------------

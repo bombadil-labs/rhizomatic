@@ -1054,189 +1054,6 @@
     };
   }
 
-  // packages/algebra/src/delta/delta.ts
-  function targetToCbor(t) {
-    switch (t.kind) {
-      case "primitive": {
-        const v = t.value;
-        if (typeof v === "string") return tstr(v);
-        if (typeof v === "boolean") return bool(v);
-        return float(v);
-      }
-      case "entity": {
-        const entries = [["id", tstr(t.entity.id)]];
-        const context2 = ownField(t.entity, "context");
-        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
-        return map(entries);
-      }
-      case "delta": {
-        const entries = [["delta", tstr(t.deltaRef.delta)]];
-        const context2 = ownField(t.deltaRef, "context");
-        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
-        return map(entries);
-      }
-      // Bytes: map { "mime": tstr, "value": bstr } — the raw payload is the bstr and identity is its
-      // hash (SPEC-1 §4.1, ERRATA D12); keys are sorted at encode time (D4).
-      case "bytes":
-        return map([
-          ["mime", tstr(t.mime)],
-          ["value", bstr(t.value)]
-        ]);
-    }
-  }
-  function pointerToCbor(p) {
-    return map([
-      ["role", tstr(p.role)],
-      ["target", targetToCbor(p.target)]
-    ]);
-  }
-  function ownToCbor(claims) {
-    const entries = [
-      ["author", tstr(claims.author)],
-      ["pointers", array(claims.pointers.map(pointerToCbor))],
-      ["timestamp", float(claims.timestamp)],
-      ["validFrom", float(claims.validFrom)]
-    ];
-    const validUntil = ownField(claims, "validUntil");
-    if (validUntil !== void 0) entries.push(["validUntil", float(validUntil)]);
-    return map(entries);
-  }
-  function check(claims) {
-    if (claims.author.length === 0) throw new Error("author must be non-empty");
-    if (!Number.isFinite(claims.timestamp)) throw new Error("timestamp must be finite");
-    if (!Number.isFinite(claims.validFrom)) throw new Error("validFrom must be finite");
-    const validUntil = ownField(claims, "validUntil");
-    if (validUntil !== void 0) {
-      if (!Number.isFinite(validUntil)) throw new Error("validUntil must be finite");
-      if (validUntil <= claims.validFrom)
-        throw new Error("validUntil must be greater than validFrom");
-    }
-    if (claims.pointers.length < 1) throw new Error("a delta MUST contain at least one pointer");
-    for (const p of claims.pointers) {
-      if (p.role.length === 0) throw new Error("role must be non-empty");
-      const t = p.target;
-      if (t.kind === "primitive" && typeof t.value === "number" && !Number.isFinite(t.value))
-        throw new Error("numeric primitive must be finite");
-      if (t.kind === "bytes" && t.mime.length === 0)
-        throw new Error("bytes target mime must be non-empty (SPEC-1 \xA72.1)");
-      const ctx = t.kind === "entity" ? ownField(t.entity, "context") : t.kind === "delta" ? ownField(t.deltaRef, "context") : void 0;
-      if (ctx !== void 0 && ctx.length === 0)
-        throw new Error("context, when present, must be non-empty");
-    }
-  }
-  function encodeOwn(own) {
-    return encode(ownToCbor(own));
-  }
-  function claimsWithId(claims) {
-    const own = ownClaims(claims);
-    return { own, id: idOfOwn(own) };
-  }
-  function ownCheckedDelta(delta) {
-    const own = ownDelta(delta);
-    return { own, id: idOfOwn(own.claims) };
-  }
-  function idOfOwn(own) {
-    check(own);
-    return contentAddress(encodeOwn(own));
-  }
-
-  // packages/algebra/src/delta/set.ts
-  function makeNegationClaims(author, timestamp, targetDeltaId, reason) {
-    const pointers = [
-      { role: "negates", target: { kind: "delta", deltaRef: { delta: targetDeltaId } } }
-    ];
-    if (reason !== void 0) {
-      pointers.push({ role: "reason", target: { kind: "primitive", value: reason } });
-    }
-    return { timestamp, validFrom: timestamp, author, pointers };
-  }
-  var put;
-  function holdChecked(set, own) {
-    put(set, own);
-  }
-  var DeltaSet = class _DeltaSet {
-    byId = /* @__PURE__ */ new Map();
-    static {
-      put = (set, own) => {
-        if (!set.byId.has(own.id)) set.byId.set(own.id, own);
-      };
-    }
-    static from(deltas) {
-      if (deltas instanceof _DeltaSet) return deltas.copy();
-      const s = new _DeltaSet();
-      for (const d of deltas) s.add(d);
-      return s;
-    }
-    // A set has already checked every member at insertion. Copies between sets may carry those
-    // members directly; only insertion from an arbitrary iterable crosses the validation boundary.
-    // Delta values are immutable by contract (readonly types); mutating one after insertion also
-    // invalidates the original set and the reactor indexes, independent of this copy path.
-    copy() {
-      const s = new _DeltaSet();
-      for (const [id, delta] of this.byId) s.byId.set(id, delta);
-      return s;
-    }
-    filtered(p) {
-      const s = new _DeltaSet();
-      for (const [id, delta] of this.byId) if (p(delta)) s.byId.set(id, delta);
-      return s;
-    }
-    // The members with these ids, carried without re-verification; absent ids are skipped. Cost is
-    // the number of ids, not the size of this set (SPEC-17 §3).
-    subset(ids) {
-      const s = new _DeltaSet();
-      for (const id of ids) {
-        const delta = this.byId.get(id);
-        if (delta !== void 0) s.byId.set(id, delta);
-      }
-      return s;
-    }
-    union(other) {
-      const s = this.copy();
-      for (const [id, delta] of other.byId) if (!s.byId.has(id)) s.byId.set(id, delta);
-      return s;
-    }
-    // Idempotent insert; returns false when the id was already present. Verifies content
-    // addressing on the way in (P6): a delta whose id does not recompute is rejected, never
-    // repaired (SPEC-4 §2) — set semantics depend on true ids. The set holds the own copy of the
-    // delta (`ownDelta`), not the caller's object; `get` answers that copy.
-    add(delta) {
-      const own = ownDelta(delta);
-      if (this.byId.has(own.id)) return false;
-      if (idOfOwn(own.claims) !== own.id) {
-        throw new Error(`delta id ${own.id} does not match its claims (content addressing, P6)`);
-      }
-      this.byId.set(own.id, own);
-      return true;
-    }
-    has(id) {
-      return this.byId.has(id);
-    }
-    get(id) {
-      return this.byId.get(id);
-    }
-    get size() {
-      return this.byId.size;
-    }
-    [Symbol.iterator]() {
-      return this.byId.values();
-    }
-    // Sorted lexicographically — the canonical enumeration order.
-    ids() {
-      return [...this.byId.keys()].sort();
-    }
-    // Canonical membership fingerprint (ERRATA D10, provisional helper — not the SPEC-6 digest).
-    digest() {
-      return contentAddress(encode(array(this.ids().map(tstr))));
-    }
-  };
-  function merge(a, b) {
-    return a.union(b);
-  }
-  function fork(a, p) {
-    return a.filtered(p);
-  }
-
   // packages/algebra/src/syntax/pred.ts
   function resolveParam(p, bindings) {
     if (typeof p !== "object") return p;
@@ -1642,6 +1459,92 @@
       if (v !== ABSENT) obj[key] = v;
     }
     return obj;
+  }
+
+  // packages/algebra/src/delta/delta.ts
+  function targetToCbor(t) {
+    switch (t.kind) {
+      case "primitive": {
+        const v = t.value;
+        if (typeof v === "string") return tstr(v);
+        if (typeof v === "boolean") return bool(v);
+        return float(v);
+      }
+      case "entity": {
+        const entries = [["id", tstr(t.entity.id)]];
+        const context2 = ownField(t.entity, "context");
+        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
+        return map(entries);
+      }
+      case "delta": {
+        const entries = [["delta", tstr(t.deltaRef.delta)]];
+        const context2 = ownField(t.deltaRef, "context");
+        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
+        return map(entries);
+      }
+      // Bytes: map { "mime": tstr, "value": bstr } — the raw payload is the bstr and identity is its
+      // hash (SPEC-1 §4.1, ERRATA D12); keys are sorted at encode time (D4).
+      case "bytes":
+        return map([
+          ["mime", tstr(t.mime)],
+          ["value", bstr(t.value)]
+        ]);
+    }
+  }
+  function pointerToCbor(p) {
+    return map([
+      ["role", tstr(p.role)],
+      ["target", targetToCbor(p.target)]
+    ]);
+  }
+  function ownToCbor(claims) {
+    const entries = [
+      ["author", tstr(claims.author)],
+      ["pointers", array(claims.pointers.map(pointerToCbor))],
+      ["timestamp", float(claims.timestamp)],
+      ["validFrom", float(claims.validFrom)]
+    ];
+    const validUntil = ownField(claims, "validUntil");
+    if (validUntil !== void 0) entries.push(["validUntil", float(validUntil)]);
+    return map(entries);
+  }
+  function check(claims) {
+    if (claims.author.length === 0) throw new Error("author must be non-empty");
+    if (!Number.isFinite(claims.timestamp)) throw new Error("timestamp must be finite");
+    if (!Number.isFinite(claims.validFrom)) throw new Error("validFrom must be finite");
+    const validUntil = ownField(claims, "validUntil");
+    if (validUntil !== void 0) {
+      if (!Number.isFinite(validUntil)) throw new Error("validUntil must be finite");
+      if (validUntil <= claims.validFrom)
+        throw new Error("validUntil must be greater than validFrom");
+    }
+    if (claims.pointers.length < 1) throw new Error("a delta MUST contain at least one pointer");
+    for (const p of claims.pointers) {
+      if (p.role.length === 0) throw new Error("role must be non-empty");
+      const t = p.target;
+      if (t.kind === "primitive" && typeof t.value === "number" && !Number.isFinite(t.value))
+        throw new Error("numeric primitive must be finite");
+      if (t.kind === "bytes" && t.mime.length === 0)
+        throw new Error("bytes target mime must be non-empty (SPEC-1 \xA72.1)");
+      const ctx = t.kind === "entity" ? ownField(t.entity, "context") : t.kind === "delta" ? ownField(t.deltaRef, "context") : void 0;
+      if (ctx !== void 0 && ctx.length === 0)
+        throw new Error("context, when present, must be non-empty");
+    }
+  }
+  function encodeOwn(own) {
+    return encode(ownToCbor(own));
+  }
+  function claimsWithId(claims) {
+    const own = ownClaims(claims);
+    return { own, id: idOfOwn(own) };
+  }
+  function ownCheckedDelta(delta) {
+    const own = ownDelta(delta);
+    return { own, id: idOfOwn(own.claims) };
+  }
+  function idOfOwn(own) {
+    check(own);
+    return contentAddress(encodeOwn(own));
   }
 
   // packages/algebra/src/delta/parse-error.ts
@@ -4285,6 +4188,103 @@
     return witnesses;
   }
 
+  // packages/algebra/src/delta/set.ts
+  function makeNegationClaims(author, timestamp, targetDeltaId, reason) {
+    const pointers = [
+      { role: "negates", target: { kind: "delta", deltaRef: { delta: targetDeltaId } } }
+    ];
+    if (reason !== void 0) {
+      pointers.push({ role: "reason", target: { kind: "primitive", value: reason } });
+    }
+    return { timestamp, validFrom: timestamp, author, pointers };
+  }
+  var put;
+  function holdChecked(set, own) {
+    put(set, own);
+  }
+  var DeltaSet = class _DeltaSet {
+    byId = /* @__PURE__ */ new Map();
+    static {
+      put = (set, own) => {
+        if (!set.byId.has(own.id)) set.byId.set(own.id, own);
+      };
+    }
+    static from(deltas) {
+      if (deltas instanceof _DeltaSet) return deltas.copy();
+      const s = new _DeltaSet();
+      for (const d of deltas) s.add(d);
+      return s;
+    }
+    // A set has already checked every member at insertion. Copies between sets may carry those
+    // members directly; only insertion from an arbitrary iterable crosses the validation boundary.
+    // Delta values are immutable by contract (readonly types); mutating one after insertion also
+    // invalidates the original set and the reactor indexes, independent of this copy path.
+    copy() {
+      const s = new _DeltaSet();
+      for (const [id, delta] of this.byId) s.byId.set(id, delta);
+      return s;
+    }
+    filtered(p) {
+      const s = new _DeltaSet();
+      for (const [id, delta] of this.byId) if (p(delta)) s.byId.set(id, delta);
+      return s;
+    }
+    // The members with these ids, carried without re-verification; absent ids are skipped. Cost is
+    // the number of ids, not the size of this set (SPEC-17 §3).
+    subset(ids) {
+      const s = new _DeltaSet();
+      for (const id of ids) {
+        const delta = this.byId.get(id);
+        if (delta !== void 0) s.byId.set(id, delta);
+      }
+      return s;
+    }
+    union(other) {
+      const s = this.copy();
+      for (const [id, delta] of other.byId) if (!s.byId.has(id)) s.byId.set(id, delta);
+      return s;
+    }
+    // Idempotent insert; returns false when the id was already present. Verifies content
+    // addressing on the way in (P6): a delta whose id does not recompute is rejected, never
+    // repaired (SPEC-4 §2) — set semantics depend on true ids. The set holds the own copy of the
+    // delta (`ownDelta`), not the caller's object; `get` answers that copy.
+    add(delta) {
+      const own = ownDelta(delta);
+      if (this.byId.has(own.id)) return false;
+      if (idOfOwn(own.claims) !== own.id) {
+        throw new Error(`delta id ${own.id} does not match its claims (content addressing, P6)`);
+      }
+      this.byId.set(own.id, own);
+      return true;
+    }
+    has(id) {
+      return this.byId.has(id);
+    }
+    get(id) {
+      return this.byId.get(id);
+    }
+    get size() {
+      return this.byId.size;
+    }
+    [Symbol.iterator]() {
+      return this.byId.values();
+    }
+    // Sorted lexicographically — the canonical enumeration order.
+    ids() {
+      return [...this.byId.keys()].sort();
+    }
+    // Canonical membership fingerprint (ERRATA D10, provisional helper — not the SPEC-6 digest).
+    digest() {
+      return contentAddress(encode(array(this.ids().map(tstr))));
+    }
+  };
+  function merge(a, b) {
+    return a.union(b);
+  }
+  function fork(a, p) {
+    return a.filtered(p);
+  }
+
   // packages/algebra/src/algebra/hview.ts
   function targetToCborWithExpansion(t, expansion, reading) {
     if (expansion !== void 0) {
@@ -5717,6 +5717,19 @@
       ]
     };
   }
+  function retract(world, peerName, targetId) {
+    const peer = world.peers[peerName];
+    const neg = makeNegationClaims(peer.author, world.tick(), targetId, "retracted in playground");
+    peer.authorClaims({
+      timestamp: neg.timestamp,
+      validFrom: neg.timestamp,
+      pointers: [...neg.pointers]
+    });
+  }
+  function syncPair(world, a, b) {
+    world.peers[a].pullFrom(world.peers[b]);
+    world.peers[b].pullFrom(world.peers[a]);
+  }
   function bodyTerm(asOf, audit) {
     const base = asOf === void 0 ? "input" : {
       op: "select",
@@ -5838,12 +5851,7 @@
         if (!alreadyRetracted) {
           const btn = el("button", { class: "small" }, "retract");
           btn.onclick = () => {
-            const neg = makeNegationClaims(peer.author, W.tick(), d.id, "retracted in playground");
-            peer.authorClaims({
-              timestamp: neg.timestamp,
-              validFrom: neg.timestamp,
-              pointers: [...neg.pointers]
-            });
+            retract(W, name, d.id);
             refresh();
           };
           row.append(btn);
@@ -5870,8 +5878,7 @@
         if (other === name) continue;
         const btn = el("button", { class: "small" }, other);
         btn.onclick = () => {
-          peer.pullFrom(W.peers[other]);
-          W.peers[other].pullFrom(peer);
+          syncPair(W, name, other);
           refresh();
         };
         syncRow.append(btn);
