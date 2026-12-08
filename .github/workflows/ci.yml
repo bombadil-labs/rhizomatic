@@ -6,7 +6,8 @@
 # materialization M1-M4 acceptance) proves what a release promises, so it runs only for a release
 # candidate: a manual dispatch, a pull request labelled `release-candidate`, or release.yml, which
 # calls this workflow on the exact tag before it publishes. A change to Markdown alone skips both
-# tiers. A newer push to a pull request cancels its older run.
+# tiers, unless a test or a tool reads that Markdown (the path list in "Decide what runs"). A
+# newer push to a pull request cancels its older run.
 name: ci
 
 on:
@@ -74,6 +75,10 @@ jobs:
             if ! git diff --quiet "$base" HEAD -- \
               VISION.md \
               docs/process \
+              tools \
+              .github \
+              implementations/rust/tests \
+              implementations/rust/examples \
               spec/16-materialization.md \
               contracts/materialization \
               implementations/ts/README.md \

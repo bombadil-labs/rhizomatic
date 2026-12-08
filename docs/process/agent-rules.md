@@ -74,7 +74,7 @@ Then push, open the pull request if none exists, and read its CI run:
 
 - `gh api "repos/bombadil-labs/rhizomatic/actions/runs?head_sha=<full sha>"` lists the runs for that head.
 - Pick the `ci` run for `pull_request` (or `push` on `main`), not a `labeled` skip run.
-- Wait in the foreground: `timeout 1800 gh run watch <run id> -R bombadil-labs/rhizomatic -i 30`.
+- Wait in the foreground: `timeout 1800 gh run watch <run id> -R bombadil-labs/rhizomatic -i 30 --exit-status`.
 - When the wait times out, report that CI is still running. Do not report a pass.
 - Read each job: `gh api "repos/bombadil-labs/rhizomatic/actions/runs/<run id>/jobs"`.
 - A red job is yours. Read its log, correct the fault, and push again.
@@ -96,8 +96,8 @@ That covers the Rust steps, the WASM step and `node tools/precheck.mjs`. Install
 To raise the pin, change in one commit the seven `dtolnay/rust-toolchain` lines of `ci.yml`, this
 paragraph and the Commands section of `AGENTS.md`. Then run the heavy tier once.
 
-1. In `implementations/ts`: `npm ci`, `npm run docs:build`, all four `gen-*-vectors` scripts
-   from `ci.yml`, then `npm run check`. The TypeScript gates need no `dist`. They read each tier
+1. In `implementations/ts`: `npm ci`, `npm run docs:build`, the four vector generators
+   that `ci.yml` runs, then `npm run check`. The TypeScript gates need no `dist`. They read each tier
    package's source
    through the `rhizomatic-source` export condition (`docs/package-graph.md`).
 2. In `implementations/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,

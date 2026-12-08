@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The fast static checks CI runs on every pull request, plus generator freshness.
-// It builds Rust, so run it on a machine other than the owner's, or when the owner asks.
+// It builds Rust, so run it on a machine other than the owner's, or when the brief or the owner asks.
 //   node tools/precheck.mjs
 // It does not run the witness test suites (`npm run check`, `cargo test`) or the heavy
 // release-candidate tier; CI runs those. Exits non-zero on the first failure.
