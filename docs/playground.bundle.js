@@ -1054,6 +1054,189 @@
     };
   }
 
+  // packages/algebra/src/delta/delta.ts
+  function targetToCbor(t) {
+    switch (t.kind) {
+      case "primitive": {
+        const v = t.value;
+        if (typeof v === "string") return tstr(v);
+        if (typeof v === "boolean") return bool(v);
+        return float(v);
+      }
+      case "entity": {
+        const entries = [["id", tstr(t.entity.id)]];
+        const context2 = ownField(t.entity, "context");
+        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
+        return map(entries);
+      }
+      case "delta": {
+        const entries = [["delta", tstr(t.deltaRef.delta)]];
+        const context2 = ownField(t.deltaRef, "context");
+        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
+        return map(entries);
+      }
+      // Bytes: map { "mime": tstr, "value": bstr } — the raw payload is the bstr and identity is its
+      // hash (SPEC-1 §4.1, ERRATA D12); keys are sorted at encode time (D4).
+      case "bytes":
+        return map([
+          ["mime", tstr(t.mime)],
+          ["value", bstr(t.value)]
+        ]);
+    }
+  }
+  function pointerToCbor(p) {
+    return map([
+      ["role", tstr(p.role)],
+      ["target", targetToCbor(p.target)]
+    ]);
+  }
+  function ownToCbor(claims) {
+    const entries = [
+      ["author", tstr(claims.author)],
+      ["pointers", array(claims.pointers.map(pointerToCbor))],
+      ["timestamp", float(claims.timestamp)],
+      ["validFrom", float(claims.validFrom)]
+    ];
+    const validUntil = ownField(claims, "validUntil");
+    if (validUntil !== void 0) entries.push(["validUntil", float(validUntil)]);
+    return map(entries);
+  }
+  function check(claims) {
+    if (claims.author.length === 0) throw new Error("author must be non-empty");
+    if (!Number.isFinite(claims.timestamp)) throw new Error("timestamp must be finite");
+    if (!Number.isFinite(claims.validFrom)) throw new Error("validFrom must be finite");
+    const validUntil = ownField(claims, "validUntil");
+    if (validUntil !== void 0) {
+      if (!Number.isFinite(validUntil)) throw new Error("validUntil must be finite");
+      if (validUntil <= claims.validFrom)
+        throw new Error("validUntil must be greater than validFrom");
+    }
+    if (claims.pointers.length < 1) throw new Error("a delta MUST contain at least one pointer");
+    for (const p of claims.pointers) {
+      if (p.role.length === 0) throw new Error("role must be non-empty");
+      const t = p.target;
+      if (t.kind === "primitive" && typeof t.value === "number" && !Number.isFinite(t.value))
+        throw new Error("numeric primitive must be finite");
+      if (t.kind === "bytes" && t.mime.length === 0)
+        throw new Error("bytes target mime must be non-empty (SPEC-1 \xA72.1)");
+      const ctx = t.kind === "entity" ? ownField(t.entity, "context") : t.kind === "delta" ? ownField(t.deltaRef, "context") : void 0;
+      if (ctx !== void 0 && ctx.length === 0)
+        throw new Error("context, when present, must be non-empty");
+    }
+  }
+  function encodeOwn(own) {
+    return encode(ownToCbor(own));
+  }
+  function claimsWithId(claims) {
+    const own = ownClaims(claims);
+    return { own, id: idOfOwn(own) };
+  }
+  function ownCheckedDelta(delta) {
+    const own = ownDelta(delta);
+    return { own, id: idOfOwn(own.claims) };
+  }
+  function idOfOwn(own) {
+    check(own);
+    return contentAddress(encodeOwn(own));
+  }
+
+  // packages/algebra/src/delta/set.ts
+  function makeNegationClaims(author, timestamp, targetDeltaId, reason) {
+    const pointers = [
+      { role: "negates", target: { kind: "delta", deltaRef: { delta: targetDeltaId } } }
+    ];
+    if (reason !== void 0) {
+      pointers.push({ role: "reason", target: { kind: "primitive", value: reason } });
+    }
+    return { timestamp, validFrom: timestamp, author, pointers };
+  }
+  var put;
+  function holdChecked(set, own) {
+    put(set, own);
+  }
+  var DeltaSet = class _DeltaSet {
+    byId = /* @__PURE__ */ new Map();
+    static {
+      put = (set, own) => {
+        if (!set.byId.has(own.id)) set.byId.set(own.id, own);
+      };
+    }
+    static from(deltas) {
+      if (deltas instanceof _DeltaSet) return deltas.copy();
+      const s = new _DeltaSet();
+      for (const d of deltas) s.add(d);
+      return s;
+    }
+    // A set has already checked every member at insertion. Copies between sets may carry those
+    // members directly; only insertion from an arbitrary iterable crosses the validation boundary.
+    // Delta values are immutable by contract (readonly types); mutating one after insertion also
+    // invalidates the original set and the reactor indexes, independent of this copy path.
+    copy() {
+      const s = new _DeltaSet();
+      for (const [id, delta] of this.byId) s.byId.set(id, delta);
+      return s;
+    }
+    filtered(p) {
+      const s = new _DeltaSet();
+      for (const [id, delta] of this.byId) if (p(delta)) s.byId.set(id, delta);
+      return s;
+    }
+    // The members with these ids, carried without re-verification; absent ids are skipped. Cost is
+    // the number of ids, not the size of this set (SPEC-17 §3).
+    subset(ids) {
+      const s = new _DeltaSet();
+      for (const id of ids) {
+        const delta = this.byId.get(id);
+        if (delta !== void 0) s.byId.set(id, delta);
+      }
+      return s;
+    }
+    union(other) {
+      const s = this.copy();
+      for (const [id, delta] of other.byId) if (!s.byId.has(id)) s.byId.set(id, delta);
+      return s;
+    }
+    // Idempotent insert; returns false when the id was already present. Verifies content
+    // addressing on the way in (P6): a delta whose id does not recompute is rejected, never
+    // repaired (SPEC-4 §2) — set semantics depend on true ids. The set holds the own copy of the
+    // delta (`ownDelta`), not the caller's object; `get` answers that copy.
+    add(delta) {
+      const own = ownDelta(delta);
+      if (this.byId.has(own.id)) return false;
+      if (idOfOwn(own.claims) !== own.id) {
+        throw new Error(`delta id ${own.id} does not match its claims (content addressing, P6)`);
+      }
+      this.byId.set(own.id, own);
+      return true;
+    }
+    has(id) {
+      return this.byId.has(id);
+    }
+    get(id) {
+      return this.byId.get(id);
+    }
+    get size() {
+      return this.byId.size;
+    }
+    [Symbol.iterator]() {
+      return this.byId.values();
+    }
+    // Sorted lexicographically — the canonical enumeration order.
+    ids() {
+      return [...this.byId.keys()].sort();
+    }
+    // Canonical membership fingerprint (ERRATA D10, provisional helper — not the SPEC-6 digest).
+    digest() {
+      return contentAddress(encode(array(this.ids().map(tstr))));
+    }
+  };
+  function merge(a, b) {
+    return a.union(b);
+  }
+  function fork(a, p) {
+    return a.filtered(p);
+  }
+
   // packages/algebra/src/syntax/pred.ts
   function resolveParam(p, bindings) {
     if (typeof p !== "object") return p;
@@ -1459,92 +1642,6 @@
       if (v !== ABSENT) obj[key] = v;
     }
     return obj;
-  }
-
-  // packages/algebra/src/delta/delta.ts
-  function targetToCbor(t) {
-    switch (t.kind) {
-      case "primitive": {
-        const v = t.value;
-        if (typeof v === "string") return tstr(v);
-        if (typeof v === "boolean") return bool(v);
-        return float(v);
-      }
-      case "entity": {
-        const entries = [["id", tstr(t.entity.id)]];
-        const context2 = ownField(t.entity, "context");
-        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
-        return map(entries);
-      }
-      case "delta": {
-        const entries = [["delta", tstr(t.deltaRef.delta)]];
-        const context2 = ownField(t.deltaRef, "context");
-        if (context2 !== void 0) entries.push(["context", tstr(context2)]);
-        return map(entries);
-      }
-      // Bytes: map { "mime": tstr, "value": bstr } — the raw payload is the bstr and identity is its
-      // hash (SPEC-1 §4.1, ERRATA D12); keys are sorted at encode time (D4).
-      case "bytes":
-        return map([
-          ["mime", tstr(t.mime)],
-          ["value", bstr(t.value)]
-        ]);
-    }
-  }
-  function pointerToCbor(p) {
-    return map([
-      ["role", tstr(p.role)],
-      ["target", targetToCbor(p.target)]
-    ]);
-  }
-  function ownToCbor(claims) {
-    const entries = [
-      ["author", tstr(claims.author)],
-      ["pointers", array(claims.pointers.map(pointerToCbor))],
-      ["timestamp", float(claims.timestamp)],
-      ["validFrom", float(claims.validFrom)]
-    ];
-    const validUntil = ownField(claims, "validUntil");
-    if (validUntil !== void 0) entries.push(["validUntil", float(validUntil)]);
-    return map(entries);
-  }
-  function check(claims) {
-    if (claims.author.length === 0) throw new Error("author must be non-empty");
-    if (!Number.isFinite(claims.timestamp)) throw new Error("timestamp must be finite");
-    if (!Number.isFinite(claims.validFrom)) throw new Error("validFrom must be finite");
-    const validUntil = ownField(claims, "validUntil");
-    if (validUntil !== void 0) {
-      if (!Number.isFinite(validUntil)) throw new Error("validUntil must be finite");
-      if (validUntil <= claims.validFrom)
-        throw new Error("validUntil must be greater than validFrom");
-    }
-    if (claims.pointers.length < 1) throw new Error("a delta MUST contain at least one pointer");
-    for (const p of claims.pointers) {
-      if (p.role.length === 0) throw new Error("role must be non-empty");
-      const t = p.target;
-      if (t.kind === "primitive" && typeof t.value === "number" && !Number.isFinite(t.value))
-        throw new Error("numeric primitive must be finite");
-      if (t.kind === "bytes" && t.mime.length === 0)
-        throw new Error("bytes target mime must be non-empty (SPEC-1 \xA72.1)");
-      const ctx = t.kind === "entity" ? ownField(t.entity, "context") : t.kind === "delta" ? ownField(t.deltaRef, "context") : void 0;
-      if (ctx !== void 0 && ctx.length === 0)
-        throw new Error("context, when present, must be non-empty");
-    }
-  }
-  function encodeOwn(own) {
-    return encode(ownToCbor(own));
-  }
-  function claimsWithId(claims) {
-    const own = ownClaims(claims);
-    return { own, id: idOfOwn(own) };
-  }
-  function ownCheckedDelta(delta) {
-    const own = ownDelta(delta);
-    return { own, id: idOfOwn(own.claims) };
-  }
-  function idOfOwn(own) {
-    check(own);
-    return contentAddress(encodeOwn(own));
   }
 
   // packages/algebra/src/delta/parse-error.ts
@@ -2331,17 +2428,17 @@
     const invertedZs = FpInvertBatch(c.Fp, points.map((p) => p.Z));
     return points.map((p, i) => c.fromAffine(p.toAffine(invertedZs[i])));
   }
-  function validateW(W, bits) {
-    if (!Number.isSafeInteger(W) || W <= 0 || W > bits)
-      throw new Error("invalid window size, expected [1.." + bits + "], got W=" + W);
+  function validateW(W2, bits) {
+    if (!Number.isSafeInteger(W2) || W2 <= 0 || W2 > bits)
+      throw new Error("invalid window size, expected [1.." + bits + "], got W=" + W2);
   }
-  function calcWOpts(W, scalarBits) {
-    validateW(W, scalarBits);
-    const windows = Math.ceil(scalarBits / W) + 1;
-    const windowSize = 2 ** (W - 1);
-    const maxNumber = 2 ** W;
-    const mask = bitMask(W);
-    const shiftBy = BigInt(W);
+  function calcWOpts(W2, scalarBits) {
+    validateW(W2, scalarBits);
+    const windows = Math.ceil(scalarBits / W2) + 1;
+    const windowSize = 2 ** (W2 - 1);
+    const maxNumber = 2 ** W2;
+    const mask = bitMask(W2);
+    const shiftBy = BigInt(W2);
     return { windows, windowSize, mask, maxNumber, shiftBy };
   }
   function calcOffsets(n, window, wOpts) {
@@ -2416,8 +2513,8 @@
      * @param W window size
      * @returns precomputed point tables flattened to a single array
      */
-    precomputeWindow(point, W) {
-      const { windows, windowSize } = calcWOpts(W, this.bits);
+    precomputeWindow(point, W2) {
+      const { windows, windowSize } = calcWOpts(W2, this.bits);
       const points = [];
       let p = point;
       let base = p;
@@ -2438,12 +2535,12 @@
      * https://github.com/paulmillr/noble-secp256k1/blob/47cb1669b6e506ad66b35fe7d76132ae97465da2/index.ts#L502-L541
      * @returns real and fake (for const-time) points
      */
-    wNAF(W, precomputes, n) {
+    wNAF(W2, precomputes, n) {
       if (!this.Fn.isValid(n))
         throw new Error("invalid scalar");
       let p = this.ZERO;
       let f = this.BASE;
-      const wo = calcWOpts(W, this.bits);
+      const wo = calcWOpts(W2, this.bits);
       for (let window = 0; window < wo.windows; window++) {
         const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets(n, window, wo);
         n = nextN;
@@ -2461,8 +2558,8 @@
      * @param acc accumulator point to add result of multiplication
      * @returns point
      */
-    wNAFUnsafe(W, precomputes, n, acc = this.ZERO) {
-      const wo = calcWOpts(W, this.bits);
+    wNAFUnsafe(W2, precomputes, n, acc = this.ZERO) {
+      const wo = calcWOpts(W2, this.bits);
       for (let window = 0; window < wo.windows; window++) {
         if (n === _0n3)
           break;
@@ -2478,11 +2575,11 @@
       assert0(n);
       return acc;
     }
-    getPrecomputes(W, point, transform) {
+    getPrecomputes(W2, point, transform) {
       let comp = pointPrecomputes.get(point);
       if (!comp) {
-        comp = this.precomputeWindow(point, W);
-        if (W !== 1) {
+        comp = this.precomputeWindow(point, W2);
+        if (W2 !== 1) {
           if (typeof transform === "function")
             comp = transform(comp);
           pointPrecomputes.set(point, comp);
@@ -2491,21 +2588,21 @@
       return comp;
     }
     cached(point, scalar, transform) {
-      const W = getW(point);
-      return this.wNAF(W, this.getPrecomputes(W, point, transform), scalar);
+      const W2 = getW(point);
+      return this.wNAF(W2, this.getPrecomputes(W2, point, transform), scalar);
     }
     unsafe(point, scalar, transform, prev) {
-      const W = getW(point);
-      if (W === 1)
+      const W2 = getW(point);
+      if (W2 === 1)
         return this._unsafeLadder(point, scalar, prev);
-      return this.wNAFUnsafe(W, this.getPrecomputes(W, point, transform), scalar, prev);
+      return this.wNAFUnsafe(W2, this.getPrecomputes(W2, point, transform), scalar, prev);
     }
     // We calculate precomputes for elliptic curve point multiplication
     // using windowed method. This specifies window size and
     // stores precomputed values. Usually only base point would be precomputed.
-    createCache(P, W) {
-      validateW(W, this.bits);
-      pointWindowSizes.set(P, W);
+    createCache(P, W2) {
+      validateW(W2, this.bits);
+      pointWindowSizes.set(P, W2);
       pointPrecomputes.delete(P);
     }
     hasCache(elm) {
@@ -4188,103 +4285,6 @@
     return witnesses;
   }
 
-  // packages/algebra/src/delta/set.ts
-  function makeNegationClaims(author, timestamp, targetDeltaId, reason) {
-    const pointers = [
-      { role: "negates", target: { kind: "delta", deltaRef: { delta: targetDeltaId } } }
-    ];
-    if (reason !== void 0) {
-      pointers.push({ role: "reason", target: { kind: "primitive", value: reason } });
-    }
-    return { timestamp, validFrom: timestamp, author, pointers };
-  }
-  var put;
-  function holdChecked(set, own) {
-    put(set, own);
-  }
-  var DeltaSet = class _DeltaSet {
-    byId = /* @__PURE__ */ new Map();
-    static {
-      put = (set, own) => {
-        if (!set.byId.has(own.id)) set.byId.set(own.id, own);
-      };
-    }
-    static from(deltas) {
-      if (deltas instanceof _DeltaSet) return deltas.copy();
-      const s = new _DeltaSet();
-      for (const d of deltas) s.add(d);
-      return s;
-    }
-    // A set has already checked every member at insertion. Copies between sets may carry those
-    // members directly; only insertion from an arbitrary iterable crosses the validation boundary.
-    // Delta values are immutable by contract (readonly types); mutating one after insertion also
-    // invalidates the original set and the reactor indexes, independent of this copy path.
-    copy() {
-      const s = new _DeltaSet();
-      for (const [id, delta] of this.byId) s.byId.set(id, delta);
-      return s;
-    }
-    filtered(p) {
-      const s = new _DeltaSet();
-      for (const [id, delta] of this.byId) if (p(delta)) s.byId.set(id, delta);
-      return s;
-    }
-    // The members with these ids, carried without re-verification; absent ids are skipped. Cost is
-    // the number of ids, not the size of this set (SPEC-17 §3).
-    subset(ids) {
-      const s = new _DeltaSet();
-      for (const id of ids) {
-        const delta = this.byId.get(id);
-        if (delta !== void 0) s.byId.set(id, delta);
-      }
-      return s;
-    }
-    union(other) {
-      const s = this.copy();
-      for (const [id, delta] of other.byId) if (!s.byId.has(id)) s.byId.set(id, delta);
-      return s;
-    }
-    // Idempotent insert; returns false when the id was already present. Verifies content
-    // addressing on the way in (P6): a delta whose id does not recompute is rejected, never
-    // repaired (SPEC-4 §2) — set semantics depend on true ids. The set holds the own copy of the
-    // delta (`ownDelta`), not the caller's object; `get` answers that copy.
-    add(delta) {
-      const own = ownDelta(delta);
-      if (this.byId.has(own.id)) return false;
-      if (idOfOwn(own.claims) !== own.id) {
-        throw new Error(`delta id ${own.id} does not match its claims (content addressing, P6)`);
-      }
-      this.byId.set(own.id, own);
-      return true;
-    }
-    has(id) {
-      return this.byId.has(id);
-    }
-    get(id) {
-      return this.byId.get(id);
-    }
-    get size() {
-      return this.byId.size;
-    }
-    [Symbol.iterator]() {
-      return this.byId.values();
-    }
-    // Sorted lexicographically — the canonical enumeration order.
-    ids() {
-      return [...this.byId.keys()].sort();
-    }
-    // Canonical membership fingerprint (ERRATA D10, provisional helper — not the SPEC-6 digest).
-    digest() {
-      return contentAddress(encode(array(this.ids().map(tstr))));
-    }
-  };
-  function merge(a, b) {
-    return a.union(b);
-  }
-  function fork(a, p) {
-    return a.filtered(p);
-  }
-
   // packages/algebra/src/algebra/hview.ts
   function targetToCborWithExpansion(t, expansion, reading) {
     if (expansion !== void 0) {
@@ -5689,23 +5689,28 @@
     }
   };
 
-  // demo/playground/playground.ts
-  var peers = {
-    Alice: new Peer("a1".repeat(32)),
-    Bob: new Peer("b2".repeat(32)),
-    Carol: new Peer("c3".repeat(32))
-  };
-  var clock = 0;
-  var tick = () => ++clock;
-  peers["Alice"].authorClaims(seedClaim("movie:blade_runner", "title", "Blade Runner"));
-  peers["Alice"].authorClaims(seedClaim("movie:blade_runner", "director", "Ridley Scott"));
-  peers["Bob"].authorClaims(seedClaim("movie:blade_runner", "director", "Denis Villeneuve"));
-  peers["Bob"].authorClaims(seedClaim("movie:blade_runner", "year", 1982));
-  peers["Carol"].authorClaims(seedClaim("movie:blade_runner", "rating", 9));
-  function seedClaim(entity, context2, value) {
+  // demo/playground/playground-logic.ts
+  function makePlayground() {
+    const peers = {
+      Alice: new Peer("a1".repeat(32)),
+      Bob: new Peer("b2".repeat(32)),
+      Carol: new Peer("c3".repeat(32))
+    };
+    let clock = 0;
+    const world = { peers, tick: () => ++clock, clock: () => clock };
+    peers["Alice"].authorClaims(seedClaim(world, "movie:blade_runner", "title", "Blade Runner"));
+    peers["Alice"].authorClaims(seedClaim(world, "movie:blade_runner", "director", "Ridley Scott"));
+    peers["Bob"].authorClaims(
+      seedClaim(world, "movie:blade_runner", "director", "Denis Villeneuve")
+    );
+    peers["Bob"].authorClaims(seedClaim(world, "movie:blade_runner", "year", 1982));
+    peers["Carol"].authorClaims(seedClaim(world, "movie:blade_runner", "rating", 9));
+    return world;
+  }
+  function seedClaim(world, entity, context2, value) {
     return {
-      timestamp: tick(),
-      validFrom: tick(),
+      timestamp: world.tick(),
+      validFrom: world.tick(),
       pointers: [
         { role: "movie", target: { kind: "entity", entity: { id: entity, context: context2 } } },
         { role: context2, target: { kind: "primitive", value } }
@@ -5724,15 +5729,15 @@
       in: { op: "mask", policy: audit ? "annotate" : "drop", in: base }
     });
   }
-  function schemaFor(kind) {
+  function schemaFor(world, kind) {
     switch (kind) {
       case "trust-alice":
         return parseSchema({
-          default: { pick: { order: { byAuthorRank: [peers["Alice"].author] } } }
+          default: { pick: { order: { byAuthorRank: [world.peers["Alice"].author] } } }
         });
       case "trust-bob":
         return parseSchema({
-          default: { pick: { order: { byAuthorRank: [peers["Bob"].author] } } }
+          default: { pick: { order: { byAuthorRank: [world.peers["Bob"].author] } } }
         });
       case "conflicts":
         return parseSchema({
@@ -5750,18 +5755,8 @@
     if (result.sort !== "hview") throw new Error("expected hview");
     return result.hview;
   }
-  function el(tag, attrs = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === "class") node.className = v;
-      else node.setAttribute(k, v);
-    }
-    node.append(...children);
-    return node;
-  }
-  var $ = (id) => document.getElementById(id);
-  function whoIs(author) {
-    for (const [name, p] of Object.entries(peers)) if (p.author === author) return name;
+  function whoIs(world, author) {
+    for (const [name, p] of Object.entries(world.peers)) if (p.author === author) return name;
     return `${author.slice(8, 16)}\u2026`;
   }
   function valueOf(claims) {
@@ -5773,8 +5768,51 @@
     }
     return "(edge)";
   }
+  function viewText(world, input) {
+    const { root, viewer, schemaKind, audit, asOf } = input;
+    const peer = world.peers[viewer];
+    const hview = hviewAt(peer, root, asOf, audit);
+    let output;
+    if (audit) {
+      const lines = [];
+      for (const [prop, entries] of [...hview.props.entries()].sort()) {
+        for (const e of entries) {
+          lines.push(
+            `${e.negated ? "\u2717" : "\u2713"} ${prop} = ${valueOf(e.delta.claims)}  \u2014 ${whoIs(world, e.delta.claims.author)} @ t=${e.delta.claims.timestamp}${e.negated ? "  [retracted]" : ""}`
+          );
+        }
+      }
+      output = lines.join("\n") || "(nothing here yet)";
+    } else {
+      const resolved = resolveView(schemaFor(world, schemaKind), hview);
+      output = JSON.stringify(resolved, null, 2);
+    }
+    const plainView = hviewAt(peer, root, asOf, true);
+    const prov = [];
+    for (const [prop, entries] of [...plainView.props.entries()].sort()) {
+      for (const e of entries) {
+        prov.push(
+          `${prop}: ${e.delta.id.slice(4, 14)}\u2026 by ${whoIs(world, e.delta.claims.author)} t=${e.delta.claims.timestamp}${e.negated ? " [retracted]" : ""}`
+        );
+      }
+    }
+    return { output, provenance: prov.join("\n") || "(no contributing deltas)" };
+  }
+
+  // demo/playground/playground.ts
+  var W = makePlayground();
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") node.className = v;
+      else node.setAttribute(k, v);
+    }
+    node.append(...children);
+    return node;
+  }
+  var $ = (id) => document.getElementById(id);
   function renderPeers() {
-    for (const [name, peer] of Object.entries(peers)) {
+    for (const [name, peer] of Object.entries(W.peers)) {
       const card = $(`peer-${name}`);
       card.replaceChildren();
       card.append(
@@ -5800,7 +5838,7 @@
         if (!alreadyRetracted) {
           const btn = el("button", { class: "small" }, "retract");
           btn.onclick = () => {
-            const neg = makeNegationClaims(peer.author, tick(), d.id, "retracted in playground");
+            const neg = makeNegationClaims(peer.author, W.tick(), d.id, "retracted in playground");
             peer.authorClaims({
               timestamp: neg.timestamp,
               validFrom: neg.timestamp,
@@ -5821,19 +5859,19 @@
         if (!ctx.value || !val.value) return;
         const num = Number(val.value);
         const value = Number.isFinite(num) && val.value.trim() !== "" ? num : val.value;
-        peer.authorClaims(seedClaim(entity.value, ctx.value, value));
+        peer.authorClaims(seedClaim(W, entity.value, ctx.value, value));
         ctx.value = "";
         val.value = "";
         refresh();
       };
       card.append(el("div", { class: "form" }, entity, ctx, val, add2));
       const syncRow = el("div", { class: "sync" }, "sync \u21C4 ");
-      for (const other of Object.keys(peers)) {
+      for (const other of Object.keys(W.peers)) {
         if (other === name) continue;
         const btn = el("button", { class: "small" }, other);
         btn.onclick = () => {
-          peer.pullFrom(peers[other]);
-          peers[other].pullFrom(peer);
+          peer.pullFrom(W.peers[other]);
+          W.peers[other].pullFrom(peer);
           refresh();
         };
         syncRow.append(btn);
@@ -5847,35 +5885,13 @@
     const schemaKind = $("schema").value;
     const audit = $("audit").checked;
     const asOfRaw = $("asof").value;
+    const clock = W.clock();
     const asOf = Number(asOfRaw) >= clock ? void 0 : Number(asOfRaw);
     $("asof").max = String(clock);
     $("asof-label").textContent = asOf === void 0 ? "now" : `t\u2264${asOf}`;
-    const peer = peers[viewer];
-    const hview = hviewAt(peer, root, asOf, audit);
-    if (audit) {
-      const lines = [];
-      for (const [prop, entries] of [...hview.props.entries()].sort()) {
-        for (const e of entries) {
-          lines.push(
-            `${e.negated ? "\u2717" : "\u2713"} ${prop} = ${valueOf(e.delta.claims)}  \u2014 ${whoIs(e.delta.claims.author)} @ t=${e.delta.claims.timestamp}${e.negated ? "  [retracted]" : ""}`
-          );
-        }
-      }
-      $("view-output").textContent = lines.join("\n") || "(nothing here yet)";
-    } else {
-      const resolved = resolveView(schemaFor(schemaKind), hview);
-      $("view-output").textContent = JSON.stringify(resolved, null, 2);
-    }
-    const plainView = hviewAt(peer, root, asOf, true);
-    const prov = [];
-    for (const [prop, entries] of [...plainView.props.entries()].sort()) {
-      for (const e of entries) {
-        prov.push(
-          `${prop}: ${e.delta.id.slice(4, 14)}\u2026 by ${whoIs(e.delta.claims.author)} t=${e.delta.claims.timestamp}${e.negated ? " [retracted]" : ""}`
-        );
-      }
-    }
-    $("provenance").textContent = prov.join("\n") || "(no contributing deltas)";
+    const text2 = viewText(W, { root, viewer, schemaKind, audit, asOf });
+    $("view-output").textContent = text2.output;
+    $("provenance").textContent = text2.provenance;
   }
   function refresh() {
     renderPeers();
