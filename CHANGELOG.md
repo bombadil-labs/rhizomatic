@@ -19,10 +19,10 @@ version.
   At 32 levels, each took more than 120 s.
 - Who was affected: a reactor with an anchored materialization, on each ingest of a negation
   whose chain does not reach the view.
-- The walk now remembers, for each delta, the greatest depth at which its chain was clear. It
-  visits each delta at most once per depth, so at most 65 times.
+- The walk now remembers, for each delta, the greatest depth at which its chain was clear. Each
+  root's walk follows a held delta's outgoing negations at most once per starting depth.
 - No answer changes: each ingest refreshes the same views as before, also past the depth cap
-  of 64. One ingest at 64 levels now takes less than 1 ms in both witnesses.
+  of 64. Both witnesses measured under 1 ms on the unsigned two-negator ladder at depth 64.
 
 ### Fixed: a long negation chain no longer crashes a read (issue #211)
 
