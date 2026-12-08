@@ -17353,6 +17353,21 @@
     },
     {
       "crate": "rhizomatic-algebra",
+      "definedAt": "crate::eval::Case",
+      "definitionOwner": "resolve",
+      "form": "syn-resolved-path",
+      "owner": "resolve",
+      "rawTarget": "crate::eval::Case",
+      "resolvedTarget": "crate::eval::Case",
+      "route": "eval",
+      "source": "implementations/rust/crates/algebra/src/eval.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "mask_on_a_negation_cycle_depends_on_the_start",
+      "target": "crate::eval::Case",
+      "targetOwner": "resolve"
+    },
+    {
+      "crate": "rhizomatic-algebra",
       "definedAt": "crate::eval::is_negated",
       "definitionOwner": "resolve",
       "form": "syn-resolved-path",
