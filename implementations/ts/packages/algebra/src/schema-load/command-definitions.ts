@@ -9,21 +9,23 @@ import { cborToJson, schemaCanonicalHex, termCanonicalHex } from "../syntax/term
 import { parseSchema, parseTerm } from "../syntax/term-json.js";
 import type { CommandProgramDefinition } from "../schema/command-program.js";
 
-// It reads the own copy of the delta (`ownDelta`), once.
+// It reads the own copy of the delta (`ownDelta`), once. SPEC-15 R-22: every refusal is exactly
+// `invalid-definition`. The checks of the act itself run inside the handler, because the
+// canonical encoder in `verifyCanonicalDelta` throws its own text for damaged claims (issue #206).
 export function readCommandDefinition(given: Delta, at: number): CommandProgramDefinition {
   let delta: Delta;
   try {
     delta = ownDelta(given);
+    if (
+      verifyCanonicalDelta(delta) !== "verified" ||
+      !Number.isFinite(at) ||
+      delta.claims.validFrom > at ||
+      !validBefore(delta.claims, at)
+    )
+      throw new Error("invalid-definition");
   } catch {
     throw new Error("invalid-definition");
   }
-  if (
-    verifyCanonicalDelta(delta) !== "verified" ||
-    !Number.isFinite(at) ||
-    delta.claims.validFrom > at ||
-    !validBefore(delta.claims, at)
-  )
-    throw new Error("invalid-definition");
   const pointers = delta.claims.pointers;
   const kind = pointers.some((p) => p.role === `${VOCAB_PREFIX}.hyperschema.defines`)
     ? "hyper"

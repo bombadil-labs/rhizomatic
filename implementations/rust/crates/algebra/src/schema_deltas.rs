@@ -276,10 +276,16 @@ pub enum ExactDefinition {
     Gather(HyperSchema),
     Reading(Schema),
 }
+/// SPEC-15 R-22: every refusal is the stable code `invalid-definition`. It carries no native
+/// parser, decoder or field text, so a host can branch on it (issue #206).
 pub fn read_exact_definition(
     delta: &crate::types::Delta,
     at: f64,
 ) -> Result<ExactDefinition, String> {
+    exact_definition(delta, at).ok_or_else(|| "invalid-definition".to_string())
+}
+
+fn exact_definition(delta: &crate::types::Delta, at: f64) -> Option<ExactDefinition> {
     use crate::sign::{verify_canonical_delta, Verification};
     if !at.is_finite()
         || verify_canonical_delta(delta) != Verification::Verified
@@ -287,7 +293,7 @@ pub fn read_exact_definition(
         || delta.claims.valid_until.is_some_and(|end| at >= end)
         || delta.claims.pointers.len() != 4
     {
-        return Err("invalid signed definition validity or shape".into());
+        return None;
     }
     let fields: std::collections::BTreeMap<&str, &Target> = delta
         .claims
@@ -296,7 +302,7 @@ pub fn read_exact_definition(
         .map(|p| (p.role.as_str(), &p.target))
         .collect();
     if fields.len() != 4 {
-        return Err("duplicate definition field".into());
+        return None;
     }
     let prefix = if fields.contains_key(&*role("defines")) {
         format!("{VOCAB_PREFIX}.hyperschema")
@@ -305,39 +311,39 @@ pub fn read_exact_definition(
     };
     let keys = ["defines", "name", "alg", "term"].map(|s| format!("{prefix}.{s}"));
     if keys.iter().any(|k| !fields.contains_key(k.as_str())) {
-        return Err("definition fields".into());
+        return None;
     }
     match fields[keys[0].as_str()] {
         Target::Entity(r) if r.context.as_deref() == Some("definition") => {}
-        _ => return Err("definition entity required".into()),
+        _ => return None,
     }
     let name = match fields[keys[1].as_str()] {
         Target::Primitive(Primitive::Str(s)) => s.clone(),
-        _ => return Err("definition name".into()),
+        _ => return None,
     };
     if fields[keys[2].as_str()] != &Target::Primitive(Primitive::Num(1.0)) {
-        return Err("definition algebra must be 1".into());
+        return None;
     }
     let blob = match fields[keys[3].as_str()] {
         Target::Primitive(Primitive::Str(s)) => s,
-        _ => return Err("definition blob".into()),
+        _ => return None,
     };
-    let bytes = hex::decode(blob).map_err(|e| e.to_string())?;
-    let value = cbor_to_json(&decode(&bytes)?);
+    let bytes = hex::decode(blob).ok()?;
+    let value = cbor_to_json(&decode(&bytes).ok()?);
     if prefix.ends_with("hyperschema") {
-        let body = parse_term(&value)?;
-        if term_canonical_hex(&body)? != *blob {
-            return Err("noncanonical definition term".into());
+        let body = parse_term(&value).ok()?;
+        if term_canonical_hex(&body).ok()? != *blob {
+            return None;
         }
-        Ok(ExactDefinition::Gather(HyperSchema { name, alg: 1, body }))
+        Some(ExactDefinition::Gather(HyperSchema { name, alg: 1, body }))
     } else {
-        let mut reading = parse_schema(&value)?;
-        if schema_canonical_hex(&reading)? != *blob {
-            return Err("noncanonical definition reading".into());
+        let mut reading = parse_schema(&value).ok()?;
+        if schema_canonical_hex(&reading).ok()? != *blob {
+            return None;
         }
         reading.name = Some(name);
         reading.alg = Some(1.0);
-        Ok(ExactDefinition::Reading(reading))
+        Some(ExactDefinition::Reading(reading))
     }
 }
 

@@ -13,6 +13,7 @@ import {
   commandText,
 } from "../packages/command/src/command-data/codec.js";
 import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import { readCommandDefinition } from "../packages/algebra/src/schema-load/command-definitions.js";
 import { DeltaSet } from "../packages/algebra/src/delta/set.js";
 import {
   decodeMaterializationSnapshot,
@@ -551,5 +552,121 @@ describe("shared materialization complete command oracles", () => {
       }
       expect(reads).toBe(3);
     }
+  });
+});
+
+// SPEC-15 R-22 (issue #206): the exact-definition reader refuses with the stable code
+// `invalid-definition` and no native text. The inputs and the code come from the shared vector.
+const MATERIALIZATION = "rhizomatic.materialization.";
+// The request's own field: a delta ref's id, or a number.
+function requestField(
+  request: { claims: { pointers: { role: string; target: unknown }[] } },
+  name: string,
+) {
+  const target = request.claims.pointers.find((p) => p.role === MATERIALIZATION + name)?.target;
+  return typeof target === "object" && target !== null && "delta" in target
+    ? (target as { delta: string }).delta
+    : target;
+}
+// Which support definitions each case's reader refuses, by the request slot that names them.
+// A resolve request carries its time inside evidence bytes: those cases read at `servingAt`.
+const REFUSED_SLOTS: Record<string, string[]> = {
+  reflective_top: ["schema"],
+  reflective_wrong_pin: ["schema"],
+  reflective_child: ["other"],
+  reflective_child_wrong_pin: ["other"],
+  original_definition_before_envelope_nodes: [],
+  bad_definition_version: ["hyperschema"],
+  unparsed_definition_term: ["hyperschema"],
+  unparsed_definition_reading: ["schema"],
+  three_times_definition_not_yet_valid: ["hyperschema", "schema"],
+  alias_trust_principal: ["hyperschema"],
+  embedded_definition_bad_signature: [],
+  bad_definition_kind: ["hyperschema"],
+  bad_definition_blob: ["hyperschema"],
+};
+function readerRefusals() {
+  const actual: Record<string, string[]> = {};
+  const wrong: [string, string][] = [];
+  for (const f of fixture.negatives) {
+    const code: string = f.expected.code;
+    if (code !== "invalid-definition") continue;
+    const definitionAt = requestField(f.request, "definition-at");
+    const at = typeof definitionAt === "number" ? definitionAt : f.source.servingAt;
+    const slots = new Map([
+      [requestField(f.request, "hyperschema"), "hyperschema"],
+      [requestField(f.request, "schema"), "schema"],
+    ]);
+    const support = new Set<string>(f.source.requiredSupport);
+    const refused: string[] = [];
+    for (const d of f.delivery) {
+      if (typeof d?.id !== "string" || !support.has(d.id)) continue;
+      try {
+        readCommandDefinition(parseCommandDelta(d), at);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (message !== code) wrong.push([f.id, message]);
+        refused.push(slots.get(d.id) ?? "other");
+      }
+    }
+    actual[f.id] = refused.sort();
+  }
+  return { actual, wrong };
+}
+// A signed act of the vector, then damaged. The vector format cannot hold these: the endpoint
+// refuses each one as an appearance before any definition is read. rust/tests mirrors them.
+function damagedActs(): [string, unknown][] {
+  const plant = fixture.positives[0];
+  const id = requestField(plant.request, "hyperschema");
+  const act = parseCommandDelta(plant.delivery.find((d: { id: string }) => d.id === id));
+  const flip = (hex: string) => hex.slice(0, -1) + (hex.endsWith("0") ? "1" : "0");
+  const claims = act.claims as unknown as Record<string, unknown>;
+  const pointers = act.claims.pointers;
+  const withoutAuthor = { ...claims };
+  delete withoutAuthor["author"];
+  return [
+    ["the act unchanged, as a control", act],
+    ["pointers emptied, id and signature kept", { ...act, claims: { ...claims, pointers: [] } }],
+    ["a timestamp of the wrong type", { ...act, claims: { ...claims, timestamp: "0" } }],
+    ["validFrom not a finite number", { ...act, claims: { ...claims, validFrom: Number.NaN } }],
+    ["the author missing", { ...act, claims: withoutAuthor }],
+    ["the author empty", { ...act, claims: { ...claims, author: "" } }],
+    [
+      "a pointer with no target",
+      {
+        ...act,
+        claims: { ...claims, pointers: [{ role: pointers[0]!.role }, ...pointers.slice(1)] },
+      },
+    ],
+    ["pointers not a list", { ...act, claims: { ...claims, pointers: {} } }],
+    ["a signature of the wrong length", { ...act, sig: act.sig!.slice(2) }],
+    ["a signature that is not hex", { ...act, sig: "zz" + act.sig!.slice(2) }],
+    ["no signature", { id: act.id, claims: act.claims }],
+    ["an id that does not match the claims", { ...act, id: flip(act.id) }],
+    ["claims not an object", { ...act, claims: "claims" }],
+    ["the input null", null],
+    ["the input a string", "delta"],
+    ["the input a number", 42],
+    ["the input a list", []],
+  ];
+}
+describe("exact-definition reader", () => {
+  it("refuses with the stable code, at the definition time of each case", () => {
+    const { actual, wrong } = readerRefusals();
+    expect(wrong).toEqual([]);
+    expect(actual).toEqual(REFUSED_SLOTS);
+  });
+  it("refuses a damaged act with the stable code", () => {
+    const answers = damagedActs().map(([name, given]) => {
+      try {
+        readCommandDefinition(given as ReturnType<typeof parseCommandDelta>, 1000);
+        return [name, "accepted"];
+      } catch (e) {
+        return [name, e instanceof Error ? e.message : String(e)];
+      }
+    });
+    expect(answers).toEqual(
+      damagedActs().map(([name], i) => [name, i === 0 ? "accepted" : "invalid-definition"]),
+    );
   });
 });
