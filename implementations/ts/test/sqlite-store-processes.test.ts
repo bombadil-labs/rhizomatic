@@ -292,7 +292,8 @@ describe("the gate of step 4c: two writing processes and a follower in a third",
 
 /**
  * The answer of `body`, and how many times a statement of `source` ran in this process while it
- * ran. The hook lives in the test process only; the store has none.
+ * ran. Each time, the connection's `busy_timeout` must be 100 ms: the lock budget that the engine
+ * uses for that statement. The hook lives in the test process only; the store has none.
  */
 async function runsOf<T>(source: string, body: () => Promise<T>): Promise<[T, number]> {
   const probe = new Database(":memory:");
@@ -303,7 +304,10 @@ async function runsOf<T>(source: string, body: () => Promise<T>): Promise<[T, nu
   const run = proto.run;
   let count = 0;
   proto.run = function (...args) {
-    if (this.source === source) count++;
+    if (this.source === source) {
+      count++;
+      expect(this.database.pragma("busy_timeout", { simple: true })).toBe(100);
+    }
     return run.apply(this, args);
   };
   try {

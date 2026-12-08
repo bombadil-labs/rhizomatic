@@ -12,7 +12,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createMemoryStore } from "../packages/store/src/storage/memory-store.js";
 import { SQLITE_STATEMENTS } from "../packages/store-sqlite/src/storage/sqlite-statements.js";
 import {
@@ -48,13 +48,6 @@ const report = (claim: ProofReport["claim"], state: "absent" | "owed"): ProofRep
 });
 const PROVEN = report("proven", "absent");
 const OWED = report("unproven", "owed");
-
-// The limit of each rail here that has no limit of its own, in place of the default 5 s. Each
-// commit of the SQLite store waits for fsync (its rule `synchronous = FULL`). Alone, each rail
-// runs in under 300 ms: the first makes 26 fsyncs and starts 2 scan processes. A stalled disk
-// slows every one of them: in one loaded run, the first took 6.8 s (#179). Other small SQLite
-// rails use 60 s.
-vi.setConfig({ testTimeout: 60_000 });
 
 const spaces: (() => void)[] = [];
 const opened: Store[] = [];
@@ -229,7 +222,8 @@ function child(job: Record<string, unknown>) {
 describe.skipIf(!PROVEN_HERE)("prove on the SQLite store (Linux)", () => {
   it("a proven peer deleted while a reader holds the log answers unproven and leaves its markers in the file; prove() then answers proven, and no file holds them; the bystander reads back", async () => {
     const { dir, path } = place();
-    const store = await open(path);
+    // No lock wait: the reader holds the log until the delete returns, so a wait cannot succeed.
+    const store = await open(path, 0);
     const name = "peer:PvGoneA";
     const a = await store.createPeer(name, { erasure: "proven" });
     const b = await store.createPeer("peer:b", { erasure: "proven" });
@@ -246,7 +240,8 @@ describe.skipIf(!PROVEN_HERE)("prove on the SQLite store (Linux)", () => {
     expect(await store.prove()).toEqual(PROVEN);
     expect(scan(dir, markers)).toEqual([]);
     await bystanderHolds(store, b, kept);
-  });
+    // Disk stalls have exceeded Vitest's five-second default (#179).
+  }, 60_000);
 
   it("a purge that answered unproven, then prove(): proven; prove() ends no record, and the peer's next ask answers removed and proven and ends its records; no file holds the markers", async () => {
     const { dir, path } = place();
