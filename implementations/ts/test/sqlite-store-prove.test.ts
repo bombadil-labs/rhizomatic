@@ -222,7 +222,8 @@ function child(job: Record<string, unknown>) {
 describe.skipIf(!PROVEN_HERE)("prove on the SQLite store (Linux)", () => {
   it("a proven peer deleted while a reader holds the log answers unproven and leaves its markers in the file; prove() then answers proven, and no file holds them; the bystander reads back", async () => {
     const { dir, path } = place();
-    const store = await open(path);
+    // No lock wait: the reader holds the log until the delete returns, so a wait cannot succeed.
+    const store = await open(path, 0);
     const name = "peer:PvGoneA";
     const a = await store.createPeer(name, { erasure: "proven" });
     const b = await store.createPeer("peer:b", { erasure: "proven" });
@@ -239,7 +240,8 @@ describe.skipIf(!PROVEN_HERE)("prove on the SQLite store (Linux)", () => {
     expect(await store.prove()).toEqual(PROVEN);
     expect(scan(dir, markers)).toEqual([]);
     await bystanderHolds(store, b, kept);
-  });
+    // Disk stalls have exceeded Vitest's five-second default (#179).
+  }, 60_000);
 
   it("a purge that answered unproven, then prove(): proven; prove() ends no record, and the peer's next ask answers removed and proven and ends its records; no file holds the markers", async () => {
     const { dir, path } = place();

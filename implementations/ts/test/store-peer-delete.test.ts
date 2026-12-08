@@ -129,30 +129,35 @@ async function holds(peer: PeerStore, deltas: readonly Delta[]): Promise<void> {
 }
 
 describe.each(STORES)("peer delete on the %s store", (name, open, posture, claim) => {
-  it("rail 2: released counts every holding and keptByOtherPeers the ids another peer holds; the shared bytes stay with the bystander and the others leave the store", async () => {
-    const store = await open();
-    const a = await store.createPeer("peer:a", { erasure: posture });
-    const b = await store.createPeer("peer:b", { erasure: posture });
-    const own = facts("own", 4);
-    const shared = facts("shared", 3);
-    const bystander = facts("bystander", 2);
-    await add(a, [...own, ...shared]);
-    await add(b, [...shared, ...bystander]);
-    const report = await store.deletePeer("peer:a");
-    expect([report.released, report.keptByOtherPeers, report.claim]).toEqual([7, 3, claim]);
-    expect(report.boundary).toBe("store-controlled-surfaces");
-    // The delete names every surface a purge names, in the purge's order.
-    const purge = await b.purge([]);
-    expect(report.surfaces.map((s) => s.surface)).toEqual(purge.surfaces.map((s) => s.surface));
-    expect(report.retains.map((r) => r.surface)).toEqual(
-      name === "memory" ? ["change-feed"] : ["change-feed", "purge-debt", "surface-debt"],
-    );
-    const admin = store.openAdmin();
-    expect(await listed(admin.storedIds())).toEqual(ids([...shared, ...bystander]));
-    expect(await listed(admin.peers())).toEqual(["peer:b"]);
-    await holds(b, [...shared, ...bystander]);
-    expect((await admin.fsck()).faults).toEqual([]);
-  });
+  it(
+    "rail 2: released counts every holding and keptByOtherPeers the ids another peer holds; the shared bytes stay with the bystander and the others leave the store",
+    async () => {
+      const store = await open();
+      const a = await store.createPeer("peer:a", { erasure: posture });
+      const b = await store.createPeer("peer:b", { erasure: posture });
+      const own = facts("own", 4);
+      const shared = facts("shared", 3);
+      const bystander = facts("bystander", 2);
+      await add(a, [...own, ...shared]);
+      await add(b, [...shared, ...bystander]);
+      const report = await store.deletePeer("peer:a");
+      expect([report.released, report.keptByOtherPeers, report.claim]).toEqual([7, 3, claim]);
+      expect(report.boundary).toBe("store-controlled-surfaces");
+      // The delete names every surface a purge names, in the purge's order.
+      const purge = await b.purge([]);
+      expect(report.surfaces.map((s) => s.surface)).toEqual(purge.surfaces.map((s) => s.surface));
+      expect(report.retains.map((r) => r.surface)).toEqual(
+        name === "memory" ? ["change-feed"] : ["change-feed", "purge-debt", "surface-debt"],
+      );
+      const admin = store.openAdmin();
+      expect(await listed(admin.storedIds())).toEqual(ids([...shared, ...bystander]));
+      expect(await listed(admin.peers())).toEqual(["peer:b"]);
+      await holds(b, [...shared, ...bystander]);
+      expect((await admin.fsck()).faults).toEqual([]);
+    },
+    // Disk stalls have exceeded Vitest's five-second default (#179).
+    name === "sqlite" ? 60_000 : undefined,
+  );
 
   it("rail 3: from the delete on, every call of a handle refuses peer-absent and every call of a snapshot refuses snapshot-moved; a peer created again has a new history, no holdings and the empty root, and the old snapshot still refuses", async () => {
     let n = 0;
@@ -291,34 +296,39 @@ describe.each(STORES)("peer delete on the %s store", (name, open, posture, claim
     expect((await store.openAdmin().fsck()).faults).toEqual([]);
   });
 
-  it("rail 6: another peer's purge of a shared id after the delete answers removed; with the order reversed, the purge debt it left answers removed after the delete", async () => {
-    const store = await open();
-    const a = await store.createPeer("peer:a", { erasure: posture });
-    const b = await store.createPeer("peer:b", { erasure: posture });
-    const [x, y, z] = facts("x", 3) as [Delta, Delta, Delta];
-    await add(a, [x, z]);
-    await add(b, [x, y]);
-    // B purges x while A holds it, so B owes x.
-    const first = await b.purge([x.id]);
-    expect(first.targets).toEqual([{ id: x.id, outcome: "held-by-other-peer" }]);
-    const report = await store.deletePeer("peer:a");
-    expect([report.released, report.keptByOtherPeers]).toEqual([2, 0]);
-    expect(await listed(store.openAdmin().storedIds())).toEqual([y.id]);
-    const owed = await b.purge([x.id]);
-    expect([owed.claim, owed.targets]).toEqual([claim, [{ id: x.id, outcome: "removed" }]]);
-    await holds(b, [y]);
+  it(
+    "rail 6: another peer's purge of a shared id after the delete answers removed; with the order reversed, the purge debt it left answers removed after the delete",
+    async () => {
+      const store = await open();
+      const a = await store.createPeer("peer:a", { erasure: posture });
+      const b = await store.createPeer("peer:b", { erasure: posture });
+      const [x, y, z] = facts("x", 3) as [Delta, Delta, Delta];
+      await add(a, [x, z]);
+      await add(b, [x, y]);
+      // B purges x while A holds it, so B owes x.
+      const first = await b.purge([x.id]);
+      expect(first.targets).toEqual([{ id: x.id, outcome: "held-by-other-peer" }]);
+      const report = await store.deletePeer("peer:a");
+      expect([report.released, report.keptByOtherPeers]).toEqual([2, 0]);
+      expect(await listed(store.openAdmin().storedIds())).toEqual([y.id]);
+      const owed = await b.purge([x.id]);
+      expect([owed.claim, owed.targets]).toEqual([claim, [{ id: x.id, outcome: "removed" }]]);
+      await holds(b, [y]);
 
-    const c = await store.createPeer("peer:c", { erasure: posture });
-    await add(c, [x]);
-    await add(b, [x]);
-    const kept = await store.deletePeer("peer:c");
-    expect([kept.released, kept.keptByOtherPeers]).toEqual([1, 1]);
-    const last = await b.purge([x.id]);
-    expect([last.claim, last.targets]).toEqual([claim, [{ id: x.id, outcome: "removed" }]]);
-    expect(await listed(store.openAdmin().storedIds())).toEqual([y.id]);
-    await holds(b, [y]);
-    expect((await store.openAdmin().fsck()).faults).toEqual([]);
-  });
+      const c = await store.createPeer("peer:c", { erasure: posture });
+      await add(c, [x]);
+      await add(b, [x]);
+      const kept = await store.deletePeer("peer:c");
+      expect([kept.released, kept.keptByOtherPeers]).toEqual([1, 1]);
+      const last = await b.purge([x.id]);
+      expect([last.claim, last.targets]).toEqual([claim, [{ id: x.id, outcome: "removed" }]]);
+      expect(await listed(store.openAdmin().storedIds())).toEqual([y.id]);
+      await holds(b, [y]);
+      expect((await store.openAdmin().fsck()).faults).toEqual([]);
+    },
+    // Disk stalls have exceeded Vitest's five-second default (#179).
+    name === "sqlite" ? 60_000 : undefined,
+  );
 
   it("retains names purge-debt when a debt of another peer names an id the deleted peer released in an earlier purge, and the memory store omits it when the delete settles the last debt; the bystander reads back", async () => {
     const store = await open();

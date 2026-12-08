@@ -290,6 +290,33 @@ describe("the gate of step 4c: two writing processes and a follower in a third",
 
 // ---- busy ------------------------------------------------------------------------------------
 
+/**
+ * The answer of `body`, and how many times a statement of `source` ran in this process while it
+ * ran. Each time, the connection's `busy_timeout` must be 100 ms: the lock budget that the engine
+ * uses for that statement. The hook lives in the test process only; the store has none.
+ */
+async function runsOf<T>(source: string, body: () => Promise<T>): Promise<[T, number]> {
+  const probe = new Database(":memory:");
+  const proto = Object.getPrototypeOf(probe.prepare("SELECT 1")) as {
+    run: (this: Database.Statement, ...args: unknown[]) => unknown;
+  };
+  probe.close();
+  const run = proto.run;
+  let count = 0;
+  proto.run = function (...args) {
+    if (this.source === source) {
+      count++;
+      expect(this.database.pragma("busy_timeout", { simple: true })).toBe(100);
+    }
+    return run.apply(this, args);
+  };
+  try {
+    return [await body(), count];
+  } finally {
+    proto.run = run;
+  }
+}
+
 describe("busy: a write that cannot take the lock within busyTimeoutMs", () => {
   it("an append, a purge and createPeer refuse store-unavailable while another process holds the write lock; nothing changes, and each succeeds after", async () => {
     const path = await made();
@@ -306,15 +333,23 @@ describe("busy: a write that cannot take the lock within busyTimeoutMs", () => {
     });
     await holder.held("locked");
     const x = fact("x");
-    const started = Date.now();
-    const append = peer.append({
-      expectedHead: null,
-      nextHead: "mine",
-      frame: null,
-      added: [member(x, 50)],
-    });
-    expect(await refusal(append)).toBe("store-unavailable");
-    expect(Date.now() - started).toBeLessThan(2_000);
+    // The append asks for the lock once, and the engine waits for it as long as the connection's
+    // busy_timeout. Neither fact moves with the load of the machine, as a wall-clock bound does.
+    const [answer, tries] = await runsOf("BEGIN IMMEDIATE", () =>
+      refusal(
+        peer.append({
+          expectedHead: null,
+          nextHead: "mine",
+          frame: null,
+          added: [member(x, 50)],
+        }),
+      ),
+    );
+    expect([answer, tries, store.openAdmin().connection().busy_timeout]).toEqual([
+      "store-unavailable",
+      1,
+      100,
+    ]);
     expect(await refusal(peer.purge([x.id]))).toBe("store-unavailable");
     expect(await refusal(store.createPeer("peer:b", { erasure: "unproven" }))).toBe(
       "store-unavailable",
@@ -427,7 +462,9 @@ describe("the open of a new file that other connections open at the same time", 
     const path = storePath();
     const holder = new Database(path);
     holder.prepare("BEGIN IMMEDIATE").run();
-    const started = Date.now();
+    // The store's deadline is a time of `performance.now`, so the wait is measured on that clock.
+    // The wall clock of `Date.now` can step back while the open waits (#145).
+    const started = performance.now();
     const refused = await openSqliteStore(path, { busyTimeoutMs: 200 }).then(
       () => "opened",
       (error: unknown) =>
@@ -436,7 +473,7 @@ describe("the open of a new file that other connections open at the same time", 
     expect(refused).toBe(
       "store-unavailable: the SQLite store cannot serve this call now (SQLITE_BUSY); ask again",
     );
-    expect(Date.now() - started).toBeGreaterThanOrEqual(200);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(200);
     holder.prepare("ROLLBACK").run();
     holder.close();
     const store = await openSqliteStore(path);
