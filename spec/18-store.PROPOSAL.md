@@ -2122,9 +2122,25 @@ decided as follows. `vectors/store/scripts.json`, `vectors/store/freshness.json`
        keeps no record (reading 110). No retry answer is false. A peer of posture `proven` keeps
        `removed` across a refusal: its records and purge debts are consumed only in the last
        transaction.
-     - Only a busy or locked engine invites the caller to ask again. Any other engine error (a
-       broken constraint, a damaged file, an error of the disk) gives the same answer until its
-       cause is fixed. Its message names what failed and does not invite a retry.
+     - A transient engine error invites the caller to ask again: the same call, asked later, can
+       succeed with no repair. The transient classes, with the SQLite codes that the reference
+       store lists today:
+       - a busy engine (`SQLITE_BUSY` and each of its extended codes);
+       - a locked engine (`SQLITE_LOCKED` and each of its extended codes);
+       - more than 100 lost tries at the index of the log (`SQLITE_PROTOCOL`);
+       - an interrupted call (`SQLITE_INTERRUPT`);
+       - a failed allocation (`SQLITE_NOMEM`, `SQLITE_IOERR_NOMEM`).
+     - Any other engine error gives the same answer until its cause is fixed. Examples are a
+       broken constraint, a damaged file and an error of the disk. Its message names what failed
+       and does not invite a retry. `SQLITE_IOERR_LOCK` is such an error. A lost race for a file
+       lock gives `SQLITE_BUSY`; `SQLITE_IOERR_LOCK` is a failure of the lock call itself.
+     - The list was checked against SQLite 3.53.2, bundled with better-sqlite3 12.11.1 (issue
+       #162). That SQLite turns a lock conflict into `SQLITE_BUSY`. It gives `SQLITE_IOERR_LOCK`
+       when the lock call fails for another reason, such as a bad file handle or a write lock on
+       a read-only file. Most such causes do not pass with time. Every cause of
+       `SQLITE_IOERR_NOMEM` is a failed allocation, and the engine reports it as `SQLITE_NOMEM`.
+       better-sqlite3 never interrupts a call, so the store does not meet `SQLITE_INTERRUPT`
+       today.
 106. **-0 is +0** (slice 4, step 4a). The canonical encoding writes -0 as +0 (SPEC-1), so a delta
      with -0 and one with +0 have one id. A store answers the value its id hashes: every number of
      the claims that is -0 answers +0, and so does an arrival record's `at`. Admission makes the
@@ -3128,8 +3144,9 @@ decided as follows. `vectors/store/scripts.json`, `vectors/store/freshness.json`
        synchronous call, so no deleted row is in its maps. It answers `rows` and `index-entries`
        `absent`, `process-memory` `unprovable`, and the claim `unproven`, as its purge does.
      - **Refusals.** `store-closed` first. An engine error before the report is decided refuses
-       `store-unavailable` with the ordinary text, which says "ask again" for a lock. That text is
-       true here: the call removed nothing, and a repeat of its rebuild does no harm.
+       `store-unavailable` with the ordinary text, which says "ask again" for a transient error
+       (reading 105). That text is true here: the call removed nothing, and a repeat of its
+       rebuild does no harm.
      - **Records of removals (decision S4-13).** `prove()` ends no record. A record
        `(peer, delta)` ends in an ask of its own peer that answers `removed` with every file
        surface `absent` (reading 107). That rule needs the store-wide condition and one more:

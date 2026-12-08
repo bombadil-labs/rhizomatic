@@ -9,6 +9,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### The SQLite store invites a retry only for a transient engine error (issue #162)
+
+- A refusal for `SQLITE_IOERR_LOCK` no longer says "ask again". Its text is now `the SQLite store
+  failed: <engine message> (SQLITE_IOERR_LOCK); this is not a lock, and the same call fails again
+  until the cause is fixed`. A lost race for a file lock gives `SQLITE_BUSY`. `SQLITE_IOERR_LOCK`
+  is a failure of the lock call itself.
+- A refusal for `SQLITE_IOERR_NOMEM` now says `the SQLite store cannot serve this call now
+  (SQLITE_IOERR_NOMEM); ask again`. The engine usually reports a failed allocation as
+  `SQLITE_NOMEM`, which already said "ask again".
+- A refused `deletePeer` keeps its own text, which never says "ask again". For
+  `SQLITE_IOERR_LOCK` it now first names the error and says that it is not a lock.
+- The refusal code stays `store-unavailable`, and no API changes. A host that asks again on
+  "ask again" no longer repeats a call that failed on `SQLITE_IOERR_LOCK`.
+- SPEC-18 reading 105 now names the transient classes and the present list of SQLite codes.
+
 ### ⚠️ Breaking: the exact-definition readers refuse with one code (issue #206)
 
 - Rust `read_exact_definition` now returns `Err("invalid-definition")` for every refusal, as SPEC-15

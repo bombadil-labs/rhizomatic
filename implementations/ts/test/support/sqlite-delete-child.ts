@@ -1,7 +1,8 @@
 // A child of the peer delete rails (sqlite-store-peer-delete.test.ts). It runs one job on the
 // store at a path, given as JSON in its first argument, and prints each answer as one whole line
-// `<word> <json>`. A call refused `store-unavailable` with "ask again" (another process held a
-// lock past the wait) is asked again, for up to a minute; any other refusal is printed as
+// `<word> <json>`. A call refused `store-unavailable` with the whole text that invites a retry,
+// for an engine code of the list of reading 105 (`ASK_AGAIN`), is asked again, for up to a
+// minute. Most often another process held a lock past the wait. Any other refusal is printed as
 // `refused <code> <message>`, and an error that is not a refusal ends the child with code 1.
 // No job asks `deletePeer` again: a repeat is a new call, and it deletes the peer that has the id
 // when it begins (§4.13 reading 144). A refused delete prints its refusal.
@@ -96,6 +97,10 @@ const print = (word: string, value: unknown): void => {
   }
 };
 
+/** The whole refusal that invites a retry (reading 105), with an engine code of its list. */
+const ASK_AGAIN =
+  /^the SQLite store cannot serve this call now \(SQLITE_(BUSY|BUSY_RECOVERY|BUSY_SNAPSHOT|LOCKED|LOCKED_SHAREDCACHE|LOCKED_VTAB|PROTOCOL|INTERRUPT|NOMEM|IOERR_NOMEM)\); ask again$/;
+
 /** The call, asked again while the store says to ask again. */
 async function patient<T>(call: () => Promise<T>): Promise<T> {
   const deadline = Date.now() + 60_000;
@@ -106,7 +111,7 @@ async function patient<T>(call: () => Promise<T>): Promise<T> {
       const again =
         error instanceof StoreError &&
         error.code === "store-unavailable" &&
-        error.message.includes("ask again");
+        ASK_AGAIN.test(error.message);
       if (!again || Date.now() > deadline) throw error;
       sleep(5);
     }

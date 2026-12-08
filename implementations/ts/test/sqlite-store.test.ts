@@ -595,26 +595,41 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
     const w = await writer(store);
     await w.append([fact("x", 1)]);
     // The engine's codes, raised from the test side by the statement that begins a write.
+    // Reading 105: busy, locked, the log's index, an interrupt and a failed allocation invite a
+    // retry. A failed lock call (`SQLITE_IOERR_LOCK`) is not a lost race and does not.
     const probe = new Database(":memory:");
     const statement = Object.getPrototypeOf(probe.prepare("SELECT 1")) as {
       run: (this: Database.Statement, ...args: unknown[]) => unknown;
     };
     probe.close();
     const run = statement.run;
-    const told: Record<string, boolean> = {};
+    const transient = [
+      "SQLITE_BUSY",
+      "SQLITE_BUSY_RECOVERY",
+      "SQLITE_BUSY_SNAPSHOT",
+      "SQLITE_LOCKED",
+      "SQLITE_LOCKED_SHAREDCACHE",
+      "SQLITE_LOCKED_VTAB",
+      "SQLITE_PROTOCOL",
+      "SQLITE_INTERRUPT",
+      "SQLITE_NOMEM",
+      "SQLITE_IOERR_NOMEM",
+    ];
+    const lasting = [
+      "SQLITE_IOERR_LOCK",
+      "SQLITE_IOERR_RDLOCK",
+      "SQLITE_CONSTRAINT_UNIQUE",
+      "SQLITE_CORRUPT",
+      "SQLITE_NOTADB",
+      "SQLITE_IOERR",
+      "SQLITE_IOERR_WRITE",
+      "SQLITE_FULL",
+      "SQLITE_READONLY",
+      "SQLITE_PERM",
+    ];
+    const told: Record<string, string> = {};
     try {
-      for (const code of [
-        "SQLITE_BUSY",
-        "SQLITE_LOCKED_SHAREDCACHE",
-        "SQLITE_PROTOCOL",
-        "SQLITE_IOERR_LOCK",
-        "SQLITE_INTERRUPT",
-        "SQLITE_NOMEM",
-        "SQLITE_FULL",
-        "SQLITE_CORRUPT",
-        "SQLITE_IOERR_WRITE",
-        "SQLITE_READONLY",
-      ]) {
+      for (const code of [...transient, ...lasting]) {
         statement.run = function (this: Database.Statement, ...args: unknown[]) {
           if (this.source === "BEGIN IMMEDIATE") throw new Database.SqliteError("probe", code);
           return run.apply(this, args);
@@ -622,23 +637,23 @@ describe("store-unavailable: the SQLite store cannot serve the call", () => {
         const error = (await w.append([fact("x", 2)]).catch((e: unknown) => e)) as StoreError;
         statement.run = run;
         expect(error.code).toBe("store-unavailable");
-        told[code] = error.message.includes("ask again");
+        told[code] = error.message;
       }
     } finally {
       statement.run = run;
     }
-    expect(told).toEqual({
-      SQLITE_BUSY: true,
-      SQLITE_LOCKED_SHAREDCACHE: true,
-      SQLITE_PROTOCOL: true,
-      SQLITE_IOERR_LOCK: true,
-      SQLITE_INTERRUPT: true,
-      SQLITE_NOMEM: true,
-      SQLITE_FULL: false,
-      SQLITE_CORRUPT: false,
-      SQLITE_IOERR_WRITE: false,
-      SQLITE_READONLY: false,
-    });
+    expect(told).toEqual(
+      Object.fromEntries([
+        ...transient.map((code) => [
+          code,
+          `the SQLite store cannot serve this call now (${code}); ask again`,
+        ]),
+        ...lasting.map((code) => [
+          code,
+          `the SQLite store failed: probe (${code}); this is not a lock, and the same call fails again until the cause is fixed`,
+        ]),
+      ]),
+    );
     expect((await w.peer.read()).count).toBe(1);
   });
 

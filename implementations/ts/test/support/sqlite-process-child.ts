@@ -20,9 +20,11 @@
 // A hold that waits for a minute ends the child, so a failed rail leaves no process behind.
 //
 // The open, and each read, append and pull of `write` and `follow`, are asked again when the
-// store refuses `store-unavailable` and says "ask again" (reading 105): another process held a
-// lock past `busyTimeoutMs`, which a slow disk can make happen. The first such refusal prints
-// `busy <what>`. A call still refused after a minute ends the child with the count and the time.
+// store refuses `store-unavailable` with the whole text that invites a retry, for an engine code
+// of the list of reading 105 (`ASK_AGAIN`). Most often another process held a lock past
+// `busyTimeoutMs`, which a slow disk can make happen. Any other refusal passes up. The first
+// such refusal prints `busy <what>`. A call still refused after a minute ends the child with the
+// count and the time.
 //
 // The jobs:
 //
@@ -161,6 +163,10 @@ const refused = (error: unknown): string => {
   throw error;
 };
 
+/** The whole refusal that invites a retry (reading 105), with an engine code of its list. */
+const ASK_AGAIN =
+  /^the SQLite store cannot serve this call now \(SQLITE_(BUSY|BUSY_RECOVERY|BUSY_SNAPSHOT|LOCKED|LOCKED_SHAREDCACHE|LOCKED_VTAB|PROTOCOL|INTERRUPT|NOMEM|IOERR_NOMEM)\); ask again$/;
+
 const ASK_AGAIN_MS = 60_000;
 let asked = 0;
 const refusedAfter: number[] = [];
@@ -173,7 +179,7 @@ async function again<T>(what: string, call: () => Promise<T>): Promise<T> {
     } catch (error) {
       if (
         !(error instanceof StoreError && error.code === "store-unavailable") ||
-        !error.message.endsWith("ask again")
+        !ASK_AGAIN.test(error.message)
       )
         throw error;
       refusedAfter.push(performance.now() - tried);

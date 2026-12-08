@@ -238,16 +238,18 @@ const sorted = (ids: Iterable<Id>): Id[] => [...new Set(ids)].sort(compareUtf8);
 
 /**
  * A refusal for an error of the engine (§4.13 reading 105). Only a transient error invites a
- * retry: a busy or locked engine, a lost race for the log's lock (`SQLITE_PROTOCOL`,
- * `SQLITE_IOERR_LOCK`), an interrupted call and a failed allocation. Any other error (a
- * constraint, a damaged file, the disk) answers the same until its cause is fixed, so the message
- * says what failed and does not invite one. A call whose repeat is not the same call gives
- * `unfinished`, which says what the call left. It takes the place of the invitation of a
- * transient error, and follows the text of any other error.
+ * retry: a busy or locked engine, more than 100 lost tries at the index of the log
+ * (`SQLITE_PROTOCOL`), an interrupted call and a failed allocation (`SQLITE_NOMEM`,
+ * `SQLITE_IOERR_NOMEM`). Any other error (a constraint, a damaged file, the disk) answers the same
+ * until its cause is fixed, so the message says what failed and does not invite one. That
+ * includes `SQLITE_IOERR_LOCK`: a lost race for a file lock gives `SQLITE_BUSY`, and
+ * `SQLITE_IOERR_LOCK` is a failure of the lock call itself. A call whose repeat is not the same
+ * call gives `unfinished`, which says what the call left. It takes the place of the invitation
+ * of a transient error, and follows the text of any other error.
  */
 function unavailable(error: unknown, unfinished?: string): unknown {
   if (!(error instanceof Database.SqliteError)) return error;
-  const transient = /^SQLITE_(BUSY|LOCKED|PROTOCOL$|IOERR_LOCK$|INTERRUPT$|NOMEM$)/.test(
+  const transient = /^SQLITE_(BUSY|LOCKED|PROTOCOL$|INTERRUPT$|NOMEM$|IOERR_NOMEM$)/.test(
     error.code,
   );
   const failed = `the SQLite store failed: ${error.message} (${error.code}); this is not a lock, and the same call fails again until the cause is fixed`;
