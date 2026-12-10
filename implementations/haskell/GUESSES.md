@@ -335,3 +335,56 @@ next line of code. Entries are in the order I met them.
   distinct values, desc). Nothing for duplicates in either.
 - Proposed spec text: "`concatSorted` keeps every candidate, duplicates included.
   `conflicts` lists the distinct values in Order order, keeping the first occurrence."
+
+### G25: A `group` with no root in `eval-time.json`
+- Where: `eval-time.json`, cases `creation-order`, `validity-order`, `creation-order-id-tie`,
+  `validity-order-id-tie`; ERRATA-2 E9 ("`group` without an ambient root ... is an evaluation
+  error"); `test/EvalTests.hs`, the time runner.
+- The question: which root these four cases evaluate at. The cases give no `root`, and the
+  term has no `fix`.
+- What the spec says: E9 makes a rootless `group` an error. The expected View
+  `{"value": ...}` can only come from the root `entity:time`.
+- Readings: the vectors are malformed (E9); the runner supplies a root from outside the case.
+- My choice: the runner passes `entity:time`, the only entity id in the file's fixture.
+- What settled it: contradiction. E9 against four cases that need a root and name none.
+- Proposed spec text: add `"root": "entity:time"` to the four cases, or write their terms as
+  `fix` over a named schema.
+
+### G26: A resolution Schema's `name` and `alg`: in the profile or not?
+- Where: ERRATA-3 S6 ("`Schema` gains OPTIONAL `name` and `alg` ... The schema JSON profile
+  (SPEC-5 §7) emits `name`/`alg` only when present"); SPEC-5 §7 (closed record `{props,
+  default}`); SPEC-2 §8 (every node closed); `schema-deltas.json`, `publishedSchema`;
+  `Rhizomatic.Term.pSchema`.
+- The question: does the Schema parser accept `name` and `alg`, and do they enter the hash?
+- What the spec says: S6 says yes to both. SPEC-5 §7 lists `props` and `default` only, and §8
+  makes the record closed.
+- Readings: (a) accept and hash them (S6); (b) closed `{props, default}`; `name` and `alg` live
+  on the definition delta and on the registry wrapper only.
+- My choice: (b). `publishedSchema.schemaJson` carries `name` and `alg`, yet its blob
+  `expectedSchemaHex` holds `props` and `default` only, and the reading hashes of G14 match
+  only without them.
+- What settled it: contradiction, decided by vector: S6 against `publishedSchema` and against
+  `fix-expand-with-reading`.
+- Proposed spec text: in S6, "A Schema's `name` and `alg` ride its definition delta and its
+  registry entry. They are not keys of the SPEC-5 §7 profile and never enter `schemaHash`."
+
+### G27: Which definitions the loader considers, and the fixture of `pinnedRef`
+- Where: ERRATA-3 S3, S6; SPEC-3 §5; `schema-deltas.json`, `published`, `publishedSchema`,
+  `pinnedRef`; `Rhizomatic.Load`.
+- The question: (a) the bootstrap gathers every delta filed under `definition` at the entity.
+  Does the HyperSchema loader skip a filed delta that has no `rhizomatic.hyperschema.defines`
+  pointer (for example a Schema definition at the same entity)? (b) What does it do with a
+  chosen definition that lacks `name`, `alg` or `term`, or carries two of one? (c) Which delta
+  set and registry does `pinnedRef` run against? The file has no fixture and no `schemas`.
+- What the spec says: S6: "the only difference ... is which roles the loader extracts".
+  Nothing for (b) and (c). SPEC-3 §5.2 says a malformed lens binding fails the read.
+- Readings: (a) filter by the `defines` role of the kind before choosing; or choose first, then
+  fail on the wrong kind. (b) fail; or skip to the next definition. (c) the `eval-expand.json`
+  fixture and schemas (its expected bytes show that file's deltas); or nothing.
+- My choice: (a) filter by kind first; (b) fail the load, as §5.2 does for a binding; (c) the
+  `eval-expand.json` fixture and schemas.
+- What settled it: nothing for (a) and (b). For (c), the expected bytes: they decode to
+  `movie:matrix` with the `eval-expand.json` deltas.
+- Proposed spec text: give `pinnedRef` its own `fixture` and `schemas`. In S3, "The loader
+  considers only entries that carry its kind's `defines` pointer. A chosen entry without exactly
+  one `name`, `alg` and `term` fails the load."

@@ -11,6 +11,7 @@ import Rhizomatic.Delta (deltaIdHex)
 import Rhizomatic.Eval
 import Rhizomatic.Hex (encodeHex)
 import Rhizomatic.Json (JValue (..))
+import Rhizomatic.Load
 import Rhizomatic.Profile (claimsFromJson)
 import Rhizomatic.Resolve (View (..), viewBytes)
 import Rhizomatic.Term
@@ -28,8 +29,133 @@ l1Suites =
     ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json"),
     ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json"),
     ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json"),
-    ("l1/eval-relational", casesFile "l1-eval/eval-relational.json")
+    ("l1/eval-relational", casesFile "l1-eval/eval-relational.json"),
+    ("l1/eval-time", timeFile),
+    ("l1/schema-deltas", schemaDeltasFile)
   ]
+
+-- | eval-time.json: a named fixture; each case picks its input by name and
+-- evaluates at its own now. The four rootless group cases use the file's
+-- only entity (GUESSES G25).
+timeFile :: IO [Test]
+timeFile = do
+  file <- loadVectors "l1-eval/eval-time.json"
+  let named = case field "fixture" file of
+        Just (JObj kvs) -> [(k, deltaFromJson v) | (k, v) <- kvs]
+        _ -> []
+      cases = case field "cases" file of
+        Just (JArr cs) -> cs
+        _ -> []
+      defs = case field "expiringDefinitions" file of
+        Just (JArr ds) -> ds
+        _ -> []
+  pure (map (timeCase named) cases ++ concatMap expiring defs)
+  where
+    timeCase named c =
+      let n = maybe "?" T.unpack (field "name" c >>= textOf)
+          result = do
+            inputNames <- case field "input" c of
+              Just (JArr xs) -> Right [x | JStr x <- xs]
+              _ -> Left "case without input"
+            ds <- mkDSet <$> mapM (\k -> maybe (Left ("no fixture " ++ T.unpack k)) id (lookup k named)) inputNames
+            tj <- maybe (Left "no term") Right (field "term" c)
+            t <- either (Left . peMsg) Right (parseTerm tj)
+            now <- case field "now" c of
+              Just (JNum x) -> Right x
+              _ -> Left "case without now"
+            r <- evalTerm emptyRegistry (EvalOpts (Just now) (Just "entity:time")) ds t
+            let ids = case r of
+                  RDSet d -> Just (M.keys d)
+                  _ -> Nothing
+            Right (encodeHex (encode (resultToCbor r)), ids)
+       in case result of
+            Left err -> failure n err
+            Right (hex, ids) ->
+              let wantHex = maybe "" T.unpack (field "expectedCanonicalHex" c >>= textOf)
+                  wantIds = case field "expectedIds" c of
+                    Just (JArr xs) -> Just [x | JStr x <- xs]
+                    _ -> Nothing
+               in expect n (hex == wantHex && (wantIds == Nothing || wantIds == ids)) ("got " ++ hex ++ " ids " ++ show ids)
+    expiring d =
+      let n = "expiring/" ++ maybe "?" T.unpack (field "entity" d >>= textOf)
+          kind = if (field "kind" d >>= textOf) == Just "schema" then SchemaDef else HyperSchemaDef
+          num k = case field k d of Just (JNum x) -> x; _ -> 0
+          load at = do
+            delta <- deltaFromJson d
+            entity <- maybe (Left "no entity") Right (field "entity" d >>= textOf)
+            md <- loadDefinition kind (Just at) (mkDSet [delta]) entity
+            Right (defName <$> md)
+          want = field "expectedName" d >>= textOf
+       in [ case load (num "validAt") of
+              Right got -> expectEq (n ++ "/valid") got want
+              Left err -> failure (n ++ "/valid") err,
+            case load (num "expiredAt") of
+              Right got -> expectEq (n ++ "/expired") got Nothing
+              Left err -> failure (n ++ "/expired") err
+          ]
+
+-- | schema-deltas.json: the bootstrap, term hashes, and the two loaders.
+schemaDeltasFile :: IO [Test]
+schemaDeltasFile = do
+  file <- loadVectors "l1-eval/schema-deltas.json"
+  expandFile <- loadVectors "l1-eval/eval-expand.json"
+  let txt o k = maybe "" T.unpack (field k o >>= textOf)
+      termCheck label o = case field "termJson" o of
+        Nothing -> failure label "no termJson"
+        Just tj -> case parseTerm tj of
+          Left e -> failure label (peMsg e)
+          Right t ->
+            let hex = either (const "?") (encodeHex . encode) (jsonToCbor (termToJson t))
+             in expect label (hex == txt o "canonicalCborHex" && termHashHex t == txt o "termHash") ("got " ++ hex ++ " / " ++ termHashHex t)
+      boot = maybe JNull id (field "bootstrap" file)
+      sschema = maybe JNull id (field "schemaSchema" file)
+      hashes = case field "termHashes" file of
+        Just (JArr xs) -> xs
+        _ -> []
+      published = maybe JNull id (field "published" file)
+      pubSchema = maybe JNull id (field "publishedSchema" file)
+      pinned = maybe JNull id (field "pinnedRef" file)
+      loadPub = do
+        d <- deltaFromJson published
+        if dId d /= T.pack (txt published "deltaId") then Left "deltaId does not recompute" else Right ()
+        mh <- loadHyperSchema Nothing (mkDSet [d]) (T.pack (txt published "schemaEntity"))
+        maybe (Left "absent") (Right . termHashHex . hsBody) mh
+      loadPubSchema = do
+        d <- deltaFromJson pubSchema
+        if dId d /= T.pack (txt pubSchema "deltaId") then Left "deltaId does not recompute" else Right ()
+        ms <- loadSchema Nothing (mkDSet [d]) (T.pack (txt pubSchema "schemaEntity"))
+        (name, sc) <- maybe (Left "absent") Right ms
+        hex <- encodeHex . encode <$> jsonToCbor (schemaToJson sc)
+        -- the directly serialized Schema (name and alg ride the wrapper, G26)
+        direct <- case field "schemaJson" pubSchema of
+          Just (JObj kvs) -> either (Left . peMsg) Right (parseSchema (JObj [(k, v) | (k, v) <- kvs, k `elem` ["props", "default"]]))
+          _ -> Left "no schemaJson"
+        directHex <- encodeHex . encode <$> jsonToCbor (schemaToJson direct)
+        Right (name, hex, directHex)
+      pinnedRun = do
+        reg <- registryOf expandFile
+        ds <- fixtureDeltas expandFile
+        runCase reg ds pinned
+  pure $
+    [ termCheck "bootstrap" boot,
+      expect "bootstrap-is-builtin" (termHashHex bootstrapTerm == txt boot "termHash") "the built-in bootstrap term differs",
+      expect "schema-schema-hash" (termHashHex bootstrapTerm == txt sschema "termHash") "SchemaSchema hash differs"
+    ]
+      ++ [termCheck ("termHash/" ++ txt o "name") o | o <- hashes]
+      ++ [ case loadPub of
+             Right h -> expectEq "published-round-trip" h (txt published "expectedTermHash")
+             Left err -> failure "published-round-trip" err,
+           case loadPubSchema of
+             Right (name, hex, directHex) ->
+               expect
+                 "published-schema-round-trip"
+                 (hex == txt pubSchema "expectedSchemaHex" && directHex == hex && name == "MovieView")
+                 ("got " ++ hex ++ " direct " ++ directHex)
+             Left err -> failure "published-schema-round-trip" err,
+           case pinnedRun of
+             Right got -> expectEq "pinned-ref" got (txt pinned "expectedCanonicalHex")
+             Left err -> failure "pinned-ref" err
+         ]
 
 -- | eval-parse-errors.json: the kind and the JSON Pointer are normative.
 parseErrorsFile :: IO [Test]
