@@ -388,3 +388,42 @@ next line of code. Entries are in the order I met them.
 - Proposed spec text: give `pinnedRef` its own `fixture` and `schemas`. In S3, "The loader
   considers only entries that carry its kind's `defines` pointer. A chosen entry without exactly
   one `name`, `alg` and `term` fails the load."
+
+### G28: Level 1 needs more specs than SPEC-0 §5.1 names
+- Where: SPEC-0 §5.1 ("Level 1 — Evaluator: ... pass all evaluation vectors (SPEC-2, SPEC-3,
+  SPEC-5)"); the files of `vectors/l1-eval/`.
+- The question: which documents a Level 1 witness must implement.
+- What the spec says: §5.1 names SPEC-2, SPEC-3 and SPEC-5. The `l1-eval` files also need
+  SPEC-9 (`aliased`, a PROPOSAL), SPEC-14 §5 (`actsFor` parsing), SPEC-17 (anchored reads, a
+  PROPOSAL), SPEC-1 §6 (validity at `now`) and ERRATA-3 S6 (Schema definitions as deltas).
+- Readings: implement only the three named specs and fail four files; or implement what the
+  vectors need.
+- My choice: what the vectors need, because the brief defines Level 1 as every `l1-eval` file.
+- What settled it: contradiction: §5.1 against the contents of `vectors/l1-eval/`.
+- Proposed spec text: in §5.1, "Level 1 ... (SPEC-2, SPEC-3, SPEC-5, and the parts of SPEC-9,
+  SPEC-14 §5 and SPEC-17 that `vectors/l1-eval/` exercises)." Or promote the two proposals.
+
+### G29: Alias closure details that no vector reaches
+- Where: SPEC-9 §2, §3, §4.1; `Rhizomatic.Eval.aliasMappings`, `slotDeclarations`.
+- The question: (a) must the `rhizomatic.alias.slot` pointer of a mapping carry the context
+  `rhizomatic.alias.mappings`, and the declaration's pointers their contexts? (b) A
+  declaration with two slots or two concepts: cross product? (c) A delta that is both a
+  mapping and a declaration: does it count as both?
+- What the spec says: §3's well-formedness rule names roles and target kinds only. §2 shows
+  contexts in the pattern but states no rule. Cross product is stated for mappings only.
+- Readings: (a) check contexts or ignore them; (b) cross product or reject; (c) both or neither.
+- My choice: (a) ignore contexts; (b) cross product; (c) both.
+- What settled it: nothing. Every fixture delta has one slot, one concept, the shown contexts.
+- Proposed spec text: "Contexts on alias pointers are conventional and ignored by the closure.
+  A declaration pairs each slot with each concept of the same delta."
+
+### G30: Duplicate pairs in a relation signature
+- Where: SPEC-9 §5; `eval-aliased.json`, `signatures`; `Rhizomatic.Eval.relationSignature`.
+- The question: a delta with two EntityRef pointers that give the same `[role, context]` pair:
+  keep both, or one?
+- What the spec says: "the array of `[role, context]` pairs ... sorted bytewise by canonical
+  CBOR encoding". It does not say set or list.
+- Readings: keep duplicates (a sorted list); drop them (a sorted set).
+- My choice: keep duplicates.
+- What settled it: nothing. No signature case has a duplicate pair.
+- Proposed spec text: "Duplicate pairs are kept; the signature is a sorted list."

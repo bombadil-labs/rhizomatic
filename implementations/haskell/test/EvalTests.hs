@@ -4,6 +4,7 @@
 module EvalTests (l1Suites) where
 
 import qualified Data.Map.Strict as M
+import qualified Data.Set as S
 import qualified Data.Text as T
 import Harness
 import Rhizomatic.Cbor (encode)
@@ -30,9 +31,69 @@ l1Suites =
     ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json"),
     ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json"),
     ("l1/eval-relational", casesFile "l1-eval/eval-relational.json"),
+    ("l1/eval-aliased", aliasedFile),
     ("l1/eval-time", timeFile),
     ("l1/schema-deltas", schemaDeltasFile)
   ]
+
+-- | eval-aliased.json: the cases, each case's closure, and the relation
+-- signatures.
+aliasedFile :: IO [Test]
+aliasedFile = do
+  file <- loadVectors "l1-eval/eval-aliased.json"
+  base <- casesOf file
+  let setup = (,) <$> registryOf file <*> fixtureDeltas file
+      cases = case field "cases" file of
+        Just (JArr cs) -> cs
+        _ -> []
+      sigs = case field "signatures" file of
+        Just (JArr xs) -> xs
+        _ -> []
+      byName = case field "fixture" file >>= field "deltas" of
+        Just (JArr ds) -> [(k, d) | d <- ds, Just k <- [field "name" d >>= textOf]]
+        _ -> []
+  pure $ case setup of
+    Left err -> [failure "setup" err]
+    Right (reg, ds) ->
+      base
+        ++ [ closureCase reg ds c | c <- cases, Just _ <- [field "expectedClosure" c]]
+        ++ [ sigCase byName s | s <- sigs]
+  where
+    closureCase reg ds c =
+      let n = "closure/" ++ maybe "?" T.unpack (field "name" c >>= textOf)
+          want = case field "expectedClosure" c of
+            Just (JArr xs) -> [x | JStr x <- xs]
+            _ -> []
+       in case maybe (Left (ParseError InvalidShape [] "no term")) parseTerm (field "term" c) of
+            Left e -> failure n (peMsg e)
+            Right t -> case firstAliased t of
+              Nothing -> failure n "no aliased node"
+              Just a -> case aliasedClosure reg defaultOpts ds a of
+                Left err -> failure n err
+                Right got -> expectEq n (S.toAscList got) want
+    sigCase byName s =
+      let n = "signature/" ++ maybe "?" T.unpack (field "name" s >>= textOf)
+          want = maybe "" T.unpack (field "canonicalHex" s >>= textOf)
+       in case (field "delta" s >>= textOf) >>= (`lookup` byName) of
+            Nothing -> failure n "unknown delta"
+            Just dj -> case deltaFromJson dj of
+              Left err -> failure n err
+              Right d -> expectEq n (encodeHex (encode (relationSignature d))) want
+
+firstAliased :: Term -> Maybe Aliased
+firstAliased t = case t of
+  TSelect p _ -> inPred p
+  _ -> Nothing
+  where
+    inPred p = case p of
+      PHas pp -> case (ppRole pp, ppContext pp) of
+        (Just (SAliased a), _) -> Just a
+        (_, Just (SAliased a)) -> Just a
+        _ -> Nothing
+      PAnd a b -> maybe (inPred b) Just (inPred a)
+      POr a b -> maybe (inPred b) Just (inPred a)
+      PNot a -> inPred a
+      _ -> Nothing
 
 -- | eval-time.json: a named fixture; each case picks its input by name and
 -- evaluates at its own now. The four rootless group cases use the file's

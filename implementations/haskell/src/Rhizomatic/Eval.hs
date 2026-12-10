@@ -26,7 +26,8 @@ module Rhizomatic.Eval
     resultToCbor,
     hviewToCbor,
     effectiveAt,
-    lowerAliasedClosure,
+    aliasedClosure,
+    relationSignature,
     negatedSet,
   )
 where
@@ -37,7 +38,7 @@ import qualified Data.Map.Strict as M
 import Data.Maybe (isJust, mapMaybe)
 import qualified Data.Set as S
 import qualified Data.Text as T
-import Rhizomatic.Cbor (Item (..))
+import Rhizomatic.Cbor (Item (..), encode)
 import Rhizomatic.Delta (Claims (..), Pointer (..), Target (..))
 import Rhizomatic.HView
 import Rhizomatic.Resolve (PredFn, View (..), resolveHView, viewToCbor)
@@ -371,12 +372,49 @@ lowerAliasedClosure env (Aliased name via trust) = do
       slots = S.fromList [s | (f, s) <- mappings', f == name]
   Right (S.insert name (S.fromList [f | (f, s) <- mappings', S.member s slots]))
 
--- | Placeholders filled by the alias module once SPEC-9 §3 is implemented.
+-- | SPEC-9 §3: a well-formed mapping delta asserts every (fragment, slot)
+-- pair of its fragment strings and slot EntityRefs (the cross product).
 aliasMappings :: Delta -> [(T.Text, T.Text)]
-aliasMappings _ = []
+aliasMappings d =
+  [(f, s) | f <- frags, s <- slots]
+  where
+    ps = cPointers (dClaims d)
+    frags = [f | Pointer r (TString f) <- ps, r == vocab "alias.fragment"]
+    slots = [s | Pointer r (TEntity s _) <- ps, r == vocab "alias.slot"]
 
+-- | SPEC-9 §2: a slot declaration pairs each slot EntityRef with each
+-- concept EntityRef of the same delta.
 slotDeclarations :: Delta -> [(T.Text, T.Text)]
-slotDeclarations _ = []
+slotDeclarations d =
+  [(s, c) | s <- slots, c <- concepts]
+  where
+    ps = cPointers (dClaims d)
+    slots = [s | Pointer r (TEntity s _) <- ps, r == vocab "alias.slot"]
+    concepts = [c | Pointer r (TEntity c _) <- ps, r == vocab "alias.concept"]
+
+-- | The reserved vocabulary prefix (AGENTS.md: one constant per witness).
+vocabPrefix :: T.Text
+vocabPrefix = "rhizomatic."
+
+vocab :: T.Text -> T.Text
+vocab = (vocabPrefix <>)
+
+-- | The closure of an aliased node over a delta set (SPEC-9 §4.1, "Static
+-- and inspectable"): exposed for the conformance vectors.
+aliasedClosure :: Registry -> EvalOpts -> DSet -> Aliased -> Either String (S.Set T.Text)
+aliasedClosure reg opts ds a =
+  let input = maybe ds (`effectiveAt` ds) (eoNow opts)
+   in lowerAliasedClosure (Env input (eoRoot opts) M.empty reg) a
+
+-- | SPEC-9 §5: the relation signature, as canonical CBOR.
+relationSignature :: Delta -> Item
+relationSignature d =
+  Arr (map snd (sortOn fst [(encode it, it) | it <- pairs]))
+  where
+    pairs =
+      [ Arr (TStr role : [TStr c | Just c <- [ctx]])
+        | Pointer role (TEntity _ ctx) <- cPointers (dClaims d)
+      ]
 
 lowerPred :: Env -> Pred -> Either String LPred
 lowerPred env p = case p of
