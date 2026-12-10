@@ -38,4 +38,22 @@ defmodule Rhizomatic.EvalVectors do
     {:ok, result} = Eval.eval_raw(parse!(c["term"]), deltas, opts)
     Vectors.hex(Eval.canonical(result))
   end
+
+  @doc """
+  Assert that a reject fails at `stage`: `:parse` (the term does not parse)
+  or `:eval` (it parses, and evaluation fails). Naming the stage keeps a
+  reject from passing for a reason that is not its purpose.
+  """
+  def rejects!(term_json, stage, deltas, opts \\ []) do
+    case {stage, Term.parse(term_json)} do
+      {:parse, {:error, %{kind: _}}} ->
+        :ok
+
+      {:eval, {:ok, ast}} ->
+        assert {:error, _} = Eval.eval_raw(ast, deltas, opts)
+
+      {stage, other} ->
+        flunk("expected a #{stage} failure, got #{inspect(other)}")
+    end
+  end
 end

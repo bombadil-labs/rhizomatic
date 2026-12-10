@@ -475,3 +475,26 @@ Forbidden sources read by accident: none.
 - My choice: (a). `expected` is a JSON rendering that the README does not define.
 - What settled it: vector. In every case of the file `expected.ids` is the decoded hex.
 - Proposed spec text: see G3.
+
+## eval-setalgebra.json (4 cases and 4 rejects, all pass)
+
+### G30: A reject does not say at which stage it fails, and one passes for a reason that is not its purpose
+- Where: `eval-setalgebra.json`, `rejects`; `vectors/README.md`; `test/eval_setalgebra_test.exs`.
+- The question: what my test must assert for a reject: a parse error, or any failure.
+- What the spec says: the file note: "unknown-op / unknown-tag / wrong-sort MUST be rejected".
+  A reject holds `name`, `spec`, `reason` and `term`. It holds no stage, no `kind`, no `path`,
+  no `root`.
+- Readings: (a) any failure passes. (b) the test names the stage from the `reason` text.
+- My choice: (b). `intersect-hview-operand-rejected` has a `group` and no root. Under E9 a
+  `group` with no ambient root fails at evaluation. So the case fails for that reason, not for
+  the sort of the `intersect` operand. My test gives it the root `movie:matrix`, so the `group`
+  succeeds and the sort check fails.
+- What settled it: nothing. The vector gives no stage and no root.
+- Proposed spec text: give each reject `expectedStage` (`parse` | `registry` | `evaluate`) and,
+  for a parse reject, the `kind` and `path` of SPEC-2 §8. Give the HView-operand reject a `root`.
+
+## eval-relational.json, eval-parse-errors.json, eval-strict-keys.json (all pass)
+
+The parser choices of G6, G7, G8 and G12 hold against every case. G7 needed its special rule:
+a group key object reports `const` first. `eval-strict-keys.json` pins no `kind` and no `path`
+for its 23 rejects, so a parser that refuses each one for the wrong reason passes too (see G30).

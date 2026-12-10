@@ -97,9 +97,21 @@ defmodule Rhizomatic.Term do
 
   defp term(m, path) when is_map(m) do
     case Map.fetch(m, "op") do
-      {:ok, op} when op in @ops -> op_node(op, m, path)
-      {:ok, op} -> err("unknown-op", path <> "/op", "unknown operator #{inspect(op)}" <> skew())
-      :error -> err("unknown-op", path <> "/op", "a term object needs an `op`")
+      {:ok, op} when op in @ops ->
+        op_node(op, m, path)
+
+      {:ok, "difference"} ->
+        err(
+          "unknown-op",
+          path <> "/op",
+          "the operator `difference` was removed (issue #202); use select with {\"and\": [p, {\"not\": q}]}"
+        )
+
+      {:ok, op} ->
+        err("unknown-op", path <> "/op", "unknown operator #{inspect(op)}" <> skew())
+
+      :error ->
+        err("unknown-op", path <> "/op", "a term object needs an `op`")
     end
   end
 
