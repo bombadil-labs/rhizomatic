@@ -22,7 +22,8 @@ l1Suites =
     ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json"),
     ("l1/eval-hview", casesFile "l1-eval/eval-hview.json"),
     ("l1/eval-expand", casesFile "l1-eval/eval-expand.json"),
-    ("l1/eval-holes", casesFile "l1-eval/eval-holes.json")
+    ("l1/eval-holes", casesFile "l1-eval/eval-holes.json"),
+    ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json")
   ]
 
 -- | eval-parse-errors.json: the kind and the JSON Pointer are normative.
@@ -130,6 +131,10 @@ runCase reg ds c = do
 casesFile :: FilePath -> IO [Test]
 casesFile path = do
   file <- loadVectors path
+  casesOf file
+
+casesOf :: JValue -> IO [Test]
+casesOf file = do
   case (,) <$> registryOf file <*> fixtureDeltas file of
     Left err -> pure [failure "setup" err]
     Right (reg, ds) -> do
@@ -158,6 +163,11 @@ casesFile path = do
       _ -> Nothing
     negative reg ds c =
       let n = "reject/" ++ nameOf c
-       in case runCase reg ds c of
+          reg' = case field "schemas" c of
+            Just own -> case registryOf (JObj [("schemas", own), ("readings", maybe (JArr []) id (field "readings" file))]) of
+              Right r -> r
+              Left _ -> reg
+            Nothing -> reg
+       in case runCase reg' ds c of
             Left _ -> ok n
             Right got -> failure n ("accepted; produced " ++ got)

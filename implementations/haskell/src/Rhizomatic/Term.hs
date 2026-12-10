@@ -122,7 +122,9 @@ data Term
   | TResolve Schema Term
   deriving (Eq, Show)
 
-data Schema = Schema {scProps :: [(T.Text, Policy)], scDefault :: Policy} deriving (Eq, Show)
+-- | A resolution Schema. 'scPropsGiven' records whether @props@ was authored,
+-- so serialization keeps the authored form (GUESSES G18).
+data Schema = Schema {scProps :: [(T.Text, Policy)], scDefault :: Policy, scPropsGiven :: Bool} deriving (Eq, Show)
 
 data Dir = Desc | Asc deriving (Eq, Show)
 
@@ -531,9 +533,11 @@ pSchema p v = do
       pol <- pPolicy (k : "props" : p) x
       Right (k, pol)
     Just _ -> shape ("props" : p) "props must be an object"
-    Nothing -> shape p "a Schema needs \"props\""
+    Nothing -> Right []
   def <- req p "default" f >>= pPolicy ("default" : p)
-  Right (Schema props def)
+  Right (Schema props def (isJustK "props" f))
+  where
+    isJustK k f = maybe False (const True) (lookup k f)
 
 pPolicy :: Path -> JValue -> PR Policy
 pPolicy p (JObj fields) = do
@@ -718,8 +722,8 @@ strMatchToJson s = case s of
   SAliased (Aliased n via tr) -> JObj [("aliased", obj [("name", Just (JStr n)), ("via", JStr <$> via), ("trust", predToJson <$> tr)])]
 
 schemaToJson :: Schema -> JValue
-schemaToJson (Schema props def) =
-  JObj [("props", JObj [(k, policyToJson x) | (k, x) <- props]), ("default", policyToJson def)]
+schemaToJson (Schema props def given) =
+  JObj ([("props", JObj [(k, policyToJson x) | (k, x) <- props]) | given] ++ [("default", policyToJson def)])
 
 policyToJson :: Policy -> JValue
 policyToJson p = case p of

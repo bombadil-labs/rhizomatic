@@ -238,3 +238,100 @@ next line of code. Entries are in the order I met them.
 - What settled it: vector. Six different hashes for three bodies rule out the body.
 - Proposed spec text: in `vectors/README.md`, "`termHash` is the content address of the case's
   `term`, as authored."
+
+### G18: A Schema without `props`
+- Where: SPEC-5 §7 (`Schema ::= { "props": {...}, "default": Policy }`); `eval-resolve.json`,
+  every case term (`{"default": {...}}` with no `props`); `Rhizomatic.Term.pSchema`.
+- The question: is `props` required, and does `{"default": P}` hash like
+  `{"props": {}, "default": P}`?
+- What the spec says: §7 shows `props` with no `?`, while other optional keys carry one
+  (`"distinct"?`, `"bindings"?`). SPEC-2 §7: the serializer omits optional fields.
+- Readings: (a) `props` required, so these terms are malformed; (b) optional, absent = empty,
+  one hash for both spellings; (c) optional, present iff authored, two hashes.
+- My choice: (c), present iff authored, the rule SPEC-2 §4.5 states for `reading`. A
+  parse∘serialize round trip then keeps the authored bytes.
+- What settled it: contradiction for required-ness: SPEC-5 §7 against every `eval-resolve.json`
+  case. Nothing for the hash: no pinned hash covers a Schema without `props`.
+- Proposed spec text: `Schema ::= { "props"?: {...}, "default": Policy }`, and "an absent
+  `props` is the empty map; the serializer omits `props` when it is empty" (or "keeps it iff
+  authored" — pick one and add a hash vector).
+
+### G19: A `rejects` entry can carry its own `schemas`
+- Where: `eval-resolve.json`, `legacy-expand-resolve-rejected`; `test/EvalTests.hs`.
+- The question: which registry a reject case runs against.
+- What the spec says: nothing. The README's generic shape has no per-case `schemas`.
+- Readings: the case's `schemas` replace the file's; or they add to them.
+- My choice: they replace the file's `schemas`. The file's readings stay.
+- What settled it: nothing. Both readings reject this case.
+- Proposed spec text: in `vectors/README.md`, "A case's own `schemas` replace the file's
+  `schemas` for that case; the file's `readings` still apply."
+
+### G20: SPEC-5 §2.1 and §4 disagree on the Schema of an expanded target
+- Where: SPEC-5 §2.1 ("an expanded target ... renders as the nested HView resolved recursively
+  with the same schema object as the enclosing resolution"); SPEC-5 §4 ("resolves as
+  `resolve(reading, childHView)` ... The parent's Schema is never applied"); `Rhizomatic.Resolve.candidate`.
+- The question: which Schema resolves the child HView.
+- What the spec says: the two sections say opposite things. ERRATA-5 R8 says R8 supersedes the
+  §2.1 behavior, but §2.1 was not edited.
+- Readings: the parent's Schema (§2.1); the expansion's reading (§4, R8).
+- My choice: the reading, and a loud error when the expansion has none.
+- What settled it: contradiction, decided by vector: `resolve-nested-expansion` pins the
+  reading, and `legacy-expand-resolve-rejected` pins the error.
+- Proposed spec text: in §2.1, replace "with the same schema object as the enclosing
+  resolution" by "with the reading that the expansion names (§4)".
+
+### G21: `all`, `count` and `concatSorted` over zero candidates
+- Where: SPEC-5 §3, §4; `Rhizomatic.Resolve.applyPolicy`, `merge`.
+- The question: a property named in `props` with no entries, under `all`, `merge(count)` or
+  `merge(concatSorted)`: absent, or `[]` / `0`?
+- What the spec says: "`pick` over zero entries yields absent". "A MergeFn with no candidates
+  in its domain resolves to absent." `count` "counts all surviving entries regardless of type".
+  Nothing for `all` over zero entries.
+- Readings: absent for all three; `[]` for `all`, `0` for `count`, `[]` for `concatSorted`.
+- My choice: absent for all three, by the MergeFn rule and by analogy with `pick`.
+- What settled it: nothing. No case names an empty property under these policies.
+- Proposed spec text: "Every Policy over zero candidates yields absent, `count` included."
+
+### G22: When does `absentAs` fire?
+- Where: SPEC-5 §3 ("`absentAs(Const, Policy)` // default for empty properties");
+  `Rhizomatic.Resolve.applyPolicy`.
+- The question: fire when the property has no entries, or whenever `then` yields absent (for
+  example `merge(sum)` over strings only, or `conflicts` with one distinct value)?
+- What the spec says: "default for empty properties". §4: "`pick` over zero entries yields
+  absent ... unless wrapped in `absentAs`."
+- Readings: (a) only on zero entries; (b) whenever `then` is absent.
+- My choice: (b). A `conflicts` with one value then shows the constant.
+- What settled it: nothing. `absent-as-default` has zero entries, where (a) and (b) agree.
+- Proposed spec text: "`absentAs(c, P)` yields `c` whenever `P` yields absent, including over
+  non-empty candidates."
+
+### G23: The root of a `byPred` predicate, and which values `max`/`min` see
+- Where: SPEC-5 §3 (`byPred`; "`max`/`min` take all primitive candidates"); SPEC-5 §2.1;
+  `Rhizomatic.Eval.predFn`, `Rhizomatic.Resolve.merge`.
+- The question: (a) what `{"var": "root"}` means inside a `byPred` predicate; (b) whether a
+  candidate that renders an unexpanded EntityRef or DeltaRef as its id string is a "primitive
+  candidate" for `max`, `min` and `concatSorted`; (c) whether the bare-fact `true` is one.
+- What the spec says: (a) nothing; (b), (c) §2.1 renders both as strings and `true`, and §3
+  speaks of "primitive candidates" without saying whether the rendered value or the target kind
+  decides.
+- Readings: (a) the HView's id, or no root (matches nothing); (b), (c) the rendered View decides,
+  or the target kind decides.
+- My choice: (a) the HView's id; (b), (c) the rendered View decides, so ids and `true` count.
+- What settled it: nothing. No case uses a root variable in `byPred` or merges reference values.
+- Proposed spec text: "Inside a Policy, the root variable is the id of the HView under
+  resolution. MergeFn domains test the rendered candidate View, not the target kind."
+
+### G24: `concatSorted` and duplicates; `conflicts` output order
+- Where: SPEC-5 §3; `Rhizomatic.Resolve.merge`, `applyPolicy`.
+- The question: does `concatSorted` keep equal values twice? Is the `conflicts` array the
+  distinct values in Order order, first occurrence kept?
+- What the spec says: `concatSorted` "yields all primitive candidates sorted canonically".
+  `conflicts(Order)`: "values only if ≥2 distinct survive", and it "dedups by the View's
+  canonical hex".
+- Readings: keep or drop duplicates; for `conflicts`, all values or distinct values.
+- My choice: `concatSorted` keeps duplicates. `conflicts` gives the distinct values in Order
+  order, first occurrence kept, as R9 says for `all(distinct)`.
+- What settled it: vector for the `conflicts` order (`conflicts-surfaces-disagreement`, two
+  distinct values, desc). Nothing for duplicates in either.
+- Proposed spec text: "`concatSorted` keeps every candidate, duplicates included.
+  `conflicts` lists the distinct values in Order order, keeping the first occurrence."
