@@ -342,3 +342,90 @@ correction in place.
 - What settled it: spec, and no vector. The common case of dehydration is not pinned.
 - Proposed spec text: none. Add a pack vector with a member that shares its manifest's author and
   timestamp, and one with a manifest that claims a manifest.
+
+## Level 1
+
+### G25: The README's evaluation shape does not match the L1 files
+- Where: `vectors/README.md`, "Evaluation (`l1-eval/`)"; `tests/test_l1_*.py`.
+- The question: how to read an L1 vector file.
+- What the spec says: the README gives `deltas`, `schemaProgram`, `policy`, `rootEntity` and
+  `expectedCanonicalHex`.
+- Readings: none to choose. The files hold other keys: `fixture.deltas` (each with `name`, `id`
+  and `claims`), `cases[].term`, `cases[].expected` (a JSON summary), `cases[].root`,
+  `schemas`, `readings`, `rejects`, `termHash`, `expectedView`, `leafProp`, `now`, `input`,
+  `expectedIds`, and in some files `scopeCases`, `analysisCases`, `readCases`.
+- My choice: `expectedCanonicalHex` is the oracle. `expected` and `expectedView` are summaries;
+  I check them where they are cheap. A case with `root` evaluates with that ambient root.
+- What settled it: vector (the files themselves). The README did not explain them.
+- Proposed spec text: rewrite the README section from the files: one paragraph per key.
+
+### G26: A case without `now`: which validity read?
+- Where: SPEC-2 section 5 ("`now` is a required, finite, caller-supplied number");
+  `eval-basic.json` and most L1 files; `rhizomatic/eval.py`, `evaluate`.
+- The question: most L1 cases carry no `now`. SPEC-2 section 5 makes `now` required and forbids
+  a default.
+- What the spec says: "A raw evaluation over all held deltas is permitted for storage and
+  federation machinery, but it does not assert current validity and MUST be exposed as a distinct
+  operation."
+- Readings: (a) the case is a raw evaluation over every fixture delta. (b) pick a `now` after
+  every `validFrom` and before every `validUntil`.
+- My choice: (a). The evaluator takes `now=None` as the distinct raw operation. It never picks a
+  time.
+- What settled it: nothing yet. The fixtures of `eval-basic.json` hold no `validUntil`, so (a)
+  and (b) agree there. Files with `validUntil` decide it.
+- Proposed spec text: "A case without `now` is a raw evaluation over all fixture deltas."
+
+### G27: Which fault is reported for a group key `{"a": 0, "const": "p"}`?
+- Where: SPEC-2 section 8 ("When several faults coexist, which one is reported is not
+  normative"); `eval-parse-errors.json`, `removed-group-const-key-wins-over-another-field`.
+- The question: the key object holds two unknown keys. Which path does the error name?
+- What the spec says: section 8 says the choice is not normative. The vector pins `/key/const`.
+- Readings: (a) the first unknown key in authored order (`/key/a`). (b) `const` first, as a
+  removed key with its own message.
+- My choice: (b): the parser looks for `const` before it looks for any other unknown key.
+- What settled it: contradiction between SPEC-2 section 8 and the vector. The vector wins.
+- Proposed spec text: "In a group key, the removed key `const` is reported before any other
+  unknown key."
+
+### G28: The L1 parse files reach grammar outside SPEC-2, SPEC-3 and SPEC-5
+- Where: SPEC-0 section 5.1 (Level 1 is "SPEC-2, SPEC-3, SPEC-5"); `eval-parse-errors.json`,
+  `eval-strict-keys.json`, `eval-aliased.json`.
+- The question: must an L1 parser know `actsFor` (SPEC-14) and `aliased` (SPEC-9)?
+- What the spec says: the cases `removed-op-under-a-valid-actsfor-select` and
+  `removed-group-const-key-under-a-valid-actsfor-reading` hold a valid `actsFor` beside the
+  fault. `unknown-expand-role-trust-key` and `aliased-unknown-key` need the `aliased` grammar.
+- Readings: (a) parse `actsFor` and `aliased` fully. (b) treat them as unknown predicates; the
+  first of those cases would then report `invalid-shape` at `/pred`, not `unknown-op` at `/in/op`.
+- My choice: (a) for the grammar. SPEC-9 is a PROPOSAL and SPEC-14 is outside the L1 list, so
+  Level 1 as SPEC-0 defines it does not name them.
+- What settled it: vector. The parse files pin the keys of both forms.
+- Proposed spec text: SPEC-0 section 5.1: list SPEC-9 and SPEC-14 (predicate grammar only) under
+  Level 1, or move the cases that need them to their own files.
+
+### G29: `vcmp` with `cmp: "inSet"`
+- Where: SPEC-2 section 9 (`ValMatch`, `Cmp`); `rhizomatic/term.py`, `_parse_valmatch`.
+- The question: `vcmp` takes one `value: Primitive | Hole`. `Cmp` includes `inSet`, which needs a
+  set. What does `{"vcmp": {"cmp": "inSet", "value": "a"}}` mean?
+- What the spec says: "`match` with `cmp: inSet` requires an array const". Nothing for `vcmp`.
+- Readings: (a) refuse at parse. (b) accept and treat as `eq`. (c) accept an array `value`.
+- My choice: (a), `invalid-shape`. `ValMatch` has its own `inSet` arm, so (b) and (c) give two
+  spellings of one meaning.
+- What settled it: nothing. Input: the term above inside `hasPointer.targetValue`.
+- Proposed spec text: "`vcmp` takes every `Cmp` except `inSet`."
+
+### G30: The in-progress guard of the negation walk: does the revisited delta stand?
+- Where: SPEC-2 section 4.3, ERRATA-2 E26; `rhizomatic/eval.py`, `negated_ids`.
+- The question: "On revisiting an in-progress delta, both evaluators return 'not negated'." In
+  `negated(d) = ∃ n : negates(n, d) ∧ ¬negated(n)`, an answer of "not negated" for `n` makes `n`
+  a standing negator, so `d` is negated. A reader can also take the guard to mean "skip `n`".
+- What the spec says: the sentence above, and "Evaluation assumes constructing such a cycle is
+  infeasible."
+- Readings: (a) the revisited delta stands and suppresses its target. (b) the revisited delta is
+  skipped. The two give different answers on a cycle `a negates b`, `b negates a`.
+- My choice: (a), the literal reading. The memo is shared across starting deltas, so on a cycle
+  my answer can depend on which delta the walk starts from.
+- What settled it: nothing. A cycle needs two deltas whose ids name each other; no vector can hold
+  it, because every id must recompute.
+- Proposed spec text: "The guard answers 'not negated' for the revisited delta, so it counts as a
+  standing negator of the delta that reached it." Or say that the guard is unreachable on a
+  verified set and its answer is not normative.
