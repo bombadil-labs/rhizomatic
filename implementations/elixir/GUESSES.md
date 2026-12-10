@@ -548,3 +548,52 @@ for its 23 rejects, so a parser that refuses each one for the wrong reason passe
   `{"op":"fix","schema":"D","entity":"e"}`.
 - Proposed spec text: "Registry construction refuses a body whose root operator is not
   HView-sort (`group`, `prune`, `expand`, `fix`)."
+
+## schema-deltas.json (all six keys pass)
+
+The first session's G4 item 8 promised three entries for this file. They are G34, G35 and G36.
+
+### G34: `schema-deltas.json` is not self-contained
+- Where: `schema-deltas.json`, `termHashes` and `pinnedRef`; `vectors/README.md`;
+  `test/schema_deltas_test.exs`.
+- The question: which bodies `termHashes` names, and which fixture and registry `pinnedRef` runs on.
+- What the spec says: nothing. The file has no `fixture` and no `schemas`. `termHashes` gives only
+  `{name, termHash}`. `pinnedRef` gives a term and an expected hex.
+- Readings: (a) the names and the fixture are those of `eval-expand.json`. (b) some other file.
+- My choice: (a). The names match `eval-expand.json`'s `schemas`, and the expected HView holds
+  `eval-expand.json`'s deltas. Both pass under (a).
+- What settled it: vector, by search. No text says it.
+- Proposed spec text: README: "`schema-deltas.json` uses the `schemas` and the `fixture` of
+  `eval-expand.json`." Better: copy them into the file.
+
+### G35: The loader's choice among several definitions, and a malformed definition
+- Where: ERRATA-3 S3, S6; `spec/03-schema.md` §5; `schema_deltas.ex`, `latest/1`, `one/2`.
+- The question: (1) two surviving definitions with equal timestamps: which wins? (2) a definition
+  delta with two `rhizomatic.hyperschema.term` pointers, or none. (3) a definition whose `alg` is
+  not 1. (4) a definition whose `name` differs from the entity.
+- What the spec says: S3: "the latest by claimed timestamp (lexById tiebreak)". SPEC-5 §2 says,
+  for `latestByKey` only: "Equal timestamps choose the **ascending** delta id". SPEC-3 §5.2 says a
+  malformed lens binding "MUST fail rather than reinterpret it", but says nothing of a malformed
+  definition.
+- Readings: (1a) ascending id wins. (1b) descending id wins, since "latest" sorts descending.
+  (2a) the load fails. (2b) the loader takes the first pointer. (3) and (4): check, or not.
+- My choice: (1a), as in SPEC-5 §2 and §3 (`lexById` is ascending). (2a): reject, never repair.
+  (3) and (4): no check; the loader returns `name` and `alg` to the caller.
+- What settled it: nothing. Each vector holds one definition delta.
+- Proposed spec text: S3: "Equal timestamps choose the ascending delta id. A definition with no
+  pointer, or with two pointers, for one of the three roles is malformed, and the load fails."
+
+### G36: Two registered bodies can have one term hash
+- Where: `spec/03-schema.md` §6; `schema-deltas.json`, `termHashes`; `registry.ex`.
+- The question: `MovieBasic`, `ActorName`, `rhizomatic.HyperSchemaSchema` and
+  `rhizomatic.SchemaSchema` have the same body and so the same hash `1e20b8c3…7360`. My
+  by-hash index keeps one entry. Is a pinned ref to that hash ambiguous?
+- What the spec says: "registries index every schema by name AND by its term hash". Nothing on
+  equal hashes.
+- Readings: (a) legal; any entry serves, since the body is the same. (b) registry build fails.
+- My choice: (a). A pinned ref names a body, not a name. Only the recorded pin (SPEC-3 §6) can
+  tell the two apart, and it is the same hash.
+- What settled it: vector. `pinnedRef` passes through the hash that `MovieBasic` and `ActorName`
+  share.
+- Proposed spec text: "Two registered schemas may share a body. A pinned ref resolves to that
+  body; which name it came from is not observable."
