@@ -316,14 +316,19 @@ def parse_policy(value, path="", ctx=None):
 
 
 def parse_schema(value, path="", ctx=None):
-    _closed(value, path, ("props", "default"))
-    props_path = _child(path, "props")
-    if not isinstance(value["props"], dict):
-        raise _shape(props_path, "props is an object")
-    props = {}
-    for name, policy in value["props"].items():  # open: property names are data
-        props[_string(name, props_path)] = parse_policy(policy, _child(props_path, name), ctx)
-    return {"props": props, "default": parse_policy(value["default"], _child(path, "default"), ctx)}
+    # GUESSES.md G33: the vectors omit "props"; it is optional and kept only when authored.
+    _closed(value, path, ("default",), ("props",))
+    out = {}
+    if "props" in value:
+        props_path = _child(path, "props")
+        if not isinstance(value["props"], dict):
+            raise _shape(props_path, "props is an object")
+        props = {}
+        for name, policy in value["props"].items():  # open: property names are data
+            props[_string(name, props_path)] = parse_policy(policy, _child(props_path, name), ctx)
+        out["props"] = props
+    out["default"] = parse_policy(value["default"], _child(path, "default"), ctx)
+    return out
 
 
 # --------------------------------------------------------------------------------------------

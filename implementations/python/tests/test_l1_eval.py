@@ -2,7 +2,9 @@
 
 import unittest
 
+from rhizomatic import cbor
 from rhizomatic.eval import EvalError, canonical, evaluate
+from rhizomatic.registry import Registry, term_hash
 from rhizomatic.term import ParseError, parse_pred, parse_term
 
 from .l1 import fixture_deltas, load_l1
@@ -12,16 +14,25 @@ class EvalFiles(unittest.TestCase):
     def check(self, relative, cases, rejects=0):
         vector = load_l1(relative)
         deltas = fixture_deltas(self, vector)
+        registry = Registry(vector.get("schemas", []), vector.get("readings", []))
         self.assertEqual(len(vector["cases"]), cases)
         for case in vector["cases"]:
             with self.subTest(case["name"]):
-                result = evaluate(parse_term(case["term"]), deltas, root=case.get("root"))
+                term = parse_term(case["term"])
+                if "termHash" in case:
+                    self.assertEqual(term_hash(term), case["termHash"])
+                result = evaluate(term, deltas, root=case.get("root"), registry=registry)
                 self.assertEqual(canonical(result).hex(), case["expectedCanonicalHex"])
+                if "leafProp" in case:
+                    leaf = cbor.encode(result[case["leafProp"]]).hex()
+                    self.assertEqual(leaf, case["leafCanonicalHex"])
         self.assertEqual(len(vector.get("rejects", [])), rejects)
         for case in vector.get("rejects", []):
             with self.subTest(case["name"]):
                 with self.assertRaises((ParseError, EvalError)):
-                    evaluate(parse_term(case["term"]), deltas, root=case.get("root"))
+                    own = Registry(case.get("schemas", vector.get("schemas", [])),
+                                   case.get("readings", vector.get("readings", [])))
+                    evaluate(parse_term(case["term"]), deltas, root=case.get("root"), registry=own)
 
     def test_eval_basic(self):
         self.check("eval-basic.json", 15)
@@ -34,6 +45,21 @@ class EvalFiles(unittest.TestCase):
 
     def test_eval_reflective(self):
         self.check("eval-reflective.json", 5)
+
+    def test_eval_expand(self):
+        self.check("eval-expand.json", 8)
+
+    def test_eval_holes(self):
+        self.check("eval-holes.json", 6)
+
+    def test_eval_resolve(self):
+        self.check("eval-resolve.json", 15, rejects=1)
+
+    def test_eval_bytes(self):
+        self.check("eval-bytes.json", 6)
+
+    def test_eval_distinct(self):
+        self.check("eval-distinct.json", 7, rejects=3)
 
 
 class ParseFiles(unittest.TestCase):

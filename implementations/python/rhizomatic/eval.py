@@ -380,7 +380,7 @@ def evaluate_term(term, input_set: Dict[str, Delta], ctx: Context):
         view = _hview(evaluate_term(term["in"], input_set, ctx), op)
         return _expand(term, view, ctx)
     if op == "fix":
-        return fix(term["schema"], term["entity"], ctx, term.get("bindings", {}))
+        return fix(term["schema"], term["entity"], ctx, term.get("bindings"))
     if op == "resolve":
         from .resolve import resolve_view
 
@@ -408,8 +408,8 @@ def fix(schema_ref, entity: str, ctx: Context, bindings=None) -> HView:
     if ctx.registry is None:
         raise EvalError("fix needs a schema registry")
     body = ctx.registry.body(schema_ref)
-    holes = dict(ctx.holes)
-    holes.update(bindings or {})
+    # GUESSES.md G32: a fix with bindings starts a new hole environment; without, it inherits.
+    holes = dict(bindings) if bindings is not None else ctx.holes
     result = evaluate_term(body, ctx.ambient, ctx.at(entity, holes))
     return _hview(result, "fix")
 

@@ -429,3 +429,94 @@ correction in place.
 - Proposed spec text: "The guard answers 'not negated' for the revisited delta, so it counts as a
   standing negator of the delta that reached it." Or say that the guard is unreachable on a
   verified set and its answer is not normative.
+
+### G31: Does a reading's content address include its `name` and `alg`?
+- Where: SPEC-5 section 7 (the Schema profile is `{props, default}`), ERRATA-3 S6 (optional
+  `name` and `alg`), ERRATA-2 E18 (`schemaHash`); `rhizomatic/registry.py`, `parse_reading`.
+- The question: the `readings` of `eval-expand.json` carry `name`, `alg`, `props` and `default`.
+  The hash of a reading rides on each expanded target. Which keys enter the hash?
+- What the spec says: S6: "The schema JSON profile (SPEC-5 §7) emits `name`/`alg` only when
+  present." SPEC-5 section 7 itself lists only `props` and `default`, so its closed record would
+  refuse `name`.
+- Readings: (a) hash every key that is present, `name` and `alg` too. (b) hash `{props, default}`
+  only. Also: may an inline `resolve` Schema carry `name`?
+- My choice: first (a). It was wrong. Now (b): the hash covers `{props, default}` only. A
+  registry reading may carry `name` and `alg`; an inline `resolve` Schema stays `{props,
+  default}`, and my parser refuses `name` there, by SPEC-5 section 7.
+- What settled it: contradiction, settled by the vector. `fix-expand-with-reading` holds the
+  reading hash `1e201226…d005`. That is the hash of `{props, default}`. With `name` and `alg` the
+  hash is `1e203a7d…7c26`. S6's "emits `name`/`alg` only when present" led me to (a).
+- Proposed spec text: "`schemaHash` is the content address of the canonical CBOR of
+  `{props, default}`. `name` and `alg` never enter it." Add `"name"?` and `"alg"?` to the SPEC-5
+  section 7 grammar for a published Schema, and say whether an inline Schema may carry them.
+
+### G32: Does a `fix` with `bindings` replace or extend the hole environment?
+- Where: SPEC-2 section 4.8 ("`fix`'s optional `bindings` introduce the ambient hole environment
+  (§6), flowing through `expand` beneath it"); `rhizomatic/eval.py`, `fix`.
+- The question: a body with holes holds a nested `fix` term with its own `bindings`. Does the
+  inner environment hold the outer names too? And what is an unbound hole?
+- What the spec says: the sentence above. It points at "§6" for holes, but section 6 is
+  relational completeness. ERRATA-2 E15 says it was "folded into SPEC-2 §4.8 + §9" and keeps no
+  text. The rules of holes exist only in git history.
+- Readings: (a) replace: the `fix` sets the environment, as it sets the root. (b) extend.
+  For an unbound hole: (c) an evaluation error. (d) the hole matches nothing.
+- My choice: (a) and (c). `fix` "sets the ambient root ... explicitly (ignoring any enclosing
+  root)"; I read the environment the same way. An unbound hole is a loud error, not a silent
+  empty result.
+- What settled it: nothing. No vector holds a nested `fix` with bindings or an unbound hole.
+  Input: `{"op": "fix", "schema": "ViewAsOf", "entity": "movie:matrix"}` with no bindings.
+- Proposed spec text: restore the hole rules of E15 into SPEC-2 (a section of its own), with
+  both answers.
+
+### G33: Is a Schema's `props` optional?
+- Where: SPEC-5 section 7 (`Schema ::= { "props": {...}, "default": Policy }`); `eval-resolve.json`;
+  `rhizomatic/term.py`, `parse_schema`.
+- The question: the grammar shows `props` without `?`. Several resolve cases write
+  `{"default": {...}}` alone.
+- What the spec says: the grammar above, and section 8 makes every record closed.
+- Readings: (a) `props` is required, so those cases are malformed. (b) optional, kept in the
+  hash only when authored.
+- My choice: (b).
+- What settled it: contradiction between the SPEC-5 section 7 grammar and the vector
+  (`pick-latest-superposed` and others). The vector wins.
+- Proposed spec text: write `"props"?:` in the SPEC-5 section 7 grammar, and say that an absent
+  `props` is not the same bytes as `"props": {}`.
+
+### G34: What does `all` give for an empty property?
+- Where: SPEC-5 sections 3 and 4; `rhizomatic/resolve.py`, `apply_policy`.
+- The question: section 4 says `pick` over zero entries is absent. It says nothing for `all`.
+- Readings: (a) absent. (b) the empty array.
+- My choice: (a), like `pick`; a View never shows a property that holds nothing.
+- What settled it: vector, in part. `distinct-composes-with-absentAs` (`eval-distinct.json`)
+  fails under (b) combined with G35 (b). No vector holds `all` on an empty property without
+  `absentAs`. Input: `{"props": {"director": {"all": {"order": "lexById"}}}, "default": ...}` on
+  the eval-resolve fixture.
+- Proposed spec text: "`all` and `conflicts` over zero surviving values yield absent."
+
+### G35: Does `absentAs` fire on an empty property, or on an absent result?
+- Where: SPEC-5 section 3 (`absentAs(Const, Policy) // default for empty properties`);
+  `rhizomatic/resolve.py`, `apply_policy`.
+- The question: `absentAs(c, conflicts(...))` over a property with one claim: `conflicts` gives
+  absent, but the property is not empty. Is the result `c` or absent? The same for `merge(sum)`
+  over string claims only.
+- What the spec says: "default for empty properties"; and "`absentAs` can fire for properties
+  with no deltas at all".
+- Readings: (a) only when the property has no entries. (b) whenever the inner policy is absent.
+- My choice: (a), the words "empty properties".
+- What settled it: nothing. Input: `{"props": {"releaseYear": {"absentAs": {"const": "none",
+  "then": {"conflicts": {"order": "lexById"}}}}}, ...}` on the eval-resolve fixture: (a) gives no
+  `releaseYear`, (b) gives `"none"`.
+- Proposed spec text: say which of the two, and add that input as a vector.
+
+### G36: Is an expanded filing pointer still excluded from the candidate?
+- Where: SPEC-5 section 2.1; SPEC-2 section 4.5; `rhizomatic/resolve.py`, `candidate`.
+- The question: an `expand` whose role matches the filing pointer's role replaces the root
+  target with a nested HView. Candidate extraction excludes "EntityRef pointers targeting the
+  HView's root". Is the replaced pointer still one of them?
+- Readings: (a) yes: filing is a fact of the delta, and the expansion is view structure. (b) no:
+  after expansion the target is an HView, not an EntityRef, so it renders.
+- My choice: (a).
+- What settled it: nothing. No vector expands a filing pointer. Input: `fix` of
+  `{"op": "expand", "role": {"exact": "subject"}, "schema": "MovieBasic", ...}` at `movie:matrix`,
+  then `resolve`.
+- Proposed spec text: "A filing pointer is excluded from the candidate, expanded or not."
