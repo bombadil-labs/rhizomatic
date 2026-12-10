@@ -520,3 +520,46 @@ correction in place.
   `{"op": "expand", "role": {"exact": "subject"}, "schema": "MovieBasic", ...}` at `movie:matrix`,
   then `resolve`.
 - Proposed spec text: "A filing pointer is excluded from the candidate, expanded or not."
+
+### G37: `eval-time.json` groups with no root
+- Where: `eval-time.json`, cases `creation-order`, `validity-order` and the two id-tie cases;
+  ERRATA-2 E9 ("`group` without an ambient root ... is an evaluation error").
+- The question: these cases run `group` at the top level with no `root` key. E9 says that is an
+  error. The expected View holds the property `value`, filed at `entity:time`.
+- Readings: (a) the root is the one entity that the fixture names. (b) the case is an error. (c)
+  the root is some fixed name.
+- My choice: (a). The test takes the root from the fixture when exactly one entity id appears
+  in it, and fails otherwise.
+- What settled it: contradiction between E9 and the vector; (a) is the only reading that
+  passes. The root is not in the file.
+- Proposed spec text: add `"root": "entity:time"` to those four cases.
+
+### G38: `schema-deltas.json` `pinnedRef` names no fixture
+- Where: `schema-deltas.json`, `pinnedRef`.
+- The question: the case evaluates a `fix` through a pinned hash and pins the bytes. It holds no
+  deltas and no schemas, and names no other file.
+- Readings: (a) the fixture and schemas of `eval-expand.json` (its note says "equals fix through
+  the name", and `fix-expand-one-level` holds the same root). (b) some other fixture.
+- My choice: (a). The bytes match the `eval-expand.json` fixture and registry.
+- What settled it: vector, by trial. The file does not say it.
+- Proposed spec text: add `"fixture": "eval-expand.json"` to `pinnedRef`, or copy the deltas in.
+  Also: the hash `1e20b8c3…7360` is the body of `MovieBasic`, `ActorName` and the bootstrap at
+  once, so "by hash" cannot tell which named schema the case means. Say that a registry keys a
+  shared body once.
+
+### G39: A definition delta with a repeated or missing field
+- Where: SPEC-3 section 5, ERRATA-3 S3 and S6; `rhizomatic/loader.py`, `_fields`.
+- The question: a definition delta has two `rhizomatic.hyperschema.term` pointers, or no
+  `alg`, or `alg` 2, or a blob in uppercase hex. Which definition does the loader choose, and
+  what does it report?
+- What the spec says: S3: "the decoder re-encodes and compares bytes, so non-canonical blobs are
+  rejected". SPEC-3 section 5.2 says a malformed lens binding "MUST fail rather than
+  reinterpret". Nothing for a malformed definition.
+- Readings: (a) the loader fails on the chosen definition. (b) the loader skips a malformed
+  definition and takes the next one.
+- My choice: (a). The loader picks the latest definition first, then fails if it is malformed.
+  Skipping would let a malformed newer claim be hidden by an older one.
+- What settled it: nothing. Input: `published` of `schema-deltas.json` with a second
+  `rhizomatic.hyperschema.term` pointer.
+- Proposed spec text: copy the 5.2 rule to definitions: "A malformed chosen definition makes the
+  load fail."

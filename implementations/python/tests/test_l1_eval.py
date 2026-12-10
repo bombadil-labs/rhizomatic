@@ -100,5 +100,106 @@ class Negation(unittest.TestCase):
         self.assertEqual(len(masked.deltas), len(result.deltas) // 2)
 
 
+
+class SchemaDeltas(unittest.TestCase):
+    """schema-deltas.json: term hashes, the bootstrap, and the publish/load round-trip."""
+
+    def setUp(self):
+        self.vector = load_l1("schema-deltas.json")
+
+    def test_bootstrap_and_term_hashes(self):
+        from rhizomatic.loader import BOOTSTRAP_BODY
+
+        boot = self.vector["bootstrap"]
+        self.assertEqual(boot["name"], "rhizomatic.HyperSchemaSchema")
+        term = parse_term(boot["termJson"])
+        self.assertEqual(cbor.encode(term).hex(), boot["canonicalCborHex"])
+        self.assertEqual(term_hash(term), boot["termHash"])
+        self.assertEqual(term_hash(BOOTSTRAP_BODY), boot["termHash"])
+        self.assertEqual(self.vector["schemaSchema"]["termHash"], term_hash(BOOTSTRAP_BODY))
+        self.assertEqual(len(self.vector["termHashes"]), 6)
+        for item in self.vector["termHashes"]:
+            with self.subTest(item["name"]):
+                term = parse_term(item["termJson"])
+                self.assertEqual(cbor.encode(term).hex(), item["canonicalCborHex"])
+                self.assertEqual(term_hash(term), item["termHash"])
+
+    def test_published_hyperschema_round_trips(self):
+        from rhizomatic.delta import claims_from_json, make_delta
+        from rhizomatic.loader import HYPER, definition_claims, load_hyperschema
+
+        published = self.vector["published"]
+        delta = make_delta(claims_from_json(published["claims"]))
+        self.assertEqual(delta.id, published["deltaId"])
+        loaded, digest = load_hyperschema([delta], published["schemaEntity"])
+        self.assertEqual(loaded["name"], "MovieWithCast")
+        self.assertEqual(digest, published["expectedTermHash"])
+        again = definition_claims(HYPER, published["schemaEntity"], loaded["name"], loaded["body"],
+                                  delta.claims.author, delta.claims.timestamp)
+        self.assertEqual(make_delta(again).id, delta.id)
+
+    def test_published_schema_round_trips(self):
+        from rhizomatic.delta import claims_from_json, make_delta
+        from rhizomatic.loader import SCHEMA, definition_claims, load_schema
+        from rhizomatic.registry import parse_reading, schema_hash
+
+        published = self.vector["publishedSchema"]
+        delta = make_delta(claims_from_json(published["claims"]))
+        self.assertEqual(delta.id, published["deltaId"])
+        loaded, digest = load_schema([delta], published["schemaEntity"])
+        self.assertEqual(loaded["name"], "MovieView")
+        direct = parse_reading(published["schemaJson"])
+        self.assertEqual(digest, schema_hash(direct))
+        blob = cbor.encode({k: loaded[k] for k in ("props", "default")}).hex()
+        self.assertEqual(blob, published["expectedSchemaHex"])
+        again = definition_claims(SCHEMA, published["schemaEntity"], "MovieView", direct,
+                                  delta.claims.author, delta.claims.timestamp)
+        self.assertEqual(make_delta(again).id, delta.id)
+
+    def test_pinned_ref_equals_the_name(self):
+        # GUESSES.md G38: the case names no fixture; it is the eval-expand fixture.
+        expand = load_l1("eval-expand.json")
+        deltas = fixture_deltas(self, expand)
+        registry = Registry(expand["schemas"], expand["readings"])
+        pinned = self.vector["pinnedRef"]
+        result = evaluate(parse_term(pinned["term"]), deltas, registry=registry)
+        self.assertEqual(canonical(result).hex(), pinned["expectedCanonicalHex"])
+
+
+class EvalTime(unittest.TestCase):
+    """eval-time.json: validity is a read-time filter at an explicit now (SPEC-2 section 5)."""
+
+    def test_cases_and_expiring_definitions(self):
+        from rhizomatic.delta import EntityRef, claims_from_json, make_delta
+        from rhizomatic.loader import load_hyperschema, load_schema
+
+        vector = load_l1("eval-time.json")
+        fixture = {}
+        for name, item in vector["fixture"].items():
+            fixture[name] = make_delta(claims_from_json(item["claims"]))
+            self.assertEqual(fixture[name].id, item["id"])
+        # GUESSES.md G37: the group cases carry no root; it is the one entity of the fixture.
+        roots = {p.target.id for d in fixture.values() for p in d.claims.pointers if isinstance(p.target, EntityRef)}
+        self.assertEqual(len(roots), 1)
+        root = roots.pop()
+        self.assertEqual(len(vector["cases"]), 13)
+        for case in vector["cases"]:
+            with self.subTest(case["name"]):
+                deltas = [fixture[name] for name in case["input"]]
+                result = evaluate(parse_term(case["term"]), deltas, now=float(case["now"]), root=case.get("root", root))
+                self.assertEqual(canonical(result).hex(), case["expectedCanonicalHex"])
+                if "expectedIds" in case:
+                    self.assertEqual(sorted(result.deltas), case["expectedIds"])
+        self.assertEqual(len(vector["expiringDefinitions"]), 2)
+        for item in vector["expiringDefinitions"]:
+            with self.subTest(item["kind"]):
+                delta = make_delta(claims_from_json(item["claims"]))
+                self.assertEqual(delta.id, item["id"])
+                load = load_hyperschema if item["kind"] == "hyperschema" else load_schema
+                loaded = load([delta], item["entity"], now=float(item["validAt"]))
+                self.assertEqual(loaded[0]["name"], item["expectedName"])
+                self.assertIsNone(load([delta], item["entity"], now=float(item["expiredAt"])))
+
+
 if __name__ == "__main__":
     unittest.main()
