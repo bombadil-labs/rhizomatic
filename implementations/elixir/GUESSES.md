@@ -616,8 +616,10 @@ one unbound, or nests a `fix` with bindings. My test adds an unbound-hole case o
   `[]`; `count` gives `0`.
 - My choice: (a). With (b), `absentAs(c, all(…))` could never fire, and "views never contain
   null" reads as "an empty property has no value".
-- What settled it: nothing in this file. No case names an empty property under `all` or
-  `count`. Input: `{"props":{"director":{"all":{"order":"lexById"}}}, …}` over this fixture.
+- What settled it: vector for `all`, nothing for `count`. `eval-distinct.json`,
+  `distinct-composes-with-absentAs`, expects `ghost = "none"`: `absentAs` over `all(distinct)`
+  fires on a property with no entries, so `all` there is absent, not `[]`. No case runs `count`
+  on an empty property. Input: `{"props":{"director":{"all":{"order":"lexById"}}}, …}` over this fixture.
 - Proposed spec text: "`all`, `conflicts` and every MergeFn, `count` included, give absent when
   no candidate is in their domain."
 
@@ -657,3 +659,42 @@ one unbound, or nests a `fix` with bindings. My test adds an unbound-hole case o
   the `eval-basic` fixture, then `resolve`.
 - Proposed spec text: "A filing pointer is decided on the original delta; an expansion of it is
   ignored by candidate extraction."
+
+## eval-bytes.json (6 cases), eval-distinct.json (7 cases and 3 rejects): all pass
+
+No new question. `distinct-composes-with-absentAs` settled the `all` half of G37.
+
+## eval-time.json (13 cases and 2 expiring definitions, all pass)
+
+The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36. It is G42.
+
+### G41: Four `resolve` cases group with no root
+- Where: `eval-time.json`, `creation-order`, `validity-order`, `creation-order-id-tie`,
+  `validity-order-id-tie`; ERRATA-2 E9; `test/eval_time_test.exs`.
+- The question: the term is `resolve(…, group(byTargetContext, input))`. The case has no `root`.
+  E9: "`group` without an ambient root … is an evaluation error".
+- What the spec says: E9 as quoted. The README's case shape has `rootEntity`, which no file uses.
+- Readings: (a) the case is meant to fail; it does not, since it has an `expectedView`. (b) the
+  runner supplies the one entity that the fixture's filing pointers target, `entity:time`.
+- My choice: (b). My test passes `root: "entity:time"` to every case of the file. The DSet cases
+  ignore it.
+- What settled it: vector, by inference. The expected Views hold values filed at `entity:time`.
+  No field names that root.
+- Proposed spec text: add `"root": "entity:time"` to the four cases, or say in the README which
+  root a case without `root` uses.
+
+### G42: The shape of `eval-time.json`, and of `expiringDefinitions`
+- Where: `eval-time.json`; `vectors/README.md`; `test/eval_time_test.exs`.
+- The question: (1) how a case names its input and its `now`. (2) what an expiring definition
+  asks of a witness. (3) the type of `now`.
+- What the spec says: nothing. The README does not mention the file.
+- Readings and my choice: (1) `fixture` is an object keyed by delta name; `input` lists names;
+  the case runs `evalAt(term, input, now)`. (2) `{kind, entity, claims, id, validAt, expiredAt,
+  expectedName}`: load the definition with the deltas valid at `validAt` and get `expectedName`;
+  load at `expiredAt` and get absence. `kind` names the loader. (3) `now` is a JSON integer
+  token. SPEC-2 §5 says "a required, finite, caller-supplied number". My evaluator takes a float,
+  as SPEC-1 §4.1 does for claims, so the test converts the integer.
+- What settled it: vector, for each, from the key names. `expectedIds` is `null` in the resolve
+  cases and not used; the hex is compared.
+- Proposed spec text: a README section for this file, with the loader contract: "A loader at
+  `now` reads only the deltas valid at `now`; at `expiredAt` it reports absence, not an error."

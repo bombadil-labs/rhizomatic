@@ -36,6 +36,13 @@ defmodule Rhizomatic.SchemaDeltas do
   @doc "Load a resolution Schema: `{:ok, %{name, alg, json, hash}}`, `:absent` or `{:error, reason}`."
   def load_schema(deltas, entity), do: load(deltas, entity, "schema", &Term.parse_schema/1)
 
+  @doc "Load a HyperSchema from the deltas valid at `now` (SPEC-2 §5, SPEC-3 §5.1)."
+  def load_hyperschema_at(deltas, entity, now),
+    do: load_hyperschema(Eval.effective(deltas, now), entity)
+
+  @doc "Load a resolution Schema from the deltas valid at `now`."
+  def load_schema_at(deltas, entity, now), do: load_schema(Eval.effective(deltas, now), entity)
+
   defp load(deltas, entity, vocab, parse) do
     {:ok, body} = Term.parse(bootstrap_json())
     {:ok, {:hview, hv}} = Eval.eval_raw(body, deltas, root: entity)
