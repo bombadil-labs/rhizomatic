@@ -698,3 +698,49 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
   cases and not used; the hex is compared.
 - Proposed spec text: a README section for this file, with the loader contract: "A loader at
   `now` reads only the deltas valid at `now`; at `expiredAt` it reports absence, not an error."
+
+## eval-aliased.json (9 cases and 4 signatures, all pass)
+
+### G43: What makes a slot declaration, and does a mapping's slot pointer need its context?
+- Where: `spec/09-alias.PROPOSAL.md` §2, §3; `alias.ex`, `mappings/1`, `declarations/1`.
+- The question: (1) a slot pointer with a context other than `rhizomatic.alias.mappings` in a
+  mapping. (2) a slot declaration whose pointers carry other contexts, or several slot and
+  concept pointers. (3) a delta that is both a mapping and a declaration.
+- What the spec says: §3 gives a well-formedness rule for mappings: "at least one
+  `rhizomatic.alias.fragment` pointer whose target is a string primitive and at least one
+  `rhizomatic.alias.slot` pointer whose target is an EntityRef". It names no context. §2 shows
+  the declaration with contexts, but gives no well-formedness rule for it.
+- Readings: (a) roles and target kinds decide; contexts are not checked; a declaration with
+  several slot and concept pointers declares every pair. (b) the contexts must be the ones shown.
+- My choice: (a), the same rule as the one §3 states for mappings.
+- What settled it: nothing. Every fixture delta uses the contexts shown. Input: a declaration
+  `{slot → EntityRef(concept:employment#worker, context: "x")}, {concept →
+  EntityRef(concept:employment)}`; under (a) it declares the slot, under (b) it does not.
+- Proposed spec text: §2: "A slot declaration is a delta with at least one `rhizomatic.alias.slot`
+  pointer and one `rhizomatic.alias.concept` pointer, both EntityRefs, whatever their contexts.
+  It declares every (slot, concept) pair."
+
+### G44: Which root and which bindings an `aliased` trust predicate sees
+- Where: `spec/09-alias.PROPOSAL.md` §4.1; `term.ex` (`@alias_trust_site`), `alias.ex`.
+- The question: `trust` holds `{"hasPointer":{"targetEntity":{"var":"root"}}}`. Holes are
+  refused there at parse. Is the root variable refused too? If not, which root does it see?
+- What the spec says: "The trust predicate is evaluated against alias-vocabulary deltas during
+  closure computation — outside the hole environment and outside any further expansion."
+- Readings: (a) the root variable parses and takes the ambient root. (b) it parses and matches
+  nothing, as with no ambient root. (c) the parser refuses it.
+- My choice: (a). The text excludes holes and expansion, not the root.
+- What settled it: nothing. Input: `select(hasPointer(context: aliased(name: "employer", trust:
+  hasPointer(targetEntity: {var: root}))), input)` with root `person:ada`.
+- Proposed spec text: "An `aliased` trust predicate sees no root: the root variable matches
+  nothing there." Or: "The parser refuses the root variable in an `aliased` trust predicate."
+
+### G45: A relation signature with a repeated pair
+- Where: `spec/09-alias.PROPOSAL.md` §5; `alias.ex`, `signature/1`.
+- The question: a delta has two EntityRef pointers with the same role and context. Does the
+  signature list the pair twice?
+- What the spec says: "the array of `[role, context]` pairs … sorted bytewise by canonical CBOR
+  encoding".
+- Readings: (a) keep both: the signature is a multiset. (b) dedup: it is a set.
+- My choice: (a): "the array of … pairs" of the pointers.
+- What settled it: nothing. The four signature cases have no repeated pair.
+- Proposed spec text: "The signature keeps one pair per EntityRef pointer, duplicates included."
