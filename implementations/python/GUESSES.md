@@ -232,3 +232,113 @@ correction in place.
   (`l0-pack/pack.json`, `packHex`).
 - Proposed spec text: in ERRATA P4, write "`"version"` encodes as a float" and drop the number,
   or say that P4 describes version 1 and section 3 replaced it with version 2.
+
+### G18: Is a MemberRecord's `"m"` a position in `envelopes` or in `strings`?
+- Where: SPEC-8 section 3; `rhizomatic/pack.py`, `pack`.
+- The question: the grammar says `"m": envelopeIdx`. The text says "All indices are positions in
+  `strings`". The two readings give different numbers.
+- What the spec says: "All indices are positions in `strings`"; and in section 3.1, "Member
+  records point *at* envelope indices".
+- Readings: (a) the position of the manifest in `envelopes`. (b) the position of the manifest's
+  id hex in `strings`.
+- My choice: (a), first. "envelopeIdx" and "point at envelope indices" name the envelope list.
+- What settled it: vector. In `l0-pack/pack.json` every member holds `"m": 0`, the first of two
+  envelopes. Reading (b) would give 4, the position of that manifest's id in `strings`.
+- Proposed spec text: "`m` is the position of the manifest in `envelopes`. Every other index is a
+  position in `strings`."
+
+### G19: Does the pack reader refuse a pack that is not the canonical pack of its set?
+- Where: SPEC-8 sections 3 and 4; `rhizomatic/pack.py`, `unpack`.
+- The question: a pack can be well-formed and rehydrate to valid deltas, yet differ from the bytes
+  that the packer makes for the same set: an unsorted or padded string table, a member stored
+  loose, records out of order, a `dt` of 0 written out, a `version` other than 2.
+- What the spec says: section 4 makes the reader check each id. Section 3 says "Determinism is
+  total: same delta set => same pack bytes". Nothing says what the reader does with other bytes.
+- Readings: (a) accept any pack whose records rehydrate to their ids. (b) refuse unless the
+  re-pack of the result gives the same bytes.
+- My choice: (b). It is the boundary rule of SPEC-4 section 2 (reject, never repair). It also
+  makes `packId` a function of the set on both sides of the reader.
+- What settled it: nothing. No vector holds a non-canonical pack that rehydrates. Inputs: the
+  `pack.json` pack with its `strings` table reversed and every index remapped; or with one member
+  moved to `loose` as a hydrated record.
+- Proposed spec text: "A reader MUST refuse a pack whose bytes differ from the pack of the delta
+  set that it holds." Add one vector per item of the list above.
+
+### G20: An index that is not a whole number, and the order of the index checks
+- Where: SPEC-8 section 3, `l0-pack/invalid-index.json`; `rhizomatic/pack.py`, `_index`.
+- The question: indices are floats on the wire. What does the reader do with `1.5`, `-1.0` or an
+  index past the end? Which field's error comes first when two are bad?
+- What the spec says: nothing. The vector pins only `999` on the field `s`, with the error text
+  `pack: s index out of range`.
+- Readings: for `1.5`: (a) refuse, (b) truncate. For the order: the order of the CBOR map keys,
+  or a fixed order of fields.
+- My choice: refuse every index that is not a whole number in range, with the error text
+  `pack: <key> index out of range`. Check the fields in the order of the record's map keys.
+- What settled it: vector, for `999` on `s` in `loose` and in `members`. Nothing, for the rest.
+  Inputs: `"s": 1.5`; a record whose `a` and `s` are both out of range.
+- Proposed spec text: "Each index MUST be a whole number in the range of its table; the reader
+  refuses any other value."
+
+### G21: What does the packer do when `dt` does not round-trip?
+- Where: SPEC-8 section 3.1 and 08-storage.ERRATA.md P6 (OPEN); `rhizomatic/pack.py`, `pack`.
+- The question: `manifest.t + (member.t - manifest.t)` can differ from `member.t` in f64, for
+  example `1e300` and `1`.
+- What the spec says: P6 lists two candidate fixes and adopts neither.
+- Readings: (a) emit the record anyway (the pack then fails its own fsck). (b) store the member
+  loose. (c) refuse to pack.
+- My choice: (c). (a) writes a pack that no reader accepts. (b) breaks the partition rule of
+  section 3.1, so two packers would disagree on the bytes.
+- What settled it: blocked by an open erratum. No vector holds the input: a manifest at
+  timestamp `1e300` and a member at timestamp `1`. My first test put the manifest at `1` and the
+  member at `1e300`. That pair round-trips, so the test failed. ERRATA-8 P6 says "`1e300` vs
+  `1`" and does not say which of the two is the manifest. Only one direction fails.
+- Proposed spec text: one of the two fixes of P6. In P6, name the direction: "a manifest at
+  `1e300` and a member at `1`".
+
+### G22: Does the pack reader verify signatures?
+- Where: SPEC-8 section 4; `rhizomatic/pack.py`, `unpack`.
+- The question: section 4 makes the id check a MUST. A record can carry a `sig` that does not
+  verify.
+- What the spec says: "reactors SHOULD verify on extraction and MUST verify on federation
+  receipt". That sentence follows the id check and does not name signatures.
+- Readings: (a) the reader checks ids only; signatures are the caller's step. (b) the reader also
+  verifies each signature.
+- My choice: (a). The reader is L0. SPEC-1 section 5 makes signatures optional at L1, and
+  verification is a separate admission step. The reader keeps each `sig` byte for byte.
+- What settled it: nothing. Input: `pack.json` with one byte of the signed member's sig hex
+  changed (the string table must stay sorted).
+- Proposed spec text: "The pack reader checks each id. It does not verify signatures; it returns
+  them unchanged."
+
+### G23: Two copies of one delta with different signatures
+- Where: SPEC-1 section 8 ("deduplicated by `id`"), SPEC-8 section 3; `rhizomatic/pack.py`,
+  `_deduplicate`; `rhizomatic/deltaset.py`, `DeltaSet.add`.
+- The question: the id excludes `sig`. A set can receive the same claims once unsigned and once
+  signed, or with two signatures that both verify (a signer can choose another nonce). Which copy
+  does the set keep, and which `s` does the pack store?
+- What the spec says: "a mathematical set of deltas (deduplicated by `id`)". Nothing on `sig`.
+- Readings: (a) the first copy wins (order-dependent, so two peers can hold different bytes).
+  (b) the signed copy wins, then the smallest sig hex. (c) refuse the second copy.
+- My choice: the packer refuses (c). `DeltaSet` keeps the first copy (a), as session 1 wrote it;
+  no vector reaches it. This is a real gap: the set digest of D10 ignores `sig`, so two peers
+  agree on the digest and disagree on the pack bytes.
+- What settled it: nothing. Input: `deltas-signed.json` case 1 once with its `sig` and once
+  without.
+- Proposed spec text: "A delta set holds at most one copy per id. A signed copy replaces an
+  unsigned one. Of two signed copies, the set keeps the one whose sig hex is smallest." Or make
+  the signature part of a separate attestation set.
+
+### G24: The pack vectors never omit `a` or `dt`
+- Where: SPEC-8 section 3.1; `l0-pack/pack.json`; `rhizomatic/pack.py`, `pack`.
+- The question: is my rule "omit `a` when it equals the manifest's author, omit `dt` when 0"
+  tested?
+- What the spec says: "`author` — omitted when equal to the manifest's author"; "`dt` ... omitted
+  when 0".
+- Readings: one. The vector surprised me: all five members of `pack.json` carry `a` and `dt`. The
+  file's note says it holds "a divergent-author member", but in fact every member diverges from
+  its manifest. No vector holds a manifest that claims a manifest either (ERRATA-8 P5 says so).
+- My choice: the spec text. My own tests cover both omissions and a manifest that claims a
+  manifest.
+- What settled it: spec, and no vector. The common case of dehydration is not pinned.
+- Proposed spec text: none. Add a pack vector with a member that shares its manifest's author and
+  timestamp, and one with a manifest that claims a manifest.
