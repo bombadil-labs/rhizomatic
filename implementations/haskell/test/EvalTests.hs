@@ -26,7 +26,9 @@ l1Suites =
     ("l1/eval-holes", casesFile "l1-eval/eval-holes.json"),
     ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json"),
     ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json"),
-    ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json")
+    ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json"),
+    ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json"),
+    ("l1/eval-relational", casesFile "l1-eval/eval-relational.json")
   ]
 
 -- | eval-parse-errors.json: the kind and the JSON Pointer are normative.
