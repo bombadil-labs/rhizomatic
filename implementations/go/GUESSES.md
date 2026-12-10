@@ -480,3 +480,105 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   orders differ.
 - Proposed spec text: add one pack vector with a string table that holds `"￿"` and
   `"\U0001F600"`. Raw UTF-8 order and UTF-16 order sort these two strings differently.
+
+## Level 1: evaluation
+
+### G35: Does a `rejects[]` term fail at parse time, or may it fail at evaluation?
+- Where: `vectors/README.md`; SPEC-2 §8 and ERRATA-2 E9; `eval/vectors_test.go`, `runRejects`.
+- The question: `eval-setalgebra.json` has a `rejects` array. The README does not describe it.
+  `intersect-hview-operand-rejected` parses under the §9 grammar; only evaluation finds the sort
+  error.
+- What the spec says: SPEC-2 §8 says a parser MUST reject unknown tags "before any evaluation".
+  ERRATA-2 E9 says sorts are "checked at evaluation time (v0)".
+- Readings: (a) every reject fails at parse; (b) a reject fails at parse or at evaluation.
+- My choice: (b). The test parses, then evaluates over the file's fixture, and wants an error.
+- What settled it: vector. The case's `reason` says "evaluation-time sort error, per E9 dynamic
+  sorting". Surprise: ERRATA-2 E17 still says the file holds "8 positive oracles + 3 fail-closed
+  rejects". It holds 4 cases and 4 rejects, after E24 removed `difference`.
+- Proposed spec text: in the README: "`rejects[]`: each term MUST fail, at parse time or with an
+  evaluation error over the file's fixture." Correct the count in E17.
+
+### G36: The l1-eval cases carry no `now`, but SPEC-2 §5 requires one.
+- Where: SPEC-2 §5; `eval/eval.go`, `Eval`; `eval/vectors_test.go`, `runCases`.
+- The question: `evalAt(t, D, now)` first filters `D` to the deltas valid at `now`. "The library
+  MUST NOT supply an ambient clock or a default `now`". `eval-basic.json` gives no `now`.
+- What the spec says: "A raw evaluation over all held deltas is permitted for storage and
+  federation machinery, but it does not assert current validity and MUST be exposed as a
+  distinct operation."
+- Readings: (a) a case without `now` is a raw evaluation; (b) `now` is +∞; (c) `now` is the
+  largest `validFrom` of the fixture.
+- My choice: (a). `eval.Eval` evaluates over whatever set it gets. `eval.ValidAt` makes `D_now`,
+  and the harness applies it only when a case gives `now`.
+- What settled it: nothing. No fixture of `eval-basic.json`, `eval-hview.json` or
+  `eval-setalgebra.json` holds a `validUntil` or a future `validFrom`, so (a), (b) and (c) agree.
+- Proposed spec text: in the README: "A case without `now` is a raw evaluation over the whole
+  fixture (SPEC-2 §5)."
+
+### G37: Is `vcmp` with `cmp: inSet` legal?
+- Where: SPEC-2 §3 and §9; `eval/parse.go`, `parseValMatch`.
+- The question: `vcmp` takes a `Cmp` and a `Primitive | Hole`. `Cmp` includes `inSet`, which
+  needs a set. A term `{"vcmp": {"cmp": "inSet", "value": 1}}` reaches the parser.
+- What the spec says: "`match` with `cmp: inSet` requires an array const". Nothing for `vcmp`.
+- Readings: (a) refuse at parse; (b) treat `inSet` with one value as `eq`; (c) accept an array
+  value.
+- My choice: (a), `invalid-shape`. `ValMatch` already has its own `inSet` arm.
+- What settled it: nothing.
+- Proposed spec text: "In `vcmp`, `cmp` MUST NOT be `inSet`; use the `inSet` arm of ValMatch."
+
+### G38: The README's shape for `l1-eval/` does not match the files.
+- Where: `vectors/README.md`, "Evaluation (`l1-eval/`)"; `eval/vectors_test.go`.
+- The question: the README shows `deltas`, `schemaProgram`, `policy`, `rootEntity` and
+  `expectedCanonicalHex`. The files hold `fixture.deltas` (with `name` and `id`), `cases` with
+  `term`, `expected`, `root` and `now`, plus `schemas`, `readings`, `rejects`, `signatures`,
+  `scopeCases`, `analysisCases` and `readCases`.
+- What the spec says: only the README shape.
+- Readings: none; the test had to read the files themselves.
+- My choice: compare `expectedCanonicalHex` (normative), and check that each fixture `id`
+  recomputes from its claims.
+- What settled it: vector, by reading each file.
+- Proposed spec text: describe each top-level key of the l1-eval files in the README.
+
+### G39: Is an unbound hole an error, or a predicate that matches nothing?
+- Where: SPEC-2 §4.8 and §9 (E15); `eval/pred.go`, `bind`.
+- The question: a term with `{"hole": "x"}` is evaluated with no binding for `x`.
+- What the spec says: for the root variable: "A root-variable predicate evaluated with no ambient
+  root matches nothing." For a hole: nothing that I found in SPEC-2.
+- Readings: (a) evaluation error; (b) matches nothing, like the root variable.
+- My choice: (a) for now. It is the louder failure.
+- What settled it: nothing yet. `eval-holes.json` may pin it; this witness has not run it.
+- Proposed spec text: one sentence for the unbound hole, next to the root-variable sentence.
+
+### G40: Must a negation's pointer role be exactly `negates`, and does its context matter?
+- Where: SPEC-1 §7, SPEC-2 §4.3; `eval/eval.go`, `Negated`.
+- The question: a delta points at another with `{role: "negates", target: {delta, context}}`.
+  Does a context change anything? Does a role like `Negates` count?
+- What the spec says: "a pointer `{ role: "negates", target: DeltaRef{ delta: <hash> } }`".
+- Readings: (a) exact role, any context; (b) exact role, no context.
+- My choice: (a). Strings are byte-honest, so `Negates` does not count.
+- What settled it: nothing. No fixture negation carries a context.
+- Proposed spec text: "A pointer with role exactly `negates` and a DeltaRef target negates that
+  target, whatever its context."
+
+### G41: `eval-parse-errors.json` uses `paths` (a list) in two cases.
+- Where: `vectors/README.md`; `eval/parse_errors_test.go`.
+- The question: most cases give `error.path`. Two give `error.paths`, a list. The README does
+  not list the file's shape.
+- What the spec says: SPEC-2 §8: for `invalid-shape` the path "MAY name the malformed node or
+  the root (`""`)". So `paths` lists the acceptable answers.
+- My choice: accept any path in the list.
+- What settled it: spec, SPEC-2 §8.
+- Proposed spec text: describe `path` and `paths` in the README.
+
+### G42: Two L1 vector files need grammar from outside SPEC-2, SPEC-3 and SPEC-5.
+- Where: SPEC-0 §5.1; `vectors/l1-eval/eval-parse-errors.json`, `eval-strict-keys.json`.
+- The question: SPEC-0 §5.1 says Level 1 is SPEC-2, SPEC-3 and SPEC-5. But the case
+  `removed-op-under-a-valid-actsfor-select` needs the `actsFor` predicate of SPEC-14 to parse,
+  and `unknown-expand-role-trust-key` and `aliased-unknown-key` need the `aliased` StrMatch arm
+  of SPEC-9, which is a PROPOSAL. `eval-aliased.json` sits in `l1-eval/` too.
+- What the spec says: SPEC-0 §5.1, quoted above.
+- Readings: (a) Level 1 includes SPEC-9 and SPEC-14; (b) these cases belong to a later level.
+- My choice: none yet. This witness does not implement `actsFor` or `aliased`. It keeps
+  `eval-parse-errors.json` out of the green gate (17 of 22 cases pass).
+- What settled it: contradiction between SPEC-0 §5.1 and the contents of `l1-eval/`.
+- Proposed spec text: list SPEC-9 and SPEC-14 under Level 1 in SPEC-0 §5.1, or move those cases
+  to their own directory.
