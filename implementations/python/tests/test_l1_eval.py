@@ -61,6 +61,48 @@ class EvalFiles(unittest.TestCase):
     def test_eval_distinct(self):
         self.check("eval-distinct.json", 7, rejects=3)
 
+    def test_eval_relational(self):
+        self.check("eval-relational.json", 9, rejects=3)
+
+    def test_eval_aliased(self):
+        self.check("eval-aliased.json", 9)
+
+    def test_eval_aliased_closures_and_signatures(self):
+        from rhizomatic.alias import closure, relation_signature
+        from rhizomatic.eval import effective
+
+        vector = load_l1("eval-aliased.json")
+        deltas = fixture_deltas(self, vector)
+        named = {item["name"]: d for item, d in zip(vector["fixture"]["deltas"], deltas)}
+
+        def aliased_node(node):
+            if isinstance(node, dict):
+                if "aliased" in node:
+                    return node["aliased"]
+                children = node.values()
+            elif isinstance(node, list):
+                children = node
+            else:
+                return None
+            for child in children:
+                found = aliased_node(child)
+                if found is not None:
+                    return found
+            return None
+
+        for case in vector["cases"]:
+            if "expectedClosure" not in case:
+                continue
+            with self.subTest(case["name"]):
+                node = aliased_node(parse_term(case["term"]))
+                self.assertEqual(closure(node, effective(deltas, None)), case["expectedClosure"])
+        self.assertEqual(len(vector["signatures"]), 4)
+        for case in vector["signatures"]:
+            with self.subTest(case["name"]):
+                encoded = relation_signature(named[case["delta"]])
+                self.assertEqual(encoded.hex(), case["canonicalHex"])
+                self.assertEqual(cbor.decode(encoded), case["signature"])
+
 
 class ParseFiles(unittest.TestCase):
     def test_eval_parse_errors(self):

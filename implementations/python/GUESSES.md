@@ -563,3 +563,30 @@ correction in place.
   `rhizomatic.hyperschema.term` pointer.
 - Proposed spec text: copy the 5.2 rule to definitions: "A malformed chosen definition makes the
   load fail."
+
+### G40: Which deltas count as mapping claims and slot declarations?
+- Where: SPEC-9 sections 2, 3 and 4.1 (a PROPOSAL); `rhizomatic/alias.py`, `closure`.
+- The question: a mapping's slot pointer is shown with context `rhizomatic.alias.mappings`, and
+  a declaration's with `rhizomatic.alias.concept`. Does the closure check those contexts? A
+  delta with a fragment, a slot and a concept pointer is both shapes at once.
+- What the spec says: "a mapping delta has at least one `rhizomatic.alias.fragment` pointer whose
+  target is a string primitive and at least one `rhizomatic.alias.slot` pointer whose target is
+  an EntityRef". For a declaration, only the layout, with no well-formedness rule.
+- Readings: (a) roles and target kinds only; contexts are ignored. (b) the contexts must match.
+- My choice: (a) for both shapes, by the mapping rule's text. A delta of both shapes counts as
+  both.
+- What settled it: nothing. The fixture writes every context as the layout shows, so (a) and
+  (b) agree on it. Input: a mapping whose slot pointer has no context.
+- Proposed spec text: give the slot declaration a well-formedness rule, and say for both shapes
+  whether contexts count.
+
+### G41: SPEC-9 is a PROPOSAL, but an L1 vector file pins it
+- Where: `spec/09-alias.PROPOSAL.md`; `eval-aliased.json`; SPEC-0 section 5.1.
+- The question: must an L1 witness implement a PROPOSAL?
+- What the spec says: AGENTS.md: "Files marked `PROPOSAL` are working contracts until promoted".
+  SPEC-0 section 5.1 lists SPEC-2, SPEC-3 and SPEC-5 for Level 1.
+- Readings: (a) yes, every file under `l1-eval/` is Level 1. (b) no, `eval-aliased.json` is an
+  extension.
+- My choice: (a). I implement the closure and the relation signature.
+- What settled it: nothing. Same finding as G28.
+- Proposed spec text: list each file of `l1-eval/` with the spec that it needs, in the README.

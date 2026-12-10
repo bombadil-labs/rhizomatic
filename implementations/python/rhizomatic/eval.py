@@ -461,6 +461,8 @@ def evaluate(term, deltas: Iterable[Delta], now: Optional[float] = None, root=No
     if now is not None and not isinstance(now, float):
         raise EvalError("now must be a float")
     input_set = effective(deltas, now)
+    if alias is None:
+        from .alias import alias_hook as alias  # SPEC-9: the default closure over the ambient input
     ctx = Context(input_set, root, holes, registry, alias)
     return evaluate_term(term, input_set, ctx)
 
