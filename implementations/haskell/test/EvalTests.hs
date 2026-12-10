@@ -12,6 +12,7 @@ import Rhizomatic.Eval
 import Rhizomatic.Hex (encodeHex)
 import Rhizomatic.Json (JValue (..))
 import Rhizomatic.Profile (claimsFromJson)
+import Rhizomatic.Resolve (View (..), viewBytes)
 import Rhizomatic.Term
 
 l1Suites :: [(String, IO [Test])]
@@ -23,7 +24,9 @@ l1Suites =
     ("l1/eval-hview", casesFile "l1-eval/eval-hview.json"),
     ("l1/eval-expand", casesFile "l1-eval/eval-expand.json"),
     ("l1/eval-holes", casesFile "l1-eval/eval-holes.json"),
-    ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json")
+    ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json"),
+    ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json"),
+    ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json")
   ]
 
 -- | eval-parse-errors.json: the kind and the JSON Pointer are normative.
@@ -126,6 +129,14 @@ runCase reg ds c = do
         Just (JNum n) -> Just n
         _ -> Nothing
   r <- evalTerm reg (EvalOpts now root) ds t
+  -- eval-bytes.json: leafProp names a property whose own View bytes are pinned.
+  case (field "leafProp" c >>= textOf, field "leafCanonicalHex" c >>= textOf, r) of
+    (Just prop, Just want, RView (VObj kvs)) -> case lookup prop kvs of
+      Just leaf | encodeHex (viewBytes leaf) == T.unpack want -> Right ()
+      Just leaf -> Left ("leaf " ++ T.unpack prop ++ " is " ++ encodeHex (viewBytes leaf))
+      Nothing -> Left ("leaf " ++ T.unpack prop ++ " is absent")
+    (Just _, _, _) -> Left "leafProp without a View result"
+    _ -> Right ()
   Right (encodeHex (encode (resultToCbor r)))
 
 casesFile :: FilePath -> IO [Test]
