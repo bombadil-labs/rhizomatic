@@ -1,0 +1,116 @@
+# Guess log — Haskell witness, Level 0 to Level 1 (clean room, 2026-12-10)
+
+Built by Claude Opus 5.5 from `spec/` and `vectors/` alone, under the clean-room rule of the
+2026-12-10 sweep (tracking issue #237). No other witness, no `contracts/`, no `tools/` beyond
+`tools/check-all.mjs`, no `docs/` beyond the process files. `FINDINGS.md` is the Level 0 log and
+stays as it was. This file logs each place where the spec and the vectors did not decide the
+next line of code. Entries are in the order I met them.
+
+### G1: Most `l1-eval` files have no shape description in `vectors/README.md`
+- Where: `vectors/README.md`, "Layout" and "Evaluation (`l1-eval/`)"; `test/Eval.hs`.
+- The question: which fields of each file are inputs, which are expectations, and which are
+  informative.
+- What the spec says: the layout lists 4 of the 16 files (`eval-bytes`, `eval-relational`,
+  `eval-distinct`, `eval-parse-errors`). The one generic shape names `deltas`, `schemaProgram`,
+  `policy`, `rootEntity` and `expectedCanonicalHex`. No file uses `schemaProgram`, `policy` or
+  `rootEntity`. Files use `fixture.deltas`, `term`, `root`, `schemas`, `readings`, `rejects`,
+  `expected`, `expectedView`, `leafProp`, `termHash`, `expectedClosure`, `signatures`,
+  `scopeCases`, `analysisCases`, `readCases`, `expiringDefinitions`, `now`, `input`,
+  `expectedIds`, and the top-level keys of `schema-deltas.json`.
+- Readings: infer each field from its name and from the spec section that the case cites.
+- My choice: infer, and compare only the fields that hold canonical bytes, ids or error kinds.
+- What settled it: nothing. Each file needed reading by inference.
+- Proposed spec text: give each `l1-eval` file a shape entry in `vectors/README.md`, and name for
+  each field whether it is an input, a normative expectation, or informative.
+
+### G2: The evaluation time `now` is absent from most `l1-eval` files
+- Where: SPEC-2 §5 ("`now` is a required, finite, caller-supplied number"); SPEC-1 §6;
+  `test/Eval.hs`, the case runner.
+- The question: which `now` the runner passes for a case that has none.
+- What the spec says: "The library MUST NOT supply an ambient clock or a default `now` for a
+  validity read." And: "A raw evaluation over all held deltas is permitted for storage and
+  federation machinery ... MUST be exposed as a distinct operation."
+- Readings: (a) a raw evaluation, with no validity filter; (b) `now` = the largest `validFrom`
+  of the fixture; (c) `now` = +Infinity (not finite, so not legal).
+- My choice: (a), a raw evaluation, for every file that carries no `now`. In those files no
+  delta carries `validUntil`, so (a) and (b) agree on every case.
+- What settled it: nothing. Only `eval-time.json` and `eval-anchored.json` carry `now`.
+- Proposed spec text: "A vector file without `now` is evaluated raw, with no validity filter.
+  Its deltas carry no `validUntil` and no `validFrom` after any other delta's."
+
+### G3: The `expected` field and the canonical bytes have different shapes for a DSet
+- Where: SPEC-2 §5 ("DSet result: the canonical CBOR array of member ids"); `eval-basic.json`.
+- The question: whether a DSet result is the bare array or the map `{"ids": [...]}`.
+- What the spec says: §5 says a bare sorted array. Each case's `expected` is `{"ids": [...]}`,
+  while `expectedCanonicalHex` begins `0x8_`, a bare array.
+- Readings: `expected` is a debug echo; or the result is a map.
+- My choice: the bytes rule. I compare `expectedCanonicalHex` only, and I treat `expected` as
+  informative.
+- What settled it: vector. The hex of `select-false-is-empty` is `80`, an empty array.
+- Proposed spec text: in `vectors/README.md`, "`expected` is an informative JSON echo. Only the
+  hex fields are normative. A DSet echo wraps the ids as `{"ids": [...]}`."
+
+### G4: The negation walk on a cycle depends on memo order
+- Where: SPEC-2 §4.3, "Pinned semantics"; ERRATA-2 E26; `Rhizomatic.Eval.negatedIn`.
+- The question: whether a result computed while another delta was in progress is memoized.
+- What the spec says: "On revisiting an in-progress delta, both evaluators return 'not
+  negated'." And E26: a test "pins the answers of `mask` on a cycle of two and of three, from
+  each start".
+- Readings: (a) a shared memo across the whole operand, so the first start decides the cycle;
+  (b) a fresh walk from each candidate, so each delta is judged as the start of its own walk.
+- My choice: (b), a fresh walk per candidate with an in-progress set. On a two-cycle A↔B, (b)
+  keeps both A and B, while (a) keeps one and drops the other by iteration order.
+- What settled it: nothing. A cycle needs mutually consistent content addresses, so no vector
+  can hold one. The "from each start" answers live only in the other witnesses' tests.
+- Proposed spec text: "The walk for each candidate starts fresh. A result reached while another
+  delta was in progress is not reused for a later candidate."
+
+### G5: Does a `negates` DeltaRef with a `context` still negate?
+- Where: SPEC-1 §7; SPEC-1 §4.2 example `{ "role": "negates", "target": { "delta": "1e20…",
+  "context": "audit" } }`; `Rhizomatic.Eval.negatorsOf`.
+- The question: whether the negation test reads the context of the DeltaRef.
+- What the spec says: §7 writes the pattern without a context. The §4.2 example has one.
+- Readings: any DeltaRef under role `negates` negates; or only one with no context.
+- My choice: any DeltaRef under role `negates`, whatever its context.
+- What settled it: nothing. No `l1-eval` negation carries a context.
+- Proposed spec text: "A pointer with role `negates` and a DeltaRef target negates that delta,
+  with or without a context."
+
+### G6: `-0.0` and `+0.0` in predicates
+- Where: SPEC-2 §3 ("Numbers: IEEE-754 order"); `Rhizomatic.Term.compareCanon`.
+- The question: whether `eq 0` matches a target authored as `-0.0`.
+- What the spec says: IEEE-754 order. Canonical CBOR writes `-0.0` as `+0.0` (SPEC-1 §4.1).
+- Readings: IEEE equality (they are equal); or a total order that puts `-0.0` first.
+- My choice: IEEE comparison. Haskell's `compare` on `Double` gives `EQ` for the two zeros.
+- What settled it: nothing. No vector holds `-0.0` in an evaluation.
+- Proposed spec text: "`-0.0` and `+0.0` compare equal in every predicate and order."
+
+### G7: Is a bytes target a primitive for `targetIsPrimitive`?
+- Where: SPEC-2 §3, "Bytes are invisible to predicates"; SPEC-1 §2; `Rhizomatic.Eval.pointerMatches`.
+- The question: the value of `targetIsPrimitive` for a pointer whose target is `Bytes`.
+- What the spec says: SPEC-1 §2 lists `Primitive = string | number | boolean`, and `Bytes` as a
+  separate kind. SPEC-2 §3 says bytes satisfy no value predicate. It does not name
+  `targetIsPrimitive`.
+- Readings: bytes is not a primitive, so `targetIsPrimitive: true` fails and `false` holds; or
+  bytes counts as a literal, so `true` holds.
+- My choice: bytes is not a primitive.
+- What settled it: nothing.
+- Proposed spec text: "`targetIsPrimitive` is true for a string, number or boolean target only.
+  A bytes target gives false."
+
+### G8: Comparisons across types: `neq`, `prefix` and ordering
+- Where: SPEC-2 §3 ("Cross-type `eq` is always false; cross-type ordering follows type rank");
+  `Rhizomatic.Eval.cmpHolds`.
+- The question: the result of `neq` across types, and of `prefix` when one side is not a string.
+- What the spec says: §3 gives `eq` and the order. §9: "`prefix` requires string (or hole)
+  operands" — a parse rule for the constant. Nothing for a number field (`timestamp`) under
+  `prefix`, or for a number target under `vcmp prefix`.
+- Readings: `neq` = not `eq`, so true across types; `prefix` false unless both are strings; or
+  a parse error for `match(timestamp, prefix, "x")`.
+- My choice: `neq` = not `eq`. `prefix` holds only when both sides are strings. I reject a
+  non-string `prefix` constant at parse time, and I accept `match(timestamp, prefix, "1")`,
+  which then matches nothing.
+- What settled it: nothing for `neq` and the timestamp case. `select-value-gt-mixed-types` pins
+  the order across types.
+- Proposed spec text: "`neq` is the negation of `eq`. `prefix` holds only when both operands are
+  strings. A `prefix` on `timestamp` is a parse error."

@@ -5,6 +5,7 @@ module Main where
 import qualified Data.ByteString.Char8 as BC
 import qualified Data.List
 import qualified Data.Text as T
+import EvalTests (l1Suites)
 import Harness
 import Rhizomatic.Blake3 (blake3)
 import Rhizomatic.Cbor (Item (..), decode, encode)
@@ -19,7 +20,7 @@ import Rhizomatic.Signer (signDelta, verifyDelta)
 
 main :: IO ()
 main =
-  runSuites
+  runSuites $
     [ ("json-parser", pure jsonParserTests),
       ("cbor-primitives", cborPrimitiveTests),
       ("cbor-nesting", cborNestingTests),
@@ -39,6 +40,7 @@ main =
       ("pack-bytes", packTests "l0-pack/pack-bytes.json"),
       ("pack-invalid-index", packInvalidIndexTests)
     ]
+      ++ l1Suites
 
 -- set-digest.json (D10): ids of the deltas.json set, plus the pinned digest.
 setDigestTests :: IO [Test]

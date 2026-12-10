@@ -15,6 +15,7 @@ module Rhizomatic.Json (JValue (..), parseJson) where
 import Data.Char (chr, isDigit, isHexDigit, digitToInt, ord)
 import Data.List (foldl')
 import Data.Ratio ((%))
+import Data.String (IsString (..))
 import qualified Data.Text as T
 
 data JValue
@@ -25,6 +26,10 @@ data JValue
   | JArr [JValue]
   | JObj [(T.Text, JValue)]
   deriving (Eq, Show)
+
+-- | String literals as JSON strings (used by the term serializer).
+instance IsString JValue where
+  fromString = JStr . T.pack
 
 type P a = String -> Either String (a, String)
 

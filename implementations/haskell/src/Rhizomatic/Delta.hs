@@ -14,6 +14,8 @@ module Rhizomatic.Delta
     Claims (..),
     validateClaims,
     claimsToCbor,
+    pointerToCbor,
+    targetToCbor,
     canonicalBytes,
     deltaId,
     deltaIdHex,
