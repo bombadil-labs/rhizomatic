@@ -114,3 +114,69 @@ next line of code. Entries are in the order I met them.
   the order across types.
 - Proposed spec text: "`neq` is the negation of `eq`. `prefix` holds only when both operands are
   strings. A `prefix` on `timestamp` is a parse error."
+
+### G9: A vector pins which of two faults is reported, while §8 says the choice is not normative
+- Where: SPEC-2 §8 ("When several faults coexist, which one is reported is not normative;
+  conformance cases isolate one fault"); `eval-parse-errors.json`,
+  `removed-group-const-key-wins-over-another-field`; `Rhizomatic.Term.pGroupKey`.
+- The question: for the group key `{"a": 0, "const": "p"}`, report `/key/a` or `/key/const`.
+- What the spec says: §8 says the choice is free and that cases isolate one fault. §9 says a
+  `const` group key is refused "with the `unknown-key` kind at its `const` path".
+- Readings: report the first unknown key in document order (`/key/a`); or check `const` first.
+- My choice: check `const` first, then the other keys.
+- What settled it: contradiction. The case holds two faults (`a` and `const`) and pins
+  `/key/const`. §8 says cases isolate one fault.
+- Proposed spec text: in §8, "Exception: a removed tag (`difference`, group `const`) is reported
+  before any other fault of the same node."
+
+### G10: `vcmp` with `cmp: "inSet"`
+- Where: SPEC-2 §9 (`vcmp: { cmp: Cmp, value: Primitive | Hole }`; `Cmp` includes `inSet`);
+  `Rhizomatic.Term.pValMatch`.
+- The question: accept `vcmp inSet` with a scalar value, or reject it.
+- What the spec says: `Cmp` lists `inSet`, `value` is one primitive, and "`match` with
+  `cmp: inSet` requires an array const". Nothing for `vcmp`.
+- Readings: reject (the `inSet` arm of `ValMatch` exists for this); accept as `eq`; accept and
+  never match.
+- My choice: reject at parse time with `invalid-shape`.
+- What settled it: nothing.
+- Proposed spec text: "`vcmp` takes every `Cmp` except `inSet`; a `vcmp` with `inSet` is a parse
+  error. Use the `inSet` arm."
+
+### G11: How much of an `actsFor` predicate a Level 1 parser checks
+- Where: SPEC-14 §5; `eval-parse-errors.json`, the two `...-under-a-valid-actsfor-...` cases;
+  `Rhizomatic.Term.pActsFor`.
+- The question: which shape checks apply to `root` and `scope`, and what evaluation does
+  without a principal resolver.
+- What the spec says: "The policy `kind` is `exact` or `prefix`, and `scope` is required." And:
+  "Evaluation MUST receive an explicit principal resolver ... Without it, evaluation fails
+  loudly." Nothing on the form of `root` (an author id? any string?) or on an empty `scope`.
+- Readings: check `root` against the `ed25519:<64 hex>` author form; or accept any string.
+- My choice: closed keys, `kind` in {exact, prefix}, `root` and `scope` any strings. Evaluation
+  of `actsFor` fails, because Level 1 has no principal resolver.
+- What settled it: vector, in part. The two cases need `actsFor` to parse. No case pins a
+  malformed `root`.
+- Proposed spec text: "`root` is an author id in the SPEC-1 §5 form; any other string is a parse
+  error with `invalid-shape` at `/actsFor/root`."
+
+### G12: A `rejects` case can pass for the wrong reason
+- Where: `eval-setalgebra.json`, `intersect-hview-operand-rejected`; `test/EvalTests.hs`.
+- The question: what a runner asserts for a `rejects` entry.
+- What the spec says: the file note says each reject is "verified at generation time". The case
+  gives a `reason` in prose only.
+- Readings: assert only that the term fails, at parse or at evaluation; or assert the reason.
+- My choice: assert only failure. My evaluator fails this case because `group` has no ambient
+  root, before it reaches the sort check that the case names. The case passes either way.
+- What settled it: nothing. The case pins no stage and no kind.
+- Proposed spec text: give each `rejects` entry a `stage` (`parse` or `eval`) and, for parse, the
+  §8 `kind`. Supply a `root` in this case so the sort error is the only fault.
+
+### G13: Order of checks inside one term node
+- Where: SPEC-2 §8, §9; `Rhizomatic.Term.pTerm`.
+- The question: for `{"op": "select", "in": "input", "junk": 1}` with no `pred`, report the
+  unknown key or the missing key.
+- What the spec says: "When several faults coexist, which one is reported is not normative."
+- Readings: unknown keys first; or required keys first.
+- My choice: `op` first, then unknown keys, then required keys, then children in key order.
+- What settled it: spec (§8 frees the choice). Logged because G9 shows one vector that pins a
+  choice anyway.
+- Proposed spec text: none needed beyond G9.

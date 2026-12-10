@@ -16,8 +16,45 @@ import Rhizomatic.Term
 
 l1Suites :: [(String, IO [Test])]
 l1Suites =
-  [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json")
+  [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json"),
+    ("l1/eval-setalgebra", casesFile "l1-eval/eval-setalgebra.json"),
+    ("l1/eval-parse-errors", parseErrorsFile),
+    ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json")
   ]
+
+-- | eval-parse-errors.json: the kind and the JSON Pointer are normative.
+parseErrorsFile :: IO [Test]
+parseErrorsFile = do
+  file <- loadVectors "l1-eval/eval-parse-errors.json"
+  let cases = case field "cases" file of
+        Just (JArr cs) -> cs
+        _ -> []
+  pure (map one cases)
+  where
+    one c =
+      let n = maybe "?" T.unpack (field "name" c >>= textOf)
+          input = maybe JNull id (field "input" c)
+          parsed = case field "parse" c >>= textOf of
+            Just "pred" -> either Left (const (Right ())) (parsePred input)
+            _ -> either Left (const (Right ())) (parseTerm input)
+          err = maybe JNull id (field "error" c)
+          wantKind = field "kind" err >>= textOf
+          wantPaths = case (field "path" err, field "paths" err) of
+            (Just (JStr p), _) -> [p]
+            (_, Just (JArr ps)) -> [p | JStr p <- ps]
+            _ -> []
+       in case parsed of
+            Right () -> failure n "accepted"
+            Left pe ->
+              let kind = case peKind pe of
+                    UnknownOp -> "unknown-op"
+                    UnknownKey -> "unknown-key"
+                    InvalidShape -> "invalid-shape"
+                  path = renderPath (pePath pe)
+               in expect
+                    n
+                    (Just kind == wantKind && path `elem` wantPaths)
+                    ("got " ++ T.unpack kind ++ " at " ++ show path ++ " (" ++ peMsg pe ++ "); want " ++ show wantKind ++ " at " ++ show wantPaths)
 
 -- Loading ---------------------------------------------------------------------------
 
