@@ -1,0 +1,482 @@
+# Guess log of the Go witness
+
+This witness was built under the clean-room rule of 2026-12-10. The builder read `spec/`,
+`vectors/`, `AGENTS.md`, `docs/process/agent-rules.md`, `docs/vnext-language.md`,
+`.github/workflows/ci.yml` and `tools/check-all.mjs`. It read no other witness.
+
+Each entry is a place where the spec and the vectors did not decide the next line of code.
+Each entry was written when the question came up, before a reading was tested against a vector.
+The line "What settled it" was completed after the test.
+
+**A note on the two sessions.** A first session wrote G1 to G29, `jsonstrict/`, `cbor/` and
+`blake3/`, then stopped at a usage limit. Its entries G6 to G28 name files (`delta/`, `pack/`,
+`ed25519strict/`) that did not exist when the second session began. Some of its "What settled it"
+lines claimed a vector result that no code had produced yet. The second session wrote that code,
+ran every vector, and checked each such claim. Each corrected entry says so.
+
+Public sources used: RFC 8949 (CBOR), RFC 8032 (Ed25519), RFC 4648 (base64url), RFC 8259 (JSON),
+the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 documentation.
+
+---
+
+## Level 0: JSON input
+
+### G1: Does the JSON debug profile refuse an object that has the same key twice?
+- Where: SPEC-1 §4.2; `jsonstrict/json.go`, `parseObject`.
+- The question: `{"timestamp":0,"timestamp":1,...}` is legal JSON text for most parsers. Go's
+  `encoding/json` keeps the last value and says nothing. My parser had to accept or refuse.
+- What the spec says: "The profile is closed ... A parser MUST reject any other key". It says
+  nothing about a repeated key.
+- Readings: (a) refuse; (b) last value wins; (c) first value wins.
+- My choice: (a). SPEC-1 §4.2 says "laxity is repair". Readings (b) and (c) give two different
+  deltas from one text in two witnesses.
+- What settled it: nothing. No file in `vectors/l0-delta/` has a repeated key.
+- Proposed spec text: "A JSON object with a repeated key is malformed. A parser MUST reject it."
+
+### G2: What does the profile parser do with a `\uD800` escape that has no partner?
+- Where: SPEC-1 §2.1 and §4.1; `jsonstrict/json.go`, `parseString`.
+- The question: JSON text can spell a lone surrogate. UTF-8 cannot hold it. Go's
+  `encoding/json` replaces it with U+FFFD and says nothing. It does the same for invalid UTF-8
+  bytes in the JSON text.
+- What the spec says: strings are "valid UTF-8", and ERRATA D18 says a decoder "never
+  substitutes U+FFFD". D18 speaks about the CBOR decoder, not about the JSON profile.
+- Readings: (a) refuse the text; (b) substitute U+FFFD, as the host library does.
+- My choice: (a). A substitution is a repair. I wrote a strict JSON parser, because the standard
+  one cannot refuse these inputs.
+- What settled it: nothing. No vector holds a lone surrogate or invalid UTF-8 in JSON.
+- Proposed spec text: "The JSON profile parser MUST reject a lone surrogate escape and invalid
+  UTF-8. It never substitutes U+FFFD."
+
+### G3: Is a JSON integer token above 2^53 rounded, or refused?
+- Where: SPEC-1 §4.1 ("host-boundary numeric policy") and §4.2; `jsonstrict/json.go`, `parseNumber`.
+- The question: the token `9007199254740993` (2^53 + 1) has no exact f64. Two sentences apply.
+- What the spec says: §4.2: "JSON number parsing MUST be correctly rounded (nearest f64,
+  ties-to-even)". §4.1: "Values not exactly representable as an f64 are rejected everywhere,
+  always — never rounded."
+- Readings: (a) round every token, as §4.2 says, so `9007199254740993` becomes
+  `9007199254740992`; (b) refuse an integer token that is not exact, as §4.1 says; (c) refuse
+  every token that is not exact, which would refuse `0.1`, so the vectors exclude it.
+- My choice: (a). The vector `float-point-one` shows that rounding is the rule for fractions.
+  I read the §4.1 sentence as a rule for native integer terms, not for JSON tokens.
+- What settled it: nothing. No vector has an integer token above 2^53.
+- Proposed spec text: "In the JSON profile every number token is rounded to the nearest f64. The
+  rule 'never rounded' applies only to a native integer term of the host."
+
+### G4: Is a JSON number token that overflows f64 refused by the parser?
+- Where: SPEC-1 §2.1; `jsonstrict/json.go`, `parseNumber`.
+- The question: `1e400` is a legal JSON token. Correct rounding gives +Infinity.
+- What the spec says: "implementations MUST reject NaN and ±Infinity at ingestion".
+- Readings: (a) refuse `1e400` at the parser; (b) parse to the largest finite f64.
+- My choice: (a). Reading (b) is a repair. A token that underflows, such as `1e-400`, rounds to
+  zero and is accepted, because zero is its nearest f64.
+- What settled it: nothing. No vector has an overflowing token.
+- Proposed spec text: "A number token whose nearest f64 is infinite MUST be rejected."
+
+### G5: How deep can JSON input nest before the parser refuses it?
+- Where: nothing in the spec; `jsonstrict/json.go`, `maxDepth`.
+- The question: a recursive parser needs a depth limit. ERRATA D17 gives 256 for the CBOR
+  reader. No text gives a limit for JSON.
+- What the spec says: nothing.
+- Readings: no limit; 256, to match D17; a larger host limit.
+- My choice: 512 levels. A claims object needs 4 levels. A term of SPEC-2 can nest more.
+- What settled it: nothing.
+- Proposed spec text: "A JSON profile parser MUST accept at least N levels of nesting and MAY
+  reject deeper input", with a stated N.
+
+## Level 0: claims
+
+### G6: Can Go keep the rule "reject native integer terms" (ERRATA D14)?
+- Where: SPEC-1 §4.1; `delta/claims.go`, `Num`.
+- The question: Go is statically typed. `Num(f float64)` cannot receive an `int` variable; the
+  compiler refuses it. But Go converts an untyped constant without a word: `Num(42)` compiles,
+  and `Num(9007199254740993)` compiles and rounds.
+- What the spec says: "in hosts whose native numeric terms distinguish integers from floats ...
+  claim-construction APIs MUST reject native integer terms rather than coerce them".
+- Readings: (a) a typed `float64` parameter satisfies the rule, because an integer-typed value
+  cannot enter; (b) the rule also covers untyped constants, which Go cannot detect at run time.
+- My choice: (a). The target type is a closed struct. One API does take `any`: the JSON profile
+  reader, `delta.ClaimsFromJSON` and `delta.TargetFromJSON`. It accepts only the types that the
+  JSON parser makes, so a Go `int`, `int64` or `float32` is refused. `delta/boundary_test.go`,
+  `TestNativeIntegerRefused`, holds that test.
+- Correction (second session): the first session wrote "no API takes `any`" and named a boundary
+  test that did not exist. The reader takes `any`, and its first draft fell through to a type
+  assertion that would panic on a Go `int`. The default case now refuses it.
+- What settled it: nothing. The spec says that this half "lives as per-witness boundary tests".
+- Proposed spec text: "In a statically typed host, a claim API that takes only the host's f64
+  type satisfies this rule. An untyped numeric literal of the host is outside the rule."
+
+### G7: Must a DeltaRef's `delta` be a well-formed content address?
+- Where: SPEC-1 §2 and §4.1; `delta/claims.go`, `Validate`.
+- The question: the structure says `delta: Hash`. The validator had to accept or refuse
+  `{"delta": "not-a-hash"}`.
+- What the spec says: "`DeltaRef` vs `EntityRef` are structurally distinct ... never inferred
+  from the shape of an id". No sentence gives the form that the string must have.
+- Readings: (a) any string; (b) exactly `1e20` and 64 lowercase hex characters; (c) any
+  lowercase hex multihash.
+- My choice: (a), any string, empty too. The vectors `delta-target-unknown-key` and
+  `target-ambiguous-id-and-delta` use `"1e2000"`, which is not 34 bytes. They are refused for
+  another reason, so they prove nothing, but they suggest that the authors did not think of the
+  form. A dangling reference is legal, so a malformed one costs nothing at L1.
+- What settled it: nothing. No positive vector has a malformed hash, and no invalid vector has
+  one as its only fault.
+- Proposed spec text: "A DeltaRef's `delta` MUST be `1e20` followed by 64 lowercase hex
+  characters; any other string MUST be rejected", or the opposite sentence.
+
+### G8: Can an entity id or a DeltaRef hash be the empty string?
+- Where: SPEC-1 §2.1; `delta/claims.go`, `Validate`.
+- The question: `{"id": ""}` reaches the validator.
+- What the spec says: "`role` and `context` MUST be non-empty". The author is non-empty by §5
+  and the vector `author-empty`. Nothing is said for `id` and `delta`.
+- Readings: (a) accept the empty id; (b) refuse it, by analogy with role and context.
+- My choice: (a). The spec lists the fields that must be non-empty, and `id` is not in the list.
+  An empty string primitive is legal (`tstr-empty` in `cbor-primitives.json`).
+- What settled it: nothing.
+- Proposed spec text: "An EntityRef `id` MUST be non-empty", or "MAY be empty".
+
+### G9: Can `timestamp` and `validFrom` be negative or fractional?
+- Where: SPEC-1 §2 and §2.1; `delta/claims.go`, `Validate`.
+- The question: `timestamp` is "milliseconds since Unix epoch". The validator had to decide on
+  `-1` and `0.5`.
+- What the spec says: "`timestamp`, `validFrom`, and `validUntil` are finite numbers".
+- Readings: (a) every finite f64; (b) non-negative; (c) integral.
+- My choice: (a).
+- What settled it: nothing. Every vector uses a non-negative integer.
+- Proposed spec text: "Any finite f64 is a legal time value, negative and fractional values too."
+
+### G10: Are `-0` and `0` the same claim in memory, or only in bytes?
+- Where: SPEC-1 §4.1; `delta/claims.go`, `Validate` and `cbor/encode.go`.
+- The question: "`-0.0` normalizes to `+0.0` before encoding". Go keeps `-0.0` as a distinct
+  f64. The claims value could keep it, or the constructor could normalize it.
+- What the spec says: only the encoding rule.
+- Readings: (a) normalize at construction, so the held value equals the decoded value; (b)
+  normalize only inside the encoder.
+- My choice: (a), and the encoder normalizes too. A later layer that prints or compares the
+  number then never sees `-0`.
+- What settled it: nothing. No vector has `-0`.
+- Proposed spec text: "A claim constructor replaces `-0.0` with `+0.0`. No layer above L1 can
+  observe `-0.0`."
+
+### G11: Does Go's string type force a UTF-8 check that the spec never states as a step?
+- Where: SPEC-1 §2.1; `delta/claims.go`, `Validate`; `cbor/encode.go`, text.
+- The question: a Go `string` is a byte sequence. It can hold invalid UTF-8. A JS string cannot
+  (it holds UTF-16, and has the lone-surrogate problem in place of this one).
+- What the spec says: role, context and mime "MUST be ... valid UTF-8 strings". Nothing is said
+  for the author, an entity id or a string primitive, but they "encode as definite-length CBOR
+  text strings".
+- Readings: (a) check every text field; (b) check only the three named fields.
+- My choice: (a). A CBOR text string with invalid UTF-8 is not well-formed, and D18 makes the
+  decoder refuse it. An encoder that emitted it would write bytes that no witness reads.
+- What settled it: nothing in the vectors. The CBOR rule of RFC 8949 §3.1 supports (a).
+- Proposed spec text: "Every text field of a delta MUST be valid UTF-8. A host whose string type
+  can hold other bytes checks this at claim construction."
+
+## Level 0: CBOR
+
+### G12: Does the CBOR reader refuse input that the canonical encoder never writes?
+- Where: SPEC-1 §4.1, ERRATA D17 and D18; `cbor/decode.go`.
+- The question: the reader meets a float that is not in its shortest form, a length head that is
+  not the shortest, map keys out of order, a repeated key, `-0.0`, a NaN, an integer major type,
+  a tag, `null`, an indefinite length, or bytes after the item.
+- What the spec says: SPEC-4 §2: "L1 checks: canonical form". D12 says the codecs had a "major
+  type 2 is outside the profile" rejection. D17 gives the depth limit. D18 gives the text rule.
+  SPEC-1 §4.1 says "indefinite lengths are forbidden". No text lists what the reader refuses.
+- Readings: (a) strict: refuse everything that `encode(decode(x)) == x` would not hold for; (b)
+  lenient: accept any well-formed CBOR in the profile's types and let the id check find the
+  difference; (c) a mix, for example accept unsorted keys but refuse integers.
+- My choice: (a). The reader returns an error for each form above. With (b), a pack with a
+  non-canonical float would decode to the same deltas but carry another `packId`.
+- What settled it: nothing for most forms. `cbor-invalid-length.json` and `cbor-nesting.json` pin
+  only the length and depth cases.
+- Proposed spec text: a list in SPEC-1 §4.1: "A reader MUST reject: a head or float that is not
+  in shortest form, NaN, an infinity, negative zero, map keys that are not in strictly ascending
+  encoded order, a key that is not a text string, major types 0, 1 and 6, every simple value but
+  true and false, an indefinite length, and bytes after the item." Add one vector for each.
+
+### G13: Are the error strings of `cbor-invalid-length.json` and `cbor-nesting.json` normative?
+- Where: `vectors/README.md` (no entry for these two files); `cbor/decode.go`.
+- The question: the files hold `"error": "cbor: unexpected end of input"` and `"expected":
+  "cbor: nesting depth exceeded"`. For `deltas-invalid.json` the README says "error messages are
+  not pinned". For these files it says nothing, and it does not list them in the layout.
+- What the spec says: ERRATA D17: "Shared malformed-length and nesting vectors pin all four
+  witnesses." It does not say that they pin the message.
+- Readings: (a) a witness must return these exact strings; (b) a witness must only refuse.
+- My choice: my errors carry these exact strings, and the test compares them. It costs nothing
+  and satisfies both readings.
+- What settled it: nothing.
+- Proposed spec text: add both files to the layout of `vectors/README.md`, with their shape
+  (`prefixHex` repeated `repeat` times, then `suffixHex`) and a sentence on the strings.
+
+### G14: Which error does the reader give for a huge advertised length: "end of input" or a size error?
+- Where: ERRATA D17; `cbor/decode.go`, `readArray` and `readMap`.
+- The question: `9affffffff` announces 4294967295 items and holds none. D17 says a reader must
+  reject "before ... an advertised container length can reserve memory". The reader must decide
+  when to fail and with which error.
+- What the spec says: the quote above. The vector says "cbor: unexpected end of input".
+- Readings: (a) compare the count with the bytes that remain, and fail at once; (b) read items
+  one by one without a reservation, and fail at the first missing item.
+- My choice: (a). Each item takes at least one byte, so a count above the remaining bytes can
+  never be satisfied. Both readings give the same error here.
+- What settled it: vector, `cbor-invalid-length.json`, all three cases (for the error name).
+- Proposed spec text: none needed beyond G13.
+
+### G15: The `bstr` rows of `cbor-primitives.json` spell bytes as hex, not as base64url.
+- Where: `vectors/README.md`; `cbor/cbor_test.go`.
+- The question: a `bstr` row has `"value": "01020304"`. The JSON debug profile spells bytes as
+  base64url. The test had to choose a decoder for `value`.
+- What the spec says: the README: "Binary values ... are encoded as lowercase hex strings". It
+  does not describe the row shape `{name, kind, value, hex}` of this file.
+- Readings: (a) hex, by the general README rule; (b) base64url, by SPEC-1 §4.2.
+- My choice: (a).
+- What settled it: vector. `bstr-4byte` has value `01020304` and hex `4401020304`; base64url
+  would give 6 bytes.
+- Proposed spec text: describe the row shape in the README, and say "a `bstr` value is hex".
+
+## Level 0: identity and signatures
+
+### G16: What is the verdict for a signed delta whose author is not a lowercase `ed25519:` key?
+- Where: SPEC-1 §5; `delta/sign.go`, `VerifySignature`.
+- The question: a delta carries a `sig`, and its author is `did:key:zAuthorA`, or
+  `ed25519:8A88…` in upper case, or `ed25519:` with 62 hex characters.
+- What the spec says: "For a delta that carries ... a `sig`, `author` MUST be the string
+  `"ed25519:"` + lowercase hex of the 32-byte Ed25519 public key".
+- Readings: (a) the signature does not verify (verdict `invalid`); (b) the delta is malformed
+  and is refused before verification; (c) upper-case hex is accepted and folded.
+- My choice: (a). No key can be read from the author, so the signature cannot verify. Folding
+  the case would be a repair.
+- What settled it: nothing. Every vector author with a `sig` is well-formed.
+- Proposed spec text: "A delta with a `sig` and an author that is not `ed25519:` plus 64
+  lowercase hex characters fails verification."
+
+### G17: Must `sig` be exactly 128 lowercase hex characters at the boundary?
+- Where: SPEC-1 §5; `delta/sign.go`, `VerifySignature`.
+- The question: the same signature in upper-case hex, or with 126 characters.
+- What the spec says: "`sig`, when present, is the lowercase hex of the 64-byte Ed25519 ...
+  signature".
+- Readings: (a) refuse every other spelling; (b) accept upper case.
+- My choice: (a): the verdict is `invalid`.
+- What settled it: nothing.
+- Proposed spec text: "A `sig` that is not 128 lowercase hex characters fails verification."
+
+### G18: The shape of `deltas-sig-edge.json` is not in the README.
+- Where: `vectors/README.md`; `delta/vectors_test.go`.
+- The question: each case has `claims`, `id`, `sig`, `verdict` and `zip215Accepts`, and no
+  `canonicalCborHex` and no `keyId`. The verdict is `verified` or `invalid`. The test had to
+  decide what to compare, and what an `invalid` verdict covers.
+- What the spec says: the README names the file and the flag `zip215Accepts`, and no shape.
+- Readings: (a) recompute the id from the claims and compare it, then compare the verdict of the
+  five checks; (b) compare only the verdict.
+- My choice: (a). I map `verified` to "all five checks pass" and `invalid` to "one fails".
+- What settled it: vector. All ten ids recompute, and all ten verdicts match, so (a) is
+  consistent. (Checked by the second session: `delta/sign_test.go`, `TestDeltasSigEdge`.)
+- Proposed spec text: add the shape and the two verdict words to the README.
+
+### G19: Which integer does `k = SHA-512(R ‖ A ‖ M) mod L` read from the 64 hash bytes?
+- Where: SPEC-1 §5.1 check 5; `ed25519strict/verify.go`.
+- The question: the byte order of the 64-byte hash, and the byte order of `S`.
+- What the spec says: `S` is "read little-endian". For `k` it gives only the formula.
+- Readings: little-endian, as RFC 8032 §5.1.7 says; big-endian.
+- My choice: little-endian, from RFC 8032.
+- What settled it: spec, by reference: SPEC-1 §5 names RFC 8032. The vector
+  `sig-edge-control-valid` confirms it.
+- Proposed spec text: "`k` is the 64 hash bytes read little-endian, reduced mod L."
+
+### G20: Is the set digest of ERRATA D10 over hex strings, and what is the digest of the empty set?
+- Where: ERRATA D10 (SPEC-1); `delta/set.go`, `Digest`.
+- The question: "canonical CBOR array of S's id strings, sorted lexicographically". The ids
+  could be text strings of 68 hex characters or byte strings of 34 bytes.
+- What the spec says: the quote. The rule is in the ERRATA only, not in SPEC-1.
+- Readings: (a) an array of text strings (the hex spelling); (b) an array of byte strings.
+- My choice: (a), because it says "id strings" and the profile spells an id as hex text. The
+  empty set gives `contentAddress(0x80)`.
+- What settled it: vector, `set-digest.json`, for the non-empty case. Nothing for the empty set.
+- Proposed spec text: move D10 into SPEC-1 §8 with the words "an array of text strings, each
+  the 68-character hex id". Add the digest of the empty set to `set-digest.json`.
+
+## Level 0: packs
+
+### G21: ERRATA-8 P4 says `"version": 1`; SPEC-8 §3 says `"version": 2`.
+- Where: SPEC-8 §3 and ERRATA-8 P4; `pack/pack.go`.
+- The question: the value of the `version` field.
+- What the spec says: §3: `"version": 2, // ... encodes as float (f9 4000)`. P4: "a note that
+  `"version": 1` encodes as a float".
+- Readings: 1 or 2.
+- My choice: 2. The spec body is newer than the erratum, and `f94000` is 2.0.
+- What settled it: contradiction between the two texts; the vector `pack.json` holds
+  `6776657273696f6ef94000`, which is `"version": 2.0`.
+- Proposed spec text: correct P4 to say version 2, or mark it as history.
+
+### G22: Does a reader refuse a pack whose version is not 2?
+- Where: SPEC-8 §3; `pack/pack.go`, `Unpack`.
+- The question: `"version": 1` or `3` in a pack that is otherwise well-formed.
+- What the spec says: nothing about a reader and other versions.
+- Readings: (a) refuse; (b) try to read.
+- My choice: (a).
+- What settled it: nothing.
+- Proposed spec text: "A reader MUST reject a pack whose `version` is not 2."
+
+### G23: Which checks does `Unpack` make beyond the content address of each record?
+- Where: SPEC-8 §2 and §4; `pack/pack.go`, `Unpack`.
+- The question: a pack can decode, and every record can rehydrate to its stored id, while the
+  pack is not the bytes that the packer writes for that set. Examples: a `strings` table that is
+  not sorted or holds an unused string; records out of id order; a member that could have been
+  dehydrated but sits in `loose`; an explicit `"a"` equal to the manifest's author; `"dt": 0`.
+- What the spec says: "a record that does not rehydrate to its canonical bytes fails the
+  content-address check and the unpack MUST error". "everything else in this document is
+  implementation latitude".
+- Readings: (a) verify the ids only, plus what is needed to read safely (index ranges, key
+  sets); (b) also demand `pack(unpack(x)) == x`.
+- My choice: (a). The spec requires only the id check. A pack from a future packer with another
+  layout choice stays readable. I refuse an unknown key and an index that is out of range, not
+  an integer, or negative.
+- What settled it: nothing. `invalid-index.json` pins only an out-of-range `s` index.
+- Proposed spec text: say which of (a) and (b) is the rule, in SPEC-8 §4.
+
+### G24: `invalid-index.json` is not in the README, and one case names a source that I cannot find.
+- Where: `vectors/README.md`; `pack/pack_test.go`.
+- The question: each case has `source`, `section`, `field`, `index`, `error` and `hex`. One
+  `source` is `pack.json`; the other is `signed-singleton`, which names no file in `vectors/`.
+  The test had to decide what to assert.
+- What the spec says: the file's own `spec` field says "SPEC-8 §4". The README says nothing.
+- Readings: (a) `Unpack(hex)` must fail, with the string in `error`; (b) it must only fail.
+- My choice: assert the failure and the exact string `pack: s index out of range`. I do not use
+  `source`, `section`, `field` and `index`; I read them as a description of how the generator
+  damaged the pack.
+- What settled it: nothing for the string. The cases themselves are the vector for the failure.
+- Proposed spec text: describe the file in the README, and say where `signed-singleton` is.
+
+### G25: What does the packer do when `manifest.t + dt` does not give back the member's timestamp?
+- Where: SPEC-8 §3.1 and ERRATA-8 P6 (open); `pack/pack.go`, `Pack`.
+- The question: member timestamp 1, manifest timestamp 1e300. Then `dt = -1e300`, and
+  `1e300 + dt = 0`, not 1. The pack would fail its own check.
+- What the spec says: P6: "Candidate fixes: an optional absolute `"t"` in MemberRecord ..., or a
+  normative packer rule 'verify `manifest.t + dt == member.t` bit-exactly, else store loose.' No
+  witness implements either yet".
+- Readings: (a) write the lossy `dt` and let the reader fail; (b) store that member in `loose`;
+  (c) add a `"t"` field.
+- My choice: (b). A packer must not write a pack that its own reader refuses, and (b) uses only
+  the grammar that exists. Two witnesses differ here: a witness with reading (a) writes other
+  bytes for this input. The input: a manifest at `timestamp: 1e300` with one member at
+  `timestamp: 1`.
+- What settled it: nothing. The spec lists the question as open.
+- Proposed spec text: the second candidate of P6, as a MUST.
+
+### G26: Is a member record's `dt` relative to the first claiming manifest by id, and is `m` an index into `envelopes`?
+- Where: SPEC-8 §3 and §3.1; `pack/pack.go`, `Pack`.
+- The question: "dehydrated against the lexicographically first claiming manifest in the pack".
+  The order could be over the manifest id hex, or over the position in the input.
+- What the spec says: the quote, and "`envelopes` ... sorted by manifest id".
+- Readings: (a) the smallest manifest id in hex order; (b) the first manifest in input order.
+- My choice: (a). `m` is then the position of that manifest in `envelopes`.
+- What settled it: vector. `pack.json` matches byte for byte with (a) and with `m` as a position
+  in `envelopes`, not in `strings`. (Checked by the second session. The first session's line said
+  only "the multiply-claimed member has `m` = 0".) Note that SPEC-8 §3 says "All indices are
+  positions in `strings`", and `m` is the one index that is not. That is a contradiction in the
+  text, and only the vector bytes settle it.
+- Proposed spec text: "the claiming manifest with the smallest id (bytewise order of the hex)".
+
+### G27: Does the packer or the reader verify a stored signature?
+- Where: SPEC-8 §3.1 and §4; `pack/pack.go`.
+- The question: a record carries `"s"`. The packer and the reader could verify it against the id.
+- What the spec says: "`sig` — stored verbatim whenever present". SPEC-8 §4 demands the content
+  address check, and says nothing about the signature.
+- Readings: (a) the pack layer never verifies a signature; (b) the reader verifies each one.
+- My choice: (a). Verification is admission (SPEC-4 §2), and a pack is storage.
+- What settled it: nothing.
+- Proposed spec text: "A pack reader checks content addresses. It does not verify signatures;
+  admission does."
+
+### G28: Which deltas does `Pack` take as input, and is a `sig` part of the pack's identity?
+- Where: SPEC-8 §3; `pack/pack.go`, `Pack`; `vectors/l0-pack/pack.json`.
+- The question: `pack.json` gives `deltas` as a list of `{claims, sig?}` with no `id`. The same
+  delta can exist signed and unsigned. The delta set is "deduplicated by `id`" (SPEC-1 §8), so a
+  set holds one of them, and the pack bytes depend on which.
+- What the spec says: SPEC-1 §4: "The `id` field and `sig` field are excluded from the hashed
+  bytes". Nothing says which copy a set keeps when one is signed and one is not.
+- Readings: (a) refuse a set input with two entries of one id; (b) keep the first; (c) keep the
+  signed one.
+- My choice: my set type keeps the first copy, and takes a signature from a later copy when the
+  held copy has none. `Pack` takes a set, so it never sees two.
+- What settled it: nothing. No vector has the same id twice.
+- Proposed spec text: in SPEC-1 §8: "When a set receives a signed copy of a delta that it holds
+  unsigned, it keeps the signature", or the rule that the owner prefers.
+
+### G29: BLAKE3 is written from its specification, with no module.
+- Where: SPEC-1 §4.1; `blake3/blake3.go`.
+- The question: Go's standard library has no BLAKE3. The brief allows one pinned module or an
+  implementation from the specification.
+- What the spec says: "BLAKE3-256". It names no parameter: no key, no context, 32 output bytes.
+- Readings: the plain hash mode with a 32-byte output; a keyed or derived mode.
+- My choice: the plain hash mode, written from the BLAKE3 paper (section 2 and the reference
+  code in its appendix), 32 output bytes. The official `test_vectors.json` checks it for 35
+  input lengths, which cover 1 to 31 chunks and the tree shapes.
+- What settled it: vector, `deltas.json` (every id) and `pack.json` (`packId`, a two-chunk input).
+- Proposed spec text: "BLAKE3 in its default hash mode (no key, no context string), with the
+  first 32 output bytes."
+
+## Level 0: entries of the second session
+
+### G30: Go's base64url decoder skips CR and LF without a word.
+- Where: SPEC-1 §4.2; `delta/json.go`, `DecodeB64U`.
+- The question: `base64.RawURLEncoding.Strict()` refuses padding and nonzero tail bits, but it
+  skips `\r` and `\n` anywhere in the input. `"Z\ng"` decodes to `f`.
+- What the spec says: "the alphabet is strictly `A–Z a–z 0–9 - _`".
+- Readings: (a) trust the library; (b) check the alphabet first.
+- My choice: (b). The library skip is a repair.
+- What settled it: spec. No vector holds a line break inside a payload. This is a language trap,
+  not a gap in the spec. Test: `delta/boundary_test.go`, `TestBase64URL`.
+- Proposed spec text: add a case with `"Zg\n"` to `deltas-invalid.json`. Several standard
+  libraries skip white space in base64.
+
+### G31: Does a `rhizomatic.txn.prior` pointer make a delta a member of the manifest?
+- Where: SPEC-8 §3.1; `pack/pack.go`, `Pack` and `claims`.
+- The question: a manifest points at a plain delta with `rhizomatic.txn.prior`. Is that delta
+  "claimed" by the manifest, so that it is stored as a member?
+- What the spec says: "Deltas whose claiming manifest is absent from the set are stored loose".
+  It does not define "claiming". SPEC-1 §9 defines members by the `rhizomatic.txn.member` role.
+- Readings: (a) only a `rhizomatic.txn.member` pointer with a DeltaRef target claims; (b) any
+  DeltaRef of a manifest claims.
+- My choice: (a), from SPEC-1 §9.
+- What settled it: nothing. In `pack.json` the one `prior` pointer targets another manifest, and
+  "envelopes win" stores that one hydrated under both readings.
+- Proposed spec text: "A manifest claims exactly the deltas that its `rhizomatic.txn.member`
+  pointers name."
+
+### G32: What does a pack reader do with an index that is not a whole number?
+- Where: SPEC-8 §3; `pack/pack.go`, `index`.
+- The question: indices are profile floats. A pack can hold `1.5`, `-1` or `1e10` as an index.
+- What the spec says: "All indices are positions in `strings` (numbers in the profile's float
+  encoding)". `invalid-index.json` pins only an index past the end (`999`).
+- Readings: (a) refuse every index that is not a whole number in range; (b) truncate.
+- My choice: (a), with the error text `pack: <field> index out of range`. This is the same text
+  that `invalid-index.json` pins for the `s` field.
+- What settled it: vector for the `s` field past the end. Nothing for the other forms.
+- Proposed spec text: "An index MUST be a whole number from 0 to the table length minus one. A
+  reader MUST reject any other value, and MUST NOT read an absent field in its place."
+
+### G33: "Decompress" in check 2 of SPEC-1 §5.1 has two readings for `y ≥ p`.
+- Where: SPEC-1 §5.1, checks 2 and 3; `ed25519strict/verify.go`, `decompress`.
+- The question: RFC 8032 §5.1.3 says decoding fails when `y ≥ p`. Check 2 says "decompress to a
+  point, and re-compressing reproduces the bytes". A decoder can fail at once, or reduce `y` and
+  let the re-compression refuse it.
+- Readings: (a) fail in the decoder (RFC 8032); (b) reduce `y` mod p and the sign of a zero `x`,
+  then compare the re-compressed bytes.
+- My choice: (b), the literal text. Both readings refuse the same inputs, so no witness can
+  differ here. I log it because the RFC and the spec describe the same check in two ways.
+- What settled it: vector. `sig-edge-noncanonical-pubkey-y-geq-p`,
+  `sig-edge-noncanonical-r-y-geq-p` and `sig-edge-noncanonical-pubkey-sign-bit` are refused.
+- Proposed spec text: none needed. A note "equivalent to RFC 8032 §5.1.3 decoding, which fails
+  on `y ≥ p` and on `x = 0` with the sign bit set" would help a reader.
+
+### G34: Go forces two orders that the spec names: string order and map order.
+- Where: SPEC-1 §4.1 and SPEC-8 §3; `cbor/cbor.go`, `pack/pack.go`, `delta/set.go`.
+- The question: Go compares strings bytewise, and iterates a map in a random order.
+- What the spec says: map keys sort by their encoded bytes; the `strings` table sorts by raw
+  UTF-8 bytes; ids sort "lexicographically".
+- Readings: none. Go's `<` on strings is the raw-byte order. A JavaScript `<` compares UTF-16
+  code units, which differs above U+FFFF.
+- My choice: every output that comes from a Go map is sorted first. The CBOR encoder sorts map
+  entries by their encoded key bytes.
+- What settled it: spec. No vector holds a string above U+FFFF in a position where the two
+  orders differ.
+- Proposed spec text: add one pack vector with a string table that holds `"￿"` and
+  `"\U0001F600"`. Raw UTF-8 order and UTF-16 order sort these two strings differently.

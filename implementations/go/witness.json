@@ -1,0 +1,10 @@
+{
+  "witness": "go",
+  "language": "Go",
+  "conformanceLevel": 0,
+  "checks": [
+    { "label": "format", "command": "test -z \"$(gofmt -l .)\"" },
+    { "label": "vet", "command": "go vet ./..." },
+    { "label": "tests", "command": "go test ./..." }
+  ]
+}
