@@ -597,3 +597,63 @@ The first session's G4 item 8 promised three entries for this file. They are G34
   share.
 - Proposed spec text: "Two registered schemas may share a body. A pinned ref resolves to that
   body; which name it came from is not observable."
+
+## eval-holes.json (6 cases, all pass)
+
+G14 and G15 stay as the first session wrote them: no case binds a hole to a wrong type, leaves
+one unbound, or nests a `fix` with bindings. My test adds an unbound-hole case of its own.
+
+## eval-resolve.json (15 cases and 1 reject, all pass)
+
+### G37: `all` and `merge(count)` over a property with no candidates
+- Where: `spec/05-resolution.md` §3, §4; `resolve.ex`, `apply_policy/4`, `merge/3`.
+- The question: a property named in `schema.props` has no entries. Its policy is `all`, or
+  `merge(count)`. Is the result absent, `[]`, or `0`?
+- What the spec says: §4: "`pick` over zero entries yields *absent*". §3: "A MergeFn with no
+  candidates in its domain resolves to **absent**", and "`count` counts all surviving entries
+  regardless of type". Nothing for `all`.
+- Readings: (a) `all` over nothing is absent; `count` over nothing is absent. (b) `all` gives
+  `[]`; `count` gives `0`.
+- My choice: (a). With (b), `absentAs(c, all(…))` could never fire, and "views never contain
+  null" reads as "an empty property has no value".
+- What settled it: nothing in this file. No case names an empty property under `all` or
+  `count`. Input: `{"props":{"director":{"all":{"order":"lexById"}}}, …}` over this fixture.
+- Proposed spec text: "`all`, `conflicts` and every MergeFn, `count` included, give absent when
+  no candidate is in their domain."
+
+### G38: `concatSorted` and duplicate values
+- Where: `spec/05-resolution.md` §3; `resolve.ex`, `merge/3`.
+- The question: two entries carry the string `"scifi"`. Does `concatSorted` list it twice?
+- What the spec says: "`concatSorted` yields all primitive candidates sorted canonically".
+- Readings: (a) keep duplicates. (b) dedup, as `conflicts` does.
+- My choice: (a): "all … candidates".
+- What settled it: nothing. `merge-concat-sorted` has two different tags.
+- Proposed spec text: "`concatSorted` keeps duplicate values; it sorts by the canonical order."
+
+### G39: The order of a `conflicts` result
+- Where: `spec/05-resolution.md` §3; `resolve.ex`, `apply_policy/4`.
+- The question: `conflicts(order)` surfaces two distinct values. In what order, and does a value
+  that two entries carry appear once?
+- What the spec says: "`conflicts(Order)` // values only if ≥2 distinct survive", and it "dedups
+  by the View's canonical hex".
+- Readings: (a) the policy order, first occurrence of each value. (b) the canonical value order.
+- My choice: (a), the same rule as `all(distinct)` (R9).
+- What settled it: vector, in part. `conflicts-surfaces-disagreement` lists "Matrix Reloaded"
+  (ts 200) before "The Matrix" (ts 100) under `byTimestamp desc`. That is also descending value
+  order, so the case does not tell (a) from (b) fully.
+- Proposed spec text: "`conflicts` lists the distinct values in policy order, by first
+  occurrence."
+
+### G40: A filing pointer that an expansion replaced
+- Where: `spec/05-resolution.md` §2.1; `spec/02-operators.md` §4.5; `resolve.ex`, `value/3`.
+- The question: an `expand` whose role matches the filing pointer replaces the pointer at the
+  root with a nested HView of the root. Is that pointer still a filing pointer?
+- What the spec says: "Filing pointers (EntityRef pointers targeting the HView's root) are
+  excluded". An expanded target is no longer an EntityRef in the canonical form.
+- Readings: (a) decide on the original delta: still excluded. (b) decide on the rendered entry:
+  the nested View becomes the value.
+- My choice: (a). §4.5: "the in-memory entry keeping the original delta".
+- What settled it: nothing. Input: `expand(role: {exact: "subject"}, schema: MovieBasic, …)` over
+  the `eval-basic` fixture, then `resolve`.
+- Proposed spec text: "A filing pointer is decided on the original delta; an expansion of it is
+  ignored by candidate extraction."
