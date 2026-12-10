@@ -180,3 +180,61 @@ next line of code. Entries are in the order I met them.
 - What settled it: spec (§8 frees the choice). Logged because G9 shows one vector that pins a
   choice anyway.
 - Proposed spec text: none needed beyond G9.
+
+### G14: The reading's wrapper and what its content address covers
+- Where: SPEC-2 §4.5 ("The value of `reading` is the content address of the reading Schema");
+  SPEC-3 §5.2 ("the Schema pin is `schemaHash(schema)`"); `eval-expand.json` and
+  `eval-resolve.json`, `readings`; `Rhizomatic.Eval.buildRegistry`.
+- The question: a `readings` entry is `{name, alg, props, default}`. Does the hash cover the
+  four keys, or only `{props, default}`?
+- What the spec says: SPEC-5 §7 defines a Schema as `{props, default}` only. No text gives a
+  reading a `name` or an `alg`, or names the wrapper.
+- Readings: hash `{props, default}` (the SPEC-5 §7 Schema); hash the whole entry.
+- My choice: `{props, default}`, by analogy with `termHash(body)` for a HyperSchema.
+- What settled it: vector. `fix-expand-with-reading` matches only with the narrow hash.
+- Proposed spec text: in SPEC-3 §3, "A registry reading is `{name, alg, props, default}`. Its
+  content address is `schemaHash({props, default})`. `name` and `alg` are not hashed."
+
+### G15: Does `expand` expand a filing pointer that points back at the root?
+- Where: SPEC-2 §4.5 ("a role-matching EntityRef pointer expands"); `Rhizomatic.Eval.expandEntry`.
+- The question: when the role matches a pointer whose target is the HView's own root (the
+  filing pointer), expand it or leave it.
+- What the spec says: every role-matching EntityRef expands. SPEC-5 §2.1 later drops filing
+  pointers from candidate values, so an expanded filing pointer changes the HView bytes but not
+  the View.
+- Readings: expand it (the text read literally); skip filing pointers.
+- My choice: expand it, as the text says.
+- What settled it: nothing. No case's role matches a filing pointer.
+- Proposed spec text: "A filing pointer expands like any other role-matching EntityRef." Or the
+  opposite, but say it.
+
+### G16: Hole semantics point at an erratum that holds no text
+- Where: SPEC-2 §10 ("Semantics pinned in ERRATA-2 E15"); ERRATA-2 E15 ("Folded into SPEC-2
+  §4.8 + §9 ... history in git"); `Rhizomatic.Eval.lowerPred`, `eval` for `TFix`.
+- The question: (a) an unbound hole at evaluation; (b) a hole in `targetEntity` bound to a
+  number; (c) a nested `fix` with no `bindings` (inherit or clear the environment); (d) a nested
+  `fix` with `bindings` (replace or merge); (e) a hole name in `bindings` that the body never uses.
+- What the spec says: §4.8: "`fix`'s optional `bindings` introduce the ambient hole environment
+  (§6), flowing through `expand` beneath it." §9: "Hole ... Const position only; bound at fix".
+  §6 is "Relational Completeness" and says nothing on holes. E15 has no text; it says the
+  history is in git. The clean-room rule and the public beta give an implementer no git history.
+- Readings: (a) error or match nothing; (b) error or match nothing; (c) inherit or clear;
+  (d) replace or merge; (e) ignore or reject.
+- My choice: (a) error; (b) error; (c) inherit; (d) replace; (e) ignore.
+- What settled it: nothing. `eval-holes.json` binds every hole it uses and nests no `fix`.
+- Proposed spec text: restore E15's rules into §4.8, and fix the stale "§6" reference: "An
+  unbound hole is an evaluation error. A binding of the wrong type for its position is an
+  evaluation error. A `fix` with `bindings` replaces the environment; a `fix` without them keeps
+  the enclosing one. Unused bindings are ignored."
+
+### G17: Which term a case's `termHash` hashes
+- Where: SPEC-2 §7; `eval-holes.json`, each case's `termHash`; `test/EvalTests.hs`.
+- The question: whether `termHash` is the hash of the case's `fix` term (with its bindings) or
+  of the named schema's body.
+- What the spec says: §10: "a body with holes keeps a single hash however it is later bound."
+  The six cases carry six different hashes, two per body.
+- Readings: the case term; the body.
+- My choice: the case term, with `bindings` serialized with sorted keys.
+- What settled it: vector. Six different hashes for three bodies rule out the body.
+- Proposed spec text: in `vectors/README.md`, "`termHash` is the content address of the case's
+  `term`, as authored."

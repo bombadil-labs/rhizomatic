@@ -19,7 +19,10 @@ l1Suites =
   [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json"),
     ("l1/eval-setalgebra", casesFile "l1-eval/eval-setalgebra.json"),
     ("l1/eval-parse-errors", parseErrorsFile),
-    ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json")
+    ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json"),
+    ("l1/eval-hview", casesFile "l1-eval/eval-hview.json"),
+    ("l1/eval-expand", casesFile "l1-eval/eval-expand.json"),
+    ("l1/eval-holes", casesFile "l1-eval/eval-holes.json")
   ]
 
 -- | eval-parse-errors.json: the kind and the JSON Pointer are normative.
@@ -143,8 +146,16 @@ casesFile path = do
       let n = nameOf c
        in case (runCase reg ds c, field "expectedCanonicalHex" c >>= textOf) of
             (Left err, _) -> failure n err
-            (Right got, Just want) -> expectEq n got (T.unpack want)
+            (Right got, Just want) -> case termHashCheck c of
+              Just bad -> failure n bad
+              Nothing -> expectEq n got (T.unpack want)
             (Right _, Nothing) -> failure n "no expectedCanonicalHex"
+    termHashCheck c = case (field "termHash" c >>= textOf, field "term" c) of
+      (Just want, Just tj) -> case parseTerm tj of
+        Right t | termHashHex t == T.unpack want -> Nothing
+        Right t -> Just ("termHash " ++ termHashHex t ++ " /= " ++ T.unpack want)
+        Left e -> Just (peMsg e)
+      _ -> Nothing
     negative reg ds c =
       let n = "reject/" ++ nameOf c
        in case runCase reg ds c of
