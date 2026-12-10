@@ -91,6 +91,16 @@ defmodule Rhizomatic.Term do
   @doc "Content address (lowercase hex multihash) of a JSON term or Schema."
   def hash(json), do: json |> json_to_cbor() |> Cbor.encode() |> Hash.id_hex()
 
+  @doc """
+  Content address of a resolution Schema (SPEC-3 §5.2 `schemaHash`). It
+  covers `props` and `default` as authored, never `name` or `alg`: the
+  vectors pin this, against ERRATA-3 S6 (GUESSES G20).
+  """
+  def schema_hash(json), do: hash(schema_body(json))
+
+  @doc "The Schema JSON without its registry metadata (`name`, `alg`)."
+  def schema_body(json), do: Map.drop(json, ["name", "alg"])
+
   # ------------------------------------------------------------------ terms
 
   defp term("input", _path), do: {:ok, :input}

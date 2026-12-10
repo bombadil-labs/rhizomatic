@@ -27,8 +27,7 @@ defmodule Rhizomatic.Registry do
   defp add_schemas(reg, list) do
     Enum.reduce_while(list, {:ok, reg}, fn s, {:ok, reg} ->
       with {:ok, entry} <- hyperschema(s),
-           false <-
-             Map.has_key?(reg.schemas, entry.name) || {:error, {:duplicate_name, entry.name}} do
+           :ok <- unique(reg.schemas, entry.name, :duplicate_name) do
         {:cont,
          {:ok,
           %{
@@ -41,6 +40,11 @@ defmodule Rhizomatic.Registry do
       end
     end)
   end
+
+  defp unique(_, nil, _), do: :ok
+
+  defp unique(index, name, tag),
+    do: if(Map.has_key?(index, name), do: {:error, {tag, name}}, else: :ok)
 
   defp hyperschema(%{"name" => name, "alg" => alg, "body" => body} = s)
        when map_size(s) == 3 and is_binary(name) do
@@ -63,9 +67,8 @@ defmodule Rhizomatic.Registry do
     Enum.reduce_while(list, {:ok, reg}, fn json, {:ok, reg} ->
       with {:ok, schema} <- Term.parse_schema(json),
            name = json["name"],
-           false <-
-             (name && Map.has_key?(reg.readings, name)) || {:error, {:duplicate_reading, name}} do
-        entry = Map.put(schema, :hash, Term.hash(json))
+           :ok <- unique(reg.readings, name, :duplicate_reading) do
+        entry = Map.put(schema, :hash, Term.schema_hash(json))
         readings = if name, do: Map.put(reg.readings, name, entry), else: reg.readings
 
         {:cont,

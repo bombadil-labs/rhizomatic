@@ -335,8 +335,16 @@ files of the other witnesses. I did not open them.
   same multihash construction as `termHash`".
 - Readings: (a) the hash covers `{name, alg, props, default}`. (b) it covers `{props, default}`.
 - My choice: I test (a) first, because S6 says the profile emits both keys when present.
-- What settled it: (completed after the test, below)
-- Proposed spec text: (completed after the test, below)
+- What settled it: contradiction (completed by the second session after the test). Reading (a)
+  fails `eval-expand.json`, `fix-expand-with-reading`: the vector's reading address is
+  `1e201226…d005`, the hash of `{props, default}` only. Reading (a) gives `1e203a7d…7c26`.
+  `schema-deltas.json`, `publishedSchema`, agrees: its `schemaJson` holds `name` and `alg`, and
+  its `expectedSchemaHex` is a map of two keys (`a2`), `props` and `default`. S6 says the blob is
+  `hex(canonical_cbor(schemaJson(schema)))` and that the profile "emits `name`/`alg` only when
+  present". The vectors drop both keys even when they are present.
+- Proposed spec text: S6 and SPEC-3 §5.2: "`schemaHash` and the `rhizomatic.schema.term` blob
+  cover the Schema's `props` and `default` only. `name` and `alg` are registry metadata, like the
+  `{name, alg}` wrapper of a HyperSchema, and never enter the hash." 
 
 ---
 
@@ -498,3 +506,45 @@ Forbidden sources read by accident: none.
 The parser choices of G6, G7, G8 and G12 hold against every case. G7 needed its special rule:
 a group key object reports `const` first. `eval-strict-keys.json` pins no `kind` and no `path`
 for its 23 rejects, so a parser that refuses each one for the wrong reason passes too (see G30).
+
+## eval-hview.json, eval-reflective.json (all pass), eval-expand.json (8 cases, all pass)
+
+### G31: Is the HyperSchema wrapper `{name, alg, body}` a closed record, and what does `alg: 2` do?
+- Where: `spec/02-operators.md` §4.8, §8; `spec/03-schema.md` §2; `registry.ex`, `hyperschema/1`.
+- The question: a `schemas` entry with a fourth key, or with `alg: 2`.
+- What the spec says: §8: "Implementations MUST reject terms whose `alg` they do not implement".
+  SPEC-3 §2 lists a fourth field, `refs: SchemaRef[]`, "declared, checkable". §4.8 says `refs`
+  "are derived from the body … not separately declared". No vector entry holds `refs`.
+- Readings: (a) the wrapper is closed with three keys; `alg` must equal 1; registry build fails
+  otherwise. (b) the wrapper also accepts `refs` and checks it against the body.
+- My choice: (a). §4.8 is the later text, and no vector holds `refs`.
+- What settled it: nothing. Every `schemas` entry in the vectors has exactly three keys and
+  `alg: 1`. Input: `{"name":"S","alg":2,"body":"input"}`.
+- Proposed spec text: SPEC-3 §2: delete `refs` from the record, or say it is derived. SPEC-2
+  §4.8: "The wrapper is a closed record of `name`, `alg` and `body`. Registry construction
+  refuses an `alg` other than 1."
+
+### G32: Do HyperSchema names and reading names share one namespace?
+- Where: `spec/03-schema.md` §3; `spec/02-operators.md` §4.8; `registry.ex`.
+- The question: a HyperSchema and a reading with the same `name`. Is that a duplicate?
+- What the spec says: "Registry construction rejects duplicate names". SPEC-3 §3: "The registry
+  also holds resolution Schemas ("readings"), indexed by name and by content address".
+- Readings: (a) two namespaces: a gather ref looks up HyperSchemas, a reading ref looks up
+  readings; the same name in each is legal. (b) one namespace; the registry refuses it.
+- My choice: (a). A ref's position says which index it reads.
+- What settled it: nothing. Input: `schemas: [{name: "X", …}]`, `readings: [{name: "X", …}]`.
+- Proposed spec text: "HyperSchema names and reading names are two namespaces."
+
+### G33: The sort of a `fix` result, and of an expansion child
+- Where: `spec/02-operators.md` §4.5, §4.8; `eval.ex`, `expand_entry/5`.
+- The question: a registered body is a DSet-sort term, for example `"input"`. A top-level `fix`
+  of it, and an `expand` through it.
+- What the spec says: §4.8: "`body` is an HView-sort term". ERRATA-2 E9: sorts are checked at
+  evaluation time.
+- Readings: (a) registry build refuses a body whose root is not HView-sort. (b) `fix` returns
+  whatever the body gives; an `expand` child that is not an HView fails the evaluation.
+- My choice: (b). E9 makes sorts dynamic, and a body with `resolve` at its root has View sort.
+- What settled it: nothing. Input: `schemas: [{name: "D", alg: 1, body: "input"}]` and the term
+  `{"op":"fix","schema":"D","entity":"e"}`.
+- Proposed spec text: "Registry construction refuses a body whose root operator is not
+  HView-sort (`group`, `prune`, `expand`, `fix`)."
