@@ -545,7 +545,7 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   root matches nothing." For a hole: nothing that I found in SPEC-2.
 - Readings: (a) evaluation error; (b) matches nothing, like the root variable.
 - My choice: (a) for now. It is the louder failure.
-- What settled it: nothing yet. `eval-holes.json` may pin it; this witness has not run it.
+- What settled it: nothing. `eval-holes.json` binds every hole that its terms use.
 - Proposed spec text: one sentence for the unbound hole, next to the root-variable sentence.
 
 ### G40: Must a negation's pointer role be exactly `negates`, and does its context matter?
@@ -582,3 +582,58 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - What settled it: contradiction between SPEC-0 §5.1 and the contents of `l1-eval/`.
 - Proposed spec text: list SPEC-9 and SPEC-14 under Level 1 in SPEC-0 §5.1, or move those cases
   to their own directory.
+
+### G43: Does a `fix` without `bindings` keep the enclosing hole environment?
+- Where: SPEC-2 §4.8; `eval/eval.go`, `Eval`, case `fix`.
+- The question: a nested `fix` names no `bindings`. Its body has a hole.
+- What the spec says: "`fix`'s optional `bindings` introduce the ambient hole environment (§6),
+  flowing through `expand` beneath it." It says `fix` sets the root "explicitly (ignoring any
+  enclosing root)". It says nothing about enclosing bindings.
+- Readings: (a) keep the enclosing bindings; (b) start with no bindings, as the root is reset.
+- My choice: (a). A `fix` with `bindings` replaces the whole environment; it does not merge.
+- What settled it: nothing. Every `fix` in `eval-holes.json` is top-level and has bindings.
+- Proposed spec text: "A `fix` without `bindings` keeps the enclosing hole environment. A `fix`
+  with `bindings` replaces it." (Or the rule that the owner prefers.)
+
+### G44: Which bytes does a pinned SchemaRef hash: the body, or the `{name, alg, body}` wrapper?
+- Where: SPEC-2 §7 and §9, SPEC-3 §6; `eval/registry.go`, `NewRegistry` and `Lookup`.
+- The question: `{"pinned": "<term hash>"}` must find a schema in the registry.
+- What the spec says: "A term's content address is the hash of its canonical CBOR; `SchemaRef`
+  MAY pin a specific term hash". The body is the term; the wrapper is not a term.
+- Readings: (a) the hash of the body; (b) the hash of the wrapper.
+- My choice: (a). The term hash of a `fix` term in `eval-holes.json` (`termHash`) matches my
+  serializer, so the term hash itself is settled. Which term a pin names is not.
+- What settled it: nothing. This witness has not run `schema-deltas.json` or a pinned vector.
+- Proposed spec text: "A pinned SchemaRef names the content address of the HyperSchema body."
+
+## Harness
+
+Nothing to report. The new CI job "Go witness (L0)" passed on head `6bffcef9`. No other job
+needed a log read at that point.
+
+## Summary
+
+Counts of "What settled it", over G1 to G44:
+
+| Value | Count | Entries |
+|---|---|---|
+| nothing | 28 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44 |
+| vector | 10 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38 |
+| spec | 4 | G19, G30, G34, G41 |
+| contradiction | 2 | G21, G42 |
+| blocked | 0 | — |
+
+No forbidden source was read, by accident or otherwise.
+
+The five guesses most likely to make two honest witnesses disagree:
+
+1. **G25, the lossy `dt` of a pack member.** One witness writes `dt` and fails its own unpack.
+   Another stores the member loose. The pack bytes differ for one constructible input.
+2. **G12, what the CBOR reader refuses.** A lenient reader accepts a non-canonical float or
+   unsorted keys. A strict reader refuses them. They admit different packs and images.
+3. **G7 and G8, the form of a DeltaRef hash and an empty entity id.** One witness admits
+   `{"delta": "x"}`; another refuses it. That is an admission split at L1.
+4. **G3, a JSON integer token above 2^53.** SPEC-1 §4.2 says round it; §4.1 says never round.
+   Two witnesses can give two different deltas, or one delta and one refusal.
+5. **G28, one id held signed and unsigned.** A set may keep either copy. The pack bytes and the
+   HView `sig` field then depend on arrival order.

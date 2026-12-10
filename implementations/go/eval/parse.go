@@ -559,6 +559,32 @@ type Term struct {
 	Key         string // byTargetContext, byRole
 	KeepAll     bool
 	Keep        *StrMatch
+	Schema      SchemaRef // fix
+	Entity      string    // fix
+	Bindings    map[string]delta.Target
+	HasBindings bool
+}
+
+// SchemaRef is a schema name, or a pinned term hash (SPEC-2 §9, SPEC-3 §6).
+type SchemaRef struct {
+	Name   string
+	Pinned string
+}
+
+func parseSchemaRef(v any, path string) (SchemaRef, error) {
+	if s, ok := v.(string); ok {
+		return SchemaRef{Name: s}, nil
+	}
+	o, err := asObject(v, path, "a SchemaRef")
+	if err != nil {
+		return SchemaRef{}, err
+	}
+	if _, err := oneArm(o, path, "pinned"); err != nil {
+		return SchemaRef{}, err
+	}
+	raw, _ := o.Get("pinned")
+	h, err := asString(raw, child(path, "pinned"), "pinned")
+	return SchemaRef{Pinned: h}, err
 }
 
 type termSite struct {
@@ -575,6 +601,7 @@ var termKeys = map[string][]string{
 	"mask":      {"op", "policy", "in"},
 	"group":     {"op", "key", "in"},
 	"prune":     {"op", "keep", "in"},
+	"fix":       {"op", "schema", "entity", "bindings"},
 }
 
 func parseTerm(v any, path string, site termSite) (*Term, error) {
@@ -694,6 +721,37 @@ func parseTerm(v any, path string, site termSite) (*Term, error) {
 		}
 		t.In, err = sub("in")
 		return t, err
+	case "fix":
+		raw, err := required(o, path, "schema")
+		if err != nil {
+			return nil, err
+		}
+		if t.Schema, err = parseSchemaRef(raw, child(path, "schema")); err != nil {
+			return nil, err
+		}
+		ev, err := required(o, path, "entity")
+		if err != nil {
+			return nil, err
+		}
+		if t.Entity, err = asString(ev, child(path, "entity"), "entity"); err != nil {
+			return nil, err
+		}
+		if bv, ok := o.Get("bindings"); ok {
+			// bindings is one of the two open nodes: its keys are hole names (SPEC-2 §8).
+			bp := child(path, "bindings")
+			bo, err := asObject(bv, bp, "bindings")
+			if err != nil {
+				return nil, err
+			}
+			t.Bindings, t.HasBindings = map[string]delta.Target{}, true
+			for _, k := range bo.Keys {
+				x, _ := bo.Get(k)
+				if t.Bindings[k], err = primitive(x, child(bp, k)); err != nil {
+					return nil, err
+				}
+			}
+		}
+		return t, nil
 	}
 	return nil, shape(path, "unhandled operator %q", op)
 }

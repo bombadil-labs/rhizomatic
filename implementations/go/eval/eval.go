@@ -45,6 +45,7 @@ type Env struct {
 	Root     string
 	HasRoot  bool
 	Bindings map[string]delta.Target
+	Registry *Registry
 }
 
 // ValidAt returns the deltas of s that are valid at now (SPEC-1 §6, SPEC-2 §5).
@@ -126,6 +127,18 @@ func Eval(t *Term, env Env) (Result, error) {
 			}
 		}
 		return Result{Sort: SortHView, HView: out}, nil
+	case "fix":
+		body, err := env.Registry.Lookup(t.Schema)
+		if err != nil {
+			return Result{}, err
+		}
+		inner := env
+		inner.Root, inner.HasRoot = t.Entity, true
+		// A fix without bindings keeps the enclosing hole environment (GUESSES.md, G43).
+		if t.HasBindings {
+			inner.Bindings = t.Bindings
+		}
+		return Eval(body, inner)
 	}
 	return Result{}, fmt.Errorf("eval: unknown operator %q", t.Op)
 }

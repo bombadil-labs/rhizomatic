@@ -1,7 +1,6 @@
 package eval_test
 
 import (
-	"bytes"
 	"encoding/hex"
 	"testing"
 
@@ -57,6 +56,13 @@ func encode(t *testing.T, v cbor.Value) string {
 func runCases(t *testing.T, file string) {
 	f := vt.Obj(t, vt.Load(t, file))
 	set := fixture(t, f)
+	var reg *eval.Registry
+	if schemas, ok := f.Get("schemas"); ok {
+		var err error
+		if reg, err = eval.NewRegistry(vt.List(t, schemas)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cases, _ := f.Get("cases")
 	for _, item := range vt.List(t, cases) {
 		c := vt.Obj(t, item)
@@ -67,7 +73,12 @@ func runCases(t *testing.T, file string) {
 			t.Errorf("%s: parse: %v", name, err)
 			continue
 		}
-		env := eval.Env{Input: set}
+		if want, ok := c.Get("termHash"); ok {
+			if h, err := term.Hash(); err != nil || h != want.(string) {
+				t.Errorf("%s: termHash %s, want %s (%v)", name, h, want, err)
+			}
+		}
+		env := eval.Env{Input: set, Registry: reg}
 		if root, ok := c.Get("root"); ok {
 			env.Root, env.HasRoot = root.(string), true
 		}
@@ -109,8 +120,6 @@ func runRejects(t *testing.T, file string) {
 
 func TestEvalBasic(t *testing.T) { runCases(t, "l1-eval/eval-basic.json") }
 
-var _ = bytes.Equal
-
 func TestEvalSetAlgebra(t *testing.T) {
 	runCases(t, "l1-eval/eval-setalgebra.json")
 	runRejects(t, "l1-eval/eval-setalgebra.json")
@@ -119,3 +128,5 @@ func TestEvalSetAlgebra(t *testing.T) {
 func TestEvalHView(t *testing.T) { runCases(t, "l1-eval/eval-hview.json") }
 
 func TestEvalReflective(t *testing.T) { runCases(t, "l1-eval/eval-reflective.json") }
+
+func TestEvalHoles(t *testing.T) { runCases(t, "l1-eval/eval-holes.json") }
