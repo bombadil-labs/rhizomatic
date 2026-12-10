@@ -1,0 +1,477 @@
+# Guess log: the Elixir witness, Level 1, built clean-room
+
+This file is the log of the Level 1 work (tracking issue #237). `FINDINGS.md` is the log of the
+Level 0 work and is not changed.
+
+The rule: the witness reads `spec/`, `vectors/` and its own directory. It reads no other witness,
+no tool, no changelog and no history. Each entry below is a place where the spec and the vectors
+did not decide the next line of code. Each entry was written when the question came up, before a
+reading was tested against the vectors. The line "What settled it" was completed after the test.
+
+Sources read: every file named in the brief; `spec/00`, `01`, `02`, `03`, `05` and their ERRATA;
+`spec/09-alias.PROPOSAL.md`; `spec/14-principal.md` sections 4 to 6; `spec/17-anchored-reads.PROPOSAL.md`;
+single sentences of `spec/15-command.md` and `spec/16-materialization.md` found by a search for
+"hole"; `vectors/README.md`; every file of `vectors/l1-eval/`.
+
+Forbidden sources read by accident: none. `spec/02-operators.ERRATA.md` E27 names two source
+files of the other witnesses. I did not open them.
+
+---
+
+## The suite as a whole
+
+### G1: Which files make Level 1, and in what order?
+- Where: `vectors/README.md`, "Layout" and "Bringing up a new witness"; `spec/00-overview.md` §5.1.
+- The question: which files my Level 1 gate must load, and which file to start with.
+- What the spec says: SPEC-0 §5.1: "Level 1 — Evaluator: Can evaluate operator-algebra terms over
+  delta sets and pass all evaluation vectors (SPEC-2, SPEC-3, SPEC-5)." The README lists four of
+  the sixteen files of `l1-eval/` and gives an attack order for Level 0 only: "if you're the first
+  to climb from below, the L1 bring-up notes are your finding to file here."
+- Readings: (a) Level 1 is the four files that the README lists. (b) Level 1 is every file in the
+  directory. (c) Level 1 is the files whose `spec` fields name SPEC-2, SPEC-3 or SPEC-5.
+- My choice: (b), because the brief says so. My order: basic, setalgebra, relational,
+  parse-errors, strict-keys, hview, reflective, expand, schema-deltas, holes, resolve, bytes,
+  distinct, time, aliased, anchored.
+- What settled it: blocked. Only the brief answered. The spec and the README do not.
+- Proposed spec text: "Level 1 is every file of `vectors/l1-eval/`. Attack order: eval-basic,
+  eval-setalgebra, eval-relational, eval-parse-errors, eval-strict-keys, eval-hview,
+  eval-reflective, eval-expand, schema-deltas, eval-holes, eval-resolve, eval-bytes,
+  eval-distinct, eval-time, eval-aliased, eval-anchored." List all sixteen files in "Layout".
+
+### G2: Level 1 needs three documents that its definition does not name
+- Where: `spec/00-overview.md` §5.1; `eval-aliased.json`, `eval-anchored.json`,
+  `eval-parse-errors.json`, `eval-strict-keys.json`, `eval-time.json`.
+- The question: whether my parser and evaluator must hold `aliased` (SPEC-9, a proposal),
+  `actsFor` (SPEC-14), anchored reads (SPEC-17, a proposal) and validity time (SPEC-1 §6).
+- What the spec says: Level 1 names "SPEC-2, SPEC-3, SPEC-5". SPEC-9 says "Status: Proposal —
+  adoption gated on conformance vectors green in two witnesses". `vectors/README.md` says the
+  `principal/` suite is "not a new conformance level".
+- Readings: (a) a Level 1 witness skips files that need a proposal. (b) it implements them.
+- My choice: (b). `eval-parse-errors.json` holds two cases where an `actsFor` predicate must
+  parse as valid so that the pinned fault is elsewhere, so even the parser file needs SPEC-14 §5.
+- What settled it: vector. `eval-parse-errors.json`, `removed-op-under-a-valid-actsfor-select`
+  and `removed-group-const-key-under-a-valid-actsfor-reading`; `eval-strict-keys.json`,
+  `aliased-unknown-key`.
+- Proposed spec text: SPEC-0 §5.1: "Level 1 also needs SPEC-1 §6 (validity), the `aliased` match
+  of SPEC-9, the parse shape of `actsFor` (SPEC-14 §5) and the anchored reads of SPEC-17."
+
+### G3: The README describes a case shape that no Level 1 file has
+- Where: `vectors/README.md`, "Evaluation (`l1-eval/`)"; my `test/support/eval_case.ex`.
+- The question: which keys a runner reads from a file and from a case.
+- What the spec says: the README shows one case as `{name, spec, deltas, schemaProgram, policy,
+  rootEntity, expectedCanonicalHex}`.
+- Readings: none from the text. No file has `deltas`, `schemaProgram`, `policy` or `rootEntity`
+  in a case.
+- My choice: I read the shapes from the files. A file is an object. `fixture.deltas` is a list of
+  `{name, id, claims}`. `schemas` is a list of `{name, alg, body}`. `readings` is a list of named
+  Schemas. A case holds `term`, an optional `root`, and `expectedCanonicalHex`. `expected` and
+  `expectedView` are JSON renderings. `rejects` is a list of `{name, spec, reason, term}`.
+- What settled it: vector. Every file of `l1-eval/`.
+- Proposed spec text: replace the example by the real shapes, one sub-section per shape. State
+  that `expected`, `expectedView` and `note` are informative and that the hex is normative.
+
+### G4: Seven keys and shapes that the README does not explain
+- Where: `vectors/README.md`; the files below.
+- The question: what each key means, and whether a runner must check it.
+- What the spec says: nothing for any of them.
+- Readings and my choice, one per key:
+  1. `eval-parse-errors.json`: `parse` is `"term"` or `"pred"` and names the entry point.
+     `error.paths` (two cases) is a list of allowed paths, in place of `error.path`. I accept any
+     member of the list.
+  2. `eval-holes.json` and `eval-aliased.json`: `termHash` is the content address of the case
+     `term` (the `fix` with its bindings), not of the schema body.
+  3. `eval-aliased.json`: `expectedClosure` is the closure of the one `aliased` node of the term
+     over the fixture. `signatures` is a second suite: `{delta, signature, canonicalHex}`.
+  4. `eval-bytes.json`: `leafProp` and `leafCanonicalHex` pin the canonical CBOR of one property
+     of the View.
+  5. `eval-resolve.json`: a reject carries its own `schemas` (see G25).
+  (Correction by the second session: the forward references below to G26, G27, G28 and G36 were
+  written before those entries existed. The first session stopped first. The schema-deltas and
+  `expiringDefinitions` entries carry the numbers they got when the second session wrote them;
+  see the section of each file.)
+  6. `eval-time.json`: `fixture` is an object keyed by delta name, not `{deltas: [...]}`. A case
+     holds `now`, and `input`, a list of names. `expiringDefinitions` is a third suite (see G36).
+  7. `eval-anchored.json`: `scopeCases`, `analysisCases` and `readCases` are three suites.
+     `excluded` names deltas that the host selection does not admit. `expectedMembers` and
+     `expectedScope` are sets of names and of entity ids.
+  8. `schema-deltas.json`: six keys, each a different shape (see G26, G27, G28).
+- What settled it: vector for each. The meaning came from the key name and the `note` text.
+- Proposed spec text: one README sub-section per file that has a shape of its own.
+
+### G5: A case without `now`: which of the two evaluations of SPEC-2 §5 does it use?
+- Where: `spec/02-operators.md` §5; every Level 1 file other than `eval-time.json` and the
+  `readCases` of `eval-anchored.json`; my `Rhizomatic.Eval.eval_raw/3` and `eval_at/4`.
+- The question: a case gives no `now`. My evaluator has two entry points.
+- What the spec says: "`now` is a required, finite, caller-supplied number." And: "A raw
+  evaluation over all held deltas is permitted for storage and federation machinery, but it does
+  not assert current validity and MUST be exposed as a distinct operation."
+- Readings: (a) a case without `now` is a raw evaluation. (b) such a case is malformed. (c) the
+  runner takes a `now` later than every `validFrom`.
+- My choice: (a). In these files every delta has `validFrom` equal to `timestamp` and no
+  `validUntil`, so (a) and (c) agree on every case.
+- What settled it: nothing. No case tells (a) from (c). `eval-anchored.json` holds
+  `b-note-expired` with `validUntil: 40`, and its `scopeCases` have no `now`; there the scope is
+  not an evaluation, so the question does not come up.
+- Proposed spec text: README: "A case without `now` is the raw evaluation of SPEC-2 §5. A case
+  with `now` is `evalAt`."
+
+---
+
+## Parsing terms (SPEC-2 §8 and §9)
+
+### G6: The kind and the path of an unknown tag in a one-of node
+- Where: `spec/02-operators.md` §8, "Structured parse diagnosis"; my `Rhizomatic.Term.one_of/4`.
+- The question: `{"frobnicate": 1}` in predicate position. The three kinds are `unknown-op`,
+  `unknown-key` and `invalid-shape`.
+- What the spec says: "`unknown-key` when a closed object carries a key outside its declared
+  set, and `invalid-shape` for other malformed values (including ambiguous one-of nodes)."
+- Readings: (a) `unknown-key` at the key: the tags are the declared set. (b) `invalid-shape` at
+  the node: no arm is present.
+- My choice: (a). For every one-of object the order of checks is: an unknown key gives
+  `unknown-key` at that key; else two or more arms give `invalid-shape` at the node; else no arm
+  gives `invalid-shape` at the node.
+- What settled it: vector, in part. `eval-parse-errors.json`, `unknown-group-key-field`
+  (`{"extra": true}` gives `unknown-key` at `/key/extra`) and `eval-strict-keys.json`,
+  `maskpolicy-ambiguous-is-unknown-key`. No case holds an unknown predicate constructor.
+- Proposed spec text: §8: "A one-of node with a key that is no arm of that node gives
+  `unknown-key` at that key. An unknown predicate constructor is such a key."
+
+### G7: A vector pins which of two faults is reported; the spec says that is not normative
+- Where: `spec/02-operators.md` §8; `eval-parse-errors.json`,
+  `removed-group-const-key-wins-over-another-field`; my `Rhizomatic.Term.group_key/2`.
+- The question: `{"op":"group","key":{"a":0,"const":"p"},"in":"input"}` has two unknown keys.
+- What the spec says: "When several faults coexist, which one is reported is not normative;
+  conformance cases isolate one fault."
+- Readings: (a) report the first unknown key in byte order: `/key/a`. (b) report `const` first.
+- My choice: (b), for a group key only. Elsewhere I report the first unknown key in byte order.
+- What settled it: contradiction. The vector expects `{"kind":"unknown-key","path":"/key/const"}`
+  for an input with two faults. The spec text says the choice is free.
+- Proposed spec text: §8: "A group key object that holds `const` reports `unknown-key` at its
+  `const` path, whatever other keys it holds." Or remove the case.
+
+### G8: A required key is absent: which path?
+- Where: `spec/02-operators.md` §8; my `Rhizomatic.Term.required/3`.
+- The question: `{"op":"select","in":"input"}` has no `pred`.
+- What the spec says: "For `invalid-shape` it MAY name the malformed node or the root (`\"\"`),
+  but MUST NOT name a different, valid node."
+- Readings: (a) the path of the node that lacks the key. (b) the path of the absent key, `/pred`.
+- My choice: (a). An absent key is no node, so (b) names nothing.
+- What settled it: vector. `eval-parse-errors.json`, `missing-term-pred`, expects path `""`. The
+  case is at the root, so it does not tell "the node" from "the root" for a nested fault.
+- Proposed spec text: "An absent required key gives `invalid-shape` at the object that lacks it."
+
+### G9: `vcmp` with `cmp: "inSet"`
+- Where: `spec/02-operators.md` §3 and §9; my `Rhizomatic.Term.val_match/2`.
+- The question: `{"vcmp": {"cmp": "inSet", "value": "a"}}`. The value is one primitive.
+- What the spec says: §3: `ValMatch ::= vcmp(Cmp, Primitive)` and `Cmp ::= eq | … | prefix |
+  inSet`. §9: "`match` with `cmp: inSet` requires an array const". Nothing for `vcmp`.
+- Readings: (a) reject at parse: a set comparison needs a set, and `ValMatch.inSet` exists.
+  (b) accept, and treat it as `eq`. (c) accept, and match nothing.
+- My choice: (a), `invalid-shape`. A refusal is a loud difference; (b) against (c) is silent.
+- What settled it: nothing. Input that tells the readings apart: the term
+  `select({"hasPointer":{"targetValue":{"vcmp":{"cmp":"inSet","value":"scifi"}}}}, input)` over
+  the `eval-basic` fixture: (a) refuses, (b) gives one id, (c) gives none.
+- Proposed spec text: §9: "`vcmp` takes every `Cmp` except `inSet`; a parser refuses it."
+
+### G10: `prefix` and the type of its operands
+- Where: `spec/02-operators.md` §9; my `Rhizomatic.Term.match/2`, `Rhizomatic.Pred.cmp/3`.
+- The question: (1) `match` on `timestamp` with `cmp: "prefix"` and a string const. (2) `prefix`
+  when the candidate value is a number.
+- What the spec says: "`prefix` requires string (or hole) operands".
+- Readings: (1a) the parser refuses a `prefix` on the number field `timestamp`. (1b) it parses,
+  and matches nothing. (2) the candidate is not a string, so it does not match.
+- My choice: (1b) and (2): the parser checks the constant only. A hole bound to a number under
+  `prefix` matches nothing.
+- What settled it: nothing. Input: `{"match":{"field":"timestamp","cmp":"prefix","const":"1"}}`.
+- Proposed spec text: "`prefix` holds when both values are strings and the constant is a byte
+  prefix of the candidate. With any other type it is false. The parser checks the constant only."
+
+### G11: Which integers the term parser accepts as numbers
+- Where: `spec/02-operators.md` §7 and §9; `spec/01-delta.md` §4.1; my `Rhizomatic.Term.number/2`.
+- The question: a term constant `150` arrives from my JSON parser as an integer term, and
+  `9007199254740993` cannot be an f64.
+- What the spec says: SPEC-1 §4.1 gives the rule for claims: "Values not exactly representable
+  as an f64 are rejected everywhere, always — never rounded." SPEC-2 §7 says "number→float".
+- Readings: (a) the SPEC-1 rule applies to term constants too. (b) a term constant rounds.
+- My choice: (a). The language forced the question: on the BEAM `150` and `150.0` are distinct
+  terms and the built-in JSON parser gives an integer of any size.
+- What settled it: nothing. Input: `{"match":{"field":"timestamp","cmp":"lte","const":9007199254740993}}`.
+- Proposed spec text: §9: "A number in a term follows SPEC-1 §4.1: an integer token is a float
+  spelling, and a value that is not exactly an f64 is refused."
+
+### G12: `actsFor` at Level 1: what the parser checks, and what evaluation does
+- Where: `spec/14-principal.md` §5; `spec/02-operators.md` §9 (no `actsFor` in the profile); my
+  `Rhizomatic.Term.acts_for/2`, `Rhizomatic.Pred.lower/2`.
+- The question: the term profile of §9 does not hold `actsFor`, yet two vectors need it to parse.
+- What the spec says: SPEC-14 §5: "`{ "actsFor": { "root": "ed25519:…", "policy": { "kind":
+  "prefix", "scope": "user:ada:journal" } } }`", "The policy `kind` is `exact` or `prefix`, and
+  `scope` is required", "The predicate's bytes live with SPEC-2 syntax", and "Evaluation MUST
+  receive an explicit principal resolver … Without it, evaluation fails loudly".
+- Readings: for `root`: (a) any string. (b) `ed25519:` and 64 lowercase hex digits. For the
+  sites: (c) legal wherever a predicate is. (d) legal only where `inView` is.
+- My choice: (a) and (c). `actsFor` is a closed record `{root, policy}`; `policy` is the closed
+  record `{kind, scope}`. Evaluation raises: this witness has no principal resolver.
+- What settled it: vector for the shape and for site (c) inside `byPred`
+  (`removed-group-const-key-under-a-valid-actsfor-reading`). Nothing for `root`.
+- Proposed spec text: add `{ "actsFor": { "root": AuthorId, "policy": { "kind": "exact" |
+  "prefix", "scope": string } } }` to the `Pred` rule of SPEC-2 §9, with the check on `root`.
+
+### G13: SPEC-2 §9 has no `aliased`, and §6 is not about holes
+- Where: `spec/02-operators.md` §4.8, §9; `spec/09-alias.PROPOSAL.md` §4.
+- The question: where the grammar of `aliased` and the rules of holes are.
+- What the spec says: §4.8 and §9: "the ambient hole environment (§6)" and "bound at fix (§6)".
+  §6 is "Relational Completeness". ERRATA-2 E15 says "Folded into SPEC-2 §4.8 + §9 (appendix)".
+  The `StrMatch` rule of §9 has three arms; SPEC-9 §4 adds the fourth.
+- Readings: none. The reference is dead, and the hole rules are the two half-sentences of §4.8
+  and §9.
+- My choice: holes: see G14 and G15. `aliased`: I took the grammar from SPEC-9 §4.
+- What settled it: spec, for `aliased` (SPEC-9 §4; I found it by a search for the word after
+  `eval-strict-keys.json` used it). Blocked for holes: E15 says "history in git".
+- Proposed spec text: a section "Holes" in SPEC-2 that states G14 and G15, and the fourth arm in
+  the `StrMatch` rule of §9.
+
+### G14: An unbound hole at evaluation
+- Where: `spec/02-operators.md` §4.8; my `Rhizomatic.Pred.lower/2`.
+- The question: a body holds `{"hole": "asOf"}` and the `fix` gives no `bindings`, or the term
+  is evaluated with no `fix` at all.
+- What the spec says: nothing in SPEC-2. SPEC-17 §5, about anchors only: "An unbound hole, or a
+  hole bound to a non-string, supplies no pin".
+- Readings: (a) evaluation fails loudly. (b) the predicate matches nothing. (c) parse error.
+- My choice: (a). A silent empty result reads like "no data". (c) is wrong: a body with holes
+  must parse and hash.
+- What settled it: nothing. Input: `fix ViewAsOf movie:matrix` without bindings over the
+  `eval-holes` fixture.
+- Proposed spec text: "A hole with no binding in the ambient environment makes the evaluation
+  fail. It never matches silently."
+
+### G15: A hole bound to a value of the wrong type, and nested `fix` environments
+- Where: `spec/02-operators.md` §4.8, §9; `spec/15-command.md` (one sentence); my
+  `Rhizomatic.Pred.lower/2`, `Rhizomatic.Eval` (`fix`).
+- The question: (1) `targetEntity: {"hole": "who"}` with `who` bound to `42`. (2) an inner `fix`
+  with bindings under an outer `fix` with bindings: replace or merge? (3) an inner `fix` without
+  bindings: inherit or reset?
+- What the spec says: §4.8: "`fix`'s optional `bindings` introduce the ambient hole environment
+  (§6), flowing through `expand` beneath it." SPEC-15: "An invocation-local `fix` binding
+  environment overrides inherited variables under existing SPEC-2 rules."
+- Readings: (1a) no pointer matches (an entity id is a string, and a cross-type `eq` is false).
+  (1b) error. (2a) merge, inner wins. (2b) replace. (3a) inherit. (3b) reset to empty.
+- My choice: (1a), (2a), (3a). "overrides inherited variables" reads as a merge.
+- What settled it: nothing. No case nests a `fix` with bindings. Input for (2): schema A =
+  `fix B e {x: 1}`, B uses holes `x` and `y`, outer `fix A e {x: 2, y: 3}`.
+- Proposed spec text: "The environment of a `fix` is the inherited environment with its own
+  bindings laid over it. A hole in `targetEntity` position bound to a non-string matches no
+  pointer."
+
+### G16: Where `inView`, holes and `aliased` are legal inside a predicate
+- Where: `spec/02-operators.md` §3.1, §9; `spec/09-alias.PROPOSAL.md` §4.1; my
+  `Rhizomatic.Term` (the `site` argument).
+- The question: the parser needs one rule per predicate site: `select`, `mask(trust)`, `byPred`,
+  `aliased.trust`, and the predicates of an `inView.term`.
+- What the spec says: `inView` "legal only where predicates meet the data — `select`'s predicate
+  and `mask(trust)`'s predicate. It MUST be rejected at parse time inside SPEC-5 policy
+  predicates (`byPred`) and inside `aliased` trust predicates". SPEC-9: "`name`, `via`, and
+  `trust` admit no `{"hole": …}` leaves, and `trust` admits no nested `aliased`".
+- Readings: the open points: (a) is `aliased` legal inside `byPred`? (b) inside an `inView.term`?
+  (c) are holes legal inside `byPred`? (d) is `actsFor` legal inside `aliased.trust`?
+- My choice: all four are legal at parse. For (a), evaluation fails loudly: `applyPolicy` "uses
+  no reactor, clock, network, or ambient authority", so a closure has no set to read.
+- What settled it: nothing for (a), (b), (d). For (c), SPEC-15: "Explicit request variables bind
+  holes throughout the executable closure, including … reading order predicates".
+- Proposed spec text: a table in §9 with one row per predicate site and one column per form.
+
+### G17: Does the parser check sorts?
+- Where: `spec/02-operators.md` §9; ERRATA-2 E9; my `Rhizomatic.Term`, `Rhizomatic.Eval`.
+- The question: `{"op":"intersect","left":"input","right":{"op":"group",…}}`: parse error or
+  evaluation error? And `inView.term`: §9 says it "must parse as a DSet-sort term".
+- What the spec says: E9: "Terms are dynamically sorted in v0: applying `select`/`union`/`mask`
+  to an HView … is an evaluation error". §9: "`resolve`'s operand must be HView-sort".
+- Readings: (a) every sort error is an evaluation error; the parser checks only the root
+  operator of an `inView.term`. (b) the parser checks sorts where it can.
+- My choice: (a). A static check would also change which fault the parser reports in
+  `eval-parse-errors.json` (`unknown-schema-policy-key` has `"in": "input"` under `resolve`).
+- What settled it: vector. `eval-setalgebra.json`, `intersect-hview-operand-rejected`, names it
+  an "evaluation-time sort error", and `eval-parse-errors.json`, `unknown-schema-policy-key`.
+- Proposed spec text: fold E9 into §9: "The parser checks no sort, except the root operator of
+  an `inView.term`."
+
+---
+
+## Hashing terms and Schemas (SPEC-2 §7)
+
+### G18: §7 says "strings NFC"; §9 and E22 say byte-honest
+- Where: `spec/02-operators.md` §7 and §9; ERRATA-2 E22; my `Rhizomatic.Term.to_cbor/1`.
+- The question: whether the serializer normalizes strings before the hash.
+- What the spec says: §7: "a deterministic serializer — optional fields omitted, strings NFC,
+  bindings keys sorted". §9: "Term strings pass through byte-honest — no parse-time
+  normalization (ERRATA D16 / ERRATA-2 E22)". E22: "term hashing covers the authored bytes".
+- Readings: (a) normalize at serialization. (b) never normalize.
+- My choice: (b). E22 is the later text and says what the hash covers.
+- What settled it: contradiction. §7 against §9 and E22. No vector holds a non-NFC term string.
+- Proposed spec text: delete "strings NFC" from §7.
+
+### G19: Optional fields with an empty value: `bindings: {}` and an absent `props`
+- Where: `spec/02-operators.md` §7; `spec/05-resolution.md` §7; my `Rhizomatic.Term.to_cbor/1`.
+- The question: (1) does `{"op":"fix",…,"bindings":{}}` hash like the same `fix` without
+  `bindings`? (2) the Schemas of `eval-resolve.json` have no `props` key, and SPEC-5 §7 makes it
+  required. Does `{"default": P}` hash like `{"props": {}, "default": P}`?
+- What the spec says: §7: "optional fields omitted" and "Parse∘serialize is identity on the AST".
+- Readings: (a) present-iff-authored: each spelling keeps its own bytes. (b) the empty value is
+  the absent value, and the serializer omits it. (c) the serializer always writes `props`.
+- My choice: (a) for both. E18 states "the key is present-iff-authored" for `reading`, and I
+  apply the same rule.
+- What settled it: vector, for the fact that `props` is optional (`eval-resolve.json`, every
+  case). Nothing for the hash: no pinned hash covers a term with empty `bindings` or a Schema
+  without `props`.
+- Proposed spec text: SPEC-5 §7: "`props` is optional. A Schema hashes as authored: `{}` and an
+  absent `props` are two Schemas." SPEC-2 §7: the same sentence for `bindings`.
+
+### G20: What bytes does `schemaHash` hash: with `name` and `alg`, or without?
+- Where: ERRATA-3 S6; ERRATA-2 E18; `schema-deltas.json` (`publishedSchema`); `eval-expand.json`
+  (`fix-expand-with-reading`); my `Rhizomatic.Term.schema_to_cbor/2`.
+- The question: the reading `ActorNameReading` is `{name, alg, props, default}`. Its content
+  address rides each expanded target. Which keys enter the hash?
+- What the spec says: S6: "The schema JSON profile (SPEC-5 §7) emits `name`/`alg` only when
+  present" and the blob is "`hex(canonical_cbor(schemaJson(schema)))`". E18: "`schemaHash`, the
+  same multihash construction as `termHash`".
+- Readings: (a) the hash covers `{name, alg, props, default}`. (b) it covers `{props, default}`.
+- My choice: I test (a) first, because S6 says the profile emits both keys when present.
+- What settled it: (completed after the test, below)
+- Proposed spec text: (completed after the test, below)
+
+---
+
+## Evaluation of DSet terms (SPEC-2 §3 and §4)
+
+### G21: `targetIsPrimitive` and a bytes target; `context` on a bytes target
+- Where: `spec/02-operators.md` §3; my `Rhizomatic.Pred.pointer_holds?/2`.
+- The question: is a bytes target "primitive" for `targetIsPrimitive: true`? For `false`?
+- What the spec says: "Bytes are invisible to predicates: value predicates … see only
+  *primitive* payloads". SPEC-1 §2: `Primitive = string | number | boolean`.
+- Readings: (a) `true` holds for string, number and boolean only; `false` holds for EntityRef,
+  DeltaRef and bytes. (b) a bytes pointer satisfies neither value of the flag.
+- My choice: (a). The flag is a statement about the kind, and bytes is not the primitive kind.
+- What settled it: nothing. Input: `select({"hasPointer":{"targetIsPrimitive":false}}, input)`
+  over the `eval-bytes` fixture: (a) gives all eight deltas through their bytes pointers and
+  their EntityRef pointers alike, so a fixture with a bytes-only delta is needed to tell.
+- Proposed spec text: "`targetIsPrimitive: true` holds for a string, number or boolean target.
+  `false` holds for every other target kind, bytes too."
+
+### G22: `between` with its bounds in the wrong order or of two types
+- Where: `spec/02-operators.md` §3; my `Rhizomatic.Pred.val_holds?/2`.
+- The question: `between: [2000, 5]` and `between: [5, "m"]`.
+- What the spec says: "`between(Primitive, Primitive)` // inclusive range (numbers, lex
+  strings)" and "Mixed-type comparisons resolve by the canonical type order".
+- Readings: (a) `lo <= v <= hi` in the canonical order, so reversed bounds match nothing and
+  mixed bounds span the types. (b) the parser refuses reversed or mixed bounds.
+- My choice: (a).
+- What settled it: nothing. Input: `between: [5, "m"]` over the `eval-basic` fixture matches
+  1999, 8.7 and the strings up to "m" under (a).
+- Proposed spec text: "`between(lo, hi)` holds when `lo <= v <= hi` in the canonical order. The
+  parser accepts any two primitives."
+
+### G23: Negation on a cycle: the answer depends on the start, and on what the memo keeps
+- Where: `spec/02-operators.md` §4.3; ERRATA-2 E26; my `Rhizomatic.Mask.negated/2`.
+- The question: a and b negate each other. Is a dropped? Is b?
+- What the spec says: "On revisiting an in-progress delta, both evaluators return 'not
+  negated'." E26: "The memo and the in-progress rule do not change" and "Another [test] pins the
+  answers of `mask` on a cycle of two and of three, from each start."
+- Readings: (a) each delta is judged from its own start with no shared state: a is not negated
+  (b is cut), and b is not negated either. Both survive. (b) one memo is shared across starts and
+  keeps answers that a cut produced: the first start decides, so one of the two is dropped, and
+  which one depends on the walk order.
+- My choice: (a), with a memo that keeps only answers that no cut touched. So the answer for a
+  delta is a function of the graph alone, and a long chain stays linear.
+- What settled it: blocked. The tests that pin it are in the other witnesses. No vector holds a
+  cycle. (A cycle needs a hash fixpoint, so a vector cannot hold one with honest ids.)
+- Proposed spec text: "The answer for d is the answer of a walk that starts at d with nothing in
+  progress. A memo must not keep an answer that depends on a cut."
+
+### G24: What makes a delta a negation
+- Where: `spec/02-operators.md` §4.3; `spec/01-delta.md` §7; my `Rhizomatic.Mask.negation_targets/1`.
+- The question: a pointer with role `negates` and (1) a DeltaRef with a `context`, (2) an
+  EntityRef, (3) a string that is a delta id. And a delta that negates itself or a delta that
+  the set does not hold.
+- What the spec says: "n has pointer {role:"negates", target: DeltaRef(d.id)}".
+- Readings: (1) a context does not matter. (2) and (3) are not negations. A negator of an absent
+  delta is an ordinary member. A self-negation is a cycle of one (G23).
+- My choice: as listed. Under G23 (a), a delta that negates itself is not negated.
+- What settled it: nothing for (1), (2), (3). Input: a delta with
+  `{role: "negates", target: {delta: X, context: "audit"}}`.
+- Proposed spec text: "A negation of x is a delta with a pointer whose role is `negates` and
+  whose target is a DeltaRef to x, with or without a context."
+
+### G25: A reject that carries its own `schemas`: replace the registry, or add to it?
+- Where: `eval-resolve.json`, `rejects[0]` (`legacy-expand-resolve-rejected`); my
+  `test/eval_resolve_test.exs`.
+- The question: the case holds `schemas` with `ActorNameV`, a name that the file-level `schemas`
+  already hold.
+- What the spec says: nothing. §4.8: "Registry construction rejects duplicate names".
+- Readings: (a) the case registry replaces the file registry (readings stay). (b) the case
+  schemas are added, so the registry build fails on the duplicate name, and the case "rejects"
+  for a reason that is not its purpose.
+- My choice: (a). I also assert the stage: the term parses, the gather evaluates, and only
+  `resolve` fails.
+- What settled it: nothing. Under (b) the case passes too, which makes it weak.
+- Proposed spec text: README: "A case-level `schemas` list replaces the file-level list." And
+  give each reject an `expectedStage`: `parse`, `registry`, `evaluate` or `resolve`.
+
+---
+
+## The second session
+
+The first session stopped at G25, before it wrote code. The second session (also Claude Opus
+5.5, no memory of the first) read the same sources again: the brief, `AGENTS.md`,
+`docs/process/agent-rules.md`, `vectors/README.md`, `spec/00`, `spec/02` with its ERRATA,
+`spec/03` with its ERRATA, `spec/05` with its ERRATA, `spec/09-alias.PROPOSAL.md` §4. It wrote
+the parser in `lib/rhizomatic/term.ex` from the choices of G6 to G19, and the evaluator in
+`eval.ex`, `pred.ex` and `registry.ex`. Entries from G26 on are its own.
+
+Forbidden sources read by accident: none.
+
+## eval-basic.json (15 cases, all pass)
+
+### G26: `neq` between two types
+- Where: `spec/02-operators.md` §3; `pred.ex`, `cmp_holds?/3`.
+- The question: `match(author, neq, 5)`. The author is a string and the const is a number.
+- What the spec says: "Cross-type `eq` is always false; cross-type ordering follows type rank."
+  Nothing for `neq`.
+- Readings: (a) `neq` is `not eq`, so a cross-type `neq` is always true. (b) a cross-type `neq` is
+  false, like `eq`: "the comparison does not apply".
+- My choice: (a). It keeps `not(match(f, eq, c))` equal to `match(f, neq, c)`.
+- What settled it: nothing. No case uses `neq`. Input:
+  `{"match":{"field":"timestamp","cmp":"neq","const":"x"}}` over `eval-basic`: (a) gives all
+  eight deltas, (b) gives none.
+- Proposed spec text: "`neq` is the negation of `eq`. A cross-type `neq` is true."
+
+### G27: `context` on a pointer that has no context
+- Where: `spec/02-operators.md` §3, §9; `pred.ex`, `context?/2`.
+- The question: `hasPointer({context: {prefix: ""}})`. A primitive target, and an EntityRef
+  without `context`, have no context. Does an empty prefix match them?
+- What the spec says: nothing. SPEC-1 §2: "Primitive targets carry no context".
+- Readings: (a) an absent context matches no StrMatch. (b) an absent context is the empty string.
+- My choice: (a). An absent field is not a value.
+- What settled it: nothing. `select-context-exact` uses `exact: "title"`, which both readings
+  agree on. Input: `{"hasPointer":{"context":{"prefix":""}}}` over `eval-basic`: (a) gives the
+  seven deltas with a context, (b) gives all eight (d5 has only a DeltaRef with no context).
+- Proposed spec text: "A `context` field holds only for an EntityRef or DeltaRef target that
+  carries a context."
+
+### G28: An empty `inSet`
+- Where: `spec/02-operators.md` §9; `term.ex`, `strmatch/3`, `valmatch/3`, `match_const/4`.
+- The question: `{"inSet": []}` in a StrMatch, a ValMatch or a `match` const.
+- What the spec says: `inSet(Set<string>)`, `[Primitive...]`. Nothing on emptiness. §9 rejects
+  an empty `PPred`, so the authors thought about emptiness in one place only.
+- Readings: (a) accept; it matches nothing. (b) reject as `invalid-shape`.
+- My choice: (a). A set may be empty, and the result is well defined.
+- What settled it: nothing. Input: `select({"hasPointer":{"role":{"inSet":[]}}}, input)`.
+- Proposed spec text: "An empty `inSet` parses and matches nothing."
+
+### G29: The evaluator's own result shape is the only thing a DSet case pins
+- Where: `vectors/README.md`, "Evaluation"; `eval-basic.json`; `test/eval_basic_test.exs`.
+- The question: which of `expected` and `expectedCanonicalHex` my test compares.
+- What the spec says: README: "`expectedCanonicalHex` is the canonical serialization of the
+  result". `expected` is not in the README.
+- Readings: (a) the hex only. (b) both.
+- My choice: (a). `expected` is a JSON rendering that the README does not define.
+- What settled it: vector. In every case of the file `expected.ids` is the decoded hex.
+- Proposed spec text: see G3.
