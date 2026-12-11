@@ -2,6 +2,7 @@ package eval_test
 
 import (
 	"encoding/hex"
+	"sort"
 	"testing"
 
 	"github.com/bombadil-labs/rhizomatic/implementations/go/cbor"
@@ -55,7 +56,7 @@ func fixtureNamed(t *testing.T, f *jsonstrict.Object) (*delta.Set, map[string]st
 		if s, ok := o.Get("sig"); ok {
 			d.Sig = s.(string)
 		}
-		set.Add(d)
+		mustAdd(t, set, d)
 		if names[i] != "" {
 			byName[names[i]] = d.ID
 		}
@@ -83,17 +84,17 @@ func encode(t *testing.T, v cbor.Value) string {
 func runCases(t *testing.T, file string) {
 	f := vt.Obj(t, vt.Load(t, file))
 	set, byName := fixtureNamed(t, f)
-	var reg *eval.Registry
-	if schemas, ok := f.Get("schemas"); ok {
-		var err error
-		if reg, err = eval.NewRegistry(vt.List(t, schemas)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	var readings *eval.Readings
 	if rs, ok := f.Get("readings"); ok {
 		var err error
 		if readings, err = eval.NewReadings(vt.List(t, rs)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var reg *eval.Registry
+	if schemas, ok := f.Get("schemas"); ok {
+		var err error
+		if reg, err = eval.NewRegistry(vt.List(t, schemas), readings); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,7 +122,7 @@ func runCases(t *testing.T, file string) {
 				if !ok {
 					t.Fatalf("%s: no fixture delta %v", name, n)
 				}
-				input.Add(d)
+				mustAdd(t, input, d)
 			}
 		}
 		env := eval.Env{Input: input, Registry: reg, Readings: readings}
@@ -151,7 +152,11 @@ func runCases(t *testing.T, file string) {
 			env.Root, env.HasRoot = only, true
 		}
 		if now, ok := c.Get("now"); ok {
-			env.Input = eval.ValidAt(input, now.(float64))
+			valid, err := eval.ValidAt(input, now.(float64))
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			env.Input = valid
 		}
 		r, err := eval.Eval(term, env)
 		if err != nil {
@@ -161,7 +166,60 @@ func runCases(t *testing.T, file string) {
 		if got := encode(t, r.Canonical()); got != vt.Str(t, c, "expectedCanonicalHex") {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, vt.Str(t, c, "expectedCanonicalHex"))
 		}
+		checkPinned(t, name, c, r)
 	}
+}
+
+// checkPinned compares every other pinned output of a case: the JSON rendering ("expected",
+// "expectedView"), the ids ("expectedIds") and one View leaf ("leafProp", "leafCanonicalHex").
+// Review finding 8.
+func checkPinned(t *testing.T, name string, c *jsonstrict.Object, r eval.Result) {
+	t.Helper()
+	got := eval.ViewJSON(r.Canonical())
+	if want, ok := c.Get("expectedView"); ok && !eval.JSONEqual(got, want) {
+		t.Errorf("%s: expectedView differs", name)
+	}
+	if want, ok := c.Get("expected"); ok {
+		switch {
+		case r.Sort == eval.SortDSet && r.Negated == nil:
+			// The JSON form of a plain DSet result is {"ids": [...]} (eval-basic.json).
+			got = &jsonstrict.Object{Keys: []string{"ids"}, Values: map[string]any{"ids": got}}
+		case r.Sort == eval.SortHView:
+			// "expected" summarizes an HView by entry ids only: {"id": ...} objects in
+			// eval-hview.json, bare id strings in eval-aliased.json (GUESSES.md, G61).
+			got = hviewSummary(r.HView, want)
+		}
+		if !eval.JSONEqual(got, want) {
+			t.Errorf("%s: expected differs", name)
+		}
+	}
+	if want, ok := c.Get("expectedIds"); ok {
+		if r.Sort != eval.SortDSet {
+			t.Errorf("%s: expectedIds on a %v result", name, r.Sort)
+		} else if !eval.JSONEqual(ViewIDs(r), want) {
+			t.Errorf("%s: expectedIds differ", name)
+		}
+	}
+	if leaf, ok := c.Get("leafProp"); ok {
+		v, found := r.View.Get(leaf.(string))
+		if r.Sort != eval.SortView || !found || encode(t, v) != vt.Str(t, c, "leafCanonicalHex") {
+			t.Errorf("%s: leaf %v differs", name, leaf)
+		}
+	} else if c.Has("leafCanonicalHex") {
+		t.Errorf("%s: leafCanonicalHex without leafProp", name)
+	}
+}
+
+// ViewIDs returns the ids of a DSet result as a JSON array.
+func ViewIDs(r eval.Result) []any {
+	var out []any
+	for _, id := range r.Set.IDs() {
+		out = append(out, id)
+	}
+	if out == nil {
+		out = []any{}
+	}
+	return out
 }
 
 // runRejects checks that every term of rejects[] fails closed: at parse time, or with an
@@ -191,7 +249,7 @@ func runRejects(t *testing.T, file string) {
 		var reg *eval.Registry
 		if ok {
 			var err error
-			if reg, err = eval.NewRegistry(vt.List(t, schemas)); err != nil {
+			if reg, err = eval.NewRegistry(vt.List(t, schemas), readings); err != nil {
 				t.Logf("%s: refused at registry build: %v", name, err)
 				continue
 			}
@@ -262,7 +320,7 @@ func TestEvalTime(t *testing.T) {
 		}
 		validAt, _ := o.Get("validAt")
 		expiredAt, _ := o.Get("expiredAt")
-		set := delta.NewSet(d)
+		set := mustSet(t, d)
 		def, found, err := eval.LoadDefinition(set, validAt.(float64), vt.Str(t, o, "entity"), vocab)
 		if err != nil || !found || def.Name != vt.Str(t, o, "expectedName") {
 			t.Errorf("%s at validAt: %q %v %v", vt.Str(t, o, "entity"), def.Name, found, err)
@@ -315,3 +373,62 @@ func TestEvalAliased(t *testing.T) {
 }
 
 func TestEvalStrictKeys(t *testing.T) { runRejects(t, "l1-eval/eval-strict-keys.json") }
+
+func mustAdd(t *testing.T, s *delta.Set, d delta.Delta) {
+	t.Helper()
+	if err := s.Add(d); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustSet(t *testing.T, ds ...delta.Delta) *delta.Set {
+	t.Helper()
+	s, err := delta.SetOf(ds...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// hviewSummary renders an HView as {"id", "props": {name: [entry...]}}, each entry its delta id,
+// in the entry shape that want uses: an object {"id": ...} or a bare string.
+func hviewSummary(hv *eval.HView, want any) any {
+	asObject := true
+	if w, ok := want.(*jsonstrict.Object); ok {
+		if props, ok := w.Get("props"); ok {
+			if po, ok := props.(*jsonstrict.Object); ok {
+				for _, k := range po.Keys {
+					if list, ok := po.Values[k].([]any); ok && len(list) > 0 {
+						_, isStr := list[0].(string)
+						asObject = !isStr
+						break
+					}
+				}
+			}
+		}
+	}
+	props := &jsonstrict.Object{Values: map[string]any{}}
+	names := make([]string, 0, len(hv.Props))
+	for n := range hv.Props {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		var ids []string
+		for _, e := range hv.Props[n] {
+			ids = append(ids, e.Delta.ID)
+		}
+		sort.Strings(ids)
+		list := make([]any, len(ids))
+		for i, id := range ids {
+			if asObject {
+				list[i] = &jsonstrict.Object{Keys: []string{"id"}, Values: map[string]any{"id": id}}
+			} else {
+				list[i] = id
+			}
+		}
+		props.Keys = append(props.Keys, n)
+		props.Values[n] = list
+	}
+	return &jsonstrict.Object{Keys: []string{"id", "props"}, Values: map[string]any{"id": hv.ID, "props": props}}
+}

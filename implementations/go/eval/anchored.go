@@ -1,6 +1,8 @@
 package eval
 
 import (
+	"fmt"
+
 	"github.com/bombadil-labs/rhizomatic/implementations/go/delta"
 )
 
@@ -22,12 +24,11 @@ func Scope(d *delta.Set, entities []string) *delta.Set {
 			}
 		}
 	}
-	out := delta.NewSet()
+	in := map[string]bool{}
 	var queue []string
 	add := func(id string) {
-		if !out.Has(id) {
-			x, _ := d.Get(id)
-			out.Add(x)
+		if !in[id] {
+			in[id] = true
 			queue = append(queue, id)
 		}
 	}
@@ -43,7 +44,7 @@ func Scope(d *delta.Set, entities []string) *delta.Set {
 			add(n)
 		}
 	}
-	return out
+	return delta.Fork(d, func(x delta.Delta) bool { return in[x.ID] })
 }
 
 // Analysis is the static anchor check of SPEC-17 §5.
@@ -204,6 +205,7 @@ func (a *analyzer) inView(t *Term, bindings map[string]delta.Target) {
 		conj = append(conj, p)
 	}
 	flatten(t.Pred)
+	// The first usable conjunct is the pin. A later pin adds no anchor (SPEC-17 §§5-6).
 	pinned := false
 	for _, c := range conj {
 		if c.Arm != "hasPointer" {
@@ -222,6 +224,9 @@ func (a *analyzer) inView(t *Term, bindings map[string]delta.Target) {
 				pinned = true
 			}
 		}
+		if pinned {
+			break
+		}
 	}
 	if !pinned {
 		a.fail("reflection")
@@ -234,6 +239,11 @@ func (a *analyzer) inView(t *Term, bindings map[string]delta.Target) {
 // discovery (SPEC-17 §6). It returns the result, the scope E* sorted, and S(E*).
 func AnchoredRead(t *Term, d *delta.Set, root string, now float64, env Env) (Result, []string, *delta.Set, error) {
 	an := Analyze(t, env.Registry)
+	if !an.Anchored {
+		// An unanchored term has no bounded scope; evaluating it over S(E) could drop facts
+		// (SPEC-17 §6: it keeps the full evaluation, which is not this operation).
+		return Result{}, nil, nil, fmt.Errorf("eval: the term is unanchored (%s); an anchored read refuses it", an.Reason)
+	}
 	scope := map[string]bool{root: true}
 	for _, s := range an.Anchors {
 		scope[s] = true
@@ -242,7 +252,11 @@ func AnchoredRead(t *Term, d *delta.Set, root string, now float64, env Env) (Res
 		e := sortedKeys(scope)
 		members := Scope(d, e)
 		inner := env
-		inner.Input = ValidAt(members, now)
+		valid, err := ValidAt(members, now)
+		if err != nil {
+			return Result{}, nil, nil, err
+		}
+		inner.Input = valid
 		inner.Root, inner.HasRoot = root, true
 		inner.Anchors = map[string]bool{}
 		r, err := Eval(t, inner)

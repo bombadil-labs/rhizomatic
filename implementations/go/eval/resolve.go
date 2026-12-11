@@ -50,10 +50,15 @@ func (r *resolver) render(e Entry, root string) (cbor.Value, *delta.Target, erro
 			continue // a filing pointer is the edge's address
 		}
 		switch t.Kind {
-		case delta.KindEntity:
-			out = append(out, rendered{p.Role, cbor.Text(t.ID), nil})
-		case delta.KindDelta:
-			out = append(out, rendered{p.Role, cbor.Text(t.Delta), nil})
+		case delta.KindEntity, delta.KindDelta:
+			// An unexpanded reference renders as its id string, and that string is the
+			// candidate that merge folds compare (SPEC-5 §2.1, §3; GUESSES.md, G60).
+			id := t.ID
+			if t.Kind == delta.KindDelta {
+				id = t.Delta
+			}
+			prim := delta.Str(id)
+			out = append(out, rendered{p.Role, cbor.Text(id), &prim})
 		case delta.KindBytes:
 			out = append(out, rendered{p.Role, t.TargetValue(), nil})
 		default:

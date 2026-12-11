@@ -12,8 +12,13 @@ import (
 )
 
 // Dir returns the vectors directory of the repository. It walks up from the working directory.
+// The variable RHIZOMATIC_VECTORS_DIR names another copy instead; a gate check uses it to run
+// the tests over a damaged scratch copy and see them fail.
 func Dir(t testing.TB) string {
 	t.Helper()
+	if d := os.Getenv("RHIZOMATIC_VECTORS_DIR"); d != "" {
+		return d
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)

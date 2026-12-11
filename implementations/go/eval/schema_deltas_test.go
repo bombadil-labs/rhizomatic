@@ -72,12 +72,15 @@ func TestSchemaDeltas(t *testing.T) {
 	// A published HyperSchema loads and round-trips.
 	pub := vt.Obj(t, mustGet(t, f, "published"))
 	d := claimsDelta(t, pub)
-	def, found, err := eval.LoadDefinition(delta.NewSet(d), d.Claims.ValidFrom, vt.Str(t, pub, "schemaEntity"), eval.VocabHyperSchema)
+	def, found, err := eval.LoadDefinition(mustSet(t, d), d.Claims.ValidFrom, vt.Str(t, pub, "schemaEntity"), eval.VocabHyperSchema)
 	if err != nil || !found {
 		t.Fatalf("loadHyperSchema: %v %v", found, err)
 	}
 	if _, err := eval.DecodeTerm(def.Bytes); err != nil {
 		t.Errorf("published term: %v", err)
+	}
+	if delta.ContentAddressHex(def.Bytes) != vt.Str(t, pub, "expectedTermHash") {
+		t.Errorf("published term hash %s", delta.ContentAddressHex(def.Bytes))
 	}
 	if hex.EncodeToString(def.Bytes) != hashes[def.Name] {
 		t.Errorf("published %s does not match its termHashes entry", def.Name)
@@ -86,13 +89,16 @@ func TestSchemaDeltas(t *testing.T) {
 	// A published resolution Schema loads and round-trips, and equals its JSON form.
 	ps := vt.Obj(t, mustGet(t, f, "publishedSchema"))
 	sd := claimsDelta(t, ps)
-	sdef, found, err := eval.LoadDefinition(delta.NewSet(sd), sd.Claims.ValidFrom, vt.Str(t, ps, "schemaEntity"), eval.VocabSchema)
+	sdef, found, err := eval.LoadDefinition(mustSet(t, sd), sd.Claims.ValidFrom, vt.Str(t, ps, "schemaEntity"), eval.VocabSchema)
 	if err != nil || !found {
 		t.Fatalf("loadSchema: %v %v", found, err)
 	}
 	schema, err := eval.DecodeSchema(sdef.Bytes)
 	if err != nil {
 		t.Fatalf("published Schema: %v", err)
+	}
+	if hex.EncodeToString(sdef.Bytes) != vt.Str(t, ps, "expectedSchemaHex") || encode(t, schema.Value()) != vt.Str(t, ps, "expectedSchemaHex") {
+		t.Errorf("published Schema bytes %x", sdef.Bytes)
 	}
 	name, fromJSON, err := eval.ParseReading(mustGet(t, ps, "schemaJson"), "")
 	if err != nil || name != sdef.Name {
@@ -105,7 +111,13 @@ func TestSchemaDeltas(t *testing.T) {
 	// fix through {pinned: hash} gives the expected hyperview. The case names no fixture; the
 	// eval-expand fixture reproduces it (GUESSES.md, G53).
 	pr := vt.Obj(t, mustGet(t, f, "pinnedRef"))
-	reg, err := eval.NewRegistry(schemas)
+	// MovieWithCastRead names the reading ActorNameReading, which eval-expand.json holds.
+	ex := vt.Obj(t, vt.Load(t, "l1-eval/eval-expand.json"))
+	readings, err := eval.NewReadings(vt.List(t, mustGet(t, ex, "readings")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := eval.NewRegistry(schemas, readings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +125,7 @@ func TestSchemaDeltas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set := fixture(t, vt.Obj(t, vt.Load(t, "l1-eval/eval-expand.json")))
+	set := fixture(t, ex)
 	r, err := eval.Eval(term, eval.Env{Input: set, Registry: reg})
 	if err != nil {
 		t.Fatal(err)

@@ -31,7 +31,10 @@ func roundTrip(t *testing.T, file string) {
 		}
 		ds = append(ds, d)
 	}
-	set := delta.NewSet(ds...)
+	set, err := delta.SetOf(ds...)
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, err := pack.Pack(set)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +96,11 @@ func TestLossyDtStoredLoose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := pack.Pack(delta.NewSet(member, manifest))
+	set, err := delta.SetOf(member, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := pack.Pack(set)
 	if err != nil {
 		t.Fatal(err)
 	}

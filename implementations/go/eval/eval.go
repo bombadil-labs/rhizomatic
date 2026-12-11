@@ -3,6 +3,7 @@ package eval
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -55,12 +56,16 @@ type Env struct {
 	Anchors map[string]bool
 }
 
-// ValidAt returns the deltas of s that are valid at now (SPEC-1 §6, SPEC-2 §5).
-func ValidAt(s *delta.Set, now float64) *delta.Set {
+// ValidAt returns the deltas of s that are valid at now (SPEC-1 §6, SPEC-2 §5). now must be a
+// finite number: it refuses NaN and both infinities.
+func ValidAt(s *delta.Set, now float64) (*delta.Set, error) {
+	if math.IsNaN(now) || math.IsInf(now, 0) {
+		return nil, fmt.Errorf("eval: now must be a finite number, not %v", now)
+	}
 	return delta.Fork(s, func(d delta.Delta) bool {
 		c := d.Claims
 		return c.ValidFrom <= now && (!c.HasValidUntil || now < c.ValidUntil)
-	})
+	}), nil
 }
 
 // Eval evaluates t over env.Input.
@@ -190,8 +195,23 @@ func evalSet(t *Term, env Env) (*delta.Set, error) {
 // cannot exhaust the host stack (ERRATA-2 E26). A delta met again while its answer is still
 // open counts as not negated.
 func Negated(d *delta.Set, trusted func(delta.Delta) bool) map[string]bool {
+	return NegatedIn(d.Deltas(), trusted)
+}
+
+// NegatedIn is Negated over a list of deltas, in ascending id order. A set verifies every id,
+// so a negation cycle cannot reach Negated; this form lets a test build one with forged ids.
+func NegatedIn(ds []delta.Delta, trusted func(delta.Delta) bool) map[string]bool {
+	held := map[string]bool{}
+	var order []string
+	for _, x := range ds {
+		if !held[x.ID] {
+			held[x.ID] = true
+			order = append(order, x.ID)
+		}
+	}
+	sort.Strings(order)
 	negators := map[string][]string{} // target id -> ids of trusted negations of it
-	for _, n := range d.Deltas() {
+	for _, n := range ds {
 		if !trusted(n) {
 			continue
 		}
@@ -207,7 +227,7 @@ func Negated(d *delta.Set, trusted func(delta.Delta) bool) map[string]bool {
 		no   = 3
 	)
 	state := map[string]int{}
-	for _, start := range d.IDs() {
+	for _, start := range order {
 		if state[start] != 0 {
 			continue
 		}
@@ -241,7 +261,7 @@ func Negated(d *delta.Set, trusted func(delta.Delta) bool) map[string]bool {
 	}
 	out := map[string]bool{}
 	for id, s := range state {
-		if s == yes && d.Has(id) {
+		if s == yes && held[id] {
 			out[id] = true
 		}
 	}

@@ -498,6 +498,8 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   rejects". It holds 4 cases and 4 rejects, after E24 removed `difference`.
 - Proposed spec text: in the README: "`rejects[]`: each term MUST fail, at parse time or with an
   evaluation error over the file's fixture." Correct the count in E17.
+- Review update (finding 9, issue #260): the shared reject cannot test the sort check. This
+  witness adds its own test, `TestIntersectRefusesAnHViewOperand`, with a root.
 
 ### G36: The l1-eval cases carry no `now`, but SPEC-2 §5 requires one.
 - Where: SPEC-2 §5; `eval/eval.go`, `Eval`; `eval/vectors_test.go`, `runCases`.
@@ -712,6 +714,9 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - What the spec says: nothing.
 - Readings: the fixture of some other file, and the `termHashes` terms as the registry.
 - My choice: the `termHashes` terms as the registry, over the fixture of `eval-expand.json`.
+  Since the review, the registry checks every reading reference at build (finding 1). The term
+  `MovieWithCastRead` names the reading `ActorNameReading`, which only `eval-expand.json` holds,
+  so the test takes the readings from that file too.
 - What settled it: vector, by trial: that pair reproduces `expectedCanonicalHex`. A surprise
   too: the `MovieWithCast` term in `termHashes` is a legacy body. Its `expand` has no `reading`.
 - Proposed spec text: give the case a `fixture` key, or name the file whose fixture it uses.
@@ -779,6 +784,73 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - Proposed spec text: "`S(E)` ranges over the host selection; the validity filter at `now`
   applies to the scoped set."
 
+### G59: Is a definition delta with a repeated vocabulary pointer malformed?
+- Where: SPEC-3 §5 and §5.2; `eval/loader.go`, `LoadDefinition`.
+- The question: the selected definition carries two `.name` pointers, or two `.term` pointers.
+- What the spec says: §5 lists the four pointers of a definition. §5.2 says, for a lens binding
+  only: "Extra or duplicate pointers ... make a selected binding malformed; the reader MUST fail".
+- Readings: (a) fail, as §5.2 does for bindings; (b) take the first or the last.
+- My choice: (a). Pointers with other roles are allowed.
+- What settled it: nothing. Every definition in the vectors has one pointer of each role.
+- Proposed spec text: copy the §5.2 sentence into §5 for definitions.
+
+### G60: Does a merge fold count an unexpanded reference as a string?
+- Where: SPEC-5 §2.1 and §3; `eval/resolve.go`, `render`.
+- The question: a candidate is a delta whose one non-filing pointer targets `EntityRef(zeta)`.
+  It renders as the string `"zeta"`. `merge(max)` takes "all primitive candidates".
+- What the spec says: §2.1: "an unexpanded EntityRef renders as its entity-id string; a DeltaRef
+  renders as its delta-id string". §3: "Non-primitive candidates (§2.1 objects/arrays, and bytes
+  leaves) are skipped".
+- Readings: (a) the rendered string is a string candidate; (b) only a primitive target counts.
+- My choice: (a), since the review (finding 7). The first build chose (b) without a log entry.
+  The §3 list of skipped kinds names objects, arrays and bytes, not references.
+- What settled it: spec, read closely. No vector merges a reference.
+- Proposed spec text: "A rendered reference is a string candidate for every MergeFn."
+
+### G61: The `expected` HView of a case is a summary, in two shapes.
+- Where: `vectors/README.md`; `eval/vectors_test.go`, `hviewSummary`.
+- The question: the review asked the gate to compare every pinned output. For an HView result,
+  `expected` is not the full HView. `eval-hview.json` gives each entry as `{"id": ...}`;
+  `eval-aliased.json` gives each entry as a bare id string. Neither shows `negated`, claims or
+  expansions.
+- What the spec says: nothing. The README shows only `expectedCanonicalHex`.
+- My choice: compare the summary in the shape the file uses. The full bytes stay pinned by
+  `expectedCanonicalHex`.
+- What settled it: vector, by reading both files.
+- Proposed spec text: one summary shape, described in the README, or drop `expected` for HViews.
+
+### G62: `merge(sum)` can overflow to an infinity (issue #257).
+- Where: SPEC-5 §3, SPEC-1 §2.1; `eval/resolve.go`, `merge`.
+- The question: two finite candidates near `MaxFloat64` sum to `+Inf`. A View number must be
+  finite, and the profile cannot encode an infinity.
+- What the spec says: nothing for an overflowing fold.
+- Readings: (a) an error; (b) absent; (c) clamp. Today `ApplyPolicy` reports `+Inf` as a present
+  value, and the canonical encoding of the View then fails with "a number must be finite".
+- My choice: none yet. The steward holds the decision for the spec (#257). The code is unchanged.
+- What settled it: nothing.
+- Proposed spec text: the decision of #257.
+
+### G63: Four rules that the first build missed, and why.
+- Where: SPEC-2 §4.3, §4.8 and §5; SPEC-3 §5; SPEC-17 §5. Review findings 1 to 4 and 6.
+- The question: none; the rules were in the text. This entry records where they sit, because
+  issue #261 reports that every clean-room witness missed some of them.
+- What the spec says, and why I missed it:
+  - "Sets verify every id on insert" (finding 2) sits inside the `mask` section, SPEC-2 §4.3,
+    in a paragraph about negation cycles. It is a rule of SPEC-1 §8 sets.
+  - "`now` is a required, finite, caller-supplied number" (finding 4) is in SPEC-2 §5. I took
+    "finite" as a description, not as a check.
+  - "Registry construction rejects duplicate names, unresolved refs, and reference cycles"
+    (finding 1) is in SPEC-2 §4.8. I read it and deferred it. That was my error, not a gap.
+  - The `.defines` pointer carries `context: "definition"` (finding 3) only in the SPEC-3 §5
+    shape. No sentence says that a loader checks it on that same pointer.
+  - "The first usable pin in conjunct order is the anchor" (finding 6) is in the SPEC-17 §5
+    table. I cut the row at 400 characters when I read it. That was my reading fault.
+    "Conjunct order" for a nested `and` is my left-to-right reading.
+- What settled it: spec.
+- Proposed spec text: move the set rule to SPEC-1 §8; add "A validity read MUST refuse a
+  non-finite `now`" to SPEC-2 §5; add "The `.defines` pointer itself MUST target the schema
+  entity with context `definition`" to SPEC-3 §5; define conjunct order for nested `and`.
+
 ## Harness
 
 Nothing to report. The new CI job "Go witness (L0)" passed on head `6bffcef9`. No other job
@@ -786,13 +858,13 @@ needed a log read at that point.
 
 ## Summary
 
-Counts of "What settled it", over G1 to G58:
+Counts of "What settled it", over G1 to G63:
 
 | Value | Count | Entries |
 |---|---|---|
-| nothing | 32 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55 |
-| vector | 18 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38, G46, G50, G52–G54, G56–G58 |
-| spec | 4 | G19, G30, G34, G41 |
+| nothing | 34 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55, G59, G62 |
+| vector | 19 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38, G46, G50, G52–G54, G56–G58, G61 |
+| spec | 6 | G19, G30, G34, G41, G60, G63 |
 | contradiction | 4 | G21, G42, G45, G51 |
 | blocked | 0 | — |
 
@@ -801,8 +873,8 @@ No forbidden source was read, by accident or otherwise.
 
 The five guesses most likely to make two honest witnesses disagree:
 
-1. **G25, the lossy `dt` of a pack member.** One witness writes `dt` and fails its own unpack.
-   Another stores the member loose. The pack bytes differ for one constructible input.
+1. **G25, the lossy `dt` of a pack member** (issue #249). One witness writes `dt` and fails its
+   own unpack. Another stores the member loose. The pack bytes differ for one input.
 2. **G12, what the CBOR reader refuses.** A lenient reader accepts a non-canonical float or
    unsorted keys. A strict reader refuses them. They admit different packs and images.
 3. **G7 and G8, the form of a DeltaRef hash and an empty entity id.** One witness admits
@@ -812,5 +884,5 @@ The five guesses most likely to make two honest witnesses disagree:
 5. **G47, `absentAs` over present entries.** `absentAs(c, merge(sum))` over string values gives
    `c` in one reading and an absent property in the other. The View bytes differ.
 
-Next in line: G28 (one id held signed and unsigned) and G51 (the rootless `group` of four
-`eval-time.json` cases, which a harness must work around).
+Next in line: G60 (a rendered reference in a merge fold), G28 (one id held signed and
+unsigned), and G51 (the rootless `group` of four `eval-time.json` cases).

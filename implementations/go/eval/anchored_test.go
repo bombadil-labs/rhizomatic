@@ -48,7 +48,7 @@ func TestEvalAnchored(t *testing.T) {
 		return out
 	}
 	schemas, _ := f.Get("schemas")
-	reg, err := eval.NewRegistry(vt.List(t, schemas))
+	reg, err := eval.NewRegistry(vt.List(t, schemas), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,11 @@ func TestEvalAnchored(t *testing.T) {
 			t.Errorf("read %s: members %v, want %v", name, names(members), want)
 		}
 		// The same term over the whole set gives the same bytes (SPEC-17 §6, the theorem).
-		full := eval.Env{Input: eval.ValidAt(set, now), Root: root, HasRoot: true, Registry: reg}
+		valid, err := eval.ValidAt(set, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		full := eval.Env{Input: valid, Root: root, HasRoot: true, Registry: reg}
 		fr, err := eval.Eval(term, full)
 		if err != nil || encode(t, fr.Canonical()) != vt.Str(t, c, "expectedCanonicalHex") {
 			t.Errorf("read %s: whole-set evaluation differs (%v)", name, err)

@@ -15,8 +15,10 @@ SPEC-16 materialization vectors.
 
 - Go 1.27.5, standard library only. No module dependency, so no `go.sum`.
 - From this directory: `test -z "$(gofmt -l .)"`, `go vet ./...`, `go test ./...`.
-- CI runs the same three steps in the job "Go witness (L0)" of `.github/workflows/ci.yml`.
+- CI runs the same three steps in the job "Go witness (L1)" of `.github/workflows/ci.yml`.
 - `node tools/check-all.mjs go` from the repo root runs the checks of `witness.json`.
+- `RHIZOMATIC_VECTORS_DIR=<dir> go test ./...` runs the tests over another copy of `vectors/`.
+  Use it to damage a pinned output in a scratch copy and see the gate turn red.
 
 ## Layout
 

@@ -448,7 +448,9 @@ func Unpack(b []byte) (*delta.Set, error) {
 		if envelopes[i], err = r.full(rec); err != nil {
 			return nil, err
 		}
-		out.Add(envelopes[i])
+		if err := out.Add(envelopes[i]); err != nil {
+			return nil, err
+		}
 	}
 	looseRecs, err := section("loose")
 	if err != nil {
@@ -459,7 +461,9 @@ func Unpack(b []byte) (*delta.Set, error) {
 		if err != nil {
 			return nil, err
 		}
-		out.Add(d)
+		if err := out.Add(d); err != nil {
+			return nil, err
+		}
 	}
 	memRecs, err := section("members")
 	if err != nil {
@@ -515,7 +519,9 @@ func Unpack(b []byte) (*delta.Set, error) {
 		if err != nil {
 			return nil, err
 		}
-		out.Add(d)
+		if err := out.Add(d); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

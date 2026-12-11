@@ -254,7 +254,7 @@ jobs:
   go:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: Go witness (L0)
+    name: Go witness (L1)
     runs-on: ubuntu-latest
     defaults:
       run:

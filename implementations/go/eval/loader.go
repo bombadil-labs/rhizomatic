@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/bombadil-labs/rhizomatic/implementations/go/cbor"
 	"github.com/bombadil-labs/rhizomatic/implementations/go/delta"
@@ -35,15 +36,23 @@ type Definition struct {
 // with pick(byTimestamp desc) and the ascending-id tiebreak (SPEC-3 §5, §5.1). found is false
 // when no definition survives.
 func LoadDefinition(set *delta.Set, now float64, entity, vocab string) (Definition, bool, error) {
-	env := Env{Input: ValidAt(set, now), Root: entity, HasRoot: true}
+	valid, err := ValidAt(set, now)
+	if err != nil {
+		return Definition{}, false, err
+	}
+	env := Env{Input: valid, Root: entity, HasRoot: true}
 	r, err := Eval(Bootstrap, env)
 	if err != nil {
 		return Definition{}, false, err
 	}
 	var entries []Entry
+	// The .defines pointer itself must target the entity with context "definition". Another
+	// pointer that files the delta under "definition" does not make it a definition (SPEC-3 §5).
 	for _, e := range r.HView.Props["definition"] {
 		for _, p := range e.Delta.Claims.Pointers {
-			if p.Role == vocab+".defines" && p.Target.Kind == delta.KindEntity && p.Target.ID == entity {
+			t := p.Target
+			if p.Role == vocab+".defines" && t.Kind == delta.KindEntity && t.ID == entity &&
+				t.HasContext && t.Context == "definition" {
 				entries = append(entries, e)
 				break
 			}
@@ -63,7 +72,14 @@ func LoadDefinition(set *delta.Set, now float64, entity, vocab string) (Definiti
 	d := cands[0].entry.Delta
 	def := Definition{Delta: d}
 	var haveName, haveAlg, haveTerm bool
+	count := map[string]int{}
 	for _, p := range d.Claims.Pointers {
+		count[p.Role]++
+		if count[p.Role] > 1 && strings.HasPrefix(p.Role, vocab+".") {
+			// A selected definition with a repeated vocabulary pointer is malformed; the loader
+			// fails rather than pick one (GUESSES.md, G59).
+			return Definition{}, false, fmt.Errorf("eval: a definition repeats %s", p.Role)
+		}
 		switch p.Role {
 		case vocab + ".name":
 			def.Name, haveName = p.Target.Str, p.Target.Kind == delta.KindString

@@ -16,8 +16,7 @@ func negator(id, target string) delta.Delta {
 // "On revisiting an in-progress delta, both evaluators return 'not negated'." The walk starts
 // at the smallest id, so "a" is revisited while open and counts as standing.
 func TestNegationCycleRevisitIsNotNegated(t *testing.T) {
-	s := delta.NewSet(negator("a", "b"), negator("b", "a"))
-	got := eval.Negated(s, func(delta.Delta) bool { return true })
+	got := eval.NegatedIn([]delta.Delta{negator("a", "b"), negator("b", "a")}, func(delta.Delta) bool { return true })
 	if got["a"] || !got["b"] {
 		t.Fatalf("got %v, want only b negated", got)
 	}
@@ -31,12 +30,12 @@ func TestNegationLongChain(t *testing.T) {
 	for i := range ids {
 		ids[i] = string(rune('A'+i%26)) + itoa(i)
 	}
-	s := delta.NewSet(delta.Delta{ID: ids[0], Claims: delta.Claims{Author: "x",
-		Pointers: []delta.Pointer{{Role: "r", Target: delta.Str("v")}}}})
+	ds := []delta.Delta{{ID: ids[0], Claims: delta.Claims{Author: "x",
+		Pointers: []delta.Pointer{{Role: "r", Target: delta.Str("v")}}}}}
 	for i := 1; i <= n; i++ {
-		s.Add(negator(ids[i], ids[i-1]))
+		ds = append(ds, negator(ids[i], ids[i-1]))
 	}
-	got := eval.Negated(s, func(delta.Delta) bool { return true })
+	got := eval.NegatedIn(ds, func(delta.Delta) bool { return true })
 	if got[ids[0]] != (n%2 == 1) {
 		t.Fatalf("head negated=%v for a chain of %d negations", got[ids[0]], n)
 	}

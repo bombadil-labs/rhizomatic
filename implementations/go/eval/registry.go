@@ -12,8 +12,10 @@ type Registry struct {
 }
 
 // NewRegistry builds a registry from HyperSchemas {name, alg, body} in the JSON profile. It
-// rejects a duplicate name and an alg other than 1. It does not yet check refs or cycles.
-func NewRegistry(schemas []any) (*Registry, error) {
+// refuses a duplicate name, an alg other than 1, a schema or reading reference that does not
+// resolve, and a cycle of schema references (SPEC-2 §4.5, §4.8; SPEC-3 §3). readings may be
+// nil when no body names a reading.
+func NewRegistry(schemas []any, readings *Readings) (*Registry, error) {
 	r := &Registry{byName: map[string]*Term{}, byHash: map[string]*Term{}}
 	for i, s := range schemas {
 		path := childIndex("", i)
@@ -53,7 +55,83 @@ func NewRegistry(schemas []any) (*Registry, error) {
 		}
 		r.byHash[h] = body
 	}
+	if err := r.check(readings); err != nil {
+		return nil, err
+	}
 	return r, nil
+}
+
+// refs returns the schema references and the reading references of a body.
+func refs(t *Term, schemas *[]SchemaRef, readings *[]SchemaRef) {
+	if t == nil {
+		return
+	}
+	if t.Op == "expand" || t.Op == "fix" {
+		*schemas = append(*schemas, t.Schema)
+	}
+	if t.Op == "expand" && t.HasReading {
+		*readings = append(*readings, t.Reading)
+	}
+	for _, sub := range []*Term{t.In, t.Left, t.Right} {
+		refs(sub, schemas, readings)
+	}
+}
+
+// check resolves every reference of every body, then refuses a cycle by a depth-first walk.
+func (r *Registry) check(readings *Readings) error {
+	edges := map[*Term][]*Term{}
+	for name, body := range r.byName {
+		var srefs, rrefs []SchemaRef
+		refs(body, &srefs, &rrefs)
+		for _, ref := range srefs {
+			target, err := r.Lookup(ref)
+			if err != nil {
+				return fmt.Errorf("eval: schema %q: unresolved reference: %v", name, err)
+			}
+			edges[body] = append(edges[body], target)
+		}
+		for _, ref := range rrefs {
+			if _, _, err := readings.lookup(ref); err != nil {
+				return fmt.Errorf("eval: schema %q: unresolved reading: %v", name, err)
+			}
+		}
+	}
+	const (
+		open = 1
+		done = 2
+	)
+	state := map[*Term]int{}
+	var visit func(t *Term) error
+	visit = func(t *Term) error {
+		switch state[t] {
+		case open:
+			return errors.New("eval: the schema references form a cycle")
+		case done:
+			return nil
+		}
+		state[t] = open
+		for _, next := range edges[t] {
+			if err := visit(next); err != nil {
+				return err
+			}
+		}
+		state[t] = done
+		return nil
+	}
+	for _, name := range sortedKeysOf(r.byName) {
+		if err := visit(r.byName[name]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sortedKeysOf(m map[string]*Term) []string {
+	keys := map[string]bool{}
+	for k := range m {
+		keys[k] = true
+	}
+	return sortedKeys(keys)
 }
 
 // Lookup resolves a SchemaRef to its body.
