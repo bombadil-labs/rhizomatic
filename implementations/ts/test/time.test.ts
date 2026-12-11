@@ -19,12 +19,14 @@ const doc = JSON.parse(
   cases: Array<{
     name: string;
     now: number;
+    root?: string;
     input: string[];
     term: unknown;
     expectedCanonicalHex: string;
     expectedIds?: string[];
     expectedView?: unknown;
   }>;
+  rejects: Array<{ name: string; now: string; input: string[]; term: unknown }>;
   expiringDefinitions: Array<{
     kind: "hyperschema" | "schema";
     entity: string;
@@ -50,7 +52,7 @@ describe("vNext validity and Schema order vectors", () => {
       const term = parseTerm(c.term);
       for (const names of [c.input, [...c.input].reverse()]) {
         const input = DeltaSet.from(names.map((name) => fixture[name]!));
-        const result = evalTerm(term, input, c.now, "entity:time");
+        const result = evalTerm(term, input, c.now, c.root);
         expect(resultCanonicalHex(result)).toBe(c.expectedCanonicalHex);
         if (c.expectedIds !== undefined) {
           expect(result.sort).toBe("dset");
@@ -61,6 +63,22 @@ describe("vNext validity and Schema order vectors", () => {
           if (result.sort === "view") expect(viewToJson(result.view)).toEqual(c.expectedView);
         }
       }
+    });
+  }
+
+  // vectors/README.md, "Non-finite numbers": a `now` of "NaN", "Infinity" or "-Infinity" stands
+  // for that IEEE-754 value. The runner passes the number, never the string.
+  const NON_FINITE: Record<string, number> = {
+    NaN: Number.NaN,
+    Infinity: Number.POSITIVE_INFINITY,
+    "-Infinity": Number.NEGATIVE_INFINITY,
+  };
+  for (const r of doc.rejects) {
+    it(`rejects: ${r.name}`, () => {
+      const now = NON_FINITE[r.now];
+      expect(now, `${r.name}: a spelled non-finite now`).toBeDefined();
+      const input = DeltaSet.from(r.input.map((name) => fixture[name]!));
+      expect(() => evalTerm(parseTerm(r.term), input, now!)).toThrow(/finite/);
     });
   }
 

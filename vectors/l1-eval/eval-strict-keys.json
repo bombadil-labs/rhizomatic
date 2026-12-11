@@ -196,11 +196,11 @@
     {
       "name": "schemaref-unknown-key",
       "spec": "SPEC-2 §8 / E19 (E13 pinned refs)",
-      "reason": "`pinned` is the only key of an object schema ref",
+      "reason": "`pinned` is the only key of an object schema ref. The pin is a well-formed term hash, so only the extra key `name` can refuse the term (issue #260)",
       "term": {
         "op": "fix",
         "schema": {
-          "pinned": "1e20aa",
+          "pinned": "1e20aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "name": "S"
         },
         "entity": "e"

@@ -1,5 +1,5 @@
 {
-  "note": "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time).",
+  "note": "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time). A reject with `root` is evaluated at that root. A reject with `forgedDelta` adds that delta, with its given id, to the fixture: the set must refuse it on insert (SPEC-2 §4.3).",
   "fixture": {
     "note": "identical to eval-basic.json — the same 8 content-addressed deltas",
     "deltas": [
@@ -353,7 +353,8 @@
     {
       "name": "intersect-hview-operand-rejected",
       "spec": "SPEC-2 §4.9 + E9 (operands are DSet-sort; a group result is HView-sort)",
-      "reason": "intersect operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting)",
+      "reason": "intersect operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting). The root is given, so `group` succeeds and only the sort check can refuse the term (issue #260)",
+      "root": "movie:matrix",
       "term": {
         "op": "intersect",
         "left": "input",
@@ -373,6 +374,33 @@
         "of": "input",
         "without": "input"
       }
+    },
+    {
+      "name": "forged-id-rejected",
+      "spec": "SPEC-2 §4.3 (sets verify every id on insert) / SPEC-4 §2 (reject, never repair) / issue #261",
+      "reason": "`forgedDelta` has valid claims, but its id is the content address of other claims (the same tag with the value `action`). The input set must refuse it on insert, never keep it under the given id or recompute the id. The term is `input`, so nothing else can refuse the case",
+      "forgedDelta": {
+        "id": "1e20827796ca1f2d9178944e7bb38f54654854c06758de12ae5c9f28024101257f03",
+        "claims": {
+          "timestamp": 700,
+          "validFrom": 700,
+          "author": "did:key:zCarol",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "movie:matrix",
+                "context": "tag"
+              }
+            },
+            {
+              "role": "value",
+              "target": "cyberpunk"
+            }
+          ]
+        }
+      },
+      "term": "input"
     }
   ]
 }

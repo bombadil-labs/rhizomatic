@@ -33,6 +33,9 @@ vectors/
     eval-distinct.json     all(order, distinct: true) — opt-in value-dedup at the resolve boundary
                            (ERRATA-5 R9): order-then-first-occurrence, equality = canonical View bytes
     eval-parse-errors.json stable kind and JSON Pointer for rejected Term/Pred inputs (SPEC-2 §8)
+    eval-setalgebra.json   intersect (SPEC-2 §4.9) + rejects: unknown and removed ops, an HView
+                           operand at a given root, a delta whose id does not match its claims
+    eval-time.json         validity at an explicit now (SPEC-2 §5) + rejects: a non-finite now
   l2-reactor/
     governed.json         governed author/validity slices and indexed timed-negation witnesses
   l3-schema/
@@ -220,6 +223,65 @@ implementations, which is how silent divergence starts).
 
 `expectedCanonicalHex` is the canonical serialization of the result (HyperView or View). Two
 implementations are at parity when both reproduce it byte-for-byte.
+
+A case or a reject that holds `root` is evaluated at that root. A case without `root` is evaluated
+with no root. A `group` with no root is an evaluation error (ERRATA-2 E9).
+
+### Rejects (`l1-eval/`)
+
+A file's `rejects` list holds inputs that a witness MUST refuse. Error text is not pinned. A reject
+names one rule. The rest of the reject is valid, so only that rule can refuse it (issue #260). The
+fields that a reject can hold:
+
+- `term`: the term to parse and evaluate over the file's fixture.
+- `root`: the root of the evaluation. Without it, a `group` fails for E9, not for the named rule.
+- `schemas`: the reject's own registry, in place of the file's.
+- `forgedDelta` (`eval-setalgebra.json`): `{ id, claims }`. The claims are valid, but `id` is the
+  content address of other claims. Insert this delta, with its given `id`, into the input set with
+  the fixture deltas. Do not recompute the id in the runner. The set MUST refuse it on insert
+  (SPEC-2 §4.3, "Sets verify every id on insert").
+- `now`, `input` (`eval-time.json`): the time of the read and the fixture deltas that it reads.
+  Each `now` there is a spelled non-finite number (next section). The read MUST refuse it
+  (SPEC-2 §5).
+
+### Non-finite numbers
+
+JSON cannot hold NaN or an infinity. A field that holds a number holds one of these three strings
+when the vector needs a non-finite value:
+
+| String | Value |
+|---|---|
+| `"NaN"` | IEEE-754 NaN |
+| `"Infinity"` | IEEE-754 +Infinity |
+| `"-Infinity"` | IEEE-754 −Infinity |
+
+- The runner converts the string to the host's IEEE-754 value, then passes that value. It never
+  passes the string. A witness that refuses the string as "not a number" passes the case for the
+  wrong reason.
+- A field holds no other string in place of a number. A runner refuses any other string.
+- A host that has no such value (the BEAM has no NaN or infinite float) passes the value that it
+  uses in its place. Its evaluator MUST refuse that value.
+- Today only the `now` of the `eval-time.json` rejects uses this form.
+
+## Conformance checklist for a new witness
+
+A witness can pass every file and still compare nothing. Four witnesses did that with the JSON
+`expectedView` (issue #261). Do these checks once, when a runner is new or changes:
+
+1. **Count.** Each runner counts the cases and the rejects of its file. A file with a missing or
+   renamed top-level key fails the gate. It never runs zero checks.
+2. **Compare every pinned output.** A case can pin `expectedCanonicalHex`, `expectedView`,
+   `expectedIds`, `expected`, `leafCanonicalHex`, `termHash` and the fixture `id`s. Compare each one
+   that the case holds.
+3. **Mutate the expected values.** Replace each expected value with a wrong one, one at a time: flip
+   a hex digit, change a View leaf, add 1 to a number. The gate MUST turn red for each. Then rename
+   each top-level key of the file. The gate MUST turn red for each. Work in a scratch copy of
+   `vectors/`, or keep a backup of the file and compare the bytes after you restore it.
+4. **Read every field of a reject.** Pass `root`, `schemas`, `forgedDelta` and `now` as the rejects
+   section says.
+5. **Mutate the rule of each reject.** Remove the check that the reject names from your witness.
+   The reject MUST turn red. A crash of the host (a type error, a null reference) is not a refusal.
+   Make the runner tell the two apart.
 
 ## Rules
 

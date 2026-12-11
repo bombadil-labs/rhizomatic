@@ -64,8 +64,9 @@ describe("l1-eval vectors (select/union/mask)", () => {
 });
 
 // Set algebra over delta-sets: intersect (SPEC-2 §4.9, ERRATA-2 E17). `rejects` pins the §8
-// fail-closed guards — parse-time (unknown op, removed op, wrong operand keys) and eval-time (HView
-// operand, E9), so the guard drives parse ∘ eval and asserts a throw either way.
+// fail-closed guards — parse-time (unknown op, removed op, wrong operand keys), eval-time (HView
+// operand, E9, at the reject's `root`) and insert-time (a `forgedDelta` whose id does not match its
+// claims, SPEC-2 §4.3), so the guard drives insert ∘ parse ∘ eval and asserts a throw either way.
 const evalSetAlgebra = JSON.parse(
   readFileSync(resolve(here, "../../../vectors/l1-eval/eval-setalgebra.json"), "utf8"),
 ) as {
@@ -76,7 +77,12 @@ const evalSetAlgebra = JSON.parse(
     expected: { ids: string[]; negated?: string[] };
     expectedCanonicalHex: string;
   }>;
-  rejects: Array<{ name: string; term: unknown }>;
+  rejects: Array<{
+    name: string;
+    term: unknown;
+    root?: string;
+    forgedDelta?: { id: string; claims: unknown };
+  }>;
 };
 
 const setAlgebraSet = DeltaSet.from(
@@ -103,7 +109,25 @@ describe("l1-eval set algebra vectors (intersect)", () => {
 
   for (const r of evalSetAlgebra.rejects) {
     it(`rejects: ${r.name}`, () => {
-      expect(() => evalTerm(parseTerm(r.term), setAlgebraSet, 1_000_000_000_000_000)).toThrow();
+      // The forged delta keeps its given id: the set, not this runner, must check it.
+      const forged =
+        r.forgedDelta === undefined
+          ? []
+          : [{ id: r.forgedDelta.id, claims: parseClaims(r.forgedDelta.claims) }];
+      let refusal: unknown;
+      try {
+        evalTerm(
+          parseTerm(r.term),
+          DeltaSet.from([...setAlgebraSet, ...forged]),
+          1_000_000_000_000_000,
+          r.root,
+        );
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal, "the term must be refused").toBeInstanceOf(Error);
+      // A crash is not a refusal: a missing sort check fails as a TypeError (issue #260).
+      expect(refusal).not.toBeInstanceOf(TypeError);
     });
   }
 });

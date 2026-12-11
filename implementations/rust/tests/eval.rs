@@ -126,18 +126,37 @@ fn set_algebra_vectors() {
     }
 }
 
-/// The §8 fail-closed guards: rejection is either parse-time (unknown op, wrong operand keys) or
-/// eval-time (HView operand, E9) — so drive parse ∘ eval and assert the term is rejected somewhere,
-/// never partially evaluated.
+/// The §8 fail-closed guards: rejection is parse-time (unknown op, wrong operand keys), eval-time
+/// (HView operand, E9, at the reject's `root`) or insert-time (a `forgedDelta` whose id does not
+/// match its claims, SPEC-2 §4.3) — so drive insert ∘ parse ∘ eval and assert the term is rejected
+/// somewhere, never partially evaluated.
 #[test]
 fn set_algebra_rejects() {
     let doc = load_eval_set_algebra();
-    let input = fixture_set(&doc);
+    let fixture: Vec<Delta> = doc["fixture"]["deltas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| make_delta(parse_claims(&d["claims"]).unwrap(), None).unwrap())
+        .collect();
     for r in doc["rejects"].as_array().unwrap() {
         let name = r["name"].as_str().unwrap();
-        let rejected = match parse_term(&r["term"]) {
+        let root = r.get("root").map(|v| v.as_str().unwrap());
+        // The forged delta keeps its given id: the set, not this runner, must check it.
+        let mut deltas = fixture.clone();
+        if let Some(forged) = r.get("forgedDelta") {
+            deltas.push(Delta {
+                id: forged["id"].as_str().unwrap().to_string(),
+                claims: parse_claims(&forged["claims"]).unwrap(),
+                sig: None,
+            });
+        }
+        let rejected = match DeltaSet::from_deltas(deltas) {
             Err(_) => true,
-            Ok(t) => eval_term(&t, &input, None, None, None).is_err(),
+            Ok(input) => match parse_term(&r["term"]) {
+                Err(_) => true,
+                Ok(t) => eval_term(&t, &input, root, None, None).is_err(),
+            },
         };
         assert!(rejected, "expected rejection for {name}");
     }
