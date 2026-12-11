@@ -1611,23 +1611,33 @@ const strictKeyRejects: Array<{ name: string; spec: string; reason: string; term
   },
 ];
 
+// Each reject pins its SPEC-2 §8 diagnostic, so a witness cannot pass it with another refusal
+// (review of #267). The path of an invalid-shape diagnostic is left out: for an ambiguous one-of,
+// Rust gives "" while TS, Python, Go, Elixir and Haskell give the node's path.
+const strictKeyErrors = new Map<string, { kind: string; path?: string }>();
 for (const r of strictKeyRejects) {
-  let rejected = false;
+  let caught: unknown;
   try {
     parseTerm(r.term);
-  } catch {
-    rejected = true;
+  } catch (error) {
+    caught = error;
   }
-  if (!rejected) {
+  if (!(caught instanceof ParseError)) {
     throw new Error(`strict-key reject "${r.name}" was accepted; §8 fail-closed is violated (#25)`);
   }
+  strictKeyErrors.set(
+    r.name,
+    caught.kind === "invalid-shape"
+      ? { kind: caught.kind }
+      : { kind: caught.kind, path: caught.path },
+  );
 }
 // Control (issue #260): without its extra key, the pinned ref of schemaref-unknown-key parses.
 parseTerm({ op: "fix", schema: { pinned: `1e20${"aa".repeat(32)}` }, entity: "e" });
 
 const strictKeyOut = {
-  note: "Fail-closed KEY parsing (SPEC-2 §8, ERRATA-2 E19, issue #25). The §8 rule always covered unrecognized tags; these pin the same discipline over unknown object KEYS and over ambiguous tag multiplicity (two arms of a one-of node both present). Every case is a whole Term: a conformant `parseTerm` MUST reject it, loudly, before evaluation. Error text is NOT normative — only the rejection is. Verified to reject at generation time.",
-  rejects: strictKeyRejects,
+  note: "Fail-closed KEY parsing (SPEC-2 §8, ERRATA-2 E19, issue #25). The §8 rule always covered unrecognized tags; these pin the same discipline over unknown object KEYS and over ambiguous tag multiplicity (two arms of a one-of node both present). Every case is a whole Term: a conformant `parseTerm` MUST reject it, loudly, before evaluation. `error` pins the SPEC-2 §8 kind, and the JSON Pointer path where one is given; error text is NOT normative. Verified to reject at generation time.",
+  rejects: strictKeyRejects.map((r) => ({ ...r, error: strictKeyErrors.get(r.name)! })),
 };
 writeFileSync(
   resolve(evalDir, "eval-strict-keys.json"),

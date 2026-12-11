@@ -136,8 +136,12 @@ class ParseFiles(unittest.TestCase):
         self.assertEqual(len(vector["rejects"]), 24)
         for case in vector["rejects"]:
             with self.subTest(case["name"]):
-                with self.assertRaises(ParseError):
+                with self.assertRaises(ParseError) as caught:
                     parse_term(case["term"])
+                # The pinned SPEC-2 section 8 kind, and the path where one is pinned.
+                self.assertEqual(caught.exception.kind, case["error"]["kind"])
+                if "path" in case["error"]:
+                    self.assertEqual(caught.exception.path, case["error"]["path"])
 
 
 class Negation(unittest.TestCase):

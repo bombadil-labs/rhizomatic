@@ -1,5 +1,5 @@
 {
-  "note": "Fail-closed KEY parsing (SPEC-2 §8, ERRATA-2 E19, issue #25). The §8 rule always covered unrecognized tags; these pin the same discipline over unknown object KEYS and over ambiguous tag multiplicity (two arms of a one-of node both present). Every case is a whole Term: a conformant `parseTerm` MUST reject it, loudly, before evaluation. Error text is NOT normative — only the rejection is. Verified to reject at generation time.",
+  "note": "Fail-closed KEY parsing (SPEC-2 §8, ERRATA-2 E19, issue #25). The §8 rule always covered unrecognized tags; these pin the same discipline over unknown object KEYS and over ambiguous tag multiplicity (two arms of a one-of node both present). Every case is a whole Term: a conformant `parseTerm` MUST reject it, loudly, before evaluation. `error` pins the SPEC-2 §8 kind, and the JSON Pointer path where one is given; error text is NOT normative. Verified to reject at generation time.",
   "rejects": [
     {
       "name": "term-unknown-key",
@@ -10,6 +10,10 @@
         "pred": "true",
         "in": "input",
         "junk": 1
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/junk"
       }
     },
     {
@@ -28,6 +32,10 @@
           "key": "byRole",
           "in": "input"
         }
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/readng"
       }
     },
     {
@@ -39,6 +47,10 @@
         "schema": "S",
         "entity": "e",
         "root": "e"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/root"
       }
     },
     {
@@ -56,6 +68,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/match/value"
       }
     },
     {
@@ -73,6 +89,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/hasPointer/targetRole"
       }
     },
     {
@@ -90,6 +110,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/hasPointer/role/caseInsensitive"
       }
     },
     {
@@ -109,6 +133,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/hasPointer/role/aliased/depth"
       }
     },
     {
@@ -129,6 +157,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/hasPointer/targetValue/vcmp/const"
       }
     },
     {
@@ -148,6 +180,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/inView/depth"
       }
     },
     {
@@ -167,6 +203,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/inView/extract/path"
       }
     },
     {
@@ -179,6 +219,10 @@
           "extra": true
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/key/extra"
       }
     },
     {
@@ -191,6 +235,10 @@
           "const": "p"
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/key/const"
       }
     },
     {
@@ -204,6 +252,10 @@
           "name": "S"
         },
         "entity": "e"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/schema/name"
       }
     },
     {
@@ -223,6 +275,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/pred/match/const/default"
       }
     },
     {
@@ -241,6 +297,10 @@
           "policies": {}
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/schema/policies"
       }
     },
     {
@@ -264,6 +324,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/schema/default/absentAs/else"
       }
     },
     {
@@ -287,6 +351,10 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/schema/default/pick/order/byPred/else"
       }
     },
     {
@@ -304,6 +372,9 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "invalid-shape"
       }
     },
     {
@@ -321,6 +392,9 @@
           "not": "true"
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "invalid-shape"
       }
     },
     {
@@ -344,6 +418,9 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "invalid-shape"
       }
     },
     {
@@ -366,6 +443,9 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "invalid-shape"
       }
     },
     {
@@ -384,6 +464,9 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "invalid-shape"
       }
     },
     {
@@ -403,6 +486,9 @@
           }
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "invalid-shape"
       }
     },
     {
@@ -416,6 +502,10 @@
           "drop": true
         },
         "in": "input"
+      },
+      "error": {
+        "kind": "unknown-key",
+        "path": "/policy/drop"
       }
     }
   ]

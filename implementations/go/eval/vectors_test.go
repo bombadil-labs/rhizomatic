@@ -2,6 +2,7 @@ package eval_test
 
 import (
 	"encoding/hex"
+	"errors"
 	"math"
 	"sort"
 	"testing"
@@ -223,8 +224,9 @@ func ViewIDs(r eval.Result) []any {
 // runRejects checks that every term of rejects[] fails closed: at parse time, or with an
 // evaluation error over the file's fixture (GUESSES.md, G35). A reject with "root" evaluates at
 // that root. A reject with "forgedDelta" adds that delta, with its given id, to the fixture: the
-// set must refuse it on insert (SPEC-2 §4.3).
-func runRejects(t *testing.T, file string) {
+// set must refuse it on insert (SPEC-2 §4.3). want is the number of rejects that the file holds,
+// so that an emptied list fails.
+func runRejects(t *testing.T, file string, want int) {
 	f := vt.Obj(t, vt.Load(t, file))
 	set := delta.NewSet()
 	if f.Has("fixture") {
@@ -238,6 +240,9 @@ func runRejects(t *testing.T, file string) {
 		}
 	}
 	rejects, _ := f.Get("rejects")
+	if got := len(vt.List(t, rejects)); got != want {
+		t.Errorf("%s holds %d rejects, want %d", file, got, want)
+	}
 	for _, item := range vt.List(t, rejects) {
 		c := vt.Obj(t, item)
 		name := vt.Str(t, c, "name")
@@ -300,7 +305,7 @@ func TestEvalBasic(t *testing.T) { runCases(t, "l1-eval/eval-basic.json") }
 
 func TestEvalSetAlgebra(t *testing.T) {
 	runCases(t, "l1-eval/eval-setalgebra.json")
-	runRejects(t, "l1-eval/eval-setalgebra.json")
+	runRejects(t, "l1-eval/eval-setalgebra.json", 6)
 }
 
 func TestEvalHView(t *testing.T) { runCases(t, "l1-eval/eval-hview.json") }
@@ -311,18 +316,18 @@ func TestEvalHoles(t *testing.T) { runCases(t, "l1-eval/eval-holes.json") }
 
 func TestEvalResolve(t *testing.T) {
 	runCases(t, "l1-eval/eval-resolve.json")
-	runRejects(t, "l1-eval/eval-resolve.json")
+	runRejects(t, "l1-eval/eval-resolve.json", 1)
 }
 
 func TestEvalExpand(t *testing.T) { runCases(t, "l1-eval/eval-expand.json") }
 func TestEvalBytes(t *testing.T)  { runCases(t, "l1-eval/eval-bytes.json") }
 func TestEvalDistinct(t *testing.T) {
 	runCases(t, "l1-eval/eval-distinct.json")
-	runRejects(t, "l1-eval/eval-distinct.json")
+	runRejects(t, "l1-eval/eval-distinct.json", 3)
 }
 func TestEvalRelational(t *testing.T) {
 	runCases(t, "l1-eval/eval-relational.json")
-	runRejects(t, "l1-eval/eval-relational.json")
+	runRejects(t, "l1-eval/eval-relational.json", 3)
 }
 
 func TestEvalTime(t *testing.T) {
@@ -438,11 +443,22 @@ func TestEvalStrictKeys(t *testing.T) {
 		c := vt.Obj(t, item)
 		name := vt.Str(t, c, "name")
 		tv, _ := c.Get("term")
-		if _, err := eval.ParseTerm(tv); err == nil {
-			t.Errorf("%s: parsed; the parser must refuse it", name)
-		} else {
-			t.Logf("%s: refused at parse: %v", name, err)
+		_, err := eval.ParseTerm(tv)
+		var pe *eval.ParseError
+		if !errors.As(err, &pe) {
+			t.Errorf("%s: the parser must refuse it with a diagnostic, got %v", name, err)
+			continue
 		}
+		// The pinned SPEC-2 §8 kind, and the path where one is pinned.
+		ev, _ := c.Get("error")
+		eo := vt.Obj(t, ev)
+		if pe.Kind != vt.Str(t, eo, "kind") {
+			t.Errorf("%s: kind %s, want %s", name, pe.Kind, vt.Str(t, eo, "kind"))
+		}
+		if eo.Has("path") && pe.Path != vt.Str(t, eo, "path") {
+			t.Errorf("%s: path %q, want %q", name, pe.Path, vt.Str(t, eo, "path"))
+		}
+		t.Logf("%s: refused at parse: %v", name, err)
 	}
 }
 

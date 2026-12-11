@@ -140,7 +140,9 @@ fn set_algebra_rejects() {
         .map(|d| make_delta(parse_claims(&d["claims"]).unwrap(), None).unwrap())
         .collect();
     let input = DeltaSet::from_deltas(fixture.clone()).unwrap();
-    for r in doc["rejects"].as_array().unwrap() {
+    let rejects = doc["rejects"].as_array().unwrap();
+    assert_eq!(rejects.len(), 6, "eval-setalgebra.json rejects");
+    for r in rejects {
         let name = r["name"].as_str().unwrap();
         if let Some(forged) = r.get("forgedDelta") {
             // The set itself must refuse the forged delta on insert, not a later step (SPEC-2
@@ -217,7 +219,9 @@ fn relational_vectors() {
 fn relational_rejects() {
     let doc = load_eval_relational();
     let input = fixture_set(&doc);
-    for r in doc["rejects"].as_array().unwrap() {
+    let rejects = doc["rejects"].as_array().unwrap();
+    assert_eq!(rejects.len(), 3, "eval-relational.json rejects");
+    for r in rejects {
         let name = r["name"].as_str().unwrap();
         let rejected = match parse_term(&r["term"]) {
             Err(_) => true,

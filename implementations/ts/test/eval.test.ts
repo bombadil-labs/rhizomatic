@@ -192,6 +192,9 @@ describe("l1-eval relational-completeness vectors", () => {
     expect(a?.expectedCanonicalHex).toBe(b?.expectedCanonicalHex);
   });
 
+  it("holds 3 rejects", () => {
+    expect(evalRelational.rejects).toHaveLength(3);
+  });
   for (const r of evalRelational.rejects) {
     it(`rejects: ${r.name}`, () => {
       expect(() => evalTerm(parseTerm(r.term), relationalSet, 1_000_000_000_000_000)).toThrow();

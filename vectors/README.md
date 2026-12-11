@@ -237,6 +237,10 @@ fields that a reject can hold:
 - `term`: the term to parse and evaluate over the file's fixture.
 - `root`: the root of the evaluation. Without it, a `group` fails for E9, not for the named rule.
 - `schemas`: the reject's own registry, in place of the file's.
+- `error` (`eval-strict-keys.json`): the SPEC-2 §8 diagnostic, as in `eval-parse-errors.json`. The
+  parser MUST refuse the term with this `kind`, and at this JSON Pointer `path` where one is given.
+  A runner asserts both. A refusal with another kind or path is a refusal for another reason. The
+  path of an `invalid-shape` (an ambiguous one-of) is not pinned yet: the witnesses disagree on it.
 - `forgedDelta` (`eval-setalgebra.json`): `{ id, claims }`. The claims are valid, but `id` is the
   content address of other claims. Insert this delta, with its given `id`, into the input set with
   the fixture deltas. Do not recompute the id in the runner. The set MUST refuse it on insert
@@ -274,7 +278,7 @@ when the vector needs a non-finite value:
 A witness can pass every file and still compare nothing. Four witnesses did that with the JSON
 `expectedView` (issue #261). Do these checks once, when a runner is new or changes:
 
-1. **Count.** Each runner counts the cases and the rejects of its file, or checks their names. A
+1. **Count.** Each runner counts the cases and the rejects of each file, or checks their names. A
    file with a missing or renamed top-level key fails the gate. It never runs zero checks. An empty
    `rejects` list fails it too.
 2. **Compare every pinned output.** A case can pin `expectedCanonicalHex`, `expectedView`,

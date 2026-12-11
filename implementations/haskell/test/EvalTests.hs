@@ -23,17 +23,17 @@ import Rhizomatic.Term
 l1Suites :: [(String, IO [Test])]
 l1Suites =
   [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json" ["fixture", "cases"]),
-    ("l1/eval-setalgebra", casesFile "l1-eval/eval-setalgebra.json" ["fixture", "cases", "rejects"]),
+    ("l1/eval-setalgebra", rejectsFile "l1-eval/eval-setalgebra.json" ["fixture", "cases", "rejects"] 6),
     ("l1/eval-parse-errors", parseErrorsFile),
-    ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json" ["rejects"]),
+    ("l1/eval-strict-keys", rejectsFile "l1-eval/eval-strict-keys.json" ["rejects"] 24),
     ("l1/eval-hview", casesFile "l1-eval/eval-hview.json" ["fixture", "cases"]),
     ("l1/eval-expand", casesFile "l1-eval/eval-expand.json" ["fixture", "schemas", "readings", "cases"]),
     ("l1/eval-holes", casesFile "l1-eval/eval-holes.json" ["fixture", "schemas", "cases"]),
-    ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json" ["fixture", "schemas", "readings", "cases", "rejects"]),
+    ("l1/eval-resolve", rejectsFile "l1-eval/eval-resolve.json" ["fixture", "schemas", "readings", "cases", "rejects"] 1),
     ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json" ["fixture", "schemas", "cases"]),
-    ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json" ["fixture", "schemas", "cases", "rejects"]),
+    ("l1/eval-distinct", rejectsFile "l1-eval/eval-distinct.json" ["fixture", "schemas", "cases", "rejects"] 3),
     ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json" ["fixture", "cases"]),
-    ("l1/eval-relational", casesFile "l1-eval/eval-relational.json" ["fixture", "cases", "rejects"]),
+    ("l1/eval-relational", rejectsFile "l1-eval/eval-relational.json" ["fixture", "cases", "rejects"] 3),
     ("l1/eval-aliased", aliasedFile),
     ("l1/eval-anchored", anchoredFile),
     ("l1/eval-time", timeFile),
@@ -561,6 +561,16 @@ casesFile path keys = do
   file <- loadVectors path
   casesOf keys file
 
+-- | A case file whose rejects list holds exactly n entries, so that none drops silently.
+rejectsFile :: FilePath -> [T.Text] -> Int -> IO [Test]
+rejectsFile path keys n = do
+  file <- loadVectors path
+  tests <- casesOf keys file
+  let count = case field "rejects" file of
+        Just (JArr xs) -> length xs
+        _ -> 0
+  pure (expectEq "rejects/count" count n : tests)
+
 -- | What a reject must do: fail at parse time with a §8 kind, or parse and
 -- fail at evaluation with a message that holds the given text. The vectors
 -- pin no kind outside eval-parse-errors.json; these are this runner's own.
@@ -590,6 +600,11 @@ rejectWant n = case n of
     | "unknown-key" `isInfixOf` n -> Just (AtParse UnknownKey)
     | "-ambiguous" `isSuffixOf` n -> Just (AtParse InvalidShape)
     | otherwise -> Nothing
+
+kindName :: ErrKind -> T.Text
+kindName UnknownOp = "unknown-op"
+kindName UnknownKey = "unknown-key"
+kindName InvalidShape = "invalid-shape"
 
 casesOf :: [T.Text] -> JValue -> IO [Test]
 casesOf keys file = pure . guarded keys file $ case (,) <$> registryOf file <*> fixtureDeltas file of
@@ -642,8 +657,15 @@ casesOf keys file = pure . guarded keys file $ case (,) <$> registryOf file <*> 
                 Right _ -> failure n "the set accepted the forged delta"
             (Just want, Right reg', Just tj) -> case (want, parseTerm tj) of
               (AtParse k, Left pe)
-                | peKind pe == k -> ok n
-                | otherwise -> failure n ("refused at parse with " ++ show (peKind pe) ++ ", want " ++ show k ++ ": " ++ peMsg pe)
+                | peKind pe /= k -> failure n ("refused at parse with " ++ show (peKind pe) ++ ", want " ++ show k ++ ": " ++ peMsg pe)
+                -- eval-strict-keys.json pins the kind, and the path where it gives one.
+                | Just pinnedKind <- field "error" c >>= field "kind" >>= textOf,
+                  pinnedKind /= kindName (peKind pe) ->
+                    failure n ("kind " ++ T.unpack (kindName (peKind pe)) ++ ", pinned " ++ T.unpack pinnedKind)
+                | Just pinnedPath <- field "error" c >>= field "path" >>= textOf,
+                  pinnedPath /= renderPath (pePath pe) ->
+                    failure n ("path " ++ T.unpack (renderPath (pePath pe)) ++ ", pinned " ++ T.unpack pinnedPath)
+                | otherwise -> ok n
               (AtParse _, Right _) -> failure n "parsed; it must fail at parse time"
               (AtEval _, Left pe) -> failure n ("refused at parse (" ++ peMsg pe ++ "); it must fail at evaluation")
               (AtEval msg, Right t) -> case evalTerm reg' (EvalOpts (numField "now" c) (field "root" c >>= textOf)) ds t of
