@@ -26,12 +26,33 @@ defmodule Rhizomatic.SchemaDeltasTest do
     assert Term.hash(SchemaDeltas.bootstrap_json()) == s["termHash"]
   end
 
-  test "termHashes: each named body of eval-expand.json" do
+  # Each row is checked from its own termJson and canonicalCborHex, and its
+  # termJson must be the eval-expand.json body of the same name.
+  test "termHashes: each row's own term, bytes and hash" do
     bodies = Map.new(@expand["schemas"], &{&1["name"], &1["body"]})
+    for row <- @file_json["termHashes"], do: term_row!(row, bodies)
+  end
 
-    for t <- @file_json["termHashes"] do
-      assert Term.hash(Map.fetch!(bodies, t["name"])) == t["termHash"], t["name"]
+  test "termHashes: a tampered row fails the row check" do
+    bodies = Map.new(@expand["schemas"], &{&1["name"], &1["body"]})
+    [row | _] = @file_json["termHashes"]
+
+    for bad <- [
+          %{row | "termJson" => "input"},
+          %{row | "canonicalCborHex" => "f6"},
+          %{row | "termHash" => "1e20"}
+        ] do
+      assert_raise ExUnit.AssertionError, fn -> term_row!(bad, bodies) end
     end
+  end
+
+  defp term_row!(row, bodies) do
+    assert {:ok, _} = Term.parse(row["termJson"])
+    bytes = row["termJson"] |> Term.json_to_cbor() |> Rhizomatic.Cbor.encode()
+    assert Vectors.hex(bytes) == row["canonicalCborHex"], row["name"]
+    assert Rhizomatic.Hash.id_hex(bytes) == row["termHash"], row["name"]
+    assert Term.hash(row["termJson"]) == row["termHash"], row["name"]
+    assert Map.fetch!(bodies, row["name"]) == row["termJson"], row["name"]
   end
 
   test "published: loadHyperSchema round-trips the definition delta" do

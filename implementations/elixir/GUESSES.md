@@ -344,7 +344,7 @@ files of the other witnesses. I did not open them.
   present". The vectors drop both keys even when they are present.
 - Proposed spec text: S6 and SPEC-3 §5.2: "`schemaHash` and the `rhizomatic.schema.term` blob
   cover the Schema's `props` and `default` only. `name` and `alg` are registry metadata, like the
-  `{name, alg}` wrapper of a HyperSchema, and never enter the hash." 
+  `{name, alg}` wrapper of a HyperSchema, and never enter the hash."
 
 ---
 
@@ -548,6 +548,13 @@ for its 23 rejects, so a parser that refuses each one for the wrong reason passe
   `{"op":"fix","schema":"D","entity":"e"}`.
 - Proposed spec text: "Registry construction refuses a body whose root operator is not
   HView-sort (`group`, `prune`, `expand`, `fix`)."
+- Correction (after the independent review of PR #240, finding 4): choice (b) was wrong. §4.8
+  ("`body` is an HView-sort term") and SPEC-3 §2 ("an L2 term of sort DSet → HView") make the
+  sort of a body a rule, not a hint. Under (b) `fix` returned `{:dset, …}` for the body
+  `"input"`. Now `fix` fails the evaluation when its body gives anything but an HView, at the top
+  level and under `expand` alike. Registry build still checks no sort (E9 keeps sorts dynamic).
+  What settled it: spec. Rail: `test/review_fixes_test.exs`, "fix refuses a body whose result is
+  not an HView".
 
 ## schema-deltas.json (all six keys pass)
 
@@ -828,23 +835,99 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
 - Proposed spec text: §4: "For a read at `now`, D is the deltas that the selection admits and
   that are valid at `now`."
 
+## The independent review of PR #240 (GPT-6.2 Sol, at `fc8afaa8`)
+
+The review found seven defects. Each now has a rail in `test/review_fixes_test.exs` or in the
+test file of its vector, and each rail failed before its fix. Four of the fixes made me guess.
+
+### G51: Which delta is a definition of an entity
+- Where: `spec/03-schema.md` §5; ERRATA-3 S3, S6; `schema_deltas.ex`, `load/4`, `decode/3`.
+- The question: the bootstrap gather files a delta at the entity under `definition` when any of
+  its pointers targets the entity with that context. A delta whose `.defines` pointer targets
+  `elsewhere` but whose other pointer targets the entity was loaded as its definition (review
+  finding 2). What is a definition, and what happens to such a delta, or to one with two
+  `.defines` pointers?
+- What the spec says: §5 shows the `.defines` pointer as `EntityRef(schemaEntity, context:
+  "definition")`. S3: "take the `definition` property's surviving entries". Nothing on a delta
+  that files there through another pointer.
+- Readings: (a) a candidate is a definition only when its own `.defines` pointer targets the
+  entity with context `definition`; other entries are skipped, so the load can report absence;
+  a candidate with two `.defines` pointers is malformed and fails. (b) such an entry makes the
+  load fail. (c) every entry in the property is a definition (my first code).
+- My choice: (a). The other entry is a valid definition of another entity; it is not malformed.
+- What settled it: spec, for the `.defines` target (§5, shown as the pointer of the definition);
+  nothing for skip against fail. Input: the `published` claims of `schema-deltas.json` with the
+  `.defines` target changed to `elsewhere` and a pointer `{x → EntityRef(requested, context:
+  "definition")}` added: (a) gives absence at `requested`, (b) an error.
+- Proposed spec text: S3: "A definition of E is a delta with exactly one `.defines` pointer, and
+  that pointer targets E with context `definition`. Other entries of the property are not
+  definitions of E and are skipped."
+
+### G52: The `sig` of an HVEntry
+- Where: `spec/02-operators.md` §5 (`"sig"?: tstr`); `vectors/README.md` (`"sig": "<128 hex
+  chars>"`); `eval.ex`, `signed_delta/2`, `verify!/1`, `entry_cbor/1`.
+- The question: my records carried no signature, so a signed entry lost it (review finding 3).
+  What text does `sig` hold, and must the evaluator check it?
+- What the spec says: §5: `"sig"?: tstr`. Nothing on the encoding of the text or on checking.
+  The README's signed vectors spell a signature as 128 lowercase hex characters.
+- Readings: (a) lowercase hex of the 64 signature bytes, as the vectors spell it. (b) base64url,
+  as bytes in the JSON profile are spelled. For checking: (c) the set verifies the signature on
+  insert with the strict criterion of SPEC-1 §5.1. (d) it carries the text unchecked.
+- My choice: (a) and (c). A canonical HView should not assert a signature that does not verify.
+- What settled it: nothing. No `l1-eval` fixture is signed, so no vector pins a `sig` in an
+  HView. My rail groups `signed-entity-ref` of `deltas-signed.json`.
+- Proposed spec text: §5: "`sig` is the lowercase hex of the 64-byte Ed25519 signature. An
+  evaluator verifies it on insert by SPEC-1 §5.1 and refuses a delta whose signature fails."
+  And a signed delta in an `l1-eval` fixture.
+
+### G53: The type of `now`
+- Where: `spec/02-operators.md` §5; `eval.ex`, `now/1`; `schema_deltas.ex`, `at/2`.
+- The question: `eval_at` refused the integer `1` and took `1.0`; the loaders took `:bogus`
+  (review finding 5). Which values are a `now`?
+- What the spec says: "`now` is a required, finite, caller-supplied number."
+- Readings: (a) any finite number; an integer is the equal float when it is exactly an f64, as
+  SPEC-1 §4.1 takes a number; anything else is refused. (b) floats only, the host-boundary rule
+  of D14 for claims.
+- My choice: (a). `now` is a read parameter, not a claim, and the vectors spell it as a JSON
+  integer (G42). An integer that is not exactly an f64, such as 2^53 + 1, is refused. On the
+  BEAM a float is always finite, so no NaN or infinity reaches the check.
+- What settled it: nothing. `eval-time.json` gives integer tokens; a JSON parser that keeps them
+  as floats sees no question.
+- Proposed spec text: §5: "`now` is a finite number. A host that has integer and float types
+  takes an integer that is exactly an f64 as that float, and refuses any other value."
+
+### G54: A set verifies each id on insert
+- Where: `spec/02-operators.md` §4.3, "Pinned semantics"; `eval.ex`, `verify!/1`.
+- The question: a delta record whose id does not match its claims was evaluated under its stale
+  id (review finding 1). Must the evaluator rehash?
+- What the spec says: §4.3: "Sets verify every id on insert."
+- Readings: (a) the evaluator rehashes each input delta and refuses a mismatch. (b) the caller
+  owns the records; the evaluator trusts them.
+- My choice: (a), now. I missed the rule at first: it is one sentence inside the negation
+  semantics of `mask`, not in §5 where evaluation begins. My records came from the profile
+  parser, which hashes, so no test showed the gap.
+- What settled it: spec, §4.3. Rail: "the evaluator refuses a delta whose id does not match its
+  claims".
+- Proposed spec text: §5: "An evaluation refuses an input delta whose id is not the content
+  address of its claims."
+
 ---
 
 ## Summary
 
-All 16 files of `vectors/l1-eval/` pass: 342 tests in `mix test`, the Level 0 tests included.
-`witness.json` still declares Level 0. See "Harness" below.
+All 16 files of `vectors/l1-eval/` pass: 350 tests in `mix test`, the Level 0 tests and the
+review rails included. `witness.json` declares Level 1 (the steward's `fc8afaa8`; see "Harness").
 
-Count of entries by the value of "What settled it" (50 entries, G1 to G50). An entry with two
-values counts under its first.
+Count of entries by the value of "What settled it" (54 entries, G1 to G54). An entry with two
+values counts under its first. G33 moved from "nothing" to "spec" after the review.
 
 | Value | Count | Entries |
 |---|---|---|
-| nothing | 26 | G5, G9, G10, G11, G14, G15, G16, G21, G22, G24, G25, G26, G27, G28, G30, G31, G32, G33, G35, G38, G40, G43, G44, G45, G49, G50 |
+| nothing | 27 | G5, G9, G10, G11, G14, G15, G16, G21, G22, G24, G25, G26, G27, G28, G30, G31, G32, G35, G38, G40, G43, G44, G45, G49, G50, G52, G53 |
 | vector | 18 | G2, G3, G4, G6, G8, G12, G17, G19, G29, G34, G36, G37, G39, G41, G42, G46, G47, G48 |
 | contradiction | 3 | G7, G18, G20 |
 | blocked | 2 | G1, G23 |
-| spec | 1 | G13 (its hole half is blocked) |
+| spec | 4 | G13 (its hole half is blocked), G33, G51, G54 |
 
 Seven "vector" entries are pinned only in part, and the rest of each is "nothing": G6, G12,
 G19, G37, G39, G46, G47.
@@ -886,3 +969,4 @@ Three more that a careful witness can easily read the other way: G26 (`neq` acro
   `level` in the packet, `lower_level_witnesses_preserved.elixir`, and the literal at
   `validate.mjs:165`. The rule "declare the highest level at which every vector file passes"
   then holds.
+- Outcome: the steward made that change in `fc8afaa8`. `witness.json` declares Level 1.

@@ -38,19 +38,45 @@ defmodule Rhizomatic.SchemaDeltas do
 
   @doc "Load a HyperSchema from the deltas valid at `now` (SPEC-2 §5, SPEC-3 §5.1)."
   def load_hyperschema_at(deltas, entity, now),
-    do: load_hyperschema(Eval.effective(deltas, now), entity)
+    do: at(now, fn now -> load_hyperschema(Eval.effective(deltas, now), entity) end)
 
   @doc "Load a resolution Schema from the deltas valid at `now`."
-  def load_schema_at(deltas, entity, now), do: load_schema(Eval.effective(deltas, now), entity)
+  def load_schema_at(deltas, entity, now),
+    do: at(now, fn now -> load_schema(Eval.effective(deltas, now), entity) end)
 
+  # SPEC-2 §5: `now` is a finite number; an integer is the equal float.
+  defp at(now, fun) do
+    case Eval.now(now) do
+      {:ok, f} -> fun.(f)
+      {:error, message} -> {:error, {:invalid_now, message}}
+    end
+  end
+
+  # A definition of the entity is a delta whose own `.defines` pointer
+  # targets the entity with context "definition" (SPEC-3 §5, S6). A delta
+  # that another pointer files there is not one (GUESSES G51).
   defp load(deltas, entity, vocab, parse) do
     {:ok, body} = Term.parse(bootstrap_json())
-    {:ok, {:hview, hv}} = Eval.eval_raw(body, deltas, root: entity)
+    defines = "#{@prefix}.#{vocab}.defines"
 
-    case hv.props |> Map.get("definition", %{}) |> Map.values() |> latest() do
-      nil -> :absent
-      entry -> decode(entry.delta, vocab, parse)
+    with {:ok, {:hview, hv}} <- Eval.eval_raw(body, deltas, root: entity) do
+      hv.props
+      |> Map.get("definition", %{})
+      |> Map.values()
+      |> Enum.filter(fn e -> defines?(e.delta, defines, entity) end)
+      |> latest()
+      |> case do
+        nil -> :absent
+        entry -> decode(entry.delta, vocab, parse)
+      end
     end
+  end
+
+  defp defines?(delta, role, entity) do
+    Enum.any?(
+      delta.claims.pointers,
+      &match?(%{role: ^role, target: {:entity, ^entity, "definition"}}, &1)
+    )
   end
 
   # Latest claimed timestamp; equal timestamps choose the ascending id (S3).
@@ -64,7 +90,8 @@ defmodule Rhizomatic.SchemaDeltas do
     roles = for p <- [:name, :alg, :term], do: "#{@prefix}.#{vocab}.#{p}"
     [name_role, alg_role, term_role] = roles
 
-    with {:ok, {:string, name}} <- one(delta, name_role),
+    with {:ok, {:entity, _, _}} <- one(delta, "#{@prefix}.#{vocab}.defines"),
+         {:ok, {:string, name}} <- one(delta, name_role),
          {:ok, {:number, alg}} <- one(delta, alg_role),
          {:ok, {:string, hex}} <- one(delta, term_role),
          {:ok, bytes} <- unhex(hex),

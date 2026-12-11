@@ -19,9 +19,10 @@ defmodule Rhizomatic.EvalTimeTest do
     @c c
     test "eval-time: #{c["name"]}" do
       input = Enum.map(@c["input"], &Map.fetch!(@deltas, &1))
-      now = @c["now"] * 1.0
+      now = @c["now"]
       {:ok, result} = Eval.eval_at(V.parse!(@c["term"]), input, now, root: @root)
       assert Vectors.hex(Eval.canonical(result)) == @c["expectedCanonicalHex"]
+      V.view!(@c, result)
     end
   end
 
@@ -37,9 +38,9 @@ defmodule Rhizomatic.EvalTimeTest do
           "schema" -> &SchemaDeltas.load_schema_at/3
         end
 
-      assert {:ok, loaded} = load.([d], @e["entity"], @e["validAt"] * 1.0)
+      assert {:ok, loaded} = load.([d], @e["entity"], @e["validAt"])
       assert loaded.name == @e["expectedName"]
-      assert load.([d], @e["entity"], @e["expiredAt"] * 1.0) == :absent
+      assert load.([d], @e["entity"], @e["expiredAt"]) == :absent
     end
   end
 end

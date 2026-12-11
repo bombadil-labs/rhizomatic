@@ -32,12 +32,33 @@ defmodule Rhizomatic.EvalVectors do
     end
   end
 
-  @doc "Raw evaluation of a case; returns the canonical hex."
+  @doc """
+  Raw evaluation of a case; returns the canonical hex. A case that pins a
+  JSON `expectedView` is compared with the View's JSON rendering too.
+  """
   def run!(c, deltas, opts \\ []) do
     opts = Keyword.put_new(opts, :root, c["root"])
     {:ok, result} = Eval.eval_raw(parse!(c["term"]), deltas, opts)
+    view!(c, result)
     Vectors.hex(Eval.canonical(result))
   end
+
+  @doc """
+  Assert a case's `expectedView` against a result. JSON numbers compare as
+  floats, since a View has one number type (SPEC-5 §3); the comparison is
+  strict (`===`), so `"1"`, `1.0` and `true` stay apart.
+  """
+  def view!(%{"expectedView" => expected}, result) when expected != nil do
+    assert {:view, view} = result
+    assert Rhizomatic.Resolve.view_json(view) === floats(expected)
+  end
+
+  def view!(_, _), do: :ok
+
+  defp floats(i) when is_integer(i), do: i * 1.0
+  defp floats(l) when is_list(l), do: Enum.map(l, &floats/1)
+  defp floats(m) when is_map(m), do: Map.new(m, fn {k, v} -> {k, floats(v)} end)
+  defp floats(x), do: x
 
   @doc """
   Assert that a reject fails at `stage`: `:parse` (the term does not parse)

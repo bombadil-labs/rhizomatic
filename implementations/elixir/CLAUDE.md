@@ -1,4 +1,4 @@
-# Rhizomatic — Elixir witness (Level 1 vectors, declared Level 0)
+# Rhizomatic — Elixir witness (Level 1)
 
 The third witness. Built **from `spec/` + `vectors/` only** (issue #19's experiment: is the
 conformance suite sufficient to conform to?) — no file under `implementations/ts`,
@@ -6,13 +6,12 @@ conformance suite sufficient to conform to?) — no file under `implementations/
 [FINDINGS.md](FINDINGS.md) (the Level 0 log). Level 1 was built the same way, clean-room (issue
 #237): its guess log is [GUESSES.md](GUESSES.md). Keep it current if you extend this witness.
 
-Conformance: every file of `vectors/l1-eval/` passes (SPEC-0 §5.1 Level 1, Evaluator): the
-operator algebra, HyperSchemas, resolution, `aliased` (SPEC-9) and anchored reads (SPEC-17), on
-top of Level 0 (parse, canonically serialize, content-address, sign/verify, pack). The declared
-level in [witness.json](witness.json) stays **0**: the materialization contract pins it
-(`contracts/materialization/validate.mjs`, the `lower_level_witnesses_preserved` boundary and the
-tower witness levels). Raising it is a contract change for the steward (GUESSES, "Harness").
-L2+ only when a consumer needs it.
+Conformance level: **1** (SPEC-0 §5.1, Evaluator), declared in [witness.json](witness.json).
+Every file of `vectors/l1-eval/` passes: the operator algebra, HyperSchemas, resolution,
+`aliased` (SPEC-9) and anchored reads (SPEC-17), on top of Level 0 (parse, canonically
+serialize, content-address, sign/verify, pack). The materialization contract keeps a copy of
+this level (`contracts/materialization/`); a change of level changes both in one commit
+(GUESSES, "Harness"). L2+ only when a consumer needs it.
 
 ## Commands
 
@@ -84,3 +83,9 @@ test/support/eval_vectors.ex  l1-eval fixtures (ids recomputed), registries, cas
   ERRATA-3 S6 (GUESSES G20). Do not "fix" it to S6 without a vector change.
 - A reject test names its stage (`:parse` or `:eval`), so it cannot pass for another reason
   (GUESSES G30).
+- The evaluator rehashes every input delta and refuses a stale id (SPEC-2 §4.3). A record made
+  with `Eval.signed_delta/2` carries `sig`, is verified by the strict criterion, and keeps its
+  `sig` in the canonical HView (GUESSES G52, G54).
+- `fix` refuses a body that does not give an HView (GUESSES G33). A timed read takes a finite
+  number as `now`; an integer is the equal float (GUESSES G53).
+- A test that pins a JSON `expectedView` compares it strictly after `Resolve.view_json/1`.

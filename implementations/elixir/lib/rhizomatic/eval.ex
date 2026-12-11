@@ -22,7 +22,7 @@ defmodule Rhizomatic.Eval do
   An evaluation failure raises `Rhizomatic.Eval.Error`.
   """
 
-  alias Rhizomatic.{Cbor, Delta, Pred, Registry, Resolve}
+  alias Rhizomatic.{Cbor, Delta, Pred, Registry, Resolve, Signer}
 
   defmodule Error do
     defexception [:message]
@@ -38,12 +38,33 @@ defmodule Rhizomatic.Eval do
 
   @doc "Evaluation at `now` over the effective set (SPEC-2 §5)."
   def eval_at(term, deltas, now, opts \\ []) do
-    unless is_float(now), do: fail("now must be a finite float")
-    run(term, effective(deltas, now), opts)
+    with {:ok, now} <- now(now), do: run(term, effective(deltas, now), opts)
   end
+
+  @doc """
+  Check a caller's `now` (SPEC-2 §5): a finite number. An integer is taken
+  as the equal float when it is exactly an f64, as SPEC-1 §4.1 takes a
+  number (GUESSES G53). `{:ok, float}` or `{:error, message}`.
+  """
+  def now(f) when is_float(f), do: {:ok, f}
+
+  def now(i) when is_integer(i) do
+    case Rhizomatic.Term.exact_float(i) do
+      {:ok, f} -> {:ok, f}
+      :error -> {:error, "now #{i} is not exactly an f64"}
+    end
+  end
+
+  def now(other), do: {:error, "now must be a finite number, got #{inspect(other)}"}
 
   @doc "The deltas valid at `now`: validFrom <= now < validUntil (SPEC-2 §5)."
   def effective(deltas, now) do
+    now =
+      case now(now) do
+        {:ok, f} -> f
+        {:error, message} -> fail(message)
+      end
+
     Enum.filter(deltas, fn d ->
       d.claims.valid_from <= now and
         case Map.fetch(d.claims, :valid_until) do
@@ -62,14 +83,43 @@ defmodule Rhizomatic.Eval do
     }
 
     try do
+      Enum.each(deltas, &verify!/1)
       {:ok, eval(term, ctx)}
     rescue
       e in Error -> {:error, e.message}
     end
   end
 
+  # SPEC-2 §4.3: a set verifies every id on insert. A record that carries a
+  # `sig` is checked by the strict criterion of SPEC-1 §5.1 as well.
+  defp verify!(d) do
+    unless Delta.id_hex(d.claims) == d.id, do: fail("delta id #{d.id} does not match its claims")
+
+    case d do
+      %{sig: sig} ->
+        unless Signer.verify(d.claims, sig, d.id),
+          do: fail("delta #{d.id}: the signature does not verify")
+
+      _ ->
+        :ok
+    end
+  end
+
   @doc "A delta record from validated claims."
   def delta(claims), do: %{id: Delta.id_hex(claims), claims: claims}
+
+  @doc """
+  A signed delta record: the claims and the lowercase hex of the detached
+  Ed25519 signature over the id (SPEC-1 §5). `{:ok, record}` when it
+  verifies, else `{:error, :bad_signature}`.
+  """
+  def signed_delta(claims, sig_hex) do
+    record = claims |> delta() |> Map.put(:sig, sig_hex)
+
+    if Signer.verify(claims, sig_hex, record.id),
+      do: {:ok, record},
+      else: {:error, :bad_signature}
+  end
 
   # ------------------------------------------------------------- operators
 
@@ -165,9 +215,16 @@ defmodule Rhizomatic.Eval do
   end
 
   # fix sets the ambient root explicitly; its bindings lay over the
-  # inherited environment (GUESSES G15).
+  # inherited environment (GUESSES G15). The body must give an HView
+  # (SPEC-2 §4.8, SPEC-3 §2; GUESSES G33).
   defp fix(schema, entity, bindings, ctx) do
-    eval(schema.body, %{ctx | root: entity, bindings: Map.merge(ctx.bindings, bindings)})
+    case eval(schema.body, %{ctx | root: entity, bindings: Map.merge(ctx.bindings, bindings)}) do
+      {:hview, _} = hv ->
+        hv
+
+      other ->
+        fail("fix: the body of #{schema.name} gave #{elem(other, 0)}, not an HView (SPEC-2 §4.8)")
+    end
   end
 
   defp expand_entry(entry, sm, schema, reading, ctx) do
@@ -338,7 +395,11 @@ defmodule Rhizomatic.Eval do
 
     {:map,
      [{{:tstr, "id"}, {:tstr, e.delta.id}}, {{:tstr, "claims"}, claims}] ++
-       if(e.negated, do: [{{:tstr, "negated"}, {:bool, true}}], else: [])}
+       if(e.negated, do: [{{:tstr, "negated"}, {:bool, true}}], else: []) ++
+       case e.delta do
+         %{sig: sig} -> [{{:tstr, "sig"}, {:tstr, sig}}]
+         _ -> []
+       end}
   end
 
   # SPEC-2 §4.5: the nested HView in place of the EntityRef, with the

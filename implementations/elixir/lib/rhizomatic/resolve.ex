@@ -229,6 +229,19 @@ defmodule Rhizomatic.Resolve do
   defp render({:delta, id, _}, nil, _), do: {:string, id}
   defp render(prim, nil, _), do: prim
 
+  @doc """
+  The JSON rendering of a View (SPEC-5 §5), for inspection only: CBOR is
+  normative. A bytes leaf renders as `{mime, value}` with the value in
+  canonical base64url.
+  """
+  def view_json({tag, v}) when tag in [:string, :number, :boolean], do: v
+
+  def view_json({:bytes, mime, payload}),
+    do: %{"mime" => mime, "value" => Rhizomatic.Base64Url.encode(payload)}
+
+  def view_json({:list, l}), do: Enum.map(l, &view_json/1)
+  def view_json({:obj, m}), do: Map.new(m, fn {k, v} -> {k, view_json(v)} end)
+
   # ------------------------------------------------- canonical encoding
 
   @doc "The canonical CBOR value of a View (SPEC-5 §5)."
