@@ -18,7 +18,7 @@ SPEC-16 materialization vectors.
   `-count=1` turns off the test cache, so the gate never reports a cached pass.
 - CI runs the same three steps in the job "Go witness (L1)" of `.github/workflows/ci.yml`.
 - `node tools/check-all.mjs go` from the repo root runs the checks of `witness.json`.
-- `RHIZOMATIC_VECTORS_DIR=<dir> go test ./...` runs the tests over another copy of `vectors/`.
+- `RHIZOMATIC_VECTORS_DIR=<dir> go test -count=1 ./...` runs the tests over another copy of `vectors/`.
   Use it to damage a pinned output in a scratch copy and see the gate turn red.
 
 ## Layout

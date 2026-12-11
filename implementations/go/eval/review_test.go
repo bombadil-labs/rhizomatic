@@ -277,3 +277,73 @@ func TestDefinitionToleratesExtraPointers(t *testing.T) {
 		t.Error("two different names loaded without an error")
 	}
 }
+
+// The registry owns the reading index and the bodies that registration validated. A caller that
+// overwrites the constructor argument, the value Readings() returns, or a body that Lookup
+// returns cannot change what evaluation uses (SPEC-2 §4.5, SPEC-3 §3). Final re-check.
+func TestRegistryOwnsWhatItValidated(t *testing.T) {
+	const minR = `[{"name":"R","alg":1,"props":{},"default":{"merge":"min"}}]`
+	const maxR = `[{"name":"R","alg":1,"props":{},"default":{"merge":"max"}}]`
+	_, minSchema, err := eval.ParseReading(parseJSON(t, `{"name":"R","alg":1,"props":{},"default":{"merge":"min"}}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := eval.SchemaHash(minSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := mustSet(t,
+		newDelta(t, 1, "a", ptr("subject", delta.EntityIn("e", "kids")), ptr("child", delta.Entity("c"))),
+		newDelta(t, 1, "a", ptr("subject", delta.EntityIn("c", "val")), ptr("v", delta.Num(5))),
+		newDelta(t, 2, "a", ptr("subject", delta.EntityIn("c", "val")), ptr("v", delta.Num(3))),
+	)
+	term, err := eval.ParseTerm(parseJSON(t, `{"op":"resolve","schema":{"default":{"pick":{"order":"lexById"}}},"in":{"op":"fix","schema":"Top","entity":"e"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{`"R"`, `{"pinned":"` + pin + `"}`} {
+		build := func() (*eval.Registry, *eval.Readings) {
+			readings, err := eval.NewReadings(parseJSON(t, minR).([]any))
+			if err != nil {
+				t.Fatal(err)
+			}
+			reg, err := eval.NewRegistry(parseJSON(t, `[
+			 {"name":"Leaf","alg":1,"body":{"op":"group","key":"byTargetContext","in":{"op":"select","pred":{"hasPointer":{"targetEntity":{"var":"root"}}},"in":"input"}}},
+			 {"name":"Top","alg":1,"body":{"op":"expand","role":{"exact":"child"},"schema":"Leaf","reading":`+ref+`,"in":
+			   {"op":"group","key":"byTargetContext","in":{"op":"select","pred":{"hasPointer":{"targetEntity":{"var":"root"}}},"in":"input"}}}}
+			]`).([]any), readings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return reg, readings
+		}
+		other, err := eval.NewReadings(parseJSON(t, maxR).([]any))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(what string, reg *eval.Registry) {
+			t.Helper()
+			r, err := eval.Eval(term, eval.Env{Input: set, Registry: reg})
+			if err != nil {
+				t.Errorf("reading %s, %s: %v", ref, what, err)
+				return
+			}
+			if got := eval.ViewJSON(r.View); !eval.JSONEqual(got, parseJSON(t, `{"kids":{"val":3}}`)) {
+				t.Errorf("reading %s, %s: view %v, want the validated merge(min)", ref, what, got)
+			}
+		}
+		reg, arg := build()
+		*arg = *other
+		check("after an overwrite of the constructor argument", reg)
+		reg, _ = build()
+		*reg.Readings() = *other
+		check("after an overwrite of Readings()", reg)
+		reg, _ = build()
+		body, err := reg.Lookup(eval.SchemaRef{Name: "Top"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		*body = eval.Term{Op: "input"}
+		check("after an overwrite of a body from Lookup", reg)
+	}
+}

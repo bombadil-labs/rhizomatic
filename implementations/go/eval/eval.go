@@ -152,14 +152,14 @@ func Eval(t *Term, env Env) (Result, error) {
 		if in.Sort != SortHView {
 			return Result{}, errors.New("eval: resolve needs a hyperview")
 		}
-		r := &resolver{env: env, readings: env.Registry.Readings().byName()}
+		r := &resolver{env: env, readings: env.Registry.readingIndex().byName()}
 		v, err := r.resolve(t.Resolve, in.HView)
 		if err != nil {
 			return Result{}, err
 		}
 		return Result{Sort: SortView, View: v}, nil
 	case "fix":
-		body, err := env.Registry.Lookup(t.Schema)
+		body, err := env.Registry.lookup(t.Schema)
 		if err != nil {
 			return Result{}, err
 		}

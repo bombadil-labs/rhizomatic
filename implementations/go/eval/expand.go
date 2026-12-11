@@ -36,6 +36,25 @@ func NewReadings(items []any) (*Readings, error) {
 	return r, nil
 }
 
+// copy returns a Readings with its own maps. The parsed Schemas stay shared: no caller can
+// reach them, since every field of Readings is unexported.
+func (r *Readings) copy() *Readings {
+	if r == nil {
+		return nil
+	}
+	out := &Readings{schemas: map[string]*Schema{}, hashes: map[string]string{}, names: map[string]string{}}
+	for k, v := range r.schemas {
+		out.schemas[k] = v
+	}
+	for k, v := range r.hashes {
+		out.hashes[k] = v
+	}
+	for k, v := range r.names {
+		out.names[k] = v
+	}
+	return out
+}
+
 func (r *Readings) byName() map[string]*Schema {
 	if r == nil {
 		return nil
@@ -76,13 +95,13 @@ func expand(t *Term, env Env) (Result, error) {
 	if in.Sort != SortHView {
 		return Result{}, errors.New("eval: expand needs a hyperview")
 	}
-	body, err := env.Registry.Lookup(t.Schema)
+	body, err := env.Registry.lookup(t.Schema)
 	if err != nil {
 		return Result{}, err
 	}
 	var readingName, readingHash string
 	if t.HasReading {
-		if readingName, readingHash, err = env.Registry.Readings().lookup(t.Reading); err != nil {
+		if readingName, readingHash, err = env.Registry.readingIndex().lookup(t.Reading); err != nil {
 			return Result{}, err
 		}
 	}

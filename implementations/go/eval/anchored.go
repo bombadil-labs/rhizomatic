@@ -93,7 +93,7 @@ func (a *analyzer) body(ref SchemaRef, bindings map[string]delta.Target) {
 		a.fail("unknown-schema")
 		return
 	}
-	b, err := a.reg.Lookup(ref)
+	b, err := a.reg.lookup(ref)
 	if err != nil {
 		a.fail("unknown-schema")
 		return

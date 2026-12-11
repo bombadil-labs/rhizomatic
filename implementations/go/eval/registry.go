@@ -17,7 +17,9 @@ type Registry struct {
 // resolve, and a cycle of schema references (SPEC-2 §4.5, §4.8; SPEC-3 §3). readings may be
 // nil when no body names a reading.
 func NewRegistry(schemas []any, readings *Readings) (*Registry, error) {
-	r := &Registry{byName: map[string]*Term{}, byHash: map[string]*Term{}, readings: readings}
+	// The registry keeps its own copy of the reading index, so a later change to the argument
+	// cannot change what registration validated.
+	r := &Registry{byName: map[string]*Term{}, byHash: map[string]*Term{}, readings: readings.copy()}
 	for i, s := range schemas {
 		path := childIndex("", i)
 		o, err := asObject(s, path, "a HyperSchema")
@@ -85,7 +87,7 @@ func (r *Registry) check(readings *Readings) error {
 		var srefs, rrefs []SchemaRef
 		refs(body, &srefs, &rrefs)
 		for _, ref := range srefs {
-			target, err := r.Lookup(ref)
+			target, err := r.lookup(ref)
 			if err != nil {
 				return fmt.Errorf("eval: schema %q: unresolved reference: %v", name, err)
 			}
@@ -135,8 +137,27 @@ func sortedKeysOf(m map[string]*Term) []string {
 	return sortedKeys(keys)
 }
 
-// Lookup resolves a SchemaRef to its body.
+// Lookup resolves a SchemaRef to a copy of its body. A change to the copy does not reach the
+// registry.
 func (r *Registry) Lookup(ref SchemaRef) (*Term, error) {
+	b, err := r.lookup(ref)
+	if err != nil {
+		return nil, err
+	}
+	return copyTerm(b)
+}
+
+// copyTerm returns a deep copy of a parsed term: it serializes the term and parses it again.
+func copyTerm(t *Term) (*Term, error) {
+	j, err := JSONOf(t.Value())
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerm(j)
+}
+
+// lookup resolves a SchemaRef to the registry's own body. Evaluation and checks use it.
+func (r *Registry) lookup(ref SchemaRef) (*Term, error) {
 	if r == nil {
 		return nil, errors.New("eval: no schema registry")
 	}
@@ -152,8 +173,11 @@ func (r *Registry) Lookup(ref SchemaRef) (*Term, error) {
 	return nil, fmt.Errorf("eval: no schema named %q", ref.Name)
 }
 
-// Readings returns the reading index of the registry. A nil registry has none.
-func (r *Registry) Readings() *Readings {
+// Readings returns a copy of the reading index of the registry. A nil registry has none.
+func (r *Registry) Readings() *Readings { return r.readingIndex().copy() }
+
+// readingIndex returns the registry's own reading index, for evaluation.
+func (r *Registry) readingIndex() *Readings {
 	if r == nil {
 		return nil
 	}
