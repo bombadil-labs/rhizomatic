@@ -8,7 +8,7 @@ Adapters run `construct`, `validate`, `execute`, and `read-result` stages. They 
 
 Only fixture context (seeds, initial durable state, receiver observations and fault schedule) may accompany a semantic artifact. No parsed native program, private registry, object handle, compiled callback, or implicit ambient source may cross a stage. Every tower uses its own durable directory. Retain/query sequences keep state only within one tower.
 
-Capabilities are exact stage contract IDs from TOWERS.json and are marked supported only after executed case evidence. Elixir/Haskell keep L0 and do not advertise these stages.
+Capabilities are exact stage contract IDs from TOWERS.json and are marked supported only after executed case evidence. Elixir/Haskell keep their lower level (Level 1 since 2026-12-11) and do not advertise these stages.
 
 Canonical CBOR/body assertions fix signed input identity, receiver identity, configuration, timestamp and durable state. Oracles explain expected values independently of generated output. An output generator is never its own oracle.
 
