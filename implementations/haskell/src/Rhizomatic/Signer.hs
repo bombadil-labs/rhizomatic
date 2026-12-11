@@ -25,14 +25,17 @@ signDelta seed claims = do
 
 -- | Full §5 verification: the id recomputes from the claims, then the
 -- signature verifies over the raw id bytes against the key named in author.
+-- An author that is not "ed25519:" plus lowercase hex, or a signature that
+-- is not lowercase hex, names nothing, so it does not verify. That is a
+-- verdict, not an error (SPEC-1 §5, ERRATA D19).
 verifyDelta :: Claims -> String -> String -> Either String Bool
 verifyDelta claims idHex sigHex = do
   idBytes <- deltaId claims
   if encodeHex idBytes /= idHex
     then Right False
     else case T.stripPrefix "ed25519:" (cAuthor claims) of
-      Nothing -> Left "author is not an ed25519 key"
-      Just keyHex -> do
-        pub <- decodeHex (T.unpack keyHex)
-        sig <- decodeHex sigHex
-        Right (verifyStrict pub idBytes sig)
+      Nothing -> Right False
+      Just keyHex ->
+        case (decodeHex (T.unpack keyHex), decodeHex sigHex) of
+          (Right pub, Right sig) -> Right (verifyStrict pub idBytes sig)
+          _ -> Right False

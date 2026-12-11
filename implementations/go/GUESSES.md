@@ -243,7 +243,7 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   and is refused before verification; (c) upper-case hex is accepted and folded.
 - My choice: (a). No key can be read from the author, so the signature cannot verify. Folding
   the case would be a repair.
-- What settled it: nothing. Every vector author with a `sig` is well-formed.
+- What settled it: since issue #250, SPEC-1 ERRATA D19 and the author cases of `deltas-sig-edge.json`.
 - Proposed spec text: "A delta with a `sig` and an author that is not `ed25519:` plus 64
   lowercase hex characters fails verification."
 
@@ -254,7 +254,7 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   signature".
 - Readings: (a) refuse every other spelling; (b) accept upper case.
 - My choice: (a): the verdict is `invalid`.
-- What settled it: nothing.
+- What settled it: since issue #250, SPEC-1 ERRATA D19 and the case `sig-edge-uppercase-sig`.
 - Proposed spec text: "A `sig` that is not 128 lowercase hex characters fails verification."
 
 ### G18: The shape of `deltas-sig-edge.json` is not in the README.

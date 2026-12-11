@@ -230,3 +230,32 @@ substitutes U+FFFD. Byte-honesty (D16) holds on both sides of the bytes.
 No canonical bytes change. `vectors/l0-delta/deltas-text.json` pins the rule for all four
 witnesses: each case must encode to its bytes, and its bytes must decode and encode back unchanged.
 GPT-6.2 Astra found the fault in the review of PR #214.
+
+## D19 — A verifier refuses an author key or `sig` that is not lowercase hex (2026-12-11, issue #250)
+
+SPEC-1 §5 says that the author of a signed delta is `ed25519:` plus the lowercase hex of the key,
+and that `sig` is lowercase hex. It did not say what a verifier answers for another form. The
+witnesses split. TypeScript `verifyDelta` and Rust `verify_delta` decode hex in either case and
+answer `verified`. Elixir, Python and Go answer `invalid`. Haskell returned an error for upper-case
+hex and for an author without the exact `ed25519:` prefix.
+
+**Decision.** The author of a signed delta must be `ed25519:` followed by 64 lowercase hex
+characters. Its `sig` must be 128 lowercase hex characters. Any other form names no key or no
+signature. Verification answers `invalid`. That is a verdict, not an error, and it never folds the
+case. §5.1 holds the same rule for points and scalars: the boundary refuses and does not normalize.
+
+Seven cases of `vectors/l0-delta/deltas-sig-edge.json` pin the rule for all six witnesses. Two
+hold bytes that verify, spelled in upper case: `sig-edge-uppercase-sig` and
+`sig-edge-uppercase-author`. Five write test-key-1 as the author in another form: an upper-case
+prefix, no prefix, another prefix, a key of 31 bytes, and a key after `0x`.
+
+**The legacy verifiers.** TypeScript `verifyDelta` and Rust `verify_delta` keep their answer for
+now. Journal and state readers call them on stored rows, so a change could refuse a store that
+opens today. The whole rule is `verifyCanonicalDelta` and `verify_canonical_delta`. Each of the two
+witnesses reads the L0 cases through it.
+
+**What the rule covers at admission.** The loose entry gate (SPEC-6 vNext §2 step 1) uses the
+whole rule, so it refuses every other form. Two paths are not covered. The bundle entry gate still
+uses the legacy verifier, so a signed manifest or member in upper-case hex can enter that way. A
+journal that already holds such a row still opens, and its source capture answers
+`source-unavailable`. Whether the legacy verifiers and the bundle gate change is open.
