@@ -1,6 +1,6 @@
 {
   "witness": "python",
   "language": "Python",
-  "conformanceLevel": 0,
+  "conformanceLevel": 1,
   "checks": [{ "label": "tests", "command": "python3 -B -m unittest discover -s tests -t ." }]
 }

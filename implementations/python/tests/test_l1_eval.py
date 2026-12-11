@@ -243,5 +243,57 @@ class EvalTime(unittest.TestCase):
                 self.assertIsNone(load([delta], item["entity"], now=float(item["expiredAt"])))
 
 
+
+class Anchored(unittest.TestCase):
+    """eval-anchored.json (SPEC-17): S(E), the anchor analysis, and anchored reads."""
+
+    def setUp(self):
+        from rhizomatic.anchored import Source
+
+        self.vector = load_l1("eval-anchored.json")
+        self.deltas = fixture_deltas(self, self.vector)
+        self.named = {item["name"]: d for item, d in zip(self.vector["fixture"]["deltas"], self.deltas)}
+        self.name_of = {d.id: name for name, d in self.named.items()}
+        self.registry = Registry(self.vector["schemas"])
+        self.Source = Source
+
+    def names(self, members):
+        return [self.name_of[i] for i in sorted(members)]
+
+    def test_scope_cases(self):
+        from rhizomatic.anchored import scope
+
+        self.assertEqual(len(self.vector["scopeCases"]), 6)
+        for case in self.vector["scopeCases"]:
+            with self.subTest(case["name"]):
+                excluded = set(case.get("excluded", []))
+                source = self.Source(d for name, d in self.named.items() if name not in excluded)
+                self.assertEqual(self.names(scope(source, case["entities"])), case["expectedMembers"])
+
+    def test_analysis_cases(self):
+        from rhizomatic.anchored import analyze
+
+        self.assertEqual(len(self.vector["analysisCases"]), 9)
+        for case in self.vector["analysisCases"]:
+            with self.subTest(case["name"]):
+                self.assertEqual(analyze(parse_term(case["term"]), self.registry), case["expected"])
+
+    def test_read_cases(self):
+        from rhizomatic.anchored import anchored_read
+
+        self.assertEqual(len(self.vector["readCases"]), 8)
+        for case in self.vector["readCases"]:
+            with self.subTest(case["name"]):
+                term = parse_term(case["term"])
+                now = float(case["now"])
+                result, found, members = anchored_read(term, self.Source(self.deltas), case["root"], now=now,
+                                                       registry=self.registry)
+                self.assertEqual(found, case["expectedScope"])
+                self.assertEqual(self.names(members), case["expectedMembers"])
+                self.assertEqual(canonical(result).hex(), case["expectedCanonicalHex"])
+                whole = evaluate(term, self.deltas, now=now, root=case["root"], registry=self.registry)
+                self.assertEqual(canonical(whole).hex(), case["expectedCanonicalHex"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -109,15 +109,17 @@ def is_primitive(target) -> bool:
 class Context:
     """The ambient input, root, hole environment, registry and principal resolver."""
 
-    def __init__(self, ambient: Dict[str, Delta], root=None, holes=None, registry=None, alias=None):
+    def __init__(self, ambient: Dict[str, Delta], root=None, holes=None, registry=None, alias=None, trace=None):
         self.ambient = ambient
         self.root = root
         self.holes = holes or {}
         self.registry = registry
         self.alias = alias  # a function (aliased node, ambient) -> closure set, or None
+        self.trace = trace  # a set that records each entity at which a schema runs (SPEC-17)
 
     def at(self, root, holes=None) -> "Context":
-        return Context(self.ambient, root, self.holes if holes is None else holes, self.registry, self.alias)
+        return Context(self.ambient, root, self.holes if holes is None else holes, self.registry, self.alias,
+                       self.trace)
 
 
 def _bind(value, ctx: Context):
@@ -410,6 +412,8 @@ def fix(schema_ref, entity: str, ctx: Context, bindings=None) -> HView:
     body = ctx.registry.body(schema_ref)
     # GUESSES.md G32: a fix with bindings starts a new hole environment; without, it inherits.
     holes = dict(bindings) if bindings is not None else ctx.holes
+    if ctx.trace is not None:
+        ctx.trace.add(entity)  # a dynamic anchor (SPEC-17 section 5)
     result = evaluate_term(body, ctx.ambient, ctx.at(entity, holes))
     return _hview(result, "fix")
 
@@ -456,14 +460,14 @@ def effective(deltas: Iterable[Delta], now: Optional[float]) -> Dict[str, Delta]
 
 
 def evaluate(term, deltas: Iterable[Delta], now: Optional[float] = None, root=None, registry=None,
-             holes=None, alias=None):
+             holes=None, alias=None, trace=None):
     """Evaluate a parsed term. ``now=None`` is a raw evaluation over every held delta."""
     if now is not None and not isinstance(now, float):
         raise EvalError("now must be a float")
     input_set = effective(deltas, now)
     if alias is None:
         from .alias import alias_hook as alias  # SPEC-9: the default closure over the ambient input
-    ctx = Context(input_set, root, holes, registry, alias)
+    ctx = Context(input_set, root, holes, registry, alias, trace)
     return evaluate_term(term, input_set, ctx)
 
 

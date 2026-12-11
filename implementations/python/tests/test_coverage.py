@@ -24,6 +24,18 @@ L0_FILES = {
     "l0-pack/pack.json": "test_l0_pack",
 }
 
+# Level 1: every file of l1-eval/, each loaded by test_l1_eval.
+L1_FILES = {
+    "l1-eval/" + name: "test_l1_eval"
+    for name in (
+        "eval-aliased.json", "eval-anchored.json", "eval-basic.json", "eval-bytes.json",
+        "eval-distinct.json", "eval-expand.json", "eval-holes.json", "eval-hview.json",
+        "eval-parse-errors.json", "eval-reflective.json", "eval-relational.json",
+        "eval-resolve.json", "eval-setalgebra.json", "eval-strict-keys.json", "eval-time.json",
+        "schema-deltas.json",
+    )
+}
+
 TESTS = Path(__file__).resolve().parent
 
 
@@ -40,6 +52,17 @@ class Coverage(unittest.TestCase):
         for relative, module in L0_FILES.items():
             with self.subTest(relative):
                 self.assertIn(relative, (TESTS / (module + ".py")).read_text(encoding="utf-8"))
+
+    def test_every_l1_vector_file_has_a_test(self):
+        witness = json.loads((TESTS.parent / "witness.json").read_text(encoding="utf-8"))
+        if witness["conformanceLevel"] < 1:
+            self.skipTest("Level 1 is not declared")
+        present = {str(path.relative_to(VECTORS)) for path in (VECTORS / "l1-eval").glob("*.json")}
+        self.assertEqual(present, set(L1_FILES))
+        source = (TESTS / "test_l1_eval.py").read_text(encoding="utf-8")
+        for relative in L1_FILES:
+            with self.subTest(relative):
+                self.assertIn('"%s"' % relative.split("/", 1)[1], source)
 
 
 if __name__ == "__main__":

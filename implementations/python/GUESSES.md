@@ -371,8 +371,9 @@ correction in place.
   every `validFrom` and before every `validUntil`.
 - My choice: (a). The evaluator takes `now=None` as the distinct raw operation. It never picks a
   time.
-- What settled it: nothing yet. The fixtures of `eval-basic.json` hold no `validUntil`, so (a)
-  and (b) agree there. Files with `validUntil` decide it.
+- What settled it: nothing. The fixtures of `eval-basic.json` hold no `validUntil`, so (a)
+  and (b) agree there. `eval-time.json` and `eval-anchored.json`, which hold `validUntil`, give
+  `now` in every case. No vector holds a case without `now` over a delta that has expired.
 - Proposed spec text: "A case without `now` is a raw evaluation over all fixture deltas."
 
 ### G27: Which fault is reported for a group key `{"a": 0, "const": "p"}`?
@@ -590,3 +591,99 @@ correction in place.
 - My choice: (a). I implement the closure and the relation signature.
 - What settled it: nothing. Same finding as G28.
 - Proposed spec text: list each file of `l1-eval/` with the spec that it needs, in the README.
+
+### G42: Is the scope S(E) of a read built before or after the validity filter?
+- Where: SPEC-17 section 4 ("Let D be the deltas the selection admits") and SPEC-2 section 5;
+  `eval-anchored.json` `readCases`; `rhizomatic/anchored.py`, `anchored_read`.
+- The question: a read case gives `now`. Its `expectedMembers` lists S(E*). Is D the admitted set,
+  or the admitted set at `now`?
+- What the spec says: a selection is "a pointwise predicate `admits(d)` ... authorization, read
+  closure, a historical cutoff on arrival". Validity is not in the list.
+- Readings: (a) S(E) over the raw admitted set; evaluation then filters by `now`. (b) S(E) over
+  `D_now`.
+- My choice: (a). Validity is a filter of evaluation (SPEC-2 section 5), not of the selection.
+- What settled it: nothing. Every fixture delta of the read cases is valid at `now` 38 (the
+  "expired" note runs to 40), so (a) and (b) agree. Input: a read at `now` 41 of `plant:b`.
+- Proposed spec text: "S(E) is built over the admitted set; validity at `now` applies inside the
+  evaluation."
+
+### G43: The reason words of the anchor analysis
+- Where: SPEC-17 section 5; `eval-anchored.json` `analysisCases`; `rhizomatic/anchored.py`,
+  `analyze`.
+- The question: the vector pins `{"anchored": false, "reason": ...}` with the words `aliased`,
+  `reflection`, `result-sort` and `unknown-schema`. Section 5 names no reason word, and no rule
+  for a DSet result, an unknown schema, a `resolve` at the top, or `actsFor`.
+- What the spec says: the table of section 5. "`actsFor`: already refused by core/1".
+  "`resolve`, every reading order: no source access".
+- Readings: for `resolve` at the top: (a) anchored when its operand is. (b) `result-sort`. For
+  `actsFor`: a reason of its own, or a parse refusal.
+- My choice: the four words of the vector. A DSet-sort term at the top is `result-sort`; a
+  `resolve` is anchored when its operand is; `actsFor` gives the reason `actsFor`. The checks run
+  in term order, so the first fault in that walk is the reason.
+- What settled it: vector, for the four words and their cases. Nothing, for `resolve`, `actsFor`
+  and the order of two faults. Input: `{"op": "resolve", "schema": ..., "in": <a plain gather>}`.
+- Proposed spec text: add the reason words to section 5 as a closed list, with one rule each.
+
+### G44: How does a `PPred` pin an `inView` sub-term, and how many discovery rounds?
+- Where: SPEC-17 sections 5 and 6; `rhizomatic/anchored.py`, `_first_pin`, `anchored_read`.
+- The question: (1) "a conjunct `hasPointer{targetEntity: G}`": may that `hasPointer` carry other
+  fields too (a `role` beside `targetEntity`, as in `eval-reflective.json`)? (2) The discovery
+  loop has no limit in the text.
+- What the spec says: (1) the words above. (2) "the number of rounds is at most the expansion
+  depth plus one".
+- Readings: (1a) any `hasPointer` with `targetEntity` pins: the other fields only narrow it.
+  (1b) only a `hasPointer` with `targetEntity` alone. (2) no limit, or a limit.
+- My choice: (1a), because the extra fields cannot widen the match. (2) a limit of 64 rounds,
+  after which the read fails. The registry refuses cycles, so the depth is finite.
+- What settled it: nothing for (1): the `inView` sub-terms of `eval-anchored.json` hold
+  `targetEntity` alone. Nothing for (2). Input for (1): the `reflective-roster-select` term of
+  `eval-reflective.json`, analyzed.
+- Proposed spec text: "A pin is any `hasPointer` conjunct whose `PPred` holds `targetEntity`."
+
+## Harness
+
+No CI job outside this witness went red during this work, so I read no tool file.
+
+## Forbidden sources
+
+I read no forbidden source, by accident or otherwise. I read `spec/`, `vectors/`, `AGENTS.md`,
+`docs/process/agent-rules.md`, `.github/workflows/ci.yml` and `tools/check-all.mjs`, and the
+brief. The RFC 8032 and BLAKE3 test vectors in the tests come from those public standards.
+
+## Summary
+
+The witness passes every vector file of Level 0 (14 files) and of Level 1 (16 files).
+`witness.json` declares Level 1.
+
+Count of entries by "What settled it" (an entry with two values counts under the first):
+
+| Value | Count | Entries |
+|---|---|---|
+| spec | 6 | G1, G7, G9, G11, G12, G24 |
+| vector | 10 | G2, G14, G15, G18, G20, G25, G28, G34, G38, G43 |
+| nothing | 21 | G3, G4, G5, G8, G10, G13, G16, G19, G22, G23, G26, G29, G30, G32, G35, G36, G39, G40, G41, G42, G44 |
+| contradiction | 6 | G6, G17, G27, G31, G33, G37 |
+| blocked | 1 | G21 |
+| total | 44 | |
+
+The five guesses most likely to make two honest witnesses disagree:
+
+1. **G23: two copies of one delta with different signatures.** The id excludes `sig`, so the
+   set digest agrees while the pack bytes and the HView `sig` differ. A first-copy-wins set is
+   also order-dependent.
+2. **G6: a JSON integer token past 2^53.** SPEC-1 section 4.2 says round to nearest. Section 4.1
+   says values that no f64 holds exactly are "rejected everywhere, always". A host with one
+   number type rounds; Python can tell and must choose.
+3. **G4 and G19: what a reader refuses.** No vector holds a well-formed but non-canonical CBOR
+   item or pack. One witness refuses `fa3f800000` or a padded string table; another accepts it.
+4. **G35: `absentAs` over a non-empty property whose policy gives absent.** "Default for empty
+   properties" reads both ways. `conflicts` with one value shows it.
+5. **G10: an empty entity id or a malformed DeltaRef hash.** The spec names no rule. A witness
+   that refuses `{"id": ""}` splits from one that admits it, at admission.
+
+Runners-up: G32 (the hole environment of a nested `fix`, and an unbound hole), G36 (an expanded
+filing pointer in a candidate), and G42 (the scope of an anchored read before or after `now`).
+
+Places where the vectors themselves need a fix: the README's evaluation shape (G25), the missing
+`root` of four `eval-time.json` cases (G37), the missing fixture of `schema-deltas.json`
+`pinnedRef` (G38), and ERRATA-8 P4's stale `"version": 1` (G17).
