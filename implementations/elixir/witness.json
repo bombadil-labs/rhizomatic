@@ -1,8 +1,8 @@
 {
   "witness": "elixir",
   "language": "Elixir",
-  "conformanceLevel": 0,
-  "levelNote": "SPEC-0 §5.1: every file of vectors/l1-eval also passes (L1, built clean-room, guesses in GUESSES.md). The declared level stays 0 because the materialization contract pins it (contracts/materialization/validate.mjs:165 and :219); raising it is a contract change",
+  "conformanceLevel": 1,
+  "levelNote": "SPEC-0 §5.1: every file of vectors/l0-* and vectors/l1-eval passes (L1 built clean-room, guesses in GUESSES.md). 'Behind' at L2+ is by design",
   "envProfile": "elixir-scoop-windows",
   "checks": [{ "label": "tests", "command": "mix test" }]
 }
