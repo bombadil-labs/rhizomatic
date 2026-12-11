@@ -11,16 +11,30 @@ import (
 	"github.com/bombadil-labs/rhizomatic/implementations/go/jsonstrict"
 )
 
-// fixture reads the fixture deltas of an l1-eval file. Each listed id must recompute.
-func fixture(t *testing.T, f *jsonstrict.Object) *delta.Set {
+// fixture reads the fixture deltas of an l1-eval file. Each listed id must recompute. Most
+// files hold {"deltas": [...]}; eval-time.json holds a map from a name to a delta
+// (GUESSES.md, G50). The names map to ids.
+func fixtureNamed(t *testing.T, f *jsonstrict.Object) (*delta.Set, map[string]string) {
 	t.Helper()
 	raw, ok := f.Get("fixture")
 	if !ok {
 		t.Fatal("no fixture")
 	}
-	list, _ := vt.Obj(t, raw).Get("deltas")
+	fo := vt.Obj(t, raw)
+	var items []any
+	var names []string
+	if list, ok := fo.Get("deltas"); ok {
+		items = vt.List(t, list)
+		names = make([]string, len(items))
+	} else {
+		for _, k := range fo.Keys {
+			v, _ := fo.Get(k)
+			items, names = append(items, v), append(names, k)
+		}
+	}
 	set := delta.NewSet()
-	for _, item := range vt.List(t, list) {
+	byName := map[string]string{}
+	for i, item := range items {
 		o := vt.Obj(t, item)
 		cv, _ := o.Get("claims")
 		c, err := delta.ClaimsFromJSON(cv)
@@ -38,7 +52,16 @@ func fixture(t *testing.T, f *jsonstrict.Object) *delta.Set {
 			d.Sig = s.(string)
 		}
 		set.Add(d)
+		if names[i] != "" {
+			byName[names[i]] = d.ID
+		}
 	}
+	return set, byName
+}
+
+func fixture(t *testing.T, f *jsonstrict.Object) *delta.Set {
+	t.Helper()
+	set, _ := fixtureNamed(t, f)
 	return set
 }
 
@@ -55,7 +78,7 @@ func encode(t *testing.T, v cbor.Value) string {
 // A case without "now" is a raw evaluation over all held deltas (GUESSES.md, G36).
 func runCases(t *testing.T, file string) {
 	f := vt.Obj(t, vt.Load(t, file))
-	set := fixture(t, f)
+	set, byName := fixtureNamed(t, f)
 	var reg *eval.Registry
 	if schemas, ok := f.Get("schemas"); ok {
 		var err error
@@ -85,12 +108,28 @@ func runCases(t *testing.T, file string) {
 				t.Errorf("%s: termHash %s, want %s (%v)", name, h, want, err)
 			}
 		}
-		env := eval.Env{Input: set, Registry: reg, Readings: readings}
+		input := set
+		if names, ok := c.Get("input"); ok {
+			// The case reads only the named fixture deltas (eval-time.json).
+			input = delta.NewSet()
+			for _, n := range vt.List(t, names) {
+				d, ok := set.Get(byName[n.(string)])
+				if !ok {
+					t.Fatalf("%s: no fixture delta %v", name, n)
+				}
+				input.Add(d)
+			}
+		}
+		env := eval.Env{Input: input, Registry: reg, Readings: readings}
 		if root, ok := c.Get("root"); ok {
 			env.Root, env.HasRoot = root.(string), true
+		} else if only, ok := onlyEntity(input); ok {
+			// eval-time.json groups with no root and no fix. The harness then uses the one
+			// entity that the case's deltas point at (GUESSES.md, G51).
+			env.Root, env.HasRoot = only, true
 		}
 		if now, ok := c.Get("now"); ok {
-			env.Input = eval.ValidAt(set, now.(float64))
+			env.Input = eval.ValidAt(input, now.(float64))
 		}
 		r, err := eval.Eval(term, env)
 		if err != nil {
@@ -177,4 +216,61 @@ func TestEvalDistinct(t *testing.T) {
 func TestEvalRelational(t *testing.T) {
 	runCases(t, "l1-eval/eval-relational.json")
 	runRejects(t, "l1-eval/eval-relational.json")
+}
+
+func TestEvalTime(t *testing.T) {
+	runCases(t, "l1-eval/eval-time.json")
+	// A loader at now ignores a definition whose validity excludes now (SPEC-1 §6, SPEC-3 §5).
+	f := vt.Obj(t, vt.Load(t, "l1-eval/eval-time.json"))
+	defs, _ := f.Get("expiringDefinitions")
+	for _, item := range vt.List(t, defs) {
+		o := vt.Obj(t, item)
+		cv, _ := o.Get("claims")
+		c, err := delta.ClaimsFromJSON(cv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := delta.New(c)
+		if err != nil || d.ID != vt.Str(t, o, "id") {
+			t.Fatalf("definition id %s, %v", d.ID, err)
+		}
+		vocab := eval.VocabSchema
+		if vt.Str(t, o, "kind") == "hyperschema" {
+			vocab = eval.VocabHyperSchema
+		}
+		validAt, _ := o.Get("validAt")
+		expiredAt, _ := o.Get("expiredAt")
+		set := delta.NewSet(d)
+		def, found, err := eval.LoadDefinition(set, validAt.(float64), vt.Str(t, o, "entity"), vocab)
+		if err != nil || !found || def.Name != vt.Str(t, o, "expectedName") {
+			t.Errorf("%s at validAt: %q %v %v", vt.Str(t, o, "entity"), def.Name, found, err)
+		}
+		if vocab == eval.VocabHyperSchema {
+			_, err = eval.DecodeTerm(def.Bytes)
+		} else {
+			_, err = eval.DecodeSchema(def.Bytes)
+		}
+		if err != nil {
+			t.Errorf("%s: decode: %v", vt.Str(t, o, "entity"), err)
+		}
+		if _, found, err := eval.LoadDefinition(set, expiredAt.(float64), vt.Str(t, o, "entity"), vocab); err != nil || found {
+			t.Errorf("%s at expiredAt: found=%v %v", vt.Str(t, o, "entity"), found, err)
+		}
+	}
+}
+
+// onlyEntity returns the entity id when the deltas point at exactly one entity.
+func onlyEntity(s *delta.Set) (string, bool) {
+	ids := map[string]bool{}
+	for _, d := range s.Deltas() {
+		for _, p := range d.Claims.Pointers {
+			if p.Target.Kind == delta.KindEntity {
+				ids[p.Target.ID] = true
+			}
+		}
+	}
+	for id := range ids {
+		return id, len(ids) == 1
+	}
+	return "", false
 }

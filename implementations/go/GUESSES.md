@@ -665,6 +665,56 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - What settled it: nothing. No vector expands a filing pointer.
 - Proposed spec text: "`expand` never expands a filing pointer", or the owner's choice.
 
+### G50: `eval-time.json` holds its fixture as a map from a name to a delta.
+- Where: `vectors/README.md`; `eval/vectors_test.go`, `fixtureNamed`.
+- The question: other l1-eval files hold `fixture.deltas`, a list. `eval-time.json` holds
+  `fixture` as `{name: {id, claims}}`, and each case names its subset in `input`.
+- What the spec says: nothing; the README does not describe either shape.
+- My choice: read both shapes. A case with `input` evaluates over the named deltas only.
+- What settled it: vector, by reading the file.
+- Proposed spec text: one fixture shape for every l1-eval file, described in the README.
+
+### G51: Four `eval-time.json` cases `group` with no root and no `fix`.
+- Where: SPEC-2 §4.8 and ERRATA-2 E9; `eval/vectors_test.go`, `runCases` and `onlyEntity`.
+- The question: `creation-order` evaluates `resolve(group(byTargetContext, input))` and expects
+  `{"value": "statement-later"}`. The case gives no `root`. `group` files only the deltas that
+  point at the root.
+- What the spec says: ERRATA-2 E9: "`group` without an ambient root (supplied by the evaluation
+  call, later by `fix`) is an evaluation error".
+- Readings: (a) the case is an error, so the vector is wrong; (b) the harness supplies a root;
+  (c) a rootless `group` files every delta under each filing pointer's context.
+- My choice: (b), in the test harness only. When a case gives no root and its deltas point at
+  exactly one entity (`entity:time` here), the harness uses that entity. The witness itself
+  still refuses a rootless `group`.
+- What settled it: contradiction. E9 says error; the vector expects a View.
+- Proposed spec text: add `"root": "entity:time"` to the four cases, or say in the README how a
+  harness finds the root of a case.
+
+### G52: The vocabulary for a published resolution Schema is not in SPEC-3 §5.
+- Where: SPEC-3 §5 and §5.1; `eval/loader.go`, `LoadDefinition`.
+- The question: SPEC-3 §5 spells the `rhizomatic.hyperschema.*` definition delta. It names
+  `loadSchema` and `loadGovernedSchema` but gives no vocabulary for a resolution Schema. Both
+  kinds file under the context `definition`, so the bootstrap gathers both at one entity.
+- What the spec says: the hyperschema form only.
+- Readings: (a) `rhizomatic.schema.defines`, `.name`, `.alg`, `.term`, by analogy; (b) the
+  hyperschema roles for both kinds.
+- My choice: (a). The loader keeps only the definition entries whose `<vocab>.defines` pointer
+  names the entity. The stored Schema bytes are the canonical CBOR of `{props, default}`.
+- What settled it: vector. `schema-deltas.json` (`publishedSchema`) and the `expiringDefinitions`
+  of `eval-time.json` use (a).
+- Proposed spec text: add the `rhizomatic.schema.*` form beside the hyperschema form in §5.
+
+### G53: `schema-deltas.json` `pinnedRef` names no fixture and no registry.
+- Where: `vectors/l1-eval/schema-deltas.json`; `eval/schema_deltas_test.go`.
+- The question: the case evaluates `fix({pinned: <hash>}, movie:matrix)` and pins a hyperview
+  with a cast and a character, but the file holds no delta set.
+- What the spec says: nothing.
+- Readings: the fixture of some other file, and the `termHashes` terms as the registry.
+- My choice: the `termHashes` terms as the registry, over the fixture of `eval-expand.json`.
+- What settled it: vector, by trial: that pair reproduces `expectedCanonicalHex`. A surprise
+  too: the `MovieWithCast` term in `termHashes` is a legacy body. Its `expand` has no `reading`.
+- Proposed spec text: give the case a `fixture` key, or name the file whose fixture it uses.
+
 ## Harness
 
 Nothing to report. The new CI job "Go witness (L0)" passed on head `6bffcef9`. No other job
