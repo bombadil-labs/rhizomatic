@@ -81029,6 +81029,21 @@
     },
     {
       "crate": "rhizomatic-peer",
+      "definedAt": "crate::sign::verify_canonical_delta",
+      "definitionOwner": "delta",
+      "form": "syn-import",
+      "owner": "federation",
+      "rawTarget": "crate::sign::verify_canonical_delta",
+      "resolvedTarget": "crate::sign::verify_canonical_delta",
+      "route": "sign",
+      "source": "implementations/rust/crates/peer/src/entry.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "<import>",
+      "target": "crate::sign::verify_canonical_delta",
+      "targetOwner": "delta"
+    },
+    {
+      "crate": "rhizomatic-peer",
       "definedAt": "crate::sign::verify_delta",
       "definitionOwner": "delta",
       "form": "syn-import",
@@ -81164,17 +81179,17 @@
     },
     {
       "crate": "rhizomatic-peer",
-      "definedAt": "crate::sign::verify_delta",
+      "definedAt": "crate::sign::verify_canonical_delta",
       "definitionOwner": "delta",
       "form": "syn-resolved-path",
       "owner": "federation",
-      "rawTarget": "crate::sign::verify_delta",
-      "resolvedTarget": "crate::sign::verify_delta",
+      "rawTarget": "crate::sign::verify_canonical_delta",
+      "resolvedTarget": "crate::sign::verify_canonical_delta",
       "route": "sign",
       "source": "implementations/rust/crates/peer/src/entry.rs",
       "sourceRegion": "semantic-owner",
       "symbol": "loose_entry_status",
-      "target": "crate::sign::verify_delta",
+      "target": "crate::sign::verify_canonical_delta",
       "targetOwner": "delta"
     },
     {
