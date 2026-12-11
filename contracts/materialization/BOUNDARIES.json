@@ -9,8 +9,8 @@
     "rust"
   ],
   "lower_level_witnesses_preserved": {
-    "elixir": 0,
-    "haskell": 0
+    "elixir": 1,
+    "haskell": 1
   },
   "ownership_rule": "Existing command cards/graph remain authoritative. These supplemental cards classify new semantics, never introduce a duplicate owner or new package edge. Planned source paths are assignments, not live inventory evidence.",
   "cards": [
