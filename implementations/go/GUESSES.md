@@ -751,6 +751,34 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - Proposed spec text: "`root` MUST be `ed25519:` and 64 lowercase hex characters", or say that
   any author string is legal.
 
+### G57: The reasons of an unanchored term are not in SPEC-17.
+- Where: SPEC-17 §5 (PROPOSAL); `eval/anchored.go`, `Analyze`.
+- The question: `analysisCases` expect `{"anchored": false, "reason": r}` with `r` one of
+  `aliased`, `reflection`, `result-sort` and `unknown-schema`. SPEC-17 names no reason codes.
+  It also does not say which reason wins when a term has two faults, or whether a `resolve` at
+  the top counts as a gather.
+- What the spec says: the table of §5, and "A term that fails the check is unanchored."
+- Readings: for precedence, the first fault of a fixed walk, or a fixed rank of reasons.
+- My choice: a term whose top operator is not `group`, `prune`, `expand`, `fix` or `resolve`
+  fails `result-sort` first. Then the first fault of a walk from the top wins. `actsFor` fails
+  with `actsFor`, a reason that no vector shows.
+- What settled it: vector for the four reason words, one fault per case. Nothing for
+  precedence, for `resolve` at the top, or for `actsFor`.
+- Proposed spec text: list the reason codes in SPEC-17 §5, with their order of precedence.
+
+### G58: Is the scope S(E*) of a read taken before or after the validity filter?
+- Where: SPEC-17 §4 and §6, SPEC-2 §5; `eval/anchored.go`, `AnchoredRead`.
+- The question: a read case gives `now`. SPEC-2 §5 forms `D_now` first. SPEC-17 says a host
+  selection is "pointwise", and validity is pointwise too.
+- Readings: (a) `S(E)` over the selection, then `D_now` inside the scope; (b) `S(E)` over
+  `D_now`.
+- My choice: (a). The members of a read are `S(E*)` over the whole selection; evaluation filters
+  validity inside it.
+- What settled it: vector. `expectedMembers` of `a reinstated name and an expired note` holds
+  the expired note `b-note-expired`, so (a).
+- Proposed spec text: "`S(E)` ranges over the host selection; the validity filter at `now`
+  applies to the scoped set."
+
 ## Harness
 
 Nothing to report. The new CI job "Go witness (L0)" passed on head `6bffcef9`. No other job
@@ -758,16 +786,17 @@ needed a log read at that point.
 
 ## Summary
 
-Counts of "What settled it", over G1 to G44:
+Counts of "What settled it", over G1 to G58:
 
 | Value | Count | Entries |
 |---|---|---|
-| nothing | 28 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44 |
-| vector | 10 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38 |
+| nothing | 32 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55 |
+| vector | 18 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38, G46, G50, G52–G54, G56–G58 |
 | spec | 4 | G19, G30, G34, G41 |
-| contradiction | 2 | G21, G42 |
+| contradiction | 4 | G21, G42, G45, G51 |
 | blocked | 0 | — |
 
+G56 and G57 are settled by a vector in part and by nothing in part; each counts once, as vector.
 No forbidden source was read, by accident or otherwise.
 
 The five guesses most likely to make two honest witnesses disagree:
@@ -780,5 +809,8 @@ The five guesses most likely to make two honest witnesses disagree:
    `{"delta": "x"}`; another refuses it. That is an admission split at L1.
 4. **G3, a JSON integer token above 2^53.** SPEC-1 §4.2 says round it; §4.1 says never round.
    Two witnesses can give two different deltas, or one delta and one refusal.
-5. **G28, one id held signed and unsigned.** A set may keep either copy. The pack bytes and the
-   HView `sig` field then depend on arrival order.
+5. **G47, `absentAs` over present entries.** `absentAs(c, merge(sum))` over string values gives
+   `c` in one reading and an absent property in the other. The View bytes differ.
+
+Next in line: G28 (one id held signed and unsigned) and G51 (the rootless `group` of four
+`eval-time.json` cases, which a harness must work around).

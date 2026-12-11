@@ -102,6 +102,9 @@ func expand(t *Term, env Env) (Result, error) {
 				if p.Target.Kind != delta.KindEntity || !role.Matches(p.Role) {
 					continue
 				}
+				if env.Anchors != nil {
+					env.Anchors[p.Target.ID] = true
+				}
 				hv, ok := cache[p.Target.ID]
 				if !ok {
 					inner := env

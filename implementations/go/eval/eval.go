@@ -50,6 +50,9 @@ type Env struct {
 	Bindings map[string]delta.Target
 	Registry *Registry
 	Readings *Readings
+	// Anchors, when set, records every entity at which the evaluation runs a schema: the
+	// expanded children and the fix entities (SPEC-17 §5, dynamic anchors).
+	Anchors map[string]bool
 }
 
 // ValidAt returns the deltas of s that are valid at now (SPEC-1 §6, SPEC-2 §5).
@@ -158,6 +161,9 @@ func Eval(t *Term, env Env) (Result, error) {
 		}
 		inner := env
 		inner.Root, inner.HasRoot = t.Entity, true
+		if env.Anchors != nil {
+			env.Anchors[t.Entity] = true
+		}
 		// A fix without bindings keeps the enclosing hole environment (GUESSES.md, G43).
 		if t.HasBindings {
 			inner.Bindings = t.Bindings
