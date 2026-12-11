@@ -23,17 +23,17 @@ import Rhizomatic.Term
 l1Suites :: [(String, IO [Test])]
 l1Suites =
   [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json" ["fixture", "cases"]),
-    ("l1/eval-setalgebra", casesFile "l1-eval/eval-setalgebra.json" ["fixture", "cases", "rejects"]),
+    ("l1/eval-setalgebra", rejectsFile "l1-eval/eval-setalgebra.json" ["fixture", "cases", "rejects"] 6),
     ("l1/eval-parse-errors", parseErrorsFile),
-    ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json" ["rejects"]),
+    ("l1/eval-strict-keys", rejectsFile "l1-eval/eval-strict-keys.json" ["rejects"] 24),
     ("l1/eval-hview", casesFile "l1-eval/eval-hview.json" ["fixture", "cases"]),
     ("l1/eval-expand", casesFile "l1-eval/eval-expand.json" ["fixture", "schemas", "readings", "cases"]),
     ("l1/eval-holes", casesFile "l1-eval/eval-holes.json" ["fixture", "schemas", "cases"]),
-    ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json" ["fixture", "schemas", "readings", "cases", "rejects"]),
+    ("l1/eval-resolve", rejectsFile "l1-eval/eval-resolve.json" ["fixture", "schemas", "readings", "cases", "rejects"] 1),
     ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json" ["fixture", "schemas", "cases"]),
-    ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json" ["fixture", "schemas", "cases", "rejects"]),
+    ("l1/eval-distinct", rejectsFile "l1-eval/eval-distinct.json" ["fixture", "schemas", "cases", "rejects"] 3),
     ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json" ["fixture", "cases"]),
-    ("l1/eval-relational", casesFile "l1-eval/eval-relational.json" ["fixture", "cases", "rejects"]),
+    ("l1/eval-relational", rejectsFile "l1-eval/eval-relational.json" ["fixture", "cases", "rejects"] 3),
     ("l1/eval-aliased", aliasedFile),
     ("l1/eval-anchored", anchoredFile),
     ("l1/eval-time", timeFile),
@@ -172,8 +172,8 @@ anchoredFile = do
            ]
 
 -- | eval-time.json: a named fixture; each case picks its input by name and
--- evaluates at its own now. The four rootless group cases use the file's
--- only entity (GUESSES G25).
+-- evaluates at its own now and its own root (GUESSES G25, closed by issue
+-- #260). Each reject spells a non-finite now; the read must refuse it.
 timeFile :: IO [Test]
 timeFile = do
   file <- loadVectors "l1-eval/eval-time.json"
@@ -186,7 +186,19 @@ timeFile = do
       defs = case field "expiringDefinitions" file of
         Just (JArr ds) -> ds
         _ -> []
-  pure (guarded ["fixture", "cases", "expiringDefinitions"] file (map (timeCase named) cases ++ concatMap expiring defs))
+      rejects = case field "rejects" file of
+        Just (JArr rs) -> rs
+        _ -> []
+  pure
+    ( guarded
+        ["fixture", "cases", "rejects", "expiringDefinitions"]
+        file
+        ( map (timeCase named) cases
+            ++ [rejectNames rejects]
+            ++ map (timeReject named) rejects
+            ++ concatMap expiring defs
+        )
+    )
   where
     timeCase named c =
       let n = maybe "?" T.unpack (field "name" c >>= textOf)
@@ -200,7 +212,7 @@ timeFile = do
             now <- case field "now" c of
               Just (JNum x) -> Right x
               _ -> Left "case without now"
-            r <- evalTerm emptyRegistry (EvalOpts (Just now) (Just "entity:time")) ds t
+            r <- evalTerm emptyRegistry (EvalOpts (Just now) (field "root" c >>= textOf)) ds t
             let ids = case r of
                   RDSet d -> Just (M.keys d)
                   _ -> Nothing
@@ -219,6 +231,37 @@ timeFile = do
                     Just (JArr xs) -> Just [x | JStr x <- xs]
                     _ -> Nothing
                in expect n (hex == wantHex && (wantIds == Nothing || wantIds == ids) && viewOk r) ("got " ++ hex ++ " ids " ++ show ids ++ " expectedView " ++ show (viewOk r))
+    -- The file holds exactly the three spelled rejects, so none drops silently.
+    rejectNames rs =
+      expectEq
+        "rejects/names"
+        [(field "name" r >>= textOf, field "now" r >>= textOf) | r <- rs]
+        [ (Just "now-nan-rejected", Just "NaN"),
+          (Just "now-positive-infinity-rejected", Just "Infinity"),
+          (Just "now-negative-infinity-rejected", Just "-Infinity")
+        ]
+    -- vectors/README.md, "Non-finite numbers": the string stands for the
+    -- IEEE-754 value; the runner passes the Double, never the string. Any
+    -- other string is a fault of the vector or the runner.
+    timeReject named c =
+      let n = "reject/" ++ maybe "?" T.unpack (field "name" c >>= textOf)
+          result = do
+            now <- case field "now" c >>= textOf of
+              Just "NaN" -> Right (0 / 0)
+              Just "Infinity" -> Right (1 / 0)
+              Just "-Infinity" -> Right (-1 / 0)
+              _ -> Left "now is not a spelled non-finite number"
+            inputNames <- case field "input" c of
+              Just (JArr xs) -> Right [x | JStr x <- xs]
+              _ -> Left "reject without input"
+            ds <- mapM (\k -> maybe (Left ("no fixture " ++ T.unpack k)) id (lookup k named)) inputNames >>= mkDSetE
+            tj <- maybe (Left "no term") Right (field "term" c)
+            t <- either (Left . peMsg) Right (parseTerm tj)
+            Right (evalTerm emptyRegistry (EvalOpts (Just now) Nothing) ds t)
+       in case result of
+            Left err -> failure n err
+            Right (Left err) -> expect n ("finite" `isInfixOf` err) ("refused for another reason: " ++ err)
+            Right (Right r) -> failure n ("accepted; produced " ++ encodeHex (encode (resultToCbor r)))
     expiring d =
       let n = "expiring/" ++ maybe "?" T.unpack (field "entity" d >>= textOf)
           kind = if (field "kind" d >>= textOf) == Just "schema" then SchemaDef else HyperSchemaDef
@@ -518,19 +561,32 @@ casesFile path keys = do
   file <- loadVectors path
   casesOf keys file
 
+-- | A case file whose rejects list holds exactly n entries, so that none drops silently.
+rejectsFile :: FilePath -> [T.Text] -> Int -> IO [Test]
+rejectsFile path keys n = do
+  file <- loadVectors path
+  tests <- casesOf keys file
+  let count = case field "rejects" file of
+        Just (JArr xs) -> length xs
+        _ -> 0
+  pure (expectEq "rejects/count" count n : tests)
+
 -- | What a reject must do: fail at parse time with a §8 kind, or parse and
 -- fail at evaluation with a message that holds the given text. The vectors
 -- pin no kind outside eval-parse-errors.json; these are this runner's own.
-data RejectWant = AtParse ErrKind | AtEval String
+-- AtInsert: the input set refuses the reject's forgedDelta (SPEC-2 §4.3).
+data RejectWant = AtParse ErrKind | AtEval String | AtInsert
 
 rejectWant :: String -> Maybe RejectWant
 rejectWant n = case n of
   "unknown-op-rejected" -> Just (AtParse UnknownOp)
   "removed-difference-rejected" -> Just (AtParse UnknownOp)
   "intersect-wrong-operand-keys-rejected" -> Just (AtParse UnknownKey)
-  -- The shared vector gives no root (issue #260), so any evaluation refusal
-  -- passes here; reviewRails checks the sort refusal with a root.
-  "intersect-hview-operand-rejected" -> Just (AtEval "")
+  "intersect-missing-operand-rejected" -> Just (AtParse InvalidShape)
+  -- The vector names the root (issue #260), so the group succeeds and only
+  -- the sort check can refuse the term.
+  "intersect-hview-operand-rejected" -> Just (AtEval "DSet-sort")
+  "forged-id-rejected" -> Just AtInsert
   "product-op-rejected" -> Just (AtParse UnknownOp)
   "join-op-rejected" -> Just (AtParse UnknownOp)
   "nested-product-rejected" -> Just (AtParse UnknownOp)
@@ -544,6 +600,11 @@ rejectWant n = case n of
     | "unknown-key" `isInfixOf` n -> Just (AtParse UnknownKey)
     | "-ambiguous" `isSuffixOf` n -> Just (AtParse InvalidShape)
     | otherwise -> Nothing
+
+kindName :: ErrKind -> T.Text
+kindName UnknownOp = "unknown-op"
+kindName UnknownKey = "unknown-key"
+kindName InvalidShape = "invalid-shape"
 
 casesOf :: [T.Text] -> JValue -> IO [Test]
 casesOf keys file = pure . guarded keys file $ case (,) <$> registryOf file <*> fixtureDeltas file of
@@ -572,16 +633,39 @@ casesOf keys file = pure . guarded keys file $ case (,) <$> registryOf file <*> 
     ownRegistry reg c = case field "schemas" c of
       Nothing -> Right reg
       Just own -> registryOf (JObj [("schemas", own), ("readings", maybe (JArr []) id (field "readings" file))])
+    -- The forged delta keeps its given id: the set, not this runner, must check it.
+    forgedOf c = case field "forgedDelta" c of
+      Nothing -> Right Nothing
+      Just fj -> do
+        cj <- maybe (Left "forgedDelta without claims") Right (field "claims" fj)
+        claims <- claimsFromJson cj
+        fid <- maybe (Left "forgedDelta without id") Right (field "id" fj >>= textOf)
+        Right (Just (Delta fid claims Nothing))
     negative reg ds c =
       let n = "reject/" ++ nameOf c
        in case (rejectWant (nameOf c), ownRegistry reg c, field "term" c) of
             (Nothing, _, _) -> failure n "the runner has no expectation for this reject"
             (_, Left err, _) -> failure n ("its own schemas do not build: " ++ err)
             (_, _, Nothing) -> failure n "no term"
+            (Just AtInsert, _, Just _) -> case forgedOf c of
+              Left err -> failure n err
+              Right Nothing -> failure n "an insert reject without forgedDelta"
+              Right (Just f) -> case mkDSetE (M.elems (dsetMap ds) ++ [f]) of
+                Left err
+                  | "content address" `isInfixOf` err -> ok n
+                  | otherwise -> failure n ("refused for another reason: " ++ err)
+                Right _ -> failure n "the set accepted the forged delta"
             (Just want, Right reg', Just tj) -> case (want, parseTerm tj) of
               (AtParse k, Left pe)
-                | peKind pe == k -> ok n
-                | otherwise -> failure n ("refused at parse with " ++ show (peKind pe) ++ ", want " ++ show k ++ ": " ++ peMsg pe)
+                | peKind pe /= k -> failure n ("refused at parse with " ++ show (peKind pe) ++ ", want " ++ show k ++ ": " ++ peMsg pe)
+                -- eval-strict-keys.json pins the kind, and the path where it gives one.
+                | Just pinnedKind <- field "error" c >>= field "kind" >>= textOf,
+                  pinnedKind /= kindName (peKind pe) ->
+                    failure n ("kind " ++ T.unpack (kindName (peKind pe)) ++ ", pinned " ++ T.unpack pinnedKind)
+                | Just pinnedPath <- field "error" c >>= field "path" >>= textOf,
+                  pinnedPath /= renderPath (pePath pe) ->
+                    failure n ("path " ++ T.unpack (renderPath (pePath pe)) ++ ", pinned " ++ T.unpack pinnedPath)
+                | otherwise -> ok n
               (AtParse _, Right _) -> failure n "parsed; it must fail at parse time"
               (AtEval _, Left pe) -> failure n ("refused at parse (" ++ peMsg pe ++ "); it must fail at evaluation")
               (AtEval msg, Right t) -> case evalTerm reg' (EvalOpts (numField "now" c) (field "root" c >>= textOf)) ds t of

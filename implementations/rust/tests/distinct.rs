@@ -82,7 +82,9 @@ fn distinct_rejects() {
     let doc = load();
     let input = fixture_set(&doc);
     let reg = registry(&doc);
-    for r in doc["rejects"].as_array().unwrap() {
+    let rejects = doc["rejects"].as_array().unwrap();
+    assert_eq!(rejects.len(), 3, "eval-distinct.json rejects");
+    for r in rejects {
         let name = r["name"].as_str().unwrap();
         let rejected = match parse_term(&r["term"]) {
             Err(_) => true,

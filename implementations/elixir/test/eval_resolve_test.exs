@@ -18,6 +18,10 @@ defmodule Rhizomatic.EvalResolveTest do
   # A reject's own `schemas` replace the file's; the readings stay
   # (GUESSES G25). The stage is asserted: the term parses, the gather
   # evaluates, and only the resolve fails.
+  test "eval-resolve: the file holds one reject" do
+    assert length(@file_json["rejects"]) == 1
+  end
+
   for r <- @file_json["rejects"] do
     @r r
     test "eval-resolve reject: #{r["name"]}" do

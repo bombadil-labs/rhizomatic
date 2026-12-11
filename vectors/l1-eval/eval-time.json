@@ -1,5 +1,5 @@
 {
-  "note": "Validity is a read-time filter over [validFrom, validUntil); byTimestamp and byValidFrom are independent Schema orders with ascending-id ties.",
+  "note": "Validity is a read-time filter over [validFrom, validUntil); byTimestamp and byValidFrom are independent Schema orders with ascending-id ties. A case with `root` is evaluated at that root; a case without one at no root. `rejects` hold a non-finite `now`, spelled as a string (vectors/README.md, \"Non-finite numbers\"): each MUST be refused.",
   "fixture": {
     "fact-later": {
       "id": "1e20d709c7bf816d3d33598bf67df4b7cab53311d8e5df6ef4b134a00deb8792f640",
@@ -337,6 +337,7 @@
     {
       "name": "creation-order",
       "now": 225,
+      "root": "entity:time",
       "input": [
         "fact-later",
         "statement-later"
@@ -373,6 +374,7 @@
     {
       "name": "validity-order",
       "now": 225,
+      "root": "entity:time",
       "input": [
         "fact-later",
         "statement-later"
@@ -409,6 +411,7 @@
     {
       "name": "creation-order-id-tie",
       "now": 225,
+      "root": "entity:time",
       "input": [
         "statement-later",
         "creation-tie"
@@ -445,6 +448,7 @@
     {
       "name": "validity-order-id-tie",
       "now": 225,
+      "root": "entity:time",
       "input": [
         "fact-later",
         "validity-tie"
@@ -476,6 +480,80 @@
       "expectedCanonicalHex": "a16576616c75656c76616c69646974792d746965",
       "expectedView": {
         "value": "validity-tie"
+      }
+    }
+  ],
+  "rejects": [
+    {
+      "name": "now-nan-rejected",
+      "spec": "SPEC-2 §5 (`now` is a required, finite, caller-supplied number) / issue #261",
+      "reason": "`now` is NaN. An evaluation at a non-finite now is refused before it reads any delta; without the check, the read answers an empty set",
+      "now": "NaN",
+      "input": [
+        "fact-later"
+      ],
+      "term": {
+        "op": "select",
+        "pred": {
+          "match": {
+            "field": "id",
+            "cmp": "eq",
+            "const": "1e20d709c7bf816d3d33598bf67df4b7cab53311d8e5df6ef4b134a00deb8792f640"
+          }
+        },
+        "in": {
+          "op": "mask",
+          "policy": "drop",
+          "in": "input"
+        }
+      }
+    },
+    {
+      "name": "now-positive-infinity-rejected",
+      "spec": "SPEC-2 §5 (`now` is a required, finite, caller-supplied number) / issue #261",
+      "reason": "`now` is Infinity. An evaluation at a non-finite now is refused before it reads any delta; without the check, the read answers an empty set",
+      "now": "Infinity",
+      "input": [
+        "fact-later"
+      ],
+      "term": {
+        "op": "select",
+        "pred": {
+          "match": {
+            "field": "id",
+            "cmp": "eq",
+            "const": "1e20d709c7bf816d3d33598bf67df4b7cab53311d8e5df6ef4b134a00deb8792f640"
+          }
+        },
+        "in": {
+          "op": "mask",
+          "policy": "drop",
+          "in": "input"
+        }
+      }
+    },
+    {
+      "name": "now-negative-infinity-rejected",
+      "spec": "SPEC-2 §5 (`now` is a required, finite, caller-supplied number) / issue #261",
+      "reason": "`now` is -Infinity. An evaluation at a non-finite now is refused before it reads any delta; without the check, the read answers an empty set",
+      "now": "-Infinity",
+      "input": [
+        "fact-later"
+      ],
+      "term": {
+        "op": "select",
+        "pred": {
+          "match": {
+            "field": "id",
+            "cmp": "eq",
+            "const": "1e20d709c7bf816d3d33598bf67df4b7cab53311d8e5df6ef4b134a00deb8792f640"
+          }
+        },
+        "in": {
+          "op": "mask",
+          "policy": "drop",
+          "in": "input"
+        }
       }
     }
   ],

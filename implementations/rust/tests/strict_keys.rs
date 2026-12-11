@@ -4,6 +4,7 @@
 //! deliberately not normative, so witnesses may word it differently.
 
 use rhizomatic::json_profile::parse_claims;
+use rhizomatic::parse_term_diagnostic;
 use rhizomatic::term_json::parse_term;
 use serde_json::{json, Value};
 
@@ -20,10 +21,7 @@ fn strict_key_vectors() -> Vec<Value> {
 #[test]
 fn l1_eval_strict_key_rejects() {
     let rejects = strict_key_vectors();
-    assert!(
-        !rejects.is_empty(),
-        "eval-strict-keys.json must not be empty"
-    );
+    assert_eq!(rejects.len(), 24, "eval-strict-keys.json rejects");
     for r in rejects {
         let name = r["name"].as_str().unwrap();
         let reason = r["reason"].as_str().unwrap();
@@ -32,6 +30,16 @@ fn l1_eval_strict_key_rejects() {
             result.is_err(),
             "{name} must be rejected ({reason}), but parsed as {result:?}"
         );
+        // The parser refuses it with the pinned SPEC-2 §8 kind, and the path where one is pinned.
+        let error = parse_term_diagnostic(&r["term"]).expect_err(name);
+        assert_eq!(
+            error.kind.as_str(),
+            r["error"]["kind"].as_str().unwrap(),
+            "{name}"
+        );
+        if let Some(path) = r["error"]["path"].as_str() {
+            assert_eq!(error.path, path, "{name}");
+        }
     }
 }
 

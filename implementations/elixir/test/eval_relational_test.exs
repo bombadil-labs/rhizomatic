@@ -14,6 +14,10 @@ defmodule Rhizomatic.EvalRelationalTest do
   end
 
   # Every reject here is a product-shaped term: a parse failure (SPEC-2 §8).
+  test "eval-relational: the file holds three rejects" do
+    assert length(@file_json["rejects"]) == 3
+  end
+
   for r <- @file_json["rejects"] do
     @r r
     test "eval-relational reject: #{r["name"]}" do

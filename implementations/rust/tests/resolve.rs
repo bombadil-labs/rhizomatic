@@ -93,7 +93,9 @@ fn resolve_vectors() {
 fn reject_vectors() {
     let doc = load();
     let input = fixture_set(&doc);
-    for r in doc["rejects"].as_array().unwrap() {
+    let rejects = doc["rejects"].as_array().unwrap();
+    assert_eq!(rejects.len(), 1, "eval-resolve.json rejects");
+    for r in rejects {
         let name = r["name"].as_str().unwrap();
         let legacy = SchemaRegistry::build(hyper_schemas(&r["schemas"]), vec![]).unwrap();
         let term = parse_term(&r["term"]).unwrap_or_else(|e| panic!("parse {name}: {e}"));
