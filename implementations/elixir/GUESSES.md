@@ -744,3 +744,128 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
 - My choice: (a): "the array of … pairs" of the pointers.
 - What settled it: nothing. The four signature cases have no repeated pair.
 - Proposed spec text: "The signature keeps one pair per EntityRef pointer, duplicates included."
+
+## eval-anchored.json (6 scope cases, 9 analysis cases, 8 read cases, all pass)
+
+### G46: The analysis reasons are pinned strings that SPEC-17 does not list
+- Where: `spec/17-anchored-reads.PROPOSAL.md` §5; `eval-anchored.json`, `analysisCases`;
+  `anchored.ex`, `analyze/2`.
+- The question: what an unanchored result names, and which reason wins when a term has two.
+- What the spec says: §5 gives the rules in a table. It names no reason strings. Its `actsFor`
+  row says "already refused by core/1", and nothing defines core/1.
+- Readings: the vector pins `aliased`, `reflection`, `result-sort` and `unknown-schema`. For
+  `actsFor` and for a term with two faults nothing is pinned.
+- My choice: the four strings of the vector; `acts-for` for `actsFor`; and the first fault in a
+  depth-first walk in field order, after a check of the result sort at the root.
+- What settled it: vector for the four strings (from the `expected.reason` values). Nothing for
+  `acts-for` or for the order. Input: `group(byRole, select(hasPointer(role: aliased(name: "h")),
+  select(inView(select(match(author, eq, "x"), input), author, field author), input)))`: my
+  walk reports `aliased`; a walk from the inside out reports `reflection`.
+- Proposed spec text: §5: "An unanchored result names one reason: `result-sort`,
+  `unknown-schema`, `aliased`, `reflection` or `acts-for`. When several apply, the first in a
+  depth-first walk of the term's fields, after the result-sort check, is reported."
+
+### G47: Which terms have the result sort of a read
+- Where: SPEC-17 §5, §6; `analysisCases`, `a DSet result`; `anchored.ex`, `result_sort/2`.
+- The question: the vector refuses `select(…)` as `result-sort`. Is `resolve(group(…))` a read?
+  Is `fix S e` a read when the body of S is a DSet term?
+- What the spec says: §6: "Evaluating T at r over S(E*) gives the same canonical HView". `resolve`
+  is in the §5 table as "no source access".
+- Readings: (a) a read is HView-sort: `group`, `prune`, `expand`, a `fix` whose body is one,
+  and a `resolve` over any of them. (b) only HView-sort, no `resolve`.
+- My choice: (a). `resolve` reads only the HView, so it keeps the anchoring of its operand.
+- What settled it: vector for the DSet case. Nothing for `resolve` or for a `fix` of a DSet body.
+- Proposed spec text: §5: "A read is a term of HView sort, or a `resolve` of one. Any other root
+  is unanchored with reason `result-sort`."
+
+### G48: Static anchors inside referenced schema bodies
+- Where: SPEC-17 §5, last paragraph; `analysisCases`, `a hole bound to the entity named root`,
+  `a fixed tree names its entity`; `anchored.ex`, `walk/3`.
+- The question: does the analysis walk into the body of each `fix` and `expand` schema, with the
+  bindings of the `fix`, to find `inView` pins and further `fix` entities?
+- What the spec says: "A term's static anchors are the literal and bound-hole entities of its
+  `inView` predicates and its `fix` entities." It does not say whether "its" covers the bodies
+  that the term names.
+- Readings: (a) walk into every referenced body, with the bindings in force there. (b) read the
+  term's own nodes only.
+- My choice: (a).
+- What settled it: vector. `a hole bound to the entity named root` expects the anchor `root`,
+  which only the body of `PinnedByHole`, read with the binding `who = "root"`, can give.
+- Proposed spec text: "The analysis reads the bodies of every schema the term names, through
+  `fix` and `expand`, with the hole bindings in force at each."
+
+### G49: What "every entity at which the evaluation runs a schema" covers
+- Where: SPEC-17 §5, §6 ("Discovery"); `eval.ex` (the `ran` field), `anchored.ex`, `discover/5`.
+- The question: (1) an expansion that a later `prune` drops: is its child root a dynamic anchor?
+  (2) a read whose root is `resolve`: the View keeps no record of the expansions.
+- What the spec says: "Its dynamic anchors at a root r over D are r and every entity at which the
+  evaluation runs a schema (expanded children)."
+- Readings: (1a) yes: the schema ran. (1b) no: it does not reach the result. (2a) discovery reads
+  the gather under the `resolve`. (2b) a `resolve` read records no anchor and stops at round one.
+- My choice: (1a), as the text says "runs". (2a): under (2b) the expanded children read from
+  too small a scope, and the read differs from a whole-set read. My first version did (2b); I
+  found it by reading my code, wrote the test "an anchored read through resolve discovers the
+  expanded children", and saw it fail before the fix.
+- What settled it: nothing. No read case has `prune` above `expand`, or `resolve` at the root.
+- Proposed spec text: §6: "The dynamic anchors are the roots of every expansion that the
+  evaluation computes, also one that a later operator drops. A `resolve` read discovers its
+  scope from the HView under it."
+
+### G50: Is validity part of the host selection?
+- Where: SPEC-17 §3, §4; SPEC-2 §5; `readCases` (`now: 38`); `test/eval_anchored_test.exs`.
+- The question: a read case gives `now`. Does S(E) close over the deltas valid at `now`, or over
+  every admitted delta, with `evalAt` filtering afterward?
+- What the spec says: §3: a selection is "a pointwise predicate `admits(d)` … authorization, read
+  closure, a historical cutoff on arrival". Validity at `now` is pointwise, but the list does not
+  name it.
+- Readings: (a) filter by validity first, then compute S(E) and evaluate. (b) compute S(E) over
+  all admitted deltas, then `evalAt` over it.
+- My choice: (a). Both give the same View, by the closure lemma, but `expectedMembers` differ
+  when a member has expired.
+- What settled it: nothing. Every fixture delta is valid at 38 (`b-note-expired` ends at 40).
+  Input: the read case `a reinstated name and an expired note` at `now: 41`: (a) leaves
+  `b-note-expired` out of the members, (b) keeps it.
+- Proposed spec text: §4: "For a read at `now`, D is the deltas that the selection admits and
+  that are valid at `now`."
+
+---
+
+## Summary
+
+All 16 files of `vectors/l1-eval/` pass: 342 tests in `mix test`, the Level 0 tests included.
+`witness.json` now declares Level 1.
+
+Count of entries by the value of "What settled it" (50 entries, G1 to G50). An entry with two
+values counts under its first.
+
+| Value | Count | Entries |
+|---|---|---|
+| nothing | 26 | G5, G9, G10, G11, G14, G15, G16, G21, G22, G24, G25, G26, G27, G28, G30, G31, G32, G33, G35, G38, G40, G43, G44, G45, G49, G50 |
+| vector | 18 | G2, G3, G4, G6, G8, G12, G17, G19, G29, G34, G36, G37, G39, G41, G42, G46, G47, G48 |
+| contradiction | 3 | G7, G18, G20 |
+| blocked | 2 | G1, G23 |
+| spec | 1 | G13 (its hole half is blocked) |
+
+Seven "vector" entries are pinned only in part, and the rest of each is "nothing": G6, G12,
+G19, G37, G39, G46, G47.
+
+The five guesses most likely to make two honest witnesses disagree:
+
+1. **G20.** ERRATA-3 S6 says a Schema's hash and blob cover `name` and `alg`. The vectors drop
+   both. A witness that follows S6 gets other reading addresses, so every expanded HView with a
+   reading has other bytes.
+2. **G23.** The answer of `mask` on a negation cycle depends on where the walk starts and on what
+   the memo keeps. The rule lives in tests of the other witnesses, not in the spec or a vector.
+3. **G18.** SPEC-2 §7 says "strings NFC" for the term hash; §9 and E22 say byte-honest. A witness
+   that reads §7 first hashes a non-NFC term differently. No vector holds one.
+4. **G41.** Four `eval-time.json` cases `group` with no root. A runner that follows E9 fails
+   them; a runner that guesses the root passes. The file does not say which root.
+5. **G35.** S3 says "latest by claimed timestamp (lexById tiebreak)" for the definition loader.
+   "Latest" suggests a descending tiebreak, SPEC-5 §2 says ascending. No vector holds a tie.
+
+Three more that a careful witness can easily read the other way: G26 (`neq` across types), G37
+(`count` over an empty property) and G49 (a `resolve` read and its scope discovery).
+
+## Harness
+
+Nothing so far. CI results of the final head go into the pull request body.

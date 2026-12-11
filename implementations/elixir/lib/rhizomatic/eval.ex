@@ -16,7 +16,7 @@ defmodule Rhizomatic.Eval do
       {:hview, hview}
       {:view, view}                                  # resolve, SPEC-5
 
-      hview :: %{id: root, props: %{name => %{delta_id => entry}}}
+      hview :: %{id: root, props: %{name => %{delta_id => entry}}, ran: MapSet.t(entity)}
       entry :: %{delta: delta, negated: boolean, exp: %{ptr_index => %{hview: hview, reading: hash | nil}}}
 
   An evaluation failure raises `Rhizomatic.Eval.Error`.
@@ -144,7 +144,14 @@ defmodule Rhizomatic.Eval do
          Map.new(entries, fn {id, e} -> {id, expand_entry(e, sm, schema, reading, ctx)} end)}
       end)
 
-    {:hview, %{hv | props: props}}
+    # `ran`: the entities at which this evaluation ran a schema (SPEC-17
+    # §5 dynamic anchors). It is not part of the canonical form.
+    ran =
+      for {_, entries} <- props, {_, e} <- entries, {_, x} <- e.exp, reduce: hv.ran do
+        acc -> acc |> MapSet.put(x.hview.id) |> MapSet.union(x.hview.ran)
+      end
+
+    {:hview, %{hv | props: props, ran: ran}}
   end
 
   def eval({:fix, sref, entity, bindings}, ctx) do
@@ -205,7 +212,7 @@ defmodule Rhizomatic.Eval do
         end)
       end)
 
-    %{id: root, props: props}
+    %{id: root, props: props, ran: MapSet.new()}
   end
 
   # ------------------------------------------------------------ negation
