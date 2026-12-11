@@ -238,5 +238,105 @@
     "sig": "5626dbf23f3fca813ed619e44870cb91d2169d50e464b15eee6170f1b5f04eb4478a0c3c7ac10e0895e7709e301211c3951f712283916902e2d465be043fce07",
     "verdict": "invalid",
     "zip215Accepts": true
+  },
+  {
+    "name": "sig-edge-uppercase-author-prefix",
+    "spec": "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "reason": "test-key-1 written with an upper-case prefix and signed by that key: the author names no key, so the verdict is invalid, not an error",
+    "claims": {
+      "timestamp": 777,
+      "validFrom": 777,
+      "author": "ED25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "pointers": [
+        {
+          "role": "case",
+          "target": "uppercase-author-prefix"
+        }
+      ]
+    },
+    "id": "1e205370bfeed1ca7964cabc9ed2fc1627367b7cbb01181327cc7375c136150d6ee0",
+    "sig": "ce9c2d964a419bf358de3cd4ddd9ce08d165e20172939d66ddf223aae235067a6372a58ab434e8e0b4d1d9132bd6e5836be953563b69b7c07d7e71931297110b",
+    "verdict": "invalid",
+    "zip215Accepts": true
+  },
+  {
+    "name": "sig-edge-author-no-prefix",
+    "spec": "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "reason": "test-key-1 written with no prefix and signed by that key: the author names no key, so the verdict is invalid, not an error",
+    "claims": {
+      "timestamp": 777,
+      "validFrom": 777,
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "pointers": [
+        {
+          "role": "case",
+          "target": "author-no-prefix"
+        }
+      ]
+    },
+    "id": "1e2010f9b6fab928cb17ea954e6921a5001f24f70141134dc3d2ba6020c6a9aa059b",
+    "sig": "f4a5b8d8fefe3c298c927611be4dc357fa0f9686c7c90b01fd773adae25fa9a4065418670334de755fdb118f6500315a4fe4de736f2de3b5925889dacb064a00",
+    "verdict": "invalid",
+    "zip215Accepts": false
+  },
+  {
+    "name": "sig-edge-author-wrong-prefix",
+    "spec": "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "reason": "test-key-1 written with another prefix and signed by that key: the author names no key, so the verdict is invalid, not an error",
+    "claims": {
+      "timestamp": 777,
+      "validFrom": 777,
+      "author": "ed448:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "pointers": [
+        {
+          "role": "case",
+          "target": "author-wrong-prefix"
+        }
+      ]
+    },
+    "id": "1e204db72ceeb113c7c85ee86b3b7174fb0470a49e05bbe66229629b78894c7f9b9d",
+    "sig": "93482bb70fc5bf6d8bfadbfda5e0767602341eed5fa4d2d7d17f9db3f5167f5c525a0076c932750c8a04444cdbbc41e3fa3d5563e1dd7a5f824f70736122350f",
+    "verdict": "invalid",
+    "zip215Accepts": false
+  },
+  {
+    "name": "sig-edge-author-short-key",
+    "spec": "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "reason": "test-key-1 written with a key of 31 bytes and signed by that key: the author names no key, so the verdict is invalid, not an error",
+    "claims": {
+      "timestamp": 777,
+      "validFrom": 777,
+      "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f",
+      "pointers": [
+        {
+          "role": "case",
+          "target": "author-short-key"
+        }
+      ]
+    },
+    "id": "1e2011642c29556f193427a0c9ed53874a9fe70f78a2536384bd128154d2f2367a4e",
+    "sig": "45112e7985ad6782ef05fefe25d627d6e614f2553333921642a772e1de85c2ad68665ca0487e59741a4141eed694b2d2798ec04b5965679689cd0a9621d6dc00",
+    "verdict": "invalid",
+    "zip215Accepts": false
+  },
+  {
+    "name": "sig-edge-author-0x-key",
+    "spec": "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "reason": "test-key-1 written with a key after 0x and signed by that key: the author names no key, so the verdict is invalid, not an error",
+    "claims": {
+      "timestamp": 777,
+      "validFrom": 777,
+      "author": "ed25519:0x8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "pointers": [
+        {
+          "role": "case",
+          "target": "author-0x-key"
+        }
+      ]
+    },
+    "id": "1e20229c877687f886973df160853904c2045ce89b4b375b046ffa909fc0342ea00e",
+    "sig": "7c0c8d46a77e251c0cfe19a0e377ee329d179200eb66d2946659750cc607f61524f86b54b98a4f480ce7a48987b6bf59c6b31012424d332497278a1e3108510e",
+    "verdict": "invalid",
+    "zip215Accepts": false
   }
 ]

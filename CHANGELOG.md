@@ -25,9 +25,10 @@ version.
 - Not changed: `verifyDelta` and `verify_delta` still accept upper-case hex, and
   `bundleEntryStatus` / `bundle_entry_status` still use them. A journal that already holds such a
   row is not repaired.
-- New vector cases: four in `vectors/peer/loose-entry.json` and two in
+- New vector cases: four in `vectors/peer/loose-entry.json` and seven in
   `vectors/l0-delta/deltas-sig-edge.json`. SPEC-1 ERRATA D19 records the rule. The Haskell
-  verifier now answers `invalid` for such a spelling, where it returned an error.
+  verifier now answers `invalid` for upper-case hex and for an author without the exact
+  `ed25519:` prefix, where it returned an error.
 
 ### Fixed: one ingest no longer takes time that doubles with the depth of a negation graph (issue #229)
 

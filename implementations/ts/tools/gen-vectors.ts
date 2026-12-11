@@ -364,10 +364,12 @@ const addEdge = (
   const parsed = parseClaims(claimsJson);
   const id = computeId(parsed);
   const msg = hexToBytes(id);
+  // ZIP215 is asked only about a key that the author spells after an ed25519 prefix.
+  const keyed = parsed.author.slice(0, "ed25519:".length).toLowerCase() === "ed25519:";
   const pubHex = parsed.author.slice("ed25519:".length);
   let zip215Accepts = false;
   try {
-    zip215Accepts = ed25519.verify(sigBytes, msg, hexToBytes(pubHex), { zip215: true });
+    zip215Accepts = keyed && ed25519.verify(sigBytes, msg, hexToBytes(pubHex), { zip215: true });
   } catch {
     zip215Accepts = false;
   }
@@ -597,6 +599,32 @@ addEdge(
     "sig-edge-uppercase-author",
     "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
     "test-key-1 spelled in upper-case hex and signed by that key: the bytes verify, but the spelling is refused, never folded",
+    claimsJson,
+    ed25519.sign(hexToBytes(computeId(parseClaims(claimsJson))), hexToBytes(key1.seedHex)),
+    "invalid",
+  );
+}
+
+// 13.-17. SPEC-1 §5: the author of a signed delta is `ed25519:` and 64 lower-case hex characters.
+// Each author below writes test-key-1 in another form, and test-key-1 signs the id. None of them
+// names a key, so each verdict is invalid. It is a verdict, not an error (ERRATA D19).
+for (const [name, form, author] of [
+  ["sig-edge-uppercase-author-prefix", "an upper-case prefix", `ED25519:${key1.publicKeyHex}`],
+  ["sig-edge-author-no-prefix", "no prefix", key1.publicKeyHex],
+  ["sig-edge-author-wrong-prefix", "another prefix", `ed448:${key1.publicKeyHex}`],
+  ["sig-edge-author-short-key", "a key of 31 bytes", `ed25519:${key1.publicKeyHex.slice(0, 62)}`],
+  ["sig-edge-author-0x-key", "a key after 0x", `ed25519:0x${key1.publicKeyHex}`],
+] as const) {
+  const claimsJson = {
+    timestamp: 777,
+    validFrom: 777,
+    author,
+    pointers: [{ role: "case", target: name.slice("sig-edge-".length) }],
+  };
+  addEdge(
+    name,
+    "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    `test-key-1 written with ${form} and signed by that key: the author names no key, so the verdict is invalid, not an error`,
     claimsJson,
     ed25519.sign(hexToBytes(computeId(parseClaims(claimsJson))), hexToBytes(key1.seedHex)),
     "invalid",

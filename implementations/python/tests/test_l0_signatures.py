@@ -99,7 +99,7 @@ class SignedDeltas(unittest.TestCase):
 class SignatureEdgeCases(unittest.TestCase):
     def test_strict_criterion_clause_by_clause(self):
         cases = load("l0-delta/deltas-sig-edge.json")
-        self.assertEqual(len(cases), 12)
+        self.assertEqual(len(cases), 17)
         verdicts = []
         for case in cases:
             with self.subTest(case["name"]):

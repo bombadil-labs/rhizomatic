@@ -1,6 +1,7 @@
 {
   "spec": "SPEC-6 vNext §2 step 1",
   "fixtures": ["vectors/principal/evidence.json", "vectors/l0-delta/deltas-sig-edge.json"],
+  "note": "fixtures is descriptive. Each runner loads these two files by its own path; a candidate names a delta of either file.",
   "cases": [
     {
       "name": "a verified loose delta proceeds to later gates",
