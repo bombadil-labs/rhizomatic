@@ -52,19 +52,27 @@ buildPack deltas = do
             | (mIdx, (pd, _)) <- zip [0 :: Int ..] envelopes,
               ref <- memberRefs (pdClaims pd)
           ]
+      -- SPEC-8 §3.1 (ERRATA-8 P6): a member whose dt does not give back its
+      -- timestamp is stored loose. Only the first claiming manifest counts.
+      dehydrates (pd, idHex) = case M.lookup idHex claimedBy of
+        Just mIdx ->
+          timestampRoundTrips
+            (cTimestamp (pdClaims pd))
+            (cTimestamp (pdClaims (fst (envelopes !! mIdx))))
+        Nothing -> False
       members =
         sortOn snd
           [ x
-            | x@(pd, idHex) <- withIds,
+            | x@(pd, _) <- withIds,
               not (isManifest (pdClaims pd)),
-              M.member idHex claimedBy
+              dehydrates x
           ]
       loose =
         sortOn snd
           [ x
-            | x@(pd, idHex) <- withIds,
+            | x@(pd, _) <- withIds,
               not (isManifest (pdClaims pd)),
-              not (M.member idHex claimedBy)
+              not (dehydrates x)
           ]
       envRecordOf (pd, idHex) = hydratedRecord pd idHex
       memberRecordOf (pd, idHex) =
@@ -97,6 +105,12 @@ buildPack deltas = do
             ("loose", Arr (map (recordToItem table) looseRecords))
           ]
   Right (encode item)
+
+-- | SPEC-8 §3.1: the reader rebuilds @manifest + dt@ in binary64. The
+-- comparison is numeric, so -0 equals +0 (the canonical encoding normalizes
+-- -0), and an infinite sum never matches.
+timestampRoundTrips :: Double -> Double -> Bool
+timestampRoundTrips memberTs manifestTs = manifestTs + (memberTs - manifestTs) == memberTs
 
 packIdHex :: B.ByteString -> String
 packIdHex packBytes = encodeHex (B.pack [0x1e, 0x20] <> blake3 packBytes)

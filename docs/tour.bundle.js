@@ -6651,6 +6651,9 @@
     if (sig !== void 0) entries.push(["s", float(idx(sig))]);
     return map(entries);
   }
+  function timestampRoundTrips(member, manifest) {
+    return manifest + (member - manifest) === member;
+  }
   function packSet(set) {
     const deltas = [...set].sort((a, b) => a.id < b.id ? -1 : 1);
     const manifests = deltas.filter((d) => memberIdsOf(d).length > 0);
@@ -6661,8 +6664,12 @@
       }
     });
     const manifestIds = new Set(manifests.map((m) => m.id));
-    const members = deltas.filter((d) => memberToManifest.has(d.id) && !manifestIds.has(d.id));
-    const loose = deltas.filter((d) => !memberToManifest.has(d.id) && !manifestIds.has(d.id));
+    const dehydrates = (d) => {
+      const i = memberToManifest.get(d.id);
+      return i !== void 0 && timestampRoundTrips(d.claims.timestamp, manifests[i].claims.timestamp);
+    };
+    const members = deltas.filter((d) => !manifestIds.has(d.id) && dehydrates(d));
+    const loose = deltas.filter((d) => !manifestIds.has(d.id) && !dehydrates(d));
     const stringSet = /* @__PURE__ */ new Set();
     for (const d of deltas) stringsOf(d, stringSet);
     const strings = [...stringSet].sort();

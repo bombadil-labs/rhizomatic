@@ -359,6 +359,8 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   `timestamp: 1`.
 - What settled it: nothing. The spec lists the question as open.
 - Proposed spec text: the second candidate of P6, as a MUST.
+- Settled (2026-12-11, issue #249): SPEC-8 §3.1 makes reading (b) a MUST, with the numeric
+  comparison that `pack.go` already uses. The vector `l0-pack/pack-far-timestamp.json` pins it.
 
 ### G26: Is a member record's `dt` relative to the first claiming manifest by id, and is `m` an index into `envelopes`?
 - Where: SPEC-8 §3 and §3.1; `pack/pack.go`, `Pack`.
@@ -909,7 +911,8 @@ No forbidden source was read, by accident or otherwise.
 The five guesses most likely to make two honest witnesses disagree:
 
 1. **G25, the lossy `dt` of a pack member** (issue #249). One witness writes `dt` and fails its
-   own unpack. Another stores the member loose. The pack bytes differ for one input.
+   own unpack. Another stores the member loose. The pack bytes differ for one input. Settled on
+   2026-12-11: SPEC-8 §3.1 makes "store it loose" a MUST.
 2. **G12, what the CBOR reader refuses.** A lenient reader accepts a non-canonical float or
    unsorted keys. A strict reader refuses them. They admit different packs and images.
 3. **G7 and G8, the form of a DeltaRef hash and an empty entity id.** One witness admits
