@@ -316,6 +316,20 @@ fn shared_evaluation_descriptions_cross_public_transport_and_strict_readback() {
     println!("command-case:outcome_provenance:command_durable::shared_evaluation");
 }
 
+/// Numbers compared by value: the adapter writes 10.0 where a vector holds 10.
+fn numbers_by_value(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => json!(n.as_f64().unwrap()),
+        Value::Array(xs) => Value::Array(xs.iter().map(numbers_by_value).collect()),
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .map(|(k, v)| (k.clone(), numbers_by_value(v)))
+                .collect(),
+        ),
+        v => v.clone(),
+    }
+}
+
 #[test]
 fn shared_execution_regressions_match_their_oracles() {
     // The heavy tier runs these cases through every stage. This runs the execute stage in the
@@ -351,8 +365,13 @@ fn shared_execution_regressions_match_their_oracles() {
                 String::from_utf8_lossy(&out.stderr)
             );
             let out: Value = serde_json::from_slice(&out.stdout).unwrap();
-            assert_eq!(out["outcome"], step["expected"]["outcome"], "{id}");
-            assert_eq!(out["observed"], step["expected"]["observed"], "{id}");
+            for key in ["outcome", "observed"] {
+                assert_eq!(
+                    numbers_by_value(&out[key]),
+                    numbers_by_value(&step["expected"][key]),
+                    "{id}: {key}"
+                );
+            }
             ran.push(id);
         }
     }
