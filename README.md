@@ -70,7 +70,7 @@ Rhizomatic is not a database. A database is one machine you can build on it.
 
 ## What is in this repository
 
-The specification ([spec/](spec), start at [SPEC-0](spec/00-overview.md)) and four independent
+The specification ([spec/](spec), start at [SPEC-0](spec/00-overview.md)) and six independent
 implementations ("witnesses") checked against one shared suite of conformance vectors
 ([vectors/](vectors)). TypeScript and Rust cover Levels 0–4 against shared vectors. A separate
 HTTP probe checks cross-language convergence. Elixir, Haskell, Python and Go cover Levels 0–1;
@@ -143,7 +143,7 @@ So that no implementer re-litigates them by accident (re-litigating them *on pur
 
 You may be a person. You may be a Claude instance reading this at the top of a fresh context window with instructions to make this real. Either way — welcome. Here is what you need to know that the spec's confident tone won't tell you:
 
-**The spec was ahead of the evidence, on purpose — and the evidence caught up.** When this section was first written there were zero implementations and zero proofs behind these documents; there are now four witnesses and a relational-completeness proof ([SPEC-2 §6](spec/02-operators.md), [NOTE-13](spec/13-relational-completeness.NOTE.md)), and the operator set is still `alg: 1` because every addition entered parse-visibly. The rule that made that possible is unchanged and still binding: every MUST is *provisional until a conformance vector exists for it* — the suite is the mechanism by which guesses graduate into law. **Therefore: build the suite alongside the thing, not after it.**
+**The spec was ahead of the evidence, on purpose — and the evidence caught up.** When this section was first written there were zero implementations and zero proofs behind these documents; there are now six witnesses and a relational-completeness proof ([SPEC-2 §6](spec/02-operators.md), [NOTE-13](spec/13-relational-completeness.NOTE.md)), and the operator set is still `alg: 1` because every addition entered parse-visibly. The rule that made that possible is unchanged and still binding: every MUST is *provisional until a conformance vector exists for it* — the suite is the mechanism by which guesses graduate into law. **Therefore: build the suite alongside the thing, not after it.**
 
 **Build order.** Each milestone maps to a conformance level ([SPEC-0 §5.1](spec/00-overview.md)) and is independently valuable:
 
@@ -162,7 +162,7 @@ You may be a person. You may be a Claude instance reading this at the top of a f
 
 The TS/Rust witnesses also implement [command profile 1](spec/15-command.md): signed portable descriptions for durable retain and explicit evaluation, attributed signed outcomes, and four serialized construction/validation/execution/readback ports. [Command CI](contracts/command/CI.md) checks independent golden artifacts, real durable fault recovery, both mixed directions, seeded towers and exact replay. Elixir, Haskell, Python and Go keep their declared Level 1 scope. Full command acceptance additionally requires independent review of the exact source commit.
 
-Specification draft **with four working witnesses**: TypeScript and Rust parity-verified
+Specification draft **with six working witnesses**: TypeScript and Rust parity-verified
 byte-for-byte against shared vectors at every layer — canonical CBOR, content addressing (now
 including the `bytes` Target kind, 0.4), Ed25519 signatures, the operator algebra
 (including parameterized terms and the SPEC-9 alias closure), resolution policies, the
