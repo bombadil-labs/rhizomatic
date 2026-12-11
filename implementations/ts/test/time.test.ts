@@ -67,18 +67,32 @@ describe("vNext validity and Schema order vectors", () => {
   }
 
   // vectors/README.md, "Non-finite numbers": a `now` of "NaN", "Infinity" or "-Infinity" stands
-  // for that IEEE-754 value. The runner passes the number, never the string.
-  const NON_FINITE: Record<string, number> = {
-    NaN: Number.NaN,
-    Infinity: Number.POSITIVE_INFINITY,
-    "-Infinity": Number.NEGATIVE_INFINITY,
+  // for that IEEE-754 value. The runner passes the number, never the string. Any other string is
+  // a fault of the vector or the runner, never a value to pass on.
+  const spelledNow = (spelled: string): number => {
+    switch (spelled) {
+      case "NaN":
+        return Number.NaN;
+      case "Infinity":
+        return Number.POSITIVE_INFINITY;
+      case "-Infinity":
+        return Number.NEGATIVE_INFINITY;
+      default:
+        throw new Error(`"${spelled}" is not a spelled non-finite number`);
+    }
   };
+  it("holds the three non-finite rejects", () => {
+    expect(doc.rejects.map((r) => [r.name, r.now])).toEqual([
+      ["now-nan-rejected", "NaN"],
+      ["now-positive-infinity-rejected", "Infinity"],
+      ["now-negative-infinity-rejected", "-Infinity"],
+    ]);
+  });
   for (const r of doc.rejects) {
     it(`rejects: ${r.name}`, () => {
-      const now = NON_FINITE[r.now];
-      expect(now, `${r.name}: a spelled non-finite now`).toBeDefined();
+      const now = spelledNow(r.now);
       const input = DeltaSet.from(r.input.map((name) => fixture[name]!));
-      expect(() => evalTerm(parseTerm(r.term), input, now!)).toThrow(/finite/);
+      expect(() => evalTerm(parseTerm(r.term), input, now)).toThrow(/finite/);
     });
   }
 

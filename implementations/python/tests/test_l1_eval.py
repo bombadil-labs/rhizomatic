@@ -34,16 +34,19 @@ class EvalFiles(unittest.TestCase):
         self.assertEqual(len(vector.get("rejects", [])), rejects)
         for case in vector.get("rejects", []):
             with self.subTest(case["name"]):
-                # A forgedDelta keeps its given id: the set, not this runner, must check it.
-                forged = []
                 if "forgedDelta" in case:
+                    # The set itself must refuse the forged delta on insert, not a later step
+                    # (SPEC-2 section 4.3). It keeps its given id: the set, not this runner, checks it.
                     item = case["forgedDelta"]
-                    forged = [Delta(item["id"], claims_from_json(item["claims"]))]
-                with self.assertRaises((ParseError, EvalError, DeltaError)):
+                    forged = Delta(item["id"], claims_from_json(item["claims"]))
+                    with self.assertRaises(DeltaError):
+                        DeltaSet(deltas + [forged])
+                    continue
+                with self.assertRaises((ParseError, EvalError)):
                     own = Registry(case.get("schemas", vector.get("schemas", [])),
                                    case.get("readings", vector.get("readings", [])))
-                    held = DeltaSet(deltas + forged)
-                    evaluate(parse_term(case["term"]), held, root=case.get("root"), registry=own)
+                    evaluate(parse_term(case["term"]), DeltaSet(deltas), root=case.get("root"),
+                             registry=own)
 
     def test_eval_basic(self):
         self.check("eval-basic.json", 15)
@@ -52,7 +55,7 @@ class EvalFiles(unittest.TestCase):
         self.check("eval-hview.json", 10)
 
     def test_eval_setalgebra(self):
-        self.check("eval-setalgebra.json", 4, rejects=5)
+        self.check("eval-setalgebra.json", 4, rejects=6)
 
     def test_eval_reflective(self):
         self.check("eval-reflective.json", 5)
@@ -243,10 +246,16 @@ class EvalTime(unittest.TestCase):
                 if "expectedView" in case:
                     assert_view(self, result, case["expectedView"])
         # vectors/README.md, "Non-finite numbers": the string stands for the IEEE-754 value.
+        # Any other string is a fault of the vector or the runner, never a value to pass on.
         spelled = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
-        self.assertEqual(len(vector["rejects"]), 3)
+        self.assertEqual([(c["name"], c["now"]) for c in vector["rejects"]], [
+            ("now-nan-rejected", "NaN"),
+            ("now-positive-infinity-rejected", "Infinity"),
+            ("now-negative-infinity-rejected", "-Infinity"),
+        ])
         for case in vector["rejects"]:
             with self.subTest(case["name"]):
+                self.assertIn(case["now"], spelled)
                 now = spelled[case["now"]]
                 deltas = [fixture[name] for name in case["input"]]
                 with self.assertRaisesRegex(EvalError, "finite"):

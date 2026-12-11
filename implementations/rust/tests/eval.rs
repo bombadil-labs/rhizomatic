@@ -139,24 +139,28 @@ fn set_algebra_rejects() {
         .iter()
         .map(|d| make_delta(parse_claims(&d["claims"]).unwrap(), None).unwrap())
         .collect();
+    let input = DeltaSet::from_deltas(fixture.clone()).unwrap();
     for r in doc["rejects"].as_array().unwrap() {
         let name = r["name"].as_str().unwrap();
-        let root = r.get("root").map(|v| v.as_str().unwrap());
-        // The forged delta keeps its given id: the set, not this runner, must check it.
-        let mut deltas = fixture.clone();
         if let Some(forged) = r.get("forgedDelta") {
+            // The set itself must refuse the forged delta on insert, not a later step (SPEC-2
+            // §4.3). The forged delta keeps its given id: the set, not this runner, checks it.
+            let mut deltas = fixture.clone();
             deltas.push(Delta {
                 id: forged["id"].as_str().unwrap().to_string(),
                 claims: parse_claims(&forged["claims"]).unwrap(),
                 sig: None,
             });
+            match DeltaSet::from_deltas(deltas) {
+                Ok(_) => panic!("{name}: the set accepted the forged delta"),
+                Err(err) => assert!(err.contains("does not match its claims"), "{name}: {err}"),
+            }
+            continue;
         }
-        let rejected = match DeltaSet::from_deltas(deltas) {
+        let root = r.get("root").map(|v| v.as_str().unwrap());
+        let rejected = match parse_term(&r["term"]) {
             Err(_) => true,
-            Ok(input) => match parse_term(&r["term"]) {
-                Err(_) => true,
-                Ok(t) => eval_term(&t, &input, root, None, None).is_err(),
-            },
+            Ok(t) => eval_term(&t, &input, root, None, None).is_err(),
         };
         assert!(rejected, "expected rejection for {name}");
     }

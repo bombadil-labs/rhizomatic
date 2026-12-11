@@ -342,12 +342,22 @@
     },
     {
       "name": "intersect-wrong-operand-keys-rejected",
-      "spec": "SPEC-2 §9 (intersect uses `left`/`right`; `of` is not one of its keys)",
-      "reason": "intersect requires `left` and `right` operands; an `of` key is a malformed term",
+      "spec": "SPEC-2 §8, §9 (intersect uses `left`/`right`; `of` is not one of its keys)",
+      "reason": "`of` is an unknown key of intersect. `left` and `right` are present and valid, so only the closed-key rule can refuse the term (issue #260)",
       "term": {
         "op": "intersect",
-        "of": "input",
-        "without": "input"
+        "left": "input",
+        "right": "input",
+        "of": "input"
+      }
+    },
+    {
+      "name": "intersect-missing-operand-rejected",
+      "spec": "SPEC-2 §9 (`intersect` requires `left`/`right`)",
+      "reason": "intersect has no `right` operand. Its keys are known and `left` is valid, so only the required-operand rule can refuse the term",
+      "term": {
+        "op": "intersect",
+        "left": "input"
       }
     },
     {

@@ -264,14 +264,18 @@ func runRejects(t *testing.T, file string) {
 				t.Errorf("%s: the forged claims must be valid: %v", name, err)
 				continue
 			}
+			// The set itself must refuse the forged delta on insert, not a later step
+			// (SPEC-2 §4.3).
 			input = delta.NewSet()
 			for _, d := range set.Deltas() {
 				mustAdd(t, input, d)
 			}
 			if err := input.Add(delta.Delta{ID: vt.Str(t, fo, "id"), Claims: claims}); err != nil {
 				t.Logf("%s: refused at insert: %v", name, err)
-				continue
+			} else {
+				t.Errorf("%s: the set accepted the forged delta", name)
 			}
+			continue
 		}
 		env := eval.Env{Input: input, Registry: reg}
 		if root, ok := c.Get("root"); ok {
@@ -421,7 +425,26 @@ func TestEvalAliased(t *testing.T) {
 	}
 }
 
-func TestEvalStrictKeys(t *testing.T) { runRejects(t, "l1-eval/eval-strict-keys.json") }
+// TestEvalStrictKeys requires the parser to refuse each term (SPEC-2 §8). A refusal at
+// evaluation is a refusal for another reason: an unregistered schema, an unbound hole.
+func TestEvalStrictKeys(t *testing.T) {
+	f := vt.Obj(t, vt.Load(t, "l1-eval/eval-strict-keys.json"))
+	rejects, _ := f.Get("rejects")
+	items := vt.List(t, rejects)
+	if len(items) != 24 {
+		t.Errorf("eval-strict-keys.json holds %d rejects, want 24", len(items))
+	}
+	for _, item := range items {
+		c := vt.Obj(t, item)
+		name := vt.Str(t, c, "name")
+		tv, _ := c.Get("term")
+		if _, err := eval.ParseTerm(tv); err == nil {
+			t.Errorf("%s: parsed; the parser must refuse it", name)
+		} else {
+			t.Logf("%s: refused at parse: %v", name, err)
+		}
+	}
+}
 
 func mustAdd(t *testing.T, s *delta.Set, d delta.Delta) {
 	t.Helper()

@@ -10,6 +10,7 @@ import {
   type Term,
 } from "../packages/algebra/src/resolve/eval.js";
 import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { ParseError } from "../packages/algebra/src/delta/parse-error.js";
 import { evalPred, type Pred } from "../packages/algebra/src/syntax/pred.js";
 import {
   DeltaSet,
@@ -107,27 +108,44 @@ describe("l1-eval set algebra vectors (intersect)", () => {
     });
   }
 
+  // Where each reject must be refused: by the parser, by the set on insert, or by evaluation with
+  // this witness's own message for the named rule. A crash or another rule's refusal must not
+  // pass (issue #260). A reject that this table does not name fails.
+  const SET_ALGEBRA_REFUSAL: Record<string, "parse" | "insert" | RegExp> = {
+    "unknown-op-rejected": "parse",
+    "intersect-wrong-operand-keys-rejected": "parse",
+    "intersect-missing-operand-rejected": "parse",
+    "removed-difference-rejected": "parse",
+    "intersect-hview-operand-rejected": /^intersect requires a DSet operand/,
+    "forged-id-rejected": "insert",
+  };
+  it("names an expectation for each reject, and a reject for each expectation", () => {
+    expect(evalSetAlgebra.rejects.map((r) => r.name).sort()).toEqual(
+      Object.keys(SET_ALGEBRA_REFUSAL).sort(),
+    );
+  });
   for (const r of evalSetAlgebra.rejects) {
     it(`rejects: ${r.name}`, () => {
-      // The forged delta keeps its given id: the set, not this runner, must check it.
-      const forged =
-        r.forgedDelta === undefined
-          ? []
-          : [{ id: r.forgedDelta.id, claims: parseClaims(r.forgedDelta.claims) }];
-      let refusal: unknown;
-      try {
-        evalTerm(
-          parseTerm(r.term),
-          DeltaSet.from([...setAlgebraSet, ...forged]),
-          1_000_000_000_000_000,
-          r.root,
-        );
-      } catch (error) {
-        refusal = error;
+      expect(Object.hasOwn(SET_ALGEBRA_REFUSAL, r.name), "an expectation for the reject").toBe(
+        true,
+      );
+      const want = SET_ALGEBRA_REFUSAL[r.name]!;
+      if (want === "insert") {
+        // The set itself must refuse the forged delta on insert, not a later step (SPEC-2 §4.3).
+        // The forged delta keeps its given id: the set, not this runner, must check it.
+        const forged = r.forgedDelta!;
+        expect(() =>
+          DeltaSet.from([...setAlgebraSet, { id: forged.id, claims: parseClaims(forged.claims) }]),
+        ).toThrow(/does not match its claims/);
+        return;
       }
-      expect(refusal, "the term must be refused").toBeInstanceOf(Error);
-      // A crash is not a refusal: a missing sort check fails as a TypeError (issue #260).
-      expect(refusal).not.toBeInstanceOf(TypeError);
+      expect(r.forgedDelta).toBeUndefined();
+      if (want === "parse") {
+        expect(() => parseTerm(r.term)).toThrow(ParseError);
+        return;
+      }
+      const term = parseTerm(r.term);
+      expect(() => evalTerm(term, setAlgebraSet, 1_000_000_000_000_000, r.root)).toThrow(want);
     });
   }
 });

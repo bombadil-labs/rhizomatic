@@ -193,7 +193,11 @@ timeFile = do
     ( guarded
         ["fixture", "cases", "rejects", "expiringDefinitions"]
         file
-        (map (timeCase named) cases ++ map (timeReject named) rejects ++ concatMap expiring defs)
+        ( map (timeCase named) cases
+            ++ [rejectNames rejects]
+            ++ map (timeReject named) rejects
+            ++ concatMap expiring defs
+        )
     )
   where
     timeCase named c =
@@ -227,8 +231,18 @@ timeFile = do
                     Just (JArr xs) -> Just [x | JStr x <- xs]
                     _ -> Nothing
                in expect n (hex == wantHex && (wantIds == Nothing || wantIds == ids) && viewOk r) ("got " ++ hex ++ " ids " ++ show ids ++ " expectedView " ++ show (viewOk r))
+    -- The file holds exactly the three spelled rejects, so none drops silently.
+    rejectNames rs =
+      expectEq
+        "rejects/names"
+        [(field "name" r >>= textOf, field "now" r >>= textOf) | r <- rs]
+        [ (Just "now-nan-rejected", Just "NaN"),
+          (Just "now-positive-infinity-rejected", Just "Infinity"),
+          (Just "now-negative-infinity-rejected", Just "-Infinity")
+        ]
     -- vectors/README.md, "Non-finite numbers": the string stands for the
-    -- IEEE-754 value; the runner passes the Double, never the string.
+    -- IEEE-754 value; the runner passes the Double, never the string. Any
+    -- other string is a fault of the vector or the runner.
     timeReject named c =
       let n = "reject/" ++ maybe "?" T.unpack (field "name" c >>= textOf)
           result = do
@@ -558,6 +572,7 @@ rejectWant n = case n of
   "unknown-op-rejected" -> Just (AtParse UnknownOp)
   "removed-difference-rejected" -> Just (AtParse UnknownOp)
   "intersect-wrong-operand-keys-rejected" -> Just (AtParse UnknownKey)
+  "intersect-missing-operand-rejected" -> Just (AtParse InvalidShape)
   -- The vector names the root (issue #260), so the group succeeds and only
   -- the sort check can refuse the term.
   "intersect-hview-operand-rejected" -> Just (AtEval "DSet-sort")

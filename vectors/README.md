@@ -239,7 +239,9 @@ fields that a reject can hold:
 - `forgedDelta` (`eval-setalgebra.json`): `{ id, claims }`. The claims are valid, but `id` is the
   content address of other claims. Insert this delta, with its given `id`, into the input set with
   the fixture deltas. Do not recompute the id in the runner. The set MUST refuse it on insert
-  (SPEC-2 §4.3, "Sets verify every id on insert").
+  (SPEC-2 §4.3, "Sets verify every id on insert"). The runner asserts that the insert itself
+  refuses it. A refusal from a later step, such as evaluation, does not pass. A witness whose set
+  is filled inside its evaluator checks that the refusal is the insert's own.
 - `now`, `input` (`eval-time.json`): the time of the read and the fixture deltas that it reads.
   Each `now` there is a spelled non-finite number (next section). The read MUST refuse it
   (SPEC-2 §5).
@@ -258,9 +260,12 @@ when the vector needs a non-finite value:
 - The runner converts the string to the host's IEEE-754 value, then passes that value. It never
   passes the string. A witness that refuses the string as "not a number" passes the case for the
   wrong reason.
-- A field holds no other string in place of a number. A runner refuses any other string.
-- A host that has no such value (the BEAM has no NaN or infinite float) passes the value that it
-  uses in its place. Its evaluator MUST refuse that value.
+- A field holds no other string in place of a number. A runner accepts exactly these three
+  spellings. Any other string is a runner error, not a value to pass on. Look the string up as
+  an own key or with a switch: in JavaScript, `"constructor"` finds an inherited value.
+- A host that has no such value (the BEAM has no NaN or infinite float) passes a distinct sentinel
+  for each of the three, such as an atom. The sentinel goes to the evaluator unchanged, so the
+  evaluator's own check of `now` refuses it. The runner does not refuse it itself.
 - Today only the `now` of the `eval-time.json` rejects uses this form.
 
 ## Conformance checklist for a new witness
@@ -268,17 +273,22 @@ when the vector needs a non-finite value:
 A witness can pass every file and still compare nothing. Four witnesses did that with the JSON
 `expectedView` (issue #261). Do these checks once, when a runner is new or changes:
 
-1. **Count.** Each runner counts the cases and the rejects of its file. A file with a missing or
-   renamed top-level key fails the gate. It never runs zero checks.
+1. **Count.** Each runner counts the cases and the rejects of its file, or checks their names. A
+   file with a missing or renamed top-level key fails the gate. It never runs zero checks. An empty
+   `rejects` list fails it too.
 2. **Compare every pinned output.** A case can pin `expectedCanonicalHex`, `expectedView`,
    `expectedIds`, `expected`, `leafCanonicalHex`, `termHash` and the fixture `id`s. Compare each one
    that the case holds.
 3. **Mutate the expected values.** Replace each expected value with a wrong one, one at a time: flip
    a hex digit, change a View leaf, add 1 to a number. The gate MUST turn red for each. Then rename
-   each top-level key of the file. The gate MUST turn red for each. Work in a scratch copy of
-   `vectors/`, or keep a backup of the file and compare the bytes after you restore it.
+   each top-level key that the runner must read, such as `fixture`, `cases`, `rejects`, `schemas`
+   and `readings`, but not a descriptive key such as `note`. The gate MUST turn red for each. Work
+   in a scratch copy of `vectors/`, or keep a backup of the file and compare the bytes after you
+   restore it.
 4. **Read every field of a reject.** Pass `root`, `schemas`, `forgedDelta` and `now` as the rejects
-   section says.
+   section says. A reject of `eval-strict-keys.json` or `eval-parse-errors.json` MUST be refused
+   by the parser. A runner that also evaluates the term lets a refusal for another reason pass,
+   such as an unregistered schema or an unbound hole.
 5. **Mutate the rule of each reject.** Remove the check that the reject names from your witness.
    The reject MUST turn red. A crash of the host (a type error, a null reference) is not a refusal.
    Make the runner tell the two apart.
