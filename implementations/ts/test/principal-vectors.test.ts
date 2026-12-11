@@ -17,7 +17,7 @@ import {
   registerPrincipalMaterialization,
 } from "../packages/peer/src/principal/principal.js";
 import { Reactor } from "../packages/peer/src/reactor/reactor.js";
-import { verifyDelta } from "../packages/algebra/src/delta/sign.js";
+import { authorForSeed, signClaims, verifyDelta } from "../packages/algebra/src/delta/sign.js";
 import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
 import type { Term } from "../packages/algebra/src/resolve/eval.js";
 import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
@@ -47,6 +47,7 @@ const vector = JSON.parse(
       authorized: boolean;
       delegable: boolean;
       authors: string[];
+      authorityPaths?: string[][];
     };
   }>;
   history: Array<{
@@ -142,6 +143,11 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
         const expectedAuthors = c.expected.authors.map((alias) => vector.keys[alias]!).sort();
         expect(result.authors, c.name).toEqual(expectedAuthors);
         expect(authorsForPrincipal(reactor, root, options), c.name).toEqual(expectedAuthors);
+        if (c.expected.authorityPaths !== undefined) {
+          expect(result.authorityPaths, c.name).toEqual(
+            c.expected.authorityPaths.map((path) => path.map((name) => named.get(name)!.id)),
+          );
+        }
       }
     }
   });
@@ -341,5 +347,95 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
         evalPrincipalTerm(term, current, 6, principalResolver("rootOrSameAuthor")),
       ),
     );
+  });
+});
+
+// Issue #242: the read listed every delegation path, so its cost grew as a factorial of the
+// delegation count. It now lists one path for each final edge (SPEC-14 §4).
+describe("principal authority reads stay bounded (SPEC-14 §4, issue #242)", () => {
+  const seed = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
+  const rootSeed = seed(1);
+  const root = authorForSeed(rootSeed);
+  const delegation = (signer: string, key: string, t: number): Delta =>
+    signClaims(
+      {
+        timestamp: t,
+        validFrom: 0,
+        author: authorForSeed(signer),
+        pointers: [
+          {
+            role: "principal",
+            target: { kind: "entity", entity: { id: root, context: "rhizomatic.principal" } },
+          },
+          { role: "kind", target: { kind: "primitive", value: "delegation" } },
+          { role: "key", target: { kind: "primitive", value: key } },
+          { role: "scope", target: { kind: "primitive", value: "app" } },
+          { role: "delegable", target: { kind: "primitive", value: true } },
+        ],
+      },
+      signer,
+    );
+  const options = {
+    at: 10,
+    now: 10,
+    scope: "app",
+    scopePolicy: "exact",
+    suppression: "sameAuthor",
+  } as const;
+  const reactorOf = (deltas: readonly Delta[]): Reactor => {
+    const reactor = new Reactor();
+    for (const delta of deltas) expect(reactor.ingest(delta)).toEqual({ status: "accepted" });
+    return reactor;
+  };
+  const sortedPaths = (paths: string[][]): string[][] =>
+    paths.sort((left, right) => {
+      for (let i = 0; i < Math.min(left.length, right.length); i++) {
+        if (left[i] !== right[i]) return left[i]! < right[i]! ? -1 : 1;
+      }
+      return left.length - right.length;
+    });
+
+  it("lists one path for each self-delegation of a delegate", () => {
+    // The old read listed floor(e * m!) paths here: 326 at m = 5, about 10^62 at m = 48.
+    const delegate = authorForSeed(seed(2));
+    for (const m of [5, 48]) {
+      const grant = delegation(rootSeed, delegate, 1);
+      const selves = Array.from({ length: m }, (_, i) => delegation(seed(2), delegate, 100 + i));
+      const reactor = reactorOf([grant, ...selves]);
+      const result = resolvePrincipal(reactor, root, delegate, options);
+      expect(result.authorized).toBe(true);
+      expect(result.delegable).toBe(true);
+      expect(result.authors).toEqual([root, delegate].sort());
+      expect(result.authorityPaths).toEqual(
+        sortedPaths([[grant.id], ...selves.map((self) => [grant.id, self.id])]),
+      );
+      expect(authorsForPrincipal(reactor, root, options)).toEqual([root, delegate].sort());
+    }
+  });
+
+  it("lists one path for each final edge of a ladder of doubled edges", () => {
+    // The old read listed 2^(n-1) paths to the last key: 16384 at n = 15, 2^39 at n = 40.
+    for (const n of [5, 40]) {
+      const key = (i: number) => authorForSeed(seed(10 + i));
+      const deltas = [delegation(rootSeed, key(1), 1)];
+      for (let i = 1; i < n; i++) {
+        deltas.push(delegation(seed(10 + i), key(i + 1), 2 * i));
+        deltas.push(delegation(seed(10 + i), key(i + 1), 2 * i + 1));
+      }
+      const reactor = reactorOf(deltas);
+      const result = resolvePrincipal(reactor, root, key(n), options);
+      expect(result.authorized).toBe(true);
+      expect(result.authorityPaths).toHaveLength(2);
+      // Both paths share one witness prefix: at each rung, the edge with the lesser id.
+      const prefix = [deltas[0]!.id];
+      for (let i = 1; i < n - 1; i++) {
+        const [a, b] = [deltas[2 * i - 1]!.id, deltas[2 * i]!.id];
+        prefix.push(a < b ? a : b);
+      }
+      const last = [deltas[2 * n - 3]!.id, deltas[2 * n - 2]!.id];
+      expect(result.authorityPaths).toEqual(sortedPaths(last.map((id) => [...prefix, id])));
+      const everyKey = Array.from({ length: n }, (_, i) => key(i + 1));
+      expect(authorsForPrincipal(reactor, root, options)).toEqual([root, ...everyKey].sort());
+    }
   });
 });

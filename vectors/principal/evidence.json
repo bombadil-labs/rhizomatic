@@ -881,6 +881,1581 @@
           }
         ]
       }
+    },
+    {
+      "name": "teamRootUserFirst",
+      "id": "1e207a0655ca6d626d3738f3e853d7c7edb0c13d3b63519637aa85a75aca3aace9ef",
+      "sig": "048d620be72463710f6fa1a2b2975f195a92b81a8874eacf3929821ffba95be26122d232947cd24fcb0f2dd98492809941f187161fbf625143d1f88e9ac02a01",
+      "claims": {
+        "timestamp": 1,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamRootUserSecond",
+      "id": "1e203892c42102ac82ac8e0363a3be80f400d78b9ed16474710d586a706783d37b96",
+      "sig": "c61da59beb7a0540f361df5fd3efc1cb546d8686961db42f7d4278fb5ddef3ba0ecd768895004cc90178dba8104c2ecb2db7f6040ad8f4f803ef40b2dacca606",
+      "claims": {
+        "timestamp": 2,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamRootConnection",
+      "id": "1e20245f654a155a163e1adab2cea3d3348ad18e1d580bf56d9cbf7bbadb08284a5e",
+      "sig": "33ab8d850591ea4933d9caf37ecd3c4906d787b2983b0255b65b365f5d7aa87495532209de309d4bf7c5938840126202bb90c260246c3814046b3c01bed92902",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamUserConnection",
+      "id": "1e202aa5414350e4130e6732af25a40ac577d298c40e4f3dca4029854e7451771317",
+      "sig": "ffd8ef8e0524d3d6f6b31a5ec93b9603140b53bbe19e994d7cbed1c0eeb733279c29ce0ab02416f668f385d71fb62d191ea5a196d3778ed8c3a49be39535f008",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamUserReplacement",
+      "id": "1e200946fef45b50de3338a790f1ede5dc30462c947789b1475788ee2393fc0d4b9b",
+      "sig": "79d1d44ad0f10bdb71c92750f8fbd76e950936208ac94765058376cebd458d187bb5f0be7ccf26c782158b5f62bcbc2283fb4f25cfbe371b966d8263458b2502",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamConnectionReplacement",
+      "id": "1e201b1abe23a96e3dcc1d3a807926f733f441b2e6f0423c4e9af9ce0d4b05f97d7e",
+      "sig": "c9181c3a157af15d6f81a86b8863c15635cc71bd320b9f3a657ffe42b7c2e2cecea466063ff665f860760ba923342b6964377a789d6c996d081f710c1dcd9b0d",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamReplacementSelf",
+      "id": "1e20f962c3d720ea6fdd57f08ed24924535ce52854ffd803dc05e5020171c7f207fc",
+      "sig": "190a5d922e58e42835e0b575f514b7ff2f00a097e7a13b429b7f3087c43f4e5d3104a2d7a5dee9f251fb975ad550cac2cd8842cc2fd9e0e49ecaf7ebbcbdaf0e",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamConnectionRoot",
+      "id": "1e20861e1b0adb87baea14e53e00ce3552ec3c2305d48708fdc9eb7192c262863975",
+      "sig": "d3e5922ed80812a47ef3263e8197fa067b04d8baaed57f547a38a50e5a32ac6b449126dd4cb145e38e41324fa6ad55c67817839b1af44b74ba7298c5399e850c",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+          },
+          {
+            "role": "scope",
+            "target": "team"
+          },
+          {
+            "role": "delegable",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserRootUserKey",
+      "id": "1e20134fc13cc343fa6e04c60704031f4b9e5c66c236a752ffec6003aa424db1b084",
+      "sig": "5034e4641c557183bff26947690f95973032e9f4ea13745053c590ec66dd7c4179b77af3a94de6a5150c680e63908e39582a031c8f36581684c90c174d04790f",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserRootConnection",
+      "id": "1e20e3c34be55b9b2ef7eb35b1823332bbf4577b69d83ac9b0cb541d7ea620d8c5d5",
+      "sig": "dc815478a00c35455005ec12597f250e6ca0e0928abcac247f174ad17a25c6fd96b5a7efbc9d737f5cbb8a05de3899cc6f6149245384bcbf5af8912e260ceb01",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserRootReplacement",
+      "id": "1e20511a5461012ac694e9ae0baad9e56e6e8e062786a453b30b48da787aed9b8788",
+      "sig": "973f26283f1d92b1a5deecf7c6dcddce1473f61a4835498b419c55e38b8fe119185578a969593d8229fe9240067374e176e3c995486b2bd73424e5101fad7207",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserRootOperatorRoot",
+      "id": "1e200f31bc95acd45ff6d76cca7aa70197074f525b86033a326340c7a4d9a031e0ba",
+      "sig": "0b9b1063820caf493e67b024667218c650a3d3247ee34a88e7c0fc892f075399256faffe964ad7769110d63305dc2490124020255d07bd9e925f5c322444bc05",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserKeyUserRoot",
+      "id": "1e20a0987450baf549df3946c8a18762671a4fdc1f6ade06743c2ab2d98b99c7dd1a",
+      "sig": "9b8a021c7f63941d89f5e23020b0424db94c81aebbf48529747f7c948a115450343cef86576f65961ba8e549121a2debd18a77041946fa41aa54fd54ae652b01",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserKeyConnection",
+      "id": "1e2022a6069e3287c0bc174bb082e525d226d4d4d2ce6b7aa69c4d9d6cb2110acf35",
+      "sig": "4d132df99eee9abc9dca1c7063ff57b384c89425bbd6edf67693a14d86b33e5c91124c93d797f074db819cce46f8a24c25620477a25b211537306d819adfd602",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserKeyReplacement",
+      "id": "1e206007eb626585f832f550b91a2ba7643e8df6dc42b79a46c9d9a8a5cb194344ce",
+      "sig": "0013287ba224ccecdbca3d38a6d71dfa09c3aac40d92549ea4c1bc2c7ab2b4dce406633365ffa61e441dd5b457a07f1080cd7e370b262fb5b9e1a0297166080e",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshUserKeyOperatorRoot",
+      "id": "1e2041e5428f9be86c5824a5b36e836b32d055dd4e32dae6930c38e1d81bb69f50f0",
+      "sig": "27770b26255731ae61ed1736b51fbe52d8fd516dc876eef14c43405c9910c514c47a9e8205baac9c5a565a45db494ee7592b93e16f8094477b5419a362932307",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshConnectionUserRoot",
+      "id": "1e20b6758f57e0157a5ea71a6246f3889d0902dccb05220f5688eb3f4a1ace14efd2",
+      "sig": "56b9876edacd54339cc6a4a66aa7291bb4b138056410d02c1ccfeb988c0b9b1721e880aaea924f67dd83a9cd939ae39a55b281b6fe46f09d3e46fbee13af620d",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshConnectionUserKey",
+      "id": "1e207c75a7811e90ffeac59026f5b92e4053ee4c01cc9a3c8cd667fe9ac726509833",
+      "sig": "aa86f75cc5d24aa258e52b527116d53bbc0147d8ae06c0e31b638091fd41edf6e3f1e2841a4426a7362b63db198765ce5216ff66a9b1ee616a3b7e588344290d",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshConnectionReplacement",
+      "id": "1e20ae515a42faab9d2c1f327b65d10215a90072ec1a3734d28581712410f35b49c4",
+      "sig": "38a092701607d1775de0b8b9d668e7cdaa120444aa245b2b5555464154f3f662d8a09dc8a0972d9ad9bbf736e361cb7b514dc19cd296d6da7c6b37d7b0da4102",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshConnectionOperatorRoot",
+      "id": "1e206cf51291f9846c9ff1e89b73817fe01616966a30a27244b8ce0249d95588b40c",
+      "sig": "10d2c991021544d78d647b76f79400b7868094c6edf558907270da932559022f14d185f17136eac72638e8905b62260c26cec2ea8379b05fe75feba59b2da40f",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshReplacementUserRoot",
+      "id": "1e20ae52998a45eb9ea9043ce0449414614394cfa25566a94e804392d4ec507babab",
+      "sig": "7029885eb12823e52741fcf242a5922b27fdd9d5f78a287bbf0dabd226a1fbedc5a477745d9521a407499be63a343d00ebf66d4f8294e03ca48cc3fd8cb8b208",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshReplacementUserKey",
+      "id": "1e20bead28bf382dacab43d74dd2e7da928a3695b4278e10e55e9bab9555aba24600",
+      "sig": "738b9b763bb18573031f42ce38567f8f9514189759880995ffcd69bdf81dc3eff00fc7d2fd9d3c0a56046a41a4edf6f0167fcd0e26507b426f13508354197801",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshReplacementConnection",
+      "id": "1e20f973cc912039755ce7dc75cf14cb46c80e7f6f0a5df7820653b33bfd4110ad98",
+      "sig": "48638a8c0182c8401de25ade39db1896412d0eb98b731a94a9450ff4ba3d13ec916def73bfa3ac43ca148d4ea6ae8dad576a127d82126fc3a7f32028a539c30b",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshReplacementOperatorRoot",
+      "id": "1e202035641b6157cd88c498eeca2b448ca033afc2ac419df69c2fab3a0471e760eb",
+      "sig": "fdbe3eb27ccef2406cf5514392292e124453be734386174c46501ee6995827ad97c398b6da0162a7e5183144947c442649e58ce9f19399e039fc734966b6320b",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshOperatorRootUserRoot",
+      "id": "1e20b56b0e52a141eafe5c9a66f79b65ddea1a60bdaf0b4542d31dbf54327f6485d4",
+      "sig": "b21a66a4d7c09619a4c752fcede491b6915144444a7f32ae8aff4ba187bc7b1e36453e2130fb7162dd7a97cbe04ead41214b91d33ad5252be8b41ac75e7fe90f",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshOperatorRootUserKey",
+      "id": "1e20de7239d7371ca68b2f7fe8b57c8bb99fb09231a306205ab82b685f1997892260",
+      "sig": "cc91a5971228bb26b567201be7128f06507d085469332fe82c2eb19a860e82225d04d81d1a6fc24323bc4bbeaeecd50d0e9bc8502936595e30291fb916683509",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshOperatorRootConnection",
+      "id": "1e203f9a15cf4a74aba3f61dbd933cda0b640fcf303f4e8cc1526af59290d980d867",
+      "sig": "ec16421cd739e521a96e035339249969a8767b6de30e9c41c814acb50366769516f0990d1cc0cce8d57972da093404e7165c1c3468d56e073d83dc6cc0601b02",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "meshOperatorRootReplacement",
+      "id": "1e2059b2a3cfc66d8e8b1c6ba85ea40c234a69d8347142130b16170c597807bd3665",
+      "sig": "3be2fcbf12d1600acffa52400b9d450b7f1d269bf7dc1f24e071f7ff0ca597452bd1f096d5b26464b4341cf8700712c9ddda250c9427195e52d3a80ae9d1c30b",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "mesh"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeRootUserSealed",
+      "id": "1e201dedb23d182dbe010bda4ed949b116bded8bb3dc3f99214d48e80456bb0ba382",
+      "sig": "d6503a393a97387d37606726ff0bad3e72ec3501a4a865d356cd1430bd1c2464e941f58e3066caa4cc6345bbed0fe51f667a0bcbd862a7f23d2dbdcb711a0809",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeRootConnection",
+      "id": "1e2031916a2bab3c68ba83ca41b2f01dea45f34e2a5121311040260719d438f00caf",
+      "sig": "32a7bf06b975c75c0471ed8bc501dbd25de51aa831fd94545bbadc8efe90150cb098bae764146a2a791653175fb8c8d0cbbe92e5bc0f71039a5c661f16f4f303",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeConnectionUser",
+      "id": "1e20c550423c8cbbf0bed26a461c4e8156928ca1dc8c179ec04ff02d70699e9eca77",
+      "sig": "89f3baad74020a3908102d4d7d7e824c0486bab55305e534674ffaf4314e6c47e43ff8168c94a25033ddf27f29d74d2f649c8cbcc405d5213096e62c67bcd90f",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeUserReplacement",
+      "id": "1e2082d371051f0a12bd6c8b13055d59dced905131816d5d44326bb7cbd59e42c284",
+      "sig": "68c4163bacc9ea5ec8fd9e87792e5a6f03545a08aa8b033fc1a71cc9450ecd5204f126d651d50e3d564d26a11352a25efe81c91651bfa3a02f7278efe2bae201",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopRootConnection",
+      "id": "1e206b7dc97e040a6350ec65e5d600a8145c256e9aa50a9c24418b70d38f57866f96",
+      "sig": "45dc0e83f0573cd5682d15be84b621ad57d1db99a5137d57adb2ea467ddea7445b0851bc366f1e0c07d2f05c07d66c14eed9929321cea3b76ac470e88b422e08",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf1",
+      "id": "1e20ef2900966c306c877b019634253eef7d37b7c779e6df8f27e49096c088ac7339",
+      "sig": "2ee71535e53bc5c40121e533f9160d43741f3cb57608c9ee11faa84debc131226165a4f1ad8ebe57df049a866e4c247e8840752aa47344df748f2e2b989fd10b",
+      "claims": {
+        "timestamp": 1,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf2",
+      "id": "1e20192481ad7f33a9402db12a96aae17980076295759b3ad7da49b8c703019387b0",
+      "sig": "cf0054825443c62e2074cea25ef315567e1aaa6e025aecc3bbbb198fa012cb184306ee8eacf0c6f35bb5673bd0ec146ccfdfd136f1b7d1320d4955af6c76b70e",
+      "claims": {
+        "timestamp": 2,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf3",
+      "id": "1e20260ccf2096b857a2f8068a7a4d7cce76c64fb2b3528a931d7854fcfcf89ec43e",
+      "sig": "dcea1ddb8146a6a20ef58ba90043ae953c1fa8441b7d1b3e6910b4293e02011b3337c92539d98a89e9c6833aaa907d0f65b6117ef383bb0fbc23ce9ee53f8807",
+      "claims": {
+        "timestamp": 3,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf4",
+      "id": "1e20789befd97b880f8a5bbb1e726c9a9d5c71339552818a60954f6150e6d1ff561f",
+      "sig": "c39feeff5dc6fc6850a530c777dd209ca656daefd9d83d698a3064e559ad62c7e2be04139d2703d6459e8377053c4efb4ab71209621f8cace6b7309d79bdad0c",
+      "claims": {
+        "timestamp": 4,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf5",
+      "id": "1e201497c9dfc1dc2dea0c718234a712f7d9d109ee771eda207ca6ea1ad7bd9939a8",
+      "sig": "0d91c7a2710e6ae8ed1558ef47cb02a7e2fd4658c136abe94c9a7a67375f30f24a6c37fe4c058939ce8880f205b58726a14553ba28a3ba87906aa5610f410608",
+      "claims": {
+        "timestamp": 5,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf6",
+      "id": "1e20c97d41453e20a6d750eaec1b65fa8c1481b160c312c9fa8f356d7f311a6983b7",
+      "sig": "801875951bd1bffca0d7007ec759a59effabe81342d13d956bab00fc306719dd72b76dbb0c6c47f1c040d1227e72810fd074b6ae2fcb1bd8be80469a0600890e",
+      "claims": {
+        "timestamp": 6,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf7",
+      "id": "1e20750850e33c675cf0b79f3a2ccea1a434aadc8214f12de52eff0861bd88d130d5",
+      "sig": "1dbb44b87697b6e6dbab3e183dd6f843aad7da1e81081c371e60b1d36049e49ae0244ff76f407a4e51b9615f58b0cdeeece5440e7b945550511a76e4d531cd0a",
+      "claims": {
+        "timestamp": 7,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf8",
+      "id": "1e20b08f5401d514cd29c5dddfa5ef1c7eab3a66100352efcc1b7c20e55556d2d34d",
+      "sig": "f6547bfc08a2479602546150261ab9461bde2bf3046cdc7af7b8aa0750070d84ff65209826956ea1f5b54a013d86734e1fdd33a63a1980d2fcd735ae7f2aea0e",
+      "claims": {
+        "timestamp": 8,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf9",
+      "id": "1e20f7e9a355c9789c645a1afb924ef1a23024bdd959f264e11781c7ad5470d143fb",
+      "sig": "d9efe82d7ffd40f3eda8e11749643df9395f74775e1bbf699526f8c63dbf34d6c7796ee69616f79e435cc7cdebe2ba3df8d7bc1db5df5ce9dd5f1fa669bfd604",
+      "claims": {
+        "timestamp": 9,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf10",
+      "id": "1e20649bbd760eb719ac10ff5f42b15159a791909cefb836ee109c22139e3ebb5a03",
+      "sig": "11b688090383205a4766a2d570f33cff6b26a85846a71819e3bd05314341ebd1d5d1ca5c9a725192dc4d9de112c9100d20a809712cebc14a4425cb72e57f060b",
+      "claims": {
+        "timestamp": 10,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf11",
+      "id": "1e20769485af703c9626d9cbe47fc8022e20c1ce71440b120d12ad9669a8448e81b6",
+      "sig": "fd4c718a6335605c4c45b5538a1823f4c2099a5d23bea1f9d913c3b69d3530a1e6db599d19dcb3b140c38b11d63ed945896b2a1625ecf16dba76f61ee09d2b06",
+      "claims": {
+        "timestamp": 11,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "loopConnectionSelf12",
+      "id": "1e2071f07a3f534b7a59780c1bdfa8b44fac6a704657a0e566108a5c51fba6a1b775",
+      "sig": "c2d30750f7184bc229f7c542a0462e5752dc2d424fd7b7300f6d1dad34eb541f0cd9197a0f6f643edc1e619c3300fad486842661caf10bb124521bdf926d130d",
+      "claims": {
+        "timestamp": 12,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "loop"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
     }
   ],
   "defaults": {
@@ -1719,6 +3294,284 @@
           "userRoot",
           "userKey",
           "connection"
+        ]
+      }
+    },
+    {
+      "name": "authority-paths-one-per-final-edge",
+      "members": [
+        "teamRootUserFirst",
+        "teamRootUserSecond",
+        "teamRootConnection",
+        "teamUserConnection",
+        "teamUserReplacement",
+        "teamConnectionReplacement",
+        "teamReplacementSelf",
+        "teamConnectionRoot"
+      ],
+      "key": "replacement",
+      "at": 1,
+      "scope": "team",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement"
+        ],
+        "authorityPaths": [
+          [
+            "teamRootConnection",
+            "teamConnectionReplacement"
+          ],
+          [
+            "teamRootConnection",
+            "teamConnectionReplacement",
+            "teamReplacementSelf"
+          ],
+          [
+            "teamRootUserSecond",
+            "teamUserReplacement"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "authority-paths-for-the-root",
+      "members": [
+        "teamRootUserFirst",
+        "teamRootUserSecond",
+        "teamRootConnection",
+        "teamUserConnection",
+        "teamUserReplacement",
+        "teamConnectionReplacement",
+        "teamReplacementSelf",
+        "teamConnectionRoot"
+      ],
+      "key": "userRoot",
+      "at": 1,
+      "scope": "team",
+      "expected": {
+        "grade": "rooted",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement"
+        ],
+        "authorityPaths": [
+          [],
+          [
+            "teamRootConnection",
+            "teamConnectionRoot"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "witness-path-skips-a-shorter-nondelegable-route",
+      "members": [
+        "routeRootUserSealed",
+        "routeRootConnection",
+        "routeConnectionUser",
+        "routeUserReplacement"
+      ],
+      "key": "replacement",
+      "at": 1,
+      "scope": "route",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": false,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement"
+        ],
+        "authorityPaths": [
+          [
+            "routeRootConnection",
+            "routeConnectionUser",
+            "routeUserReplacement"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a-key-with-a-nondelegable-direct-edge-and-a-delegable-route",
+      "members": [
+        "routeRootUserSealed",
+        "routeRootConnection",
+        "routeConnectionUser",
+        "routeUserReplacement"
+      ],
+      "key": "userKey",
+      "at": 1,
+      "scope": "route",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement"
+        ],
+        "authorityPaths": [
+          [
+            "routeRootUserSealed"
+          ],
+          [
+            "routeRootConnection",
+            "routeConnectionUser"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "dense-delegation-graph",
+      "members": [
+        "meshUserRootUserKey",
+        "meshUserRootConnection",
+        "meshUserRootReplacement",
+        "meshUserRootOperatorRoot",
+        "meshUserKeyUserRoot",
+        "meshUserKeyConnection",
+        "meshUserKeyReplacement",
+        "meshUserKeyOperatorRoot",
+        "meshConnectionUserRoot",
+        "meshConnectionUserKey",
+        "meshConnectionReplacement",
+        "meshConnectionOperatorRoot",
+        "meshReplacementUserRoot",
+        "meshReplacementUserKey",
+        "meshReplacementConnection",
+        "meshReplacementOperatorRoot",
+        "meshOperatorRootUserRoot",
+        "meshOperatorRootUserKey",
+        "meshOperatorRootConnection",
+        "meshOperatorRootReplacement"
+      ],
+      "key": "replacement",
+      "at": 1,
+      "scope": "mesh",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement",
+          "operatorRoot"
+        ],
+        "authorityPaths": [
+          [
+            "meshUserRootOperatorRoot",
+            "meshOperatorRootReplacement"
+          ],
+          [
+            "meshUserRootUserKey",
+            "meshUserKeyReplacement"
+          ],
+          [
+            "meshUserRootReplacement"
+          ],
+          [
+            "meshUserRootConnection",
+            "meshConnectionReplacement"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "self-delegation-cycle",
+      "members": [
+        "loopRootConnection",
+        "loopConnectionSelf1",
+        "loopConnectionSelf2",
+        "loopConnectionSelf3",
+        "loopConnectionSelf4",
+        "loopConnectionSelf5",
+        "loopConnectionSelf6",
+        "loopConnectionSelf7",
+        "loopConnectionSelf8",
+        "loopConnectionSelf9",
+        "loopConnectionSelf10",
+        "loopConnectionSelf11",
+        "loopConnectionSelf12"
+      ],
+      "key": "connection",
+      "at": 1,
+      "scope": "loop",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "connection"
+        ],
+        "authorityPaths": [
+          [
+            "loopRootConnection"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf5"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf2"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf3"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf10"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf12"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf7"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf11"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf4"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf8"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf6"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf1"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf9"
+          ]
         ]
       }
     }
