@@ -12,6 +12,7 @@ import Rhizomatic.Delta (deltaIdHex)
 import Rhizomatic.Eval
 import Rhizomatic.Hex (encodeHex)
 import Rhizomatic.Json (JValue (..))
+import Rhizomatic.Anchored
 import Rhizomatic.Load
 import Rhizomatic.Profile (claimsFromJson)
 import Rhizomatic.Resolve (View (..), viewBytes)
@@ -32,6 +33,7 @@ l1Suites =
     ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json"),
     ("l1/eval-relational", casesFile "l1-eval/eval-relational.json"),
     ("l1/eval-aliased", aliasedFile),
+    ("l1/eval-anchored", anchoredFile),
     ("l1/eval-time", timeFile),
     ("l1/schema-deltas", schemaDeltasFile)
   ]
@@ -94,6 +96,69 @@ firstAliased t = case t of
       POr a b -> maybe (inPred b) Just (inPred a)
       PNot a -> inPred a
       _ -> Nothing
+
+-- | eval-anchored.json (SPEC-17): scope closure, static analysis, and
+-- anchored reads that must equal a whole-set evaluation.
+anchoredFile :: IO [Test]
+anchoredFile = do
+  file <- loadVectors "l1-eval/eval-anchored.json"
+  let arr k = case field k file of
+        Just (JArr xs) -> xs
+        _ -> []
+      byName = case field "fixture" file >>= field "deltas" of
+        Just (JArr ds) -> [(k, d) | d <- ds, Just k <- [field "name" d >>= textOf]]
+        _ -> []
+      named = [(k, deltaFromJson d) | (k, d) <- byName]
+      idOf k = case lookup k named of
+        Just (Right d) -> Just (dId d)
+        _ -> Nothing
+      names c k = case field k c of
+        Just (JArr xs) -> [x | JStr x <- xs]
+        _ -> []
+      ids c k = S.fromList [i | x <- names c k, Just i <- [idOf x]]
+      nameOf c = maybe "?" T.unpack (field "name" c >>= textOf)
+  pure $ case (,) <$> registryOf file <*> fixtureDeltas file of
+    Left err -> [failure "setup" err]
+    Right (reg, ds) ->
+      [ let admitted = M.withoutKeys ds (ids c "excluded")
+            got = M.keysSet (scopeOf admitted (S.fromList (names c "entities")))
+         in expectEq ("scope/" ++ nameOf c) got (ids c "expectedMembers")
+        | c <- arr "scopeCases"
+      ]
+        ++ [ let want = case field "expected" c of
+                   Just e -> case field "anchored" e of
+                     Just (JBool True) -> Anchored (names e "anchors")
+                     _ -> Unanchored (maybe "" id (field "reason" e >>= textOf))
+                   Nothing -> Unanchored "?"
+              in case maybe (Left (ParseError InvalidShape [] "no term")) parseTerm (field "term" c) of
+                   Left e -> failure ("analysis/" ++ nameOf c) (peMsg e)
+                   Right t -> expectEq ("analysis/" ++ nameOf c) (anchorAnalysis reg t) want
+             | c <- arr "analysisCases"
+           ]
+        ++ [ let n = "read/" ++ nameOf c
+                 now = case field "now" c of
+                   Just (JNum x) -> Just x
+                   _ -> Nothing
+                 root = maybe "" id (field "root" c >>= textOf)
+                 want = maybe "" T.unpack (field "expectedCanonicalHex" c >>= textOf)
+              in case maybe (Left (ParseError InvalidShape [] "no term")) parseTerm (field "term" c) of
+                   Left e -> failure n (peMsg e)
+                   Right t -> case (anchoredRead reg now root ds t, evalTerm reg (EvalOpts now (Just root)) ds t) of
+                     (Left err, _) -> failure n err
+                     (_, Left err) -> failure n ("whole-set: " ++ err)
+                     (Right ar, Right whole) ->
+                       let hexA = encodeHex (encode (resultToCbor (arResult ar)))
+                           hexW = encodeHex (encode (resultToCbor whole))
+                        in expect
+                             n
+                             ( arScope ar == names c "expectedScope"
+                                 && M.keysSet (arMembers ar) == ids c "expectedMembers"
+                                 && hexA == want
+                                 && hexW == want
+                             )
+                             ("scope " ++ show (arScope ar) ++ " members " ++ show (M.size (arMembers ar)) ++ " anchored-equal " ++ show (hexA == want) ++ " whole-equal " ++ show (hexW == want))
+             | c <- arr "readCases"
+           ]
 
 -- | eval-time.json: a named fixture; each case picks its input by name and
 -- evaluates at its own now. The four rootless group cases use the file's

@@ -29,6 +29,8 @@ module Rhizomatic.Eval
     aliasedClosure,
     relationSignature,
     negatedSet,
+    lookupSchema,
+    dynamicAnchors,
   )
 where
 
@@ -251,6 +253,43 @@ eval env t = case t of
       _ -> Left "resolve: operand must be HView-sort"
     v <- resolveHView (predFn env) sc hv
     Right (RView v)
+
+-- | SPEC-17 §5: the entities at which evaluating a term runs a schema body
+-- (each `fix` entity and each expanded child root), in evaluation order.
+-- The ambient root itself is added by the caller.
+dynamicAnchors :: Registry -> EvalOpts -> DSet -> Term -> Either String [T.Text]
+dynamicAnchors reg opts ds t =
+  let input = maybe ds (`effectiveAt` ds) (eoNow opts)
+   in dyn (Env input (eoRoot opts) M.empty reg) t
+
+dyn :: Env -> Term -> Either String [T.Text]
+dyn env t = case t of
+  TExpand role sref _ i -> do
+    below <- dyn env i
+    r <- eval env i
+    hv <- case r of
+      RHView hv -> Right hv
+      _ -> Left "expand: operand must be HView-sort"
+    lm <- lowerStrMatch env role
+    child <- maybe (Left ("expand: unknown schema " ++ show sref)) Right (lookupSchema (envReg env) sref)
+    let targets =
+          S.toList . S.fromList $
+            [ eid
+              | es <- M.elems (hvProps hv),
+                e <- es,
+                Pointer r' (TEntity eid _) <- cPointers (dClaims (heDelta e)),
+                strHolds lm r'
+            ]
+    rest <- concat <$> mapM (\e -> dyn env {envRoot = Just e} (hsBody child)) targets
+    Right (below ++ targets ++ rest)
+  TFix sref ent binds -> do
+    hs <- maybe (Left ("fix: unknown schema " ++ show sref)) Right (lookupSchema (envReg env) sref)
+    let holes = maybe (envHoles env) M.fromList binds
+    rest <- dyn env {envRoot = Just ent, envHoles = holes} (hsBody hs)
+    Right (ent : rest)
+  TPrune _ i -> dyn env i
+  TResolve _ i -> dyn env i
+  _ -> Right []
 
 -- | Policy predicates (byPred) see the HView's root as the root variable.
 predFn :: Env -> PredFn

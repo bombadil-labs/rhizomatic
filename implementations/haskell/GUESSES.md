@@ -427,3 +427,121 @@ next line of code. Entries are in the order I met them.
 - My choice: keep duplicates.
 - What settled it: nothing. No signature case has a duplicate pair.
 - Proposed spec text: "Duplicate pairs are kept; the signature is a sorted list."
+
+### G31: The anchor analysis: its output, its reason codes and their order
+- Where: SPEC-17 §5; `eval-anchored.json`, `analysisCases`; `Rhizomatic.Anchored.anchorAnalysis`.
+- The question: (a) the reason codes and when each applies; (b) which reason wins when a term
+  has two faults; (c) the order of `anchors`; (d) whether `anchors` holds the anchors of
+  `fix` bodies and of `expand` children reached through the registry.
+- What the spec says: §5 gives the rules in a table. It names no reason codes. The vector uses
+  `aliased`, `reflection`, `result-sort` and `unknown-schema`. "result-sort" has no rule in §5:
+  the table never says that a DSet-sort term is unanchored. `actsFor` is "already refused by
+  core/1", with no code.
+- Readings: (a) infer the codes from the vector; (b) the first fault in some walk order; (c)
+  sorted or discovery order; (d) the top term only, or through the registry.
+- My choice: (a) `result-sort` when the top term is DSet-sort; `unknown-schema` when a `fix`
+  or `expand` names no registered schema; `aliased` for any `aliased` StrMatch; `reflection`
+  for an `inView` without a usable pin; `acts-for` for `actsFor` (my own code). (b) result
+  sort first, then a depth-first walk in term order, first fault wins. (c) sorted by UTF-8
+  bytes, without duplicates. (d) through the registry: `fix` entities, and the `inView` pins of
+  every body that the term can reach, with holes bound by the nearest `fix`.
+- What settled it: vector for (a) on four codes, (c) on two cases, (d) on `a hole bound to the
+  entity named root`. Nothing for (b) or for `acts-for`.
+- Proposed spec text: add a "Reason" column to the §5 table with the code of each refusal, add
+  the row "a DSet-sort result: unanchored, `result-sort`", and state the order of checks.
+
+### G32: What counts as a pinned `inView` conjunct
+- Where: SPEC-17 §5, `inView` row; `Rhizomatic.Anchored`.
+- The question: (a) is a lone `hasPointer` (no `and`) a "conjunction"? (b) Does
+  `hasPointer{role: R, targetEntity: G}` pin, or only a `hasPointer` with `targetEntity` alone?
+  (c) Do nested `and`s flatten into one conjunction?
+- What the spec says: "a `select` whose predicate is a conjunction with at least one usable pin:
+  a conjunct `hasPointer{targetEntity: G}`".
+- Readings: strict (only `and` nodes, only the one-field form); lenient (a one-conjunct
+  conjunction, any `hasPointer` that sets `targetEntity`, nested `and`s flattened).
+- My choice: lenient on all three. Each lenient form still restricts the sub-term to deltas
+  that point at G, so the closure lemma holds.
+- What settled it: vector for (a) (`a lawful-striker mask names the grants entity` pins with a
+  lone `hasPointer`). Nothing for (b) and (c).
+- Proposed spec text: "a conjunct is a predicate reached from the top through `and` nodes only.
+  A pin is a conjunct `hasPointer` whose `targetEntity` is G, whatever its other fields."
+
+### G33: An anchored read at `now`: the scope over which set?
+- Where: SPEC-17 §4, §6; SPEC-2 §5; `eval-anchored.json`, `readCases`, `expectedMembers`.
+- The question: is `S(E*)` taken over the admitted set D, or over the effective set `D_now`?
+  An expired negator is in the first and not in the second.
+- What the spec says: §4 defines `S(E)` over "the deltas the selection admits". SPEC-2 §5
+  filters at `now` first. §3 calls a selection pointwise; validity at `now` is pointwise too,
+  but the text does not call it a selection.
+- Readings: S over D, then evaluate at `now`; or S over `D_now`.
+- My choice: S over the admitted set D, then evaluation at `now` over that scope.
+- What settled it: nothing. Every fixture delta is valid at the read time 38, so both readings
+  give the same members.
+- Proposed spec text: "Validity at `now` is part of the selection: `S(E)` of a read at `now` is
+  taken over `D_now`." Or the other reading, with a vector that holds an expired negator.
+
+### G34: A bound on discovery rounds
+- Where: SPEC-17 §6 ("the number of rounds is at most the expansion depth plus one");
+  `Rhizomatic.Anchored.anchoredRead`.
+- The question: what a reader does when discovery does not settle.
+- What the spec says: the bound follows from the schema DAG. It names no limit and no error.
+- Readings: trust the DAG and loop; or stop after a fixed count with an error.
+- My choice: stop after 64 rounds with an error. The registry already refuses cycles, so the
+  limit is a guard only. 64 is my choice, larger than any expansion depth in the vectors (3).
+- What settled it: nothing.
+- Proposed spec text: "A reader MAY bound discovery by the registry's longest schema chain plus
+  one, and MUST fail loudly past it."
+
+### G35: Choices that Haskell forced
+- Where: SPEC-1 §2.1, SPEC-2 §3, SPEC-5 §3; `Rhizomatic.Term.compareCanon`, `Rhizomatic.Resolve`.
+- The question: number type, string order, map order, and the type of `count`.
+- What the spec says: one number type, IEEE-754 doubles; strings ordered by UTF-8 bytes; map
+  keys sorted by encoded bytes.
+- Readings: none that differ on the vectors, given the spec.
+- My choice: every number is a `Double` (the L0 witness already had no integer constructor), so
+  `count` is a `Double` built from an `Int` and `sum` folds `Double`s from the first candidate.
+  Strings are `Data.Text` (text-2.0, UTF-8); its `compare` is by code point, which equals the
+  UTF-8 byte order, so no custom comparator is needed. Delta sets are `Data.Map` keyed by the
+  hex id, so iteration is ascending by id; no operator result depends on it except the
+  `merge` fold order, which the spec pins to ascending id anyway. Map keys of every CBOR output
+  are sorted by the L0 encoder.
+- What settled it: spec (SPEC-2 §3 and SPEC-5 §3). Logged as the brief asks.
+- Proposed spec text: none.
+
+## Harness
+
+No CI job outside this witness went red during this work, so I read no tool file. I read
+`.github/workflows/ci.yml` and `tools/check-all.mjs` only, as the rules allow.
+
+## Summary
+
+Every file of `vectors/l1-eval/` passes: 16 files, 214 checks. The witness declares Level 1.
+
+Count by "What settled it", over G1 to G35:
+
+| Settled by | Count | Entries |
+|---|---|---|
+| nothing | 20 | G1, G2, G4, G5, G6, G7, G8, G10, G12, G15, G16, G19, G21, G22, G23, G27, G29, G30, G33, G34 |
+| vector | 7 | G3, G11, G14, G17, G24, G31, G32 |
+| contradiction | 6 | G9, G18, G20, G25, G26, G28 |
+| spec | 2 | G13, G35 |
+| blocked | 0 | — |
+
+G16 is close to `blocked`. ERRATA-2 E15 says its rules are in git history. That history is not
+on the forbidden list, but the public beta ships no history, so I did not read it.
+
+The five guesses most likely to make two honest witnesses disagree:
+
+1. **G22, when `absentAs` fires.** On zero entries only, or whenever the inner Policy is
+   absent. `absentAs(c, conflicts(...))` over one value gives `c` under one reading and absent
+   under the other. No vector separates them.
+2. **G21, a Policy over zero candidates.** `all` and `merge(count)` can give absent, `[]` or
+   `0`. A named property with no deltas is common, so two witnesses will meet this soon.
+3. **G18, a Schema without `props`.** The vectors omit `props` while SPEC-5 §7 requires it.
+   Whether `{"default": P}` hashes like `{"props": {}, "default": P}` is open, so two witnesses
+   can give one reading two content addresses.
+4. **G33, the scope of a read at `now`.** `S(E)` over the admitted set or over `D_now`. An
+   expired negator is in one and not in the other, so membership digests differ.
+5. **G23, the domain of `max`, `min` and `concatSorted`.** An unexpanded EntityRef renders as
+   a string. Whether it is a "primitive candidate" changes the result of a merge over a
+   reference property.
