@@ -354,6 +354,8 @@ next line of code. Entries are in the order I met them.
 - What settled it: contradiction. E9 against four cases that need a root and name none.
 - Proposed spec text: add `"root": "entity:time"` to the four cases, or write their terms as
   `fix` over a named schema.
+- Closed by issue #260: the four cases now name `"root": "entity:time"`, and the runner reads
+  it.
 
 ### G26: A resolution Schema's `name` and `alg`: in the profile or not?
 - Where: ERRATA-3 S6 ("`Schema` gains OPTIONAL `name` and `alg` ... The schema JSON profile

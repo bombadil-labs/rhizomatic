@@ -4,7 +4,9 @@
 
 use rhizomatic::delta::{canonical_hex, compute_id};
 use rhizomatic::json_profile::parse_claims;
-use rhizomatic::sign::{public_key_from_seed, sign_claims, verify_delta, Verification};
+use rhizomatic::sign::{
+    public_key_from_seed, sign_claims, verify_canonical_delta, verify_delta, Verification,
+};
 use rhizomatic::types::Delta;
 use serde_json::Value;
 
@@ -103,12 +105,23 @@ fn sig_edge_vectors() {
             "invalid" => Verification::Invalid,
             other => panic!("unknown verdict {other} in {name}"),
         };
+        let reason = v["reason"].as_str().unwrap_or("");
+        // `verify_canonical_delta` is the whole SPEC-1 §5 rule. The legacy `verify_delta` also
+        // decodes upper-case hex (ERRATA D19), so it must give the verdict only for a lower-case
+        // spelling.
         assert_eq!(
-            verify_delta(&delta),
+            verify_canonical_delta(&delta),
             expected,
-            "{name} — {}",
-            v["reason"].as_str().unwrap_or("")
+            "{name} — {reason}"
         );
+        let lower_case = delta
+            .sig
+            .as_deref()
+            .is_some_and(|sig| sig == sig.to_lowercase())
+            && delta.claims.author == delta.claims.author.to_lowercase();
+        if lower_case {
+            assert_eq!(verify_delta(&delta), expected, "{name} — {reason}");
+        }
     }
 }
 

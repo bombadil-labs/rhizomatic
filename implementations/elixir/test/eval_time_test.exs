@@ -11,18 +11,35 @@ defmodule Rhizomatic.EvalTimeTest do
             {name, V.delta!(Map.put(d, "name", name))}
           end)
 
-  # The cases group with no `root`; every filing pointer targets
-  # `entity:time`, so the test supplies that root (GUESSES G41).
-  @root "entity:time"
-
+  # A grouped case names its root; the others read no root (GUESSES G41,
+  # closed by issue #260).
   for c <- @file_json["cases"] do
     @c c
     test "eval-time: #{c["name"]}" do
       input = Enum.map(@c["input"], &Map.fetch!(@deltas, &1))
       now = @c["now"]
-      {:ok, result} = Eval.eval_at(V.parse!(@c["term"]), input, now, root: @root)
+      {:ok, result} = Eval.eval_at(V.parse!(@c["term"]), input, now, root: @c["root"])
       assert Vectors.hex(Eval.canonical(result)) == @c["expectedCanonicalHex"]
       V.view!(@c, result)
+    end
+  end
+
+  # vectors/README.md, "Non-finite numbers": the string stands for the IEEE-754
+  # value. The BEAM has no NaN or infinite float, so the test passes the atom
+  # that stands for it; the evaluator must refuse it (SPEC-2 §5).
+  @non_finite %{"NaN" => :nan, "Infinity" => :infinity, "-Infinity" => :neg_infinity}
+
+  test "eval-time: the file holds three rejects" do
+    assert length(@file_json["rejects"]) == 3
+  end
+
+  for r <- @file_json["rejects"] do
+    @r r
+    test "eval-time reject: #{r["name"]}" do
+      now = Map.fetch!(@non_finite, @r["now"])
+      input = Enum.map(@r["input"], &Map.fetch!(@deltas, &1))
+      assert {:error, message} = Eval.eval_at(V.parse!(@r["term"]), input, now)
+      assert message =~ "finite"
     end
   end
 

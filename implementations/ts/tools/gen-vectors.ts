@@ -52,7 +52,7 @@ import {
   authorForSeed,
   publicKeyFromSeed,
   signClaims,
-  verifyDelta,
+  verifyCanonicalDelta,
 } from "../packages/algebra/src/delta/sign.js";
 import { parsePred, parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { ParseError } from "../packages/algebra/src/delta/parse-error.js";
@@ -306,8 +306,9 @@ console.log(`wrote ${signed.length} signed delta vectors to vectors/l0-delta/del
 // --- signature acceptance edge cases (SPEC-1 §5.1 strict criterion, ERRATA D13, issue #20) ---
 // Each case targets one clause of the five-check criterion. Constructions are fully
 // deterministic (fixed scalars, exhaustive torsion search), and every expected verdict is
-// re-checked against verifyDelta at generation time — a regenerated vector can never silently
-// ship a wrong verdict. `zip215Accepts` is informative: it documents which cases split the
+// re-checked against verifyCanonicalDelta at generation time — a regenerated vector can never
+// silently ship a wrong verdict. That verifier is the whole SPEC-1 §5 rule: the legacy verifyDelta
+// also decodes upper-case hex (issue #250, ERRATA D19). `zip215Accepts` is informative: it documents which cases split the
 // strict pin from the permissive ZIP215 criterion the TS witness used before D13.
 
 const EdPoint = ed25519.ExtendedPoint;
@@ -360,21 +361,24 @@ const addEdge = (
   claimsJson: unknown,
   sigBytes: Uint8Array,
   verdict: "verified" | "invalid",
+  spell: (sigHex: string) => string = (sigHex) => sigHex,
 ) => {
   const parsed = parseClaims(claimsJson);
   const id = computeId(parsed);
   const msg = hexToBytes(id);
+  // ZIP215 is asked only about a key that the author spells after an ed25519 prefix.
+  const keyed = parsed.author.slice(0, "ed25519:".length).toLowerCase() === "ed25519:";
   const pubHex = parsed.author.slice("ed25519:".length);
   let zip215Accepts = false;
   try {
-    zip215Accepts = ed25519.verify(sigBytes, msg, hexToBytes(pubHex), { zip215: true });
+    zip215Accepts = keyed && ed25519.verify(sigBytes, msg, hexToBytes(pubHex), { zip215: true });
   } catch {
     zip215Accepts = false;
   }
-  const sig = bytesToHex(sigBytes);
-  const got = verifyDelta({ id, claims: parsed, sig });
+  const sig = spell(bytesToHex(sigBytes));
+  const got = verifyCanonicalDelta({ id, claims: parsed, sig });
   if (got !== verdict) {
-    throw new Error(`sig-edge "${name}": expected ${verdict}, verifyDelta says ${got}`);
+    throw new Error(`sig-edge "${name}": expected ${verdict}, verifyCanonicalDelta says ${got}`);
   }
   sigEdgeCases.push({ name, spec, reason, claims: claimsJson, id, sig, verdict, zip215Accepts });
 };
@@ -570,6 +574,61 @@ addEdge(
     "same mixed-order A, but the torsion survives: multiplying by the cofactor would erase it (ZIP215 accepts), the exact equation does not",
     claimsJson,
     surviving,
+    "invalid",
+  );
+}
+
+// 11./12. SPEC-1 §5 spelling: the author key and `sig` are lower-case hex. Each case below holds
+// bytes that verify, spelled in upper case. A verifier refuses the spelling and never folds its
+// case (issue #250, ERRATA D19). `zip215Accepts` reports on the decoded bytes.
+addEdge(
+  "sig-edge-uppercase-sig",
+  "SPEC-1 §5 (sig is lowercase hex; ERRATA D19)",
+  "the control signature spelled in upper-case hex: the bytes verify, but the spelling is refused, never folded",
+  controlClaims,
+  hexToBytes(controlDelta.sig!),
+  "invalid",
+  (sigHex) => sigHex.toUpperCase(),
+);
+{
+  const claimsJson = {
+    timestamp: 777,
+    validFrom: 777,
+    author: `ed25519:${key1.publicKeyHex.toUpperCase()}`,
+    pointers: [{ role: "case", target: "uppercase-author" }],
+  };
+  addEdge(
+    "sig-edge-uppercase-author",
+    "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "test-key-1 spelled in upper-case hex and signed by that key: the bytes verify, but the spelling is refused, never folded",
+    claimsJson,
+    ed25519.sign(hexToBytes(computeId(parseClaims(claimsJson))), hexToBytes(key1.seedHex)),
+    "invalid",
+  );
+}
+
+// 13.-17. SPEC-1 §5: the author of a signed delta is `ed25519:` and 64 lower-case hex characters.
+// Each author below writes test-key-1 in another form, and test-key-1 signs the id. None of them
+// names a key, so each verdict is invalid. It is a verdict, not an error (ERRATA D19).
+for (const [name, form, author] of [
+  ["sig-edge-uppercase-author-prefix", "an upper-case prefix", `ED25519:${key1.publicKeyHex}`],
+  ["sig-edge-author-no-prefix", "no prefix", key1.publicKeyHex],
+  ["sig-edge-author-wrong-prefix", "another prefix", `ed448:${key1.publicKeyHex}`],
+  ["sig-edge-author-short-key", "a key of 31 bytes", `ed25519:${key1.publicKeyHex.slice(0, 62)}`],
+  ["sig-edge-author-0x-key", "a key after 0x", `ed25519:0x${key1.publicKeyHex}`],
+] as const) {
+  const claimsJson = {
+    timestamp: 777,
+    validFrom: 777,
+    author,
+    pointers: [{ role: "case", target: name.slice("sig-edge-".length) }],
+  };
+  addEdge(
+    name,
+    "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    `test-key-1 written with ${form} and signed by that key: the author names no key, so the verdict is invalid, not an error`,
+    claimsJson,
+    ed25519.sign(hexToBytes(computeId(parseClaims(claimsJson))), hexToBytes(key1.seedHex)),
     "invalid",
   );
 }
@@ -1079,10 +1138,41 @@ const setAlgVectors = setAlgCases.map(({ name, spec, term, note }) => {
   };
 });
 
+// A delta whose claims are valid but whose id is the content address of other claims: the same
+// tag delta with the value "action" (issue #261). A set refuses it on insert (SPEC-2 §4.3).
+const forgedClaims = claim(700, C, [
+  { role: "subject", ...subj("movie:matrix", "tag") },
+  { role: "value", target: "cyberpunk" },
+]);
+const forgedDelta = {
+  id: computeId(
+    parseClaims(
+      claim(700, C, [
+        { role: "subject", ...subj("movie:matrix", "tag") },
+        { role: "value", target: "action" },
+      ]),
+    ),
+  ),
+  claims: forgedClaims,
+};
+if (forgedDelta.id === computeId(parseClaims(forgedClaims)) || fixtureSet.has(forgedDelta.id)) {
+  throw new Error("the forged delta must carry an id that is not its own and not a fixture id");
+}
+
 // The §8 fail-closed guards — each MUST be rejected (parse-time: unknown op / wrong operand keys;
-// eval-time: HView operand, E9), never partially evaluated. Verified at generation time so a
-// regenerated vector can never silently ship a "reject" term that actually evaluates.
-const setAlgRejects: Array<{ name: string; spec: string; reason: string; term: unknown }> = [
+// eval-time: HView operand, E9; insert-time: a delta whose id does not match its claims), never
+// partially evaluated. Verified at generation time so a regenerated vector can never silently ship
+// a "reject" term that actually evaluates. A reject that names a `root` is evaluated at that root,
+// so that the sort check, not the missing root of E9, refuses it (issue #260). A reject that names
+// a `forgedDelta` adds it, with its given id, to the fixture before the evaluation.
+const setAlgRejects: Array<{
+  name: string;
+  spec: string;
+  reason: string;
+  root?: string;
+  forgedDelta?: { id: string; claims: unknown };
+  term: unknown;
+}> = [
   {
     name: "unknown-op-rejected",
     spec: "SPEC-2 §8 (fail-closed: parsers MUST reject an unrecognized `op`, loudly, before evaluation — the parity guard that lets additive operators enter without an `alg` bump)",
@@ -1092,15 +1182,24 @@ const setAlgRejects: Array<{ name: string; spec: string; reason: string; term: u
   },
   {
     name: "intersect-wrong-operand-keys-rejected",
-    spec: "SPEC-2 §9 (intersect uses `left`/`right`; `of` is not one of its keys)",
-    reason: "intersect requires `left` and `right` operands; an `of` key is a malformed term",
-    term: { op: "intersect", of: "input", without: "input" },
+    spec: "SPEC-2 §8, §9 (intersect uses `left`/`right`; `of` is not one of its keys)",
+    reason:
+      "`of` is an unknown key of intersect. `left` and `right` are present and valid, so only the closed-key rule can refuse the term (issue #260)",
+    term: { op: "intersect", left: "input", right: "input", of: "input" },
+  },
+  {
+    name: "intersect-missing-operand-rejected",
+    spec: "SPEC-2 §9 (`intersect` requires `left`/`right`)",
+    reason:
+      "intersect has no `right` operand. Its keys are known and `left` is valid, so only the required-operand rule can refuse the term",
+    term: { op: "intersect", left: "input" },
   },
   {
     name: "intersect-hview-operand-rejected",
     spec: "SPEC-2 §4.9 + E9 (operands are DSet-sort; a group result is HView-sort)",
     reason:
-      "intersect operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting)",
+      "intersect operands must be DSet-sort; `group` yields an HView (evaluation-time sort error, per E9 dynamic sorting). The root is given, so `group` succeeds and only the sort check can refuse the term (issue #260)",
+    root: "movie:matrix",
     term: {
       op: "intersect",
       left: "input",
@@ -1114,11 +1213,25 @@ const setAlgRejects: Array<{ name: string; spec: string; reason: string; term: u
       "the operator `difference` was removed; a conformant parser refuses it and names `select` with `not` as the replacement",
     term: { op: "difference", of: "input", without: "input" },
   },
+  {
+    name: "forged-id-rejected",
+    spec: "SPEC-2 §4.3 (sets verify every id on insert) / SPEC-4 §2 (reject, never repair) / issue #261",
+    reason:
+      "`forgedDelta` has valid claims, but its id is the content address of other claims (the same tag with the value `action`). The input set must refuse it on insert, never keep it under the given id or recompute the id. The term is `input`, so nothing else can refuse the case",
+    forgedDelta,
+    term: "input",
+  },
 ];
+const NOW_LATE = 1_000_000_000_000_000;
+const setAlgInput = (forged?: { id: string; claims: unknown }): DeltaSet =>
+  DeltaSet.from([
+    ...fixtureSet,
+    ...(forged === undefined ? [] : [{ id: forged.id, claims: parseClaims(forged.claims) }]),
+  ]);
 for (const r of setAlgRejects) {
   let rejected = false;
   try {
-    evalTerm(parseTerm(r.term), fixtureSet, 1_000_000_000_000_000);
+    evalTerm(parseTerm(r.term), setAlgInput(r.forgedDelta), NOW_LATE, r.root);
   } catch {
     rejected = true;
   }
@@ -1126,9 +1239,28 @@ for (const r of setAlgRejects) {
     throw new Error(`set-algebra reject "${r.name}" was accepted; §8 fail-closed is violated`);
   }
 }
+// Controls (issue #260): with the named fault removed, the rest of each changed reject evaluates.
+// So the named rule is the only one that can refuse it.
+evalTerm(
+  parseTerm({ op: "group", key: "byTargetContext", in: "input" }),
+  fixtureSet,
+  NOW_LATE,
+  "movie:matrix",
+);
+evalTerm(
+  parseTerm({ op: "intersect", left: "input", right: "input" }),
+  fixtureSet,
+  NOW_LATE,
+  "movie:matrix",
+);
+evalTerm(
+  parseTerm("input"),
+  DeltaSet.from([...fixtureSet, makeDelta(parseClaims(forgedDelta.claims))]),
+  NOW_LATE,
+);
 
 const setAlgOut = {
-  note: "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time).",
+  note: "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time). A reject with `root` is evaluated at that root. A reject with `forgedDelta` adds that delta, with its given id, to the fixture: the set must refuse it on insert (SPEC-2 §4.3).",
   fixture: {
     note: "identical to eval-basic.json — the same 8 content-addressed deltas",
     deltas: Object.entries(fx).map(([name, f]) => ({ name, id: f.id, claims: f.claims })),
@@ -1448,8 +1580,13 @@ const strictKeyRejects: Array<{ name: string; spec: string; reason: string; term
   {
     name: "schemaref-unknown-key",
     spec: "SPEC-2 §8 / E19 (E13 pinned refs)",
-    reason: "`pinned` is the only key of an object schema ref",
-    term: { op: "fix", schema: { pinned: "1e20aa", name: "S" }, entity: "e" },
+    reason:
+      "`pinned` is the only key of an object schema ref. The pin is a well-formed term hash, so only the extra key `name` can refuse the term (issue #260)",
+    term: {
+      op: "fix",
+      schema: { pinned: `1e20${"aa".repeat(32)}`, name: "S" },
+      entity: "e",
+    },
   },
   {
     name: "hole-unknown-key",
@@ -1533,21 +1670,33 @@ const strictKeyRejects: Array<{ name: string; spec: string; reason: string; term
   },
 ];
 
+// Each reject pins its SPEC-2 §8 diagnostic, so a witness cannot pass it with another refusal
+// (review of #267). The path of an invalid-shape diagnostic is left out: for an ambiguous one-of,
+// Rust gives "" while TS, Python, Go, Elixir and Haskell give the node's path.
+const strictKeyErrors = new Map<string, { kind: string; path?: string }>();
 for (const r of strictKeyRejects) {
-  let rejected = false;
+  let caught: unknown;
   try {
     parseTerm(r.term);
-  } catch {
-    rejected = true;
+  } catch (error) {
+    caught = error;
   }
-  if (!rejected) {
+  if (!(caught instanceof ParseError)) {
     throw new Error(`strict-key reject "${r.name}" was accepted; §8 fail-closed is violated (#25)`);
   }
+  strictKeyErrors.set(
+    r.name,
+    caught.kind === "invalid-shape"
+      ? { kind: caught.kind }
+      : { kind: caught.kind, path: caught.path },
+  );
 }
+// Control (issue #260): without its extra key, the pinned ref of schemaref-unknown-key parses.
+parseTerm({ op: "fix", schema: { pinned: `1e20${"aa".repeat(32)}` }, entity: "e" });
 
 const strictKeyOut = {
-  note: "Fail-closed KEY parsing (SPEC-2 §8, ERRATA-2 E19, issue #25). The §8 rule always covered unrecognized tags; these pin the same discipline over unknown object KEYS and over ambiguous tag multiplicity (two arms of a one-of node both present). Every case is a whole Term: a conformant `parseTerm` MUST reject it, loudly, before evaluation. Error text is NOT normative — only the rejection is. Verified to reject at generation time.",
-  rejects: strictKeyRejects,
+  note: "Fail-closed KEY parsing (SPEC-2 §8, ERRATA-2 E19, issue #25). The §8 rule always covered unrecognized tags; these pin the same discipline over unknown object KEYS and over ambiguous tag multiplicity (two arms of a one-of node both present). Every case is a whole Term: a conformant `parseTerm` MUST reject it, loudly, before evaluation. `error` pins the SPEC-2 §8 kind, and the JSON Pointer path where one is given; error text is NOT normative. Verified to reject at generation time.",
+  rejects: strictKeyRejects.map((r) => ({ ...r, error: strictKeyErrors.get(r.name)! })),
 };
 writeFileSync(
   resolve(evalDir, "eval-strict-keys.json"),
@@ -4090,6 +4239,7 @@ const timeFactOnly = {
   pred: { match: { field: "id", cmp: "eq", const: timeFx["fact-later"]!.id } },
   in: timeMasked,
 };
+const TIME_ROOT = "entity:time";
 const timeOrderTerm = (order: unknown) => ({
   op: "resolve",
   schema: { props: { value: { pick: { order } } }, default: { all: { order: "lexById" } } },
@@ -4108,37 +4258,44 @@ const timeCases = [
     input: ["fact-later", "bounded-negation"],
     term: timeFactOnly,
   })),
+  // A grouped case names its root (issue #260): `group` needs one (ERRATA-2 E9).
   {
     name: "creation-order",
     now: 225,
+    root: TIME_ROOT,
     input: ["fact-later", "statement-later"],
     term: timeOrderTerm({ byTimestamp: "desc" }),
   },
   {
     name: "validity-order",
     now: 225,
+    root: TIME_ROOT,
     input: ["fact-later", "statement-later"],
     term: timeOrderTerm({ byValidFrom: "desc" }),
   },
   {
     name: "creation-order-id-tie",
     now: 225,
+    root: TIME_ROOT,
     input: ["statement-later", "creation-tie"],
     term: timeOrderTerm({ byTimestamp: "desc" }),
   },
   {
     name: "validity-order-id-tie",
     now: 225,
+    root: TIME_ROOT,
     input: ["fact-later", "validity-tie"],
     term: timeOrderTerm({ byValidFrom: "desc" }),
   },
 ] as const;
 const timeVectors = timeCases.map((c) => {
   const input = DeltaSet.from(c.input.map((name) => timeFx[name]!));
-  const result = evalTerm(parseTerm(c.term), input, c.now, "entity:time");
+  const root = "root" in c ? c.root : undefined;
+  const result = evalTerm(parseTerm(c.term), input, c.now, root);
   return {
     name: c.name,
     now: c.now,
+    ...(root === undefined ? {} : { root }),
     input: c.input,
     term: c.term,
     expectedCanonicalHex: resultCanonicalHex(result),
@@ -4146,6 +4303,42 @@ const timeVectors = timeCases.map((c) => {
     ...(result.sort === "view" ? { expectedView: viewToJson(result.view) } : {}),
   };
 });
+// SPEC-2 §5: `now` is a required, finite number (issue #261). JSON cannot hold NaN or an infinity,
+// so a reject spells `now` as the string "NaN", "Infinity" or "-Infinity" (vectors/README.md,
+// "Non-finite numbers"). Each reject would evaluate at a finite now: the check of `now` is the only
+// rule that can refuse it.
+const NON_FINITE: Record<string, number> = {
+  NaN: Number.NaN,
+  Infinity: Number.POSITIVE_INFINITY,
+  "-Infinity": Number.NEGATIVE_INFINITY,
+};
+const timeRejects = [
+  ["now-nan-rejected", "NaN"],
+  ["now-positive-infinity-rejected", "Infinity"],
+  ["now-negative-infinity-rejected", "-Infinity"],
+].map(([name, now]) => ({
+  name: name!,
+  spec: "SPEC-2 §5 (`now` is a required, finite, caller-supplied number) / issue #261",
+  reason: `\`now\` is ${now}. An evaluation at a non-finite now is refused before it reads any delta; without the check, the read answers an empty set`,
+  now: now!,
+  input: ["fact-later"],
+  term: timeFactOnly,
+}));
+for (const r of timeRejects) {
+  const input = DeltaSet.from(r.input.map((name) => timeFx[name]!));
+  const now = NON_FINITE[r.now];
+  if (now === undefined || Number.isFinite(now))
+    throw new Error(`${r.name}: not a spelled non-finite now`);
+  let rejected = false;
+  try {
+    evalTerm(parseTerm(r.term), input, now);
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error(`time reject "${r.name}" was accepted; SPEC-2 §5 is violated`);
+  // Control: the same read at a finite now evaluates.
+  evalTerm(parseTerm(r.term), input, 250);
+}
 const expiringHyper = makeDelta({
   ...publishHyperSchemaClaims(movieWithCast, "schema:ExpiringHyper", A, 100),
   validUntil: 200,
@@ -4196,7 +4389,7 @@ writeFileSync(
   resolve(evalDir, "eval-time.json"),
   `${JSON.stringify(
     {
-      note: "Validity is a read-time filter over [validFrom, validUntil); byTimestamp and byValidFrom are independent Schema orders with ascending-id ties.",
+      note: 'Validity is a read-time filter over [validFrom, validUntil); byTimestamp and byValidFrom are independent Schema orders with ascending-id ties. A case with `root` is evaluated at that root; a case without one at no root. `rejects` hold a non-finite `now`, spelled as a string (vectors/README.md, "Non-finite numbers"): each MUST be refused.',
       fixture: Object.fromEntries(
         Object.entries(timeFx).map(([name, d]) => [
           name,
@@ -4204,6 +4397,7 @@ writeFileSync(
         ]),
       ),
       cases: timeVectors,
+      rejects: timeRejects,
       expiringDefinitions: expiringDefinitions.map((item) => ({
         kind: item.kind,
         entity: item.entity,
@@ -4218,4 +4412,6 @@ writeFileSync(
     2,
   )}\n`,
 );
-console.log(`wrote ${timeVectors.length} vNext time vectors to vectors/l1-eval/eval-time.json`);
+console.log(
+  `wrote ${timeVectors.length} vNext time vectors + ${timeRejects.length} rejects to vectors/l1-eval/eval-time.json`,
+);

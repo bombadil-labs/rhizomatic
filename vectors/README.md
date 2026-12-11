@@ -34,6 +34,9 @@ vectors/
     eval-distinct.json     all(order, distinct: true) — opt-in value-dedup at the resolve boundary
                            (ERRATA-5 R9): order-then-first-occurrence, equality = canonical View bytes
     eval-parse-errors.json stable kind and JSON Pointer for rejected Term/Pred inputs (SPEC-2 §8)
+    eval-setalgebra.json   intersect (SPEC-2 §4.9) + rejects: unknown and removed ops, an HView
+                           operand at a given root, a delta whose id does not match its claims
+    eval-time.json         validity at an explicit now (SPEC-2 §5) + rejects: a non-finite now
   l2-reactor/
     governed.json         governed author/validity slices and indexed timed-negation witnesses
   l3-schema/
@@ -103,7 +106,9 @@ Attack order at L0:
    by clause. Do NOT delegate to your crypto library's default verifier: several cases are
    accepted by permissive (ZIP215-style) verifiers and MUST be refused, one mixed-torsion case
    must be *accepted*, and library notions of "strict" vary. Implement the five checks from the
-   spec text. (Each case carries an informative `zip215Accepts` flag.)
+   spec text. (Each case carries an informative `zip215Accepts` flag.) Seven cases write the author
+   or `sig` in a form that SPEC-1 §5 does not name: upper-case hex, a missing or other prefix, a
+   short key, or `0x`. Each is `invalid`, a verdict and not an error (ERRATA D19).
 8. **`l0-delta/set-digest.json`** — delta-set ops + the D10 set digest (provisional; gates as
    such).
 9. **`l0-pack/`** — the pack round-trip (SPEC-8): byte-exact pack bytes and `packId`.
@@ -221,6 +226,79 @@ implementations, which is how silent divergence starts).
 
 `expectedCanonicalHex` is the canonical serialization of the result (HyperView or View). Two
 implementations are at parity when both reproduce it byte-for-byte.
+
+A case or a reject that holds `root` is evaluated at that root. A case without `root` is evaluated
+with no root. A `group` with no root is an evaluation error (ERRATA-2 E9).
+
+### Rejects (`l1-eval/`)
+
+A file's `rejects` list holds inputs that a witness MUST refuse. Error text is not pinned. A reject
+names one rule. The rest of the reject is valid, so only that rule can refuse it (issue #260). The
+fields that a reject can hold:
+
+- `term`: the term to parse and evaluate over the file's fixture.
+- `root`: the root of the evaluation. Without it, a `group` fails for E9, not for the named rule.
+- `schemas`: the reject's own registry, in place of the file's.
+- `error` (`eval-strict-keys.json`): the SPEC-2 §8 diagnostic, as in `eval-parse-errors.json`. The
+  parser MUST refuse the term with this `kind`, and at this JSON Pointer `path` where one is given.
+  A runner asserts both. A refusal with another kind or path is a refusal for another reason. The
+  path of an `invalid-shape` (an ambiguous one-of) is not pinned yet: the witnesses disagree on it.
+- `forgedDelta` (`eval-setalgebra.json`): `{ id, claims }`. The claims are valid, but `id` is the
+  content address of other claims. Insert this delta, with its given `id`, into the input set with
+  the fixture deltas. Do not recompute the id in the runner. The set MUST refuse it on insert
+  (SPEC-2 §4.3, "Sets verify every id on insert"). The runner asserts that the insert itself
+  refuses it. A refusal from a later step, such as evaluation, does not pass. A witness whose set
+  is filled inside its evaluator checks that the refusal is the insert's own.
+- `now`, `input` (`eval-time.json`): the time of the read and the fixture deltas that it reads.
+  Each `now` there is a spelled non-finite number (next section). The read MUST refuse it
+  (SPEC-2 §5).
+
+### Non-finite numbers
+
+JSON cannot hold NaN or an infinity. A field that holds a number holds one of these three strings
+when the vector needs a non-finite value:
+
+| String | Value |
+|---|---|
+| `"NaN"` | IEEE-754 NaN |
+| `"Infinity"` | IEEE-754 +Infinity |
+| `"-Infinity"` | IEEE-754 −Infinity |
+
+- The runner converts the string to the host's IEEE-754 value, then passes that value. It never
+  passes the string. A witness that refuses the string as "not a number" passes the case for the
+  wrong reason.
+- A field holds no other string in place of a number. A runner accepts exactly these three
+  spellings. Any other string is a runner error, not a value to pass on. Look the string up as
+  an own key or with a switch: in JavaScript, `"constructor"` finds an inherited value.
+- A host that has no such value (the BEAM has no NaN or infinite float) passes a distinct sentinel
+  for each of the three, such as an atom. The sentinel goes to the evaluator unchanged, so the
+  evaluator's own check of `now` refuses it. The runner does not refuse it itself.
+- Today only the `now` of the `eval-time.json` rejects uses this form.
+
+## Conformance checklist for a new witness
+
+A witness can pass every file and still compare nothing. Four witnesses did that with the JSON
+`expectedView` (issue #261). Do these checks once, when a runner is new or changes:
+
+1. **Count.** Each runner counts the cases and the rejects of each file, or checks their names. A
+   file with a missing or renamed top-level key fails the gate. It never runs zero checks. An empty
+   `rejects` list fails it too.
+2. **Compare every pinned output.** A case can pin `expectedCanonicalHex`, `expectedView`,
+   `expectedIds`, `expected`, `leafCanonicalHex`, `termHash` and the fixture `id`s. Compare each one
+   that the case holds.
+3. **Mutate the expected values.** Replace each expected value with a wrong one, one at a time: flip
+   a hex digit, change a View leaf, add 1 to a number. The gate MUST turn red for each. Then rename
+   each top-level key that the runner must read, such as `fixture`, `cases`, `rejects`, `schemas`
+   and `readings`, but not a descriptive key such as `note`. The gate MUST turn red for each. Work
+   in a scratch copy of `vectors/`, or keep a backup of the file and compare the bytes after you
+   restore it.
+4. **Read every field of a reject.** Pass `root`, `schemas`, `forgedDelta` and `now` as the rejects
+   section says. A reject of `eval-strict-keys.json` or `eval-parse-errors.json` MUST be refused
+   by the parser. A runner that also evaluates the term lets a refusal for another reason pass,
+   such as an unregistered schema or an unbound hole.
+5. **Mutate the rule of each reject.** Remove the check that the reject names from your witness.
+   The reject MUST turn red. A crash of the host (a type error, a null reference) is not a refusal.
+   Make the runner tell the two apart.
 
 ## Rules
 

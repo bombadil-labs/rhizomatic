@@ -10,6 +10,7 @@ import {
   type Term,
 } from "../packages/algebra/src/resolve/eval.js";
 import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { ParseError } from "../packages/algebra/src/delta/parse-error.js";
 import { evalPred, type Pred } from "../packages/algebra/src/syntax/pred.js";
 import {
   DeltaSet,
@@ -64,8 +65,9 @@ describe("l1-eval vectors (select/union/mask)", () => {
 });
 
 // Set algebra over delta-sets: intersect (SPEC-2 §4.9, ERRATA-2 E17). `rejects` pins the §8
-// fail-closed guards — parse-time (unknown op, removed op, wrong operand keys) and eval-time (HView
-// operand, E9), so the guard drives parse ∘ eval and asserts a throw either way.
+// fail-closed guards — parse-time (unknown op, removed op, wrong operand keys), eval-time (HView
+// operand, E9, at the reject's `root`) and insert-time (a `forgedDelta` whose id does not match its
+// claims, SPEC-2 §4.3), so the guard drives insert ∘ parse ∘ eval and asserts a throw either way.
 const evalSetAlgebra = JSON.parse(
   readFileSync(resolve(here, "../../../vectors/l1-eval/eval-setalgebra.json"), "utf8"),
 ) as {
@@ -76,7 +78,12 @@ const evalSetAlgebra = JSON.parse(
     expected: { ids: string[]; negated?: string[] };
     expectedCanonicalHex: string;
   }>;
-  rejects: Array<{ name: string; term: unknown }>;
+  rejects: Array<{
+    name: string;
+    term: unknown;
+    root?: string;
+    forgedDelta?: { id: string; claims: unknown };
+  }>;
 };
 
 const setAlgebraSet = DeltaSet.from(
@@ -101,9 +108,44 @@ describe("l1-eval set algebra vectors (intersect)", () => {
     });
   }
 
+  // Where each reject must be refused: by the parser, by the set on insert, or by evaluation with
+  // this witness's own message for the named rule. A crash or another rule's refusal must not
+  // pass (issue #260). A reject that this table does not name fails.
+  const SET_ALGEBRA_REFUSAL: Record<string, "parse" | "insert" | RegExp> = {
+    "unknown-op-rejected": "parse",
+    "intersect-wrong-operand-keys-rejected": "parse",
+    "intersect-missing-operand-rejected": "parse",
+    "removed-difference-rejected": "parse",
+    "intersect-hview-operand-rejected": /^intersect requires a DSet operand/,
+    "forged-id-rejected": "insert",
+  };
+  it("names an expectation for each reject, and a reject for each expectation", () => {
+    expect(evalSetAlgebra.rejects.map((r) => r.name).sort()).toEqual(
+      Object.keys(SET_ALGEBRA_REFUSAL).sort(),
+    );
+  });
   for (const r of evalSetAlgebra.rejects) {
     it(`rejects: ${r.name}`, () => {
-      expect(() => evalTerm(parseTerm(r.term), setAlgebraSet, 1_000_000_000_000_000)).toThrow();
+      expect(Object.hasOwn(SET_ALGEBRA_REFUSAL, r.name), "an expectation for the reject").toBe(
+        true,
+      );
+      const want = SET_ALGEBRA_REFUSAL[r.name]!;
+      if (want === "insert") {
+        // The set itself must refuse the forged delta on insert, not a later step (SPEC-2 §4.3).
+        // The forged delta keeps its given id: the set, not this runner, must check it.
+        const forged = r.forgedDelta!;
+        expect(() =>
+          DeltaSet.from([...setAlgebraSet, { id: forged.id, claims: parseClaims(forged.claims) }]),
+        ).toThrow(/does not match its claims/);
+        return;
+      }
+      expect(r.forgedDelta).toBeUndefined();
+      if (want === "parse") {
+        expect(() => parseTerm(r.term)).toThrow(ParseError);
+        return;
+      }
+      const term = parseTerm(r.term);
+      expect(() => evalTerm(term, setAlgebraSet, 1_000_000_000_000_000, r.root)).toThrow(want);
     });
   }
 });
@@ -150,6 +192,9 @@ describe("l1-eval relational-completeness vectors", () => {
     expect(a?.expectedCanonicalHex).toBe(b?.expectedCanonicalHex);
   });
 
+  it("holds 3 rejects", () => {
+    expect(evalRelational.rejects).toHaveLength(3);
+  });
   for (const r of evalRelational.rejects) {
     it(`rejects: ${r.name}`, () => {
       expect(() => evalTerm(parseTerm(r.term), relationalSet, 1_000_000_000_000_000)).toThrow();

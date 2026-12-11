@@ -61,9 +61,10 @@ defmodule Rhizomatic.EvalVectors do
   defp floats(x), do: x
 
   @doc """
-  Assert that a reject fails at `stage`: `:parse` (the term does not parse)
-  or `:eval` (it parses, and evaluation fails). Naming the stage keeps a
-  reject from passing for a reason that is not its purpose.
+  Assert that a reject fails at `stage`: `:parse` (the term does not parse),
+  `:eval` (it parses, and evaluation fails) or `:insert` (the evaluator's set
+  refuses an input delta whose id does not match its claims). Naming the
+  stage keeps a reject from passing for a reason that is not its purpose.
   """
   def rejects!(term_json, stage, deltas, opts \\ []) do
     case {stage, Term.parse(term_json)} do
@@ -72,6 +73,10 @@ defmodule Rhizomatic.EvalVectors do
 
       {:eval, {:ok, ast}} ->
         assert {:error, _} = Eval.eval_raw(ast, deltas, opts)
+
+      {:insert, {:ok, ast}} ->
+        assert {:error, message} = Eval.eval_raw(ast, deltas, opts)
+        assert message =~ "does not match its claims"
 
       {stage, other} ->
         flunk("expected a #{stage} failure, got #{inspect(other)}")

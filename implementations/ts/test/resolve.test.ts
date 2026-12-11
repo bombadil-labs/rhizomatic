@@ -52,6 +52,9 @@ describe("l1-eval resolve vectors (SPEC-5)", () => {
   }
 
   // The legacy fate (issue #23): expansions under a reading-less body refuse to resolve.
+  it("holds 1 reject", () => {
+    expect(doc.rejects).toHaveLength(1);
+  });
   for (const r of doc.rejects) {
     it(`${r.name} — ${r.reason}`, () => {
       const legacy = SchemaRegistry.build(
