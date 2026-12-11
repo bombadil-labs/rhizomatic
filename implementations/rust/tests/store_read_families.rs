@@ -40,10 +40,9 @@ use serde_json::Value;
 
 const PEER: &str = "peer:families";
 
-/// `eval-time.json` names no root, and its `resolve` cases group at the root with no static
-/// anchor, so reading 29's rule ("from the case's root or else its first static anchor") gives
-/// none. Every fixture delta of the family points at `entity:time`, and each witness's own time
-/// test evaluates at that root, so the family's bytes are the bytes at that root.
+/// `eval-time.json` names a root only on its four grouped cases (issue #260); its other cases read
+/// no root. Every fixture delta of the family points at `entity:time`, so this family root is the
+/// root that those four cases name.
 const TIME_ROOT: &str = "entity:time";
 
 /// The evaluation families of `vectors/l1-eval` that carry `cases`. `eval-parse-errors.json` and

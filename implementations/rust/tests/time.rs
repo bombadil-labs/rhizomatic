@@ -30,17 +30,11 @@ fn time_vectors() {
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
+        let root = c.get("root").map(|v| v.as_str().unwrap());
         for order in [names.clone(), names.iter().rev().copied().collect()] {
             let input = DeltaSet::from_deltas(order.iter().map(|n| fixture[*n].clone())).unwrap();
-            let result = eval_term_at(
-                &term,
-                &input,
-                c["now"].as_f64().unwrap(),
-                Some("entity:time"),
-                None,
-                None,
-            )
-            .unwrap();
+            let result =
+                eval_term_at(&term, &input, c["now"].as_f64().unwrap(), root, None, None).unwrap();
             assert_eq!(
                 result_canonical_hex(&result),
                 c["expectedCanonicalHex"].as_str().unwrap(),
@@ -58,6 +52,32 @@ fn time_vectors() {
                     .collect();
                 assert_eq!(set.ids(), expected, "{name}");
             }
+        }
+    }
+    // vectors/README.md, "Non-finite numbers": a `now` of "NaN", "Infinity" or "-Infinity" stands
+    // for that IEEE-754 value. The runner passes the number, never the string.
+    let rejects = doc["rejects"].as_array().unwrap();
+    assert_eq!(rejects.len(), 3, "eval-time.json rejects");
+    for r in rejects {
+        let name = r["name"].as_str().unwrap();
+        let now = match r["now"].as_str().unwrap() {
+            "NaN" => f64::NAN,
+            "Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            other => panic!("{name}: {other} is not a spelled non-finite number"),
+        };
+        let term = parse_term(&r["term"]).unwrap();
+        let input = DeltaSet::from_deltas(
+            r["input"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| fixture[n.as_str().unwrap()].clone()),
+        )
+        .unwrap();
+        match eval_term_at(&term, &input, now, None, None, None) {
+            Ok(_) => panic!("{name}: a non-finite now was accepted"),
+            Err(err) => assert!(err.contains("finite"), "{name}: {err}"),
         }
     }
 }

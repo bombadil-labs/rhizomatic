@@ -50,6 +50,9 @@ describe("l1-eval distinct vectors (R9)", () => {
     });
   }
 
+  it("holds 3 rejects", () => {
+    expect(doc.rejects).toHaveLength(3);
+  });
   for (const r of doc.rejects) {
     it(`${r.name} — ${r.reason}`, () => {
       expect(() =>

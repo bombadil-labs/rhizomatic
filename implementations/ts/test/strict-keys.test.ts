@@ -7,17 +7,37 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
+import { ParseError } from "../packages/algebra/src/delta/parse-error.js";
 import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const doc = JSON.parse(
   readFileSync(resolve(here, "../../../vectors/l1-eval/eval-strict-keys.json"), "utf8"),
-) as { rejects: Array<{ name: string; reason: string; term: unknown }> };
+) as {
+  rejects: Array<{
+    name: string;
+    reason: string;
+    term: unknown;
+    error: { kind: string; path?: string };
+  }>;
+};
 
 describe("l1-eval strict-key rejects (SPEC-2 §8 / E19)", () => {
+  it("holds 24 rejects", () => {
+    expect(doc.rejects).toHaveLength(24);
+  });
   for (const r of doc.rejects) {
     it(`${r.name} — ${r.reason}`, () => {
-      expect(() => parseTerm(r.term)).toThrow();
+      let caught: unknown;
+      try {
+        parseTerm(r.term);
+      } catch (error) {
+        caught = error;
+      }
+      // The parser refuses it with the pinned SPEC-2 §8 kind, and the path where one is pinned.
+      expect(caught).toBeInstanceOf(ParseError);
+      expect((caught as ParseError).kind).toBe(r.error.kind);
+      if (r.error.path !== undefined) expect((caught as ParseError).path).toBe(r.error.path);
     });
   }
 });

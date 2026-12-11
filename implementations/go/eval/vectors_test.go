@@ -2,6 +2,8 @@ package eval_test
 
 import (
 	"encoding/hex"
+	"errors"
+	"math"
 	"sort"
 	"testing"
 
@@ -144,12 +146,9 @@ func runCases(t *testing.T, file string) {
 				}
 			}
 		}
+		// A case without "root" evaluates with no root (GUESSES.md, G51, closed by issue #260).
 		if root, ok := c.Get("root"); ok {
 			env.Root, env.HasRoot = root.(string), true
-		} else if only, ok := onlyEntity(input); ok {
-			// eval-time.json groups with no root and no fix. The harness then uses the one
-			// entity that the case's deltas point at (GUESSES.md, G51).
-			env.Root, env.HasRoot = only, true
 		}
 		if now, ok := c.Get("now"); ok {
 			valid, err := eval.ValidAt(input, now.(float64))
@@ -223,8 +222,11 @@ func ViewIDs(r eval.Result) []any {
 }
 
 // runRejects checks that every term of rejects[] fails closed: at parse time, or with an
-// evaluation error over the file's fixture (GUESSES.md, G35).
-func runRejects(t *testing.T, file string) {
+// evaluation error over the file's fixture (GUESSES.md, G35). A reject with "root" evaluates at
+// that root. A reject with "forgedDelta" adds that delta, with its given id, to the fixture: the
+// set must refuse it on insert (SPEC-2 §4.3). want is the number of rejects that the file holds,
+// so that an emptied list fails.
+func runRejects(t *testing.T, file string, want int) {
 	f := vt.Obj(t, vt.Load(t, file))
 	set := delta.NewSet()
 	if f.Has("fixture") {
@@ -238,6 +240,9 @@ func runRejects(t *testing.T, file string) {
 		}
 	}
 	rejects, _ := f.Get("rejects")
+	if got := len(vt.List(t, rejects)); got != want {
+		t.Errorf("%s holds %d rejects, want %d", file, got, want)
+	}
 	for _, item := range vt.List(t, rejects) {
 		c := vt.Obj(t, item)
 		name := vt.Str(t, c, "name")
@@ -254,13 +259,40 @@ func runRejects(t *testing.T, file string) {
 				continue
 			}
 		}
+		input := set
+		if fv, ok := c.Get("forgedDelta"); ok {
+			// The forged delta keeps its given id: the set, not this runner, must check it.
+			fo := vt.Obj(t, fv)
+			cv, _ := fo.Get("claims")
+			claims, err := delta.ClaimsFromJSON(cv)
+			if err != nil {
+				t.Errorf("%s: the forged claims must be valid: %v", name, err)
+				continue
+			}
+			// The set itself must refuse the forged delta on insert, not a later step
+			// (SPEC-2 §4.3).
+			input = delta.NewSet()
+			for _, d := range set.Deltas() {
+				mustAdd(t, input, d)
+			}
+			if err := input.Add(delta.Delta{ID: vt.Str(t, fo, "id"), Claims: claims}); err != nil {
+				t.Logf("%s: refused at insert: %v", name, err)
+			} else {
+				t.Errorf("%s: the set accepted the forged delta", name)
+			}
+			continue
+		}
+		env := eval.Env{Input: input, Registry: reg}
+		if root, ok := c.Get("root"); ok {
+			env.Root, env.HasRoot = root.(string), true
+		}
 		tv, _ := c.Get("term")
 		term, err := eval.ParseTerm(tv)
 		if err != nil {
 			t.Logf("%s: refused at parse: %v", name, err)
 			continue
 		}
-		_, err = eval.Eval(term, eval.Env{Input: set, Registry: reg})
+		_, err = eval.Eval(term, env)
 		if err == nil {
 			t.Errorf("%s: parsed and evaluated", name)
 			continue
@@ -273,7 +305,7 @@ func TestEvalBasic(t *testing.T) { runCases(t, "l1-eval/eval-basic.json") }
 
 func TestEvalSetAlgebra(t *testing.T) {
 	runCases(t, "l1-eval/eval-setalgebra.json")
-	runRejects(t, "l1-eval/eval-setalgebra.json")
+	runRejects(t, "l1-eval/eval-setalgebra.json", 6)
 }
 
 func TestEvalHView(t *testing.T) { runCases(t, "l1-eval/eval-hview.json") }
@@ -284,24 +316,66 @@ func TestEvalHoles(t *testing.T) { runCases(t, "l1-eval/eval-holes.json") }
 
 func TestEvalResolve(t *testing.T) {
 	runCases(t, "l1-eval/eval-resolve.json")
-	runRejects(t, "l1-eval/eval-resolve.json")
+	runRejects(t, "l1-eval/eval-resolve.json", 1)
 }
 
 func TestEvalExpand(t *testing.T) { runCases(t, "l1-eval/eval-expand.json") }
 func TestEvalBytes(t *testing.T)  { runCases(t, "l1-eval/eval-bytes.json") }
 func TestEvalDistinct(t *testing.T) {
 	runCases(t, "l1-eval/eval-distinct.json")
-	runRejects(t, "l1-eval/eval-distinct.json")
+	runRejects(t, "l1-eval/eval-distinct.json", 3)
 }
 func TestEvalRelational(t *testing.T) {
 	runCases(t, "l1-eval/eval-relational.json")
-	runRejects(t, "l1-eval/eval-relational.json")
+	runRejects(t, "l1-eval/eval-relational.json", 3)
 }
 
 func TestEvalTime(t *testing.T) {
 	runCases(t, "l1-eval/eval-time.json")
-	// A loader at now ignores a definition whose validity excludes now (SPEC-1 §6, SPEC-3 §5).
 	f := vt.Obj(t, vt.Load(t, "l1-eval/eval-time.json"))
+	// A non-finite now is refused (SPEC-2 §5). vectors/README.md, "Non-finite numbers": the
+	// string stands for the IEEE-754 value; the runner passes the number, never the string.
+	spelled := map[string]float64{"NaN": math.NaN(), "Infinity": math.Inf(1), "-Infinity": math.Inf(-1)}
+	set, byName := fixtureNamed(t, f)
+	rejects, _ := f.Get("rejects")
+	if got := len(vt.List(t, rejects)); got != 3 {
+		t.Errorf("eval-time.json holds %d rejects, want 3", got)
+	}
+	for _, item := range vt.List(t, rejects) {
+		c := vt.Obj(t, item)
+		name := vt.Str(t, c, "name")
+		now, ok := spelled[vt.Str(t, c, "now")]
+		if !ok {
+			t.Errorf("%s: now is not a spelled non-finite number", name)
+			continue
+		}
+		input := delta.NewSet()
+		names, _ := c.Get("input")
+		for _, n := range vt.List(t, names) {
+			d, ok := set.Get(byName[n.(string)])
+			if !ok {
+				t.Fatalf("%s: no fixture delta %v", name, n)
+			}
+			mustAdd(t, input, d)
+		}
+		tv, _ := c.Get("term")
+		term, err := eval.ParseTerm(tv)
+		if err != nil {
+			t.Errorf("%s: parse: %v", name, err)
+			continue
+		}
+		valid, err := eval.ValidAt(input, now)
+		if err == nil {
+			if _, err := eval.Eval(term, eval.Env{Input: valid}); err == nil {
+				t.Errorf("%s: a non-finite now was accepted", name)
+				continue
+			}
+			t.Errorf("%s: refused, but not for its now: %v", name, err)
+			continue
+		}
+		t.Logf("%s: refused: %v", name, err)
+	}
+	// A loader at now ignores a definition whose validity excludes now (SPEC-1 §6, SPEC-3 §5).
 	defs, _ := f.Get("expiringDefinitions")
 	for _, item := range vt.List(t, defs) {
 		o := vt.Obj(t, item)
@@ -339,22 +413,6 @@ func TestEvalTime(t *testing.T) {
 	}
 }
 
-// onlyEntity returns the entity id when the deltas point at exactly one entity.
-func onlyEntity(s *delta.Set) (string, bool) {
-	ids := map[string]bool{}
-	for _, d := range s.Deltas() {
-		for _, p := range d.Claims.Pointers {
-			if p.Target.Kind == delta.KindEntity {
-				ids[p.Target.ID] = true
-			}
-		}
-	}
-	for id := range ids {
-		return id, len(ids) == 1
-	}
-	return "", false
-}
-
 func TestEvalAliased(t *testing.T) {
 	runCases(t, "l1-eval/eval-aliased.json")
 	f := vt.Obj(t, vt.Load(t, "l1-eval/eval-aliased.json"))
@@ -372,7 +430,37 @@ func TestEvalAliased(t *testing.T) {
 	}
 }
 
-func TestEvalStrictKeys(t *testing.T) { runRejects(t, "l1-eval/eval-strict-keys.json") }
+// TestEvalStrictKeys requires the parser to refuse each term (SPEC-2 §8). A refusal at
+// evaluation is a refusal for another reason: an unregistered schema, an unbound hole.
+func TestEvalStrictKeys(t *testing.T) {
+	f := vt.Obj(t, vt.Load(t, "l1-eval/eval-strict-keys.json"))
+	rejects, _ := f.Get("rejects")
+	items := vt.List(t, rejects)
+	if len(items) != 24 {
+		t.Errorf("eval-strict-keys.json holds %d rejects, want 24", len(items))
+	}
+	for _, item := range items {
+		c := vt.Obj(t, item)
+		name := vt.Str(t, c, "name")
+		tv, _ := c.Get("term")
+		_, err := eval.ParseTerm(tv)
+		var pe *eval.ParseError
+		if !errors.As(err, &pe) {
+			t.Errorf("%s: the parser must refuse it with a diagnostic, got %v", name, err)
+			continue
+		}
+		// The pinned SPEC-2 §8 kind, and the path where one is pinned.
+		ev, _ := c.Get("error")
+		eo := vt.Obj(t, ev)
+		if pe.Kind != vt.Str(t, eo, "kind") {
+			t.Errorf("%s: kind %s, want %s", name, pe.Kind, vt.Str(t, eo, "kind"))
+		}
+		if eo.Has("path") && pe.Path != vt.Str(t, eo, "path") {
+			t.Errorf("%s: path %q, want %q", name, pe.Path, vt.Str(t, eo, "path"))
+		}
+		t.Logf("%s: refused at parse: %v", name, err)
+	}
+}
 
 func mustAdd(t *testing.T, s *delta.Set, d delta.Delta) {
 	t.Helper()
