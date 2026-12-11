@@ -319,14 +319,14 @@
     },
     {
       "id": "elixir",
-      "conformance_level": 0,
+      "conformance_level": 1,
       "profiles": [],
       "stages": [],
       "state": "not_implemented"
     },
     {
       "id": "haskell",
-      "conformance_level": 0,
+      "conformance_level": 1,
       "profiles": [],
       "stages": [],
       "state": "not_implemented"

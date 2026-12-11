@@ -14,7 +14,7 @@ allocation is independently frozen in [MILESTONES.json](../contracts/materializa
 Schema, HView and View canonical bytes and hashes MUST remain unchanged, except the bounded
 previously lossy TS reserved-key bridge correction in MR-04/E23; all unaffected inputs retain
 their existing bytes and hashes. Elixir and Haskell
-retain L0 and MUST NOT advertise these upper ports without independent evidence. M0 produces
+retain their lower level (Level 1 since 2026-12-11) and MUST NOT advertise these upper ports without independent evidence. M0 produces
 contracts only; M1–M5 proceed against the accepted contract and an explicit supervisor handoff. The
 end of this span is
 the bounded Loam trial in HANDOFF, not arbitrary functions, subscriptions or remote sources.
