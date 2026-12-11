@@ -41,6 +41,7 @@
     "test/materialization-source.test.ts": "command",
     "test/materialize.test.ts": "peer",
     "test/own-fields-step.test.ts": "aggregate",
+    "test/pack-far-timestamp.test.ts": "peer",
     "test/pack.test.ts": "peer",
     "test/package-entries.test.ts": "aggregate",
     "test/package-root.test.ts": "integration",

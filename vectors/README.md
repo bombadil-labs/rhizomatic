@@ -24,6 +24,7 @@ vectors/
   l0-pack/
     pack.json              L0 pack round-trip: delta set -> (pack bytes, packId) (SPEC-8, M3)
     pack-bytes.json        pack round-trip over bytes targets: m/y pointer records (0.4, SPEC-8)
+    pack-far-timestamp.json  a member whose dt does not round-trip is stored loose (SPEC-8 §3.1, #249)
   keys/
     keys.json              test keypairs: keyId, seedHex, publicKeyHex, author (deterministic seeds)
   l1-eval/                 SPEC-2 / SPEC-3 / SPEC-5: operator-algebra evaluation

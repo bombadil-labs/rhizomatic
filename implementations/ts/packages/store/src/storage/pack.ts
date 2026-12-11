@@ -122,6 +122,13 @@ function memberRecord(
   return map(entries);
 }
 
+// SPEC-8 §3.1 (ERRATA-8 P6): the reader rebuilds a member's timestamp as `manifest + dt` in f64.
+// Keep the member form only when that sum gives back the timestamp. The comparison is numeric, so
+// -0 equals +0 (the canonical encoding normalizes -0), and an infinite sum never matches.
+function timestampRoundTrips(member: number, manifest: number): boolean {
+  return manifest + (member - manifest) === member;
+}
+
 export function packSet(set: DeltaSet): Uint8Array {
   const deltas = [...set].sort((a, b) => (a.id < b.id ? -1 : 1));
   // Manifests: deltas carrying rdb.txn.member pointers, sorted by id.
@@ -134,8 +141,15 @@ export function packSet(set: DeltaSet): Uint8Array {
     }
   });
   const manifestIds = new Set(manifests.map((m) => m.id));
-  const members = deltas.filter((d) => memberToManifest.has(d.id) && !manifestIds.has(d.id));
-  const loose = deltas.filter((d) => !memberToManifest.has(d.id) && !manifestIds.has(d.id));
+  // A member whose dt does not round-trip is stored loose, hydrated. No other manifest is tried.
+  const dehydrates = (d: Delta): boolean => {
+    const i = memberToManifest.get(d.id);
+    return (
+      i !== undefined && timestampRoundTrips(d.claims.timestamp, manifests[i]!.claims.timestamp)
+    );
+  };
+  const members = deltas.filter((d) => !manifestIds.has(d.id) && dehydrates(d));
+  const loose = deltas.filter((d) => !manifestIds.has(d.id) && !dehydrates(d));
 
   const stringSet = new Set<string>();
   for (const d of deltas) stringsOf(d, stringSet);

@@ -61,6 +61,12 @@ def _deduplicate(deltas: Iterable[Delta]) -> List[Delta]:
     return [by_id[key] for key in sorted(by_id)]
 
 
+def _round_trips(member: float, manifest: float) -> bool:
+    """SPEC-8 section 3.1: the reader rebuilds ``manifest + dt`` in f64. The comparison is
+    numeric, so -0.0 equals 0.0, and an infinite sum never matches (GUESSES.md G21)."""
+    return manifest + (member - manifest) == member
+
+
 def pack(deltas: Iterable[Delta]) -> bytes:
     """The canonical pack bytes of a delta set."""
     ordered = _deduplicate(deltas)
@@ -70,13 +76,17 @@ def pack(deltas: Iterable[Delta]) -> bytes:
     for manifest in manifests:
         for member in _claimed_ids(manifest):
             claimers.setdefault(member, []).append(manifest.id)
+    manifest_by_id = {m.id: m for m in manifests}
     members = []
     loose = []
     for delta in ordered:
         if delta.id in manifest_ids:
             continue  # envelopes win (SPEC-8 section 3.1)
-        if delta.id in claimers:
-            members.append((delta, min(claimers[delta.id])))
+        first = min(claimers[delta.id]) if delta.id in claimers else None
+        # SPEC-8 section 3.1 (ERRATA-8 P6): a member whose dt does not give back its timestamp
+        # is stored loose. Only the first claiming manifest counts.
+        if first is not None and _round_trips(delta.claims.timestamp, manifest_by_id[first].claims.timestamp):
+            members.append((delta, first))
         else:
             loose.append(delta)
 
@@ -153,9 +163,6 @@ def pack(deltas: Iterable[Delta]) -> bytes:
         if claims.author != envelope.author:
             record["a"] = index[claims.author]
         dt = claims.timestamp - envelope.timestamp
-        if envelope.timestamp + dt != claims.timestamp:
-            # ERRATA-8 P6 is open; GUESSES.md G21.
-            raise PackError("pack: the member timestamp does not round-trip through dt")
         if dt != 0.0:
             record["dt"] = dt
         if claims.valid_until is not None:

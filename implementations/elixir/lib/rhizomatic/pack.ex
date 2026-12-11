@@ -55,20 +55,36 @@ defmodule Rhizomatic.Pack do
         Map.update(acc, member_id, manifest_id, &min(&1, manifest_id))
       end)
 
+    envelope_by_id = Map.new(envelopes, &{&1.id, &1})
+
+    # SPEC-8 §3.1 (ERRATA-8 P6): a member whose dt does not give back its
+    # timestamp is stored loose. Only the first claiming manifest counts.
+    dehydrates = fn e ->
+      case Map.fetch(claimed, e.id) do
+        {:ok, manifest_id} ->
+          timestamp_round_trips?(
+            e.claims.timestamp,
+            envelope_by_id[manifest_id].claims.timestamp
+          )
+
+        :error ->
+          false
+      end
+    end
+
     members =
       entries
-      |> Enum.filter(fn e -> Map.has_key?(claimed, e.id) and e.id not in envelope_ids end)
+      |> Enum.filter(fn e -> e.id not in envelope_ids and dehydrates.(e) end)
       |> Enum.sort_by(& &1.id)
 
     loose =
       entries
-      |> Enum.filter(fn e -> not Map.has_key?(claimed, e.id) and e.id not in envelope_ids end)
+      |> Enum.filter(fn e -> e.id not in envelope_ids and not dehydrates.(e) end)
       |> Enum.sort_by(& &1.id)
 
     strings = string_table(entries)
     idx = strings |> Enum.with_index() |> Map.new()
     envelope_index = envelopes |> Enum.map(& &1.id) |> Enum.with_index() |> Map.new()
-    envelope_by_id = Map.new(envelopes, &{&1.id, &1})
 
     pack_ast =
       {:map,
@@ -87,6 +103,15 @@ defmodule Rhizomatic.Pack do
 
     bytes = Cbor.encode(pack_ast)
     %{bytes: bytes, pack_id: Hash.id_hex(bytes)}
+  end
+
+  # The reader rebuilds `manifest + dt` in f64. The comparison is numeric, so
+  # -0.0 equals 0.0. The BEAM raises on a float overflow where IEEE-754 gives an
+  # infinity; an infinite sum never matches, so an overflow fails the check.
+  defp timestamp_round_trips?(member, manifest) do
+    manifest + (member - manifest) == member
+  rescue
+    ArithmeticError -> false
   end
 
   defp manifest?(%{claims: %{pointers: pointers}}) do
