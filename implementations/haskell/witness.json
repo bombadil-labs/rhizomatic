@@ -1,7 +1,7 @@
 {
   "witness": "haskell",
   "language": "Haskell",
-  "conformanceLevel": 0,
-  "levelNote": "SPEC-0 §5.1: L0 format — parse, canonically serialize, content-address, sign/verify, pack",
+  "conformanceLevel": 1,
+  "levelNote": "SPEC-0 §5.1: L1 evaluator — every file of vectors/l1-eval/ (SPEC-2, SPEC-3, SPEC-5, and the SPEC-9, SPEC-14 §5 and SPEC-17 parts those files use), on top of L0",
   "checks": [{ "label": "tests", "command": "node check.mjs" }]
 }

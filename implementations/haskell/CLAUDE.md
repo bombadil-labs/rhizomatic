@@ -1,12 +1,17 @@
-# Rhizomatic — Haskell witness (Level 0)
+# Rhizomatic — Haskell witness (Level 1)
 
 The fourth witness (issue #29). Built from `spec/` + `vectors/` — but **not** a clean-room
 sufficiency experiment like the Elixir bring-up (#19): the agent that wrote it had read the
 Elixir witness's FINDINGS and gotchas first. It is a full conformance witness; it just cannot
 testify about whether the suite alone would have sufficed. See [FINDINGS.md](FINDINGS.md).
 
-Conformance level: **0** (SPEC-0 §5.1, Format) — parse, canonically serialize, content-address,
-sign/verify, pack. See [witness.json](witness.json). L1+ only when a consumer needs it.
+Conformance level: **1** (SPEC-0 §5.1, Evaluator) — Level 0 (parse, canonically serialize,
+content-address, sign/verify, pack) plus every file of `vectors/l1-eval/`. See
+[witness.json](witness.json).
+
+Level 1 was built on 2026-12-10 under a **clean-room rule**: from `spec/` and `vectors/` only, with
+no other witness read (issue #237). Its guess log is [GUESSES.md](GUESSES.md): each place where
+the spec and the vectors did not decide the code. [FINDINGS.md](FINDINGS.md) is the Level 0 log.
 
 ## Commands
 
@@ -40,7 +45,16 @@ src/Rhizomatic/
   Signer.hs         author↔key match on sign; verify = id recomputes, then strict Ed25519
   SetDigest.hs      provisional D10 membership digest
   Pack.hs           SPEC-8 L0 pack: byte-deterministic build + fsck-on-unpack
+  Term.hs           L1: Term, Pred and Schema AST; fail-closed parser with SPEC-2 §8
+                    diagnostics (kind + JSON Pointer); normalized serializer and term hashes
+  HView.hs          L1: Delta/DSet as evaluated, HView/HVEntry/Expansion, canonical HView
+  Eval.hs           L1: the evaluator, predicate lowering (holes, root, inView, aliased),
+                    mask, group, expand, fix, registry, SPEC-9 alias closure
+  Resolve.hs        L1: SPEC-5 resolution, Policies, Orders, View canonical form
+  Load.hs           L1: schemas as deltas (SPEC-3 §5, S3, S6), loaders with optional now
+  Anchored.hs       L1: SPEC-17 scope S(E), anchor analysis, anchored reads with discovery
 test/Main.hs        one suite per vector family + boundary tests; Harness.hs is the runner
+test/EvalTests.hs   one suite per file of vectors/l1-eval/
 ```
 
 ## Conventions (this witness)
@@ -55,6 +69,8 @@ test/Main.hs        one suite per vector family + boundary tests; Harness.hs is 
   no library-signing/hand-verify split; both directions are transcriptions of their specs.
   Correctness over speed everywhere; the whole suite runs in well under a second compiled.
 - Pure functions, no I/O in `src/`; only the test harness touches the filesystem.
+- **L1 has no evaluation clock.** A vector without `now` is read raw (GUESSES G2); a read with
+  `now` filters the input once, before the term runs (SPEC-2 §5).
 - **No Unicode tables** (D16, issue #36): strings are byte-honest; the generated UCD table
   module and its generator were deleted when NFC demoted to authoring hygiene. The kernel is
   Unicode-version-independent — this witness ships zero Unicode data.

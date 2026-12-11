@@ -292,7 +292,7 @@
     },
     {
       "id": "haskell",
-      "level": 0,
+      "level": 1,
       "state": "not_implemented",
       "stages": []
     }
