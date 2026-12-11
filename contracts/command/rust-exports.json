@@ -135955,6 +135955,21 @@
     },
     {
       "crate": "rhizomatic-store",
+      "definedAt": "crate::pack::timestamp_round_trips",
+      "definitionOwner": "storage",
+      "form": "syn-resolved-path",
+      "owner": "storage",
+      "rawTarget": "crate::pack::timestamp_round_trips",
+      "resolvedTarget": "crate::pack::timestamp_round_trips",
+      "route": "pack",
+      "source": "implementations/rust/crates/store/src/pack.rs",
+      "sourceRegion": "semantic-owner",
+      "symbol": "pack_set",
+      "target": "crate::pack::timestamp_round_trips",
+      "targetOwner": "storage"
+    },
+    {
+      "crate": "rhizomatic-store",
       "definedAt": "crate::set::DeltaSet",
       "definitionOwner": "delta",
       "form": "syn-resolved-path",
