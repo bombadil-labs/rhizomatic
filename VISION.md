@@ -196,9 +196,9 @@ reader will be.
 
 ## Where it stands
 
-A specification with shared conformance vectors, and four independent implementations checked
+A specification with shared conformance vectors, and six independent implementations checked
 against them. TypeScript and Rust cover conformance levels 0 to 4 and are checked byte for byte
-against the same vectors, including federation between them. Elixir and Haskell cover level 0.
+against the same vectors, including federation between them. Elixir, Haskell, Python and Go cover levels 0 and 1.
 The TypeScript package is on npm as
 [`rhizomatic`](https://www.npmjs.com/package/rhizomatic). It is pre-1.0,
 and the newest work ships as `next` prereleases.

@@ -27,8 +27,10 @@ implementations/
     Cargo.toml src/    rhizomatic, the facade, the workspace root and the WASM module.
     crates/<name>/     the four tier crates: algebra, store, peer, command.
     tests/ examples/   the facade's two test programs and the examples; not crates.
-  elixir/              Elixir witness — Level 0 (issue #19).
-  haskell/             Haskell witness — Level 0 (issue #29).
+  elixir/              Elixir witness — Level 1 (issues #19, #237).
+  haskell/             Haskell witness — Level 1 (issues #29, #237).
+  python/              Python witness — Level 1, built clean-room (issue #237).
+  go/                  Go witness — Level 1, built clean-room (issue #237).
 ERRATA.md              (created per spec doc, on demand) recorded spec/impl contradictions.
 ```
 
@@ -65,7 +67,7 @@ are underspecified, and that is a finding, not a nuisance.
 6. **Commit only when both are green.** Keep the two implementations within one slice of each other —
    never let one race more than a slice ahead. **Lockstep binds per conformance level, not per
    repo** (issue #19): a witness that has declared a lower level in its `witness.json` (e.g. the
-   Elixir witness at L0) is a complete, first-class citizen at that level — it is "behind" at L1+
+   Elixir witness at L1) is a complete, first-class citizen at that level — it is "behind" at L2+
    by design, not by racing. Within any level a witness implements, the one-slice rule holds.
 
 ## Testing norms
@@ -201,6 +203,8 @@ GitHub issues when useful; coordinate design changes with Myk and Loam's owner.
   witnesses from `implementations/*/witness.json`; pass names to filter (`node tools/check-all.mjs ts elixir`)
 - Elixir: `cd implementations/elixir && mix test`
 - Haskell: `cd implementations/haskell && node check.mjs` (needs GHC ≥ 9.4 on PATH; no cabal, no deps)
+- Python: `node tools/check-all.mjs python` (Python ≥ 3.10, standard library only)
+- Go: `node tools/check-all.mjs go` (Go on PATH, standard library only; the tests run with `-count=1`)
 - Rust toolchain: every CI job that installs Rust uses Rust 1.100.0 (`dtolnay/rust-toolchain@1.100.0`
   in `ci.yml`). Set `RUSTUP_TOOLCHAIN=1.100.0` for the Rust commands and for `node tools/precheck.mjs`.
   Install it once: `rustup toolchain install 1.100.0 --no-self-update -c rustfmt,clippy -t wasm32-unknown-unknown`.
