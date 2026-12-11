@@ -21,8 +21,9 @@ import Rhizomatic.Term
 -- | S(E) over the admitted set: every delta pointing at an entity of E, plus
 -- every negator of a member, transitively (§4).
 scopeOf :: DSet -> S.Set T.Text -> DSet
-scopeOf ds es = M.restrictKeys ds (close s0 (S.toList s0))
+scopeOf set es = dsetRestrict (close s0 (S.toList s0)) set
   where
+    ds = dsetMap set
     s0 =
       S.fromList
         [ dId d
@@ -67,15 +68,30 @@ anchorAnalysis reg t
       TGroup _ i -> walk holes i
       TPrune KeepAll i -> walk holes i
       TPrune (KeepMatch sm) i -> strA sm >> walk holes i
-      TExpand role sref _ i -> do
+      TExpand role sref rref i -> do
         strA role
         hs <- maybe (Left "unknown-schema") Right (lookupSchema reg sref)
+        -- the child's reading resolves its expansions: its orders count too
+        mapM_ (\r -> maybe (Left "unknown-schema") (schemaA holes) (lookupReading reg r)) rref
         (++) <$> walk holes (hsBody hs) <*> walk holes i
       TFix sref ent binds -> do
         hs <- maybe (Left "unknown-schema") Right (lookupSchema reg sref)
         let holes' = maybe holes M.fromList binds
         (ent :) <$> walk holes' (hsBody hs)
-      TResolve _ i -> walk holes i
+      TResolve sc i -> schemaA holes sc >> walk holes i
+    -- A reading order can read the source: a byPred predicate with an
+    -- aliased StrMatch computes its closure over the ambient input (GUESSES G37).
+    schemaA holes sc = mapM_ (policyA holes) (scDefault sc : map snd (scProps sc))
+    policyA holes pol = case pol of
+      PoPick o -> orderA holes o
+      PoAll o _ -> orderA holes o
+      PoConflicts o -> orderA holes o
+      PoMerge _ -> Right ()
+      PoAbsentAs _ next -> policyA holes next
+    orderA holes o = case o of
+      OByPred p next -> predA holes p >> orderA holes next
+      OChain os -> mapM_ (orderA holes) os
+      _ -> Right ()
     strA sm = case sm of
       SAliased _ -> Left "aliased"
       _ -> Right ()
@@ -121,11 +137,14 @@ data AnchoredRead = AnchoredRead {arScope :: [T.Text], arMembers :: DSet, arResu
 anchoredRead :: Registry -> Maybe Double -> T.Text -> DSet -> Term -> Either String AnchoredRead
 anchoredRead reg now root ds t = case anchorAnalysis reg t of
   Unanchored reason -> Left ("unanchored: " ++ T.unpack reason)
-  Anchored statics -> go (S.fromList (root : statics)) (0 :: Int)
+  Anchored statics -> do
+    depth <- expansionDepth reg t
+    go depth (S.fromList (root : statics)) 0
   where
     opts = EvalOpts now (Just root)
-    go es n
-      | n > 64 = Left "anchored read: discovery did not settle"
+    -- §6: at most the expansion depth plus one rounds.
+    go depth es n
+      | n > depth = Left ("anchored read: discovery did not settle in " ++ show (depth + 1) ++ " rounds")
       | otherwise = do
           let members = scopeOf ds es
           found <- dynamicAnchors reg opts members t
@@ -134,4 +153,24 @@ anchoredRead reg now root ds t = case anchorAnalysis reg t of
             then do
               r <- evalTerm reg opts members t
               Right (AnchoredRead (S.toAscList es) members r)
-            else go es' (n + 1)
+            else go depth es' (n + 1)
+
+-- | The longest chain of expansions a term can run through the registry: the
+-- bound on discovery rounds (§6). A reference cycle is an error.
+expansionDepth :: Registry -> Term -> Either String Int
+expansionDepth reg = depthT []
+  where
+    depthT path t = case t of
+      TExpand _ sref _ i -> do
+        below <- depthT path i
+        child <- bodyDepth path sref
+        Right (max below (1 + child))
+      TFix sref _ _ -> bodyDepth path sref
+      TPrune _ i -> depthT path i
+      TResolve _ i -> depthT path i
+      _ -> Right 0
+    bodyDepth path sref = case lookupSchema reg sref of
+      Nothing -> Left ("unknown schema " ++ show sref)
+      Just hs
+        | hsName hs `elem` path -> Left ("reference cycle through " ++ T.unpack (hsName hs))
+        | otherwise -> depthT (hsName hs : path) (hsBody hs)

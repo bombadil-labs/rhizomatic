@@ -49,7 +49,10 @@ loadDefinition kind now ds entity = do
     RHView hv -> Right hv
     _ -> Left "bootstrap: expected an HView"
   let entries = M.findWithDefault [] "definition" (hvProps hv)
-      ofKind = [heDelta e | e <- entries, any (isRole "defines") (ptrs (heDelta e))]
+      -- SPEC-3 §5: the defines pointer itself targets this entity, context "definition".
+      definesHere (Pointer role tgt) =
+        role == prefix kind <> "defines" && tgt == TEntity entity (Just "definition")
+      ofKind = [heDelta e | e <- entries, any definesHere (ptrs (heDelta e))]
       newestFirst = sortBy (\a b -> compare (ts b) (ts a) <> compare (dId a) (dId b)) ofKind
   case newestFirst of
     [] -> Right Nothing

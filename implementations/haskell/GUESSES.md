@@ -94,10 +94,11 @@ next line of code. Entries are in the order I met them.
 - Readings: bytes is not a primitive, so `targetIsPrimitive: true` fails and `false` holds; or
   bytes counts as a literal, so `true` holds.
 - My choice: bytes is not a primitive.
-- What settled it: nothing.
-- Proposed spec text: "`targetIsPrimitive` is true for a string, number or boolean target only.
-  A bytes target gives false."
-
+- What settled it: spec. SPEC-1 §2 defines `Primitive = string | number | boolean`
+  and lists `Bytes` as a separate target kind, so `targetIsPrimitive` is false for bytes. The
+  reviewer of PR #241 (GPT-6.2 Sol) showed this; I had read §2 and still logged it as open.
+- Proposed spec text: none needed. A one-line note in SPEC-2 §3 beside "Bytes are
+  invisible to predicates" would still help: "`targetIsPrimitive` is false for a bytes target".
 ### G8: Comparisons across types: `neq`, `prefix` and ordering
 - Where: SPEC-2 §3 ("Cross-type `eq` is always false; cross-type ordering follows type rank");
   `Rhizomatic.Eval.cmpHolds`.
@@ -164,8 +165,12 @@ next line of code. Entries are in the order I met them.
 - What the spec says: the file note says each reject is "verified at generation time". The case
   gives a `reason` in prose only.
 - Readings: assert only that the term fails, at parse or at evaluation; or assert the reason.
-- My choice: assert only failure. My evaluator fails this case because `group` has no ambient
-  root, before it reaches the sort check that the case names. The case passes either way.
+- My choice: at first, only failure. After review finding 2, the runner pins
+  its own expectation for each reject: the stage (parse or evaluation) and, at parse, the §8
+  kind (`unknown-op`, `unknown-key` or `invalid-shape`); at evaluation, a phrase of the error.
+  A reject with no expectation fails. The shared case still has no root (issue #260), so it
+  accepts any evaluation refusal; `intersect-hview-operand-sort`, a check of my own, gives a
+  root and expects the sort refusal.
 - What settled it: nothing. The case pins no stage and no kind.
 - Proposed spec text: give each `rejects` entry a `stage` (`parse` or `eval`) and, for parse, the
   §8 `kind`. Supply a `root` in this case so the sort error is the only fault.
@@ -381,8 +386,10 @@ next line of code. Entries are in the order I met them.
 - Readings: (a) filter by the `defines` role of the kind before choosing; or choose first, then
   fail on the wrong kind. (b) fail; or skip to the next definition. (c) the `eval-expand.json`
   fixture and schemas (its expected bytes show that file's deltas); or nothing.
-- My choice: (a) filter by kind first; (b) fail the load, as §5.2 does for a binding; (c) the
-  `eval-expand.json` fixture and schemas.
+- My choice: (a) the `defines` pointer itself must target the requested
+  entity with context `definition`, the pattern of SPEC-3 §5, and only such entries count (my
+  first version accepted any `defines` pointer, review finding 4); (b) fail the load, as §5.2
+  does for a binding; (c) the `eval-expand.json` fixture and schemas.
 - What settled it: nothing for (a) and (b). For (c), the expected bytes: they decode to
   `movie:matrix` with the `eval-expand.json` deltas.
 - Proposed spec text: give `pinnedRef` its own `fixture` and `schemas`. In S3, "The loader
@@ -486,12 +493,14 @@ next line of code. Entries are in the order I met them.
 - The question: what a reader does when discovery does not settle.
 - What the spec says: the bound follows from the schema DAG. It names no limit and no error.
 - Readings: trust the DAG and loop; or stop after a fixed count with an error.
-- My choice: stop after 64 rounds with an error. The registry already refuses cycles, so the
-  limit is a guard only. 64 is my choice, larger than any expansion depth in the vectors (3).
-- What settled it: nothing.
-- Proposed spec text: "A reader MAY bound discovery by the registry's longest schema chain plus
-  one, and MUST fail loudly past it."
-
+- My choice: at most the expansion depth plus one rounds, as §6 says. The
+  depth is computed from the term through the registry; a reference cycle is an error. My first
+  version stopped after a fixed 64 rounds and refused a valid chain of depth 65 (review finding 7).
+- What settled it: spec. SPEC-17 §6: "the number of rounds is at most the
+  expansion depth plus one". The check `anchored/depth-70-chain` builds a chain of 70 schemas;
+  the anchored read equals the whole-set read.
+- Proposed spec text: none for the bound. §6 could add: "Past that bound the
+  reader fails loudly; with a valid registry it never does."
 ### G35: Choices that Haskell forced
 - Where: SPEC-1 §2.1, SPEC-2 §3, SPEC-5 §3; `Rhizomatic.Term.compareCanon`, `Rhizomatic.Resolve`.
 - The question: number type, string order, map order, and the type of `count`.
@@ -507,6 +516,42 @@ next line of code. Entries are in the order I met them.
   are sorted by the L0 encoder.
 - What settled it: spec (SPEC-2 §3 and SPEC-5 §3). Logged as the brief asks.
 - Proposed spec text: none.
+
+
+### G36: The `expected` echo has two HView shapes
+- Where: `vectors/README.md` (describes no echo); `eval-hview.json` and `eval-aliased.json`,
+  each case's `expected`; `test/EvalTests.hs`, `normalizeEcho`.
+- The question: how a runner compares the `expected` echo of an HView result.
+- What the spec says: nothing. `eval-hview.json` writes each entry as `{"id": ...}`.
+  `eval-aliased.json` writes each entry as a bare id string. Neither echo shows the `negated`
+  flag, even for `group-threads-annotate-tags`, whose note says the entry carries it.
+- Readings: compare both shapes as entry ids; or treat the echo as prose and skip it.
+- My choice: compare it. The runner turns each echo entry into its id, so both shapes compare.
+  DSet echoes are `{"ids": [...]}`; annotate echoes add `negated`. The review asked for it.
+- What settled it: nothing.
+- Proposed spec text: one echo shape for every file, written in `vectors/README.md`, with the
+  `negated` flag when the entry has it.
+
+### G37: A reading order can read the source, while SPEC-17 says it cannot
+- Where: SPEC-17 §5 (table row "`resolve`, every reading order: no source access"); SPEC-5
+  §3 (`byPred(Pred, then)`); SPEC-9 §4.1 (an `aliased` closure reads the ambient input);
+  `Rhizomatic.Anchored.anchorAnalysis`.
+- The question: is a read anchored when a Policy orders by `byPred` with an `aliased` role?
+- What the spec says: the SPEC-17 table says reading orders read nothing. A `byPred` predicate
+  may hold an `aliased` StrMatch (SPEC-2 §3.1 bans only `inView` there), and its closure reads
+  the alias mappings of the ambient input, which lie outside the root's scope.
+- Readings: (a) anchored, as the table says; (b) unanchored, `aliased`, like an aliased role in
+  a gather.
+- My choice: (b). Under (a) the review's counterexample picks a different value: the
+  whole-set read picks `older`, the anchored read picked `newer`, because the scope held no
+  mapping. The check `anchored/alias-reading-order` now refuses the read as unanchored. The
+  analysis also walks the reading of each `expand`, since resolution applies it to the child.
+- Also open: what "the ambient input" of an alias closure is at the `resolve` boundary. SPEC-9
+  §4.1 defines it for gather terms only. I use the input of the enclosing read.
+- What settled it: contradiction: the SPEC-17 §5 row against SPEC-9 §4.1 and SPEC-5 §3.
+- Proposed spec text: in the SPEC-17 §5 table, "`resolve`, reading orders: no source access,
+  except a `byPred` predicate that holds `aliased`, which makes the read unanchored". In SPEC-9
+  §4.1, "inside a Policy, the ambient input is the input of the read that resolves".
 
 ## Harness
 
@@ -527,23 +572,29 @@ I read `.github/workflows/ci.yml` and `tools/check-all.mjs`, as the rules allow.
   the data file, so I do not know its name.
 - What it needs: the steward changes the Haskell `level` in the packet's `towers.witnesses`
   from 0 to 1, in this pull request.
+- Resolved: the steward changed the copy to 1 in commit `0e826588`. I moved my branch onto it
+  with index plumbing, so the removed file stayed off my disk.
 - Proposed spec text: in `vectors/README.md`, "Bringing up a new witness": "A level raise also
   edits the level copy in `contracts/materialization/`." Better: the validator reads the level
   from `witness.json` alone and keeps no copy.
 
 ## Summary
 
-Every file of `vectors/l1-eval/` passes: 16 files, 214 checks. The witness declares Level 1.
+Every file of `vectors/l1-eval/` passes: 16 files, 214 checks. The witness declares Level 1. Since
+the review, the runner also compares every `expectedView` and `expected` echo, and 15 checks of
+my own (`l1/review-rails`) cover the seven review findings.
 
-Count by "What settled it", over G1 to G35:
+Count by "What settled it", over G1 to G37 (after the review of PR #241):
 
 | Settled by | Count | Entries |
 |---|---|---|
-| nothing | 20 | G1, G2, G4, G5, G6, G7, G8, G10, G12, G15, G16, G19, G21, G22, G23, G27, G29, G30, G33, G34 |
+| nothing | 19 | G1, G2, G4, G5, G6, G8, G10, G12, G15, G16, G19, G21, G22, G23, G27, G29, G30, G33, G36 |
 | vector | 7 | G3, G11, G14, G17, G24, G31, G32 |
-| contradiction | 6 | G9, G18, G20, G25, G26, G28 |
-| spec | 2 | G13, G35 |
+| contradiction | 7 | G9, G18, G20, G25, G26, G28, G37 |
+| spec | 4 | G7, G13, G34, G35 |
 | blocked | 0 | — |
+
+The review moved G7 and G34 from `nothing` to `spec`: the spec decided both, and I misread it.
 
 G16 is close to `blocked`. ERRATA-2 E15 says its rules are in git history. That history is not
 on the forbidden list, but the public beta ships no history, so I did not read it.
@@ -560,6 +611,6 @@ The five guesses most likely to make two honest witnesses disagree:
    can give one reading two content addresses.
 4. **G33, the scope of a read at `now`.** `S(E)` over the admitted set or over `D_now`. An
    expired negator is in one and not in the other, so membership digests differ.
-5. **G23, the domain of `max`, `min` and `concatSorted`.** An unexpanded EntityRef renders as
-   a string. Whether it is a "primitive candidate" changes the result of a merge over a
-   reference property.
+5. **G37, an alias inside a reading order.** The SPEC-17 table calls the read anchored, and
+   then the anchored read and the whole-set read pick different values. A witness that follows
+   the table gives a wrong answer with no error.

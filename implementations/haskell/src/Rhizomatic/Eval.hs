@@ -11,6 +11,9 @@ module Rhizomatic.Eval
   ( Delta (..),
     DSet,
     mkDSet,
+    dsetMap,
+    dsetRestrict,
+    dsetWithout,
     HView (..),
     HVEntry (..),
     Expansion (..),
@@ -25,11 +28,11 @@ module Rhizomatic.Eval
     evalTermAt,
     resultToCbor,
     hviewToCbor,
-    effectiveAt,
     aliasedClosure,
     relationSignature,
     negatedSet,
     lookupSchema,
+    lookupReading,
     dynamicAnchors,
   )
 where
@@ -141,8 +144,8 @@ readingRefs t = case t of
 -- Results ---------------------------------------------------------------------------
 
 data Result
-  = RDSet DSet
-  | RAnnot DSet (S.Set T.Text) -- mask(annotate): members, negated ids
+  = RDSet DMap
+  | RAnnot DMap (S.Set T.Text) -- mask(annotate): members, negated ids
   | RHView HView
   | RView View -- resolve: the View of an HView
 
@@ -152,7 +155,7 @@ defaultOpts :: EvalOpts
 defaultOpts = EvalOpts Nothing Nothing
 
 -- | The effective set at @now@ (SPEC-2 §5, SPEC-1 §6).
-effectiveAt :: Double -> DSet -> DSet
+effectiveAt :: Double -> DMap -> DMap
 effectiveAt now = M.filter valid
   where
     valid d =
@@ -160,7 +163,7 @@ effectiveAt now = M.filter valid
        in cValidFrom c <= now && maybe True (now <) (cValidUntil c)
 
 data Env = Env
-  { envInput :: DSet, -- the ambient input (already filtered at now)
+  { envInput :: DMap, -- the ambient input (already filtered at now)
     envRoot :: Maybe T.Text,
     envHoles :: M.Map T.Text Prim,
     envReg :: Registry
@@ -168,15 +171,24 @@ data Env = Env
 
 -- | Evaluate a raw term (no validity filter: a raw read, distinct by name).
 evalTerm :: Registry -> EvalOpts -> DSet -> Term -> Either String Result
-evalTerm reg opts ds t =
-  let input = maybe ds (`effectiveAt` ds) (eoNow opts)
-   in eval (Env input (eoRoot opts) M.empty reg) t
+evalTerm reg opts ds t = do
+  input <- inputAt opts ds
+  eval (Env input (eoRoot opts) M.empty reg) t
+
+-- | The input of a read: raw, or the effective set at a finite @now@
+-- (SPEC-2 §5: "`now` is a required, finite, caller-supplied number").
+inputAt :: EvalOpts -> DSet -> Either String DMap
+inputAt opts ds = case eoNow opts of
+  Nothing -> Right (dsetMap ds)
+  Just now
+    | isNaN now || isInfinite now -> Left ("now must be a finite number, got " ++ show now)
+    | otherwise -> Right (effectiveAt now (dsetMap ds))
 
 -- | Evaluate at an explicit @now@.
 evalTermAt :: Registry -> Double -> Maybe T.Text -> DSet -> Term -> Either String Result
 evalTermAt reg now root = evalTerm reg (EvalOpts (Just now) root)
 
-asDSet :: String -> Result -> Either String DSet
+asDSet :: String -> Result -> Either String DMap
 asDSet _ (RDSet d) = Right d
 asDSet _ (RAnnot d _) = Right d -- the tag channel is dropped (SPEC-2 §4.3)
 asDSet what _ = Left (what ++ ": operand must be DSet-sort")
@@ -258,9 +270,9 @@ eval env t = case t of
 -- (each `fix` entity and each expanded child root), in evaluation order.
 -- The ambient root itself is added by the caller.
 dynamicAnchors :: Registry -> EvalOpts -> DSet -> Term -> Either String [T.Text]
-dynamicAnchors reg opts ds t =
-  let input = maybe ds (`effectiveAt` ds) (eoNow opts)
-   in dyn (Env input (eoRoot opts) M.empty reg) t
+dynamicAnchors reg opts ds t = do
+  input <- inputAt opts ds
+  dyn (Env input (eoRoot opts) M.empty reg) t
 
 dyn :: Env -> Term -> Either String [T.Text]
 dyn env t = case t of
@@ -301,7 +313,7 @@ predFn env root p = do
 
 -- | The ids of the deltas in @d@ negated within @d@, counting only negators
 -- that pass @trusted@. Each candidate is walked fresh (GUESSES G4).
-negatedSet :: (Delta -> Bool) -> DSet -> S.Set T.Text
+negatedSet :: (Delta -> Bool) -> DMap -> S.Set T.Text
 negatedSet trusted d = S.fromList [k | k <- M.keys d, isNeg S.empty k]
   where
     -- negators of each target id, trusted ones only
@@ -322,7 +334,7 @@ negatedSet trusted d = S.fromList [k | k <- M.keys d, isNeg S.empty k]
 
 -- Group (SPEC-2 §4.4) ---------------------------------------------------------------
 
-groupBy :: GroupKey -> T.Text -> DSet -> S.Set T.Text -> HView
+groupBy :: GroupKey -> T.Text -> DMap -> S.Set T.Text -> HView
 groupBy key root d negs =
   HView root (M.map (sortOn (dId . heDelta)) (M.fromListWith (flip (++)) filings))
   where
@@ -441,9 +453,9 @@ vocab = (vocabPrefix <>)
 -- | The closure of an aliased node over a delta set (SPEC-9 §4.1, "Static
 -- and inspectable"): exposed for the conformance vectors.
 aliasedClosure :: Registry -> EvalOpts -> DSet -> Aliased -> Either String (S.Set T.Text)
-aliasedClosure reg opts ds a =
-  let input = maybe ds (`effectiveAt` ds) (eoNow opts)
-   in lowerAliasedClosure (Env input (eoRoot opts) M.empty reg) a
+aliasedClosure reg opts ds a = do
+  input <- inputAt opts ds
+  lowerAliasedClosure (Env input (eoRoot opts) M.empty reg) a
 
 -- | SPEC-9 §5: the relation signature, as canonical CBOR.
 relationSignature :: Delta -> Item

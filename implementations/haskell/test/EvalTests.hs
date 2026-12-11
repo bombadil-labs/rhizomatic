@@ -7,8 +7,10 @@ import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import qualified Data.Text as T
 import Harness
-import Rhizomatic.Cbor (encode)
-import Rhizomatic.Delta (deltaIdHex)
+import Data.List (isInfixOf, isSuffixOf)
+import Rhizomatic.Base64Url (encodeB64u)
+import Rhizomatic.Cbor (Item (..), encode)
+import Rhizomatic.Delta (Claims (..), Pointer (..), Target (..), deltaIdHex)
 import Rhizomatic.Eval
 import Rhizomatic.Hex (encodeHex)
 import Rhizomatic.Json (JValue (..))
@@ -20,22 +22,23 @@ import Rhizomatic.Term
 
 l1Suites :: [(String, IO [Test])]
 l1Suites =
-  [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json"),
-    ("l1/eval-setalgebra", casesFile "l1-eval/eval-setalgebra.json"),
+  [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json" ["fixture", "cases"]),
+    ("l1/eval-setalgebra", casesFile "l1-eval/eval-setalgebra.json" ["fixture", "cases", "rejects"]),
     ("l1/eval-parse-errors", parseErrorsFile),
-    ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json"),
-    ("l1/eval-hview", casesFile "l1-eval/eval-hview.json"),
-    ("l1/eval-expand", casesFile "l1-eval/eval-expand.json"),
-    ("l1/eval-holes", casesFile "l1-eval/eval-holes.json"),
-    ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json"),
-    ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json"),
-    ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json"),
-    ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json"),
-    ("l1/eval-relational", casesFile "l1-eval/eval-relational.json"),
+    ("l1/eval-strict-keys", casesFile "l1-eval/eval-strict-keys.json" ["rejects"]),
+    ("l1/eval-hview", casesFile "l1-eval/eval-hview.json" ["fixture", "cases"]),
+    ("l1/eval-expand", casesFile "l1-eval/eval-expand.json" ["fixture", "schemas", "readings", "cases"]),
+    ("l1/eval-holes", casesFile "l1-eval/eval-holes.json" ["fixture", "schemas", "cases"]),
+    ("l1/eval-resolve", casesFile "l1-eval/eval-resolve.json" ["fixture", "schemas", "readings", "cases", "rejects"]),
+    ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json" ["fixture", "schemas", "cases"]),
+    ("l1/eval-distinct", casesFile "l1-eval/eval-distinct.json" ["fixture", "schemas", "cases", "rejects"]),
+    ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json" ["fixture", "cases"]),
+    ("l1/eval-relational", casesFile "l1-eval/eval-relational.json" ["fixture", "cases", "rejects"]),
     ("l1/eval-aliased", aliasedFile),
     ("l1/eval-anchored", anchoredFile),
     ("l1/eval-time", timeFile),
-    ("l1/schema-deltas", schemaDeltasFile)
+    ("l1/schema-deltas", schemaDeltasFile),
+    ("l1/review-rails", reviewRails)
   ]
 
 -- | eval-aliased.json: the cases, each case's closure, and the relation
@@ -43,7 +46,7 @@ l1Suites =
 aliasedFile :: IO [Test]
 aliasedFile = do
   file <- loadVectors "l1-eval/eval-aliased.json"
-  base <- casesOf file
+  base <- casesOf ["fixture", "schemas", "cases", "signatures"] file
   let setup = (,) <$> registryOf file <*> fixtureDeltas file
       cases = case field "cases" file of
         Just (JArr cs) -> cs
@@ -80,7 +83,15 @@ aliasedFile = do
             Nothing -> failure n "unknown delta"
             Just dj -> case deltaFromJson dj of
               Left err -> failure n err
-              Right d -> expectEq n (encodeHex (encode (relationSignature d))) want
+              Right d ->
+                let sigJson = case relationSignature d of
+                      Arr pairs -> JArr [JArr [JStr x | TStr x <- ps] | Arr ps <- pairs]
+                      _ -> JNull
+                    wantJson = maybe JNull id (field "signature" s)
+                 in expect
+                      n
+                      (encodeHex (encode (relationSignature d)) == want && jsonEq sigJson wantJson)
+                      ("got " ++ encodeHex (encode (relationSignature d)) ++ " / " ++ show sigJson)
 
 firstAliased :: Term -> Maybe Aliased
 firstAliased t = case t of
@@ -120,8 +131,8 @@ anchoredFile = do
   pure $ case (,) <$> registryOf file <*> fixtureDeltas file of
     Left err -> [failure "setup" err]
     Right (reg, ds) ->
-      [ let admitted = M.withoutKeys ds (ids c "excluded")
-            got = M.keysSet (scopeOf admitted (S.fromList (names c "entities")))
+      [ let admitted = dsetWithout (ids c "excluded") ds
+            got = M.keysSet (dsetMap (scopeOf admitted (S.fromList (names c "entities"))))
          in expectEq ("scope/" ++ nameOf c) got (ids c "expectedMembers")
         | c <- arr "scopeCases"
       ]
@@ -152,11 +163,11 @@ anchoredFile = do
                         in expect
                              n
                              ( arScope ar == names c "expectedScope"
-                                 && M.keysSet (arMembers ar) == ids c "expectedMembers"
+                                 && M.keysSet (dsetMap (arMembers ar)) == ids c "expectedMembers"
                                  && hexA == want
                                  && hexW == want
                              )
-                             ("scope " ++ show (arScope ar) ++ " members " ++ show (M.size (arMembers ar)) ++ " anchored-equal " ++ show (hexA == want) ++ " whole-equal " ++ show (hexW == want))
+                             ("scope " ++ show (arScope ar) ++ " members " ++ show (M.size (dsetMap (arMembers ar))) ++ " anchored-equal " ++ show (hexA == want) ++ " whole-equal " ++ show (hexW == want))
              | c <- arr "readCases"
            ]
 
@@ -183,7 +194,7 @@ timeFile = do
             inputNames <- case field "input" c of
               Just (JArr xs) -> Right [x | JStr x <- xs]
               _ -> Left "case without input"
-            ds <- mkDSet <$> mapM (\k -> maybe (Left ("no fixture " ++ T.unpack k)) id (lookup k named)) inputNames
+            ds <- mapM (\k -> maybe (Left ("no fixture " ++ T.unpack k)) id (lookup k named)) inputNames >>= mkDSetE
             tj <- maybe (Left "no term") Right (field "term" c)
             t <- either (Left . peMsg) Right (parseTerm tj)
             now <- case field "now" c of
@@ -209,7 +220,8 @@ timeFile = do
           load at = do
             delta <- deltaFromJson d
             entity <- maybe (Left "no entity") Right (field "entity" d >>= textOf)
-            md <- loadDefinition kind (Just at) (mkDSet [delta]) entity
+            set1 <- mkDSetE [delta]
+            md <- loadDefinition kind (Just at) set1 entity
             Right (defName <$> md)
           want = field "expectedName" d >>= textOf
        in [ case load (num "validAt") of
@@ -244,13 +256,22 @@ schemaDeltasFile = do
       loadPub = do
         d <- deltaFromJson published
         if dId d /= T.pack (txt published "deltaId") then Left "deltaId does not recompute" else Right ()
-        mh <- loadHyperSchema Nothing (mkDSet [d]) (T.pack (txt published "schemaEntity"))
+        set1 <- mkDSetE [d]
+        mh <- loadHyperSchema Nothing set1 (T.pack (txt published "schemaEntity"))
         maybe (Left "absent") (Right . termHashHex . hsBody) mh
       loadPubSchema = do
         d <- deltaFromJson pubSchema
         if dId d /= T.pack (txt pubSchema "deltaId") then Left "deltaId does not recompute" else Right ()
-        ms <- loadSchema Nothing (mkDSet [d]) (T.pack (txt pubSchema "schemaEntity"))
-        (name, sc) <- maybe (Left "absent") Right ms
+        set1 <- mkDSetE [d]
+        md <- loadDefinition SchemaDef Nothing set1 (T.pack (txt pubSchema "schemaEntity"))
+        def' <- maybe (Left "absent") Right md
+        sc <- either (Left . peMsg) Right (parseSchema (defBody def'))
+        let name = defName def'
+            wantName = maybe "" id (field "schemaJson" pubSchema >>= field "name" >>= textOf)
+            wantAlg = case field "schemaJson" pubSchema >>= field "alg" of
+              Just (JNum x) -> x
+              _ -> -1
+        if name /= wantName || defAlg def' /= wantAlg then Left ("name/alg " ++ show (name, defAlg def')) else Right ()
         hex <- encodeHex . encode <$> jsonToCbor (schemaToJson sc)
         -- the directly serialized Schema (name and alg ride the wrapper, G26)
         direct <- case field "schemaJson" pubSchema of
@@ -275,7 +296,7 @@ schemaDeltasFile = do
              Right (name, hex, directHex) ->
                expect
                  "published-schema-round-trip"
-                 (hex == txt pubSchema "expectedSchemaHex" && directHex == hex && name == "MovieView")
+                 (hex == txt pubSchema "expectedSchemaHex" && directHex == hex && not (T.null name))
                  ("got " ++ hex ++ " direct " ++ directHex)
              Left err -> failure "published-schema-round-trip" err,
            case pinnedRun of
@@ -340,8 +361,8 @@ deltaFromJson v = do
 
 fixtureDeltas :: JValue -> Either String DSet
 fixtureDeltas file = case field "fixture" file >>= field "deltas" of
-  Just (JArr ds) -> mkDSet <$> mapM deltaFromJson ds
-  _ -> Right M.empty
+  Just (JArr ds) -> mapM deltaFromJson ds >>= mkDSetE
+  _ -> mkDSetE []
 
 schemaFromJson :: JValue -> Either String HyperSchema
 schemaFromJson v = do
@@ -373,16 +394,21 @@ registryOf file = do
 
 -- Running ---------------------------------------------------------------------------
 
--- | Evaluate one case's term; the canonical hex of the result.
-runCase :: Registry -> DSet -> JValue -> Either String String
-runCase reg ds c = do
+-- | Evaluate one case's term.
+runCaseR :: Registry -> DSet -> JValue -> Either String Result
+runCaseR reg ds c = do
   tj <- maybe (Left "case without term") Right (field "term" c)
   t <- either (\e -> Left ("parse: " ++ peMsg e ++ " at " ++ T.unpack (renderPath (pePath e)))) Right (parseTerm tj)
   let root = field "root" c >>= textOf
       now = case field "now" c of
         Just (JNum n) -> Just n
         _ -> Nothing
-  r <- evalTerm reg (EvalOpts now root) ds t
+  evalTerm reg (EvalOpts now root) ds t
+
+-- | The canonical hex of a case's result, with its pinned bytes leaf checked.
+runCase :: Registry -> DSet -> JValue -> Either String String
+runCase reg ds c = do
+  r <- runCaseR reg ds c
   -- eval-bytes.json: leafProp names a property whose own View bytes are pinned.
   case (field "leafProp" c >>= textOf, field "leafCanonicalHex" c >>= textOf, r) of
     (Just prop, Just want, RView (VObj kvs)) -> case lookup prop kvs of
@@ -391,26 +417,115 @@ runCase reg ds c = do
       Nothing -> Left ("leaf " ++ T.unpack prop ++ " is absent")
     (Just _, _, _) -> Left "leafProp without a View result"
     _ -> Right ()
+  -- SPEC-5 §5: the JSON rendering of a View is pinned too.
+  case field "expectedView" c of
+    Nothing -> Right ()
+    Just want -> case r of
+      RView v
+        | jsonEq (viewJson v) want -> Right ()
+        | otherwise -> Left ("expectedView differs: got " ++ show (viewJson v))
+      _ -> Left "expectedView without a View result"
+  -- The informative echo (GUESSES G3, G36).
+  case field "expected" c of
+    Nothing -> Right ()
+    Just want
+      | jsonEq (echoOf r) (normalizeEcho want) -> Right ()
+      | otherwise -> Left ("expected echo differs: got " ++ show (echoOf r))
   Right (encodeHex (encode (resultToCbor r)))
 
-casesFile :: FilePath -> IO [Test]
-casesFile path = do
-  file <- loadVectors path
-  casesOf file
+-- JSON renderings -------------------------------------------------------------------
 
-casesOf :: JValue -> IO [Test]
-casesOf file = do
-  case (,) <$> registryOf file <*> fixtureDeltas file of
-    Left err -> pure [failure "setup" err]
-    Right (reg, ds) -> do
-      let cases = case field "cases" file of
-            Just (JArr cs) -> cs
-            _ -> []
-          rejects = case field "rejects" file of
-            Just (JArr rs) -> rs
-            _ -> []
-      pure (map (positive reg ds) cases ++ map (negative reg ds) rejects)
+-- | SPEC-5 §5: a View in JSON; a bytes leaf's value is unpadded base64url.
+viewJson :: View -> JValue
+viewJson v = case v of
+  VPrim p -> primToJson p
+  VBytes mime b -> JObj [("mime", JStr mime), ("value", JStr (T.pack (encodeB64u b)))]
+  VArr xs -> JArr (map viewJson xs)
+  VObj kvs -> JObj [(k, viewJson x) | (k, x) <- kvs]
+
+-- | JSON equality; object keys are unordered.
+jsonEq :: JValue -> JValue -> Bool
+jsonEq a b = case (a, b) of
+  (JObj xs, JObj ys) ->
+    length xs == length ys && all (\(k, x) -> maybe False (jsonEq x) (lookup k ys)) xs
+  (JArr xs, JArr ys) -> length xs == length ys && and (zipWith jsonEq xs ys)
+  _ -> a == b
+
+-- | The echo of a result: DSet ids; annotate ids and negated; an HView's
+-- entry ids per property; a View as itself.
+echoOf :: Result -> JValue
+echoOf r = case r of
+  RDSet d -> JObj [("ids", JArr (map JStr (M.keys d)))]
+  RAnnot d n -> JObj [("ids", JArr (map JStr (M.keys d))), ("negated", JArr (map JStr (S.toAscList n)))]
+  RHView hv ->
+    JObj
+      [ ("id", JStr (hvId hv)),
+        ("props", JObj [(k, JArr [JStr (dId (heDelta e)) | e <- es]) | (k, es) <- M.toList (hvProps hv)])
+      ]
+  RView v -> viewJson v
+
+-- | The two HView echo shapes of the vectors (G36): entries as bare ids or as {"id": ...}.
+normalizeEcho :: JValue -> JValue
+normalizeEcho e = case (field "props" e, field "id" e) of
+  (Just (JObj props), Just i) ->
+    JObj [("id", i), ("props", JObj [(k, JArr (map entryId es)) | (k, JArr es) <- props])]
+  _ -> e
   where
+    entryId x = case x of
+      JObj _ -> maybe x id (field "id" x)
+      _ -> x
+
+-- Files of cases ---------------------------------------------------------------------
+
+-- | A case file with the keys it must hold, each present and non-empty.
+casesFile :: FilePath -> [T.Text] -> IO [Test]
+casesFile path keys = do
+  file <- loadVectors path
+  casesOf keys file
+
+-- | What a reject must do: fail at parse time with a §8 kind, or parse and
+-- fail at evaluation with a message that holds the given text. The vectors
+-- pin no kind outside eval-parse-errors.json; these are this runner's own.
+data RejectWant = AtParse ErrKind | AtEval String
+
+rejectWant :: String -> Maybe RejectWant
+rejectWant n = case n of
+  "unknown-op-rejected" -> Just (AtParse UnknownOp)
+  "removed-difference-rejected" -> Just (AtParse UnknownOp)
+  "intersect-wrong-operand-keys-rejected" -> Just (AtParse UnknownKey)
+  -- The shared vector gives no root (issue #260), so any evaluation refusal
+  -- passes here; reviewRails checks the sort refusal with a root.
+  "intersect-hview-operand-rejected" -> Just (AtEval "")
+  "product-op-rejected" -> Just (AtParse UnknownOp)
+  "join-op-rejected" -> Just (AtParse UnknownOp)
+  "nested-product-rejected" -> Just (AtParse UnknownOp)
+  "distinct-false-rejected" -> Just (AtParse InvalidShape)
+  "distinct-nonboolean-rejected" -> Just (AtParse InvalidShape)
+  "pick-distinct-unknown-key-rejected" -> Just (AtParse UnknownKey)
+  "legacy-expand-resolve-rejected" -> Just (AtEval "names no reading")
+  "expand-misspelled-reading" -> Just (AtParse UnknownKey)
+  "groupkey-const-removed" -> Just (AtParse UnknownKey)
+  _
+    | "unknown-key" `isInfixOf` n -> Just (AtParse UnknownKey)
+    | "-ambiguous" `isSuffixOf` n -> Just (AtParse InvalidShape)
+    | otherwise -> Nothing
+
+casesOf :: [T.Text] -> JValue -> IO [Test]
+casesOf keys file = pure $ case [k | k <- keys, not (present k)] of
+  (k : _) -> [failure "setup" ("required key " ++ show k ++ " is missing or empty")]
+  [] -> case (,) <$> registryOf file <*> fixtureDeltas file of
+    Left err -> [failure "setup" err]
+    Right (reg, ds) -> map (positive reg ds) (arr "cases") ++ map (negative reg ds) (arr "rejects")
+  where
+    arr k = case field k file of
+      Just (JArr xs) -> xs
+      _ -> []
+    present k = case field k file of
+      Just (JArr (_ : _)) -> True
+      Just f@(JObj _) | k == "fixture" -> case field "deltas" f of
+        Just (JArr (_ : _)) -> True
+        _ -> False
+      _ -> False
     nameOf c = maybe "?" T.unpack (field "name" c >>= textOf)
     positive reg ds c =
       let n = nameOf c
@@ -426,13 +541,169 @@ casesOf file = do
         Right t -> Just ("termHash " ++ termHashHex t ++ " /= " ++ T.unpack want)
         Left e -> Just (peMsg e)
       _ -> Nothing
+    -- A case's own schemas replace the file's (G19); they must build.
+    ownRegistry reg c = case field "schemas" c of
+      Nothing -> Right reg
+      Just own -> registryOf (JObj [("schemas", own), ("readings", maybe (JArr []) id (field "readings" file))])
     negative reg ds c =
       let n = "reject/" ++ nameOf c
-          reg' = case field "schemas" c of
-            Just own -> case registryOf (JObj [("schemas", own), ("readings", maybe (JArr []) id (field "readings" file))]) of
-              Right r -> r
-              Left _ -> reg
-            Nothing -> reg
-       in case runCase reg' ds c of
-            Left _ -> ok n
-            Right got -> failure n ("accepted; produced " ++ got)
+       in case (rejectWant (nameOf c), ownRegistry reg c, field "term" c) of
+            (Nothing, _, _) -> failure n "the runner has no expectation for this reject"
+            (_, Left err, _) -> failure n ("its own schemas do not build: " ++ err)
+            (_, _, Nothing) -> failure n "no term"
+            (Just want, Right reg', Just tj) -> case (want, parseTerm tj) of
+              (AtParse k, Left pe)
+                | peKind pe == k -> ok n
+                | otherwise -> failure n ("refused at parse with " ++ show (peKind pe) ++ ", want " ++ show k ++ ": " ++ peMsg pe)
+              (AtParse _, Right _) -> failure n "parsed; it must fail at parse time"
+              (AtEval _, Left pe) -> failure n ("refused at parse (" ++ peMsg pe ++ "); it must fail at evaluation")
+              (AtEval msg, Right t) -> case evalTerm reg' (EvalOpts Nothing (field "root" c >>= textOf)) ds t of
+                Left err
+                  | msg `isInfixOf` err -> ok n
+                  | otherwise -> failure n ("refused for another reason: " ++ err)
+                Right r -> failure n ("accepted; produced " ++ encodeHex (encode (resultToCbor r)))
+
+-- Review rails (PR #241) -----------------------------------------------------------------
+
+-- | Checks of my own for the review findings. Each builds its input here.
+reviewRails :: IO [Test]
+reviewRails = do
+  basic <- loadVectors "l1-eval/eval-basic.json"
+  let isFailure (_, r) = either (const True) (const False) r
+  missingCases <- casesOf ["fixture", "cases"] (JObj [])
+  renamedCases <- casesOf ["fixture", "cases"] (JObj [("fixture", maybe JNull id (field "fixture" basic)), ("kases", JArr [JNull])])
+  brokenOwn <-
+    casesOf
+      ["fixture", "rejects"]
+      ( JObj
+          [ ("fixture", maybe JNull id (field "fixture" basic)),
+            ( "rejects",
+              JArr
+                [ JObj
+                    [ ("name", "legacy-expand-resolve-rejected"),
+                      ( "schemas",
+                        JArr [JObj [("name", "Broken"), ("alg", JNum 1), ("body", JObj [("op", "fix"), ("schema", "Missing"), ("entity", "e")])]]
+                      ),
+                      ("term", JObj [("op", "fix"), ("schema", "Broken"), ("entity", "movie:matrix")])
+                    ]
+                ]
+            )
+          ]
+      )
+  pure $
+    [ expect "harness/missing-cases-fails" (any isFailure missingCases) "a file without cases gave no failure",
+      expect "harness/renamed-cases-fails" (any isFailure renamedCases) "a renamed cases key gave no failure",
+      expect "harness/broken-own-registry-fails" (any isFailure brokenOwn) "a broken private registry fell back to the shared one"
+    ]
+      ++ sortRail basic
+      ++ idRail
+      ++ loaderRails
+      ++ nowRails
+      ++ aliasRail
+      ++ depthRail
+
+-- | intersect over a rooted HView operand: the sort refusal (finding 2, issue #260).
+sortRail :: JValue -> [Test]
+sortRail basic = case fixtureDeltas basic of
+  Left err -> [failure "intersect-hview-operand-sort" err]
+  Right ds ->
+    let t = TIntersect TInput (TGroup GKContext TInput)
+     in [ case evalTerm emptyRegistry (EvalOpts Nothing (Just "movie:matrix")) ds t of
+            Left err -> expect "intersect-hview-operand-sort" ("DSet-sort" `isInfixOf` err) ("refused for another reason: " ++ err)
+            Right _ -> failure "intersect-hview-operand-sort" "accepted"
+        ]
+
+testDelta :: Double -> [Pointer] -> Delta
+testDelta ts ps =
+  let c = Claims ts ts Nothing "did:key:zTest" ps
+   in Delta (either (error . ("test delta: " ++)) T.pack (deltaIdHex c)) c Nothing
+
+-- | A set refuses a delta whose id does not hash its claims (finding 3).
+idRail :: [Test]
+idRail =
+  let good = testDelta 1 [Pointer "subject" (TEntity "e:1" (Just "p"))]
+      bad = good {dId = T.replicate 68 "0"}
+   in [ expect "dset-refuses-wrong-id" (either (const True) (const False) (mkDSetE [bad])) "a wrong id was accepted",
+        expect "dset-accepts-true-id" (either (const False) (const True) (mkDSetE [good])) "a true id was refused"
+      ]
+
+-- | The defines pointer itself names the entity, with context definition (finding 4).
+loaderRails :: [Test]
+loaderRails =
+  let termHex = T.pack (either (const "") (encodeHex . encode) (jsonToCbor (termToJson bootstrapTerm)))
+      body = [Pointer "rhizomatic.hyperschema.name" (TString "T"), Pointer "rhizomatic.hyperschema.alg" (TNumber 1), Pointer "rhizomatic.hyperschema.term" (TString termHex)]
+      elsewhere = testDelta 1 ([Pointer "other" (TEntity "schema:test" (Just "definition")), Pointer "rhizomatic.hyperschema.defines" (TEntity "schema:elsewhere" (Just "definition"))] ++ body)
+      wrongCtx = testDelta 2 ([Pointer "other" (TEntity "schema:test" (Just "definition")), Pointer "rhizomatic.hyperschema.defines" (TEntity "schema:test" (Just "notes"))] ++ body)
+      right = testDelta 3 (Pointer "rhizomatic.hyperschema.defines" (TEntity "schema:test" (Just "definition")) : body)
+      loadName ds = mkDSetE ds >>= \set -> fmap defName <$> loadDefinition HyperSchemaDef Nothing set "schema:test"
+   in [ expectEq "loader/defines-elsewhere-is-absent" (loadName [elsewhere]) (Right Nothing),
+        expectEq "loader/defines-wrong-context-is-absent" (loadName [wrongCtx]) (Right Nothing),
+        expectEq "loader/defines-here-loads" (loadName [right]) (Right (Just "T"))
+      ]
+
+-- | A timed read refuses a non-finite now (finding 5).
+nowRails :: [Test]
+nowRails =
+  [ case mkDSetE [testDelta 1 [Pointer "subject" (TEntity "e:1" (Just "p"))]] of
+      Left err -> failure ("now-refused/" ++ label) err
+      Right ds ->
+        expect
+          ("now-refused/" ++ label)
+          (either (const True) (const False) (evalTerm emptyRegistry (EvalOpts (Just x) Nothing) ds TInput))
+          "a non-finite now was accepted"
+    | (label, x) <- [("nan", 0 / 0), ("plus-infinity", 1 / 0), ("minus-infinity", -1 / 0)]
+  ]
+
+-- | The reviewer's counterexample (finding 6): a reading order that reads an
+-- alias closure. The anchored read must equal the whole-set read, or refuse.
+aliasRail :: [Test]
+aliasRail =
+  let older = testDelta 1 [Pointer "subject" (TEntity "e:1" (Just "p")), Pointer "label" (TString "older")]
+      newer = testDelta 2 [Pointer "subject" (TEntity "e:1" (Just "p")), Pointer "tag" (TString "newer")]
+      m1 = testDelta 3 [Pointer "rhizomatic.alias.fragment" (TString "label"), Pointer "rhizomatic.alias.slot" (TEntity "s:1" (Just "rhizomatic.alias.mappings"))]
+      m2 = testDelta 4 [Pointer "rhizomatic.alias.fragment" (TString "name"), Pointer "rhizomatic.alias.slot" (TEntity "s:1" (Just "rhizomatic.alias.mappings"))]
+      gather = TGroup GKContext (TSelect (PHas (PPred Nothing (Just EMRoot) Nothing Nothing Nothing Nothing)) TInput)
+      order = OByPred (PHas (PPred (Just (SAliased (Aliased "name" Nothing Nothing))) Nothing Nothing Nothing Nothing Nothing)) (OByTimestamp Desc)
+      t = TResolve (Schema [("p", PoPick order)] (PoPick OLexById) True) gather
+   in case mkDSetE [older, newer, m1, m2] of
+        Left err -> [failure "anchored/alias-reading-order" err]
+        Right ds ->
+          let whole = evalTerm emptyRegistry (EvalOpts Nothing (Just "e:1")) ds t
+              anchored = anchoredRead emptyRegistry Nothing "e:1" ds t
+              hexOf = encodeHex . encode . resultToCbor
+           in [ case (whole, anchored) of
+                  (Left err, _) -> failure "anchored/alias-reading-order" ("whole-set: " ++ err)
+                  (Right w, Right a) -> expectEq "anchored/alias-reading-order" (hexOf (arResult a)) (hexOf w)
+                  (Right _, Left err) -> expect "anchored/alias-reading-order" ("unanchored" `isInfixOf` err) ("refused for another reason: " ++ err),
+                expect
+                  "anchored/alias-reading-order-is-unanchored"
+                  (anchorAnalysis emptyRegistry t == Unanchored "aliased")
+                  ("analysis: " ++ show (anchorAnalysis emptyRegistry t))
+              ]
+
+-- | A valid acyclic chain deeper than any fixed limit (finding 7).
+depthRail :: [Test]
+depthRail =
+  let depth = 70 :: Int
+      node :: Int -> T.Text
+      node i = T.pack ("n:" ++ show i)
+      name :: Int -> T.Text
+      name i = T.pack ("C" ++ show i)
+      gather = TGroup GKContext (TSelect (PHas (PPred Nothing (Just EMRoot) Nothing Nothing Nothing Nothing)) TInput)
+      body i
+        | i == depth = gather
+        | otherwise = TExpand (SExact "next") (SRName (name (i + 1))) Nothing gather
+      schemas = [HyperSchema (name i) 1 (body i) | i <- [0 .. depth]]
+      links = [testDelta (fromIntegral i) [Pointer "from" (TEntity (node i) (Just "link")), Pointer "next" (TEntity (node (i + 1)) Nothing)] | i <- [0 .. depth - 1]]
+      t = TFix (SRName (name 0)) (node 0) Nothing
+      hexOf = encodeHex . encode . resultToCbor
+   in case (,) <$> buildRegistry schemas [] <*> mkDSetE links of
+        Left err -> [failure "anchored/depth-70-chain" err]
+        Right (reg, ds) -> case (evalTerm reg (EvalOpts Nothing (Just (node 0))) ds t, anchoredRead reg Nothing (node 0) ds t) of
+          (Right w, Right a) -> [expectEq "anchored/depth-70-chain" (hexOf (arResult a)) (hexOf w)]
+          (Left err, _) -> [failure "anchored/depth-70-chain" ("whole-set: " ++ err)]
+          (_, Left err) -> [failure "anchored/depth-70-chain" err]
+
+-- The verified set constructor (finding 3).
+mkDSetE :: [Delta] -> Either String DSet
+mkDSetE = mkDSet

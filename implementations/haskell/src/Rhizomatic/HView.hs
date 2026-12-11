@@ -5,7 +5,11 @@
 module Rhizomatic.HView
   ( Delta (..),
     DSet,
+    DMap,
     mkDSet,
+    dsetMap,
+    dsetRestrict,
+    dsetWithout,
     HView (..),
     HVEntry (..),
     Expansion (..),
@@ -16,17 +20,42 @@ where
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Rhizomatic.Cbor (Item (..))
-import Rhizomatic.Delta (Claims (..), Pointer (..), targetToCbor)
+import qualified Data.Set as S
+import Rhizomatic.Delta (Claims (..), Pointer (..), deltaIdHex, targetToCbor)
 import Rhizomatic.Term (Schema)
 
 -- | A delta as the evaluator holds it: its id (lowercase hex), claims, sig.
 data Delta = Delta {dId :: T.Text, dClaims :: Claims, dSig :: Maybe T.Text} deriving (Eq, Show)
 
--- | A delta set, keyed (and so deduplicated and ordered) by id.
-type DSet = M.Map T.Text Delta
+-- | The evaluator's working map of deltas by id.
+type DMap = M.Map T.Text Delta
 
-mkDSet :: [Delta] -> DSet
-mkDSet ds = M.fromList [(dId d, d) | d <- ds]
+-- | A delta set, keyed (and so deduplicated and ordered) by id. The
+-- constructor is not exported: 'mkDSet' checks every id against its claims
+-- (SPEC-2 §4.3 relies on verified ids), and the other operations only shrink
+-- a verified set.
+newtype DSet = DSet DMap
+
+dsetMap :: DSet -> DMap
+dsetMap (DSet m) = m
+
+-- | Build a set; refuse any delta whose id is not the content address of its claims.
+mkDSet :: [Delta] -> Either String DSet
+mkDSet ds = do
+  mapM_ verify ds
+  Right (DSet (M.fromList [(dId d, d) | d <- ds]))
+  where
+    verify d = do
+      want <- T.pack <$> deltaIdHex (dClaims d)
+      if want == dId d
+        then Right ()
+        else Left ("delta id " ++ T.unpack (dId d) ++ " is not the content address of its claims (" ++ T.unpack want ++ ")")
+
+dsetRestrict :: S.Set T.Text -> DSet -> DSet
+dsetRestrict ks (DSet m) = DSet (M.restrictKeys m ks)
+
+dsetWithout :: S.Set T.Text -> DSet -> DSet
+dsetWithout ks (DSet m) = DSet (M.withoutKeys m ks)
 
 data HView = HView {hvId :: T.Text, hvProps :: M.Map T.Text [HVEntry]} deriving (Eq, Show)
 
