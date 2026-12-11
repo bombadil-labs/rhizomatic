@@ -9,6 +9,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: a pack that the packer writes always unpacks (issue #249)
+
+- What was wrong: a pack stores a member's timestamp as `dt = member.t - manifest.t`. The reader
+  rebuilds `manifest.t + dt` in f64. For a far manifest timestamp, that sum is not the member's
+  timestamp. The id check failed, and the unpack threw.
+- Example: a manifest at `1e30` over a member at `1765000000000`, or a manifest at `1e20` over a
+  member at `1`. For timestamps of opposite sign near the largest double, `dt` overflowed, and the
+  TypeScript packer threw `non-finite number is not representable`.
+- Who was affected: a single peer or an ordinary journal that admitted such a manifest. The
+  append committed, but the next open threw, with or without `allowDegraded`. The manifest could
+  name a delta of another author.
+- The packer now keeps the `dt` form only when `manifest.t + dt` gives back the member's
+  timestamp. Otherwise it stores the member in `loose`, hydrated. The pack format does not change.
+- SPEC-8 §3.1 now states the rule (ERRATA-8 P6 is settled). Every existing vector keeps its bytes.
+- New vector file `vectors/l0-pack/pack-far-timestamp.json`. All six witnesses pass it. The Go
+  witness already stored such a member loose. The Python witness had refused to pack.
+
 ### Fixed: one ingest no longer takes time that doubles with the depth of a negation graph (issue #229)
 
 - What was wrong: when a negation arrives, the reactor walks its chain to find the views that

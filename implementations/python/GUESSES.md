@@ -297,6 +297,9 @@ correction in place.
   `1`" and does not say which of the two is the manifest. Only one direction fails.
 - Proposed spec text: one of the two fixes of P6. In P6, name the direction: "a manifest at
   `1e300` and a member at `1`".
+- Settled (2026-12-11, issue #249): SPEC-8 section 3.1 now makes reading (b) a MUST. The packer
+  stores the member loose. The vector `l0-pack/pack-far-timestamp.json` pins it, and ERRATA-8 P6
+  names the direction. The packer no longer refuses.
 
 ### G22: Does the pack reader verify signatures?
 - Where: SPEC-8 section 4; `rhizomatic/pack.py`, `unpack`.

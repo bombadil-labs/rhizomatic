@@ -21,6 +21,7 @@ L0_FILES = {
     "l0-delta/set-digest.json": "test_l0_set",
     "l0-pack/invalid-index.json": "test_l0_pack",
     "l0-pack/pack-bytes.json": "test_l0_pack",
+    "l0-pack/pack-far-timestamp.json": "test_l0_pack",
     "l0-pack/pack.json": "test_l0_pack",
 }
 

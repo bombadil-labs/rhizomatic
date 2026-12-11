@@ -6,7 +6,11 @@ defmodule PackTest do
   # l0-pack/*.json — the SPEC-8 round-trip: byte-exact pack bytes and
   # packId, then unpack -> identical delta set. pack-bytes.json pins the
   # bytes-target m/y records (D12; generated for #19, closing FINDINGS F1).
-  for file <- ["l0-pack/pack.json", "l0-pack/pack-bytes.json"] do
+  for file <- [
+        "l0-pack/pack.json",
+        "l0-pack/pack-bytes.json",
+        "l0-pack/pack-far-timestamp.json"
+      ] do
     test "#{file}: pack bytes and packId are byte-exact" do
       vector = Vectors.load!(unquote(file))
       deltas = parse_deltas(vector["deltas"])
@@ -29,6 +33,59 @@ defmodule PackTest do
 
     # and repacking the unpacked set reproduces the same physical bytes
     assert Vectors.hex(Pack.pack(unpacked).bytes) == vector["packHex"]
+  end
+
+  # SPEC-8 §3.1 (ERRATA-8 P6): a member whose dt does not give back its
+  # timestamp is stored loose; the pack unpacks to the same set.
+  test "pack-far-timestamp.json: lossy members are loose and the pack unpacks" do
+    vector = Vectors.load!("l0-pack/pack-far-timestamp.json")
+    deltas = parse_deltas(vector["deltas"])
+    packed = Vectors.unhex(vector["packHex"])
+
+    assert {:ok, unpacked} = Pack.unpack(packed)
+    expected = Enum.map(deltas, &{Delta.id_hex(&1.claims), &1.sig}) |> Enum.sort()
+    actual = Enum.map(unpacked, &{Delta.id_hex(&1.claims), &1.sig}) |> Enum.sort()
+    assert actual == expected
+    assert Vectors.hex(Pack.pack(unpacked).bytes) == vector["packHex"]
+
+    {:ok, {:map, pairs}} = Rhizomatic.Cbor.decode_exact(packed)
+    sizes = for {{:tstr, k}, {:arr, items}} <- pairs, into: %{}, do: {k, length(items)}
+
+    assert Map.take(sizes, ["envelopes", "members", "loose"]) ==
+             %{"envelopes" => 6, "members" => 1, "loose" => 4}
+  end
+
+  test "a dt that overflows stores the member loose" do
+    top = %{
+      claims:
+        Vectors.parse_claims!(%{
+          "timestamp" => 1.7976931348623157e308,
+          "validFrom" => 1.7976931348623157e308,
+          "author" => "did:key:zFar",
+          "pointers" => [%{"role" => "note", "target" => "top"}]
+        }),
+      sig: nil
+    }
+
+    bottom = %{
+      claims:
+        Vectors.parse_claims!(%{
+          "timestamp" => -1.7976931348623157e308,
+          "validFrom" => -1.7976931348623157e308,
+          "author" => "did:key:zFar",
+          "pointers" => [
+            %{
+              "role" => "rhizomatic.txn.member",
+              "target" => %{"delta" => Delta.id_hex(top.claims)}
+            }
+          ]
+        }),
+      sig: nil
+    }
+
+    %{bytes: bytes} = Pack.pack([top, bottom])
+    assert {:ok, unpacked} = Pack.unpack(bytes)
+    assert length(unpacked) == 2
   end
 
   test "a corrupted record fails the content-address check on unpack" do

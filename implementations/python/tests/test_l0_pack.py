@@ -35,6 +35,12 @@ class PackRoundTrip(unittest.TestCase):
     def test_pack_bytes(self):
         self.check("l0-pack/pack-bytes.json")
 
+    def test_pack_far_timestamp(self):
+        # SPEC-8 section 3.1: a member whose dt does not give back its timestamp is stored loose.
+        self.check("l0-pack/pack-far-timestamp.json")
+        value = cbor.decode(bytes.fromhex(load("l0-pack/pack-far-timestamp.json")["packHex"]))
+        self.assertEqual([len(value[k]) for k in ("envelopes", "members", "loose")], [6, 1, 4])
+
 
 class InvalidIndex(unittest.TestCase):
     def test_out_of_range_index_is_refused(self):
@@ -93,13 +99,21 @@ class Dehydration(unittest.TestCase):
         value = cbor.decode(pack.pack([self.member]))
         self.assertEqual(len(value["loose"]), 1)
 
-    def test_dt_that_does_not_round_trip_is_refused(self):
-        # GUESSES.md G21, ERRATA-8 P6.
+    def test_dt_that_does_not_round_trip_is_stored_loose(self):
+        # SPEC-8 section 3.1, ERRATA-8 P6, GUESSES.md G21.
         # The member at 1 under a manifest at 1e300: dt = -1e300, and 1e300 + dt = 0, not 1.
         near = _delta("eve", 1, [Pointer("v", "near")])
         far = _delta("eve", 1e300, [Pointer("rhizomatic.txn.member", DeltaRef(near.id))])
-        with self.assertRaises(pack.PackError):
-            pack.pack([far, near])
+        data = pack.pack([far, near])
+        value = cbor.decode(data)
+        self.assertEqual(value["members"], [])
+        self.assertEqual([value["strings"][int(r["i"])] for r in value["loose"]], [near.id])
+        self.assertEqual([d.id for d in pack.unpack(data)], sorted([near.id, far.id]))
+        # A dt that overflows to an infinity is stored loose too.
+        top = _delta("eve", 1.7976931348623157e308, [Pointer("v", "top")])
+        bottom = _delta("eve", -1.7976931348623157e308, [Pointer("rhizomatic.txn.member", DeltaRef(top.id))])
+        self.assertEqual(len(cbor.decode(pack.pack([top, bottom]))["loose"]), 1)
+        self.assertEqual(len(pack.unpack(pack.pack([top, bottom]))), 2)
         # The other direction round-trips: 1 + (1e300 - 1) is 1e300 in f64.
         member = _delta("eve", 1e300, [Pointer("v", "far")])
         manifest = _delta("eve", 1, [Pointer("rhizomatic.txn.member", DeltaRef(member.id))])

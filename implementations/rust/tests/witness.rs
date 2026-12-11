@@ -47,6 +47,7 @@ mod materialization_source;
 mod materialize;
 mod negation_source;
 mod pack;
+mod pack_far_timestamp;
 mod parse_errors;
 mod peer;
 mod peer_arrival_vectors;
