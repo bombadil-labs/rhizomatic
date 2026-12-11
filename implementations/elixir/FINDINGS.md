@@ -80,6 +80,11 @@ optional absolute `"t"` to MemberRecord (mirroring the optional `"a"`), or state
 that a packer MUST verify `manifest.t + (member.t − manifest.t) == member.t` and store the
 member loose otherwise.
 
+**Settled (2026-12-11, issue #249):** the second fix, as a MUST in SPEC-8 §3.1. The case was
+reachable: a peer admits remote deltas with any finite timestamp. `pack.ex` now stores such a
+member loose, and `l0-pack/pack-far-timestamp.json` pins it. The BEAM raises on a float
+overflow where IEEE-754 gives an infinity, so the check treats an overflow as a failed round trip.
+
 ## F6 — a manifest claimed by another manifest: envelope or member?
 
 SPEC-8 §3 partitions deltas into envelopes (manifests), members (claimed), and loose (claimed by

@@ -99,6 +99,10 @@
       "package": "store"
     },
     {
+      "file": "vectors/l0-pack/pack-far-timestamp.json",
+      "package": "store"
+    },
+    {
       "file": "vectors/l0-pack/pack.json",
       "package": "store"
     },

@@ -7,7 +7,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalHex, computeId } from "../packages/algebra/src/delta/delta.js";
 import { bytesToHex } from "../packages/algebra/src/delta/hash.js";
-import { packId, packSet } from "../packages/store/src/storage/pack.js";
+import { packId, packSet, unpackSet } from "../packages/store/src/storage/pack.js";
+import { decode } from "../packages/algebra/src/delta/cbor.js";
+import type { Delta } from "../packages/algebra/src/delta/types.js";
 import { makeManifestClaims } from "../packages/peer/src/reactor/reactor.js";
 import {
   aliasClosure,
@@ -2603,6 +2605,90 @@ writeFileSync(
 );
 console.log(
   `wrote pack-bytes vector (${packBytesDeltas.length} deltas, packId ${packId(packBytesBytes).slice(0, 14)}...)`,
+);
+
+// --- l0-pack: members whose dt does not round-trip (SPEC-8 §3.1, ERRATA-8 P6, issue #249) ---
+// The reader rebuilds a member's timestamp as `manifest.t + dt` in f64. Where that sum is not the
+// member's timestamp, the packer stores the member loose, hydrated. Only the first claiming
+// manifest counts. One near member keeps the dt form, as a control. The journal case of #249 used
+// a manifest at 1e20; 1e21 fails the same way, and JSON spells it `1e+21`, not as an integer token
+// above 2^53, which some witnesses read differently (Go GUESSES G3, Python G6).
+const farAuthor = "did:key:zFar";
+const farMember = (timestamp: number, note: string) =>
+  makeDelta(
+    parseClaims({
+      timestamp,
+      validFrom: timestamp,
+      author: farAuthor,
+      pointers: [{ role: "note", target: note }],
+    }),
+  );
+const farManifest = (timestamp: number, members: readonly Delta[], intent: string) =>
+  makeDelta(
+    makeManifestClaims(
+      farAuthor,
+      timestamp,
+      members.map((m) => m.id),
+      { intent },
+    ),
+  );
+const farCases = {
+  far: farMember(1765000000000, "a manifest at 1e30"),
+  journal: farMember(1, "a manifest at 1e21"),
+  overflow: farMember(Number.MAX_VALUE, "dt overflows"),
+  firstFar: farMember(1765000000002, "the first claimer is far"),
+  near: farMember(1765000000001, "a near manifest"),
+};
+const farFirst = farManifest(1e25, [farCases.firstFar], "far first claimer");
+let farSecondAt = 1765000000700;
+let farSecond = farManifest(farSecondAt, [farCases.firstFar], "near second claimer");
+while (farSecond.id < farFirst.id) {
+  farSecondAt += 1;
+  farSecond = farManifest(farSecondAt, [farCases.firstFar], "near second claimer");
+}
+const farManifests = [
+  farManifest(1e30, [farCases.far], "far"),
+  farManifest(1e21, [farCases.journal], "journal"),
+  farManifest(-Number.MAX_VALUE, [farCases.overflow], "overflow"),
+  farFirst,
+  farSecond,
+  farManifest(1765000000500, [farCases.near], "near"),
+];
+const farDeltas = [...Object.values(farCases), ...farManifests];
+const farSet = DeltaSet.from(farDeltas);
+const farBytes = packSet(farSet);
+{
+  // The generator refuses a vector that does not show the rule.
+  const top = decode(farBytes);
+  const section = (key: string) =>
+    top.t === "map" ? top.v.find(([k]) => k === key)?.[1] : undefined;
+  const size = (key: string) => {
+    const s = section(key);
+    return s?.t === "array" ? s.v.length : -1;
+  };
+  if (size("envelopes") !== 6 || size("members") !== 1 || size("loose") !== 4)
+    throw new Error("pack-far-timestamp: the sections do not show the dt rule");
+  if (unpackSet(farBytes).digest() !== farSet.digest())
+    throw new Error("pack-far-timestamp: the pack does not unpack to its set");
+}
+writeFileSync(
+  resolve(evalDir, "../l0-pack/pack-far-timestamp.json"),
+  `${JSON.stringify(
+    {
+      note: "members whose dt does not give back their timestamp are stored loose (SPEC-8 §3.1, ERRATA-8 P6): a manifest at 1e30, a manifest at 1e21 over a member at 1, a dt that overflows, and a member whose first claiming manifest (by id) is far while its second is near. One near member keeps the dt form. The pack unpacks to the same set.",
+      deltas: farDeltas.map((d) => ({
+        claims: claimsToJson(d.claims),
+        ...(d.sig === undefined ? {} : { sig: d.sig }),
+      })),
+      packHex: bytesToHex(farBytes),
+      packId: packId(farBytes),
+    },
+    null,
+    2,
+  )}\n`,
+);
+console.log(
+  `wrote pack-far-timestamp vector (${farDeltas.length} deltas, packId ${packId(farBytes).slice(0, 14)}...)`,
 );
 
 // the fixture ids double as documentation: surface two for sanity
