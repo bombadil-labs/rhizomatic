@@ -38,6 +38,7 @@ main =
       ("set-digest", setDigestTests),
       ("pack", packTests "l0-pack/pack.json"),
       ("pack-bytes", packTests "l0-pack/pack-bytes.json"),
+      ("pack-far-timestamp", packTests "l0-pack/pack-far-timestamp.json"),
       ("pack-invalid-index", packInvalidIndexTests)
     ]
       ++ l1Suites
