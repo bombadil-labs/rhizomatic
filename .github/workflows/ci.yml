@@ -269,6 +269,28 @@ jobs:
           mix format --check-formatted
           mix test
 
+  go:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Go witness (L1)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: implementations/go
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: green-gate (gofmt + vet + tests)
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test ./...
+
   lean:
     needs: changes
     if: needs.changes.outputs.code == 'true'
