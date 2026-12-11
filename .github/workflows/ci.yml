@@ -215,7 +215,7 @@ jobs:
   haskell:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: Haskell witness (L0)
+    name: Haskell witness (L1)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -251,7 +251,7 @@ jobs:
   elixir:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: Elixir witness (L0)
+    name: Elixir witness (L1)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -386,7 +386,7 @@ jobs:
           import {execFileSync} from 'node:child_process';
           const commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
           if(commit!==process.env.CI_COMMIT)throw Error('CI checkout does not match witness SHA');
-          const jobs={ts:'TypeScript witness',rust:'Rust witness',haskell:'Haskell witness (L0)',elixir:'Elixir witness (L0)'};
+          const jobs={ts:'TypeScript witness',rust:'Rust witness',haskell:'Haskell witness (L1)',elixir:'Elixir witness (L1)'};
           const witnesses=Object.entries(jobs).map(([id,job])=>{
             if(process.env['CI_'+id.toUpperCase()]!=='success')throw Error('required existing witness failed: '+id);
             return {id,job,status:'passed'};

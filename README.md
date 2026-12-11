@@ -73,7 +73,8 @@ Rhizomatic is not a database. A database is one machine you can build on it.
 The specification ([spec/](spec), start at [SPEC-0](spec/00-overview.md)) and four independent
 implementations ("witnesses") checked against one shared suite of conformance vectors
 ([vectors/](vectors)). TypeScript and Rust cover Levels 0–4 against shared vectors. A separate
-HTTP probe checks cross-language convergence. Elixir and Haskell cover Level 0.
+HTTP probe checks cross-language convergence. Elixir, Haskell, Python and Go cover Levels 0–1;
+each was built at Level 1 from the spec and the vectors alone, with a guess log.
 [PROGRESS.md](PROGRESS.md) is the build log, and [For the Implementer](#for-the-implementer)
 gives the rules of engagement.
 
@@ -159,7 +160,7 @@ You may be a person. You may be a Claude instance reading this at the top of a f
 
 ## Status
 
-The TS/Rust witnesses also implement [command profile 1](spec/15-command.md): signed portable descriptions for durable retain and explicit evaluation, attributed signed outcomes, and four serialized construction/validation/execution/readback ports. [Command CI](contracts/command/CI.md) checks independent golden artifacts, real durable fault recovery, both mixed directions, seeded towers and exact replay. Elixir/Haskell retain their declared Level 0 scope. Full command acceptance additionally requires independent review of the exact source commit.
+The TS/Rust witnesses also implement [command profile 1](spec/15-command.md): signed portable descriptions for durable retain and explicit evaluation, attributed signed outcomes, and four serialized construction/validation/execution/readback ports. [Command CI](contracts/command/CI.md) checks independent golden artifacts, real durable fault recovery, both mixed directions, seeded towers and exact replay. Elixir, Haskell, Python and Go keep their declared Level 1 scope. Full command acceptance additionally requires independent review of the exact source commit.
 
 Specification draft **with four working witnesses**: TypeScript and Rust parity-verified
 byte-for-byte against shared vectors at every layer — canonical CBOR, content addressing (now
@@ -171,9 +172,10 @@ browser (the Rust one as WebAssembly). Cross-implementation HTTP federation is p
 (a Rust peer converging with a live TypeScript server to identical canonical digests). Gaps and
 contradictions found during implementation are recorded in per-spec ERRATA files
 (`spec/*.ERRATA.md`) — including genuine spec bugs the conformance suite caught — and every
-resolved erratum has been folded back into the spec documents themselves. The Elixir and Haskell
-witnesses implement Level 0 (the full format layer: canonical CBOR, content addressing, strict
-Ed25519, packs) as complete citizens at that level; the Haskell bring-up confirmed the folded
+resolved erratum has been folded back into the spec documents themselves. The Elixir, Haskell,
+Python and Go witnesses implement Levels 0–1 (the format layer: canonical CBOR, content addressing,
+strict Ed25519, packs; and the evaluation vectors of `vectors/l1-eval/`) as complete citizens at
+that level; the Haskell bring-up confirmed the folded
 errata now carry a new witness to first-try byte parity
 ([FINDINGS H1](implementations/haskell/FINDINGS.md)).
 The dream is old; this articulation of it is new. The arc that produced it — assembly language for data → portable IR → format-with-a-guaranteed-algebra → closed kernel with a sovereign userland — is preserved in the spec documents' structure itself, and the documents are the durable residue of that thinking.
