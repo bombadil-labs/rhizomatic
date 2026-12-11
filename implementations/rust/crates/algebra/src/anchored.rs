@@ -196,9 +196,10 @@ impl Analyzer<'_> {
             .and_then(|reg| reg.resolve(r))
             .map(|s| s.body.clone())
             .ok_or(UnanchoredReason::UnknownSchema)?;
+        // A name and a hash are kept apart: a schema may be named by another one's hash.
         let label = match r {
-            SchemaRef::Name(n) => n.clone(),
-            SchemaRef::Pinned(h) => h.clone(),
+            SchemaRef::Name(n) => format!("name:{n}"),
+            SchemaRef::Pinned(h) => format!("hash:{h}"),
         };
         let key = format!("{label}|{b:?}");
         if !self.seen.insert(key) {
@@ -239,7 +240,6 @@ impl Analyzer<'_> {
             } => {
                 check_str(Some(role))?;
                 self.walk(of, b)?;
-                self.schema(schema, b)?;
                 // Resolution applies the child's own reading (issue #23). An unknown one fails
                 // evaluation. A reading order holds no alias closure (ERRATA-5 R11): one that
                 // holds aliased is unanchored, as the evaluation refuses it.
@@ -250,7 +250,7 @@ impl Analyzer<'_> {
                 for p in child.map(reading_order_preds).unwrap_or_default() {
                     self.pred(p, b)?;
                 }
-                Ok(())
+                self.schema(schema, b)
             }
             Term::Fix {
                 schema,
@@ -272,7 +272,8 @@ impl Analyzer<'_> {
 
 /// Static check (SPEC-17 §5): is every place this term reads deltas tied to an entity it can name?
 /// Returns its static anchors (constant `inView` and `fix` entities), sorted.
-/// Referenced schema bodies are walked through the registry.
+/// Referenced schema bodies are walked through the registry. The first fault gives the reason, so
+/// the order of this walk is normative (SPEC-17 §5).
 pub fn anchor_analysis(
     term: &Term,
     registry: Option<&SchemaRegistry>,
