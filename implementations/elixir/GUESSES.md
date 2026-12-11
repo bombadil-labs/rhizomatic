@@ -833,7 +833,7 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
 ## Summary
 
 All 16 files of `vectors/l1-eval/` pass: 342 tests in `mix test`, the Level 0 tests included.
-`witness.json` now declares Level 1.
+`witness.json` still declares Level 0. See "Harness" below.
 
 Count of entries by the value of "What settled it" (50 entries, G1 to G50). An entry with two
 values counts under its first.
@@ -868,4 +868,21 @@ Three more that a careful witness can easily read the other way: G26 (`neq` acro
 
 ## Harness
 
-Nothing so far. CI results of the final head go into the pull request body.
+### H1: The materialization contract pins the Elixir witness at Level 0
+- Where: CI job "Contracts, inventories and harness tests", run 48704448776, head `9bb814fc`.
+- What happened: with `conformanceLevel: 1` in `witness.json`, the job failed:
+  `AssertionError [ERR_ASSERTION]: witness level changed elixir`, `0 !== 1`, at
+  `contracts/materialization/validate.mjs:219`.
+- What I read: the log, and only the tool file that it names, by `git show HEAD:` (the clean-room
+  command had removed it from the worktree). Line 219 compares each tower witness's `level` in
+  the materialization packet with `witness.json`. Line 165 also asserts
+  `p.boundaries.lower_level_witnesses_preserved` equals `{ elixir: 0, haskell: 0 }`. What I
+  learned: two pins under `contracts/materialization/` fix the Elixir level at 0.
+- What I did: I did not read the packet files, and I did not edit `contracts/`. Raising the level
+  changes a materialization boundary, which is a promise of the repository, and it needs reads
+  that the clean-room rule forbids. `witness.json` declares 0 again; its `levelNote` says that
+  every Level 1 file passes.
+- Proposed fix (for the steward): in one commit, set `conformanceLevel: 1`, the Elixir tower
+  `level` in the packet, `lower_level_witnesses_preserved.elixir`, and the literal at
+  `validate.mjs:165`. The rule "declare the highest level at which every vector file passes"
+  then holds.

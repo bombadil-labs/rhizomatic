@@ -1,4 +1,4 @@
-# Rhizomatic — Elixir witness (Level 1)
+# Rhizomatic — Elixir witness (Level 1 vectors, declared Level 0)
 
 The third witness. Built **from `spec/` + `vectors/` only** (issue #19's experiment: is the
 conformance suite sufficient to conform to?) — no file under `implementations/ts`,
@@ -6,10 +6,13 @@ conformance suite sufficient to conform to?) — no file under `implementations/
 [FINDINGS.md](FINDINGS.md) (the Level 0 log). Level 1 was built the same way, clean-room (issue
 #237): its guess log is [GUESSES.md](GUESSES.md). Keep it current if you extend this witness.
 
-Conformance level: **1** (SPEC-0 §5.1, Evaluator) — Level 0 (parse, canonically serialize,
-content-address, sign/verify, pack) plus every file of `vectors/l1-eval/`: the operator algebra,
-HyperSchemas, resolution, `aliased` (SPEC-9) and anchored reads (SPEC-17). See
-[witness.json](witness.json). L2+ only when a consumer needs it.
+Conformance: every file of `vectors/l1-eval/` passes (SPEC-0 §5.1 Level 1, Evaluator): the
+operator algebra, HyperSchemas, resolution, `aliased` (SPEC-9) and anchored reads (SPEC-17), on
+top of Level 0 (parse, canonically serialize, content-address, sign/verify, pack). The declared
+level in [witness.json](witness.json) stays **0**: the materialization contract pins it
+(`contracts/materialization/validate.mjs`, the `lower_level_witnesses_preserved` boundary and the
+tower witness levels). Raising it is a contract change for the steward (GUESSES, "Harness").
+L2+ only when a consumer needs it.
 
 ## Commands
 
