@@ -3,6 +3,7 @@ package eval
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"sort"
 
 	"github.com/bombadil-labs/rhizomatic/implementations/go/cbor"
@@ -254,6 +255,11 @@ func merge(fn string, cands []candidate) (cbor.Value, bool, error) {
 		total := 0.0
 		for _, x := range prims {
 			total += x.Num
+		}
+		// Finite claims can overflow. A View holds only finite numbers (SPEC-1 §2.1), so a sum
+		// whose fold is not finite is absent (SPEC-5 §3, ERRATA-5 R10, GUESSES.md G62).
+		if math.IsInf(total, 0) || math.IsNaN(total) {
+			return cbor.Value{}, false, nil
 		}
 		return cbor.Float(total), true, nil
 	case "and", "or":
