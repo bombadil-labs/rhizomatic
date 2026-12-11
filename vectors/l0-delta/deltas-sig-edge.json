@@ -198,5 +198,45 @@
     "sig": "c520b6aeb9ece717dba33fa4e4052f3dc3d0df12cd4e2e6f041ee785e9452f3e8bc8566e47c287110b2807d5d7f73550db0cf8227dbeffd258eec8774eb02e0f",
     "verdict": "invalid",
     "zip215Accepts": true
+  },
+  {
+    "name": "sig-edge-uppercase-sig",
+    "spec": "SPEC-1 §5 (sig is lowercase hex; ERRATA D19)",
+    "reason": "the control signature spelled in upper-case hex: the bytes verify, but the spelling is refused, never folded",
+    "claims": {
+      "timestamp": 777,
+      "validFrom": 777,
+      "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "pointers": [
+        {
+          "role": "case",
+          "target": "control-valid"
+        }
+      ]
+    },
+    "id": "1e20f2d5de8583b98d42053ad6da70cc214d05728fec54589ca6643e9608ad1f8d01",
+    "sig": "007F431D99938234494D379C6F62693BF145A8E2EA26FFDF5847BD29F31F8A10C1ECECEC669B8B3C828D19D7D2F9C0F3365E9CA9E811FAEEB185C1F32139BC04",
+    "verdict": "invalid",
+    "zip215Accepts": true
+  },
+  {
+    "name": "sig-edge-uppercase-author",
+    "spec": "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "reason": "test-key-1 spelled in upper-case hex and signed by that key: the bytes verify, but the spelling is refused, never folded",
+    "claims": {
+      "timestamp": 777,
+      "validFrom": 777,
+      "author": "ed25519:8A88E3DD7409F195FD52DB2D3CBA5D72CA6709BF1D94121BF3748801B40F6F5C",
+      "pointers": [
+        {
+          "role": "case",
+          "target": "uppercase-author"
+        }
+      ]
+    },
+    "id": "1e200a268011837f475c13d8fcfceadb1dacf47393bea0317d0f1fb55cb323ede68f",
+    "sig": "5626dbf23f3fca813ed619e44870cb91d2169d50e464b15eee6170f1b5f04eb4478a0c3c7ac10e0895e7709e301211c3951f712283916902e2d465be043fce07",
+    "verdict": "invalid",
+    "zip215Accepts": true
   }
 ]

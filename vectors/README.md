@@ -102,7 +102,8 @@ Attack order at L0:
    by clause. Do NOT delegate to your crypto library's default verifier: several cases are
    accepted by permissive (ZIP215-style) verifiers and MUST be refused, one mixed-torsion case
    must be *accepted*, and library notions of "strict" vary. Implement the five checks from the
-   spec text. (Each case carries an informative `zip215Accepts` flag.)
+   spec text. (Each case carries an informative `zip215Accepts` flag.) Two cases spell bytes that
+   verify in upper-case hex. SPEC-1 §5 names lowercase hex, so both are `invalid` (ERRATA D19).
 8. **`l0-delta/set-digest.json`** — delta-set ops + the D10 set digest (provisional; gates as
    such).
 9. **`l0-pack/`** — the pack round-trip (SPEC-8): byte-exact pack bytes and `packId`.

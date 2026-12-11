@@ -1,6 +1,6 @@
 {
   "spec": "SPEC-6 vNext §2 step 1",
-  "fixture": "vectors/principal/evidence.json",
+  "fixtures": ["vectors/principal/evidence.json", "vectors/l0-delta/deltas-sig-edge.json"],
   "cases": [
     {
       "name": "a verified loose delta proceeds to later gates",
@@ -60,6 +60,36 @@
       "candidate": "operatorRootDeclaration",
       "active": ["userRootDeclaration"],
       "refused": ["userRootDeclaration"],
+      "expected": "eligible"
+    },
+    {
+      "name": "an upper-case signature is invalid (SPEC-1 §5, ERRATA D19)",
+      "candidate": "userRootDeclaration",
+      "mutation": "upperCaseSignature",
+      "active": [],
+      "refused": [],
+      "expected": "invalid"
+    },
+    {
+      "name": "an upper-case copy of a held delta is invalid, not a duplicate",
+      "candidate": "userRootDeclaration",
+      "mutation": "upperCaseSignature",
+      "active": ["userRootDeclaration"],
+      "refused": [],
+      "expected": "invalid"
+    },
+    {
+      "name": "an upper-case author key is invalid (SPEC-1 §5, ERRATA D19)",
+      "candidate": "sig-edge-uppercase-author",
+      "active": [],
+      "refused": [],
+      "expected": "invalid"
+    },
+    {
+      "name": "the lower-case control of the spelling cases is eligible",
+      "candidate": "sig-edge-control-valid",
+      "active": [],
+      "refused": [],
       "expected": "eligible"
     }
   ]

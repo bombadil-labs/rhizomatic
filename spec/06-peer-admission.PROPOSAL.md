@@ -63,7 +63,8 @@ through verification and the peer's admission boundary.
 The pipeline is:
 
 1. Verify canonical bytes, ids, and signatures or signed-manifest coverage for the complete
-   proposed transfer. Apply the receiver's permanent refusal set on **every** entry path,
+   proposed transfer. A self-signed loose candidate whose author key or `sig` is not lowercase
+   hex is invalid (SPEC-1 §5, ERRATA D19). Apply the receiver's permanent refusal set on **every** entry path,
    including local append and foreign transfer, before any caller-selected guard. An id in that
    set cannot re-enter even when its erasure record is negated. Deduplicate ids already **admitted**
    before any guard or quota. A duplicate erasure id gets an outcome saying whether this peer

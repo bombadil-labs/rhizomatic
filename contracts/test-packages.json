@@ -50,6 +50,7 @@
     "test/peer-browser-entry.test.ts": "aggregate",
     "test/peer-bundle-entry-vectors.test.ts": "peer",
     "test/peer-durable-state-vectors.test.ts": "peer",
+    "test/peer-entry-hex-spelling.test.ts": "peer",
     "test/peer-erasure-filter-vectors.test.ts": "peer",
     "test/peer-guarded-transfer-vectors.test.ts": "peer",
     "test/peer-identity-vectors.test.ts": "peer",

@@ -230,3 +230,24 @@ substitutes U+FFFD. Byte-honesty (D16) holds on both sides of the bytes.
 No canonical bytes change. `vectors/l0-delta/deltas-text.json` pins the rule for all four
 witnesses: each case must encode to its bytes, and its bytes must decode and encode back unchanged.
 GPT-6.2 Astra found the fault in the review of PR #214.
+
+## D19 — A verifier refuses an author key or `sig` that is not lowercase hex (2026-12-11, issue #250)
+
+SPEC-1 §5 says that the author key and `sig` are lowercase hex. It did not say what a verifier
+answers for another spelling. The witnesses split. TypeScript `verifyDelta` and Rust
+`verify_delta` decode either case and answer `verified`. Elixir, Python and Go answer `invalid`.
+Haskell returned an error.
+
+**Decision.** A spelling that is not lowercase hex of the exact length names no key and no
+signature. Verification answers `invalid` and never folds the case. §5.1 holds the same rule for
+points and scalars: the boundary refuses and does not normalize.
+
+Two cases of `vectors/l0-delta/deltas-sig-edge.json` pin the rule for all six witnesses:
+`sig-edge-uppercase-sig` and `sig-edge-uppercase-author`. Each holds bytes that verify, spelled in
+upper case.
+
+**The legacy verifiers.** TypeScript `verifyDelta` and Rust `verify_delta` keep their answer for
+now. Journal and state readers call them on stored rows, so a change could refuse a store that
+opens today. The whole rule is `verifyCanonicalDelta` and `verify_canonical_delta`. Each of the two
+witnesses reads the L0 cases through it. The loose entry gate (SPEC-6 vNext §2 step 1) uses it
+too, so a peer admits no other spelling. Whether the legacy verifiers change is open.
