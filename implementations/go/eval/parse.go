@@ -563,6 +563,10 @@ type Term struct {
 	Entity      string    // fix
 	Bindings    map[string]delta.Target
 	HasBindings bool
+	Role        *StrMatch // expand
+	Reading     SchemaRef // expand
+	HasReading  bool      // expand: false for a legacy body
+	Resolve     *Schema   // resolve
 }
 
 // SchemaRef is a schema name, or a pinned term hash (SPEC-2 §9, SPEC-3 §6).
@@ -602,6 +606,8 @@ var termKeys = map[string][]string{
 	"group":     {"op", "key", "in"},
 	"prune":     {"op", "keep", "in"},
 	"fix":       {"op", "schema", "entity", "bindings"},
+	"expand":    {"op", "role", "schema", "reading", "in"},
+	"resolve":   {"op", "schema", "in"},
 }
 
 func parseTerm(v any, path string, site termSite) (*Term, error) {
@@ -717,6 +723,39 @@ func parseTerm(v any, path string, site termSite) (*Term, error) {
 		if raw == "all" {
 			t.KeepAll = true
 		} else if t.Keep, err = parseStrMatch(raw, child(path, "keep")); err != nil {
+			return nil, err
+		}
+		t.In, err = sub("in")
+		return t, err
+	case "expand":
+		raw, err := required(o, path, "role")
+		if err != nil {
+			return nil, err
+		}
+		if t.Role, err = parseStrMatch(raw, child(path, "role")); err != nil {
+			return nil, err
+		}
+		sv, err := required(o, path, "schema")
+		if err != nil {
+			return nil, err
+		}
+		if t.Schema, err = parseSchemaRef(sv, child(path, "schema")); err != nil {
+			return nil, err
+		}
+		if rv, ok := o.Get("reading"); ok {
+			if t.Reading, err = parseSchemaRef(rv, child(path, "reading")); err != nil {
+				return nil, err
+			}
+			t.HasReading = true
+		}
+		t.In, err = sub("in")
+		return t, err
+	case "resolve":
+		raw, err := required(o, path, "schema")
+		if err != nil {
+			return nil, err
+		}
+		if t.Resolve, err = parseSchema(raw, child(path, "schema")); err != nil {
 			return nil, err
 		}
 		t.In, err = sub("in")

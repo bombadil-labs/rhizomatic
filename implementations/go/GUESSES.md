@@ -493,7 +493,8 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - Readings: (a) every reject fails at parse; (b) a reject fails at parse or at evaluation.
 - My choice: (b). The test parses, then evaluates over the file's fixture, and wants an error.
 - What settled it: vector. The case's `reason` says "evaluation-time sort error, per E9 dynamic
-  sorting". Surprise: ERRATA-2 E17 still says the file holds "8 positive oracles + 3 fail-closed
+  sorting". A second surprise: the case gives no `root`, so `group` fails first, for want of a
+  root (E9), before any sort check can run. A witness with no sort check passes this case too. Surprise: ERRATA-2 E17 still says the file holds "8 positive oracles + 3 fail-closed
   rejects". It holds 4 cases and 4 rejects, after E24 removed `difference`.
 - Proposed spec text: in the README: "`rejects[]`: each term MUST fail, at parse time or with an
   evaluation error over the file's fixture." Correct the count in E17.
@@ -605,6 +606,64 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   serializer, so the term hash itself is settled. Which term a pin names is not.
 - What settled it: nothing. This witness has not run `schema-deltas.json` or a pinned vector.
 - Proposed spec text: "A pinned SchemaRef names the content address of the HyperSchema body."
+
+### G45: Is `props` required in a Schema?
+- Where: SPEC-5 §7; `eval/schema.go`, `parseSchema`.
+- The question: the term `{"op": "resolve", "schema": {"default": {...}}, ...}` has no `props`.
+- What the spec says: SPEC-5 §7 writes `Schema ::= { "props": { propName: Policy, ... }, "default":
+  Policy }`, with no `?` on `props`. Other optional keys in the same appendix carry a `?`.
+- Readings: (a) `props` is optional and means `{}`; (b) `props` is required.
+- My choice: (a). `default` stays required.
+- What settled it: contradiction. `eval-resolve.json`, case `pick-latest-superposed`, omits
+  `props`, and the grammar does not mark it optional.
+- Proposed spec text: `Schema ::= { "props"?: {...}, "default": Policy }`, and say whether an
+  absent `props` hashes like `{}`.
+
+### G46: What is a `readings` entry, and which bytes does a reading's content address hash?
+- Where: SPEC-2 §4.5, SPEC-3 §4; `eval/expand.go`, `NewReadings`; `eval/schema.go`.
+- The question: `eval-resolve.json` and `eval-expand.json` carry `readings`: objects
+  `{name, alg, props, default}`. The README does not describe them. An expanded entry carries
+  `"reading": <content address of the reading Schema>`. The hash could cover the whole object or
+  only the Schema `{props, default}`.
+- What the spec says: "The value of `reading` is the content address of the reading Schema".
+- Readings: (a) hash `{props, default}`; (b) hash `{name, alg, props, default}`.
+- My choice: (a). The Schema is `{props, default}`; `name` and `alg` are the wrapper.
+- What settled it: vector. `eval-expand.json` pins one `reading` hash, and (a) reproduces it.
+- Proposed spec text: describe `readings` in the README, and say: "A reading's content address
+  is the hash of the canonical CBOR of `{props, default}`, without `name` and `alg`."
+
+### G47: Does `absentAs` fill an absent result when entries exist?
+- Where: SPEC-5 §3 and §7; `eval/resolve.go`, `apply`.
+- The question: `absentAs(const, merge(sum))` over two string candidates. `sum` has no
+  candidates in its domain, so it is absent. The property has entries, so it is not "empty".
+- What the spec says: "`absentAs(Const, Policy)` // default for empty properties".
+- Readings: (a) the constant fills any absent result of `then`; (b) only a property with no
+  entries gets the constant; otherwise the property stays absent.
+- My choice: (a).
+- What settled it: nothing. `absent-as-default` in `eval-resolve.json` uses a property with no
+  entries, where the readings agree.
+- Proposed spec text: "`absentAs(c, p)` yields `c` whenever `p` yields absent."
+
+### G48: Is `all` over zero candidates absent, or the empty array?
+- Where: SPEC-5 §3 and §4; `eval/resolve.go`, `apply`.
+- The question: a property named in `props` with `all` has no entries.
+- What the spec says: "`pick` over zero entries yields *absent*". Nothing for `all`.
+- Readings: (a) absent; (b) `[]`.
+- My choice: (a), like `pick` and `conflicts`.
+- What settled it: nothing. No vector names an empty property under `all`.
+- Proposed spec text: "Every Policy over zero candidates yields absent, except under `absentAs`."
+
+### G49: Does `expand` expand a role-matching filing pointer?
+- Where: SPEC-2 §4.5, SPEC-5 §2.1; `eval/expand.go`, `expand`; `eval/resolve.go`, `render`.
+- The question: a delta files under the root with role `actor`, and `expand(role: exact actor)`
+  runs. The filing pointer's target is the root itself. `render` skips filing pointers.
+- What the spec says: "for each pointer whose role matches: replace the pointer's `EntityRef`
+  target". Filing pointers are "excluded" from candidates.
+- Readings: (a) expand it, and render it as a nested view; (b) expand it, but skip it in
+  rendering; (c) never expand a filing pointer.
+- My choice: (a). The expansion table wins over the filing rule.
+- What settled it: nothing. No vector expands a filing pointer.
+- Proposed spec text: "`expand` never expands a filing pointer", or the owner's choice.
 
 ## Harness
 

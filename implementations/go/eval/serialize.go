@@ -136,6 +136,14 @@ func (t *Term) Value() cbor.Value {
 			keep = t.Keep.value()
 		}
 		return cbor.Map(op, entry("keep", keep), entry("in", t.In.Value()))
+	case "expand":
+		e := []cbor.Entry{op, entry("role", t.Role.value()), entry("schema", t.Schema.value()), entry("in", t.In.Value())}
+		if t.HasReading {
+			e = append(e, entry("reading", t.Reading.value()))
+		}
+		return cbor.Map(e...)
+	case "resolve":
+		return cbor.Map(op, entry("schema", t.Resolve.Value()), entry("in", t.In.Value()))
 	}
 	// fix
 	e := []cbor.Entry{op, entry("schema", t.Schema.value()), entry("entity", cbor.Text(t.Entity))}
@@ -156,4 +164,55 @@ func (t *Term) Hash() (string, error) {
 		return "", err
 	}
 	return delta.ContentAddressHex(b), nil
+}
+
+func (o *Order) value() cbor.Value {
+	switch o.Arm {
+	case "lexById":
+		return cbor.Text("lexById")
+	case "byTimestamp", "byValidFrom":
+		dir := "asc"
+		if o.Desc {
+			dir = "desc"
+		}
+		return one(o.Arm, cbor.Text(dir))
+	case "byAuthorRank":
+		items := make([]cbor.Value, len(o.Rank))
+		for i, a := range o.Rank {
+			items[i] = cbor.Text(a)
+		}
+		return one(o.Arm, cbor.Array(items...))
+	case "byPred":
+		return one(o.Arm, cbor.Map(entry("pred", o.Pred.Value()), entry("then", o.Then.value())))
+	}
+	items := make([]cbor.Value, len(o.Chain))
+	for i, c := range o.Chain {
+		items[i] = c.value()
+	}
+	return one("chain", cbor.Array(items...))
+}
+
+func (p *Policy) value() cbor.Value {
+	switch p.Arm {
+	case "merge":
+		return one("merge", cbor.Text(p.Merge))
+	case "absentAs":
+		return one("absentAs", cbor.Map(entry("const", primValue(p.Const)), entry("then", p.Then.value())))
+	case "all":
+		e := []cbor.Entry{entry("order", p.Order.value())}
+		if p.Distinct {
+			e = append(e, entry("distinct", cbor.Bool(true)))
+		}
+		return one("all", cbor.Map(e...))
+	}
+	return one(p.Arm, cbor.Map(entry("order", p.Order.value())))
+}
+
+// Value returns the generic CBOR value of a schema: {props, default} (SPEC-5 §7).
+func (s *Schema) Value() cbor.Value {
+	props := make([]cbor.Entry, 0, len(s.Names))
+	for _, n := range s.Names {
+		props = append(props, entry(n, s.Props[n].value()))
+	}
+	return cbor.Map(entry("props", cbor.Map(props...)), entry("default", s.Default.value()))
 }

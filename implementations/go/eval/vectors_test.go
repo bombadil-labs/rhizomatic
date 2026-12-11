@@ -63,6 +63,13 @@ func runCases(t *testing.T, file string) {
 			t.Fatal(err)
 		}
 	}
+	var readings *eval.Readings
+	if rs, ok := f.Get("readings"); ok {
+		var err error
+		if readings, err = eval.NewReadings(vt.List(t, rs)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cases, _ := f.Get("cases")
 	for _, item := range vt.List(t, cases) {
 		c := vt.Obj(t, item)
@@ -78,7 +85,7 @@ func runCases(t *testing.T, file string) {
 				t.Errorf("%s: termHash %s, want %s (%v)", name, h, want, err)
 			}
 		}
-		env := eval.Env{Input: set, Registry: reg}
+		env := eval.Env{Input: set, Registry: reg, Readings: readings}
 		if root, ok := c.Get("root"); ok {
 			env.Root, env.HasRoot = root.(string), true
 		}
@@ -104,17 +111,42 @@ func runRejects(t *testing.T, file string) {
 	if f.Has("fixture") {
 		set = fixture(t, f)
 	}
+	var readings *eval.Readings
+	if rs, ok := f.Get("readings"); ok {
+		var err error
+		if readings, err = eval.NewReadings(vt.List(t, rs)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	rejects, _ := f.Get("rejects")
 	for _, item := range vt.List(t, rejects) {
 		c := vt.Obj(t, item)
+		name := vt.Str(t, c, "name")
+		// A reject carries its own schemas when it needs a registry; else the file's.
+		schemas, ok := c.Get("schemas")
+		if !ok {
+			schemas, ok = f.Get("schemas")
+		}
+		var reg *eval.Registry
+		if ok {
+			var err error
+			if reg, err = eval.NewRegistry(vt.List(t, schemas)); err != nil {
+				t.Logf("%s: refused at registry build: %v", name, err)
+				continue
+			}
+		}
 		tv, _ := c.Get("term")
 		term, err := eval.ParseTerm(tv)
 		if err != nil {
+			t.Logf("%s: refused at parse: %v", name, err)
 			continue
 		}
-		if _, err := eval.Eval(term, eval.Env{Input: set}); err == nil {
-			t.Errorf("%s: parsed and evaluated", vt.Str(t, c, "name"))
+		_, err = eval.Eval(term, eval.Env{Input: set, Registry: reg, Readings: readings})
+		if err == nil {
+			t.Errorf("%s: parsed and evaluated", name)
+			continue
 		}
+		t.Logf("%s: refused at evaluation: %v", name, err)
 	}
 }
 
@@ -130,3 +162,19 @@ func TestEvalHView(t *testing.T) { runCases(t, "l1-eval/eval-hview.json") }
 func TestEvalReflective(t *testing.T) { runCases(t, "l1-eval/eval-reflective.json") }
 
 func TestEvalHoles(t *testing.T) { runCases(t, "l1-eval/eval-holes.json") }
+
+func TestEvalResolve(t *testing.T) {
+	runCases(t, "l1-eval/eval-resolve.json")
+	runRejects(t, "l1-eval/eval-resolve.json")
+}
+
+func TestEvalExpand(t *testing.T) { runCases(t, "l1-eval/eval-expand.json") }
+func TestEvalBytes(t *testing.T)  { runCases(t, "l1-eval/eval-bytes.json") }
+func TestEvalDistinct(t *testing.T) {
+	runCases(t, "l1-eval/eval-distinct.json")
+	runRejects(t, "l1-eval/eval-distinct.json")
+}
+func TestEvalRelational(t *testing.T) {
+	runCases(t, "l1-eval/eval-relational.json")
+	runRejects(t, "l1-eval/eval-relational.json")
+}

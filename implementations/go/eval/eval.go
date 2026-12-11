@@ -17,6 +17,7 @@ type Sort int
 const (
 	SortDSet Sort = iota
 	SortHView
+	SortView
 )
 
 // Result is the value of a term: a delta set, or a hyperview.
@@ -25,6 +26,7 @@ type Result struct {
 	Set     *delta.Set
 	Negated map[string]bool // set only for the direct result of mask(annotate)
 	HView   *HView
+	View    cbor.Value
 }
 
 // HView is a hyperview: a root and its properties (SPEC-2 §2, §4.4).
@@ -35,8 +37,9 @@ type HView struct {
 
 // Entry is one HVEntry: a delta, tagged negated when the grouped operand was mask(annotate).
 type Entry struct {
-	Delta   delta.Delta
-	Negated bool
+	Delta    delta.Delta
+	Negated  bool
+	Expanded map[int]*Expansion // pointer index -> nested hyperview
 }
 
 // Env is the ambient state of an evaluation: the input set, the root, and the hole bindings.
@@ -46,6 +49,7 @@ type Env struct {
 	HasRoot  bool
 	Bindings map[string]delta.Target
 	Registry *Registry
+	Readings *Readings
 }
 
 // ValidAt returns the deltas of s that are valid at now (SPEC-1 §6, SPEC-2 §5).
@@ -127,6 +131,22 @@ func Eval(t *Term, env Env) (Result, error) {
 			}
 		}
 		return Result{Sort: SortHView, HView: out}, nil
+	case "expand":
+		return expand(t, env)
+	case "resolve":
+		in, err := Eval(t.In, env)
+		if err != nil {
+			return Result{}, err
+		}
+		if in.Sort != SortHView {
+			return Result{}, errors.New("eval: resolve needs a hyperview")
+		}
+		r := &resolver{env: env, readings: env.Readings.byName()}
+		v, err := r.resolve(t.Resolve, in.HView)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{Sort: SortView, View: v}, nil
 	case "fix":
 		body, err := env.Registry.Lookup(t.Schema)
 		if err != nil {
@@ -246,8 +266,11 @@ func group(key string, in Result, root string) *HView {
 
 // Canonical returns the canonical CBOR value of a result (SPEC-2 §5).
 func (r Result) Canonical() cbor.Value {
-	if r.Sort == SortHView {
+	switch r.Sort {
+	case SortHView:
 		return r.HView.Value()
+	case SortView:
+		return r.View
 	}
 	ids := r.Set.IDs()
 	if r.Negated == nil {
@@ -297,8 +320,12 @@ func (e Entry) Value() cbor.Value {
 	c := e.Delta.Claims
 	ptrs := make([]cbor.Value, len(c.Pointers))
 	for i, p := range c.Pointers {
+		target := p.Target.TargetValue()
+		if x, ok := e.Expanded[i]; ok {
+			target = x.Value()
+		}
 		ptrs[i] = cbor.Map(cbor.Entry{Key: "role", Value: cbor.Text(p.Role)},
-			cbor.Entry{Key: "target", Value: p.Target.TargetValue()})
+			cbor.Entry{Key: "target", Value: target})
 	}
 	claims := cbor.Map(
 		cbor.Entry{Key: "author", Value: cbor.Text(c.Author)},
