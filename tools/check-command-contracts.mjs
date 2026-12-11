@@ -37,7 +37,7 @@ function validate({cards,scenarios,plan,coverage,capabilities,bootstrap,towers,e
    if(evidence.requires_exact_commit!==true||evidence.requires_independent_review!==true||!equalSet(evidence.requires_existing_conformance,['ts','rust','elixir','haskell']))throw Error('missing external profile acceptance condition');
    if(!equalSet(Object.keys(evidence),['format','required_cases','requires_exact_commit','requires_independent_review','requires_existing_conformance']))throw Error('static profile self-certification is forbidden');
   }
-  if(['elixir','haskell'].includes(w.id)&&(w.conformance_level!==0||w.stages.length||w.state!=='not_implemented'))throw Error('lower witness capability changed');
+  if(['elixir','haskell'].includes(w.id)&&(w.conformance_level!==1||w.stages.length||w.state!=='not_implemented'))throw Error('lower witness capability changed');
   if(w.state==='supported'){
    if(!equalSet(w.stages,stageContracts)||!equalSet(Object.keys(w.stage_evidence??{}),stageContracts))throw Error('missing or unknown stage capability');
    for(const stage of towers.stages){const expected=selected.flatMap(f=>f.steps.map(step=>`${f.id}/${step.id??'command'}/${stage.id}`));if(!equalSet(w.stage_evidence[stage.contract],expected))throw Error('missing or duplicate executed stage case');}

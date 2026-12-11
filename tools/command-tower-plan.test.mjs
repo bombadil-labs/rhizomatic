@@ -15,8 +15,8 @@ function witness(id, contracts = stages.map(s => s.contract)) {
 }
 const caps = witnesses => ({ format: 'rhizomatic-command-capabilities/1', witnesses });
 const capabilities = caps([witness('ts'), witness('rust'),
-  { id: 'elixir', conformance_level: 0, state: 'not_implemented', profiles: [], stages: [] },
-  { id: 'haskell', conformance_level: 0, state: 'not_implemented', profiles: [], stages: [] }]);
+  { id: 'elixir', conformance_level: 1, state: 'not_implemented', profiles: [], stages: [] },
+  { id: 'haskell', conformance_level: 1, state: 'not_implemented', profiles: [], stages: [] }]);
 const input = { stages, capabilities, scenario: 'query_ephemeral', seed: 'fixed-seed' };
 const builds = { ts: 'test-build-ts', rust: 'test-build-rust' };
 const replay = (bundle, overrides = {}) => validateReplayPlan(bundle, { stages, capabilities, availableBuilds: builds, ...overrides });

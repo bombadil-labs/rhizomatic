@@ -162,7 +162,7 @@ function validate(p) {
     assert.equal(card.evidence_state, 'specified_not_run', `false owner evidence ${card.id}`);
   }
   dag(cards.map(c => ({ id: c.id, depends_on: c.allowed_dependencies })), 'owner');
-  assert.deepEqual(p.boundaries.lower_level_witnesses_preserved, { elixir: 0, haskell: 0 }, 'changed lower witness levels');
+  assert.deepEqual(p.boundaries.lower_level_witnesses_preserved, { elixir: 1, haskell: 1 }, 'changed lower witness levels');
   const contracts = p.api.contracts;
   unique(contracts.map(c => c.id), 'API contract');
   const byContract = new Map(contracts.map(c => [c.id, c]));
