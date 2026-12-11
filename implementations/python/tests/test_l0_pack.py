@@ -3,7 +3,7 @@
 import unittest
 
 from rhizomatic import cbor, pack
-from rhizomatic.delta import Claims, DeltaRef, EntityRef, Pointer, claims_from_json, make_delta
+from rhizomatic.delta import Claims, DeltaRef, EntityRef, Pointer, canonical_bytes, claims_from_json, make_delta
 
 from .support import load
 
@@ -24,6 +24,8 @@ class PackRoundTrip(unittest.TestCase):
         expected = sorted(deltas, key=lambda d: d.id)
         self.assertEqual([d.id for d in out], [d.id for d in expected])
         self.assertEqual([d.sig for d in out], [d.sig for d in expected])
+        # SPEC-8 section 4: each member rehydrates to its canonical bytes, byte for byte.
+        self.assertEqual([canonical_bytes(d.claims) for d in out], [canonical_bytes(d.claims) for d in expected])
         # Order of the input does not matter.
         self.assertEqual(pack.pack(list(reversed(deltas))), data)
 

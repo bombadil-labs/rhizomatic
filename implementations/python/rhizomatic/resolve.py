@@ -179,3 +179,22 @@ def resolve_view(schema, view: HView, ctx: Context):
         if value is not ABSENT:
             out[name] = value
     return out
+
+
+def view_to_json(value):
+    """SPEC-5 section 5: the JSON rendering of a View, for inspection. CBOR stays normative.
+
+    A bytes leaf renders as ``{"mime": ..., "value": <unpadded base64url>}``. Every other View is
+    already JSON data: a primitive, an array or an object.
+    """
+    from .delta import b64u_encode
+
+    if isinstance(value, dict):
+        if set(value) == {"mime", "value"} and isinstance(value["value"], bytes):
+            return {"mime": value["mime"], "value": b64u_encode(value["value"])}
+        return {k: view_to_json(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [view_to_json(v) for v in value]
+    if isinstance(value, (bytes, bytearray)):
+        raise EvalError("a bare byte string is not a View")
+    return value

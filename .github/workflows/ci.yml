@@ -233,7 +233,7 @@ jobs:
   python:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: Python witness (L0)
+    name: Python witness (L1)
     runs-on: ubuntu-latest
     defaults:
       run:

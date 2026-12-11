@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Callable, Iterable
 
 from . import cbor
-from .delta import Delta, content_address
+from .delta import Delta, DeltaError, content_address, delta_id
 
 
 class DeltaSet:
@@ -17,7 +17,12 @@ class DeltaSet:
             self.add(delta)
 
     def add(self, delta: Delta) -> bool:
-        """Add one delta. Returns False for a duplicate id."""
+        """Add one delta. Returns False for a duplicate id.
+
+        The id must recompute from the claims (SPEC-2 section 4.3: "Sets verify every id on insert").
+        """
+        if delta_id(delta.claims) != delta.id:
+            raise DeltaError("the id does not recompute from the claims")
         if delta.id in self._by_id:
             return False
         self._by_id[delta.id] = delta

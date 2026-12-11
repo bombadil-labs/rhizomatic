@@ -76,7 +76,11 @@ def _load(prefix: str, deltas: Iterable[Delta], entity: str, now: Optional[float
     view = evaluate(BOOTSTRAP_BODY, deltas, now=now, root=entity)
     entries = list(view.props.get("definition", {}).values())
     # ERRATA-3 S3: the latest by claimed timestamp; equal timestamps take the ascending id.
-    entries = [e for e in entries if any(p.role == prefix + ".defines" for p in e.delta.claims.pointers)]
+    # SPEC-3 section 5: the .defines pointer itself targets the entity, context "definition" (G46).
+    entries = [e for e in entries if any(
+        p.role == prefix + ".defines" and isinstance(p.target, EntityRef)
+        and p.target.id == entity and p.target.context == "definition"
+        for p in e.delta.claims.pointers)]
     if not entries:
         return None
     entries.sort(key=lambda e: (-e.delta.claims.timestamp, e.delta.id))

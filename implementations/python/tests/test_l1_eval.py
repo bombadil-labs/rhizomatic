@@ -7,7 +7,7 @@ from rhizomatic.eval import EvalError, canonical, evaluate
 from rhizomatic.registry import Registry, term_hash
 from rhizomatic.term import ParseError, parse_pred, parse_term
 
-from .l1 import fixture_deltas, load_l1
+from .l1 import assert_view, fixture_deltas, load_l1
 
 
 class EvalFiles(unittest.TestCase):
@@ -23,6 +23,8 @@ class EvalFiles(unittest.TestCase):
                     self.assertEqual(term_hash(term), case["termHash"])
                 result = evaluate(term, deltas, root=case.get("root"), registry=registry)
                 self.assertEqual(canonical(result).hex(), case["expectedCanonicalHex"])
+                if "expectedView" in case:
+                    assert_view(self, result, case["expectedView"])
                 if "leafProp" in case:
                     leaf = cbor.encode(result[case["leafProp"]]).hex()
                     self.assertEqual(leaf, case["leafCanonicalHex"])
@@ -232,6 +234,8 @@ class EvalTime(unittest.TestCase):
                 self.assertEqual(canonical(result).hex(), case["expectedCanonicalHex"])
                 if "expectedIds" in case:
                     self.assertEqual(sorted(result.deltas), case["expectedIds"])
+                if "expectedView" in case:
+                    assert_view(self, result, case["expectedView"])
         self.assertEqual(len(vector["expiringDefinitions"]), 2)
         for item in vector["expiringDefinitions"]:
             with self.subTest(item["kind"]):

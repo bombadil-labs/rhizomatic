@@ -179,8 +179,11 @@ correction in place.
   "is the lowercase hex of the 64-byte" signature.
 - Readings: (a) the verdict is "invalid". (b) uppercase hex decodes to the same key, so verify.
 - My choice: (a). A spelling that is not the lowercase form does not name a key.
-- What settled it: nothing. Input: the control case of `deltas-sig-edge.json` with the author
-  hex in uppercase.
+- What settled it: spec. SPEC-1 section 5 says the author of a signed delta "MUST be the string
+  `"ed25519:" + lowercase hex`" and that `sig` "is the lowercase hex". Another spelling breaks a
+  MUST, so the verdict is "invalid". The reviewer of PR #238 (GPT-6.2 Sol) pointed this out; I
+  first wrote "nothing". No vector holds the input: the control case of `deltas-sig-edge.json`
+  with the author hex in uppercase.
 - Proposed spec text: "A verifier MUST refuse an author or a `sig` that is not lowercase hex of
   the exact length." Add a vector.
 
@@ -384,7 +387,10 @@ correction in place.
 - Readings: (a) the first unknown key in authored order (`/key/a`). (b) `const` first, as a
   removed key with its own message.
 - My choice: (b): the parser looks for `const` before it looks for any other unknown key.
-- What settled it: contradiction between SPEC-2 section 8 and the vector. The vector wins.
+- What settled it: spec. ERRATA-2 E25 says "A current parser refuses `{"const": …}` in a group
+  key with the `unknown-key` kind at the `const` path", with no exception for a second key. I
+  first called this a contradiction with section 8. The reviewer of PR #238 (GPT-6.2 Sol)
+  showed that E25 decides it; the vector agrees.
 - Proposed spec text: "In a group key, the removed key `const` is reported before any other
   unknown key."
 
@@ -655,16 +661,17 @@ brief. The RFC 8032 and BLAKE3 test vectors in the tests come from those public 
 The witness passes every vector file of Level 0 (14 files) and of Level 1 (16 files).
 `witness.json` declares Level 1.
 
-Count of entries by "What settled it" (an entry with two values counts under the first):
+Count of entries by "What settled it" (an entry with two values counts under the first). After
+the review of PR #238, G13 and G27 moved to `spec`, and G45 and G46 were added:
 
 | Value | Count | Entries |
 |---|---|---|
-| spec | 6 | G1, G7, G9, G11, G12, G24 |
-| vector | 10 | G2, G14, G15, G18, G20, G25, G28, G34, G38, G43 |
-| nothing | 21 | G3, G4, G5, G8, G10, G13, G16, G19, G22, G23, G26, G29, G30, G32, G35, G36, G39, G40, G41, G42, G44 |
-| contradiction | 6 | G6, G17, G27, G31, G33, G37 |
+| spec | 8 | G1, G7, G9, G11, G12, G13, G24, G27 |
+| vector | 11 | G2, G14, G15, G18, G20, G25, G28, G34, G38, G43, G45 |
+| nothing | 21 | G3, G4, G5, G8, G10, G16, G19, G22, G23, G26, G29, G30, G32, G35, G36, G39, G40, G41, G42, G44, G46 |
+| contradiction | 5 | G6, G17, G31, G33, G37 |
 | blocked | 1 | G21 |
-| total | 44 | |
+| total | 46 | |
 
 The five guesses most likely to make two honest witnesses disagree:
 
@@ -687,3 +694,42 @@ filing pointer in a candidate), and G42 (the scope of an anchored read before or
 Places where the vectors themselves need a fix: the README's evaluation shape (G25), the missing
 `root` of four `eval-time.json` cases (G37), the missing fixture of `schema-deltas.json`
 `pinnedRef` (G38), and ERRATA-8 P4's stale `"version": 1` (G17).
+
+## After the review of PR #238
+
+### G45: How is a View's JSON rendering compared?
+- Where: SPEC-5 section 5; `vectors/README.md` (bytes values are base64url); every case with
+  `expectedView`; `rhizomatic/resolve.py`, `view_to_json`; `tests/l1.py`, `assert_view`.
+- The question: "Conformance vectors pin both a JSON rendering and the canonical hex". The
+  vectors write `1999` where the View holds the f64 1999.0, and `17.799999999999997` where a
+  printer can choose another spelling of the same f64. What exactly must equal what?
+- What the spec says: a bytes leaf renders as `{ "mime": …, "value": "<base64url>" }`. Nothing on
+  the text of numbers, or on key order.
+- Readings: (a) compare JSON text. (b) parse the pinned JSON (correctly rounded, SPEC-1 section
+  4.2) and compare values, with booleans, numbers and strings kept apart.
+- My choice: (b). Text equality would pin a number printer that the spec never names. Python
+  says `True == 1`, so the comparison tags each kind (G11).
+- What settled it: vector, for the structure and the base64url leaves (32 cases in
+  `eval-resolve`, `eval-bytes`, `eval-distinct` and `eval-time`). Nothing, for the text form.
+- Proposed spec text: "`expectedView` is compared as parsed JSON values, not as text. A bytes
+  leaf's `value` is unpadded canonical base64url."
+
+### G46: Which pointer makes a delta the definition of an entity?
+- Where: SPEC-3 section 5, ERRATA-3 S3 and S6; `rhizomatic/loader.py`, `_load`.
+- The question: the bootstrap gathers every delta filed under `definition` at the entity. A delta
+  can file there through another pointer, while its `.defines` pointer names another entity, or
+  names this entity with another context.
+- What the spec says: the layout `{ role: "rhizomatic.hyperschema.defines", target:
+  EntityRef(schemaEntity, context: "definition") }`. Nothing on a delta that holds a second
+  pointer, or two `.defines` pointers.
+- Readings: (a) any delta that the bootstrap files under `definition` and that holds some
+  `.defines` pointer. (b) only a delta whose `.defines` pointer itself targets the entity with
+  context `definition`.
+- My choice: (b). Reading (a) was my first code, and the reviewer of PR #238 showed that it loads
+  the definition of another entity. A delta with two `.defines` pointers, one of them right, still
+  counts; G39 decides what a malformed one does.
+- What settled it: nothing. No vector holds the input. My tests hold three:
+  `tests/test_review_238.py`, `LoaderChecksTheDefinesPointer`.
+- Proposed spec text: "A delta defines the entity E only through a `.defines` pointer whose
+  target is `EntityRef(E, context: "definition")`. A loader ignores every other delta that the
+  bootstrap gathers."

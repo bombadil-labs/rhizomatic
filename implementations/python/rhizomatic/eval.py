@@ -12,6 +12,7 @@ Results:
 
 from __future__ import annotations
 
+import math
 from typing import Dict, Iterable, Optional
 
 from . import cbor
@@ -462,8 +463,8 @@ def effective(deltas: Iterable[Delta], now: Optional[float]) -> Dict[str, Delta]
 def evaluate(term, deltas: Iterable[Delta], now: Optional[float] = None, root=None, registry=None,
              holes=None, alias=None, trace=None):
     """Evaluate a parsed term. ``now=None`` is a raw evaluation over every held delta."""
-    if now is not None and not isinstance(now, float):
-        raise EvalError("now must be a float")
+    if now is not None and (isinstance(now, bool) or not isinstance(now, float) or not math.isfinite(now)):
+        raise EvalError("now must be a finite float (SPEC-2 section 5)")
     input_set = effective(deltas, now)
     if alias is None:
         from .alias import alias_hook as alias  # SPEC-9: the default closure over the ambient input
