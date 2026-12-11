@@ -23,6 +23,10 @@ fn load() -> Value {
 }
 
 fn registry_of(schemas: &[Value]) -> SchemaRegistry {
+    registry_with(schemas, &[])
+}
+
+fn registry_with(schemas: &[Value], readings: &[Value]) -> SchemaRegistry {
     SchemaRegistry::build(
         schemas
             .iter()
@@ -32,7 +36,7 @@ fn registry_of(schemas: &[Value]) -> SchemaRegistry {
                 body: parse_term(&s["body"]).unwrap(),
             })
             .collect(),
-        vec![],
+        readings.iter().map(|r| parse_schema(r).unwrap()).collect(),
     )
     .unwrap()
 }
@@ -72,7 +76,18 @@ fn anchored_vectors() {
             .map(|id| name_of.get(id).cloned().unwrap_or_else(|| id.clone()))
             .collect()
     };
-    let registry = registry_of(doc["schemas"].as_array().unwrap());
+    let registry = registry_with(
+        doc["schemas"].as_array().unwrap(),
+        doc["readings"].as_array().unwrap(),
+    );
+    assert_eq!(
+        (
+            doc["analysisCases"].as_array().unwrap().len(),
+            doc["readings"].as_array().unwrap().len()
+        ),
+        (13, 1),
+        "eval-anchored.json analysis cases and readings"
+    );
 
     for c in doc["scopeCases"].as_array().unwrap() {
         let name = c["name"].as_str().unwrap();
@@ -155,7 +170,7 @@ fn property_registry() -> SchemaRegistry {
     ])
 }
 
-// ERRATA-5 R10: an aliased match in any order of a reading makes the read unanchored. Mirrors the
+// ERRATA-5 R11: an aliased match in any order of a reading makes the read unanchored. Mirrors the
 // reading-order cases of ../ts/test/anchored.test.ts.
 #[test]
 fn an_aliased_reading_order_is_unanchored() {

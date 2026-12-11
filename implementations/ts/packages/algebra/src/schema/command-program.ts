@@ -1,7 +1,7 @@
 // Complete selected-program closure validation. Semantic references belong to schema, not intake.
 import { unknownTermKind } from "../syntax/term-analysis.js";
 import type { Schema, Term, SchemaRefT, Order, Policy } from "../syntax/model.js";
-import type { Bindings, Pred, StrMatch } from "../syntax/pred.js";
+import { predHoldsAliased, type Bindings, type Pred, type StrMatch } from "../syntax/pred.js";
 import { schemaHash, termHash } from "../syntax/term-io.js";
 import { SchemaRegistry, type HyperSchema } from "./schema.js";
 export type CommandProgramDefinition =
@@ -30,6 +30,7 @@ interface Features {
   actsFor: boolean;
   badSort: boolean;
   contextualReading: boolean;
+  aliasedReading: boolean;
 }
 function features(definition: CommandProgramDefinition): Features {
   const result: Features = {
@@ -39,6 +40,7 @@ function features(definition: CommandProgramDefinition): Features {
     actsFor: false,
     badSort: false,
     contextualReading: false,
+    aliasedReading: false,
   };
   const hole = (v: unknown) => {
     if (typeof v === "object" && v !== null && "kind" in v && v.kind === "hole" && "name" in v)
@@ -90,6 +92,8 @@ function features(definition: CommandProgramDefinition): Features {
   const order = (o: Order): void => {
     if (o.kind === "byPred") {
       result.contextualReading ||= contextual(o.pred);
+      // A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11): refused in every profile.
+      result.aliasedReading ||= predHoldsAliased(o.pred);
       pred(o.pred);
       order(o.then);
     }
@@ -232,6 +236,7 @@ export function validateCommandProgram(
     const f = scans.get(id)!;
     if (
       f.badSort ||
+      f.aliasedReading ||
       (pureReadingOrders && f.contextualReading) ||
       (!allowPrincipal && f.actsFor) ||
       [...f.holes].some((h) => !environment.has(h)) ||

@@ -19496,7 +19496,7 @@
             }
           },
           "expected": {
-            "oracle": "The reading orders by a byPred whose role is aliased. A reading has no source, so the alias has no closure (ERRATA-5 R10). Two height entries make the order compare, so evaluation refuses: invalid-program. Admitted rows stay; nothing is written.",
+            "oracle": "The reading orders by a byPred whose role is aliased. A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11). Two height entries; the program is refused invalid-program before evaluation all the same. Admitted rows stay; nothing is written.",
             "artifact": {
               "format": "rhizomatic-command-artifact/1",
               "entryId": "1e2050ea65c96cd507d7b726f435e4d2d62b53b3e20cc833c6abd7e7482348b6b798",
@@ -19712,6 +19712,1216 @@
                 }
               ],
               "quotaUsed": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reading_order_aliased_one_entry",
+      "scenario": "definition_validity_and_version",
+      "execution": true,
+      "steps": [
+        {
+          "id": "command",
+          "context": {
+            "receiverSeed": "0101010101010101010101010101010101010101010101010101010101010101",
+            "callerSeed": "0202020202020202020202020202020202020202020202020202020202020202",
+            "definitionSeed": "0303030303030303030303030303030303030303030303030303030303030303",
+            "receivedAt": 10,
+            "boot": {
+              "configuration": {
+                "id": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56",
+                "claims": {
+                  "timestamp": 0,
+                  "validFrom": 0,
+                  "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                  "pointers": [
+                    {
+                      "role": "rhizomatic.command.kind",
+                      "target": "endpoint/1"
+                    },
+                    {
+                      "role": "rhizomatic.command.receiver",
+                      "target": {
+                        "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.caller",
+                      "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+                    },
+                    {
+                      "role": "rhizomatic.command.installed",
+                      "target": {
+                        "delta": "1e200299888fa1cc274c039762c624d385858705fceada49e78c7106ddf1226e085f"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.installed",
+                      "target": {
+                        "delta": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.quota",
+                      "target": 10
+                    },
+                    {
+                      "role": "rhizomatic.command.max-deltas",
+                      "target": 20
+                    },
+                    {
+                      "role": "rhizomatic.command.max-bytes",
+                      "target": 100000
+                    }
+                  ]
+                },
+                "sig": "a096846274bb02a1eacbd320d7f86ebcafa66adc4602cce5ccff6f984a749d15108daf4c3583c48ade85b5a670af9b13960e8c8b550492aabd2f68d86f04a203"
+              },
+              "declarations": [
+                {
+                  "id": "1e200299888fa1cc274c039762c624d385858705fceada49e78c7106ddf1226e085f",
+                  "claims": {
+                    "timestamp": 0,
+                    "validFrom": 0,
+                    "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.command.kind",
+                        "target": "operation/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.name",
+                        "target": {
+                          "id": "rhizomatic.command.retain"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.interpreter",
+                        "target": "rhizomatic.command.retain/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.input-contract",
+                        "target": "rhizomatic.command.retain/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.output-contract",
+                        "target": "rhizomatic.command.outcome/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.effect",
+                        "target": "admission"
+                      },
+                      {
+                        "role": "rhizomatic.command.replay",
+                        "target": "re-evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.dependencies",
+                        "target": "explicit-support/1"
+                      }
+                    ]
+                  },
+                  "sig": "187123d4664e2384b2e021c3705e9b8c0f8c87787608655fb17a2887965ee5fce7948734bb233bae0d2745f729c00f62964f593f562c2e2229101bf30887290e"
+                },
+                {
+                  "id": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5",
+                  "claims": {
+                    "timestamp": 0,
+                    "validFrom": 0,
+                    "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.command.kind",
+                        "target": "operation/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.name",
+                        "target": {
+                          "id": "rhizomatic.command.evaluate"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.interpreter",
+                        "target": "rhizomatic.command.evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.input-contract",
+                        "target": "rhizomatic.command.evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.output-contract",
+                        "target": "rhizomatic.command.outcome/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.effect",
+                        "target": "none"
+                      },
+                      {
+                        "role": "rhizomatic.command.replay",
+                        "target": "re-evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.dependencies",
+                        "target": "explicit-support/1"
+                      }
+                    ]
+                  },
+                  "sig": "897a7d08434f506c47039f69e78909069c8b81a6d4a13ef82f603f5250ac9a5e0a5a842ff8b3180a5ff48d22d0d40c7cb2c61c33b0d78345f6ac559a495ec500"
+                }
+              ]
+            },
+            "initialDeltas": [
+              {
+                "id": "1e20ae35583628833ba0c894f233b6b2f921e4144871bd4bac8d0fe7625d59988c47",
+                "claims": {
+                  "timestamp": 1,
+                  "validFrom": 1,
+                  "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                  "pointers": [
+                    {
+                      "role": "about",
+                      "target": {
+                        "id": "subject",
+                        "context": "height"
+                      }
+                    },
+                    {
+                      "role": "value",
+                      "target": 42
+                    }
+                  ]
+                },
+                "sig": "3d7c1fb27d0b35f47043e12d94e446aba829354ae4d302e6246e374c857da4eac827dbfb4cb7f6ef7e3680c7647c4468d194ba742e41b98b66a8b76e5cdf7801"
+              }
+            ],
+            "initialArrivedAt": 3,
+            "construction": {
+              "request": {
+                "claims": {
+                  "timestamp": 1,
+                  "validFrom": 1,
+                  "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+                  "pointers": [
+                    {
+                      "role": "rhizomatic.command.kind",
+                      "target": "request/1"
+                    },
+                    {
+                      "role": "rhizomatic.command.receiver",
+                      "target": {
+                        "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.configuration",
+                      "target": {
+                        "delta": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.operation",
+                      "target": {
+                        "delta": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.source",
+                      "target": "admitted"
+                    },
+                    {
+                      "role": "rhizomatic.command.root",
+                      "target": {
+                        "id": "subject"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.at",
+                      "target": 10
+                    },
+                    {
+                      "role": "rhizomatic.command.interpretation",
+                      "target": "core/1"
+                    },
+                    {
+                      "role": "rhizomatic.command.hyperschema",
+                      "target": {
+                        "delta": "1e204bf84cd114bd9c20c27c53d61cb79daf420abb03954d7fe2730321cda5ca6e7f"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.hyperschema-pin",
+                      "target": "1e20b8c3b0b1d28a76edfc06506215f95ecde58869faae53afc75c3b7c1b5fe87360"
+                    },
+                    {
+                      "role": "rhizomatic.command.schema",
+                      "target": {
+                        "delta": "1e20971053631bc3cc662addb1e842ce5f54af679a272a38e1e0ccab91cfca08fb26"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.schema-pin",
+                      "target": "1e20c1bfdc537ae635c4997af083321037760558c0f017277c06ba40d06f55017ebf"
+                    },
+                    {
+                      "role": "rhizomatic.command.bindings",
+                      "target": {
+                        "mime": "application/cbor",
+                        "value": "oA"
+                      }
+                    }
+                  ]
+                },
+                "seed": "0202020202020202020202020202020202020202020202020202020202020202"
+              },
+              "support": [
+                {
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.hyperschema.defines",
+                        "target": {
+                          "id": "fixture-gather",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.name",
+                        "target": "fixture.Generic"
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.term",
+                        "target": "a362696ea362696ea362696e65696e707574626f70646d61736b66706f6c6963796464726f70626f706673656c6563746470726564a16a686173506f696e746572a16c746172676574456e74697479a16376617264726f6f74626f706567726f7570636b65796f6279546172676574436f6e74657874"
+                      }
+                    ]
+                  },
+                  "seed": "0303030303030303030303030303030303030303030303030303030303030303"
+                },
+                {
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.schema.defines",
+                        "target": {
+                          "id": "fixture-reading",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.schema.name",
+                        "target": "fixture.Aliased"
+                      },
+                      {
+                        "role": "rhizomatic.schema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.schema.term",
+                        "target": "a26570726f7073a06764656661756c74a1647069636ba1656f72646572a166627950726564a26470726564a16a686173506f696e746572a164726f6c65a167616c6961736564a1646e616d656576616c7565647468656ea16b627954696d657374616d706464657363"
+                      }
+                    ]
+                  },
+                  "seed": "0303030303030303030303030303030303030303030303030303030303030303"
+                }
+              ]
+            }
+          },
+          "expected": {
+            "oracle": "The reading orders by a byPred whose role is aliased. A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11). One height entry, so no order compares; the program is refused invalid-program before evaluation all the same. Admitted rows stay; nothing is written.",
+            "artifact": {
+              "format": "rhizomatic-command-artifact/1",
+              "entryId": "1e2050ea65c96cd507d7b726f435e4d2d62b53b3e20cc833c6abd7e7482348b6b798",
+              "deltas": [
+                {
+                  "id": "1e2050ea65c96cd507d7b726f435e4d2d62b53b3e20cc833c6abd7e7482348b6b798",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.command.kind",
+                        "target": "request/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.receiver",
+                        "target": {
+                          "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.configuration",
+                        "target": {
+                          "delta": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.operation",
+                        "target": {
+                          "delta": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.source",
+                        "target": "admitted"
+                      },
+                      {
+                        "role": "rhizomatic.command.root",
+                        "target": {
+                          "id": "subject"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.at",
+                        "target": 10
+                      },
+                      {
+                        "role": "rhizomatic.command.interpretation",
+                        "target": "core/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.hyperschema",
+                        "target": {
+                          "delta": "1e204bf84cd114bd9c20c27c53d61cb79daf420abb03954d7fe2730321cda5ca6e7f"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.hyperschema-pin",
+                        "target": "1e20b8c3b0b1d28a76edfc06506215f95ecde58869faae53afc75c3b7c1b5fe87360"
+                      },
+                      {
+                        "role": "rhizomatic.command.schema",
+                        "target": {
+                          "delta": "1e20971053631bc3cc662addb1e842ce5f54af679a272a38e1e0ccab91cfca08fb26"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.schema-pin",
+                        "target": "1e20c1bfdc537ae635c4997af083321037760558c0f017277c06ba40d06f55017ebf"
+                      },
+                      {
+                        "role": "rhizomatic.command.bindings",
+                        "target": {
+                          "mime": "application/cbor",
+                          "value": "oA"
+                        }
+                      }
+                    ]
+                  },
+                  "sig": "21b2714715ee62ad4f4ba9e3b448c20c14d3f2cfb401e9ddb187775f799f19e41c28d8e88a9f75d3c9ca1a82f4909818d27dd88f12c45af62d6ef534c7ea600d"
+                },
+                {
+                  "id": "1e204bf84cd114bd9c20c27c53d61cb79daf420abb03954d7fe2730321cda5ca6e7f",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.hyperschema.defines",
+                        "target": {
+                          "id": "fixture-gather",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.name",
+                        "target": "fixture.Generic"
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.term",
+                        "target": "a362696ea362696ea362696e65696e707574626f70646d61736b66706f6c6963796464726f70626f706673656c6563746470726564a16a686173506f696e746572a16c746172676574456e74697479a16376617264726f6f74626f706567726f7570636b65796f6279546172676574436f6e74657874"
+                      }
+                    ]
+                  },
+                  "sig": "74c1de05e0ac6e277cec8141924634215f4eda5fb8a8d91283e5a9937dad8373f977722134dc07828c273207c3a57fb680ca25baf090c76da163623f87255c00"
+                },
+                {
+                  "id": "1e20971053631bc3cc662addb1e842ce5f54af679a272a38e1e0ccab91cfca08fb26",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.schema.defines",
+                        "target": {
+                          "id": "fixture-reading",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.schema.name",
+                        "target": "fixture.Aliased"
+                      },
+                      {
+                        "role": "rhizomatic.schema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.schema.term",
+                        "target": "a26570726f7073a06764656661756c74a1647069636ba1656f72646572a166627950726564a26470726564a16a686173506f696e746572a164726f6c65a167616c6961736564a1646e616d656576616c7565647468656ea16b627954696d657374616d706464657363"
+                      }
+                    ]
+                  },
+                  "sig": "12ce1a06d82bd22e21ff6882e70e1de997629e5804dfac140f09a35dd7bbf3d4da46060f8dc365d200bd6fe5a159ee70b2a52ce740cceb81bd067c6ca03ebe04"
+                }
+              ]
+            },
+            "outcome": {
+              "id": "1e20788d51f187dcfc0fb0931504e8fa4a9d3e2bae8aa5c15a192558a2afff9461b0",
+              "claims": {
+                "timestamp": 10,
+                "validFrom": 10,
+                "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                "pointers": [
+                  {
+                    "role": "rhizomatic.command.kind",
+                    "target": "outcome/1"
+                  },
+                  {
+                    "role": "rhizomatic.command.receiver",
+                    "target": {
+                      "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                    }
+                  },
+                  {
+                    "role": "rhizomatic.command.configuration",
+                    "target": {
+                      "delta": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56"
+                    }
+                  },
+                  {
+                    "role": "rhizomatic.command.request",
+                    "target": {
+                      "delta": "1e2050ea65c96cd507d7b726f435e4d2d62b53b3e20cc833c6abd7e7482348b6b798"
+                    }
+                  },
+                  {
+                    "role": "rhizomatic.command.status",
+                    "target": "refused"
+                  },
+                  {
+                    "role": "rhizomatic.command.result",
+                    "target": {
+                      "mime": "application/cbor",
+                      "value": "oWRjb2Rlb2ludmFsaWQtcHJvZ3JhbQ"
+                    }
+                  }
+                ]
+              },
+              "sig": "eb40eb2349b15a7aa884f13f5bf9f4806ac6aa51de90804dde64b173ec5a4ae8b5e7f83318f3ade9113b0edb4c3ebf0e7b4170508820cf03ad4724203437d50e"
+            },
+            "result": {
+              "status": "refused",
+              "bodyHex": "a164636f64656f696e76616c69642d70726f6772616d"
+            },
+            "observed": {
+              "head": "1e20a4d49e0e25937638e6243b1d262dfe022c5c32cd1cf32b0210f052ed5ce203ec",
+              "ids": [
+                "1e20ae35583628833ba0c894f233b6b2f921e4144871bd4bac8d0fe7625d59988c47"
+              ],
+              "arrivals": [
+                {
+                  "id": "1e20ae35583628833ba0c894f233b6b2f921e4144871bd4bac8d0fe7625d59988c47",
+                  "at": 3,
+                  "sequence": 1,
+                  "transfer": 1,
+                  "sender": "local"
+                }
+              ],
+              "quotaUsed": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reading_order_aliased_child_reading",
+      "scenario": "definition_validity_and_version",
+      "execution": true,
+      "steps": [
+        {
+          "id": "command",
+          "context": {
+            "receiverSeed": "0101010101010101010101010101010101010101010101010101010101010101",
+            "callerSeed": "0202020202020202020202020202020202020202020202020202020202020202",
+            "definitionSeed": "0303030303030303030303030303030303030303030303030303030303030303",
+            "receivedAt": 10,
+            "boot": {
+              "configuration": {
+                "id": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56",
+                "claims": {
+                  "timestamp": 0,
+                  "validFrom": 0,
+                  "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                  "pointers": [
+                    {
+                      "role": "rhizomatic.command.kind",
+                      "target": "endpoint/1"
+                    },
+                    {
+                      "role": "rhizomatic.command.receiver",
+                      "target": {
+                        "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.caller",
+                      "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+                    },
+                    {
+                      "role": "rhizomatic.command.installed",
+                      "target": {
+                        "delta": "1e200299888fa1cc274c039762c624d385858705fceada49e78c7106ddf1226e085f"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.installed",
+                      "target": {
+                        "delta": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.quota",
+                      "target": 10
+                    },
+                    {
+                      "role": "rhizomatic.command.max-deltas",
+                      "target": 20
+                    },
+                    {
+                      "role": "rhizomatic.command.max-bytes",
+                      "target": 100000
+                    }
+                  ]
+                },
+                "sig": "a096846274bb02a1eacbd320d7f86ebcafa66adc4602cce5ccff6f984a749d15108daf4c3583c48ade85b5a670af9b13960e8c8b550492aabd2f68d86f04a203"
+              },
+              "declarations": [
+                {
+                  "id": "1e200299888fa1cc274c039762c624d385858705fceada49e78c7106ddf1226e085f",
+                  "claims": {
+                    "timestamp": 0,
+                    "validFrom": 0,
+                    "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.command.kind",
+                        "target": "operation/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.name",
+                        "target": {
+                          "id": "rhizomatic.command.retain"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.interpreter",
+                        "target": "rhizomatic.command.retain/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.input-contract",
+                        "target": "rhizomatic.command.retain/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.output-contract",
+                        "target": "rhizomatic.command.outcome/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.effect",
+                        "target": "admission"
+                      },
+                      {
+                        "role": "rhizomatic.command.replay",
+                        "target": "re-evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.dependencies",
+                        "target": "explicit-support/1"
+                      }
+                    ]
+                  },
+                  "sig": "187123d4664e2384b2e021c3705e9b8c0f8c87787608655fb17a2887965ee5fce7948734bb233bae0d2745f729c00f62964f593f562c2e2229101bf30887290e"
+                },
+                {
+                  "id": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5",
+                  "claims": {
+                    "timestamp": 0,
+                    "validFrom": 0,
+                    "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.command.kind",
+                        "target": "operation/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.name",
+                        "target": {
+                          "id": "rhizomatic.command.evaluate"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.interpreter",
+                        "target": "rhizomatic.command.evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.input-contract",
+                        "target": "rhizomatic.command.evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.output-contract",
+                        "target": "rhizomatic.command.outcome/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.effect",
+                        "target": "none"
+                      },
+                      {
+                        "role": "rhizomatic.command.replay",
+                        "target": "re-evaluate/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.dependencies",
+                        "target": "explicit-support/1"
+                      }
+                    ]
+                  },
+                  "sig": "897a7d08434f506c47039f69e78909069c8b81a6d4a13ef82f603f5250ac9a5e0a5a842ff8b3180a5ff48d22d0d40c7cb2c61c33b0d78345f6ac559a495ec500"
+                }
+              ]
+            },
+            "initialDeltas": [
+              {
+                "id": "1e20ae35583628833ba0c894f233b6b2f921e4144871bd4bac8d0fe7625d59988c47",
+                "claims": {
+                  "timestamp": 1,
+                  "validFrom": 1,
+                  "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                  "pointers": [
+                    {
+                      "role": "about",
+                      "target": {
+                        "id": "subject",
+                        "context": "height"
+                      }
+                    },
+                    {
+                      "role": "value",
+                      "target": 42
+                    }
+                  ]
+                },
+                "sig": "3d7c1fb27d0b35f47043e12d94e446aba829354ae4d302e6246e374c857da4eac827dbfb4cb7f6ef7e3680c7647c4468d194ba742e41b98b66a8b76e5cdf7801"
+              }
+            ],
+            "initialArrivedAt": 3,
+            "construction": {
+              "request": {
+                "claims": {
+                  "timestamp": 1,
+                  "validFrom": 1,
+                  "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+                  "pointers": [
+                    {
+                      "role": "rhizomatic.command.kind",
+                      "target": "request/1"
+                    },
+                    {
+                      "role": "rhizomatic.command.receiver",
+                      "target": {
+                        "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.configuration",
+                      "target": {
+                        "delta": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.operation",
+                      "target": {
+                        "delta": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.source",
+                      "target": "admitted"
+                    },
+                    {
+                      "role": "rhizomatic.command.root",
+                      "target": {
+                        "id": "subject"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.at",
+                      "target": 10
+                    },
+                    {
+                      "role": "rhizomatic.command.interpretation",
+                      "target": "core/1"
+                    },
+                    {
+                      "role": "rhizomatic.command.hyperschema",
+                      "target": {
+                        "delta": "1e201e810aa4ac23e0d72b72820c39e93fce01fe2a095adbd9bbd732a5773a500ec2"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.hyperschema-pin",
+                      "target": "1e2078946d340838736aafb3b71d1409f0485c217916ab6b410c74054e972072d885"
+                    },
+                    {
+                      "role": "rhizomatic.command.schema",
+                      "target": {
+                        "delta": "1e203eb583aa429d961d5c92de86668035289816faa5edccfba41d360afc6cbd51a7"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.schema-pin",
+                      "target": "1e2027afdd0a8a7fe6137b2c3247fce2cda15c20483739324577df784487044f3388"
+                    },
+                    {
+                      "role": "rhizomatic.command.definition",
+                      "target": {
+                        "delta": "1e204bf84cd114bd9c20c27c53d61cb79daf420abb03954d7fe2730321cda5ca6e7f"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.definition",
+                      "target": {
+                        "delta": "1e20971053631bc3cc662addb1e842ce5f54af679a272a38e1e0ccab91cfca08fb26"
+                      }
+                    },
+                    {
+                      "role": "rhizomatic.command.bindings",
+                      "target": {
+                        "mime": "application/cbor",
+                        "value": "oA"
+                      }
+                    }
+                  ]
+                },
+                "seed": "0202020202020202020202020202020202020202020202020202020202020202"
+              },
+              "support": [
+                {
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.hyperschema.defines",
+                        "target": {
+                          "id": "fixture-gather",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.name",
+                        "target": "fixture.AliasedChild"
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.term",
+                        "target": "a562696ea362696ea362696ea362696e65696e707574626f70646d61736b66706f6c6963796464726f70626f706673656c6563746470726564a16a686173506f696e746572a16c746172676574456e74697479a16376617264726f6f74626f706567726f7570636b65796f6279546172676574436f6e74657874626f7066657870616e6464726f6c65a1656578616374666e6f626f647966736368656d616f666978747572652e47656e657269636772656164696e676f666978747572652e416c6961736564"
+                      }
+                    ]
+                  },
+                  "seed": "0303030303030303030303030303030303030303030303030303030303030303"
+                },
+                {
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.schema.defines",
+                        "target": {
+                          "id": "fixture-reading",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.schema.name",
+                        "target": "fixture.Latest"
+                      },
+                      {
+                        "role": "rhizomatic.schema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.schema.term",
+                        "target": "a26570726f7073a06764656661756c74a1647069636ba1656f72646572a16b627954696d657374616d706464657363"
+                      }
+                    ]
+                  },
+                  "seed": "0303030303030303030303030303030303030303030303030303030303030303"
+                },
+                {
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.hyperschema.defines",
+                        "target": {
+                          "id": "fixture-gather",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.name",
+                        "target": "fixture.Generic"
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.term",
+                        "target": "a362696ea362696ea362696e65696e707574626f70646d61736b66706f6c6963796464726f70626f706673656c6563746470726564a16a686173506f696e746572a16c746172676574456e74697479a16376617264726f6f74626f706567726f7570636b65796f6279546172676574436f6e74657874"
+                      }
+                    ]
+                  },
+                  "seed": "0303030303030303030303030303030303030303030303030303030303030303"
+                },
+                {
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.schema.defines",
+                        "target": {
+                          "id": "fixture-reading",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.schema.name",
+                        "target": "fixture.Aliased"
+                      },
+                      {
+                        "role": "rhizomatic.schema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.schema.term",
+                        "target": "a26570726f7073a06764656661756c74a1647069636ba1656f72646572a166627950726564a26470726564a16a686173506f696e746572a164726f6c65a167616c6961736564a1646e616d656576616c7565647468656ea16b627954696d657374616d706464657363"
+                      }
+                    ]
+                  },
+                  "seed": "0303030303030303030303030303030303030303030303030303030303030303"
+                }
+              ]
+            }
+          },
+          "expected": {
+            "oracle": "The gather expands role nobody, so no pointer expands and its child reading fixture.Aliased is never applied. That reading orders by an aliased byPred, so the closure validator refuses the program invalid-program before evaluation (SPEC-5 §3, ERRATA-5 R11). Admitted rows stay; nothing is written.",
+            "artifact": {
+              "format": "rhizomatic-command-artifact/1",
+              "entryId": "1e20ce11b4c25c97812278177f602fa097fc501dff73f02775067c5571adde266d93",
+              "deltas": [
+                {
+                  "id": "1e20ce11b4c25c97812278177f602fa097fc501dff73f02775067c5571adde266d93",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.command.kind",
+                        "target": "request/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.receiver",
+                        "target": {
+                          "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.configuration",
+                        "target": {
+                          "delta": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.operation",
+                        "target": {
+                          "delta": "1e205202a5256eb474480af6f347f5ca8cb1c711692e67839dcfec5cfe538e9a20b5"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.source",
+                        "target": "admitted"
+                      },
+                      {
+                        "role": "rhizomatic.command.root",
+                        "target": {
+                          "id": "subject"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.at",
+                        "target": 10
+                      },
+                      {
+                        "role": "rhizomatic.command.interpretation",
+                        "target": "core/1"
+                      },
+                      {
+                        "role": "rhizomatic.command.hyperschema",
+                        "target": {
+                          "delta": "1e201e810aa4ac23e0d72b72820c39e93fce01fe2a095adbd9bbd732a5773a500ec2"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.hyperschema-pin",
+                        "target": "1e2078946d340838736aafb3b71d1409f0485c217916ab6b410c74054e972072d885"
+                      },
+                      {
+                        "role": "rhizomatic.command.schema",
+                        "target": {
+                          "delta": "1e203eb583aa429d961d5c92de86668035289816faa5edccfba41d360afc6cbd51a7"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.schema-pin",
+                        "target": "1e2027afdd0a8a7fe6137b2c3247fce2cda15c20483739324577df784487044f3388"
+                      },
+                      {
+                        "role": "rhizomatic.command.definition",
+                        "target": {
+                          "delta": "1e204bf84cd114bd9c20c27c53d61cb79daf420abb03954d7fe2730321cda5ca6e7f"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.definition",
+                        "target": {
+                          "delta": "1e20971053631bc3cc662addb1e842ce5f54af679a272a38e1e0ccab91cfca08fb26"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.command.bindings",
+                        "target": {
+                          "mime": "application/cbor",
+                          "value": "oA"
+                        }
+                      }
+                    ]
+                  },
+                  "sig": "e30d3a8ceda191076bcb5fa170ba78784dbbbd0482f0f98c56fb1ac8a622e5c054dc813add14eb1fe949fd7657bd53153c04e0af5d35fb078d00b0f9ac6fc10a"
+                },
+                {
+                  "id": "1e201e810aa4ac23e0d72b72820c39e93fce01fe2a095adbd9bbd732a5773a500ec2",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.hyperschema.defines",
+                        "target": {
+                          "id": "fixture-gather",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.name",
+                        "target": "fixture.AliasedChild"
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.term",
+                        "target": "a562696ea362696ea362696ea362696e65696e707574626f70646d61736b66706f6c6963796464726f70626f706673656c6563746470726564a16a686173506f696e746572a16c746172676574456e74697479a16376617264726f6f74626f706567726f7570636b65796f6279546172676574436f6e74657874626f7066657870616e6464726f6c65a1656578616374666e6f626f647966736368656d616f666978747572652e47656e657269636772656164696e676f666978747572652e416c6961736564"
+                      }
+                    ]
+                  },
+                  "sig": "c4dc4465ce3effa5b072db0cc817b8966ca055e9254ca8fb19aa919b677977827168416091e8d3d32de4f2f559d8c3f28e1dbf4b61bfdc8a0c198eff94401004"
+                },
+                {
+                  "id": "1e203eb583aa429d961d5c92de86668035289816faa5edccfba41d360afc6cbd51a7",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.schema.defines",
+                        "target": {
+                          "id": "fixture-reading",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.schema.name",
+                        "target": "fixture.Latest"
+                      },
+                      {
+                        "role": "rhizomatic.schema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.schema.term",
+                        "target": "a26570726f7073a06764656661756c74a1647069636ba1656f72646572a16b627954696d657374616d706464657363"
+                      }
+                    ]
+                  },
+                  "sig": "49cb9f520c3fb6605201552f21b04406fc87d3fb2df627e5ba97c67a725c0574fcded86d5b04f0264351a2804be70f1540ecc2bf5f16d81dd0b1e961a80fb30c"
+                },
+                {
+                  "id": "1e204bf84cd114bd9c20c27c53d61cb79daf420abb03954d7fe2730321cda5ca6e7f",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.hyperschema.defines",
+                        "target": {
+                          "id": "fixture-gather",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.name",
+                        "target": "fixture.Generic"
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.hyperschema.term",
+                        "target": "a362696ea362696ea362696e65696e707574626f70646d61736b66706f6c6963796464726f70626f706673656c6563746470726564a16a686173506f696e746572a16c746172676574456e74697479a16376617264726f6f74626f706567726f7570636b65796f6279546172676574436f6e74657874"
+                      }
+                    ]
+                  },
+                  "sig": "74c1de05e0ac6e277cec8141924634215f4eda5fb8a8d91283e5a9937dad8373f977722134dc07828c273207c3a57fb680ca25baf090c76da163623f87255c00"
+                },
+                {
+                  "id": "1e20971053631bc3cc662addb1e842ce5f54af679a272a38e1e0ccab91cfca08fb26",
+                  "claims": {
+                    "timestamp": 1,
+                    "validFrom": 1,
+                    "author": "ed25519:ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+                    "pointers": [
+                      {
+                        "role": "rhizomatic.schema.defines",
+                        "target": {
+                          "id": "fixture-reading",
+                          "context": "definition"
+                        }
+                      },
+                      {
+                        "role": "rhizomatic.schema.name",
+                        "target": "fixture.Aliased"
+                      },
+                      {
+                        "role": "rhizomatic.schema.alg",
+                        "target": 1
+                      },
+                      {
+                        "role": "rhizomatic.schema.term",
+                        "target": "a26570726f7073a06764656661756c74a1647069636ba1656f72646572a166627950726564a26470726564a16a686173506f696e746572a164726f6c65a167616c6961736564a1646e616d656576616c7565647468656ea16b627954696d657374616d706464657363"
+                      }
+                    ]
+                  },
+                  "sig": "12ce1a06d82bd22e21ff6882e70e1de997629e5804dfac140f09a35dd7bbf3d4da46060f8dc365d200bd6fe5a159ee70b2a52ce740cceb81bd067c6ca03ebe04"
+                }
+              ]
+            },
+            "outcome": {
+              "id": "1e20b6a04100e3745353c5b09da253adf5f32c892367b5c64206e3bcacd82411772f",
+              "claims": {
+                "timestamp": 10,
+                "validFrom": 10,
+                "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+                "pointers": [
+                  {
+                    "role": "rhizomatic.command.kind",
+                    "target": "outcome/1"
+                  },
+                  {
+                    "role": "rhizomatic.command.receiver",
+                    "target": {
+                      "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                    }
+                  },
+                  {
+                    "role": "rhizomatic.command.configuration",
+                    "target": {
+                      "delta": "1e207778aea62fecfdbce9940a72844ca78c50ce77f0f630255ba54d70c70fdead56"
+                    }
+                  },
+                  {
+                    "role": "rhizomatic.command.request",
+                    "target": {
+                      "delta": "1e20ce11b4c25c97812278177f602fa097fc501dff73f02775067c5571adde266d93"
+                    }
+                  },
+                  {
+                    "role": "rhizomatic.command.status",
+                    "target": "refused"
+                  },
+                  {
+                    "role": "rhizomatic.command.result",
+                    "target": {
+                      "mime": "application/cbor",
+                      "value": "oWRjb2Rlb2ludmFsaWQtcHJvZ3JhbQ"
+                    }
+                  }
+                ]
+              },
+              "sig": "ba7dc000beec799ee4e11307682edb70a0bf69427070c7ef70911cfcb1cce478bd32445a3dde153bee1bb2c6030089ae4a887cc5464803486287afa374274f0c"
+            },
+            "result": {
+              "status": "refused",
+              "bodyHex": "a164636f64656f696e76616c69642d70726f6772616d"
+            },
+            "observed": {
+              "head": "1e20a4d49e0e25937638e6243b1d262dfe022c5c32cd1cf32b0210f052ed5ce203ec",
+              "ids": [
+                "1e20ae35583628833ba0c894f233b6b2f921e4144871bd4bac8d0fe7625d59988c47"
+              ],
+              "arrivals": [
+                {
+                  "id": "1e20ae35583628833ba0c894f233b6b2f921e4144871bd4bac8d0fe7625d59988c47",
+                  "at": 3,
+                  "sequence": 1,
+                  "transfer": 1,
+                  "sender": "local"
+                }
+              ],
+              "quotaUsed": 1
             }
           }
         }

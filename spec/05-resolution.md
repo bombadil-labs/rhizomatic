@@ -115,6 +115,12 @@ Normative notes:
   also the versioning story: additive, parse-visible, no `alg` bump. Duplicate *multiplicity* is not
   lost upstream — the HyperView keeps every entry; count it via `merge(count)` alongside when "how
   many said so" matters.
+- **A reading order has no alias closure** (ERRATA-5 R11). A reading whose order holds a `byPred`
+  predicate with an `aliased` match anywhere inside it is refused, before any entry is compared.
+  The refusal depends on the reading alone, never on the entries, their number, a short-circuit or
+  the sort. `resolve` checks its own reading and the reading of each `expand` that its term reaches,
+  through the registry, before it evaluates anything. A SPEC-15 command refuses such a program
+  `invalid-program`.
 - `chain` is the composition form: compare by each member in turn, taking the first decisive
   comparison; a chain whose every member ties falls through to the structural `lexById` like any
   other order. A `chain` MUST be non-empty (an empty chain is a rejected term, not an identity).
@@ -196,7 +202,7 @@ Order      ::= { "byTimestamp": "desc"|"asc" }
 ## 8. Open Questions (L5)
 
 - `aliased` StrMatch: confirm static-expansion semantics and DAG-check interaction (alias chains must be acyclic).
-- `aliased` in a `byPred` order (issue #258): a reading has no input for the alias closure. ERRATA-5 R10 records the conflict, the interim refusal and the options.
+- `aliased` in a `byPred` order (issue #258): settled by the steward as ERRATA-5 R11 (§3). Open to the owner's review, and so is a parse-time refusal.
 - Schema composition: can schemas import/extend other schemas (a trust list shared across an org)? Likely yes via evolvable refs (SPEC-3 §6 semantics apply); needs vectors for the pin-recording requirement.
 - Standard library: a small set of blessed, pinned schemas (`latest`, `trusted(list)`, `surfaceAll`) shipped as conformance vectors so common cases are interoperable by hash.
 - Schema/vocabulary case-sensitivity ergonomics: spec says case-sensitive (SPEC-1 §2.1); lint guidance for the inevitable `Name`/`name` collisions.

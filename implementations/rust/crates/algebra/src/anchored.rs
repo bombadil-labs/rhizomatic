@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::eval::{eval_term, eval_term_at, EvalResult, MaskPolicy, PruneKeep, SchemaRef, Term};
 use crate::hview::HView;
 use crate::pred::{Bindings, EntityMatch, Pred, StrMatch};
-use crate::resolution::{Order, Policy, Schema};
+use crate::resolution::reading_order_preds;
 use crate::schema::SchemaRegistry;
 use crate::set::DeltaSet;
 pub use crate::set::DeltaSource;
@@ -163,41 +163,6 @@ fn check_str(m: Option<&StrMatch>) -> Walk {
     }
 }
 
-// The predicates of a reading's orders (ERRATA-5 R10). SPEC-9 §4.1 lets a byPred predicate hold
-// aliased, whose closure would read the source; SPEC-17 §5 says a reading order reads none. Until
-// the owner decides, such a read is unanchored.
-fn order_preds<'a>(o: &'a Order, out: &mut Vec<&'a Pred>) {
-    match o {
-        Order::ByPred { pred, then } => {
-            out.push(pred);
-            order_preds(then, out);
-        }
-        Order::Chain(orders) => {
-            for each in orders {
-                order_preds(each, out);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn policy_preds<'a>(p: &'a Policy, out: &mut Vec<&'a Pred>) {
-    match p {
-        Policy::AbsentAs { then, .. } => policy_preds(then, out),
-        Policy::Merge(_) => {}
-        Policy::Pick(o) | Policy::All(o, _) | Policy::Conflicts(o) => order_preds(o, out),
-    }
-}
-
-fn reading_preds(s: &Schema) -> Vec<&Pred> {
-    let mut out = Vec::new();
-    for p in s.props.values() {
-        policy_preds(p, &mut out);
-    }
-    policy_preds(&s.default, &mut out);
-    out
-}
-
 impl Analyzer<'_> {
     fn pred(&mut self, p: &Pred, b: Option<&Bindings>) -> Walk {
         match p {
@@ -276,12 +241,13 @@ impl Analyzer<'_> {
                 self.walk(of, b)?;
                 self.schema(schema, b)?;
                 // Resolution applies the child's own reading (issue #23). An unknown one fails
-                // evaluation.
+                // evaluation. A reading order holds no alias closure (ERRATA-5 R11): one that
+                // holds aliased is unanchored, as the evaluation refuses it.
                 let registry = self.registry;
                 let child = reading
                     .as_ref()
                     .and_then(|r| registry.and_then(|reg| reg.resolve_reading(r)));
-                for p in child.map(reading_preds).unwrap_or_default() {
+                for p in child.map(reading_order_preds).unwrap_or_default() {
                     self.pred(p, b)?;
                 }
                 Ok(())
@@ -295,7 +261,7 @@ impl Analyzer<'_> {
                 self.schema(schema, bindings.as_ref().or(b))
             }
             Term::Resolve { schema, of } => {
-                for p in reading_preds(schema) {
+                for p in reading_order_preds(schema) {
                     self.pred(p, b)?;
                 }
                 self.walk(of, b)

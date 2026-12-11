@@ -12,7 +12,7 @@ import { Reactor } from "../packages/peer/src/reactor/reactor.js";
 import { anchorAnalysis, scopeIds } from "../packages/algebra/src/resolve/anchored.js";
 import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
 import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
-import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, "../../../vectors/l1-eval/eval-anchored.json");
@@ -169,9 +169,32 @@ const schemas = [
     alg: 1,
     body: { op: "expand", role: { exact: "plant" }, schema: "PlantWithCuttings", in: leaf },
   },
+  {
+    // ERRATA-5 R11: the child's reading orders by an aliased role. A registered gather holds it.
+    name: "BedWithAliasedReading",
+    alg: 1,
+    body: {
+      op: "expand",
+      role: { exact: "plant" },
+      schema: "Plant",
+      reading: "AliasedChild",
+      in: leaf,
+    },
+  },
+];
+const aliasedRole = { hasPointer: { role: { aliased: { name: "value" } } } };
+// Registered readings (issue #23): the child's resolution Schema named by an expand.
+const readings = [
+  {
+    name: "AliasedChild",
+    alg: 1,
+    props: {},
+    default: { pick: { order: { byPred: { pred: aliasedRole, then: "lexById" } } } },
+  },
 ];
 const registry = SchemaRegistry.build(
   schemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
+  readings.map((r) => parseSchema(r)),
 );
 
 const NOW = 38;
@@ -222,8 +245,8 @@ const analysisCases: { name: string; term: unknown; expected: unknown }[] = [
     expected: { anchored: false, reason: "aliased" },
   },
   {
-    // A reading order reads no source (SPEC-17 §5), but SPEC-9 §4.1 lets its byPred predicate
-    // hold aliased, whose closure reads the input. ERRATA-5 R10: the read is unanchored.
+    // A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11): evaluation refuses it,
+    // and the analysis calls the read unanchored.
     name: "an aliased role in a reading order",
     term: {
       op: "resolve",
@@ -244,6 +267,62 @@ const analysisCases: { name: string; term: unknown; expected: unknown }[] = [
               },
             },
           },
+        },
+        default: { pick: { order: "lexById" } },
+      },
+      in: leaf,
+    },
+    expected: { anchored: false, reason: "aliased" },
+  },
+  {
+    // ERRATA-5 R11: the outer reading is plain; the child's registered reading is not.
+    name: "an aliased role in the reading of an expand",
+    term: {
+      op: "resolve",
+      schema: { default: { pick: { order: "lexById" } } },
+      in: {
+        op: "expand",
+        role: { exact: "plant" },
+        schema: "Plant",
+        reading: "AliasedChild",
+        in: leaf,
+      },
+    },
+    expected: { anchored: false, reason: "aliased" },
+  },
+  {
+    name: "an aliased role in the reading of an expand inside a registered gather",
+    term: {
+      op: "resolve",
+      schema: { default: { pick: { order: "lexById" } } },
+      in: { op: "fix", schema: "BedWithAliasedReading", entity: "bed:1" },
+    },
+    expected: { anchored: false, reason: "aliased" },
+  },
+  {
+    // SPEC-17 §5: a reading's properties are read in ascending name order, then its default.
+    // "z" comes first in the JSON; the aliased fault under "a" decides the reason.
+    name: "two faults in one reading: the first property by name decides",
+    term: {
+      op: "resolve",
+      schema: {
+        props: {
+          z: {
+            pick: {
+              order: {
+                byPred: {
+                  pred: {
+                    actsFor: {
+                      root: "ed25519:" + "11".repeat(32),
+                      policy: { kind: "exact", scope: "garden" },
+                    },
+                  },
+                  then: "lexById",
+                },
+              },
+            },
+          },
+          a: { pick: { order: { byPred: { pred: aliasedRole, then: "lexById" } } } },
         },
         default: { pick: { order: "lexById" } },
       },
@@ -350,6 +429,7 @@ const vectors = {
     })),
   },
   schemas,
+  readings,
   scopeCases,
   analysisCases,
   readCases,

@@ -215,8 +215,9 @@ boundary it MUST respect:
 ## 8. Open Questions
 
 - **`aliased` in a reading order (issue #258):** §4 makes the form legal in a `byPred` predicate,
-  but §4.1 needs an ambient input that a reading does not have. ERRATA-5 R10 records the
-  conflict, the interim refusal and the options.
+  but §4.1 needs an ambient input that a reading does not have. Settled by the steward on
+  2026-12-11 (ERRATA-5 R11, SPEC-5 §3): a reading order has no alias closure, and `aliased` there
+  is refused. Open to the owner's review.
 - **Slot-to-slot equivalence:** when two librarians mint parallel concepts, can a claim
   merge their slots (closure unions through declared slot identity)? Leaning yes, as a
   separate `rhizomatic.alias.sameSlot` claim walked exactly one hop, but it needs its own

@@ -12,8 +12,98 @@ defmodule Rhizomatic.Resolve do
 
   alias Rhizomatic.{Cbor, Eval, Pred, Registry}
 
+  @aliased_reading_order "aliased is not allowed in a reading order (ERRATA-5 R11)"
+
+  @doc """
+  The byPred predicates of a reading's orders: the properties in ascending
+  name order (bytewise, the canonical string order), then the default
+  (SPEC-17 §5).
+  """
+  def reading_preds(%{props: props, default: default}) do
+    policies = props |> Map.keys() |> Enum.sort() |> Enum.map(&Map.fetch!(props, &1))
+    Enum.flat_map(policies ++ [default], &policy_preds/1)
+  end
+
+  defp policy_preds({:absent_as, _, then}), do: policy_preds(then)
+  defp policy_preds({:merge, _}), do: []
+  defp policy_preds({:all, o, _}), do: order_preds(o)
+  defp policy_preds({_, o}), do: order_preds(o)
+
+  defp order_preds({:by_pred, p, then}), do: [p | order_preds(then)]
+  defp order_preds({:chain, orders}), do: Enum.flat_map(orders, &order_preds/1)
+  defp order_preds(_), do: []
+
+  defp holds_aliased?({:has_pointer, pp}), do: aliased?(pp.role) or aliased?(pp.context)
+
+  defp holds_aliased?({op, a, b}) when op in [:and, :or],
+    do: holds_aliased?(a) or holds_aliased?(b)
+
+  defp holds_aliased?({:not, a}), do: holds_aliased?(a)
+  defp holds_aliased?(_), do: false
+
+  defp aliased?({:aliased, _, _, _}), do: true
+  defp aliased?(_), do: false
+
+  # SPEC-5 §3, ERRATA-5 R11: a reading order has no alias closure. The
+  # refusal depends on the reading alone, never on the entries.
+  defp refuse_aliased_preds!(preds) do
+    if Enum.any?(preds, &holds_aliased?/1), do: Eval.fail(@aliased_reading_order)
+    :ok
+  end
+
+  @doc "Raise when an order of this reading holds `aliased` (ERRATA-5 R11)."
+  def refuse_aliased_reading!(schema), do: refuse_aliased_preds!(reading_preds(schema))
+
+  @doc """
+  Check every reading that a resolve applies before it evaluates anything:
+  its own, and the reading of each expand it reaches through the registry
+  (ERRATA-5 R11).
+  """
+  def refuse_aliased_readings!(term, reg) do
+    readings(term, reg, MapSet.new())
+    :ok
+  end
+
+  defp readings(:input, _reg, seen), do: seen
+  defp readings({:select, _, t}, reg, seen), do: readings(t, reg, seen)
+  defp readings({:mask, _, t}, reg, seen), do: readings(t, reg, seen)
+  defp readings({:group, _, t}, reg, seen), do: readings(t, reg, seen)
+  defp readings({:prune, _, t}, reg, seen), do: readings(t, reg, seen)
+
+  defp readings({op, l, r}, reg, seen) when op in [:union, :intersect],
+    do: readings(r, reg, readings(l, reg, seen))
+
+  defp readings({:resolve, s, t}, reg, seen) do
+    refuse_aliased_reading!(s)
+    readings(t, reg, seen)
+  end
+
+  defp readings({:expand, _role, ref, reading, t}, reg, seen) do
+    with r when r != nil <- reading, {:ok, s} <- Registry.fetch_reading(reg, r) do
+      refuse_aliased_reading!(s)
+    end
+
+    body(ref, reg, readings(t, reg, seen))
+  end
+
+  defp readings({:fix, ref, _, _}, reg, seen), do: body(ref, reg, seen)
+
+  defp body(ref, reg, seen) do
+    if MapSet.member?(seen, ref) do
+      seen
+    else
+      seen = MapSet.put(seen, ref)
+
+      case Registry.fetch_schema(reg, ref) do
+        {:ok, s} -> readings(s.body, reg, seen)
+        :error -> seen
+      end
+    end
+  end
+
   @doc "Resolve an HView under a parsed Schema; the View is an `{:obj, map}`."
   def resolve(schema, hv, ctx) do
+    refuse_aliased_reading!(schema)
     names = Enum.uniq(Map.keys(schema.props) ++ Map.keys(hv.props))
 
     obj =
@@ -36,6 +126,8 @@ defmodule Rhizomatic.Resolve do
   one property, with `root` for candidate extraction.
   """
   def apply_policy(policy, entries, root, ctx) do
+    refuse_aliased_preds!(policy_preds(policy))
+
     case policy do
       {:pick, order} ->
         case sorted(order, entries, ctx) do

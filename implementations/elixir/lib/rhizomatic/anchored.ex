@@ -5,7 +5,7 @@ defmodule Rhizomatic.Anchored do
   read with scope discovery.
   """
 
-  alias Rhizomatic.{Eval, Registry}
+  alias Rhizomatic.{Eval, Registry, Resolve}
 
   # ------------------------------------------------------------- scope
 
@@ -92,13 +92,21 @@ defmodule Rhizomatic.Anchored do
   defp walk({:group, _, t}, reg, env), do: walk(t, reg, env)
   defp walk({:prune, keep, t}, reg, env), do: all([strmatch(keep), walk(t, reg, env)])
   # A reading has no source, but a byPred order may hold aliased (SPEC-9 §4).
-  # ERRATA-5 R10 calls such a read unanchored (issue #258).
+  # ERRATA-5 R11 calls such a read unanchored (issue #258).
   defp walk({:resolve, s, t}, reg, env),
-    do: all(Enum.map(reading_preds(s), &pred(&1, reg, env)) ++ [walk(t, reg, env)])
+    do: all(Enum.map(Resolve.reading_preds(s), &pred(&1, reg, env)) ++ [walk(t, reg, env)])
 
-  defp walk({:expand, role, ref, _, t}, reg, env) do
+  # The child's own reading resolves its expansions. Its orders hold no alias
+  # closure (ERRATA-5 R11): an aliased one makes the read unanchored.
+  defp walk({:expand, role, ref, reading, t}, reg, env) do
+    child =
+      case reading && Registry.fetch_reading(reg, reading) do
+        {:ok, r} -> Enum.map(Resolve.reading_preds(r), &pred(&1, reg, env))
+        _ -> []
+      end
+
     case schema(reg, ref) do
-      {:ok, s} -> all([strmatch(role), walk(s.body, reg, env), walk(t, reg, env)])
+      {:ok, s} -> all([strmatch(role), walk(s.body, reg, env)] ++ child ++ [walk(t, reg, env)])
       {:unanchored, reason} -> {:error, reason}
     end
   end
@@ -121,18 +129,6 @@ defmodule Rhizomatic.Anchored do
       {:in_view, t, _, _} -> in_view(t, reg, env)
     end
   end
-
-  defp reading_preds(%{props: props, default: default}),
-    do: Enum.flat_map(Map.values(props) ++ [default], &policy_preds/1)
-
-  defp policy_preds({:absent_as, _, then}), do: policy_preds(then)
-  defp policy_preds({:merge, _}), do: []
-  defp policy_preds({:all, o, _}), do: order_preds(o)
-  defp policy_preds({_, o}), do: order_preds(o)
-
-  defp order_preds({:by_pred, p, then}), do: [p | order_preds(then)]
-  defp order_preds({:chain, orders}), do: Enum.flat_map(orders, &order_preds/1)
-  defp order_preds(_), do: []
 
   defp strmatch({:aliased, _, _, _}), do: {:error, "aliased"}
   defp strmatch(_), do: {:ok, []}

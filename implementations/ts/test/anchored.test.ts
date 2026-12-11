@@ -295,7 +295,7 @@ describe("anchor analysis (SPEC-17 §5)", () => {
     });
   }
 
-  // ERRATA-5 R10: an aliased match in any order of a reading makes the read unanchored.
+  // ERRATA-5 R11: an aliased match in any order of a reading makes the read unanchored.
   const byAliased = (where: "role" | "context") => ({
     byPred: { pred: { hasPointer: { [where]: { aliased: { name: "value" } } } }, then: "lexById" },
   });
@@ -374,6 +374,7 @@ const vectors = JSON.parse(
 ) as {
   fixture: { deltas: { name: string; id: string; claims: unknown }[] };
   schemas: { name: string; alg: number; body: unknown }[];
+  readings: unknown[];
   scopeCases: {
     name: string;
     entities: string[];
@@ -406,7 +407,11 @@ describe("l1-eval anchored vectors (SPEC-17)", () => {
   const names = (ids: readonly string[]) => ids.map((id) => nameOf.get(id) ?? id);
   const vectorRegistry = SchemaRegistry.build(
     vectors.schemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
+    vectors.readings.map((r) => parseSchema(r)),
   );
+  it("the file holds 13 analysis cases and 1 reading", () => {
+    expect([vectors.analysisCases.length, vectors.readings.length]).toEqual([13, 1]);
+  });
 
   for (const c of vectors.scopeCases) {
     it(`scope: ${c.name}`, () => {

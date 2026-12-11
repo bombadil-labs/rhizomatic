@@ -151,6 +151,19 @@ pub fn pred_contains_in_view(pred: &Pred) -> bool {
     }
 }
 
+/// Does the predicate hold an aliased StrMatch anywhere? A reading order may not (ERRATA-5 R11).
+pub(crate) fn pred_holds_aliased(pred: &Pred) -> bool {
+    match pred {
+        Pred::HasPointer(pp) => {
+            matches!(pp.role, Some(StrMatch::Aliased(_)))
+                || matches!(pp.context, Some(StrMatch::Aliased(_)))
+        }
+        Pred::And(l, r) | Pred::Or(l, r) => pred_holds_aliased(l) || pred_holds_aliased(r),
+        Pred::Not(p) => pred_holds_aliased(p),
+        _ => false,
+    }
+}
+
 // --- the canonical total order over primitives (ERRATA-2 E3) -------------------------------------
 
 fn type_rank(p: &Primitive) -> u8 {
@@ -212,20 +225,20 @@ fn compare_with(cmp: Cmp, subject: &Primitive, constant: &MatchConst) -> bool {
 
 // --- evaluation ------------------------------------------------------------------------------------
 
-pub fn str_match(m: &StrMatch, s: &str) -> bool {
-    match m {
+pub fn str_match(m: &StrMatch, s: &str) -> Result<bool, String> {
+    Ok(match m {
         StrMatch::Exact(v) => s == v,
         StrMatch::Prefix(v) => s.starts_with(v.as_str()),
         StrMatch::InSet(vs) => vs.iter().any(|v| v == s),
-        // Every consumer expands aliased against the ambient input first (SPEC-9 §4.1); reaching
-        // here is an evaluator bug, not bad data.
+        // Every consumer expands aliased against the ambient input first (SPEC-9 §4.1). A caller
+        // that has no closure gets the error that TS `strMatch` throws, never a panic (#258).
         StrMatch::Aliased(a) => {
-            unreachable!(
+            return Err(format!(
                 "aliased(\"{}\") must be expanded before matching (SPEC-9)",
                 a.name
-            )
+            ))
         }
-    }
+    })
 }
 
 fn val_match(m: &ValMatch, v: &Primitive) -> bool {
@@ -247,21 +260,9 @@ fn val_match(m: &ValMatch, v: &Primitive) -> bool {
     }
 }
 
-/// `str_match` where no closure expanded `aliased`, as in a reading order (ERRATA-5 R10): an
-/// unexpanded `aliased` is an error, as in TS `strMatch`. Never a panic on request input.
-fn try_str_match(m: &StrMatch, s: &str) -> Result<bool, String> {
-    match m {
-        StrMatch::Aliased(a) => Err(format!(
-            "aliased(\"{}\") must be expanded before matching (SPEC-9)",
-            a.name
-        )),
-        m => Ok(str_match(m, s)),
-    }
-}
-
 fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> Result<bool, String> {
     if let Some(m) = &p.role {
-        if !try_str_match(m, &ptr.role)? {
+        if !str_match(m, &ptr.role)? {
             return Ok(false);
         }
     }
@@ -294,7 +295,7 @@ fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> Result<bool,
             Target::Primitive(_) | Target::Bytes { .. } => None,
         };
         match ctx {
-            Some(c) if try_str_match(m, c)? => {}
+            Some(c) if str_match(m, c)? => {}
             _ => return Ok(false),
         }
     }
@@ -314,19 +315,10 @@ fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> Result<bool,
 
 /// Total and terminating: O(|delta|) per evaluation, no data dereference (SPEC-2 §3).
 /// root is the ambient root entity, consulted only by the root variable (E10).
-/// Every caller expands `aliased` and lowers `inView` and `actsFor` first; meeting one here is an
-/// evaluator bug, so it panics. A reading order has no closure: it calls `try_eval_pred`.
-pub fn eval_pred(pred: &Pred, delta: &Delta, root: Option<&str>) -> bool {
-    try_eval_pred(pred, delta, root).unwrap_or_else(|fault| panic!("{fault}"))
-}
-
-/// `eval_pred` that returns an error for an unexpanded `aliased`, an `actsFor` and an `inView`, as
-/// TS `evalPredOn` throws. It evaluates in the same order and stops at the same point.
-pub(crate) fn try_eval_pred(
-    pred: &Pred,
-    delta: &Delta,
-    root: Option<&str>,
-) -> Result<bool, String> {
+/// Every evaluator expands `aliased` and lowers `inView` and `actsFor` first. A caller that did not
+/// gets the error that TS `evalPredOn` throws, never a panic (#258). It evaluates in the same order
+/// as TS and stops at the same point.
+pub fn eval_pred(pred: &Pred, delta: &Delta, root: Option<&str>) -> Result<bool, String> {
     Ok(match pred {
         Pred::True => true,
         Pred::False => false,
@@ -350,9 +342,9 @@ pub(crate) fn try_eval_pred(
             }
             false
         }
-        Pred::And(l, r) => try_eval_pred(l, delta, root)? && try_eval_pred(r, delta, root)?,
-        Pred::Or(l, r) => try_eval_pred(l, delta, root)? || try_eval_pred(r, delta, root)?,
-        Pred::Not(p) => !try_eval_pred(p, delta, root)?,
+        Pred::And(l, r) => eval_pred(l, delta, root)? && eval_pred(r, delta, root)?,
+        Pred::Or(l, r) => eval_pred(l, delta, root)? || eval_pred(r, delta, root)?,
+        Pred::Not(p) => !eval_pred(p, delta, root)?,
         Pred::ActsFor { .. } => {
             return Err("actsFor requires an explicit principal resolver (SPEC-14)".to_string())
         }

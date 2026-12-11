@@ -24,7 +24,7 @@ const doc = JSON.parse(
   rejects: Array<{
     name: string;
     reason: string;
-    schemas: Array<{ name: string; alg: number; body: unknown }>;
+    schemas?: Array<{ name: string; alg: number; body: unknown }>;
     term: unknown;
   }>;
 };
@@ -53,13 +53,17 @@ describe("l1-eval resolve vectors (SPEC-5)", () => {
 
   // The legacy fate (issue #23): expansions under a reading-less body refuse to resolve.
   it("holds 1 reject", () => {
-    expect(doc.rejects).toHaveLength(1);
+    expect(doc.rejects).toHaveLength(3);
   });
   for (const r of doc.rejects) {
     it(`${r.name} — ${r.reason}`, () => {
-      const legacy = SchemaRegistry.build(
-        r.schemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
-      );
+      // A reject without its own registry reads the file's (vectors/README.md, "Rejects").
+      const legacy =
+        r.schemas === undefined
+          ? registry
+          : SchemaRegistry.build(
+              r.schemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
+            );
       expect(() =>
         evalTerm(parseTerm(r.term), fixtureSet, 1_000_000_000_000_000, undefined, legacy),
       ).toThrow(/reading/);

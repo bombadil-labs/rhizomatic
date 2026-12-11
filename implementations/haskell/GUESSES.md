@@ -550,7 +550,11 @@ next line of code. Entries are in the order I met them.
   analysis also walks the reading of each `expand`, since resolution applies it to the child.
 - Also open: what "the ambient input" of an alias closure is at the `resolve` boundary. SPEC-9
   §4.1 defines it for gather terms only. I use the input of the enclosing read.
-- What settled it: contradiction: the SPEC-17 §5 row against SPEC-9 §4.1 and SPEC-5 §3.
+- What settled it: contradiction: the SPEC-17 §5 row against SPEC-9 §4.1 and SPEC-5 §3. The
+  steward settled it on 2026-12-11 (issue #258, ERRATA-5 R11): a reading order has no alias
+  closure, so evaluation refuses such a reading before any entry is compared, and the analysis
+  calls the read unanchored. The properties are read in ascending name order, then the default.
+  The vectors pin both (`eval-resolve.json` rejects, `eval-anchored.json` analysis cases).
 - Proposed spec text: in the SPEC-17 §5 table, "`resolve`, reading orders: no source access,
   except a `byPred` predicate that holds `aliased`, which makes the read unanchored". In SPEC-9
   §4.1, "inside a Policy, the ambient input is the input of the read that resolves".

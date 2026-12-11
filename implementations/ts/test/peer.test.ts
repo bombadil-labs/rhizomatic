@@ -125,6 +125,36 @@ describe("federation (SPEC-6, ERRATA-6)", () => {
     expect(a.reactor.size).toBe(1);
   });
 
+  // Issue #258: an admission predicate meets one delta and no ambient input. An aliased match, an
+  // actsFor or an inView in it cannot be evaluated, so the peer admits nothing, never a crash.
+  for (const [name, pred] of [
+    ["an aliased role", { hasPointer: { role: { aliased: { name: "value" } } } }],
+    [
+      "an aliased context under not",
+      { not: { hasPointer: { context: { aliased: { name: "c" } } } } },
+    ],
+    [
+      "an actsFor",
+      {
+        actsFor: {
+          root: "ed25519:" + "11".repeat(32),
+          policy: { kind: "exact", scope: "garden" },
+        },
+      },
+    ],
+  ] as const) {
+    it(`admission with ${name}: the peer admits nothing (issue #258)`, () => {
+      const a = new Peer(seedA);
+      a.authorClaims(claim(1, "e", "c", "from A"));
+      a.authorClaims(claim(2, "e", "value", "also from A"));
+      const b = new Peer(seedB, undefined, parsePred(pred));
+      for (const d of a.offeredSet()) expect(b.admits(d)).toBe(false);
+      const report = b.pullFrom(a);
+      expect([report.accepted, report.rejected]).toEqual([0, 2]);
+      expect(b.reactor.size).toBe(0);
+    });
+  }
+
   it("partition and heal: three peers converge through a relay", () => {
     const a = new Peer(seedA);
     const b = new Peer(seedB);

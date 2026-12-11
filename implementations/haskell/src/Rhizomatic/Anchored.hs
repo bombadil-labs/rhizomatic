@@ -16,6 +16,7 @@ import qualified Data.Set as S
 import qualified Data.Text as T
 import Rhizomatic.Delta (Claims (..), Pointer (..), Target (..))
 import Rhizomatic.Eval
+import Rhizomatic.Resolve (readingPreds)
 import Rhizomatic.Term
 
 -- | S(E) over the admitted set: every delta pointing at an entity of E, plus
@@ -80,19 +81,11 @@ anchorAnalysis reg t
         let holes' = maybe holes M.fromList binds
         (ent :) <$> walk (hsName hs : path) holes' (hsBody hs)
       TResolve sc i -> schemaA path holes sc >> walk path holes i
-    -- A reading order can read the source: a byPred predicate with an
-    -- aliased StrMatch computes its closure over the ambient input (GUESSES G37).
-    schemaA path holes sc = mapM_ (policyA path holes) (scDefault sc : map snd (scProps sc))
-    policyA path holes pol = case pol of
-      PoPick o -> orderA path holes o
-      PoAll o _ -> orderA path holes o
-      PoConflicts o -> orderA path holes o
-      PoMerge _ -> Right ()
-      PoAbsentAs _ next -> policyA path holes next
-    orderA path holes o = case o of
-      OByPred p next -> predA path holes p >> orderA path holes next
-      OChain os -> mapM_ (orderA path holes) os
-      _ -> Right ()
+    -- A reading order has no alias closure (ERRATA-5 R11): evaluation refuses
+    -- a byPred predicate with an aliased StrMatch, and the analysis calls the
+    -- read unanchored (GUESSES G37). The properties are read in ascending
+    -- name order, then the default (SPEC-17 §5).
+    schemaA path holes sc = mapM_ (predA path holes) (readingPreds sc)
     -- A schema already on the path is a reference cycle: the walk ends there.
     enter path sref = case lookupSchema reg sref of
       Nothing -> Left "unknown-schema"

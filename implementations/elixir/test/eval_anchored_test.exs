@@ -23,6 +23,10 @@ defmodule Rhizomatic.EvalAnchoredTest do
     end
   end
 
+  test "eval-anchored: the file holds 13 analysis cases and 1 reading" do
+    assert {length(@file_json["analysisCases"]), length(@file_json["readings"])} == {13, 1}
+  end
+
   for c <- @file_json["analysisCases"] do
     @c c
     test "eval-anchored analysis: #{c["name"]}" do

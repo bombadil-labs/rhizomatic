@@ -104,6 +104,21 @@ export function predContainsInView(pred: Pred): boolean {
   }
 }
 
+// Does the predicate hold an aliased StrMatch anywhere? A reading order may not (ERRATA-5 R11).
+export function predHoldsAliased(pred: Pred): boolean {
+  switch (pred.kind) {
+    case "hasPointer":
+      return pred.ppred.role?.kind === "aliased" || pred.ppred.context?.kind === "aliased";
+    case "and":
+    case "or":
+      return predHoldsAliased(pred.left) || predHoldsAliased(pred.right);
+    case "not":
+      return predHoldsAliased(pred.pred);
+    default:
+      return false;
+  }
+}
+
 // --- the canonical total order over primitives (ERRATA-2 E3) ------------------------------------
 
 const utf8 = new TextEncoder();

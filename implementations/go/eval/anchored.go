@@ -124,6 +124,15 @@ func (a *analyzer) term(t *Term, bindings map[string]delta.Target) {
 	case "expand":
 		a.strMatch(t.Role)
 		a.body(t.Schema, bindings)
+		// Resolution applies the child's own reading. Its orders hold no alias closure (ERRATA-5
+		// R11), so an aliased one makes the read unanchored, as evaluation refuses it.
+		if t.HasReading && a.reg != nil {
+			if name, _, err := a.reg.readingIndex().lookup(t.Reading); err == nil {
+				if s, ok := a.reg.readingIndex().byName()[name]; ok {
+					a.reading(s, bindings)
+				}
+			}
+		}
 	case "fix":
 		a.anchors[t.Entity] = true
 		b := bindings
@@ -133,9 +142,7 @@ func (a *analyzer) term(t *Term, bindings map[string]delta.Target) {
 		a.body(t.Schema, b)
 	case "resolve":
 		if t.Resolve != nil {
-			for _, p := range append([]*Policy{t.Resolve.Default}, policies(t.Resolve)...) {
-				a.policy(p, bindings)
-			}
+			a.reading(t.Resolve, bindings)
 		}
 	}
 	for _, sub := range []*Term{t.In, t.Left, t.Right} {
@@ -143,32 +150,11 @@ func (a *analyzer) term(t *Term, bindings map[string]delta.Target) {
 	}
 }
 
-func policies(s *Schema) []*Policy {
-	out := make([]*Policy, 0, len(s.Names))
-	for _, n := range s.Names {
-		out = append(out, s.Props[n])
-	}
-	return out
-}
-
-func (a *analyzer) policy(p *Policy, bindings map[string]delta.Target) {
-	for p != nil {
-		if p.Order != nil {
-			a.order(p.Order, bindings)
-		}
-		p = p.Then
-	}
-}
-
-func (a *analyzer) order(o *Order, bindings map[string]delta.Target) {
-	if o.Pred != nil {
-		a.pred(o.Pred, bindings)
-	}
-	if o.Then != nil {
-		a.order(o.Then, bindings)
-	}
-	for _, c := range o.Chain {
-		a.order(c, bindings)
+// reading walks the byPred predicates of a reading's orders: the properties in ascending name
+// order, then the default (SPEC-17 §5).
+func (a *analyzer) reading(s *Schema, bindings map[string]delta.Target) {
+	for _, p := range readingPreds(s) {
+		a.pred(p, bindings)
 	}
 }
 

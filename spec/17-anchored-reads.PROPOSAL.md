@@ -89,8 +89,13 @@ name. The static check below decides it. A term that fails the check is **unanch
 | `expand`, `fix` | allowed; each child root or `fix` entity is an anchor; an `aliased` role makes the term unanchored |
 | `prune` | allowed; an `aliased` keep makes the term unanchored |
 | `inView(term, …)` | allowed only when `term` is a `select` whose predicate is a conjunction with at least one usable pin: a conjunct `hasPointer{targetEntity: G}` where G is a literal entity id, a hole bound to a string at the read, or the ambient root `{var: "root"}`. An unbound hole, or a hole bound to a non-string, supplies no pin, so an unbound hole beside a literal pin leaves the term anchored at the literal. The first usable pin in conjunct order is the anchor. A literal entity or a bound hole is a **static anchor**; the ambient root is the dynamic anchor r. With no usable pin, the term is unanchored |
-| `resolve`, every reading order | no source access; an `aliased` match in a `byPred` predicate of a reading makes the term unanchored. The analysis reads the reading of a `resolve` and of each `expand` (ERRATA-5 R10, open) |
+| `resolve`, every reading order | no source access. A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11): an `aliased` match in a `byPred` predicate of a reading makes the term unanchored, reason `aliased`. The analysis reads the reading of a `resolve` and the reading of each `expand` |
 | `actsFor` | already refused by core/1 |
+
+The analysis reports the first fault it meets. Inside one reading it reads the properties in
+ascending name order (the canonical string order of SPEC-2 §3), then the default; inside one
+policy, its order, or the policy under `absentAs`; inside one order, a `byPred` predicate, then its
+`then`, and a `chain` from left to right (ERRATA-5 R11).
 
 A term's **static anchors** are the literal and bound-hole entities of its `inView` predicates and its `fix` entities. A constant or a bound hole always names an entity, even the entity named `root`; only
 `{var: "root"}` means the ambient root, which is a dynamic anchor. Its **dynamic anchors** at a root r over D are r and every entity at which the
@@ -218,8 +223,9 @@ text is SPEC-16 §4a.
     erasure reports it states exactly what it negates before it acts.
 - **Alias.** `aliased` needs a value-index first hop (`rhizomatic.alias.fragment == name`) to be
   anchored. Until then, an aliased term is unanchored.
-- **Alias in a reading order (issue #258).** SPEC-9 lets a `byPred` predicate hold `aliased`, but
-  a reading has no source. ERRATA-5 R10 records the conflict, the interim reading and the options.
+- **Alias in a reading order (issue #258).** Settled by the steward on 2026-12-11: a reading order
+  has no alias closure, and `aliased` there is refused (SPEC-5 §3, ERRATA-5 R11). The §5 table
+  says how the analysis treats it. Open to the owner's review.
 - **Maintained reads (M3).** Per-root scoped captures for install, refresh and read.
 - **Write side.** Loam's journal catch-up rereads the whole journal after a foreign write.
 - **Side finding (closed by slice R1b).** `isRootAnchored` ignores `aliased`, so an aliased

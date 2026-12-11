@@ -628,7 +628,7 @@ correction in place.
   `actsFor`: a reason of its own, or a parse refusal.
 - My choice: the four words of the vector. A DSet-sort term at the top is `result-sort`; a
   `resolve` is anchored when its operand is and no `byPred` order of its reading holds
-  `aliased` (issue #258, ERRATA-5 R10); `actsFor` gives the reason `actsFor`. The checks run
+  `aliased` (issue #258, ERRATA-5 R11); `actsFor` gives the reason `actsFor`. The checks run
   in term order, so the first fault in that walk is the reason.
 - What settled it: vector, for the four words and their cases, and for an aliased reading order
   (case "an aliased role in a reading order"). Nothing, for `actsFor` and the order of two faults. Input: `{"op": "resolve", "schema": ..., "in": <a plain gather>}`.

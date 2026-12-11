@@ -65,54 +65,61 @@ order, numeric collapse, bytes-leaf dedup incl. same-bytes-different-mime stayin
 mixed types, absentAs composition, and a no-distinct control proving default-off changes nothing;
 rejects: `distinct: false`, non-boolean, `distinct` on `pick`).
 
-## R10 — `aliased` in a reading order (2026-12-11, issue #258) — OPEN for the owner
+## R11 — A reading order has no alias closure (2026-12-11, issue #258)
 
-The spec texts disagree on a `byPred` predicate that holds `aliased`.
+Decided by the steward on 2026-12-11. Open to the owner's review.
 
-- SPEC-9 §4 makes `aliased` legal in every StrMatch position. So a `byPred` predicate of a
-  reading (SPEC-5 §3) can hold one.
-- SPEC-9 §4.1 computes the closure from the ambient evaluation input. `resolve` reads an HView
-  and has no delta set (SPEC-5 §2). No text names the input of a reading.
+**The rule.** A reading whose order holds a `byPred` predicate with an `aliased` match anywhere
+inside it is refused. The refusal is static: it depends on the reading alone. It never depends on
+the entries, their number, a short-circuit or the sort. SPEC-5 §3 states it.
+
+**The contradiction it settles.**
+
+- SPEC-9 §4 makes `aliased` legal in every StrMatch position, so in a `byPred` predicate too.
+- SPEC-9 §4.1 computes the closure from the ambient evaluation input. A reading has none:
+  `resolve` reads an HView, not a delta set (SPEC-5 §2).
 - SPEC-2 §3.1 says that policy predicates "are required to be closed".
 - SPEC-17 §5 says "`resolve`, every reading order: no source access".
-- SPEC-16 §1 calls the form native-valid. Only the SPEC-16 profile refuses it.
 
-Before this change:
+The settlement: a reading order has no alias closure, and `aliased` there is refused.
 
-- Both parsers accepted the form. Neither evaluator expanded it.
-- TypeScript threw when the order compared two entries. A SPEC-15 command evaluate was refused
-  `invalid-program`.
-- Rust panicked at the same point (`unreachable!` in `str_match`). A command evaluate crashed
-  the host.
-- The TypeScript and Rust anchor analyses did not read reading orders. They called such a read
-  anchored.
-- The Haskell witness expands the alias against the input of the read (its GUESSES G37).
+**Why static.** The first interim reading refused only when the `byPred` compared two entries.
+The review of #271 showed three ways that such a refusal is not deterministic across witnesses:
 
-The reading of this change, until the owner decides. It adds no capability.
+- One entry, or a decisive order before the `byPred`, gave a value, and two entries a refusal.
+- A short-circuit hid the alias in one witness. The other witness failed first on an unbound hole
+  (issue #259).
+- With an alias named after each entry, the first fault named a different alias in each witness,
+  because their sorts compare different pairs.
 
-- A reading order has no closure for `aliased`.
-- Evaluation refuses when the `byPred` compares two entries. Rust returns the error that
-  TypeScript throws. A command evaluate is refused `invalid-program`.
-- Any correct sort compares each pair that is adjacent in its result. So both witnesses refuse
-  the same inputs, whatever their sort algorithm.
-- With one entry, or with a decisive order before the `byPred`, the `byPred` never runs. Both
-  witnesses then answer. TypeScript answered so before this change.
-- The anchor analysis calls a read unanchored, reason `aliased`, when a `byPred` predicate of a
-  reading holds `aliased`. It reads the reading of a `resolve` and the reading of each `expand`.
-- The analysis refuses now. So a later ruling that lets the closure read the source cannot
-  change an anchored answer.
+**Where each witness checks.** The grammar still parses the form (SPEC-9 §4 is unchanged), so
+the check is at the first use:
 
-Pinned by `vectors/l1-eval/eval-anchored.json` ("an aliased role in a reading order") and by
-`vectors/command/execution.json` (`reading_order_aliased`). No vector pins native evaluation.
-The Haskell witness answers there where TypeScript and Rust refuse.
+- Evaluation of `resolve`: before anything is evaluated, the reading of the `resolve` and the
+  reading of each `expand` that the term reaches, through the registry.
+- `resolveView`, `applyPolicy` and `firstByOrder` (TS and Rust): before any entry is compared.
+- A SPEC-15 command program: the closure validator refuses `invalid-program`, in every profile.
+- The anchor analysis (SPEC-17 §5): such a read is unanchored, reason `aliased`. It reads the
+  reading of a `resolve` and of each `expand`.
 
-The options for the owner:
+The text is `aliased is not allowed in a reading order (ERRATA-5 R11)`. The vectors pin the
+refusal, the `invalid-program` kind of the command case and the `aliased` analysis reason. They
+do not pin the text.
 
-1. Refuse `aliased` inside a policy predicate at parse time, as `inView` is (SPEC-2 §3.1). The
-   one-entry answers above become refusals.
-2. Name the input of a reading: the input of the read that resolves, as Haskell does. The read
-   then stays unanchored.
-3. Keep this reading: legal at parse, refused when the `byPred` runs.
+**What changed in each witness.**
 
-Recommendation: option 1. SPEC-2 §3.1 already requires closed policy predicates. A refusal
-that depends on the number of entries is hard to predict.
+- TypeScript: a one-entry property, or a decisive earlier order, gave a value. It is refused now.
+  A command evaluate was refused `invalid-program` at evaluation; the validator refuses it now.
+- Rust: the evaluator panicked (`unreachable!`). It is refused now, as in TypeScript.
+- Python, Go, Haskell and Elixir each had their own answer at evaluation. Haskell expanded the
+  alias against the input of the read (its GUESSES G37). All four refuse statically now.
+
+**Vectors.** `vectors/l1-eval/eval-resolve.json`: the rejects `aliased-reading-order-one-entry`
+and `aliased-reading-order-of-an-expand-that-expands-nothing`. `vectors/l1-eval/eval-anchored.json`:
+four analysis cases (a `resolve` reading, an `expand` reading, an `expand` reading inside a
+registered gather, and two faults in one reading). `vectors/command/execution.json`:
+`reading_order_aliased` and `reading_order_aliased_one_entry`.
+
+**Not decided here.** Whether the parser should refuse the form, as it refuses `inView` in a
+policy predicate (SPEC-2 §3.1). That change would make the analysis cases above unparseable. It is
+for the owner.

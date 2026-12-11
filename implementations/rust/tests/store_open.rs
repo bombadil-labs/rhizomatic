@@ -58,7 +58,7 @@ use rhizomatic::store::{
     MAX_ARRIVAL_COUNTER,
 };
 use rhizomatic::store_open::{open_store, OpenOptions, StoreSchemes, UNKNOWN_SCHEME_MESSAGE};
-use rhizomatic::term_json::parse_term;
+use rhizomatic::term_json::{parse_schema, parse_term};
 use rhizomatic::types::{Claims, Delta, EntityRef, Pointer, Target};
 use serde_json::Value;
 
@@ -428,7 +428,12 @@ fn an_anchored_read_evaluates_over_a_fetched_scope() {
                 body: parse_term(&s["body"]).unwrap(),
             })
             .collect(),
-        vec![],
+        doc["readings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| parse_schema(r).unwrap())
+            .collect(),
     )
     .unwrap();
 

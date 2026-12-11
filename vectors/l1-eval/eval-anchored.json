@@ -597,6 +597,62 @@
           }
         }
       }
+    },
+    {
+      "name": "BedWithAliasedReading",
+      "alg": 1,
+      "body": {
+        "op": "expand",
+        "role": {
+          "exact": "plant"
+        },
+        "schema": "Plant",
+        "reading": "AliasedChild",
+        "in": {
+          "op": "group",
+          "key": "byTargetContext",
+          "in": {
+            "op": "select",
+            "pred": {
+              "hasPointer": {
+                "targetEntity": {
+                  "var": "root"
+                }
+              }
+            },
+            "in": {
+              "op": "mask",
+              "policy": "drop",
+              "in": "input"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "readings": [
+    {
+      "name": "AliasedChild",
+      "alg": 1,
+      "props": {},
+      "default": {
+        "pick": {
+          "order": {
+            "byPred": {
+              "pred": {
+                "hasPointer": {
+                  "role": {
+                    "aliased": {
+                      "name": "value"
+                    }
+                  }
+                }
+              },
+              "then": "lexById"
+            }
+          }
+        }
+      }
     }
   ],
   "scopeCases": [
@@ -831,6 +887,146 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "default": {
+            "pick": {
+              "order": "lexById"
+            }
+          }
+        },
+        "in": {
+          "op": "group",
+          "key": "byTargetContext",
+          "in": {
+            "op": "select",
+            "pred": {
+              "hasPointer": {
+                "targetEntity": {
+                  "var": "root"
+                }
+              }
+            },
+            "in": {
+              "op": "mask",
+              "policy": "drop",
+              "in": "input"
+            }
+          }
+        }
+      },
+      "expected": {
+        "anchored": false,
+        "reason": "aliased"
+      }
+    },
+    {
+      "name": "an aliased role in the reading of an expand",
+      "term": {
+        "op": "resolve",
+        "schema": {
+          "default": {
+            "pick": {
+              "order": "lexById"
+            }
+          }
+        },
+        "in": {
+          "op": "expand",
+          "role": {
+            "exact": "plant"
+          },
+          "schema": "Plant",
+          "reading": "AliasedChild",
+          "in": {
+            "op": "group",
+            "key": "byTargetContext",
+            "in": {
+              "op": "select",
+              "pred": {
+                "hasPointer": {
+                  "targetEntity": {
+                    "var": "root"
+                  }
+                }
+              },
+              "in": {
+                "op": "mask",
+                "policy": "drop",
+                "in": "input"
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "anchored": false,
+        "reason": "aliased"
+      }
+    },
+    {
+      "name": "an aliased role in the reading of an expand inside a registered gather",
+      "term": {
+        "op": "resolve",
+        "schema": {
+          "default": {
+            "pick": {
+              "order": "lexById"
+            }
+          }
+        },
+        "in": {
+          "op": "fix",
+          "schema": "BedWithAliasedReading",
+          "entity": "bed:1"
+        }
+      },
+      "expected": {
+        "anchored": false,
+        "reason": "aliased"
+      }
+    },
+    {
+      "name": "two faults in one reading: the first property by name decides",
+      "term": {
+        "op": "resolve",
+        "schema": {
+          "props": {
+            "z": {
+              "pick": {
+                "order": {
+                  "byPred": {
+                    "pred": {
+                      "actsFor": {
+                        "root": "ed25519:1111111111111111111111111111111111111111111111111111111111111111",
+                        "policy": {
+                          "kind": "exact",
+                          "scope": "garden"
+                        }
+                      }
+                    },
+                    "then": "lexById"
+                  }
+                }
+              }
+            },
+            "a": {
+              "pick": {
+                "order": {
+                  "byPred": {
+                    "pred": {
+                      "hasPointer": {
+                        "role": {
+                          "aliased": {
+                            "name": "value"
+                          }
+                        }
+                      }
+                    },
+                    "then": "lexById"
+                  }
                 }
               }
             }

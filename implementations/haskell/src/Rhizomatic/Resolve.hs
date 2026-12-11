@@ -10,13 +10,15 @@ module Rhizomatic.Resolve
     PredFn,
     resolveHView,
     applyPolicy,
+    readingPreds,
+    refuseAliasedReading,
     viewToCbor,
     viewBytes,
   )
 where
 
 import qualified Data.ByteString as B
-import Data.List (foldl', sortBy)
+import Data.List (foldl', sortBy, sortOn)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import qualified Data.Text as T
@@ -47,10 +49,52 @@ viewToCbor v = case v of
 viewBytes :: View -> B.ByteString
 viewBytes = encode . viewToCbor
 
+-- | The byPred predicates of a reading's orders: the properties in ascending
+-- name order (the canonical string order), then the default (SPEC-17 §5).
+readingPreds :: Schema -> [Pred]
+readingPreds sc = concatMap policyPreds (map snd (sortOn fst (scProps sc)) ++ [scDefault sc])
+
+policyPreds :: Policy -> [Pred]
+policyPreds pol = case pol of
+  PoPick o -> orderPreds o
+  PoAll o _ -> orderPreds o
+  PoConflicts o -> orderPreds o
+  PoMerge _ -> []
+  PoAbsentAs _ next -> policyPreds next
+
+orderPreds :: Order -> [Pred]
+orderPreds o = case o of
+  OByPred p next -> p : orderPreds next
+  OChain os -> concatMap orderPreds os
+  _ -> []
+
+holdsAliased :: Pred -> Bool
+holdsAliased p = case p of
+  PHas pp -> isAliased (ppRole pp) || isAliased (ppContext pp)
+  PAnd a b -> holdsAliased a || holdsAliased b
+  POr a b -> holdsAliased a || holdsAliased b
+  PNot a -> holdsAliased a
+  _ -> False
+  where
+    isAliased m = case m of
+      Just (SAliased _) -> True
+      _ -> False
+
+-- | SPEC-5 §3, ERRATA-5 R11: a reading order has no alias closure. The
+-- refusal depends on the reading alone, never on the entries.
+refuseAliasedPreds :: [Pred] -> Either String ()
+refuseAliasedPreds ps
+  | any holdsAliased ps = Left "aliased is not allowed in a reading order (ERRATA-5 R11)"
+  | otherwise = Right ()
+
+refuseAliasedReading :: Schema -> Either String ()
+refuseAliasedReading = refuseAliasedPreds . readingPreds
+
 -- | The View of an HView: every property named by the Schema, plus every
 -- HView property not named (through @default@); absent values are omitted.
 resolveHView :: PredFn -> Schema -> HView -> Either String View
 resolveHView pf sc hv = do
+  refuseAliasedReading sc
   let named = map fst (scProps sc)
       unnamed = [k | k <- M.keys (hvProps hv), k `notElem` named]
       jobs = [(k, pol) | (k, pol) <- scProps sc] ++ [(k, scDefault sc) | k <- unnamed]
@@ -59,7 +103,10 @@ resolveHView pf sc hv = do
 
 -- | SPEC-5 §2: one property's candidates under one Policy; Nothing is absent.
 applyPolicy :: PredFn -> Policy -> [HVEntry] -> T.Text -> Either String (Maybe View)
-applyPolicy pf pol entries root = case pol of
+applyPolicy pf pol entries root = refuseAliasedPreds (policyPreds pol) >> applyPolicy' pf pol entries root
+
+applyPolicy' :: PredFn -> Policy -> [HVEntry] -> T.Text -> Either String (Maybe View)
+applyPolicy' pf pol entries root = case pol of
   PoPick o -> do
     ordered <- orderEntries pf root o entries
     case ordered of

@@ -14,6 +14,92 @@ from .eval import Context, EvalError, HView, holds, order_key
 
 ABSENT = object()
 
+# SPEC-5 section 3, ERRATA-5 R11: a reading order has no alias closure.
+ALIASED_READING_ORDER = "aliased is not allowed in a reading order (ERRATA-5 R11)"
+
+
+def _order_preds(order, out):
+    if isinstance(order, dict) and "byPred" in order:
+        out.append(order["byPred"]["pred"])
+        _order_preds(order["byPred"]["then"], out)
+    elif isinstance(order, dict) and "chain" in order:
+        for each in order["chain"]:
+            _order_preds(each, out)
+
+
+def _policy_preds(policy, out):
+    if "absentAs" in policy:
+        _policy_preds(policy["absentAs"]["then"], out)
+    for arm in ("pick", "all", "conflicts"):
+        if arm in policy:
+            _order_preds(policy[arm]["order"], out)
+
+
+def reading_preds(schema):
+    """The byPred predicates of a reading's orders: the properties in ascending name order (UTF-8
+    bytes, the canonical string order), then the default (SPEC-17 section 5)."""
+    out = []
+    props = schema.get("props", {})
+    for name in sorted(props, key=lambda n: n.encode("utf-8")):
+        _policy_preds(props[name], out)
+    _policy_preds(schema["default"], out)
+    return out
+
+
+def _holds_aliased(pred) -> bool:
+    if not isinstance(pred, dict):
+        return False
+    if "hasPointer" in pred:
+        return any(isinstance(pred["hasPointer"].get(k), dict) and "aliased" in pred["hasPointer"][k]
+                   for k in ("role", "context"))
+    for arm in ("and", "or"):
+        if arm in pred:
+            return any(_holds_aliased(p) for p in pred[arm])
+    if "not" in pred:
+        return _holds_aliased(pred["not"])
+    return False
+
+
+def refuse_aliased_reading(schema):
+    """The refusal depends on the reading alone, never on the entries (ERRATA-5 R11)."""
+    if any(_holds_aliased(p) for p in reading_preds(schema)):
+        raise EvalError(ALIASED_READING_ORDER)
+
+
+def registered_reading(registry, ref):
+    """The reading that an expand names, or None when the registry does not hold it."""
+    if registry is None or ref is None:
+        return None
+    if isinstance(ref, dict):
+        return registry.readings_by_hash.get(ref["pinned"])
+    found = registry.readings_by_name.get(ref)
+    return None if found is None else found[1]
+
+
+def refuse_aliased_readings(term, registry, seen=None):
+    """Check every reading that a resolve applies, before it evaluates anything: its own, and the
+    reading of each expand it reaches through the registry (ERRATA-5 R11)."""
+    seen = set() if seen is None else seen
+    if term == "input":
+        return
+    op = term["op"]
+    if op == "resolve":
+        refuse_aliased_reading(term["schema"])
+    if op == "expand":
+        reading = registered_reading(registry, term.get("reading"))
+        if reading is not None:
+            refuse_aliased_reading(reading)
+    if op in ("expand", "fix"):
+        ref = term["schema"]
+        key = ("pinned", ref["pinned"]) if isinstance(ref, dict) else ("name", ref)
+        body = None if registry is None else registry._lookup(ref)
+        if key not in seen and body is not None:
+            seen.add(key)
+            refuse_aliased_readings(body, registry, seen)
+    for key in ("in", "left", "right"):
+        if key in term:
+            refuse_aliased_readings(term[key], registry, seen)
+
 
 def _render_target(entry, index, pointer, ctx: Context):
     if index in entry.expansions:
@@ -166,6 +252,7 @@ def _distinct(values):
 
 
 def resolve_view(schema, view: HView, ctx: Context):
+    refuse_aliased_reading(schema)
     props = schema.get("props", {})
     out = {}
     for name, policy in props.items():

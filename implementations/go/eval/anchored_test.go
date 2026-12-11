@@ -48,7 +48,12 @@ func TestEvalAnchored(t *testing.T) {
 		return out
 	}
 	schemas, _ := f.Get("schemas")
-	reg, err := eval.NewRegistry(vt.List(t, schemas), nil)
+	rs, _ := f.Get("readings")
+	readings, err := eval.NewReadings(vt.List(t, rs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := eval.NewRegistry(vt.List(t, schemas), readings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +75,9 @@ func TestEvalAnchored(t *testing.T) {
 		}
 	}
 	ac, _ := f.Get("analysisCases")
+	if n := len(vt.List(t, ac)); n != 13 {
+		t.Errorf("eval-anchored.json holds %d analysis cases, want 13", n)
+	}
 	for _, item := range vt.List(t, ac) {
 		c := vt.Obj(t, item)
 		name := vt.Str(t, c, "name")

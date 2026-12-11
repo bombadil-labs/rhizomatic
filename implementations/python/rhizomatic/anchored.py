@@ -11,6 +11,7 @@ from typing import Dict, Iterable, Optional
 from .delta import Delta, DeltaRef, EntityRef
 from .eval import evaluate
 from .eval import NEGATES
+from .resolve import reading_preds, registered_reading
 
 
 class Source:
@@ -108,38 +109,24 @@ def _term(term, registry, holes, anchors, seen):
     if op == "expand":
         _strmatch(term["role"])
         _schema(term["schema"], registry, holes, anchors, seen)
+        # Resolution applies the child's own reading. Its orders hold no alias closure (ERRATA-5
+        # R11), so an aliased one makes the read unanchored, as evaluation refuses it.
+        reading = registered_reading(registry, term.get("reading"))
+        if reading is not None:
+            for pred in reading_preds(reading):
+                _pred(pred, registry, holes, anchors, seen)
     if op == "fix":
         anchors.add(term["entity"])
         env = dict(term["bindings"]) if "bindings" in term else holes
         _schema(term["schema"], registry, env, anchors, seen)
     if op == "resolve":
         # A byPred order may hold aliased (SPEC-9 section 4), but a reading has no source:
-        # ERRATA-5 R10 calls such a read unanchored (GUESSES.md G43).
-        for pred in _reading_preds(term["schema"]):
+        # ERRATA-5 R11 calls such a read unanchored (GUESSES.md G43).
+        for pred in reading_preds(term["schema"]):
             _pred(pred, registry, holes, anchors, seen)
     for key in ("in", "left", "right"):
         if key in term:
             _term(term[key], registry, holes, anchors, seen)
-
-
-def _reading_preds(schema):
-    policies = list(schema.get("props", {}).values()) + [schema["default"]]
-    orders, preds = [], []
-    while policies:
-        policy = policies.pop(0)
-        if "absentAs" in policy:
-            policies.append(policy["absentAs"]["then"])
-        for arm in ("pick", "all", "conflicts"):
-            if arm in policy:
-                orders.append(policy[arm]["order"])
-    while orders:
-        order = orders.pop(0)
-        if isinstance(order, dict) and "byPred" in order:
-            preds.append(order["byPred"]["pred"])
-            orders.append(order["byPred"]["then"])
-        if isinstance(order, dict) and "chain" in order:
-            orders.extend(order["chain"])
-    return preds
 
 
 def _schema(ref, registry, holes, anchors, seen):

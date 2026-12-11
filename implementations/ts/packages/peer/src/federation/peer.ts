@@ -21,6 +21,26 @@ export interface SyncReport {
 
 const ALL: Term = { kind: "input" };
 
+// An admission predicate meets one delta and no ambient input. So an aliased match (no closure),
+// an actsFor (no principal resolver) or an inView (no reflected set) in it can never be evaluated.
+// Such a predicate admits nothing, whatever the delta (issue #258).
+function evaluable(pred: Pred): boolean {
+  switch (pred.kind) {
+    case "hasPointer":
+      return pred.ppred.role?.kind !== "aliased" && pred.ppred.context?.kind !== "aliased";
+    case "and":
+    case "or":
+      return evaluable(pred.left) && evaluable(pred.right);
+    case "not":
+      return evaluable(pred.pred);
+    case "actsFor":
+    case "inView":
+      return false;
+    default:
+      return true;
+  }
+}
+
 export class Peer {
   readonly reactor = new Reactor();
   readonly author: string;
@@ -47,7 +67,8 @@ export class Peer {
   // own copy of the delta (`ownDelta`), once, and throws for a delta of the wrong shape.
   admits(d: Delta): boolean {
     const own = ownDelta(d);
-    return this.admission === undefined || evalPredOn(this.admission, own);
+    if (this.admission === undefined) return true;
+    return evaluable(this.admission) && evalPredOn(this.admission, own);
   }
 
   // The offered set: eval(lens, log) — lens fidelity is a tested invariant (F4).

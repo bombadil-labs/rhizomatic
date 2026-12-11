@@ -147,6 +147,32 @@ fn admission_policy_declines_unwanted_authors() {
     assert_eq!(a.reactor.len(), 1); // rejection is local; A unaffected
 }
 
+// Issue #258: an admission predicate meets one delta and no ambient input. An aliased match, an
+// actsFor or an inView in it cannot be evaluated, so the peer admits nothing, never a panic.
+// Mirrors the TS cases "admission with ...: the peer admits nothing".
+#[test]
+fn an_admission_predicate_that_cannot_be_evaluated_admits_nothing() {
+    let cases = [
+        json!({ "hasPointer": { "role": { "aliased": { "name": "value" } } } }),
+        json!({ "not": { "hasPointer": { "context": { "aliased": { "name": "c" } } } } }),
+        json!({ "actsFor": { "root": format!("ed25519:{}", "11".repeat(32)),
+                             "policy": { "kind": "exact", "scope": "garden" } } }),
+    ];
+    for pred in cases {
+        let mut a = Peer::new(SEED_A);
+        a.author_claims(1.0, ptrs("e", "c", "from A"));
+        a.author_claims(2.0, ptrs("e", "value", "also from A"));
+        let mut b = Peer::new(SEED_B);
+        b.admission = Some(parse_pred(&pred).unwrap());
+        for d in a.offered_set() {
+            assert!(!b.admits(&d), "{pred}");
+        }
+        let report = b.pull_from(&a);
+        assert_eq!((report.accepted, report.rejected), (0, 2), "{pred}");
+        assert_eq!(b.reactor.len(), 0, "{pred}");
+    }
+}
+
 #[test]
 #[allow(deprecated)] // the deprecated whole-set reactor methods are this test's oracle or subject
 fn partition_and_heal_through_a_relay() {

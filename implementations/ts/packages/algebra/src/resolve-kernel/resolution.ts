@@ -8,6 +8,7 @@ import {
   array,
   bool,
   bstr,
+  compareUtf8,
   decode,
   encode,
   float,
@@ -16,7 +17,7 @@ import {
 } from "../delta/cbor.js";
 import { bytesToHex } from "../delta/hash.js";
 import type { HVEntry, HView } from "../algebra/hview.js";
-import { comparePrimitives, evalPredOn } from "../syntax/pred.js";
+import { comparePrimitives, evalPredOn, predHoldsAliased, type Pred } from "../syntax/pred.js";
 import type { Primitive, Target } from "../delta/types.js";
 
 import type { BytesView, MergeFn, Order, Policy, Schema, View } from "../syntax/model.js";
@@ -29,6 +30,46 @@ function isBytesView(v: View): v is BytesView {
     !Array.isArray(v) &&
     (v as { value?: unknown }).value instanceof Uint8Array
   );
+}
+
+// --- reading orders (ERRATA-5 R11) -----------------------------------------------------------------
+
+// The byPred predicates of one order: each byPred, then its `then`; a chain left to right.
+function orderPredsInto(order: Order, out: Pred[]): void {
+  if (order.kind === "byPred") {
+    out.push(order.pred);
+    orderPredsInto(order.then, out);
+  } else if (order.kind === "chain") for (const each of order.orders) orderPredsInto(each, out);
+}
+
+function policyPredsInto(policy: Policy, out: Pred[]): void {
+  if (policy.kind === "absentAs") policyPredsInto(policy.then, out);
+  else if (policy.kind !== "merge") orderPredsInto(policy.order, out);
+}
+
+/**
+ * The byPred predicates of a reading's orders, in one fixed order: the properties in ascending
+ * name order (the canonical string order), then the default (SPEC-17 §5).
+ */
+export function readingOrderPreds(schema: Schema): Pred[] {
+  const out: Pred[] = [];
+  for (const name of [...schema.props.keys()].sort(compareUtf8))
+    policyPredsInto(schema.props.get(name)!, out);
+  policyPredsInto(schema.default, out);
+  return out;
+}
+
+/** The refusal of a reading order that holds `aliased` (SPEC-5 §3, ERRATA-5 R11). */
+const ALIASED_READING_ORDER = "aliased is not allowed in a reading order (ERRATA-5 R11)";
+
+// A reading order has no alias closure. The refusal depends on the reading alone.
+function refuseAliasedPreds(preds: readonly Pred[]): void {
+  if (preds.some(predHoldsAliased)) throw new Error(ALIASED_READING_ORDER);
+}
+
+/** Throws when an order of this reading holds `aliased` (SPEC-5 §3, ERRATA-5 R11). */
+export function refuseAliasedReading(schema: Schema): void {
+  refuseAliasedPreds(readingOrderPreds(schema));
 }
 
 // --- ordering (R3: every chain ends in an implicit lexById tiebreak) ------------------------------
@@ -80,6 +121,9 @@ function sortEntries(order: Order, entries: readonly HVEntry[]): HVEntry[] {
 
 /** Choose a candidate by the same Policy ordering used by resolution. */
 export function firstByOrder(order: Order, entries: readonly HVEntry[]): HVEntry | undefined {
+  const preds: Pred[] = [];
+  orderPredsInto(order, preds);
+  refuseAliasedPreds(preds);
   return sortEntries(order, entries)[0];
 }
 
@@ -293,6 +337,9 @@ export function applyPolicy(
   entries: readonly HVEntry[],
   root: string,
 ): { kind: "present"; value: View } | { kind: "absent" } {
+  const preds: Pred[] = [];
+  policyPredsInto(policy, preds);
+  refuseAliasedPreds(preds);
   const value = applyPolicyValue(policy, entries, root);
   return value === ABSENT ? { kind: "absent" } : { kind: "present", value };
 }
@@ -300,6 +347,7 @@ export function applyPolicy(
 // resolve(schema, HView) -> View. Deterministic; total; provenance-optional (SPEC-5 §2).
 // The View covers every property named in the schema plus every HView property (R3).
 export function resolveView(schema: Schema, hview: HView): View {
+  refuseAliasedReading(schema);
   const keys = new Set<string>([...schema.props.keys(), ...hview.props.keys()]);
   const obj: Record<string, View> = {};
   for (const key of keys) {

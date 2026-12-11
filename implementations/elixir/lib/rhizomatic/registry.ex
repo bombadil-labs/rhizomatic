@@ -100,6 +100,14 @@ defmodule Rhizomatic.Registry do
     end
   end
 
+  @doc "Look up a HyperSchema by ref: `{:ok, s}` or `:error`; nil holds none."
+  def fetch_schema(nil, _ref), do: :error
+  def fetch_schema(reg, ref), do: lookup(reg, ref)
+
+  @doc "Look up a reading by ref: `{:ok, s}` or `:error`; nil holds none."
+  def fetch_reading(nil, _ref), do: :error
+  def fetch_reading(reg, ref), do: lookup_reading(reg, ref)
+
   defp lookup(reg, {:name, n}), do: Map.fetch(reg.schemas, n)
   defp lookup(reg, {:pinned, h}), do: Map.fetch(reg.by_hash, h)
   defp lookup_reading(reg, {:name, n}), do: Map.fetch(reg.readings, n)

@@ -771,8 +771,10 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - My choice: a term whose top operator is not `group`, `prune`, `expand`, `fix` or `resolve`
   fails `result-sort` first. Then the first fault of a walk from the top wins. `actsFor` fails
   with `actsFor`, a reason that no vector shows.
-- What settled it: vector for the four reason words, one fault per case. Nothing for
-  precedence, for `resolve` at the top, or for `actsFor`.
+- What settled it: vector for the four reason words, one fault per case. Issue #258 (ERRATA-5
+  R11, SPEC-17 §5) settled the reading part: the analysis reads the reading of a `resolve` and of
+  each `expand`, its properties in ascending name order, then the default; a vector holds two
+  faults in one reading. Nothing for the rest of the precedence, or for `actsFor`.
 - Proposed spec text: list the reason codes in SPEC-17 §5, with their order of precedence.
 
 ### G58: Is the scope S(E*) of a read taken before or after the validity filter?

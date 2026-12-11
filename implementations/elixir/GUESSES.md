@@ -275,7 +275,9 @@ files of the other witnesses. I did not open them.
   (c) are holes legal inside `byPred`? (d) is `actsFor` legal inside `aliased.trust`?
 - My choice: all four are legal at parse. For (a), evaluation fails loudly: `applyPolicy` "uses
   no reactor, clock, network, or ambient authority", so a closure has no set to read.
-- What settled it: nothing for (a), (b), (d). For (c), SPEC-15: "Explicit request variables bind
+- What settled it, for (a): issue #258 (ERRATA-5 R11). `aliased` in a `byPred` still parses, but a
+  resolve refuses the reading before any entry is compared; the vectors pin it. Nothing for (b),
+  (d). For (c), SPEC-15: "Explicit request variables bind
   holes throughout the executable closure, including … reading order predicates".
 - Proposed spec text: a table in §9 with one row per predicate site and one column per form.
 
@@ -785,7 +787,7 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
 - Readings: (a) a read is HView-sort: `group`, `prune`, `expand`, a `fix` whose body is one,
   and a `resolve` over any of them. (b) only HView-sort, no `resolve`.
 - My choice: (a). `resolve` reads only the HView, so it keeps the anchoring of its operand,
-  unless a `byPred` order of its reading holds `aliased` (issue #258, ERRATA-5 R10).
+  unless a `byPred` order of its reading holds `aliased` (issue #258, ERRATA-5 R11).
 - What settled it: vector for the DSet case, and for an aliased reading order ("an aliased role
   in a reading order"). Nothing for a plain `resolve` or for a `fix` of a DSet body.
 - Proposed spec text: §5: "A read is a term of HView sort, or a `resolve` of one. Any other root

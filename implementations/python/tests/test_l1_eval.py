@@ -67,7 +67,7 @@ class EvalFiles(unittest.TestCase):
         self.check("eval-holes.json", 6)
 
     def test_eval_resolve(self):
-        self.check("eval-resolve.json", 15, rejects=1)
+        self.check("eval-resolve.json", 15, rejects=3)
 
     def test_eval_bytes(self):
         self.check("eval-bytes.json", 6)
@@ -286,7 +286,7 @@ class Anchored(unittest.TestCase):
         self.deltas = fixture_deltas(self, self.vector)
         self.named = {item["name"]: d for item, d in zip(self.vector["fixture"]["deltas"], self.deltas)}
         self.name_of = {d.id: name for name, d in self.named.items()}
-        self.registry = Registry(self.vector["schemas"])
+        self.registry = Registry(self.vector["schemas"], self.vector["readings"])
         self.Source = Source
 
     def names(self, members):
@@ -305,7 +305,7 @@ class Anchored(unittest.TestCase):
     def test_analysis_cases(self):
         from rhizomatic.anchored import analyze
 
-        self.assertEqual(len(self.vector["analysisCases"]), 10)
+        self.assertEqual(len(self.vector["analysisCases"]), 13)
         for case in self.vector["analysisCases"]:
             with self.subTest(case["name"]):
                 self.assertEqual(analyze(parse_term(case["term"]), self.registry), case["expected"])
