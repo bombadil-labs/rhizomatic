@@ -542,6 +542,7 @@ correction in place.
 - What settled it: contradiction between E9 and the vector; (a) is the only reading that
   passes. The root is not in the file.
 - Proposed spec text: add `"root": "entity:time"` to those four cases.
+- Closed by issue #260: the four cases now name `"root": "entity:time"`, and the test reads it.
 
 ### G38: `schema-deltas.json` `pinnedRef` names no fixture
 - Where: `schema-deltas.json`, `pinnedRef`.

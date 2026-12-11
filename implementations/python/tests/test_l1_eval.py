@@ -1,8 +1,11 @@
 """L1: the operator algebra over the fixture sets (SPEC-2), and the closed term profile."""
 
+import math
 import unittest
 
 from rhizomatic import cbor
+from rhizomatic.delta import Delta, DeltaError, claims_from_json
+from rhizomatic.deltaset import DeltaSet
 from rhizomatic.eval import EvalError, canonical, evaluate
 from rhizomatic.registry import Registry, term_hash
 from rhizomatic.term import ParseError, parse_pred, parse_term
@@ -31,10 +34,19 @@ class EvalFiles(unittest.TestCase):
         self.assertEqual(len(vector.get("rejects", [])), rejects)
         for case in vector.get("rejects", []):
             with self.subTest(case["name"]):
+                if "forgedDelta" in case:
+                    # The set itself must refuse the forged delta on insert, not a later step
+                    # (SPEC-2 section 4.3). It keeps its given id: the set, not this runner, checks it.
+                    item = case["forgedDelta"]
+                    forged = Delta(item["id"], claims_from_json(item["claims"]))
+                    with self.assertRaises(DeltaError):
+                        DeltaSet(deltas + [forged])
+                    continue
                 with self.assertRaises((ParseError, EvalError)):
                     own = Registry(case.get("schemas", vector.get("schemas", [])),
                                    case.get("readings", vector.get("readings", [])))
-                    evaluate(parse_term(case["term"]), deltas, root=case.get("root"), registry=own)
+                    evaluate(parse_term(case["term"]), DeltaSet(deltas), root=case.get("root"),
+                             registry=own)
 
     def test_eval_basic(self):
         self.check("eval-basic.json", 15)
@@ -43,7 +55,7 @@ class EvalFiles(unittest.TestCase):
         self.check("eval-hview.json", 10)
 
     def test_eval_setalgebra(self):
-        self.check("eval-setalgebra.json", 4, rejects=4)
+        self.check("eval-setalgebra.json", 4, rejects=6)
 
     def test_eval_reflective(self):
         self.check("eval-reflective.json", 5)
@@ -124,8 +136,12 @@ class ParseFiles(unittest.TestCase):
         self.assertEqual(len(vector["rejects"]), 24)
         for case in vector["rejects"]:
             with self.subTest(case["name"]):
-                with self.assertRaises(ParseError):
+                with self.assertRaises(ParseError) as caught:
                     parse_term(case["term"])
+                # The pinned SPEC-2 section 8 kind, and the path where one is pinned.
+                self.assertEqual(caught.exception.kind, case["error"]["kind"])
+                if "path" in case["error"]:
+                    self.assertEqual(caught.exception.path, case["error"]["path"])
 
 
 class Negation(unittest.TestCase):
@@ -214,7 +230,7 @@ class EvalTime(unittest.TestCase):
     """eval-time.json: validity is a read-time filter at an explicit now (SPEC-2 section 5)."""
 
     def test_cases_and_expiring_definitions(self):
-        from rhizomatic.delta import EntityRef, claims_from_json, make_delta
+        from rhizomatic.delta import make_delta
         from rhizomatic.loader import load_hyperschema, load_schema
 
         vector = load_l1("eval-time.json")
@@ -222,20 +238,32 @@ class EvalTime(unittest.TestCase):
         for name, item in vector["fixture"].items():
             fixture[name] = make_delta(claims_from_json(item["claims"]))
             self.assertEqual(fixture[name].id, item["id"])
-        # GUESSES.md G37: the group cases carry no root; it is the one entity of the fixture.
-        roots = {p.target.id for d in fixture.values() for p in d.claims.pointers if isinstance(p.target, EntityRef)}
-        self.assertEqual(len(roots), 1)
-        root = roots.pop()
+        # GUESSES.md G37, closed by issue #260: a grouped case names its root.
         self.assertEqual(len(vector["cases"]), 13)
         for case in vector["cases"]:
             with self.subTest(case["name"]):
                 deltas = [fixture[name] for name in case["input"]]
-                result = evaluate(parse_term(case["term"]), deltas, now=float(case["now"]), root=case.get("root", root))
+                result = evaluate(parse_term(case["term"]), deltas, now=float(case["now"]), root=case.get("root"))
                 self.assertEqual(canonical(result).hex(), case["expectedCanonicalHex"])
                 if "expectedIds" in case:
                     self.assertEqual(sorted(result.deltas), case["expectedIds"])
                 if "expectedView" in case:
                     assert_view(self, result, case["expectedView"])
+        # vectors/README.md, "Non-finite numbers": the string stands for the IEEE-754 value.
+        # Any other string is a fault of the vector or the runner, never a value to pass on.
+        spelled = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
+        self.assertEqual([(c["name"], c["now"]) for c in vector["rejects"]], [
+            ("now-nan-rejected", "NaN"),
+            ("now-positive-infinity-rejected", "Infinity"),
+            ("now-negative-infinity-rejected", "-Infinity"),
+        ])
+        for case in vector["rejects"]:
+            with self.subTest(case["name"]):
+                self.assertIn(case["now"], spelled)
+                now = spelled[case["now"]]
+                deltas = [fixture[name] for name in case["input"]]
+                with self.assertRaisesRegex(EvalError, "finite"):
+                    evaluate(parse_term(case["term"]), deltas, now=now, root=case.get("root"))
         self.assertEqual(len(vector["expiringDefinitions"]), 2)
         for item in vector["expiringDefinitions"]:
             with self.subTest(item["kind"]):

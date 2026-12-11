@@ -694,6 +694,8 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - What settled it: contradiction. E9 says error; the vector expects a View.
 - Proposed spec text: add `"root": "entity:time"` to the four cases, or say in the README how a
   harness finds the root of a case.
+- Closed by issue #260: the four cases now name `"root": "entity:time"`. The harness reads it
+  and no longer guesses a root.
 
 ### G52: The vocabulary for a published resolution Schema is not in SPEC-3 §5.
 - Where: SPEC-3 §5 and §5.1; `eval/loader.go`, `LoadDefinition`.

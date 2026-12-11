@@ -15,6 +15,10 @@ defmodule Rhizomatic.EvalDistinctTest do
   end
 
   # Each reject is a Schema the parser refuses (SPEC-5 §7, ERRATA-5 R9).
+  test "eval-distinct: the file holds three rejects" do
+    assert length(@file_json["rejects"]) == 3
+  end
+
   for r <- @file_json["rejects"] do
     @r r
     test "eval-distinct reject: #{r["name"]}" do

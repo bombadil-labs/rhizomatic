@@ -500,6 +500,8 @@ Forbidden sources read by accident: none.
 - What settled it: nothing. The vector gives no stage and no root.
 - Proposed spec text: give each reject `expectedStage` (`parse` | `registry` | `evaluate`) and,
   for a parse reject, the `kind` and `path` of SPEC-2 §8. Give the HView-operand reject a `root`.
+- Closed in part by issue #260: the HView-operand reject now names `"root": "movie:matrix"`,
+  and the test reads it. The vector still names no stage.
 
 ## eval-relational.json, eval-parse-errors.json, eval-strict-keys.json (all pass)
 
@@ -689,6 +691,8 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
   No field names that root.
 - Proposed spec text: add `"root": "entity:time"` to the four cases, or say in the README which
   root a case without `root` uses.
+- Closed by issue #260: the four cases now name `"root": "entity:time"`, and the test reads
+  it.
 
 ### G42: The shape of `eval-time.json`, and of `expiringDefinitions`
 - Where: `eval-time.json`; `vectors/README.md`; `test/eval_time_test.exs`.
