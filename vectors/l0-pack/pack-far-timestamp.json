@@ -1,0 +1,186 @@
+{
+  "note": "members whose dt does not give back their timestamp are stored loose (SPEC-8 §3.1, ERRATA-8 P6): a manifest at 1e30, a manifest at 1e21 over a member at 1, a dt that overflows, and a member whose first claiming manifest (by id) is far while its second is near. One near member keeps the dt form. The pack unpacks to the same set.",
+  "deltas": [
+    {
+      "claims": {
+        "timestamp": 1765000000000,
+        "validFrom": 1765000000000,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "note",
+            "target": "a manifest at 1e30"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1,
+        "validFrom": 1,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "note",
+            "target": "a manifest at 1e21"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1.7976931348623157e+308,
+        "validFrom": 1.7976931348623157e+308,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "note",
+            "target": "dt overflows"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1765000000002,
+        "validFrom": 1765000000002,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "note",
+            "target": "the first claimer is far"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1765000000001,
+        "validFrom": 1765000000001,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "note",
+            "target": "a near manifest"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1e+30,
+        "validFrom": 1e+30,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "rhizomatic.txn.member",
+            "target": {
+              "delta": "1e20843b0b6e66f6da6883c194a2fa044b0b96d034907d3e7821ce67c80f86064b5e"
+            }
+          },
+          {
+            "role": "rhizomatic.txn.intent",
+            "target": "far"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1e+21,
+        "validFrom": 1e+21,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "rhizomatic.txn.member",
+            "target": {
+              "delta": "1e209435e46a52804cf39603c482a4eff02a5f247c17d504666d8fbbff94f7dd8b49"
+            }
+          },
+          {
+            "role": "rhizomatic.txn.intent",
+            "target": "journal"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": -1.7976931348623157e+308,
+        "validFrom": -1.7976931348623157e+308,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "rhizomatic.txn.member",
+            "target": {
+              "delta": "1e2061633b07247e614ff6352a65d5bf1e38ce6bdab64b855bec0115e08b5d6a5fcc"
+            }
+          },
+          {
+            "role": "rhizomatic.txn.intent",
+            "target": "overflow"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1e+25,
+        "validFrom": 1e+25,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "rhizomatic.txn.member",
+            "target": {
+              "delta": "1e2055d93eee0311bf8e8b66d62a8c4f23964e06b9465a9964881923dd3556969435"
+            }
+          },
+          {
+            "role": "rhizomatic.txn.intent",
+            "target": "far first claimer"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1765000000700,
+        "validFrom": 1765000000700,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "rhizomatic.txn.member",
+            "target": {
+              "delta": "1e2055d93eee0311bf8e8b66d62a8c4f23964e06b9465a9964881923dd3556969435"
+            }
+          },
+          {
+            "role": "rhizomatic.txn.intent",
+            "target": "near second claimer"
+          }
+        ]
+      }
+    },
+    {
+      "claims": {
+        "timestamp": 1765000000500,
+        "validFrom": 1765000000500,
+        "author": "did:key:zFar",
+        "pointers": [
+          {
+            "role": "rhizomatic.txn.member",
+            "target": {
+              "delta": "1e20a95c0239c80a86c482a393a190afaa549f88a59fc41a4e75e44b46b02a023df3"
+            }
+          },
+          {
+            "role": "rhizomatic.txn.intent",
+            "target": "near"
+          }
+        ]
+      }
+    }
+  ],
+  "packHex": "a5656c6f6f736584a56161f94b006166fb4279af232b2020006169f94000617081a26172f94d406173f94e406174fb4279af232b202000a56161f94b006166fb7fefffffffffffff6169f94200617081a26172f94d406173f94b806174fb7fefffffffffffffa56161f94b006166fb4279af232b2000006169f94500617081a26172f94d406173f94a006174fb4279af232b200000a56161f94b006166f93c006169f94700617081a26172f94d406173f949806174f93c00676d656d6265727381a56166fb4279af232b2010006169f94880616df94400617081a26172f94d406173f94a80626474f9dfcc67737472696e6773981a78443165323030376634353038353838656230626430326235643039393062386432303235363162386563393066666164633862663931373466623364373730656534633738784431653230336130333566313533643064396136343666366664396533393033646135363161373366323737326634383734393137623633363436643261666564313861647844316532303535643933656565303331316266386538623636643632613863346632333936346530366239343635613939363438383139323364643335353639363934333578443165323036313633336230373234376536313466663633353261363564356266316533386365366264616236346238353562656330313135653038623564366135666363784431653230366665663061396662326163633335363234363836323564376638303631616565383466306135323965343539373939393937343530623639323437343364347844316532303834336230623665363666366461363838336331393461326661303434623062393664303334393037643365373832316365363763383066383630363462356578443165323038366636363162616539623239643661643064323030323836396563326533643035393830336538396566303366656262356637616666623438346661303366784431653230393433356534366135323830346366333936303363343832613465666630326135663234376331376435303436363664386662626666393466376464386234397844316532303964343631636166333134646638656463353535613438313066396237623266323233666430643964653338373665353531383133303733393035346330363078443165323061393563303233396338306138366334383261333933613139306166616135343966383861353966633431613465373565343462343662303261303233646633784431653230636535313133643531313231333239623931613234663463636566303066353161376437373762353539666537326564303839363265303830666365323839367261206d616e696665737420617420316532317261206d616e696665737420617420316533306f61206e656172206d616e69666573746c6469643a6b65793a7a4661726c6474206f766572666c6f7773636661727166617220666972737420636c61696d6572676a6f75726e616c646e656172736e656172207365636f6e6420636c61696d6572646e6f7465686f766572666c6f77757268697a6f6d617469632e74786e2e696e74656e74757268697a6f6d617469632e74786e2e6d656d626572781874686520666972737420636c61696d6572206973206661726776657273696f6ef9400069656e76656c6f70657386a56161f94b006166fb444b1ae4d6e2ef506169f90000617082a26164f947006172f94e00a26172f94dc06173f94c806174fb444b1ae4d6e2ef50a56161f94b006166fbffefffffffffffff6169f93c00617082a26164f942006172f94e00a26172f94dc06173f94d806174fbffefffffffffffffa56161f94b006166fb45208b2a2c2802916169f94400617082a26164f940006172f94e00a26172f94dc06173f94c406174fb45208b2a2c280291a56161f94b006166fb46293e5939a08cea6169f94600617082a26164f945006172f94e00a26172f94dc06173f94c006174fb46293e5939a08ceaa56161f94b006166fb4279af232b3f40006169f94800617082a26164f948806172f94e00a26172f94dc06173f94cc06174fb4279af232b3f4000a56161f94b006166fb4279af232b4bc0006169f94900617082a26164f940006172f94e00a26172f94dc06173f94d006174fb4279af232b4bc000",
+  "packId": "1e20508e349ec52296dd2ded2b242db9b96b6bdaf4f1626979f0216aeab82df71fee"
+}

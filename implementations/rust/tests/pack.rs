@@ -27,7 +27,11 @@ fn vector_set() -> (DeltaSet, Value) {
 
 #[test]
 fn reproduces_the_cross_impl_pack_vector_byte_for_byte() {
-    for rel in ["l0-pack/pack.json", "l0-pack/pack-bytes.json"] {
+    for rel in [
+        "l0-pack/pack.json",
+        "l0-pack/pack-bytes.json",
+        "l0-pack/pack-far-timestamp.json",
+    ] {
         let (set, vec) = vector_set_from(rel);
         let bytes = pack_set(&set);
         assert_eq!(
