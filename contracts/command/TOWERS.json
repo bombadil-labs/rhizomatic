@@ -148,6 +148,7 @@
   ],
   "required_execution_regressions": [
     "reading_order_variables",
+    "reading_order_aliased",
     "fix_local_reading_variables",
     "wrong_definition_kind_pin",
     "wrong_definition_kind_closure"

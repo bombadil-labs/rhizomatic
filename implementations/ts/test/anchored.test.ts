@@ -15,7 +15,7 @@ import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/ev
 import { Reactor } from "../packages/peer/src/reactor/reactor.js";
 import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
 import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
-import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 import type { Delta, Pointer } from "../packages/algebra/src/delta/types.js";
 
@@ -292,6 +292,67 @@ describe("anchor analysis (SPEC-17 §5)", () => {
   for (const [name, json, reason] of unanchored) {
     it(`${name} is unanchored: ${reason}`, () => {
       expect(anchorAnalysis(parseTerm(json), registry)).toEqual({ anchored: false, reason });
+    });
+  }
+
+  // ERRATA-5 R10: an aliased match in any order of a reading makes the read unanchored.
+  const byAliased = (where: "role" | "context") => ({
+    byPred: { pred: { hasPointer: { [where]: { aliased: { name: "value" } } } }, then: "lexById" },
+  });
+  const readings: [string, unknown, boolean][] = [
+    [
+      "an exact role (control)",
+      {
+        pick: {
+          order: {
+            byPred: { pred: { hasPointer: { role: { exact: "value" } } }, then: "lexById" },
+          },
+        },
+      },
+      true,
+    ],
+    ["pick", { pick: { order: byAliased("role") } }, false],
+    ["all", { all: { order: byAliased("context") } }, false],
+    ["conflicts", { conflicts: { order: byAliased("role") } }, false],
+    ["absentAs", { absentAs: { const: 0, then: { pick: { order: byAliased("role") } } } }, false],
+    [
+      "a chain",
+      { pick: { order: { chain: [{ byTimestamp: "desc" }, byAliased("role")] } } },
+      false,
+    ],
+    [
+      "a nested then",
+      { pick: { order: { byPred: { pred: { not: "true" }, then: byAliased("role") } } } },
+      false,
+    ],
+  ];
+  for (const [name, policy, anchored] of readings) {
+    it(`a reading order, ${name}: ${anchored ? "anchored" : "aliased"}`, () => {
+      const lexById = { pick: { order: "lexById" } };
+      const want = anchored
+        ? { anchored: true, anchors: [] }
+        : { anchored: false, reason: "aliased" };
+      for (const schema of [
+        { props: { height: policy }, default: lexById },
+        { props: {}, default: policy },
+      ]) {
+        expect(anchorAnalysis(parseTerm({ op: "resolve", schema, in: leaf }), registry)).toEqual(
+          want,
+        );
+        const withReading = SchemaRegistry.build(
+          [{ name: "Leaf", alg: 1, body: parseTerm(leaf) }],
+          [{ ...parseSchema(schema), name: "Child" }],
+        );
+        const expand = { op: "expand", role: { exact: "child" }, schema: "Leaf", in: leaf };
+        expect(anchorAnalysis(parseTerm({ ...expand, reading: "Child" }), withReading)).toEqual(
+          want,
+        );
+        // A legacy expand names no reading, so no reading order applies to the child.
+        expect(anchorAnalysis(parseTerm(expand), withReading)).toEqual({
+          anchored: true,
+          anchors: [],
+        });
+      }
     });
   }
 

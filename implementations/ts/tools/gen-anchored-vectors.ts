@@ -222,6 +222,36 @@ const analysisCases: { name: string; term: unknown; expected: unknown }[] = [
     expected: { anchored: false, reason: "aliased" },
   },
   {
+    // A reading order reads no source (SPEC-17 §5), but SPEC-9 §4.1 lets its byPred predicate
+    // hold aliased, whose closure reads the input. ERRATA-5 R10: the read is unanchored.
+    name: "an aliased role in a reading order",
+    term: {
+      op: "resolve",
+      schema: {
+        props: {
+          height: {
+            pick: {
+              order: {
+                chain: [
+                  { byTimestamp: "desc" },
+                  {
+                    byPred: {
+                      pred: { hasPointer: { role: { aliased: { name: "value" } } } },
+                      then: "lexById",
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        default: { pick: { order: "lexById" } },
+      },
+      in: leaf,
+    },
+    expected: { anchored: false, reason: "aliased" },
+  },
+  {
     name: "a reflection over every delta",
     term: {
       op: "group",

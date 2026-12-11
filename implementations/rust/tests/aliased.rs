@@ -4,10 +4,12 @@ use rhizomatic::alias::{relation_signature, relation_signature_canonical_hex};
 use rhizomatic::eval::{alias_closure, eval_term, result_canonical_hex, EvalResult};
 use rhizomatic::json_profile::parse_claims;
 use rhizomatic::pred::Pred;
+use rhizomatic::resolution::View;
 use rhizomatic::schema::{HyperSchema, SchemaRegistry};
 use rhizomatic::set::{make_delta, DeltaSet};
 use rhizomatic::term_io::{term_hash, term_to_json};
 use rhizomatic::term_json::{parse_pred, parse_term};
+use rhizomatic::types::Primitive;
 use serde_json::{json, Value};
 
 fn load() -> Value {
@@ -196,5 +198,85 @@ fn aliased_with_empty_input_degrades_to_exact_name() {
     assert_eq!(
         alias_closure(&set, "anything", None, None, None),
         vec!["anything".to_string()]
+    );
+}
+
+// Issue #258, ERRATA-5 R10: a reading has no source, so an aliased match in its order has no
+// closure. Evaluation refuses when the order compares two entries. It answers when it never
+// compares: one entry, or a decisive order before the byPred. Mirrors ../ts/test/aliased.test.ts.
+fn title_fact(author: &str, at: f64, role: &str, value: &str) -> rhizomatic::types::Delta {
+    make_delta(
+        parse_claims(&json!({
+            "timestamp": at, "validFrom": 1, "author": author,
+            "pointers": [
+                { "role": "of", "target": { "id": "e:1", "context": "title" } },
+                { "role": role, "target": value }
+            ]
+        }))
+        .unwrap(),
+        None,
+    )
+    .unwrap()
+}
+
+fn title_answer(order: Value, one: bool) -> Result<View, String> {
+    let mut deltas = vec![title_fact("a", 2.0, "value", "A")];
+    if !one {
+        deltas.push(title_fact("b", 3.0, "v", "B"));
+    }
+    let term = parse_term(&json!({
+        "op": "resolve",
+        "schema": { "props": { "title": { "pick": { "order": order } } },
+                    "default": { "pick": { "order": "lexById" } } },
+        "in": { "op": "group", "key": "byTargetContext",
+                "in": { "op": "select", "pred": { "hasPointer": { "targetEntity": { "var": "root" } } },
+                        "in": "input" } }
+    }))
+    .unwrap();
+    let set = DeltaSet::from_deltas(deltas).unwrap();
+    match eval_term(&term, &set, Some("e:1"), None, None)? {
+        EvalResult::View(v) => Ok(v),
+        _ => Err("not a view".to_string()),
+    }
+}
+
+fn title(value: &str) -> View {
+    View::Obj(
+        [(
+            "title".to_string(),
+            View::Prim(Primitive::Str(value.to_string())),
+        )]
+        .into(),
+    )
+}
+
+fn by_pred(at: &str, m: Value) -> Value {
+    json!({ "byPred": { "pred": { "hasPointer": { at: m } }, "then": "lexById" } })
+}
+
+#[test]
+fn aliased_in_a_reading_order_is_refused_never_a_crash() {
+    let role = by_pred("role", json!({ "aliased": { "name": "value" } }));
+    assert_eq!(
+        title_answer(role.clone(), false),
+        Err("aliased(\"value\") must be expanded before matching (SPEC-9)".to_string()),
+        "two entries, role"
+    );
+    assert_eq!(
+        title_answer(
+            by_pred("context", json!({ "aliased": { "name": "title" } })),
+            false
+        ),
+        Err("aliased(\"title\") must be expanded before matching (SPEC-9)".to_string()),
+        "two entries, context"
+    );
+    assert_eq!(title_answer(role, true), Ok(title("A")), "one entry");
+    let chain = json!({ "chain": [{ "byTimestamp": "desc" },
+                                  by_pred("role", json!({ "aliased": { "name": "v" } }))] });
+    assert_eq!(title_answer(chain, false), Ok(title("B")), "decisive order");
+    assert_eq!(
+        title_answer(by_pred("role", json!({ "exact": "value" })), false),
+        Ok(title("A")),
+        "exact control"
     );
 }

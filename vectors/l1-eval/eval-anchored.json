@@ -804,6 +804,69 @@
       }
     },
     {
+      "name": "an aliased role in a reading order",
+      "term": {
+        "op": "resolve",
+        "schema": {
+          "props": {
+            "height": {
+              "pick": {
+                "order": {
+                  "chain": [
+                    {
+                      "byTimestamp": "desc"
+                    },
+                    {
+                      "byPred": {
+                        "pred": {
+                          "hasPointer": {
+                            "role": {
+                              "aliased": {
+                                "name": "value"
+                              }
+                            }
+                          }
+                        },
+                        "then": "lexById"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "pick": {
+              "order": "lexById"
+            }
+          }
+        },
+        "in": {
+          "op": "group",
+          "key": "byTargetContext",
+          "in": {
+            "op": "select",
+            "pred": {
+              "hasPointer": {
+                "targetEntity": {
+                  "var": "root"
+                }
+              }
+            },
+            "in": {
+              "op": "mask",
+              "policy": "drop",
+              "in": "input"
+            }
+          }
+        }
+      },
+      "expected": {
+        "anchored": false,
+        "reason": "aliased"
+      }
+    },
+    {
       "name": "a reflection over every delta",
       "term": {
         "op": "group",

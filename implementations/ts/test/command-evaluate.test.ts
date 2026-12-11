@@ -1037,3 +1037,80 @@ describe("shared command exact evaluation scenarios", () => {
       }
     });
 });
+
+// The shared execution regressions, run in the fast tier: the same steps as the adapter's
+// "execute" stage. Issue #258: an aliased reading order is refused, never a crash.
+interface ExecutionStep {
+  id: string;
+  context: {
+    receiverSeed: string;
+    receivedAt: number;
+    boot: { configuration: unknown; declarations: unknown[] };
+    initialDeltas: unknown[];
+    initialArrivedAt?: number;
+  };
+  expected: {
+    artifact: { entryId: string; deltas: unknown[] };
+    outcome: unknown;
+    observed: unknown;
+  };
+}
+const regressions = (
+  vector.cases as unknown as { id: string; execution?: boolean; steps?: ExecutionStep[] }[]
+).filter((c) => c.execution === true);
+describe("shared execution regressions (vectors/command/execution.json)", () => {
+  it("hold the aliased reading-order refusal", () => {
+    expect(regressions.map((c) => c.id)).toContain("reading_order_aliased");
+  });
+  for (const c of regressions)
+    for (const step of c.steps!)
+      it(`${c.id}/${step.id}: the outcome and the journal equal the oracle`, async () => {
+        const directory = mkdtempSync(join(tmpdir(), "command-execution-"));
+        try {
+          const store = new CommandFixtureStore(join(directory, "journal.json"));
+          const ctx = step.context;
+          const configuration = parseCommandDelta(ctx.boot.configuration);
+          const endpoint = await CommandEndpoint.boot({
+            seed: ctx.receiverSeed,
+            configuration,
+            declarations: ctx.boot.declarations.map(parseCommandDelta),
+            store,
+            clock: () => ctx.receivedAt,
+            diagnostic: () => {},
+          });
+          const open = async () => {
+            const opened = await OrdinaryJournalPeer.open(store, configuration.claims.author);
+            if (opened.status !== "open") throw Error("journal unavailable");
+            return opened.peer;
+          };
+          if (ctx.initialDeltas.length > 0) {
+            const admission = await (
+              await open()
+            ).admit({
+              offered: ctx.initialDeltas.map(parseCommandDelta),
+              origin: { kind: "local" },
+              arrivedAt: ctx.initialArrivedAt!,
+              policyState: {},
+              guards: [],
+              isErasureCandidate: () => false,
+              mode: "atomic",
+            });
+            expect(admission.status).toBe("committed");
+          }
+          const { entryId, deltas } = step.expected.artifact;
+          expect(serializeCommandDelta(await endpoint.invoke(entryId, deltas))).toEqual(
+            step.expected.outcome,
+          );
+          const peer = await open(),
+            state = peer.snapshot();
+          expect({
+            head: peer.currentHead(),
+            ids: state.base.admitted.ids().sort(),
+            arrivals: state.base.arrivals,
+            quotaUsed: state.quotaUsed,
+          }).toEqual(step.expected.observed);
+        } finally {
+          rmSync(directory, { recursive: true, force: true });
+        }
+      });
+});

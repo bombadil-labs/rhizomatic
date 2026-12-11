@@ -172,3 +172,61 @@ describe("l1-eval aliased vectors (the alias closure, SPEC-9)", () => {
     expect(JSON.stringify(m1.claims)).toContain(`${VOCAB_PREFIX}.alias.fragment`);
   });
 });
+
+// Issue #258, ERRATA-5 R10: a reading has no source, so an aliased match in its order has no
+// closure. Evaluation refuses when the order compares two entries. It answers when it never
+// compares: one entry, or a decisive order before the byPred. Rust gives the same answers.
+describe("aliased in a reading order is refused, never a crash", () => {
+  const fact = (author: string, at: number, role: string, value: string) =>
+    makeDelta(
+      parseClaims({
+        timestamp: at,
+        validFrom: 1,
+        author,
+        pointers: [
+          { role: "of", target: { id: "e:1", context: "title" } },
+          { role, target: value },
+        ],
+      }),
+    );
+  const two = [fact("a", 2, "value", "A"), fact("b", 3, "v", "B")];
+  const read = (order: unknown) =>
+    parseTerm({
+      op: "resolve",
+      schema: { props: { title: { pick: { order } } }, default: { pick: { order: "lexById" } } },
+      in: {
+        op: "group",
+        key: "byTargetContext",
+        in: { op: "select", pred: { hasPointer: { targetEntity: { var: "root" } } }, in: "input" },
+      },
+    });
+  const byPred = (at: "role" | "context", match: unknown) => ({
+    byPred: { pred: { hasPointer: { [at]: match } }, then: "lexById" },
+  });
+  const answer = (order: unknown, deltas = two) => {
+    const r = evalTerm(read(order), DeltaSet.from(deltas), 1_000_000, "e:1");
+    return r.sort === "view" ? r.view : r.sort;
+  };
+  it("two entries: the role position refuses", () => {
+    expect(() => answer(byPred("role", { aliased: { name: "value" } }))).toThrow(
+      'aliased("value") must be expanded before matching (SPEC-9)',
+    );
+  });
+  it("two entries: the context position refuses", () => {
+    expect(() => answer(byPred("context", { aliased: { name: "title" } }))).toThrow(
+      'aliased("title") must be expanded before matching (SPEC-9)',
+    );
+  });
+  it("one entry: the order never compares, so the read answers", () => {
+    expect(answer(byPred("role", { aliased: { name: "value" } }), [two[0]!])).toEqual({
+      title: "A",
+    });
+  });
+  it("a decisive order before the byPred: the read answers", () => {
+    const order = { chain: [{ byTimestamp: "desc" }, byPred("role", { aliased: { name: "v" } })] };
+    expect(answer(order)).toEqual({ title: "B" });
+  });
+  it("the exact control answers", () => {
+    expect(answer(byPred("role", { exact: "value" }))).toEqual({ title: "A" });
+  });
+});

@@ -9,7 +9,7 @@ import { compareUtf8 } from "../delta/cbor.js";
 import { DeltaSet } from "../delta/set.js";
 import type { Delta } from "../delta/types.js";
 import type { SchemaRegistry } from "../schema/schema.js";
-import type { SchemaRefT, Term } from "../syntax/model.js";
+import type { Order, Policy, Schema, SchemaRefT, Term } from "../syntax/model.js";
 import type { Bindings, EntityMatch, Pred, StrMatch } from "../syntax/pred.js";
 import { evalTerm, type EvalResult } from "./eval.js";
 
@@ -101,6 +101,26 @@ const checkStr = (m: StrMatch | undefined): void => {
   if (m?.kind === "aliased") throw new Unanchored("aliased");
 };
 
+// The predicates of a reading's orders (ERRATA-5 R10). SPEC-9 §4.1 lets a byPred predicate hold
+// aliased, whose closure would read the source; SPEC-17 §5 says a reading order reads none. Until
+// the owner decides, such a read is unanchored.
+const orderPreds = (o: Order, out: Pred[]): void => {
+  if (o.kind === "byPred") {
+    out.push(o.pred);
+    orderPreds(o.then, out);
+  } else if (o.kind === "chain") for (const each of o.orders) orderPreds(each, out);
+};
+const policyPreds = (p: Policy, out: Pred[]): void => {
+  if (p.kind === "absentAs") policyPreds(p.then, out);
+  else if (p.kind !== "merge") orderPreds(p.order, out);
+};
+const readingPreds = (s: Schema): Pred[] => {
+  const out: Pred[] = [];
+  for (const p of s.props.values()) policyPreds(p, out);
+  policyPreds(s.default, out);
+  return out;
+};
+
 /**
  * Static check (SPEC-17 §5): is every place this term reads deltas tied to an entity it can name?
  * Returns its static anchors (constant `inView` and `fix` entities), sorted.
@@ -174,16 +194,21 @@ export function anchorAnalysis(
         if (t.keep !== "all") checkStr(t.keep);
         walk(t.of, b);
         return;
-      case "expand":
+      case "expand": {
         checkStr(t.role);
         walk(t.of, b);
         schema(t.schema, b);
+        // Resolution applies the child's own reading (issue #23). An unknown one fails evaluation.
+        const reading = t.reading === undefined ? undefined : registry?.resolveReading(t.reading);
+        if (reading !== undefined) for (const p of readingPreds(reading)) pred(p, b);
         return;
+      }
       case "fix":
         anchors.add(t.entity);
         schema(t.schema, t.bindings ?? b);
         return;
       case "resolve":
+        for (const p of readingPreds(t.schema)) pred(p, b);
         walk(t.of, b);
         return;
       default:

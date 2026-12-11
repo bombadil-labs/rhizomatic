@@ -688,6 +688,47 @@ cases.push({
     ),
   ],
 });
+// ERRATA-5 R10 (issue #258): an aliased match in a reading order has no closure to expand. The
+// order compares two entries, so evaluation refuses and the request is refused invalid-program.
+const aliasedSchema: Schema = {
+  props: new Map(),
+  default: {
+    kind: "pick",
+    order: {
+      kind: "byPred",
+      pred: { kind: "hasPointer", ppred: { role: { kind: "aliased", name: "value" } } },
+      then: { kind: "byTimestamp", dir: "desc" },
+    },
+  },
+};
+const aliasedReading = resolution(aliasedSchema, "fixture.Aliased");
+const aliasedQuery = evaluationRequest(
+  gather,
+  aliasedReading,
+  HYPER_SCHEMA_SCHEMA.body,
+  aliasedSchema,
+);
+const aliasedRows = [height, newerHeight],
+  invalidProgram = map([["code", tstr("invalid-program")]]);
+cases.push({
+  id: "reading_order_aliased",
+  scenario: "definition_validity_and_version",
+  execution: true,
+  steps: [
+    {
+      id: "command",
+      context: context(aliasedQuery, [gather, aliasedReading], aliasedRows),
+      expected: {
+        oracle:
+          "The reading orders by a byPred whose role is aliased. A reading has no source, so the alias has no closure (ERRATA-5 R10). Two height entries make the order compare, so evaluation refuses: invalid-program. Admitted rows stay; nothing is written.",
+        artifact: artifact(aliasedQuery, [gather, aliasedReading]),
+        outcome: serializeCommandDelta(outcome(aliasedQuery, invalidProgram, "refused")),
+        result: result(invalidProgram, "refused"),
+        observed: observation(aliasedRows),
+      },
+    },
+  ],
+});
 const localParentBody: Term = {
   kind: "expand",
   role: { kind: "exact", value: "link" },
@@ -771,6 +812,7 @@ const towersPath = new URL("../../../contracts/command/TOWERS.json", import.meta
 towers.required_peer_comparisons = ["same-value-different-receiver"];
 towers.required_execution_regressions = [
   "reading_order_variables",
+  "reading_order_aliased",
   "fix_local_reading_variables",
   "wrong_definition_kind_pin",
   "wrong_definition_kind_closure",

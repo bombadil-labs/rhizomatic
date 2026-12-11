@@ -315,3 +315,49 @@ fn shared_evaluation_descriptions_cross_public_transport_and_strict_readback() {
     println!("command-case:query_ephemeral:command_durable::shared_evaluation");
     println!("command-case:outcome_provenance:command_durable::shared_evaluation");
 }
+
+#[test]
+fn shared_execution_regressions_match_their_oracles() {
+    // The heavy tier runs these cases through every stage. This runs the execute stage in the
+    // fast tier. Issue #258: an aliased reading order is refused, never a crash.
+    let vectors: Value = serde_json::from_slice(
+        &std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/command/execution.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let mut ran = Vec::new();
+    for case in vectors["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["execution"] == json!(true))
+    {
+        for step in case["steps"].as_array().unwrap() {
+            let id = format!(
+                "{}/{}",
+                case["id"].as_str().unwrap(),
+                step["id"].as_str().unwrap()
+            );
+            let mut input = json!({"mode":"execute","scenario":case["scenario"],"context":step["context"],"artifact":step["expected"]["artifact"]});
+            input["context"]["storePath"] =
+                json!(directory.path().join(format!("step-{}.json", ran.len())));
+            let out = run(&input);
+            assert!(
+                out.status.success(),
+                "{id}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let out: Value = serde_json::from_slice(&out.stdout).unwrap();
+            assert_eq!(out["outcome"], step["expected"]["outcome"], "{id}");
+            assert_eq!(out["observed"], step["expected"]["observed"], "{id}");
+            ran.push(id);
+        }
+    }
+    assert!(
+        ran.iter().any(|id| id == "reading_order_aliased/command"),
+        "{ran:?}"
+    );
+}

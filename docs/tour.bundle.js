@@ -5284,6 +5284,22 @@
   var checkStr = (m) => {
     if (m?.kind === "aliased") throw new Unanchored("aliased");
   };
+  var orderPreds = (o, out) => {
+    if (o.kind === "byPred") {
+      out.push(o.pred);
+      orderPreds(o.then, out);
+    } else if (o.kind === "chain") for (const each of o.orders) orderPreds(each, out);
+  };
+  var policyPreds = (p, out) => {
+    if (p.kind === "absentAs") policyPreds(p.then, out);
+    else if (p.kind !== "merge") orderPreds(p.order, out);
+  };
+  var readingPreds = (s) => {
+    const out = [];
+    for (const p of s.props.values()) policyPreds(p, out);
+    policyPreds(s.default, out);
+    return out;
+  };
   function anchorAnalysis(term, registry, bindings) {
     const anchors = /* @__PURE__ */ new Set();
     const seen = /* @__PURE__ */ new Set();
@@ -5348,16 +5364,20 @@
           if (t.keep !== "all") checkStr(t.keep);
           walk(t.of, b);
           return;
-        case "expand":
+        case "expand": {
           checkStr(t.role);
           walk(t.of, b);
           schema(t.schema, b);
+          const reading = t.reading === void 0 ? void 0 : registry?.resolveReading(t.reading);
+          if (reading !== void 0) for (const p of readingPreds(reading)) pred(p, b);
           return;
+        }
         case "fix":
           anchors.add(t.entity);
           schema(t.schema, t.bindings ?? b);
           return;
         case "resolve":
+          for (const p of readingPreds(t.schema)) pred(p, b);
           walk(t.of, b);
           return;
         default:
