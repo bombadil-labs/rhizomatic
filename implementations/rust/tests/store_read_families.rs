@@ -308,8 +308,8 @@ fn every_evaluation_case_answers_its_bytes_through_the_store() {
     let unanchored: usize = got.iter().map(|r| r.2).sum();
     assert_eq!(
         (anchored, unanchored),
-        (56, 51),
-        "reading 29: 56 and 51 of 107"
+        (57, 51),
+        "reading 29: 57 and 51 of 108"
     );
 }
 
