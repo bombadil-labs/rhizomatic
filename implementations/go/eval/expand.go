@@ -82,7 +82,7 @@ func expand(t *Term, env Env) (Result, error) {
 	}
 	var readingName, readingHash string
 	if t.HasReading {
-		if readingName, readingHash, err = env.Readings.lookup(t.Reading); err != nil {
+		if readingName, readingHash, err = env.Registry.Readings().lookup(t.Reading); err != nil {
 			return Result{}, err
 		}
 	}

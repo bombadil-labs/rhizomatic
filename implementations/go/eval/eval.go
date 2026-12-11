@@ -49,8 +49,7 @@ type Env struct {
 	Root     string
 	HasRoot  bool
 	Bindings map[string]delta.Target
-	Registry *Registry
-	Readings *Readings
+	Registry *Registry // holds the gather schemas and the reading index
 	// Anchors, when set, records every entity at which the evaluation runs a schema: the
 	// expanded children and the fix entities (SPEC-17 §5, dynamic anchors).
 	Anchors map[string]bool
@@ -153,7 +152,7 @@ func Eval(t *Term, env Env) (Result, error) {
 		if in.Sort != SortHView {
 			return Result{}, errors.New("eval: resolve needs a hyperview")
 		}
-		r := &resolver{env: env, readings: env.Readings.byName()}
+		r := &resolver{env: env, readings: env.Registry.Readings().byName()}
 		v, err := r.resolve(t.Resolve, in.HView)
 		if err != nil {
 			return Result{}, err

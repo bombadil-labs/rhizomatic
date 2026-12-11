@@ -93,6 +93,9 @@ func TestSetHoldsItsOwnCopy(t *testing.T) {
 	d.Claims.Pointers[1].Target.Value[0] = 9
 	got, _ := s.Get(d.ID)
 	got.Claims.Pointers[0].Target = delta.Str("changed too")
+	listed := s.Deltas()
+	listed[0].Claims.Pointers[0].Role = "changed by a reader"
+	listed[0].Claims.Pointers[1].Target.Value[0] = 7
 	for _, h := range []delta.Delta{mustGetDelta(t, s, d.ID), s.Deltas()[0]} {
 		if h.Claims.Pointers[0].Role != "r" || h.Claims.Pointers[0].Target.Str != "x" || h.Claims.Pointers[1].Target.Value[0] != 1 {
 			t.Fatalf("the held delta changed: %+v", h.Claims.Pointers)

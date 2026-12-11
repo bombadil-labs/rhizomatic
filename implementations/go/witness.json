@@ -5,6 +5,6 @@
   "checks": [
     { "label": "format", "command": "test -z \"$(gofmt -l .)\"" },
     { "label": "vet", "command": "go vet ./..." },
-    { "label": "tests", "command": "go test ./..." }
+    { "label": "tests", "command": "go test -count=1 ./..." }
   ]
 }

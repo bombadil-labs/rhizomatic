@@ -125,7 +125,7 @@ func runCases(t *testing.T, file string) {
 				mustAdd(t, input, d)
 			}
 		}
-		env := eval.Env{Input: input, Registry: reg, Readings: readings}
+		env := eval.Env{Input: input, Registry: reg}
 		if want, ok := c.Get("expectedClosure"); ok {
 			m := eval.FirstAliased(term)
 			got, err := eval.Closure(m, env)
@@ -260,7 +260,7 @@ func runRejects(t *testing.T, file string) {
 			t.Logf("%s: refused at parse: %v", name, err)
 			continue
 		}
-		_, err = eval.Eval(term, eval.Env{Input: set, Registry: reg, Readings: readings})
+		_, err = eval.Eval(term, eval.Env{Input: set, Registry: reg})
 		if err == nil {
 			t.Errorf("%s: parsed and evaluated", name)
 			continue

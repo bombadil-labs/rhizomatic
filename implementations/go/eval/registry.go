@@ -7,8 +7,9 @@ import (
 
 // Registry maps schema names and body hashes to HyperSchema bodies (SPEC-2 §4.8, SPEC-3 §3).
 type Registry struct {
-	byName map[string]*Term
-	byHash map[string]*Term
+	byName   map[string]*Term
+	byHash   map[string]*Term
+	readings *Readings // the reading index that registration validated (SPEC-2 §4.5)
 }
 
 // NewRegistry builds a registry from HyperSchemas {name, alg, body} in the JSON profile. It
@@ -16,7 +17,7 @@ type Registry struct {
 // resolve, and a cycle of schema references (SPEC-2 §4.5, §4.8; SPEC-3 §3). readings may be
 // nil when no body names a reading.
 func NewRegistry(schemas []any, readings *Readings) (*Registry, error) {
-	r := &Registry{byName: map[string]*Term{}, byHash: map[string]*Term{}}
+	r := &Registry{byName: map[string]*Term{}, byHash: map[string]*Term{}, readings: readings}
 	for i, s := range schemas {
 		path := childIndex("", i)
 		o, err := asObject(s, path, "a HyperSchema")
@@ -149,4 +150,12 @@ func (r *Registry) Lookup(ref SchemaRef) (*Term, error) {
 		return b, nil
 	}
 	return nil, fmt.Errorf("eval: no schema named %q", ref.Name)
+}
+
+// Readings returns the reading index of the registry. A nil registry has none.
+func (r *Registry) Readings() *Readings {
+	if r == nil {
+		return nil
+	}
+	return r.readings
 }

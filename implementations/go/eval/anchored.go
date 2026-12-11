@@ -58,7 +58,7 @@ type analyzer struct {
 	reg     *Registry
 	anchors map[string]bool
 	reason  string
-	visited map[*Term]bool
+	visited map[string]bool // schema body and bindings: one analysis per distinct invocation
 }
 
 func (a *analyzer) fail(reason string) {
@@ -69,7 +69,7 @@ func (a *analyzer) fail(reason string) {
 
 // Analyze decides whether a gather term is anchored, and lists its static anchors.
 func Analyze(t *Term, reg *Registry) Analysis {
-	a := &analyzer{reg: reg, anchors: map[string]bool{}, visited: map[*Term]bool{}}
+	a := &analyzer{reg: reg, anchors: map[string]bool{}, visited: map[string]bool{}}
 	switch t.Op {
 	case "group", "prune", "expand", "fix", "resolve":
 	default:
@@ -98,10 +98,13 @@ func (a *analyzer) body(ref SchemaRef, bindings map[string]delta.Target) {
 		a.fail("unknown-schema")
 		return
 	}
-	if a.visited[b] {
-		return // the registry is acyclic; this only skips repeated work
+	// The first usable pin is taken per invocation, so one body reached with other bindings
+	// is analysed again (SPEC-17 §§5-6). The registry is acyclic; this only skips repeats.
+	key := fmt.Sprintf("%p|%s", b, bindingsKey(bindings))
+	if a.visited[key] {
+		return
 	}
-	a.visited[b] = true
+	a.visited[key] = true
 	a.term(b, bindings)
 }
 
@@ -273,4 +276,17 @@ func AnchoredRead(t *Term, d *delta.Set, root string, now float64, env Env) (Res
 			return r, e, members, nil
 		}
 	}
+}
+
+// bindingsKey spells a hole environment as one string, in name order.
+func bindingsKey(b map[string]delta.Target) string {
+	names := make(map[string]bool, len(b))
+	for n := range b {
+		names[n] = true
+	}
+	key := ""
+	for _, n := range sortedKeys(names) {
+		key += fmt.Sprintf("%q=%x;", n, canon(b[n].TargetValue()))
+	}
+	return key
 }

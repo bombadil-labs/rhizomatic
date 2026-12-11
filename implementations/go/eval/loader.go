@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/bombadil-labs/rhizomatic/implementations/go/cbor"
 	"github.com/bombadil-labs/rhizomatic/implementations/go/delta"
@@ -72,19 +71,21 @@ func LoadDefinition(set *delta.Set, now float64, entity, vocab string) (Definiti
 	d := cands[0].entry.Delta
 	def := Definition{Delta: d}
 	var haveName, haveAlg, haveTerm bool
-	count := map[string]int{}
+	// SPEC-3 §5 does not settle repeated pointers. Other pointers, and a repeat of an equal
+	// value, are allowed. Two different values for .name, .alg or .term are ambiguous, and the
+	// loader fails rather than pick one (GUESSES.md, G59).
 	for _, p := range d.Claims.Pointers {
-		count[p.Role]++
-		if count[p.Role] > 1 && strings.HasPrefix(p.Role, vocab+".") {
-			// A selected definition with a repeated vocabulary pointer is malformed; the loader
-			// fails rather than pick one (GUESSES.md, G59).
-			return Definition{}, false, fmt.Errorf("eval: a definition repeats %s", p.Role)
-		}
 		switch p.Role {
 		case vocab + ".name":
-			def.Name, haveName = p.Target.Str, p.Target.Kind == delta.KindString
+			if p.Target.Kind != delta.KindString || (haveName && p.Target.Str != def.Name) {
+				return Definition{}, false, fmt.Errorf("eval: the definition's %s is not one string", p.Role)
+			}
+			def.Name, haveName = p.Target.Str, true
 		case vocab + ".alg":
-			def.Alg, haveAlg = p.Target.Num, p.Target.Kind == delta.KindNumber
+			if p.Target.Kind != delta.KindNumber || (haveAlg && p.Target.Num != def.Alg) {
+				return Definition{}, false, fmt.Errorf("eval: the definition's %s is not one number", p.Role)
+			}
+			def.Alg, haveAlg = p.Target.Num, true
 		case vocab + ".term":
 			if p.Target.Kind != delta.KindString {
 				return Definition{}, false, errors.New("eval: a definition term must be a hex string")
@@ -92,6 +93,9 @@ func LoadDefinition(set *delta.Set, now float64, entity, vocab string) (Definiti
 			b, err := hex.DecodeString(p.Target.Str)
 			if err != nil || hex.EncodeToString(b) != p.Target.Str {
 				return Definition{}, false, errors.New("eval: a definition term must be lowercase hex")
+			}
+			if haveTerm && !bytes.Equal(b, def.Bytes) {
+				return Definition{}, false, fmt.Errorf("eval: the definition's %s is not one term", p.Role)
 			}
 			def.Bytes, haveTerm = b, true
 		}

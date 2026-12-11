@@ -175,3 +175,105 @@ func TestIntersectRefusesAnHViewOperand(t *testing.T) {
 		t.Fatalf("got %v, want the sort refusal", err)
 	}
 }
+
+// SPEC-17 §§5-6: the first usable pin is taken per invocation. One schema reached with two
+// bindings gives two anchors, and the scoped read equals the whole-set read. Re-check 1.
+func TestAnchorsPerInvocation(t *testing.T) {
+	reg, err := eval.NewRegistry(parseJSON(t, `[
+	 {"name":"S","alg":1,"body":{"op":"group","key":"byTargetContext","in":{"op":"select","pred":{"and":[
+	   {"hasPointer":{"targetEntity":{"var":"root"}}},
+	   {"inView":{"term":{"op":"select","pred":{"and":[{"hasPointer":{"targetEntity":{"hole":"who"}}},{"hasPointer":{"targetEntity":"B"}}]},"in":"input"},
+	              "field":"author","extract":{"field":"author"}}}]},"in":"input"}}},
+	 {"name":"WA","alg":1,"body":{"op":"prune","keep":"all","in":{"op":"fix","schema":"S","entity":"x","bindings":{"who":"A"}}}},
+	 {"name":"WB","alg":1,"body":{"op":"prune","keep":"all","in":{"op":"fix","schema":"S","entity":"y","bindings":{"who":"B"}}}}
+	]`).([]any), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	term, err := eval.ParseTerm(parseJSON(t, `{"op":"expand","role":{"exact":"ra"},"schema":"WA","in":
+	  {"op":"expand","role":{"exact":"rb"},"schema":"WB","in":
+	    {"op":"group","key":"byTargetContext","in":{"op":"select","pred":{"hasPointer":{"targetEntity":{"var":"root"}}},"in":"input"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := mustSet(t,
+		newDelta(t, 1, "root", ptr("subject", delta.EntityIn("e", "kids")), ptr("ra", delta.Entity("c1")), ptr("rb", delta.Entity("c2"))),
+		newDelta(t, 1, "u1", ptr("subject", delta.EntityIn("x", "p"))),
+		newDelta(t, 1, "u2", ptr("subject", delta.EntityIn("y", "p"))),
+		newDelta(t, 1, "u1", ptr("grant", delta.Entity("A")), ptr("also", delta.Entity("B"))),
+		newDelta(t, 1, "u2", ptr("grant", delta.Entity("B"))),
+	)
+	a := eval.Analyze(term, reg)
+	if !a.Anchored || strings.Join(a.Anchors, ",") != "A,B,x,y" {
+		t.Fatalf("analysis %+v, want anchors A,B,x,y", a)
+	}
+	scoped, _, _, err := eval.AnchoredRead(term, set, "e", 1, eval.Env{Registry: reg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := eval.Eval(term, eval.Env{Input: set, Root: "e", HasRoot: true, Registry: reg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, f := encodeHex(t, scoped), encodeHex(t, full); s != f {
+		t.Fatalf("the scoped read differs from the whole-set read:\n%s\n%s", s, f)
+	}
+}
+
+func encodeHex(t *testing.T, r eval.Result) string { return encode(t, r.Canonical()) }
+
+// SPEC-2 §4.5, SPEC-3 §3: the registry holds the reading index that registration validated.
+// Evaluation with the registry alone resolves the expansion through that reading. Re-check 2.
+func TestRegistryHoldsItsReadings(t *testing.T) {
+	readings, err := eval.NewReadings(parseJSON(t, `[{"name":"R","alg":1,"props":{},"default":{"merge":"min"}}]`).([]any))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := eval.NewRegistry(parseJSON(t, `[
+	 {"name":"Leaf","alg":1,"body":{"op":"group","key":"byTargetContext","in":{"op":"select","pred":{"hasPointer":{"targetEntity":{"var":"root"}}},"in":"input"}}},
+	 {"name":"Top","alg":1,"body":{"op":"expand","role":{"exact":"child"},"schema":"Leaf","reading":"R","in":
+	   {"op":"group","key":"byTargetContext","in":{"op":"select","pred":{"hasPointer":{"targetEntity":{"var":"root"}}},"in":"input"}}}}
+	]`).([]any), readings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := mustSet(t,
+		newDelta(t, 1, "a", ptr("subject", delta.EntityIn("e", "kids")), ptr("child", delta.Entity("c"))),
+		newDelta(t, 1, "a", ptr("subject", delta.EntityIn("c", "val")), ptr("v", delta.Num(5))),
+		newDelta(t, 2, "a", ptr("subject", delta.EntityIn("c", "val")), ptr("v", delta.Num(3))),
+	)
+	term, err := eval.ParseTerm(parseJSON(t, `{"op":"resolve","schema":{"default":{"pick":{"order":"lexById"}}},"in":{"op":"fix","schema":"Top","entity":"e"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := eval.Eval(term, eval.Env{Input: set, Registry: reg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := eval.ViewJSON(r.View); !eval.JSONEqual(got, parseJSON(t, `{"kids":{"val":3}}`)) {
+		t.Fatalf("view %v, want the child resolved by R = merge(min)", got)
+	}
+}
+
+// SPEC-3 §5 does not settle repeated pointers in a definition (G59). Extra pointers in the
+// namespace, and a repeat of an equal value, load. Re-check 4.
+func TestDefinitionToleratesExtraPointers(t *testing.T) {
+	v := eval.VocabHyperSchema
+	base := []delta.Pointer{
+		ptr(v+".defines", delta.EntityIn("schema:x", "definition")),
+		ptr(v+".name", delta.Str("S")), ptr(v+".alg", delta.Num(1)), ptr(v+".term", delta.Str(bootHex)),
+	}
+	for name, extra := range map[string][]delta.Pointer{
+		"two tag pointers":      {ptr(v+".tag", delta.Str("a")), ptr(v+".tag", delta.Str("b"))},
+		"a repeated equal name": {ptr(v+".name", delta.Str("S"))},
+	} {
+		set := mustSet(t, newDelta(t, 1, "a", append(append([]delta.Pointer{}, base...), extra...)...))
+		if def, found, err := eval.LoadDefinition(set, 1, "schema:x", v); !found || err != nil || def.Name != "S" {
+			t.Errorf("%s: found=%v err=%v", name, found, err)
+		}
+	}
+	set := mustSet(t, newDelta(t, 1, "a", append(append([]delta.Pointer{}, base...), ptr(v+".name", delta.Str("T")))...))
+	if _, _, err := eval.LoadDefinition(set, 1, "schema:x", v); err == nil {
+		t.Error("two different names loaded without an error")
+	}
+}

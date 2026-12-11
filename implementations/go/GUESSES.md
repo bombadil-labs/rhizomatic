@@ -784,15 +784,23 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - Proposed spec text: "`S(E)` ranges over the host selection; the validity filter at `now`
   applies to the scoped set."
 
-### G59: Is a definition delta with a repeated vocabulary pointer malformed?
+### G59: What does the loader do with repeated pointers in a definition?
 - Where: SPEC-3 §5 and §5.2; `eval/loader.go`, `LoadDefinition`.
-- The question: the selected definition carries two `.name` pointers, or two `.term` pointers.
-- What the spec says: §5 lists the four pointers of a definition. §5.2 says, for a lens binding
-  only: "Extra or duplicate pointers ... make a selected binding malformed; the reader MUST fail".
-- Readings: (a) fail, as §5.2 does for bindings; (b) take the first or the last.
-- My choice: (a). Pointers with other roles are allowed.
-- What settled it: nothing. Every definition in the vectors has one pointer of each role.
-- Proposed spec text: copy the §5.2 sentence into §5 for definitions.
+- The question: the selected definition carries extra pointers in its namespace (two `.tag`
+  pointers), or two `.name` pointers, equal or different.
+- What the spec says: §5 lists the four pointers of a definition and leaves repeats open. §5.2
+  says, for a lens binding only: "Extra or duplicate pointers ... make a selected binding
+  malformed; the reader MUST fail".
+- Readings: (a) fail on any repeat in the namespace, as §5.2 does for bindings; (b) load when
+  the four required pointers are present and unambiguous; (c) take the first or the last value.
+- My choice: (b). Other pointers, and a repeat of an equal value, load. Two different values for
+  `.name`, `.alg` or `.term` fail as ambiguous.
+- Correction (re-check finding 4): the first fix chose (a). The spec does not hold that rule for
+  definitions, so the loader no longer applies it.
+- What settled it: nothing. SPEC-3 §5 leaves repeats open (issue #261). Every definition in the
+  vectors has one pointer of each role.
+- Proposed spec text: "A definition loads when `.defines`, `.name`, `.alg` and `.term` are each
+  present with one value. Other pointers are ignored. Two values for one of them is an error."
 
 ### G60: Does a merge fold count an unexpanded reference as a string?
 - Where: SPEC-5 §2.1 and §3; `eval/resolve.go`, `render`.
@@ -851,6 +859,17 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   non-finite `now`" to SPEC-2 §5; add "The `.defines` pointer itself MUST target the schema
   entity with context `definition`" to SPEC-3 §5; define conjunct order for nested `and`.
 
+### G64: Does evaluation take the reading index from the registry, or as its own argument?
+- Where: SPEC-2 §4.5, SPEC-3 §3; `eval/registry.go`, `eval/eval.go` (`Env`).
+- The question: the first build validated reading references at registry build, then took the
+  readings again from a separate `Env.Readings` field at evaluation. The two could differ.
+- What the spec says: "`reading` refs resolve against the registry's resolution-Schema index and
+  are validated at registry build exactly as gather refs are."
+- Readings: (a) the registry holds the reading index; (b) a separate argument, which must agree.
+- My choice: (a). `Env.Readings` is removed, so no second index can replace a validated reading.
+- What settled it: spec, SPEC-2 §4.5 (re-check finding 2).
+- Proposed spec text: none needed.
+
 ## Harness
 
 Nothing to report. The new CI job "Go witness (L0)" passed on head `6bffcef9`. No other job
@@ -858,13 +877,13 @@ needed a log read at that point.
 
 ## Summary
 
-Counts of "What settled it", over G1 to G63:
+Counts of "What settled it", over G1 to G64:
 
 | Value | Count | Entries |
 |---|---|---|
 | nothing | 34 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55, G59, G62 |
 | vector | 19 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38, G46, G50, G52–G54, G56–G58, G61 |
-| spec | 6 | G19, G30, G34, G41, G60, G63 |
+| spec | 7 | G19, G30, G34, G41, G60, G63, G64 |
 | contradiction | 4 | G21, G42, G45, G51 |
 | blocked | 0 | — |
 
