@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::reactor::manifest_member_ids;
 use crate::set::DeltaSet;
-use crate::sign::{verify_delta, Verification};
+use crate::sign::{verify_canonical_delta, verify_delta, Verification};
 use crate::types::Delta;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,14 +15,17 @@ pub enum LooseEntryStatus {
     Eligible,
 }
 
-/// An eligible delta still passes the lens, guards, conflicts and quota. Unsigned members need
-/// verified signed-bundle coverage and never use this gate.
+/// The author key and `sig` must be lower-case hex (SPEC-1 §5). An eligible delta still passes
+/// the lens, guards, conflicts and quota. Unsigned members need verified signed-bundle coverage
+/// and never use this gate.
 pub fn loose_entry_status(
     delta: &Delta,
     active_ids: &BTreeSet<String>,
     refused_ids: &BTreeSet<String>,
 ) -> LooseEntryStatus {
-    if verify_delta(delta) != Verification::Verified {
+    // The legacy `verify_delta` decodes either case, so this gate uses the canonical verifier
+    // (issue #250).
+    if verify_canonical_delta(delta) != Verification::Verified {
         return LooseEntryStatus::Invalid;
     }
     let mut probe = DeltaSet::new();

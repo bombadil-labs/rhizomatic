@@ -46,6 +46,27 @@ version.
 - New vector file `vectors/l0-pack/pack-far-timestamp.json`. All six witnesses pass it. The Go
   witness already stored such a member loose. The Python witness had refused to pack.
 
+### Fixed: the loose entry gate refuses upper-case hex in `sig` or the author key (issue #250)
+
+- What was wrong: SPEC-1 §5 names lowercase hex for `sig` and the author key. The loose entry
+  gate verified with `verifyDelta` / `verify_delta`, which decode either case.
+- So a peer admitted a copy of a public signed delta with `sig` in upper case. The copy needs no
+  key and has the same id as the honest delta.
+- The ordinary journal source capture requires lowercase hex. After one such row, each capture
+  answered `source-unavailable`. The command endpoint then refused each `evaluate` on the journal
+  source and each `retain`. The honest copy was a `duplicate` and could not replace the row.
+- Who was affected: every caller of `looseEntryStatus` / `loose_entry_status`, including
+  `OrdinaryJournalPeer.admit` and the Rust ordinary journal peer.
+- The gate now verifies with `verifyCanonicalDelta` / `verify_canonical_delta`. It answers
+  `invalid` for such a delta. The gate refuses more than before.
+- Not changed: `verifyDelta` and `verify_delta` still accept upper-case hex, and
+  `bundleEntryStatus` / `bundle_entry_status` still use them. A journal that already holds such a
+  row is not repaired.
+- New vector cases: four in `vectors/peer/loose-entry.json` and seven in
+  `vectors/l0-delta/deltas-sig-edge.json`. SPEC-1 ERRATA D19 records the rule. The Haskell
+  verifier now answers `invalid` for upper-case hex and for an author without the exact
+  `ed25519:` prefix, where it returned an error.
+
 ### Fixed: one ingest no longer takes time that doubles with the depth of a negation graph (issue #229)
 
 - What was wrong: when a negation arrives, the reactor walks its chain to find the views that

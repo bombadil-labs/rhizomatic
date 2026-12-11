@@ -182,8 +182,7 @@ correction in place.
 - What settled it: spec. SPEC-1 section 5 says the author of a signed delta "MUST be the string
   `"ed25519:" + lowercase hex`" and that `sig` "is the lowercase hex". Another spelling breaks a
   MUST, so the verdict is "invalid". The reviewer of PR #238 (GPT-6.2 Sol) pointed this out; I
-  first wrote "nothing". No vector holds the input: the control case of `deltas-sig-edge.json`
-  with the author hex in uppercase.
+  first wrote "nothing". Since issue #250, seven cases of `deltas-sig-edge.json` pin it (ERRATA D19).
 - Proposed spec text: "A verifier MUST refuse an author or a `sig` that is not lowercase hex of
   the exact length." Add a vector.
 

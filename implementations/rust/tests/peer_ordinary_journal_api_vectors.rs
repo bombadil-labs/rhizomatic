@@ -1844,3 +1844,61 @@ fn atomic_rejection_and_individual_reason_do_not_write_refused_row() {
     assert_eq!(store.frames.len(), 1);
     assert_eq!(store.rows.len(), 1);
 }
+
+/// Issue #250: SPEC-1 §5 names lower-case hex for `sig`. A keyless upper-case copy of a public
+/// delta, delivered first, is invalid at the loose entry gate. The honest copy then lands, and
+/// the journal source capture stays available.
+#[test]
+fn an_upper_case_copy_does_not_reach_the_journal() {
+    use rhizomatic::ordinary_journal_peer::{
+        capture_existing_ordinary_source, OrdinarySourceCapture,
+    };
+    let vector = read("peer/ordinary-journal.json");
+    let peer_id = vector["peerId"].as_str().unwrap();
+    let honest = fixtures()[vector["firstName"].as_str().unwrap()].clone();
+    let upper = Delta {
+        sig: honest.sig.as_deref().map(str::to_uppercase),
+        ..honest.clone()
+    };
+    assert_ne!(upper.sig, honest.sig);
+    let mut store = MemoryJournal::default();
+    let OrdinaryJournalOpenResult::Open(mut peer) =
+        open_ordinary_journal_peer(&mut store, peer_id).unwrap()
+    else {
+        panic!("expected open")
+    };
+    let classifier = |_: &Delta| false;
+    let local = ArrivalOrigin::Local;
+    let mut statuses = Vec::new();
+    for offered in [upper, honest.clone()] {
+        let offered = [offered];
+        let result = peer
+            .admit(
+                &mut store,
+                &SinglePeerTransferInput {
+                    offered: &offered,
+                    origin: &local,
+                    arrived_at: 100.0,
+                    policy_state: &(),
+                    guards: &[],
+                    is_erasure_candidate: &classifier,
+                    mode: TransferMode::Individual,
+                    capacity: None,
+                },
+            )
+            .unwrap();
+        let outcomes = match result {
+            OrdinaryJournalAdmissionResult::Committed { outcomes, .. }
+            | OrdinaryJournalAdmissionResult::Rejected { outcomes, .. } => outcomes,
+            other => panic!("expected outcomes, got {other:?}"),
+        };
+        statuses.push(outcomes[0].status.as_str());
+    }
+    assert_eq!(statuses, ["invalid", "admitted"]);
+    assert_eq!(store.rows.len(), 1);
+    assert_eq!(store.rows[&honest.id].sig, honest.sig);
+    assert!(matches!(
+        capture_existing_ordinary_source(&mut store, peer_id),
+        OrdinarySourceCapture::Captured { .. }
+    ));
+}

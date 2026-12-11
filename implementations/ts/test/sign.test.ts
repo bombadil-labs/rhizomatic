@@ -4,7 +4,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { canonicalHex, computeId } from "../packages/algebra/src/delta/delta.js";
 import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
-import { publicKeyFromSeed, signClaims, verifyDelta } from "../packages/algebra/src/delta/sign.js";
+import {
+  publicKeyFromSeed,
+  signClaims,
+  verifyCanonicalDelta,
+  verifyDelta,
+} from "../packages/algebra/src/delta/sign.js";
 import type { Delta } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -87,12 +92,17 @@ describe("signed delta vectors (ERRATA D8-D9)", () => {
 
   const sigEdge = read("l0-delta/deltas-sig-edge.json") as SigEdgeVector[];
 
+  // verifyCanonicalDelta is the whole SPEC-1 §5 rule. The legacy verifyDelta also decodes
+  // upper-case hex (ERRATA D19), so it must give the verdict only for a lower-case spelling.
   describe("signature acceptance edge cases (SPEC-1 §5.1 strict criterion, ERRATA D13)", () => {
     for (const v of sigEdge) {
       it(`${v.name} — ${v.reason}`, () => {
         const claims = parseClaims(v.claims);
         expect(computeId(claims)).toBe(v.id);
-        expect(verifyDelta({ id: v.id, claims, sig: v.sig })).toBe(v.verdict);
+        const delta = { id: v.id, claims, sig: v.sig };
+        expect(verifyCanonicalDelta(delta)).toBe(v.verdict);
+        if (v.sig === v.sig.toLowerCase() && claims.author === claims.author.toLowerCase())
+          expect(verifyDelta(delta)).toBe(v.verdict);
       });
     }
   });

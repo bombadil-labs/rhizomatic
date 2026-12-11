@@ -52,7 +52,7 @@ import {
   authorForSeed,
   publicKeyFromSeed,
   signClaims,
-  verifyDelta,
+  verifyCanonicalDelta,
 } from "../packages/algebra/src/delta/sign.js";
 import { parsePred, parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { ParseError } from "../packages/algebra/src/delta/parse-error.js";
@@ -306,8 +306,9 @@ console.log(`wrote ${signed.length} signed delta vectors to vectors/l0-delta/del
 // --- signature acceptance edge cases (SPEC-1 §5.1 strict criterion, ERRATA D13, issue #20) ---
 // Each case targets one clause of the five-check criterion. Constructions are fully
 // deterministic (fixed scalars, exhaustive torsion search), and every expected verdict is
-// re-checked against verifyDelta at generation time — a regenerated vector can never silently
-// ship a wrong verdict. `zip215Accepts` is informative: it documents which cases split the
+// re-checked against verifyCanonicalDelta at generation time — a regenerated vector can never
+// silently ship a wrong verdict. That verifier is the whole SPEC-1 §5 rule: the legacy verifyDelta
+// also decodes upper-case hex (issue #250, ERRATA D19). `zip215Accepts` is informative: it documents which cases split the
 // strict pin from the permissive ZIP215 criterion the TS witness used before D13.
 
 const EdPoint = ed25519.ExtendedPoint;
@@ -360,21 +361,24 @@ const addEdge = (
   claimsJson: unknown,
   sigBytes: Uint8Array,
   verdict: "verified" | "invalid",
+  spell: (sigHex: string) => string = (sigHex) => sigHex,
 ) => {
   const parsed = parseClaims(claimsJson);
   const id = computeId(parsed);
   const msg = hexToBytes(id);
+  // ZIP215 is asked only about a key that the author spells after an ed25519 prefix.
+  const keyed = parsed.author.slice(0, "ed25519:".length).toLowerCase() === "ed25519:";
   const pubHex = parsed.author.slice("ed25519:".length);
   let zip215Accepts = false;
   try {
-    zip215Accepts = ed25519.verify(sigBytes, msg, hexToBytes(pubHex), { zip215: true });
+    zip215Accepts = keyed && ed25519.verify(sigBytes, msg, hexToBytes(pubHex), { zip215: true });
   } catch {
     zip215Accepts = false;
   }
-  const sig = bytesToHex(sigBytes);
-  const got = verifyDelta({ id, claims: parsed, sig });
+  const sig = spell(bytesToHex(sigBytes));
+  const got = verifyCanonicalDelta({ id, claims: parsed, sig });
   if (got !== verdict) {
-    throw new Error(`sig-edge "${name}": expected ${verdict}, verifyDelta says ${got}`);
+    throw new Error(`sig-edge "${name}": expected ${verdict}, verifyCanonicalDelta says ${got}`);
   }
   sigEdgeCases.push({ name, spec, reason, claims: claimsJson, id, sig, verdict, zip215Accepts });
 };
@@ -570,6 +574,61 @@ addEdge(
     "same mixed-order A, but the torsion survives: multiplying by the cofactor would erase it (ZIP215 accepts), the exact equation does not",
     claimsJson,
     surviving,
+    "invalid",
+  );
+}
+
+// 11./12. SPEC-1 §5 spelling: the author key and `sig` are lower-case hex. Each case below holds
+// bytes that verify, spelled in upper case. A verifier refuses the spelling and never folds its
+// case (issue #250, ERRATA D19). `zip215Accepts` reports on the decoded bytes.
+addEdge(
+  "sig-edge-uppercase-sig",
+  "SPEC-1 §5 (sig is lowercase hex; ERRATA D19)",
+  "the control signature spelled in upper-case hex: the bytes verify, but the spelling is refused, never folded",
+  controlClaims,
+  hexToBytes(controlDelta.sig!),
+  "invalid",
+  (sigHex) => sigHex.toUpperCase(),
+);
+{
+  const claimsJson = {
+    timestamp: 777,
+    validFrom: 777,
+    author: `ed25519:${key1.publicKeyHex.toUpperCase()}`,
+    pointers: [{ role: "case", target: "uppercase-author" }],
+  };
+  addEdge(
+    "sig-edge-uppercase-author",
+    "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    "test-key-1 spelled in upper-case hex and signed by that key: the bytes verify, but the spelling is refused, never folded",
+    claimsJson,
+    ed25519.sign(hexToBytes(computeId(parseClaims(claimsJson))), hexToBytes(key1.seedHex)),
+    "invalid",
+  );
+}
+
+// 13.-17. SPEC-1 §5: the author of a signed delta is `ed25519:` and 64 lower-case hex characters.
+// Each author below writes test-key-1 in another form, and test-key-1 signs the id. None of them
+// names a key, so each verdict is invalid. It is a verdict, not an error (ERRATA D19).
+for (const [name, form, author] of [
+  ["sig-edge-uppercase-author-prefix", "an upper-case prefix", `ED25519:${key1.publicKeyHex}`],
+  ["sig-edge-author-no-prefix", "no prefix", key1.publicKeyHex],
+  ["sig-edge-author-wrong-prefix", "another prefix", `ed448:${key1.publicKeyHex}`],
+  ["sig-edge-author-short-key", "a key of 31 bytes", `ed25519:${key1.publicKeyHex.slice(0, 62)}`],
+  ["sig-edge-author-0x-key", "a key after 0x", `ed25519:0x${key1.publicKeyHex}`],
+] as const) {
+  const claimsJson = {
+    timestamp: 777,
+    validFrom: 777,
+    author,
+    pointers: [{ role: "case", target: name.slice("sig-edge-".length) }],
+  };
+  addEdge(
+    name,
+    "SPEC-1 §5 (author is ed25519: + lowercase hex; ERRATA D19)",
+    `test-key-1 written with ${form} and signed by that key: the author names no key, so the verdict is invalid, not an error`,
+    claimsJson,
+    ed25519.sign(hexToBytes(computeId(parseClaims(claimsJson))), hexToBytes(key1.seedHex)),
     "invalid",
   );
 }
