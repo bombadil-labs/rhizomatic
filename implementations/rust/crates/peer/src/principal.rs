@@ -306,8 +306,8 @@ struct AuthorityGraph<'r> {
 /// Visit each key once, breadth first from the root. The first visit of a key gives its witness
 /// path: the shortest delegable path, then the least sequence of delta ids. The queue holds each
 /// layer in witness path order, and each signer's edges are in id order, so the first visit is
-/// the least. The work is linear in the edges; it does not grow with the number of paths
-/// (issue #242).
+/// the least. The walk takes each key and each edge at most once; it does not grow with the
+/// number of paths (issue #242).
 fn authority_graph<'r>(
     records: &'r [Evidence<'_>],
     root: &'r str,
@@ -329,6 +329,8 @@ fn authority_graph<'r>(
             _ => None,
         })
         .collect();
+    // The source contract (SPEC-17 §3) already lists ids in ascending order. The sort guards a
+    // source that breaks it, so the witness rule never rests on the source.
     edges.sort_by(|left, right| left.delta.id.cmp(&right.delta.id));
     let mut by_signer = BTreeMap::<&'r str, Vec<usize>>::new();
     for (index, edge) in edges.iter().enumerate() {

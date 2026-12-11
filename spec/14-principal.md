@@ -132,8 +132,11 @@ witness. The root's witness path is empty, and a read for the root also lists th
 the key has a witness path. A reader MUST NOT list every path from the root. A delegate can sign
 delegations that make that number grow as a factorial of the delegation count (SPEC-17 P7).
 The rule chooses evidence only: `authorized`, `delegable` and `authors` do not depend on it.
-One breadth-first visit of the keys finds every witness path. Its work grows linearly with the
-number of delegation edges.
+One breadth-first walk finds every witness path. The walk takes each key and each delegation
+edge at most once, after one sort of the edges by id. The output is not linear: with F final
+edges and K keys, the paths hold at most F × K delta ids. A chain of n keys followed by n
+parallel final edges returns Θ(n²) ids. An implementation's index lookups add their own factor.
+Association paths are not bounded yet (ERRATA P1, issue #273).
 
 `associatedKeys(input, root, now, suppression)` is a history query. Its suppression policy is
 explicit because the current negation state depends on that policy. It lists one row per root-associated key

@@ -24,8 +24,13 @@ version.
   then the least sequence of delta ids. A caller that read every path gets fewer paths. Each
   final edge is still present, and each root-signed edge into the key is still its own path.
 - No decision changes: `grade`, `authorized`, `delegable` and `authors` are the same for every
-  input. `authorsForPrincipal` now builds no paths. The read's work grows linearly with the
-  delegation edges: 1,001 self-delegations take 37 ms in TypeScript.
+  input. `authorsForPrincipal` now builds no paths.
+- The walk takes each key and each delegation edge at most once. The returned paths hold at most
+  (final edges) × (keys) delta ids. 1,001 self-delegations take 37 ms in TypeScript.
+- Not fixed here: association paths are still unbounded (issue #273). Only the root builds
+  parallel succession routes, but their paths double with each parallel pair. Under a suppression
+  policy that honors a delegate's counter-negation, a delegate can make revoked routes active
+  again.
 - SPEC-14 §4 now states the rule (ERRATA P1). New cases in `vectors/principal/evidence.json` pin
   it, and two of them are dense graphs that the old readers could not finish.
 

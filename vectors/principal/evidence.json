@@ -1863,6 +1863,146 @@
       }
     },
     {
+      "name": "routeRootUserSealed",
+      "id": "1e201dedb23d182dbe010bda4ed949b116bded8bb3dc3f99214d48e80456bb0ba382",
+      "sig": "d6503a393a97387d37606726ff0bad3e72ec3501a4a865d356cd1430bd1c2464e941f58e3066caa4cc6345bbed0fe51f667a0bcbd862a7f23d2dbdcb711a0809",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeRootConnection",
+      "id": "1e2031916a2bab3c68ba83ca41b2f01dea45f34e2a5121311040260719d438f00caf",
+      "sig": "32a7bf06b975c75c0471ed8bc501dbd25de51aa831fd94545bbadc8efe90150cb098bae764146a2a791653175fb8c8d0cbbe92e5bc0f71039a5c661f16f4f303",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeConnectionUser",
+      "id": "1e20c550423c8cbbf0bed26a461c4e8156928ca1dc8c179ec04ff02d70699e9eca77",
+      "sig": "89f3baad74020a3908102d4d7d7e824c0486bab55305e534674ffaf4314e6c47e43ff8168c94a25033ddf27f29d74d2f649c8cbcc405d5213096e62c67bcd90f",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeUserReplacement",
+      "id": "1e2082d371051f0a12bd6c8b13055d59dced905131816d5d44326bb7cbd59e42c284",
+      "sig": "68c4163bacc9ea5ec8fd9e87792e5a6f03545a08aa8b033fc1a71cc9450ecd5204f126d651d50e3d564d26a11352a25efe81c91651bfa3a02f7278efe2bae201",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+          },
+          {
+            "role": "scope",
+            "target": "route"
+          },
+          {
+            "role": "delegable",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
       "name": "loopRootConnection",
       "id": "1e206b7dc97e040a6350ec65e5d600a8145c256e9aa50a9c24418b70d38f57866f96",
       "sig": "45dc0e83f0573cd5682d15be84b621ad57d1db99a5137d57adb2ea467ddea7445b0851bc366f1e0c07d2f05c07d66c14eed9929321cea3b76ac470e88b422e08",
@@ -3229,6 +3369,68 @@
           [
             "teamRootConnection",
             "teamConnectionRoot"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "witness-path-skips-a-shorter-nondelegable-route",
+      "members": [
+        "routeRootUserSealed",
+        "routeRootConnection",
+        "routeConnectionUser",
+        "routeUserReplacement"
+      ],
+      "key": "replacement",
+      "at": 1,
+      "scope": "route",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": false,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement"
+        ],
+        "authorityPaths": [
+          [
+            "routeRootConnection",
+            "routeConnectionUser",
+            "routeUserReplacement"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a-key-with-a-nondelegable-direct-edge-and-a-delegable-route",
+      "members": [
+        "routeRootUserSealed",
+        "routeRootConnection",
+        "routeConnectionUser",
+        "routeUserReplacement"
+      ],
+      "key": "userKey",
+      "at": 1,
+      "scope": "route",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement"
+        ],
+        "authorityPaths": [
+          [
+            "routeRootUserSealed"
+          ],
+          [
+            "routeRootConnection",
+            "routeConnectionUser"
           ]
         ]
       }

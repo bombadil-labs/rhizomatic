@@ -250,6 +250,18 @@ for (const signer of meshKeys) {
     }
   }
 }
+// The scope "route": the root's direct edge to userKey cannot delegate, so userKey's witness path
+// is the longer route through connection.
+delegation("routeRootUserSealed", "userRoot", "userRoot", "userKey", "route", false);
+delegation("routeRootConnection", "userRoot", "userRoot", "connection", "route", true);
+delegation("routeConnectionUser", "connection", "userRoot", "userKey", "route", true);
+delegation("routeUserReplacement", "userKey", "userRoot", "replacement", "route", false);
+const routeMembers = [
+  "routeRootUserSealed",
+  "routeRootConnection",
+  "routeConnectionUser",
+  "routeUserReplacement",
+];
 // The scope "loop": a delegate signs twelve delegations to its own key. The old reader listed
 // floor(e * 12!) paths, about 1.3 billion.
 delegation("loopRootConnection", "userRoot", "userRoot", "connection", "loop", true);
@@ -800,6 +812,36 @@ const cases = [
       delegable: true,
       authors: ["userRoot", "userKey", "connection", "replacement"],
       authorityPaths: [[], ["teamRootConnection", "teamConnectionRoot"]],
+    },
+  },
+  // A shorter route that cannot delegate does not give the witness path: the read for replacement
+  // goes through connection, and userKey keeps both of its final edges.
+  {
+    name: "witness-path-skips-a-shorter-nondelegable-route",
+    members: routeMembers,
+    key: "replacement",
+    at: 1,
+    scope: "route",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: false,
+      authors: ["userRoot", "userKey", "connection", "replacement"],
+      authorityPaths: [["routeRootConnection", "routeConnectionUser", "routeUserReplacement"]],
+    },
+  },
+  {
+    name: "a-key-with-a-nondelegable-direct-edge-and-a-delegable-route",
+    members: routeMembers,
+    key: "userKey",
+    at: 1,
+    scope: "route",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "userKey", "connection", "replacement"],
+      authorityPaths: [["routeRootUserSealed"], ["routeRootConnection", "routeConnectionUser"]],
     },
   },
   // Dense graphs. A reader that lists every path cannot finish these. Each witness path here is
