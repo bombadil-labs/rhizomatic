@@ -9,6 +9,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: a `merge(sum)` that overflows is absent, not a crash (issue #257)
+
+- What was wrong: `merge: "sum"` added finite claims with no overflow check. Two claims of
+  `1e308` gave `Infinity`. A View that holds `Infinity` has no canonical bytes.
+- TypeScript threw when it encoded such a View. Every refresh of a `StoreViews` that held it
+  failed, and so did each new hold. Command evaluate refused the request as `invalid-program`.
+- Rust panicked in its CBOR writer, in the store read, the held views and command evaluate.
+- Who was affected: any reader of a `sum` property. One author with two deltas was enough.
+- A `sum` whose fold result is not finite now resolves to absent, in all six witnesses. A sum
+  that stays finite gives the same answer as before.
+- SPEC-5 §3 states the rule. ERRATA-5 R10 gives the reasons.
+- New case `merge-sum-overflow-is-absent` in `vectors/l1-eval/eval-resolve.json`.
+
 ### Fixed: one ingest no longer takes time that doubles with the depth of a negation graph (issue #229)
 
 - What was wrong: when a negation arrives, the reactor walks its chain to find the views that

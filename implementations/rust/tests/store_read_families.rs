@@ -283,7 +283,7 @@ const ROUTING: [(&str, usize, usize); 12] = [
     ("eval-hview", 10, 0),
     ("eval-reflective", 0, 5),
     ("eval-relational", 0, 9),
-    ("eval-resolve", 15, 0),
+    ("eval-resolve", 16, 0),
     ("eval-setalgebra", 0, 4),
     ("eval-time", 4, 9),
 ];

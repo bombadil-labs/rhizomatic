@@ -55,7 +55,7 @@ class EvalFiles(unittest.TestCase):
         self.check("eval-holes.json", 6)
 
     def test_eval_resolve(self):
-        self.check("eval-resolve.json", 15, rejects=1)
+        self.check("eval-resolve.json", 16, rejects=1)
 
     def test_eval_bytes(self):
         self.check("eval-bytes.json", 6)

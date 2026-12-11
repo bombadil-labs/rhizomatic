@@ -278,7 +278,7 @@ describe("the second run reaches every evaluation case", () => {
       "eval-expand.json": { anchored: 8, fullSurface: 0 },
       "eval-holes.json": { anchored: 6, fullSurface: 0 },
       "eval-aliased.json": { anchored: 0, fullSurface: 9 },
-      "eval-resolve.json": { anchored: 15, fullSurface: 0 },
+      "eval-resolve.json": { anchored: 16, fullSurface: 0 },
       "eval-distinct.json": { anchored: 7, fullSurface: 0 },
       "eval-bytes.json": { anchored: 6, fullSurface: 0 },
       "eval-time.json": { anchored: 4, fullSurface: 9 },
