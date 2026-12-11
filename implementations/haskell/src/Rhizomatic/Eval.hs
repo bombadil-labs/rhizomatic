@@ -18,7 +18,7 @@ module Rhizomatic.Eval
     HVEntry (..),
     Expansion (..),
     HyperSchema (..),
-    Registry (..),
+    Registry,
     emptyRegistry,
     buildRegistry,
     Result (..),
@@ -54,6 +54,8 @@ import Rhizomatic.Term
 data HyperSchema = HyperSchema {hsName :: T.Text, hsAlg :: Double, hsBody :: Term} deriving (Eq, Show)
 
 -- | The registry: HyperSchemas and readings by name and by content address.
+-- The constructor is not exported: 'buildRegistry' (which refuses unknown
+-- refs and cycles) and 'emptyRegistry' are the only ways to make one.
 data Registry = Registry
   { rgSchemas :: M.Map T.Text HyperSchema, -- by name
     rgSchemasByHash :: M.Map T.Text HyperSchema, -- by termHash(body)

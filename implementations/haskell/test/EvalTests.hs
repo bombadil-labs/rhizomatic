@@ -128,7 +128,7 @@ anchoredFile = do
         _ -> []
       ids c k = S.fromList [i | x <- names c k, Just i <- [idOf x]]
       nameOf c = maybe "?" T.unpack (field "name" c >>= textOf)
-  pure $ case (,) <$> registryOf file <*> fixtureDeltas file of
+  pure . guarded ["fixture", "schemas", "scopeCases", "analysisCases", "readCases"] file $ case (,) <$> registryOf file <*> fixtureDeltas file of
     Left err -> [failure "setup" err]
     Right (reg, ds) ->
       [ let admitted = dsetWithout (ids c "excluded") ds
@@ -186,7 +186,7 @@ timeFile = do
       defs = case field "expiringDefinitions" file of
         Just (JArr ds) -> ds
         _ -> []
-  pure (map (timeCase named) cases ++ concatMap expiring defs)
+  pure (guarded ["fixture", "cases", "expiringDefinitions"] file (map (timeCase named) cases ++ concatMap expiring defs))
   where
     timeCase named c =
       let n = maybe "?" T.unpack (field "name" c >>= textOf)
@@ -204,15 +204,21 @@ timeFile = do
             let ids = case r of
                   RDSet d -> Just (M.keys d)
                   _ -> Nothing
-            Right (encodeHex (encode (resultToCbor r)), ids)
+            Right (encodeHex (encode (resultToCbor r)), ids, r)
+          -- SPEC-5 §5: the JSON View is pinned here too.
+          viewOk r = case field "expectedView" c of
+            Nothing -> True
+            Just want -> case r of
+              RView v -> jsonEq (viewJson v) want
+              _ -> False
        in case result of
             Left err -> failure n err
-            Right (hex, ids) ->
+            Right (hex, ids, r) ->
               let wantHex = maybe "" T.unpack (field "expectedCanonicalHex" c >>= textOf)
                   wantIds = case field "expectedIds" c of
                     Just (JArr xs) -> Just [x | JStr x <- xs]
                     _ -> Nothing
-               in expect n (hex == wantHex && (wantIds == Nothing || wantIds == ids)) ("got " ++ hex ++ " ids " ++ show ids)
+               in expect n (hex == wantHex && (wantIds == Nothing || wantIds == ids) && viewOk r) ("got " ++ hex ++ " ids " ++ show ids ++ " expectedView " ++ show (viewOk r))
     expiring d =
       let n = "expiring/" ++ maybe "?" T.unpack (field "entity" d >>= textOf)
           kind = if (field "kind" d >>= textOf) == Just "schema" then SchemaDef else HyperSchemaDef
@@ -283,7 +289,7 @@ schemaDeltasFile = do
         reg <- registryOf expandFile
         ds <- fixtureDeltas expandFile
         runCase reg ds pinned
-  pure $
+  pure . guarded ["bootstrap", "schemaSchema", "publishedSchema", "termHashes", "published", "pinnedRef"] file $
     [ termCheck "bootstrap" boot,
       expect "bootstrap-is-builtin" (termHashHex bootstrapTerm == txt boot "termHash") "the built-in bootstrap term differs",
       expect "schema-schema-hash" (termHashHex bootstrapTerm == txt sschema "termHash") "SchemaSchema hash differs"
@@ -311,7 +317,7 @@ parseErrorsFile = do
   let cases = case field "cases" file of
         Just (JArr cs) -> cs
         _ -> []
-  pure (map one cases)
+  pure (guarded ["cases"] file (map one cases))
   where
     one c =
       let n = maybe "?" T.unpack (field "name" c >>= textOf)
@@ -477,6 +483,29 @@ normalizeEcho e = case (field "props" e, field "id" e) of
 
 -- Files of cases ---------------------------------------------------------------------
 
+numField :: T.Text -> JValue -> Maybe Double
+numField k c = case field k c of
+  Just (JNum x) -> Just x
+  _ -> Nothing
+
+-- | Every runner names the top-level keys its file must hold. A missing or
+-- empty key is a failure, never zero checks.
+missingKey :: [T.Text] -> JValue -> Maybe String
+missingKey keys file = case [k | k <- keys, not (present k)] of
+  (k : _) -> Just ("required key " ++ show k ++ " is missing or empty")
+  [] -> Nothing
+  where
+    present k = case field k file of
+      Just (JArr (_ : _)) -> True
+      Just o@(JObj (_ : _)) -> case field "deltas" o of
+        Nothing -> True
+        Just (JArr (_ : _)) -> True
+        _ -> False
+      _ -> False
+
+guarded :: [T.Text] -> JValue -> [Test] -> [Test]
+guarded keys file tests = maybe tests (\e -> [failure "setup" e]) (missingKey keys file)
+
 -- | A case file with the keys it must hold, each present and non-empty.
 casesFile :: FilePath -> [T.Text] -> IO [Test]
 casesFile path keys = do
@@ -511,21 +540,13 @@ rejectWant n = case n of
     | otherwise -> Nothing
 
 casesOf :: [T.Text] -> JValue -> IO [Test]
-casesOf keys file = pure $ case [k | k <- keys, not (present k)] of
-  (k : _) -> [failure "setup" ("required key " ++ show k ++ " is missing or empty")]
-  [] -> case (,) <$> registryOf file <*> fixtureDeltas file of
-    Left err -> [failure "setup" err]
-    Right (reg, ds) -> map (positive reg ds) (arr "cases") ++ map (negative reg ds) (arr "rejects")
+casesOf keys file = pure . guarded keys file $ case (,) <$> registryOf file <*> fixtureDeltas file of
+  Left err -> [failure "setup" err]
+  Right (reg, ds) -> map (positive reg ds) (arr "cases") ++ map (negative reg ds) (arr "rejects")
   where
     arr k = case field k file of
       Just (JArr xs) -> xs
       _ -> []
-    present k = case field k file of
-      Just (JArr (_ : _)) -> True
-      Just f@(JObj _) | k == "fixture" -> case field "deltas" f of
-        Just (JArr (_ : _)) -> True
-        _ -> False
-      _ -> False
     nameOf c = maybe "?" T.unpack (field "name" c >>= textOf)
     positive reg ds c =
       let n = nameOf c
@@ -557,7 +578,7 @@ casesOf keys file = pure $ case [k | k <- keys, not (present k)] of
                 | otherwise -> failure n ("refused at parse with " ++ show (peKind pe) ++ ", want " ++ show k ++ ": " ++ peMsg pe)
               (AtParse _, Right _) -> failure n "parsed; it must fail at parse time"
               (AtEval _, Left pe) -> failure n ("refused at parse (" ++ peMsg pe ++ "); it must fail at evaluation")
-              (AtEval msg, Right t) -> case evalTerm reg' (EvalOpts Nothing (field "root" c >>= textOf)) ds t of
+              (AtEval msg, Right t) -> case evalTerm reg' (EvalOpts (numField "now" c) (field "root" c >>= textOf)) ds t of
                 Left err
                   | msg `isInfixOf` err -> ok n
                   | otherwise -> failure n ("refused for another reason: " ++ err)
@@ -590,10 +611,36 @@ reviewRails = do
             )
           ]
       )
+  -- The shared registry accepts this term; the case's own registry is
+  -- broken. Only a refusal for the broken registry passes (no fallback).
+  let good = JObj [("name", "Good"), ("alg", JNum 1), ("body", JObj [("op", "group"), ("key", "byTargetContext"), ("in", "input")])]
+  fallback <-
+    casesOf
+      ["fixture", "schemas", "rejects"]
+      ( JObj
+          [ ("fixture", maybe JNull id (field "fixture" basic)),
+            ("schemas", JArr [good]),
+            ( "rejects",
+              JArr
+                [ JObj
+                    [ ("name", "legacy-expand-resolve-rejected"),
+                      ("schemas", JArr [JObj [("name", "Good"), ("alg", JNum 1), ("body", JObj [("op", "fix"), ("schema", "Missing"), ("entity", "e")])]]),
+                      ("term", JObj [("op", "fix"), ("schema", "Good"), ("entity", "movie:matrix")])
+                    ]
+                ]
+            )
+          ]
+      )
+  nowReject <- either (\e -> pure [failure "now-file" e]) (casesOf ["fixture", "schemas", "rejects"]) nowRejectFile
   pure $
     [ expect "harness/missing-cases-fails" (any isFailure missingCases) "a file without cases gave no failure",
       expect "harness/renamed-cases-fails" (any isFailure renamedCases) "a renamed cases key gave no failure",
-      expect "harness/broken-own-registry-fails" (any isFailure brokenOwn) "a broken private registry fell back to the shared one"
+      expect "harness/broken-own-registry-fails" (any isFailure brokenOwn) "a broken private registry fell back to the shared one",
+      expect
+        "harness/no-fallback-to-shared-registry"
+        (any (\(_, r) -> either ("its own schemas do not build" `isInfixOf`) (const False) r) fallback)
+        ("the reject did not fail for its own registry: " ++ show fallback),
+      expect "harness/reject-reads-its-now" (not (any isFailure nowReject)) ("the reject ignored its now: " ++ show nowReject)
     ]
       ++ sortRail basic
       ++ idRail
@@ -601,6 +648,49 @@ reviewRails = do
       ++ nowRails
       ++ aliasRail
       ++ depthRail
+
+-- | A reject that fails only at its own now: raw, the negation N hides D and
+-- the read succeeds; at now = 150, N has expired, D expands through a legacy
+-- body, and resolution must refuse it (no reading).
+nowRejectFile :: Either String JValue
+nowRejectFile = do
+  let dJson =
+        JObj
+          [ ("timestamp", JNum 100),
+            ("validFrom", JNum 100),
+            ("author", "did:key:zTest"),
+            ( "pointers",
+              JArr
+                [ JObj [("role", "movie"), ("target", JObj [("id", "m:1"), ("context", "cast")])],
+                  JObj [("role", "actor"), ("target", JObj [("id", "a:1"), ("context", "films")])]
+                ]
+            )
+          ]
+  dId' <- claimsFromJson dJson >>= deltaIdHex
+  let nJson =
+        JObj
+          [ ("timestamp", JNum 110),
+            ("validFrom", JNum 110),
+            ("validUntil", JNum 120),
+            ("author", "did:key:zTest"),
+            ("pointers", JArr [JObj [("role", "negates"), ("target", JObj [("delta", JStr (T.pack dId'))])]])
+          ]
+      gather = JObj [("op", "group"), ("key", "byTargetContext"), ("in", JObj [("op", "select"), ("pred", JObj [("hasPointer", JObj [("targetEntity", JObj [("var", "root")])])]), ("in", JObj [("op", "mask"), ("policy", "drop"), ("in", "input")])])]
+      schema n body = JObj [("name", n), ("alg", JNum 1), ("body", body)]
+  Right $
+    JObj
+      [ ("fixture", JObj [("deltas", JArr [JObj [("claims", dJson)], JObj [("claims", nJson)]])]),
+        ("schemas", JArr [schema "Child" gather, schema "Legacy" (JObj [("op", "expand"), ("role", JObj [("exact", "actor")]), ("schema", "Child"), ("in", gather)])]),
+        ( "rejects",
+          JArr
+            [ JObj
+                [ ("name", "legacy-expand-resolve-rejected"),
+                  ("now", JNum 150),
+                  ("term", JObj [("op", "resolve"), ("schema", JObj [("default", JObj [("pick", JObj [("order", "lexById")])])]), ("in", JObj [("op", "fix"), ("schema", "Legacy"), ("entity", "m:1")])])
+                ]
+            ]
+        )
+      ]
 
 -- | intersect over a rooted HView operand: the sort refusal (finding 2, issue #260).
 sortRail :: JValue -> [Test]

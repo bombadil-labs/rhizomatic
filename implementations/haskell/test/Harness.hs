@@ -6,6 +6,7 @@ import qualified Data.ByteString as B
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Rhizomatic.Json (JValue (..), parseJson)
+import System.Environment (lookupEnv)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
 
@@ -43,10 +44,12 @@ runSuites suites = do
       mapM_ (\(n, m) -> hPutStrLn stderr ("  FAIL " ++ n ++ ": " ++ m)) bad
       pure [label ++ "/" ++ n | (n, _) <- bad]
 
--- | Load a vector file from ../../vectors (the witness runs from its own root).
+-- | Load a vector file from ../../vectors (the witness runs from its own root),
+-- or from RHZ_VECTORS when set: a scratch copy for a probe of the runner.
 loadVectors :: FilePath -> IO JValue
 loadVectors rel = do
-  raw <- B.readFile ("../../vectors/" ++ rel)
+  root <- maybe "../../vectors/" (++ "/") <$> lookupEnv "RHZ_VECTORS"
+  raw <- B.readFile (root ++ rel)
   case parseJson (T.unpack (TE.decodeUtf8 raw)) of
     Left err -> Prelude.error ("cannot parse " ++ rel ++ ": " ++ err)
     Right v -> pure v

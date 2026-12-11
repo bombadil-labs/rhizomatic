@@ -45,7 +45,7 @@ data Analysis = Anchored [T.Text] | Unanchored T.Text deriving (Eq, Show)
 anchorAnalysis :: Registry -> Term -> Analysis
 anchorAnalysis reg t
   | dsetSort t = Unanchored "result-sort"
-  | otherwise = case walk M.empty t of
+  | otherwise = case walk [] M.empty t of
       Left reason -> Unanchored reason
       Right as -> Anchored (S.toAscList (S.fromList as))
   where
@@ -56,59 +56,66 @@ anchorAnalysis reg t
       TIntersect _ _ -> True
       TMask _ _ -> True
       _ -> False
-    -- holes: the bindings of the nearest fix; Left is the reason.
-    walk :: M.Map T.Text Prim -> Term -> Either T.Text [T.Text]
-    walk holes x = case x of
+    -- path: the schemas the walk is inside; holes: the bindings of the
+    -- nearest fix; Left is the reason.
+    walk :: [T.Text] -> M.Map T.Text Prim -> Term -> Either T.Text [T.Text]
+    walk path holes x = case x of
       TInput -> Right []
-      TSelect p i -> (++) <$> predA holes p <*> walk holes i
-      TUnion l r -> (++) <$> walk holes l <*> walk holes r
-      TIntersect l r -> (++) <$> walk holes l <*> walk holes r
-      TMask (MTrust p) i -> (++) <$> predA holes p <*> walk holes i
-      TMask _ i -> walk holes i
-      TGroup _ i -> walk holes i
-      TPrune KeepAll i -> walk holes i
-      TPrune (KeepMatch sm) i -> strA sm >> walk holes i
+      TSelect p i -> (++) <$> predA path holes p <*> walk path holes i
+      TUnion l r -> (++) <$> walk path holes l <*> walk path holes r
+      TIntersect l r -> (++) <$> walk path holes l <*> walk path holes r
+      TMask (MTrust p) i -> (++) <$> predA path holes p <*> walk path holes i
+      TMask _ i -> walk path holes i
+      TGroup _ i -> walk path holes i
+      TPrune KeepAll i -> walk path holes i
+      TPrune (KeepMatch sm) i -> strA sm >> walk path holes i
       TExpand role sref rref i -> do
         strA role
-        hs <- maybe (Left "unknown-schema") Right (lookupSchema reg sref)
+        hs <- enter path sref
         -- the child's reading resolves its expansions: its orders count too
-        mapM_ (\r -> maybe (Left "unknown-schema") (schemaA holes) (lookupReading reg r)) rref
-        (++) <$> walk holes (hsBody hs) <*> walk holes i
+        mapM_ (\r -> maybe (Left "unknown-schema") (schemaA path holes) (lookupReading reg r)) rref
+        (++) <$> walk (hsName hs : path) holes (hsBody hs) <*> walk path holes i
       TFix sref ent binds -> do
-        hs <- maybe (Left "unknown-schema") Right (lookupSchema reg sref)
+        hs <- enter path sref
         let holes' = maybe holes M.fromList binds
-        (ent :) <$> walk holes' (hsBody hs)
-      TResolve sc i -> schemaA holes sc >> walk holes i
+        (ent :) <$> walk (hsName hs : path) holes' (hsBody hs)
+      TResolve sc i -> schemaA path holes sc >> walk path holes i
     -- A reading order can read the source: a byPred predicate with an
     -- aliased StrMatch computes its closure over the ambient input (GUESSES G37).
-    schemaA holes sc = mapM_ (policyA holes) (scDefault sc : map snd (scProps sc))
-    policyA holes pol = case pol of
-      PoPick o -> orderA holes o
-      PoAll o _ -> orderA holes o
-      PoConflicts o -> orderA holes o
+    schemaA path holes sc = mapM_ (policyA path holes) (scDefault sc : map snd (scProps sc))
+    policyA path holes pol = case pol of
+      PoPick o -> orderA path holes o
+      PoAll o _ -> orderA path holes o
+      PoConflicts o -> orderA path holes o
       PoMerge _ -> Right ()
-      PoAbsentAs _ next -> policyA holes next
-    orderA holes o = case o of
-      OByPred p next -> predA holes p >> orderA holes next
-      OChain os -> mapM_ (orderA holes) os
+      PoAbsentAs _ next -> policyA path holes next
+    orderA path holes o = case o of
+      OByPred p next -> predA path holes p >> orderA path holes next
+      OChain os -> mapM_ (orderA path holes) os
       _ -> Right ()
+    -- A schema already on the path is a reference cycle: the walk ends there.
+    enter path sref = case lookupSchema reg sref of
+      Nothing -> Left "unknown-schema"
+      Just hs
+        | hsName hs `elem` path -> Left "reference-cycle"
+        | otherwise -> Right hs
     strA sm = case sm of
       SAliased _ -> Left "aliased"
       _ -> Right ()
     ppA (PPred r _ _ c _ _) = mapM_ strA r >> mapM_ strA c
-    predA holes p = case p of
+    predA path holes p = case p of
       PTrue -> Right []
       PFalse -> Right []
       PMatch {} -> Right []
       PHas pp -> ppA pp >> Right []
-      PAnd a b -> (++) <$> predA holes a <*> predA holes b
-      POr a b -> (++) <$> predA holes a <*> predA holes b
-      PNot a -> predA holes a
+      PAnd a b -> (++) <$> predA path holes a <*> predA path holes b
+      POr a b -> (++) <$> predA path holes a <*> predA path holes b
+      PNot a -> predA path holes a
       PActsFor {} -> Left "acts-for"
       PInView sub _ _ -> case sub of
         TSelect sp i -> do
-          _ <- predA holes sp
-          _ <- walk holes i
+          _ <- predA path holes sp
+          _ <- walk path holes i
           case [pin | c <- conjuncts sp, Just pin <- [pinOf holes c]] of
             (Just e : _) -> Right [e]
             (Nothing : _) -> Right [] -- the ambient root: a dynamic anchor
