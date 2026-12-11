@@ -43,7 +43,7 @@ vectors/
     governed-bindings.json governed definition loaders and named lens bindings (SPEC-3 §5)
   principal/
     evidence.json         signed principal evidence and curated association, authority,
-                          history, and actsFor decisions (SPEC-14)
+                          authority path, history, and actsFor decisions (SPEC-14, ERRATA P1)
   store/                  SPEC-18 proposal: the store interface. Format: store/README.md
     scripts.json          operation scripts: peers and postures, append, point reads, scope,
                           purge, snapshots, export; each step names its expected ids or report

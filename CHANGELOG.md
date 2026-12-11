@@ -9,6 +9,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: a principal read no longer lists every delegation path (issue #242)
+
+- What was wrong: `resolvePrincipal` built every delegation path from the root. A key could
+  repeat on a path; only a repeated delta id stopped it.
+- A delegate that holds a delegable grant can sign delegations to its own key. With m of them,
+  one read built floor(e * m!) paths. Measured in TypeScript: 109,601 paths and 115 ms at m = 8.
+  Twelve self-delegations make about 1.3 billion paths, so the read stalls and runs out of memory.
+- Who was affected: `resolvePrincipal`, `authorsForPrincipal`, each `actsFor` lowering, each
+  principal materialization refresh and each command attempt that lowers `actsFor`. Both
+  witnesses.
+- ⚠️ `authorityPaths` (`authority_paths` in Rust) now lists one path for each final edge into the
+  key: the signer's witness path, then the edge. A witness path is the shortest delegable path,
+  then the least sequence of delta ids. A caller that read every path gets fewer paths. Each
+  final edge is still present, and each root-signed edge into the key is still its own path.
+- No decision changes: `grade`, `authorized`, `delegable` and `authors` are the same for every
+  input. `authorsForPrincipal` now builds no paths.
+- The walk takes each key and each delegation edge at most once. The returned paths hold at most
+  (final edges) × (keys) delta ids. 1,001 self-delegations take 37 ms in TypeScript.
+- Not fixed here: association paths are still unbounded (issue #273). Only the root builds
+  parallel succession routes, but their paths double with each parallel pair. Under a suppression
+  policy that honors a delegate's counter-negation, a delegate can make revoked routes active
+  again.
+- SPEC-14 §4 now states the rule (ERRATA P1). New cases in `vectors/principal/evidence.json` pin
+  it, and two of them are dense graphs that the old readers could not finish.
+
 ### Fixed: a pack that the packer writes always unpacks (issue #249)
 
 - What was wrong: a pack stores a member's timestamp as `dt = member.t - manifest.t`. The reader
