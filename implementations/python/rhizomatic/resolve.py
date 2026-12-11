@@ -61,10 +61,14 @@ def _holds_aliased(pred) -> bool:
     return False
 
 
+def _refuse_aliased(preds):
+    if any(_holds_aliased(p) for p in preds):
+        raise EvalError(ALIASED_READING_ORDER)
+
+
 def refuse_aliased_reading(schema):
     """The refusal depends on the reading alone, never on the entries (ERRATA-5 R11)."""
-    if any(_holds_aliased(p) for p in reading_preds(schema)):
-        raise EvalError(ALIASED_READING_ORDER)
+    _refuse_aliased(reading_preds(schema))
 
 
 def registered_reading(registry, ref):
@@ -183,6 +187,9 @@ def _canonical(value) -> bytes:
 
 def apply_policy(policy, entries, root: str, ctx: Context):
     """SPEC-5 section 2 ``applyPolicy``: one property's candidates to a View value or ABSENT."""
+    preds = []
+    _policy_preds(policy, preds)
+    _refuse_aliased(preds)  # ERRATA-5 R11: before any entry, so also with none
     entries = list(entries)
     if "absentAs" in policy:
         inner = apply_policy(policy["absentAs"]["then"], entries, root, ctx)

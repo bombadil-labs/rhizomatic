@@ -455,7 +455,10 @@ next line of code. Entries are in the order I met them.
   bytes, without duplicates. (d) through the registry: `fix` entities, and the `inView` pins of
   every body that the term can reach, with holes bound by the nearest `fix`.
 - What settled it: vector for (a) on four codes, (c) on two cases, (d) on `a hole bound to the
-  entity named root`. Nothing for (b) or for `acts-for`.
+  entity named root`. Issue #258 (2026-12-11) settled (b) and `acts-for`: SPEC-17 §5 now holds the
+  closed list and the order, and the vector holds terms with two faults. This changed the code: a
+  `resolve` of a DSet-sort term is `result-sort`; an `expand` is checked role, input, reading,
+  schema body; an `inView` without a pin fails before its predicate.
 - Proposed spec text: add a "Reason" column to the §5 table with the code of each refusal, add
   the row "a DSet-sort result: unanchored, `result-sort`", and state the order of checks.
 

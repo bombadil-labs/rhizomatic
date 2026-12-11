@@ -70,8 +70,12 @@ func (a *analyzer) fail(reason string) {
 // Analyze decides whether a gather term is anchored, and lists its static anchors.
 func Analyze(t *Term, reg *Registry) Analysis {
 	a := &analyzer{reg: reg, anchors: map[string]bool{}, visited: map[string]bool{}}
-	switch t.Op {
-	case "group", "prune", "expand", "fix", "resolve":
+	top := t
+	if t.Op == "resolve" {
+		top = t.In
+	}
+	switch top.Op {
+	case "group", "prune", "expand", "fix":
 	default:
 		a.fail("result-sort") // a gather gives a hyperview (GUESSES.md, G57)
 	}
@@ -123,7 +127,7 @@ func (a *analyzer) term(t *Term, bindings map[string]delta.Target) {
 		a.strMatch(t.Keep)
 	case "expand":
 		a.strMatch(t.Role)
-		a.body(t.Schema, bindings)
+		a.term(t.In, bindings)
 		// Resolution applies the child's own reading. Its orders hold no alias closure (ERRATA-5
 		// R11), so an aliased one makes the read unanchored, as evaluation refuses it.
 		if t.HasReading && a.reg != nil {
@@ -133,6 +137,8 @@ func (a *analyzer) term(t *Term, bindings map[string]delta.Target) {
 				}
 			}
 		}
+		a.body(t.Schema, bindings)
+		return
 	case "fix":
 		a.anchors[t.Entity] = true
 		b := bindings
@@ -167,7 +173,7 @@ func (a *analyzer) pred(p *Pred, bindings map[string]delta.Target) {
 		a.strMatch(p.PPred.Role)
 		a.strMatch(p.PPred.Context)
 	case "actsFor":
-		a.fail("actsFor")
+		a.fail("acts-for")
 	case "inView":
 		a.inView(p.View, bindings)
 	}

@@ -85,7 +85,7 @@ fn anchored_vectors() {
             doc["analysisCases"].as_array().unwrap().len(),
             doc["readings"].as_array().unwrap().len()
         ),
-        (13, 1),
+        (20, 1),
         "eval-anchored.json analysis cases and readings"
     );
 

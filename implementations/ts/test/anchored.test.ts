@@ -409,8 +409,8 @@ describe("l1-eval anchored vectors (SPEC-17)", () => {
     vectors.schemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
     vectors.readings.map((r) => parseSchema(r)),
   );
-  it("the file holds 13 analysis cases and 1 reading", () => {
-    expect([vectors.analysisCases.length, vectors.readings.length]).toEqual([13, 1]);
+  it("the file holds 20 analysis cases and 1 reading", () => {
+    expect([vectors.analysisCases.length, vectors.readings.length]).toEqual([20, 1]);
   });
 
   for (const c of vectors.scopeCases) {

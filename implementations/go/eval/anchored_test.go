@@ -75,8 +75,8 @@ func TestEvalAnchored(t *testing.T) {
 		}
 	}
 	ac, _ := f.Get("analysisCases")
-	if n := len(vt.List(t, ac)); n != 13 {
-		t.Errorf("eval-anchored.json holds %d analysis cases, want 13", n)
+	if n := len(vt.List(t, ac)); n != 20 {
+		t.Errorf("eval-anchored.json holds %d analysis cases, want 20", n)
 	}
 	for _, item := range vt.List(t, ac) {
 		c := vt.Obj(t, item)

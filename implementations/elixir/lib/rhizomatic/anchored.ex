@@ -52,7 +52,7 @@ defmodule Rhizomatic.Anchored do
   `"aliased"`, `"reflection"`, `"acts-for"`.
   """
   def analyze(term, registry) do
-    with :ok <- result_sort(term, registry) do
+    with :ok <- result_sort(term) do
       case walk(term, registry, %{}) do
         {:ok, anchors} -> {:anchored, anchors |> Enum.uniq() |> Enum.sort()}
         {:error, reason} -> {:unanchored, reason}
@@ -60,17 +60,13 @@ defmodule Rhizomatic.Anchored do
     end
   end
 
-  # A read gives an HView (or a View through resolve); a DSet root is not
-  # a read of an entity (GUESSES G47).
-  defp result_sort(t, reg) do
-    case t do
-      {op, _, _} when op in [:group, :prune] -> :ok
-      {:expand, _, _, _, _} -> :ok
-      {:resolve, _, inner} -> result_sort(inner, reg)
-      {:fix, ref, _, _} -> with {:ok, s} <- schema(reg, ref), do: result_sort(s.body, reg)
-      _ -> {:unanchored, "result-sort"}
-    end
-  end
+  # A read gives an HView (or a View through one resolve); a DSet root is not
+  # a read of an entity (GUESSES G47). SPEC-17 §5: this check comes first.
+  defp result_sort({:resolve, _, inner}), do: gather_sort(inner)
+  defp result_sort(t), do: gather_sort(t)
+
+  defp gather_sort(t) when elem(t, 0) in [:group, :prune, :expand, :fix], do: :ok
+  defp gather_sort(_), do: {:unanchored, "result-sort"}
 
   defp schema(reg, ref) do
     try do
@@ -80,7 +76,8 @@ defmodule Rhizomatic.Anchored do
     end
   end
 
-  # Returns {:ok, static_anchors} or {:error, reason}; walks in field order.
+  # Returns {:ok, static_anchors} or {:error, reason}. The first fault gives
+  # the reason: SPEC-17 §5 fixes the order of this walk.
   defp walk(:input, _, _), do: {:ok, []}
   defp walk({:select, p, t}, reg, env), do: all([pred(p, reg, env), walk(t, reg, env)])
 
@@ -105,10 +102,13 @@ defmodule Rhizomatic.Anchored do
         _ -> []
       end
 
-    case schema(reg, ref) do
-      {:ok, s} -> all([strmatch(role), walk(s.body, reg, env)] ++ child ++ [walk(t, reg, env)])
-      {:unanchored, reason} -> {:error, reason}
-    end
+    body =
+      case schema(reg, ref) do
+        {:ok, s} -> walk(s.body, reg, env)
+        {:unanchored, reason} -> {:error, reason}
+      end
+
+    all([strmatch(role), walk(t, reg, env)] ++ child ++ [body])
   end
 
   defp walk({:fix, ref, entity, bindings}, reg, env) do

@@ -56,7 +56,7 @@ export function scopeIds(
   return [...members].sort();
 }
 
-/** Why a term cannot be anchored (SPEC-17 §5). The strings are shared vocabulary. */
+/** Why a term cannot be anchored: the closed list of SPEC-17 §5, shared by every witness. */
 export type UnanchoredReason =
   | "aliased"
   | "reflection"
@@ -105,7 +105,8 @@ const checkStr = (m: StrMatch | undefined): void => {
 /**
  * Static check (SPEC-17 §5): is every place this term reads deltas tied to an entity it can name?
  * Returns its static anchors (constant `inView` and `fix` entities), sorted.
- * Referenced schema bodies are walked through the registry.
+ * Referenced schema bodies are walked through the registry. The first fault gives the reason, so
+ * the order of this walk is normative (SPEC-17 §5).
  */
 export function anchorAnalysis(
   term: Term,
@@ -145,7 +146,8 @@ export function anchorAnalysis(
   const schema = (ref: SchemaRefT, b: Bindings | undefined) => {
     const body = registry?.resolve(ref)?.body;
     if (body === undefined) throw new Unanchored("unknown-schema");
-    const key = `${ref.kind === "name" ? ref.name : ref.hash}|${JSON.stringify([...(b ?? [])])}`;
+    // A name and a hash are kept apart: a schema may be named by another one's hash.
+    const key = JSON.stringify([ref.kind, ref.kind === "name" ? ref.name : ref.hash, ...(b ?? [])]);
     if (seen.has(key)) return;
     seen.add(key);
     walk(body, b);
@@ -178,12 +180,12 @@ export function anchorAnalysis(
       case "expand": {
         checkStr(t.role);
         walk(t.of, b);
-        schema(t.schema, b);
         // Resolution applies the child's own reading (issue #23). An unknown one fails evaluation.
         // A reading order holds no alias closure (ERRATA-5 R11); one that holds aliased is
         // unanchored, so the analysis agrees with the evaluation, which refuses it.
         const reading = t.reading === undefined ? undefined : registry?.resolveReading(t.reading);
         if (reading !== undefined) for (const p of readingOrderPreds(reading)) pred(p, b);
+        schema(t.schema, b);
         return;
       }
       case "fix":

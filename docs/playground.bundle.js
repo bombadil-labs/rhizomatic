@@ -5058,7 +5058,7 @@
     const schema = (ref, b) => {
       const body = registry?.resolve(ref)?.body;
       if (body === void 0) throw new Unanchored("unknown-schema");
-      const key = `${ref.kind === "name" ? ref.name : ref.hash}|${JSON.stringify([...b ?? []])}`;
+      const key = JSON.stringify([ref.kind, ref.kind === "name" ? ref.name : ref.hash, ...b ?? []]);
       if (seen.has(key)) return;
       seen.add(key);
       walk(body, b);
@@ -5091,9 +5091,9 @@
         case "expand": {
           checkStr(t.role);
           walk(t.of, b);
-          schema(t.schema, b);
           const reading = t.reading === void 0 ? void 0 : registry?.resolveReading(t.reading);
           if (reading !== void 0) for (const p of readingOrderPreds(reading)) pred(p, b);
+          schema(t.schema, b);
           return;
         }
         case "fix":

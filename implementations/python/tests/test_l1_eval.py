@@ -1,6 +1,7 @@
 """L1: the operator algebra over the fixture sets (SPEC-2), and the closed term profile."""
 
 import math
+import re
 import unittest
 
 from rhizomatic import cbor
@@ -305,7 +306,7 @@ class Anchored(unittest.TestCase):
     def test_analysis_cases(self):
         from rhizomatic.anchored import analyze
 
-        self.assertEqual(len(self.vector["analysisCases"]), 13)
+        self.assertEqual(len(self.vector["analysisCases"]), 20)
         for case in self.vector["analysisCases"]:
             with self.subTest(case["name"]):
                 self.assertEqual(analyze(parse_term(case["term"]), self.registry), case["expected"])
@@ -325,6 +326,23 @@ class Anchored(unittest.TestCase):
                 self.assertEqual(canonical(result).hex(), case["expectedCanonicalHex"])
                 whole = evaluate(term, self.deltas, now=now, root=case["root"], registry=self.registry)
                 self.assertEqual(canonical(whole).hex(), case["expectedCanonicalHex"])
+
+
+class AliasedPolicy(unittest.TestCase):
+    """Issue #258: a direct policy call refuses an aliased order before any entry, also with none."""
+
+    def test_apply_policy_with_no_entry(self):
+        from rhizomatic.resolve import ALIASED_READING_ORDER, apply_policy
+        from rhizomatic.term import parse_policy
+
+        def policy(match):
+            pred = {"or": ["true", {"not": {"hasPointer": {"context": match}}}]}
+            order = {"byPred": {"pred": pred, "then": "lexById"}}
+            return parse_policy({"absentAs": {"const": "fallback", "then": {"conflicts": {"order": order}}}})
+
+        self.assertEqual(apply_policy(policy({"exact": "value"}), [], "e:1", None), "fallback")
+        with self.assertRaisesRegex(EvalError, re.escape(ALIASED_READING_ORDER)):
+            apply_policy(policy({"aliased": {"name": "value"}}), [], "e:1", None)
 
 
 if __name__ == "__main__":

@@ -143,9 +143,9 @@ do not pin the text.
 
 **Vectors.** `vectors/l1-eval/eval-resolve.json`: the rejects `aliased-reading-order-one-entry`
 and `aliased-reading-order-of-an-expand-that-expands-nothing`. `vectors/l1-eval/eval-anchored.json`:
-four analysis cases (a `resolve` reading, an `expand` reading, an `expand` reading inside a
-registered gather, and two faults in one reading). `vectors/command/execution.json`:
-`reading_order_aliased` and `reading_order_aliased_one_entry`.
+analysis cases for a `resolve` reading, an `expand` reading, an `expand` reading inside a registered
+gather, and for terms with two faults (SPEC-17 §5 gives the order). `vectors/command/execution.json`:
+`reading_order_aliased`, `reading_order_aliased_one_entry` and `reading_order_aliased_child_reading`.
 
 **Not decided here.** Whether the parser should refuse the form, as it refuses `inView` in a
 policy predicate (SPEC-2 §3.1). That change would make the analysis cases above unparseable. It is

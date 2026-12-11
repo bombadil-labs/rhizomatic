@@ -12,6 +12,7 @@ import { Reactor } from "../packages/peer/src/reactor/reactor.js";
 import { anchorAnalysis, scopeIds } from "../packages/algebra/src/resolve/anchored.js";
 import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
 import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { termHash } from "../packages/algebra/src/syntax/term-io.js";
 import { parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -152,6 +153,31 @@ const trustAuthorsAt = (entity: unknown) => ({
   },
 });
 const pinnedToRoot = trustAuthorsAt("root");
+// A gather that selects by a reflection with no pin. `match` is the predicate of its sub-term.
+const reflecting = (match: unknown) => ({
+  op: "group",
+  key: "byRole",
+  in: {
+    op: "select",
+    pred: {
+      inView: {
+        term: { op: "select", pred: match, in: "input" },
+        field: "author",
+        extract: { field: "author" },
+      },
+    },
+    in: "input",
+  },
+});
+const reflection = reflecting({ match: { field: "author", cmp: "eq", const: ALICE } });
+const aliasedReadingBody = {
+  op: "expand",
+  role: { exact: "plant" },
+  schema: "Plant",
+  reading: "AliasedChild",
+  in: leaf,
+};
+const aliasedReadingHash = termHash(parseTerm(aliasedReadingBody));
 const schemas = [
   { name: "Plant", alg: 1, body: leaf },
   {
@@ -173,23 +199,30 @@ const schemas = [
     // ERRATA-5 R11: the child's reading orders by an aliased role. A registered gather holds it.
     name: "BedWithAliasedReading",
     alg: 1,
-    body: {
-      op: "expand",
-      role: { exact: "plant" },
-      schema: "Plant",
-      reading: "AliasedChild",
-      in: leaf,
-    },
+    body: aliasedReadingBody,
   },
+  // A plain gather whose NAME is the hash of BedWithAliasedReading: a name is never a hash.
+  { name: aliasedReadingHash, alg: 1, body: leaf },
+  { name: "Reflecting", alg: 1, body: reflection },
 ];
 const aliasedRole = { hasPointer: { role: { aliased: { name: "value" } } } };
+const plainReading = { default: { pick: { order: "lexById" } } };
+const pickBy = (pred: unknown) => ({ pick: { order: { byPred: { pred, then: "lexById" } } } });
+const byAlias = pickBy(aliasedRole);
+const byActsFor = pickBy({
+  actsFor: {
+    root: "ed25519:" + "11".repeat(32),
+    policy: { kind: "exact", scope: "garden" },
+  },
+});
+const resolving = (schema: unknown, of: unknown) => ({ op: "resolve", schema, in: of });
 // Registered readings (issue #23): the child's resolution Schema named by an expand.
 const readings = [
   {
     name: "AliasedChild",
     alg: 1,
     props: {},
-    default: { pick: { order: { byPred: { pred: aliasedRole, then: "lexById" } } } },
+    default: byAlias,
   },
 ];
 const registry = SchemaRegistry.build(
@@ -277,80 +310,65 @@ const analysisCases: { name: string; term: unknown; expected: unknown }[] = [
   {
     // ERRATA-5 R11: the outer reading is plain; the child's registered reading is not.
     name: "an aliased role in the reading of an expand",
-    term: {
-      op: "resolve",
-      schema: { default: { pick: { order: "lexById" } } },
-      in: {
-        op: "expand",
-        role: { exact: "plant" },
-        schema: "Plant",
-        reading: "AliasedChild",
-        in: leaf,
-      },
-    },
+    term: resolving(plainReading, aliasedReadingBody),
     expected: { anchored: false, reason: "aliased" },
   },
   {
     name: "an aliased role in the reading of an expand inside a registered gather",
-    term: {
-      op: "resolve",
-      schema: { default: { pick: { order: "lexById" } } },
-      in: { op: "fix", schema: "BedWithAliasedReading", entity: "bed:1" },
-    },
+    term: resolving(plainReading, { op: "fix", schema: "BedWithAliasedReading", entity: "bed:1" }),
     expected: { anchored: false, reason: "aliased" },
   },
   {
-    // SPEC-17 §5: a reading's properties are read in ascending name order, then its default.
-    // "z" comes first in the JSON; the aliased fault under "a" decides the reason.
-    name: "two faults in one reading: the first property by name decides",
-    term: {
-      op: "resolve",
-      schema: {
-        props: {
-          z: {
-            pick: {
-              order: {
-                byPred: {
-                  pred: {
-                    actsFor: {
-                      root: "ed25519:" + "11".repeat(32),
-                      policy: { kind: "exact", scope: "garden" },
-                    },
-                  },
-                  then: "lexById",
-                },
-              },
-            },
-          },
-          a: { pick: { order: { byPred: { pred: aliasedRole, then: "lexById" } } } },
-        },
-        default: { pick: { order: "lexById" } },
-      },
-      in: leaf,
-    },
+    // One schema is named by the other's hash. An analysis that remembers the bodies it walked
+    // must keep a name and a hash apart, or it skips the pinned body and its aliased reading.
+    name: "a gather named by another gather's hash does not hide it",
+    term: resolving(plainReading, {
+      op: "expand",
+      role: { exact: "plant" },
+      schema: { pinned: aliasedReadingHash },
+      in: { op: "fix", schema: aliasedReadingHash, entity: "bed:1" },
+    }),
     expected: { anchored: false, reason: "aliased" },
+  },
+  // The order of the analysis (SPEC-17 §5): the first fault that it meets gives the reason.
+  {
+    name: "two faults in one reading: the first property by name decides",
+    term: resolving({ props: { z: byActsFor, a: byAlias }, ...plainReading }, leaf),
+    expected: { anchored: false, reason: "aliased" },
+  },
+  {
+    name: "two faults in one reading: the first property by name is an actsFor",
+    term: resolving({ props: { z: byAlias, a: byActsFor }, ...plainReading }, leaf),
+    expected: { anchored: false, reason: "acts-for" },
+  },
+  {
+    name: "two faults in one reading: the default comes last",
+    term: resolving({ props: { height: byAlias }, default: byActsFor }, leaf),
+    expected: { anchored: false, reason: "aliased" },
+  },
+  {
+    name: "two faults in an expand: the input comes before the reading",
+    term: resolving(plainReading, { ...aliasedReadingBody, in: reflection }),
+    expected: { anchored: false, reason: "reflection" },
+  },
+  {
+    name: "two faults in an expand: the reading comes before the schema body",
+    term: resolving(plainReading, { ...aliasedReadingBody, schema: "Reflecting" }),
+    expected: { anchored: false, reason: "aliased" },
+  },
+  {
+    name: "two faults in an inView: the missing pin comes before its predicate",
+    term: reflecting(aliasedRole),
+    expected: { anchored: false, reason: "reflection" },
+  },
+  {
+    name: "a resolve of a DSet: the result sort comes before the reading",
+    term: resolving({ default: byAlias }, { op: "select", pred: "true", in: "input" }),
+    expected: { anchored: false, reason: "result-sort" },
   },
   {
     name: "a reflection over every delta",
-    term: {
-      op: "group",
-      key: "byRole",
-      in: {
-        op: "select",
-        pred: {
-          inView: {
-            term: {
-              op: "select",
-              pred: { match: { field: "author", cmp: "eq", const: ALICE } },
-              in: "input",
-            },
-            field: "author",
-            extract: { field: "author" },
-          },
-        },
-        in: "input",
-      },
-    },
+    term: reflection,
     expected: { anchored: false, reason: "reflection" },
   },
   {

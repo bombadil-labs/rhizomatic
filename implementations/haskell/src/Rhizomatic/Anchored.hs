@@ -45,18 +45,18 @@ data Analysis = Anchored [T.Text] | Unanchored T.Text deriving (Eq, Show)
 
 anchorAnalysis :: Registry -> Term -> Analysis
 anchorAnalysis reg t
-  | dsetSort t = Unanchored "result-sort"
+  | not (gatherSort (case t of TResolve _ i -> i; _ -> t)) = Unanchored "result-sort"
   | otherwise = case walk [] M.empty t of
       Left reason -> Unanchored reason
       Right as -> Anchored (S.toAscList (S.fromList as))
   where
-    dsetSort x = case x of
-      TInput -> True
-      TSelect _ _ -> True
-      TUnion _ _ -> True
-      TIntersect _ _ -> True
-      TMask _ _ -> True
+    gatherSort x = case x of
+      TGroup _ _ -> True
+      TPrune _ _ -> True
+      TExpand {} -> True
+      TFix {} -> True
       _ -> False
+    -- The first fault gives the reason: SPEC-17 §5 fixes the order of this walk.
     -- path: the schemas the walk is inside; holes: the bindings of the
     -- nearest fix; Left is the reason.
     walk :: [T.Text] -> M.Map T.Text Prim -> Term -> Either T.Text [T.Text]
@@ -72,10 +72,12 @@ anchorAnalysis reg t
       TPrune (KeepMatch sm) i -> strA sm >> walk path holes i
       TExpand role sref rref i -> do
         strA role
+        as <- walk path holes i
+        -- the child's reading resolves its expansions: its orders count too.
+        -- Evaluation refuses a reading that the registry does not hold.
+        mapM_ (maybe (Right ()) (schemaA path holes) . lookupReading reg) rref
         hs <- enter path sref
-        -- the child's reading resolves its expansions: its orders count too
-        mapM_ (\r -> maybe (Left "unknown-schema") (schemaA path holes) (lookupReading reg r)) rref
-        (++) <$> walk (hsName hs : path) holes (hsBody hs) <*> walk path holes i
+        (as ++) <$> walk (hsName hs : path) holes (hsBody hs)
       TFix sref ent binds -> do
         hs <- enter path sref
         let holes' = maybe holes M.fromList binds
@@ -107,12 +109,13 @@ anchorAnalysis reg t
       PActsFor {} -> Left "acts-for"
       PInView sub _ _ -> case sub of
         TSelect sp i -> do
-          _ <- predA path holes sp
-          _ <- walk path holes i
-          case [pin | c <- conjuncts sp, Just pin <- [pinOf holes c]] of
+          as <- case [pin | c <- conjuncts sp, Just pin <- [pinOf holes c]] of
             (Just e : _) -> Right [e]
             (Nothing : _) -> Right [] -- the ambient root: a dynamic anchor
             [] -> Left "reflection"
+          _ <- predA path holes sp
+          _ <- walk path holes i
+          Right as
         _ -> Left "reflection"
     conjuncts p = case p of
       PAnd a b -> conjuncts a ++ conjuncts b

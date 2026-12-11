@@ -92,10 +92,33 @@ name. The static check below decides it. A term that fails the check is **unanch
 | `resolve`, every reading order | no source access. A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11): an `aliased` match in a `byPred` predicate of a reading makes the term unanchored, reason `aliased`. The analysis reads the reading of a `resolve` and the reading of each `expand` |
 | `actsFor` | already refused by core/1 |
 
-The analysis reports the first fault it meets. Inside one reading it reads the properties in
-ascending name order (the canonical string order of SPEC-2 §3), then the default; inside one
-policy, its order, or the policy under `absentAs`; inside one order, a `byPred` predicate, then its
-`then`, and a `chain` from left to right (ERRATA-5 R11).
+An unanchored result names one reason. The list is closed:
+
+| Reason | Fault |
+|---|---|
+| `result-sort` | the term, or the operand of its outer `resolve`, is not a `group`, `prune`, `expand` or `fix` |
+| `aliased` | an `aliased` match in a predicate, in an `expand` role, in a `prune` keep or in a reading order |
+| `reflection` | an `inView` with no usable pin |
+| `acts-for` | an `actsFor` predicate, in a gather or in a reading order |
+| `unknown-schema` | an `expand` or a `fix` names a HyperSchema that the registry does not hold |
+
+**Precedence** (decided by the steward on 2026-12-11, open to the owner's review). A term can hold
+more than one fault. The reason is the first fault in this order:
+
+1. `result-sort`, before anything else.
+2. Then a depth-first walk: a predicate (or a `prune` keep) before the operand, left before right,
+   a pointer's role before its context.
+3. `resolve`: its reading, then its operand.
+4. `expand`: its role, its input operand, the reading of the child, then the body of its schema.
+5. `fix`: the body of its schema.
+6. `inView`: its pin, then its term.
+7. A reading: its properties in ascending name order (the canonical string order of SPEC-2 §3), then
+   its default. A policy: its order, or the policy under `absentAs`. An order: a `byPred` predicate,
+   then its `then`; a `chain` from left to right.
+
+A schema name and a schema hash are different references, also when a schema is named by the hash
+of another one. An `expand` reading that the registry does not hold is no fault here: evaluation
+refuses it.
 
 A term's **static anchors** are the literal and bound-hole entities of its `inView` predicates and its `fix` entities. A constant or a bound hole always names an entity, even the entity named `root`; only
 `{var: "root"}` means the ambient root, which is a dynamic anchor. Its **dynamic anchors** at a root r over D are r and every entity at which the

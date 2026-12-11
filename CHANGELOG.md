@@ -30,12 +30,19 @@ version.
 - The anchor analysis (SPEC-17 §5) calls such a read unanchored, reason `aliased`. It reads the
   reading of a `resolve` and of each `expand`, the properties in ascending name order, then the
   default. In TypeScript a store read of such a term is refused before any store call.
+- SPEC-17 §5 now holds the closed list of the reasons and the order in which the analysis meets
+  the faults. All six witnesses report the same reason for a term with two faults. `actsFor`
+  gives `acts-for` (Python and Go said `actsFor`).
+- The TypeScript and Rust analyses no longer confuse a schema name with a schema hash. With a
+  schema named by the hash of another one, they could skip the second body and call the read
+  anchored.
 - The legacy peer (`Peer`): an admission predicate with an `aliased`, `actsFor` or `inView` node
   cannot be evaluated against one delta. The peer now admits nothing. Before, TypeScript threw
   and Rust panicked.
-- New vectors: two rejects in `vectors/l1-eval/eval-resolve.json`, four analysis cases and a
+- New vectors: two rejects in `vectors/l1-eval/eval-resolve.json`, eleven analysis cases and a
   `readings` list in `vectors/l1-eval/eval-anchored.json`, and the execution cases
-  `reading_order_aliased` and `reading_order_aliased_one_entry` in `vectors/command/execution.json`.
+  `reading_order_aliased`, `reading_order_aliased_one_entry` and
+  `reading_order_aliased_child_reading` in `vectors/command/execution.json`.
 
 #### ⚠️ Breaking (Rust API only)
 
