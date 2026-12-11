@@ -85,7 +85,9 @@ Relative to the referencing manifest's envelope:
   packer MUST store the member in `loose`, hydrated, with its absolute `t`. The check uses only the
   claiming manifest that the next rules choose; the packer does not try another claiming
   manifest. So a `loose` record can hold a delta that a stored manifest claims, and a reader MUST
-  accept it. (ERRATA-8 P6, issue #249.)
+  accept such a record when the check above fails for it. This rule does not say whether a reader
+  accepts a `loose` record for a claimed member that passes the check: that pack is not canonical,
+  and §4 leaves it open (issue #263). (ERRATA-8 P6, issue #249.)
 - `f` — the member's signed `validFrom`, always stored explicitly. `u` — the member's signed
   `validUntil`, stored when present. Neither is inferred from `timestamp` or the envelope.
 - `sig` — stored verbatim whenever present (manifest coverage governs *transport* requirements,

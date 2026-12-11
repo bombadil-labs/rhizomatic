@@ -42,8 +42,9 @@ behavior.
 round trip is inexact. Example: a manifest at `1e30` and a member at `1765000000000`, or a
 manifest at `1e20` and a member at `1`. The order matters: a manifest at `1` and a member at
 `1e300` round-trips. For timestamps of opposite sign near the largest double, `dt` overflows to an
-infinity, and the packer cannot encode it. In either case the packer wrote a pack that its own
-§4 check refused.
+infinity, and the packer cannot encode it. The two cases failed differently. With an inexact
+finite `dt`, the packer wrote a pack that its own §4 check refused. With an infinite `dt`, the
+packer failed while it encoded the pack.
 
 This entry once called the case "unreachable for realistic milliseconds-since-epoch values". That
 premise failed. Packs now carry admitted remote deltas, and SPEC-1 permits any finite timestamp.
