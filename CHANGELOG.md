@@ -9,6 +9,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: an `aliased` match in a reading order is refused, not a Rust panic (issue #258)
+
+- What was wrong: a reading may order by `byPred` with an `aliased` match. A reading has no
+  source, so the alias has no closure.
+- Rust reached `unreachable!` when the `byPred` compared two entries. A SPEC-15 command evaluate
+  with such a reading crashed the host. Native `eval_term` and WASM `evalTerm` panicked too.
+- TypeScript threw at the same point, and its command evaluate refused `invalid-program`. Its
+  evaluation does not change.
+- Rust now returns the error that TypeScript throws. Its command evaluate refuses
+  `invalid-program`.
+- With one entry, or a decisive order before the `byPred`, both witnesses answer, as TypeScript
+  did before.
+- The anchor analysis (SPEC-17 §5) now reads the reading of a `resolve` and of each `expand`.
+  An `aliased` match in a `byPred` there makes the read unanchored, reason `aliased`. A store
+  read of it is refused before any store call. A reactor evaluates it over the whole set.
+- The spec texts disagree on this form. ERRATA-5 R10 records the conflict, this reading and the
+  options for the owner.
+- New vectors: the analysis case "an aliased role in a reading order" in
+  `vectors/l1-eval/eval-anchored.json`, and the execution case `reading_order_aliased` in
+  `vectors/command/execution.json`. The Python and Elixir analyses now read reading orders too.
+
+#### ⚠️ Breaking (Rust API only)
+
+- `first_by_order` returns `Result<Option<&HVEntry>, String>`, not `Option<&HVEntry>`. It
+  returns the error of an order that cannot be evaluated.
+- Migration: add `?` (or handle the `Err`) at each call. The `Ok` value is the old answer.
+
 ### Fixed: one ingest no longer takes time that doubles with the depth of a negation graph (issue #229)
 
 - What was wrong: when a negation arrives, the reactor walks its chain to find the views that

@@ -277,7 +277,7 @@ class Anchored(unittest.TestCase):
     def test_analysis_cases(self):
         from rhizomatic.anchored import analyze
 
-        self.assertEqual(len(self.vector["analysisCases"]), 9)
+        self.assertEqual(len(self.vector["analysisCases"]), 10)
         for case in self.vector["analysisCases"]:
             with self.subTest(case["name"]):
                 self.assertEqual(analyze(parse_term(case["term"]), self.registry), case["expected"])

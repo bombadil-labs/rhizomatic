@@ -780,8 +780,10 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
   is in the §5 table as "no source access".
 - Readings: (a) a read is HView-sort: `group`, `prune`, `expand`, a `fix` whose body is one,
   and a `resolve` over any of them. (b) only HView-sort, no `resolve`.
-- My choice: (a). `resolve` reads only the HView, so it keeps the anchoring of its operand.
-- What settled it: vector for the DSet case. Nothing for `resolve` or for a `fix` of a DSet body.
+- My choice: (a). `resolve` reads only the HView, so it keeps the anchoring of its operand,
+  unless a `byPred` order of its reading holds `aliased` (issue #258, ERRATA-5 R10).
+- What settled it: vector for the DSet case, and for an aliased reading order ("an aliased role
+  in a reading order"). Nothing for a plain `resolve` or for a `fix` of a DSet body.
 - Proposed spec text: §5: "A read is a term of HView sort, or a `resolve` of one. Any other root
   is unanchored with reason `result-sort`."
 

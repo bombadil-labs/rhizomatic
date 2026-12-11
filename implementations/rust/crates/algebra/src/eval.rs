@@ -1229,7 +1229,7 @@ pub(crate) fn selected_definition(
             "no surviving schema definition for {schema_entity}"
         ));
     }
-    Ok(first_by_order(order, defs).unwrap().clone())
+    Ok(first_by_order(order, defs)?.unwrap().clone())
 }
 
 /// Materialization-only operational bounds; native/default/profile1 entry points remain unchanged.

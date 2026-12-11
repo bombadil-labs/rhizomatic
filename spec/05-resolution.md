@@ -196,6 +196,7 @@ Order      ::= { "byTimestamp": "desc"|"asc" }
 ## 8. Open Questions (L5)
 
 - `aliased` StrMatch: confirm static-expansion semantics and DAG-check interaction (alias chains must be acyclic).
+- `aliased` in a `byPred` order (issue #258): a reading has no input for the alias closure. ERRATA-5 R10 records the conflict, the interim refusal and the options.
 - Schema composition: can schemas import/extend other schemas (a trust list shared across an org)? Likely yes via evolvable refs (SPEC-3 §6 semantics apply); needs vectors for the pin-recording requirement.
 - Standard library: a small set of blessed, pinned schemas (`latest`, `trusted(list)`, `surfaceAll`) shipped as conformance vectors so common cases are interoperable by hash.
 - Schema/vocabulary case-sensitivity ergonomics: spec says case-sensitive (SPEC-1 §2.1); lint guidance for the inevitable `Name`/`name` collisions.

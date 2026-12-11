@@ -174,7 +174,7 @@ describe("l1-eval aliased vectors (the alias closure, SPEC-9)", () => {
 });
 
 // Issue #258, ERRATA-5 R10: a reading has no source, so an aliased match in its order has no
-// closure. Evaluation refuses when the order compares two entries. It answers when it never
+// closure. Evaluation refuses when the byPred compares two entries. It answers when it never
 // compares: one entry, or a decisive order before the byPred. Rust gives the same answers.
 describe("aliased in a reading order is refused, never a crash", () => {
   const fact = (author: string, at: number, role: string, value: string) =>

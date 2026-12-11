@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cbor::{decode, encode, CborValue};
 use crate::hview::{HVEntry, HView};
-use crate::pred::{compare_primitives, eval_pred, Pred};
+use crate::pred::{compare_primitives, try_eval_pred, Pred};
 use crate::types::{Primitive, Target};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -70,7 +70,11 @@ pub struct Schema {
 
 // --- ordering (R3: every chain ends in an implicit lexById tiebreak) ------------------------------
 
-fn cmp_by_order(order: &Order, a: &HVEntry, b: &HVEntry) -> Ordering {
+// A byPred predicate that cannot be evaluated here (an aliased match has no closure in a reading:
+// ERRATA-5 R10) records its first fault and counts as no match, so the comparison stays a total
+// order. The sort then fails. TS throws at the fault. Any correct sort compares each pair that is
+// adjacent in its result, so both meet a fault on the same entries.
+fn cmp_by_order(order: &Order, a: &HVEntry, b: &HVEntry, fault: &mut Option<String>) -> Ordering {
     match order {
         Order::ByTimestamp { desc } => {
             let o = a
@@ -108,31 +112,49 @@ fn cmp_by_order(order: &Order, a: &HVEntry, b: &HVEntry) -> Ordering {
             rank(&a.delta.claims.author).cmp(&rank(&b.delta.claims.author))
         }
         Order::ByPred { pred, then } => {
-            let am = !eval_pred(pred, &a.delta, None);
-            let bm = !eval_pred(pred, &b.delta, None);
+            let mut matches = |e: &HVEntry| {
+                try_eval_pred(pred, &e.delta, None).unwrap_or_else(|error| {
+                    if fault.is_none() {
+                        *fault = Some(error);
+                    }
+                    false
+                })
+            };
+            let am = !matches(a);
+            let bm = !matches(b);
             match am.cmp(&bm) {
-                Ordering::Equal => cmp_by_order(then, a, b),
+                Ordering::Equal => cmp_by_order(then, a, b, fault),
                 o => o, // matches (false < true after negation) first
             }
         }
         Order::Chain(orders) => orders
             .iter()
-            .map(|o| cmp_by_order(o, a, b))
+            .map(|o| cmp_by_order(o, a, b, fault))
             .find(|c| *c != Ordering::Equal)
             .unwrap_or(Ordering::Equal),
         Order::LexById => a.delta.id.cmp(&b.delta.id),
     }
 }
 
-fn sort_entries<'a>(order: &Order, entries: &'a [HVEntry]) -> Vec<&'a HVEntry> {
+fn sort_entries<'a>(order: &Order, entries: &'a [HVEntry]) -> Result<Vec<&'a HVEntry>, String> {
     let mut out: Vec<&HVEntry> = entries.iter().collect();
-    out.sort_by(|a, b| cmp_by_order(order, a, b).then_with(|| a.delta.id.cmp(&b.delta.id)));
-    out
+    let mut fault = None;
+    out.sort_by(|a, b| {
+        cmp_by_order(order, a, b, &mut fault).then_with(|| a.delta.id.cmp(&b.delta.id))
+    });
+    match fault {
+        Some(fault) => Err(fault),
+        None => Ok(out),
+    }
 }
 
-/// Choose a candidate by the same Policy ordering used by resolution.
-pub fn first_by_order<'a>(order: &Order, entries: &'a [HVEntry]) -> Option<&'a HVEntry> {
-    sort_entries(order, entries).into_iter().next()
+/// Choose a candidate by the same Policy ordering used by resolution. An order that cannot be
+/// evaluated is an error (ERRATA-5 R10).
+pub fn first_by_order<'a>(
+    order: &Order,
+    entries: &'a [HVEntry],
+) -> Result<Option<&'a HVEntry>, String> {
+    Ok(sort_entries(order, entries)?.into_iter().next())
 }
 
 // --- candidate value extraction (R1) ---------------------------------------------------------------
@@ -282,7 +304,7 @@ fn is_primitive(v: &View) -> Option<&Primitive> {
 
 fn apply_merge(fn_: MergeFn, entries: &[HVEntry], root: &str) -> Result<Option<View>, String> {
     // Fold in ascending delta-id order — float addition is order-dependent (R2).
-    let sorted = sort_entries(&Order::LexById, entries);
+    let sorted = sort_entries(&Order::LexById, entries)?;
     if fn_ == MergeFn::Count {
         return Ok(if sorted.is_empty() {
             None
@@ -372,7 +394,7 @@ pub fn apply_policy(
             if entries.is_empty() {
                 return Ok(None);
             }
-            let sorted = sort_entries(order, entries);
+            let sorted = sort_entries(order, entries)?;
             Some(candidate_value(sorted[0], root)?)
         }
         Policy::All(order, distinct) => {
@@ -381,7 +403,7 @@ pub fn apply_policy(
             }
             let mut out: Vec<View> = Vec::with_capacity(entries.len());
             let mut seen: BTreeSet<String> = BTreeSet::new();
-            for e in sort_entries(order, entries) {
+            for e in sort_entries(order, entries)? {
                 let v = candidate_value(e, root)?;
                 if *distinct && !seen.insert(view_canonical_hex(&v)) {
                     continue;
@@ -392,7 +414,7 @@ pub fn apply_policy(
         }
         Policy::Merge(fn_) => apply_merge(*fn_, entries, root)?,
         Policy::Conflicts(order) => {
-            let sorted = sort_entries(order, entries);
+            let sorted = sort_entries(order, entries)?;
             let mut seen: BTreeSet<String> = BTreeSet::new();
             let mut distinct: Vec<View> = Vec::new();
             for e in sorted {

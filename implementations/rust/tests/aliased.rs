@@ -202,7 +202,7 @@ fn aliased_with_empty_input_degrades_to_exact_name() {
 }
 
 // Issue #258, ERRATA-5 R10: a reading has no source, so an aliased match in its order has no
-// closure. Evaluation refuses when the order compares two entries. It answers when it never
+// closure. Evaluation refuses when the byPred compares two entries. It answers when it never
 // compares: one entry, or a decisive order before the byPred. Mirrors ../ts/test/aliased.test.ts.
 fn title_fact(author: &str, at: f64, role: &str, value: &str) -> rhizomatic::types::Delta {
     make_delta(

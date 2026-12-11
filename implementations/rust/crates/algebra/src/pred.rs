@@ -247,15 +247,27 @@ fn val_match(m: &ValMatch, v: &Primitive) -> bool {
     }
 }
 
-fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> bool {
+/// `str_match` where no closure expanded `aliased`, as in a reading order (ERRATA-5 R10): an
+/// unexpanded `aliased` is an error, as in TS `strMatch`. Never a panic on request input.
+fn try_str_match(m: &StrMatch, s: &str) -> Result<bool, String> {
+    match m {
+        StrMatch::Aliased(a) => Err(format!(
+            "aliased(\"{}\") must be expanded before matching (SPEC-9)",
+            a.name
+        )),
+        m => Ok(str_match(m, s)),
+    }
+}
+
+fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> Result<bool, String> {
     if let Some(m) = &p.role {
-        if !str_match(m, &ptr.role) {
-            return false;
+        if !try_str_match(m, &ptr.role)? {
+            return Ok(false);
         }
     }
     if let Some(e) = &p.target_entity {
         let Target::Entity(er) = &ptr.target else {
-            return false;
+            return Ok(false);
         };
         // The root variable matches nothing without an ambient root (E10).
         let want = match e {
@@ -265,13 +277,13 @@ fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> bool {
             EntityMatch::Hole(_) => None,
         };
         if want != Some(er.id.as_str()) {
-            return false;
+            return Ok(false);
         }
     }
     if let Some(d) = &p.target_delta {
         match &ptr.target {
             Target::Delta(dr) if &dr.delta == d => {}
-            _ => return false,
+            _ => return Ok(false),
         }
     }
     if let Some(m) = &p.context {
@@ -282,28 +294,40 @@ fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> bool {
             Target::Primitive(_) | Target::Bytes { .. } => None,
         };
         match ctx {
-            Some(c) if str_match(m, c) => {}
-            _ => return false,
+            Some(c) if try_str_match(m, c)? => {}
+            _ => return Ok(false),
         }
     }
     if let Some(want) = p.target_is_primitive {
         if matches!(ptr.target, Target::Primitive(_)) != want {
-            return false;
+            return Ok(false);
         }
     }
     if let Some(m) = &p.target_value {
         match &ptr.target {
             Target::Primitive(v) if val_match(m, v) => {}
-            _ => return false,
+            _ => return Ok(false),
         }
     }
-    true
+    Ok(true)
 }
 
 /// Total and terminating: O(|delta|) per evaluation, no data dereference (SPEC-2 §3).
 /// root is the ambient root entity, consulted only by the root variable (E10).
+/// Every caller expands `aliased` and lowers `inView` and `actsFor` first; meeting one here is an
+/// evaluator bug, so it panics. A reading order has no closure: it calls `try_eval_pred`.
 pub fn eval_pred(pred: &Pred, delta: &Delta, root: Option<&str>) -> bool {
-    match pred {
+    try_eval_pred(pred, delta, root).unwrap_or_else(|fault| panic!("{fault}"))
+}
+
+/// `eval_pred` that returns an error for an unexpanded `aliased`, an `actsFor` and an `inView`, as
+/// TS `evalPredOn` throws. It evaluates in the same order and stops at the same point.
+pub(crate) fn try_eval_pred(
+    pred: &Pred,
+    delta: &Delta,
+    root: Option<&str>,
+) -> Result<bool, String> {
+    Ok(match pred {
         Pred::True => true,
         Pred::False => false,
         Pred::Match {
@@ -318,23 +342,24 @@ pub fn eval_pred(pred: &Pred, delta: &Delta, root: Option<&str>) -> bool {
             };
             compare_with(*cmp, &subject, constant)
         }
-        Pred::HasPointer(pp) => delta
-            .claims
-            .pointers
-            .iter()
-            .any(|ptr| pointer_matches(pp, ptr, root)),
-        Pred::And(l, r) => eval_pred(l, delta, root) && eval_pred(r, delta, root),
-        Pred::Or(l, r) => eval_pred(l, delta, root) || eval_pred(r, delta, root),
-        Pred::Not(p) => !eval_pred(p, delta, root),
+        Pred::HasPointer(pp) => {
+            for ptr in &delta.claims.pointers {
+                if pointer_matches(pp, ptr, root)? {
+                    return Ok(true);
+                }
+            }
+            false
+        }
+        Pred::And(l, r) => try_eval_pred(l, delta, root)? && try_eval_pred(r, delta, root)?,
+        Pred::Or(l, r) => try_eval_pred(l, delta, root)? || try_eval_pred(r, delta, root)?,
+        Pred::Not(p) => !try_eval_pred(p, delta, root)?,
         Pred::ActsFor { .. } => {
-            panic!("actsFor requires an explicit principal resolver (SPEC-14)")
+            return Err("actsFor requires an explicit principal resolver (SPEC-14)".to_string())
         }
-        // Every consumer lowers inView against the ambient input first (SPEC-2 §3.1); reaching
-        // here is an evaluator bug, not bad data.
         Pred::InView { .. } => {
-            unreachable!("inView must be resolved before matching (SPEC-2 §3.1)")
+            return Err("inView must be resolved before matching (SPEC-2 §3.1)".to_string())
         }
-    }
+    })
 }
 
 /// Eagerly resolve every hole in a predicate against the ambient bindings (E15). Applied where
