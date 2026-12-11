@@ -65,6 +65,33 @@ order, numeric collapse, bytes-leaf dedup incl. same-bytes-different-mime stayin
 mixed types, absentAs composition, and a no-distinct control proving default-off changes nothing;
 rejects: `distinct: false`, non-boolean, `distinct` on `pick`).
 
+## R10 — An overflowing `sum` resolves to absent (2026-12-11, issue #257)
+
+Two finite claims can have a sum that is not finite: `1e308 + 1e308` is `+Infinity`. SPEC-1
+§2.1 keeps every number finite, so such a View had no canonical bytes. The TypeScript witness
+threw when it encoded the View. The Rust witness panicked in its CBOR writer. Normative text is in
+§3; this entry records the decisions.
+
+- **The answer is absent.** §2 says that `resolve` is total: every schema MUST produce a defined
+  result for every HView. An evaluation error breaks that rule, so the spec chooses a value.
+- **Absent, not a clamped number.** A clamp to the largest finite double gives a number that no
+  fold produced. Absent is the answer that a MergeFn already gives when it has nothing to
+  report.
+- **The test reads the pinned fold.** The fold runs in ascending delta-id order. Once a partial
+  sum is infinite, it stays infinite, because a finite claim cannot cancel it. So "the result is
+  not finite" equals "a partial sum overflowed". The exact sum can be finite while the fold
+  overflows. Then the result is absent.
+- **A host whose float addition raises on overflow** (the BEAM) catches the raise and gives
+  absent. The answer is the same.
+- **No other MergeFn has this fault.** `max`, `min` and `concatSorted` return candidate values.
+  `count` is at most the number of entries. `and` and `or` give booleans.
+- **Not settled here:** whether `absentAs` fills an absent `sum` over a non-empty property. That
+  question is the open split between witnesses that issue #263 tracks. No vector here pins it.
+
+Pinned by `vectors/l1-eval/eval-resolve.json`, `merge-sum-overflow-is-absent`: `total` and `debt`
+overflow; `net` overflows in fold order though its exact sum is finite; `swing` holds the same
+values in an order that stays finite; `small` is an ordinary sum.
+
 ## R11 — A reading order has no alias closure (2026-12-11, issue #258)
 
 Decided by the steward on 2026-12-11. Open to the owner's review.

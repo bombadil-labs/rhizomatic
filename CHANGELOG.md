@@ -70,6 +70,19 @@ version.
 - SPEC-14 §4 now states the rule (ERRATA P1). New cases in `vectors/principal/evidence.json` pin
   it, and two of them are dense graphs that the old readers could not finish.
 
+### Fixed: a `merge(sum)` that overflows is absent, not a crash (issue #257)
+
+- What was wrong: `merge: "sum"` added finite claims with no overflow check. Two claims of
+  `1e308` gave `Infinity`. A View that holds `Infinity` has no canonical bytes.
+- TypeScript threw when it encoded such a View. Every refresh of a `StoreViews` that held it
+  failed, and so did each new hold. Command evaluate refused the request as `invalid-program`.
+- Rust panicked in its CBOR writer, in the store read, the held views and command evaluate.
+- Who was affected: any reader of a `sum` property. One author with two deltas was enough.
+- A `sum` whose fold result is not finite now resolves to absent, in all six witnesses. A sum
+  that stays finite gives the same answer as before.
+- SPEC-5 §3 states the rule. ERRATA-5 R10 gives the reasons.
+- New case `merge-sum-overflow-is-absent` in `vectors/l1-eval/eval-resolve.json`.
+
 ### Fixed: a pack that the packer writes always unpacks (issue #249)
 
 - What was wrong: a pack stores a member's timestamp as `dt = member.t - manifest.t`. The reader

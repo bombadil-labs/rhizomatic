@@ -837,12 +837,14 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - Where: SPEC-5 §3, SPEC-1 §2.1; `eval/resolve.go`, `merge`.
 - The question: two finite candidates near `MaxFloat64` sum to `+Inf`. A View number must be
   finite, and the profile cannot encode an infinity.
-- What the spec says: nothing for an overflowing fold.
-- Readings: (a) an error; (b) absent; (c) clamp. Today `ApplyPolicy` reports `+Inf` as a present
-  value, and the canonical encoding of the View then fails with "a number must be finite".
-- My choice: none yet. The steward holds the decision for the spec (#257). The code is unchanged.
-- What settled it: nothing.
-- Proposed spec text: the decision of #257.
+- What the spec says: before #257, nothing for an overflowing fold. After #257, SPEC-5 §3: a
+  `sum` whose fold result is not finite resolves to absent (ERRATA-5 R10).
+- Readings: (a) an error; (b) absent; (c) clamp. Before the fix, `ApplyPolicy` reported `+Inf` as
+  a present value, and the canonical encoding of the View then failed with "a number must be
+  finite".
+- My choice: (b), the spec's answer. `merge` checks the folded total and gives absent.
+- What settled it: spec and vector. `eval-resolve.json`, `merge-sum-overflow-is-absent`.
+- Proposed spec text: none; #257 added it.
 
 ### G63: Four rules that the first build missed, and why.
 - Where: SPEC-2 §4.3, §4.8 and §5; SPEC-3 §5; SPEC-17 §5. Review findings 1 to 4 and 6.
@@ -900,13 +902,14 @@ Counts of "What settled it", over G1 to G65:
 
 | Value | Count | Entries |
 |---|---|---|
-| nothing | 35 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55, G59, G62, G65 |
-| vector | 19 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38, G46, G50, G52–G54, G56–G58, G61 |
+| nothing | 34 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55, G59, G65 |
+| vector | 20 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38, G46, G50, G52–G54, G56–G58, G61, G62 |
 | spec | 7 | G19, G30, G34, G41, G60, G63, G64 |
 | contradiction | 4 | G21, G42, G45, G51 |
 | blocked | 0 | — |
 
 G56 and G57 are settled by a vector in part and by nothing in part; each counts once, as vector.
+G62 is settled by the spec and a vector; it counts once, as vector.
 No forbidden source was read, by accident or otherwise.
 
 The five guesses most likely to make two honest witnesses disagree:

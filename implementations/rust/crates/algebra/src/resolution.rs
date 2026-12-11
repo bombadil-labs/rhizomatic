@@ -401,9 +401,13 @@ fn apply_merge(fn_: MergeFn, entries: &[HVEntry], root: &str) -> Result<Option<V
             if nums.is_empty() {
                 None
             } else {
-                Some(View::Prim(Primitive::Num(
-                    nums.iter().fold(0.0, |a, b| a + b),
-                )))
+                // Finite claims can overflow. A View holds only finite numbers (SPEC-1 §2.1), so
+                // a sum whose fold is not finite resolves to absent (SPEC-5 §3, ERRATA-5 R10,
+                // issue #257). `write_float` panics on a number that is not finite.
+                let total = nums.iter().fold(0.0, |a, b| a + b);
+                total
+                    .is_finite()
+                    .then_some(View::Prim(Primitive::Num(total)))
             }
         }
         MergeFn::And | MergeFn::Or => {

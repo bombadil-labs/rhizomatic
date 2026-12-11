@@ -271,7 +271,10 @@ function applyMerge(fn: MergeFn, entries: readonly HVEntry[], root: string): Res
     case "sum": {
       const nums = prims.filter((v): v is number => typeof v === "number");
       if (nums.length === 0) return ABSENT;
-      return nums.reduce((a, b) => a + b, 0);
+      // Finite claims can overflow. A View holds only finite numbers (SPEC-1 §2.1), so a sum
+      // whose fold is not finite resolves to absent (SPEC-5 §3, ERRATA-5 R10, issue #257).
+      const total = nums.reduce((a, b) => a + b, 0);
+      return Number.isFinite(total) ? total : ABSENT;
     }
     case "and":
     case "or": {

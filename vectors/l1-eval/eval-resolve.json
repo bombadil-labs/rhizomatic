@@ -399,6 +399,292 @@
             }
           ]
         }
+      },
+      {
+        "name": "o1-total-a",
+        "id": "1e20b53e6912e4fce597da21595968cb4c3727c39c943d59bd928ff432a51ae7b146",
+        "claims": {
+          "timestamp": 100,
+          "validFrom": 100,
+          "author": "did:key:zAlice",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "total"
+              }
+            },
+            {
+              "role": "value",
+              "target": 1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o2-total-b",
+        "id": "1e20f3c2be26437bc2fc0bea9e641665842fdcecab75e0610a2b85a0fc139f38e0e3",
+        "claims": {
+          "timestamp": 200,
+          "validFrom": 200,
+          "author": "did:key:zBob",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "total"
+              }
+            },
+            {
+              "role": "value",
+              "target": 1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o3-debt-a",
+        "id": "1e20fb6a59caf780f47e0ffbeb66ce5d8a726c0398a35551f539776ce34b21469ed8",
+        "claims": {
+          "timestamp": 100,
+          "validFrom": 100,
+          "author": "did:key:zAlice",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "debt"
+              }
+            },
+            {
+              "role": "value",
+              "target": -1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o4-debt-b",
+        "id": "1e20ee4c6a60c5ba524c22bc5907e3451220a7c3392717a88768e64d9e988182964f",
+        "claims": {
+          "timestamp": 200,
+          "validFrom": 200,
+          "author": "did:key:zBob",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "debt"
+              }
+            },
+            {
+              "role": "value",
+              "target": -1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o5-net-a",
+        "id": "1e20df64d07257ad14d351ff63f577e16f40f840f6b89a6aa644e167560caa49e9d5",
+        "claims": {
+          "timestamp": 100,
+          "validFrom": 100,
+          "author": "did:key:zAlice",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "net"
+              }
+            },
+            {
+              "role": "value",
+              "target": 1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o6-net-b",
+        "id": "1e200ce37dbb53418476e79f80f3112018150c159020978147c1e85ff1f4f3524108",
+        "claims": {
+          "timestamp": 200,
+          "validFrom": 200,
+          "author": "did:key:zBob",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "net"
+              }
+            },
+            {
+              "role": "value",
+              "target": 1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o7-net-c",
+        "id": "1e20ef90b9c1b10effa4faf218de8b9baed582dc5c255341c698e7f8913763ef74a2",
+        "claims": {
+          "timestamp": 306,
+          "validFrom": 306,
+          "author": "did:key:zCarol",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "net"
+              }
+            },
+            {
+              "role": "value",
+              "target": -1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o11-swing-a",
+        "id": "1e202e7c92da9c8f67cb5e73c474adba4b5c91a63a53b9a6fe0dfe644e6777f80ed1",
+        "claims": {
+          "timestamp": 100,
+          "validFrom": 100,
+          "author": "did:key:zAlice",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "swing"
+              }
+            },
+            {
+              "role": "value",
+              "target": 1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o12-swing-b",
+        "id": "1e207fd1d93f82de3989a6eb27f2e9f43c8f76d9e0efd7070e0fb0543d988aff0e3b",
+        "claims": {
+          "timestamp": 200,
+          "validFrom": 200,
+          "author": "did:key:zBob",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "swing"
+              }
+            },
+            {
+              "role": "value",
+              "target": 1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o13-swing-c",
+        "id": "1e205b299acd2f4629dbc115afdf751b687aa0f6c90731c9c745dc66af5a18bdc8a1",
+        "claims": {
+          "timestamp": 300,
+          "validFrom": 300,
+          "author": "did:key:zCarol",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "swing"
+              }
+            },
+            {
+              "role": "value",
+              "target": -1e+308
+            }
+          ]
+        }
+      },
+      {
+        "name": "o8-small-a",
+        "id": "1e20fdb7bf7445eae569f6760efeb471013372a0c70d38d4d53fb2ec87d3aeb7e350",
+        "claims": {
+          "timestamp": 100,
+          "validFrom": 100,
+          "author": "did:key:zAlice",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "small"
+              }
+            },
+            {
+              "role": "value",
+              "target": 2
+            }
+          ]
+        }
+      },
+      {
+        "name": "o9-small-b",
+        "id": "1e20c205a14567deab7ee59d0f309407b1ee5dcdc0ff3f84e79ceefdf05b76cb1ce1",
+        "claims": {
+          "timestamp": 200,
+          "validFrom": 200,
+          "author": "did:key:zBob",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "small"
+              }
+            },
+            {
+              "role": "value",
+              "target": 3
+            }
+          ]
+        }
+      },
+      {
+        "name": "o10-label",
+        "id": "1e203e41923995a901e394ca4d53908b59c2cbe47ff022553b7395e953b2f9197b11",
+        "claims": {
+          "timestamp": 100,
+          "validFrom": 100,
+          "author": "did:key:zAlice",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "ledger:overflow",
+                "context": "label"
+              }
+            },
+            {
+              "role": "value",
+              "target": "overflow ledger"
+            }
+          ]
+        }
       }
     ]
   },
@@ -469,6 +755,25 @@
     },
     {
       "name": "PersonRaw",
+      "alg": 1,
+      "body": {
+        "op": "group",
+        "key": "byTargetContext",
+        "in": {
+          "op": "select",
+          "pred": {
+            "hasPointer": {
+              "targetEntity": {
+                "var": "root"
+              }
+            }
+          },
+          "in": "input"
+        }
+      }
+    },
+    {
+      "name": "LedgerRaw",
       "alg": 1,
       "body": {
         "op": "group",
@@ -1246,6 +1551,51 @@
         "motto": "cut once"
       },
       "expectedCanonicalHex": "a26362696f781e466f756e646572206f66207468652076696c6c6167652061726368697665656d6f74746f68637574206f6e6365"
+    },
+    {
+      "name": "merge-sum-overflow-is-absent",
+      "spec": "SPEC-5 §3 MergeFn / ERRATA-5 R10 (issue #257)",
+      "note": "every claim is finite. total (1e308 + 1e308) and debt (-1e308 + -1e308) overflow, so both are absent. net holds 1e308, 1e308 and -1e308; its exact sum is 1e308, but the id-order fold overflows before the negative claim, so net is absent too. swing holds the same values in an order that stays finite: 1e308. small is 2 + 3 = 5",
+      "term": {
+        "op": "resolve",
+        "schema": {
+          "props": {
+            "total": {
+              "merge": "sum"
+            },
+            "debt": {
+              "merge": "sum"
+            },
+            "net": {
+              "merge": "sum"
+            },
+            "swing": {
+              "merge": "sum"
+            },
+            "small": {
+              "merge": "sum"
+            }
+          },
+          "default": {
+            "pick": {
+              "order": {
+                "byTimestamp": "desc"
+              }
+            }
+          }
+        },
+        "in": {
+          "op": "fix",
+          "schema": "LedgerRaw",
+          "entity": "ledger:overflow"
+        }
+      },
+      "expectedView": {
+        "swing": 1e+308,
+        "small": 5,
+        "label": "overflow ledger"
+      },
+      "expectedCanonicalHex": "a3656c6162656c6f6f766572666c6f77206c656467657265736d616c6cf94500657377696e67fb7fe1ccf385ebc8a0"
     }
   ],
   "rejects": [

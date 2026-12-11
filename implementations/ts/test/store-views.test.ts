@@ -28,6 +28,7 @@ import {
 } from "../packages/peer/src/reactor/views-conformance.js";
 import { anchorAnalysis, hviewAnchors } from "../packages/algebra/src/resolve/anchored.js";
 import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
+import { viewCanonicalHex } from "../packages/algebra/src/resolve-kernel/resolution.js";
 import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
 import { advanceCapture, checkFresh } from "../packages/store/src/storage/freshness.js";
 import { followFeed } from "../packages/store/src/storage/follow.js";
@@ -1113,6 +1114,42 @@ describe("StoreViews", () => {
     expect((error as Error).message).toContain("unbound hole");
     expect(views.indexSizes()).toEqual(sizes);
     expect((await views.hold("leaf", "a", 10)).from).toBe("held");
+  });
+
+  it("a sum that overflows is absent: the pass and the other views go on (issue #257)", async () => {
+    const amount = (entity: string, t: number, value: number): Delta =>
+      makeDelta({
+        timestamp: t,
+        validFrom: t,
+        author: "did:key:zA",
+        pointers: [at(entity, "n"), { role: "value", target: { kind: "primitive", value } }],
+      });
+    const counter = parseTerm({
+      op: "resolve",
+      schema: { props: { n: { merge: "sum" } }, default: { pick: { order: "lexById" } } },
+      in: {
+        op: "group",
+        key: "byTargetContext",
+        in: { op: "select", pred: { hasPointer: { targetEntity: { var: "root" } } }, in: "input" },
+      },
+    });
+    const w = await writer();
+    await w.append([amount("e:1", 1, 1), amount("e:2", 2, 1)]);
+    const views = new StoreViews(w.peer);
+    views.register("n", { term: counter });
+    expect((await views.hold("n", "e:1", 10)).bytes).toBe(viewCanonicalHex({ n: 1 }));
+    await views.hold("n", "e:2", 10);
+    // Two finite claims whose sum is not finite, and an honest claim at another root.
+    await w.append([amount("e:1", 3, 1e308), amount("e:1", 4, 1e308)]);
+    await w.append([amount("e:2", 5, 4)]);
+    const pass = await views.refresh(10);
+    expect(pass.changed.map((c) => [c.root, c.after])).toEqual([
+      ["e:1", viewCanonicalHex({})],
+      ["e:2", viewCanonicalHex({ n: 5 })],
+    ]);
+    expect((await views.hold("n", "e:1", 10)).bytes).toBe(viewCanonicalHex({}));
+    expect((await views.hold("n", "e:3", 10)).bytes).toBe(viewCanonicalHex({}));
+    expect((await views.refresh(10)).changed).toEqual([]);
   });
 
   it("resyncs with no feed call on another history or a lower revision", async () => {

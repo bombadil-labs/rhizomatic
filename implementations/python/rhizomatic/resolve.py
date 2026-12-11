@@ -6,6 +6,7 @@ resolves to nothing; ``resolve_view`` omits it.
 
 from __future__ import annotations
 
+import math
 from functools import cmp_to_key
 
 from . import cbor
@@ -233,6 +234,8 @@ def apply_policy(policy, entries, root: str, ctx: Context):
         total = domain[0]
         for v in domain[1:]:
             total = total + v
+        if not math.isfinite(total):
+            return ABSENT  # finite claims can overflow: SPEC-5 section 3, ERRATA-5 R10
         return 0.0 if total == 0.0 else total
     if fn == "and":
         return all(domain)

@@ -146,7 +146,7 @@ merge fn vs n = case fn of
   MMin -> pickBy LT prims
   MSum -> case [x | VPrim (PNum x) <- vs] of
     [] -> Nothing
-    (x : xs) -> Just (VPrim (PNum (foldl' (+) x xs)))
+    (x : xs) -> finiteSum (foldl' (+) x xs)
   MAnd -> case [b | VPrim (PBool b) <- vs] of
     [] -> Nothing
     bs -> Just (VPrim (PBool (and bs)))
@@ -161,6 +161,14 @@ merge fn vs n = case fn of
     pickBy want ps = case ps of
       [] -> Nothing
       (x : xs) -> Just (VPrim (foldl' (\a b -> if compareCanon b a == want then b else a) x xs))
+
+-- | Finite claims can overflow. A View holds only finite numbers (SPEC-1
+-- §2.1), so a sum whose fold is not finite is absent (SPEC-5 §3, ERRATA-5
+-- R10, issue #257).
+finiteSum :: Double -> Maybe View
+finiteSum total
+  | isInfinite total || isNaN total = Nothing
+  | otherwise = Just (VPrim (PNum total))
 
 -- | Sort by the Order, then by ascending delta id (the implicit tiebreak).
 orderEntries :: PredFn -> T.Text -> Order -> [HVEntry] -> Either String [HVEntry]
