@@ -190,6 +190,9 @@ defmodule Rhizomatic.Delta do
      ]}
   end
 
+  @doc "The SPEC-1 §4.1 CBOR value of one pointer target."
+  def target_cbor(target), do: target_to_cbor(target)
+
   defp target_to_cbor({:string, s}), do: {:tstr, s}
   defp target_to_cbor({:number, f}), do: {:float, f}
   defp target_to_cbor({:boolean, b}), do: {:bool, b}
