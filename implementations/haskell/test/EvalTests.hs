@@ -492,15 +492,21 @@ numField k c = case field k c of
 -- empty key is a failure, never zero checks.
 missingKey :: [T.Text] -> JValue -> Maybe String
 missingKey keys file = case [k | k <- keys, not (present k)] of
-  (k : _) -> Just ("required key " ++ show k ++ " is missing or empty")
+  (k : _) -> Just ("required key " ++ show k ++ " is missing, empty or of the wrong shape")
   [] -> Nothing
   where
+    -- A fixture and the single-record keys of schema-deltas.json are
+    -- non-empty objects; every other main key is a non-empty array of objects.
     present k = case field k file of
-      Just (JArr (_ : _)) -> True
-      Just o@(JObj (_ : _)) -> case field "deltas" o of
+      Just (JArr xs@(_ : _)) -> k `notElem` objectKeys && all isObj xs
+      Just o@(JObj (_ : _)) | k `elem` objectKeys -> case field "deltas" o of
         Nothing -> True
-        Just (JArr (_ : _)) -> True
+        Just (JArr ds@(_ : _)) -> all isObj ds
         _ -> False
+      _ -> False
+    objectKeys = ["fixture", "bootstrap", "schemaSchema", "publishedSchema", "published", "pinnedRef"]
+    isObj x = case x of
+      JObj _ -> True
       _ -> False
 
 guarded :: [T.Text] -> JValue -> [Test] -> [Test]

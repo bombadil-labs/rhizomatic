@@ -1,7 +1,7 @@
 -- | Minimal test harness: no framework dependency, exit nonzero on any failure.
 module Harness (Test, ok, failure, expect, expectEq, runSuites, loadVectors) where
 
-import Control.Monad (unless)
+import Control.Monad (mfilter, unless)
 import qualified Data.ByteString as B
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -38,7 +38,9 @@ runSuites suites = do
     exitFailure
   where
     runSuite (label, action) = do
-      tests <- action
+      ran <- action
+      -- A suite that runs zero checks fails: no file may pass silently.
+      let tests = if null ran then [("no-checks", Left "the suite ran zero checks")] else ran
       let bad = [(n, m) | (n, Left m) <- tests]
       putStrLn (label ++ ": " ++ show (length tests - length bad) ++ "/" ++ show (length tests))
       mapM_ (\(n, m) -> hPutStrLn stderr ("  FAIL " ++ n ++ ": " ++ m)) bad
@@ -48,7 +50,8 @@ runSuites suites = do
 -- or from RHZ_VECTORS when set: a scratch copy for a probe of the runner.
 loadVectors :: FilePath -> IO JValue
 loadVectors rel = do
-  root <- maybe "../../vectors/" (++ "/") <$> lookupEnv "RHZ_VECTORS"
+  -- An empty value means unset: the repository vectors.
+  root <- maybe "../../vectors/" (++ "/") . mfilter (not . null) <$> lookupEnv "RHZ_VECTORS"
   raw <- B.readFile (root ++ rel)
   case parseJson (T.unpack (TE.decodeUtf8 raw)) of
     Left err -> Prelude.error ("cannot parse " ++ rel ++ ": " ++ err)
