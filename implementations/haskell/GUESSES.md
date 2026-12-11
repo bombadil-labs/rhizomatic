@@ -510,8 +510,26 @@ next line of code. Entries are in the order I met them.
 
 ## Harness
 
-No CI job outside this witness went red during this work, so I read no tool file. I read
-`.github/workflows/ci.yml` and `tools/check-all.mjs` only, as the rules allow.
+I read `.github/workflows/ci.yml` and `tools/check-all.mjs`, as the rules allow.
+
+### H1: A level raise needs an edit in `contracts/` that a clean-room builder cannot make
+- Where: CI run 48700715331, job "Contracts, inventories and harness tests";
+  `contracts/materialization/validate.mjs`, lines 215 to 220.
+- What happened: the job failed with `AssertionError: witness level changed haskell, 0 !== 1`.
+  The log names `validate.mjs`. I read lines 195 to 236 of that one file at `HEAD`, by
+  `git show`, as the rules allow.
+- What I learned: the validator reads `towers.witnesses` from a data file of the
+  materialization packet. For each witness it asserts `witness.level ==
+  witness.json.conformanceLevel`. So the packet keeps a copy of each witness's level, and a
+  level raise in `witness.json` turns this job red until the copy changes too.
+- Why I did not fix it: the copy lives under `contracts/`. The clean-room rule forbids me to
+  read that directory, and the brief forbids me to restore its removed files. I did not open
+  the data file, so I do not know its name.
+- What it needs: the steward changes the Haskell `level` in the packet's `towers.witnesses`
+  from 0 to 1, in this pull request.
+- Proposed spec text: in `vectors/README.md`, "Bringing up a new witness": "A level raise also
+  edits the level copy in `contracts/materialization/`." Better: the validator reads the level
+  from `witness.json` alone and keeps no copy.
 
 ## Summary
 
