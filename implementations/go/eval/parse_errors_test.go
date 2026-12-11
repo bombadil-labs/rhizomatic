@@ -11,10 +11,6 @@ import (
 // l1-eval/eval-parse-errors.json: the stable kind and JSON Pointer of SPEC-2 §8. A case gives
 // one "path", or a list "paths" of acceptable paths (GUESSES.md, G41).
 func TestEvalParseErrors(t *testing.T) {
-	// Unfinished: 17 of 22 cases pass. The other five need resolve (SPEC-5), expand with
-	// aliased (SPEC-9) and actsFor (SPEC-14). The file stays out of the green gate until then
-	// (GUESSES.md, G42).
-	t.Skip("unfinished vector file: l1-eval/eval-parse-errors.json")
 	f := vt.Obj(t, vt.Load(t, "l1-eval/eval-parse-errors.json"))
 	cases, _ := f.Get("cases")
 	for _, item := range vt.List(t, cases) {

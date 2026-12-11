@@ -108,23 +108,60 @@ func primitive(v any, path string) (delta.Target, error) {
 
 // StrMatch is exact, prefix or inSet over strings (SPEC-2 §3).
 type StrMatch struct {
-	Arm   string // "exact", "prefix", "inSet"
+	Arm   string // "exact", "prefix", "inSet", "aliased"
 	Value string
 	Set   []string
+	// aliased (SPEC-9 §4): Value is the name.
+	Via    string
+	HasVia bool
+	Trust  *Pred
 }
 
-func parseStrMatch(v any, path string) (*StrMatch, error) {
+func parseStrMatch(v any, path string, site predSite) (*StrMatch, error) {
 	o, err := asObject(v, path, "a StrMatch")
 	if err != nil {
 		return nil, err
 	}
-	arm, err := oneArm(o, path, "exact", "prefix", "inSet")
+	arms := []string{"exact", "prefix", "inSet", "aliased"}
+	if site.noAliased {
+		arms = arms[:3] // no aliased inside an aliased trust predicate (SPEC-9 §4.1)
+	}
+	arm, err := oneArm(o, path, arms...)
 	if err != nil {
 		return nil, err
 	}
 	raw, _ := o.Get(arm)
 	p := child(path, arm)
 	m := &StrMatch{Arm: arm}
+	if arm == "aliased" {
+		ao, err := asObject(raw, p, "aliased")
+		if err != nil {
+			return nil, err
+		}
+		if err := closed(ao, p, "name", "via", "trust"); err != nil {
+			return nil, err
+		}
+		nv, err := required(ao, p, "name")
+		if err != nil {
+			return nil, err
+		}
+		if m.Value, err = asString(nv, child(p, "name"), "name"); err != nil {
+			return nil, err
+		}
+		if vv, ok := ao.Get("via"); ok {
+			if m.Via, err = asString(vv, child(p, "via"), "via"); err != nil {
+				return nil, err
+			}
+			m.HasVia = true
+		}
+		if tv, ok := ao.Get("trust"); ok {
+			// The trust predicate is closed: no inView, no hole, no nested aliased.
+			if m.Trust, err = parsePred(tv, child(p, "trust"), predSite{noInView: true, noHoles: true, noAliased: true}); err != nil {
+				return nil, err
+			}
+		}
+		return m, nil
+	}
 	if arm == "inSet" {
 		items, ok := raw.([]any)
 		if !ok {
@@ -180,8 +217,11 @@ func parseHole(o *jsonstrict.Object, path string) (string, error) {
 	return asString(raw, child(path, "hole"), "a hole name")
 }
 
-func parseConst(v any, path string, set bool) (Const, error) {
+func parseConst(v any, path string, set bool, site predSite) (Const, error) {
 	if o, ok := v.(*jsonstrict.Object); ok {
+		if site.noHoles {
+			return Const{}, shape(path, "no hole is allowed here")
+		}
 		name, err := parseHole(o, path)
 		return Const{Hole: name}, err
 	}
@@ -220,6 +260,10 @@ type Pred struct {
 	XField  string  // inView extract: "author" or "id", or ""
 	XRole   string  // inView extract role
 	XIsRole bool
+	// actsFor (SPEC-14 §5): the principal root and the scope policy.
+	ActsRoot  string
+	ActsKind  string
+	ActsScope string
 }
 
 // PPred is a pointer predicate: every given field holds on the same pointer.
@@ -247,7 +291,9 @@ type ValMatch struct {
 func ParsePred(v any) (*Pred, error) { return parsePred(v, "", predSite{}) }
 
 type predSite struct {
-	noInView bool // inside an inView sub-term, or a policy predicate
+	noInView  bool // inside an inView sub-term, or a policy predicate
+	noHoles   bool // inside an aliased trust predicate
+	noAliased bool // inside an aliased trust predicate
 }
 
 func parsePred(v any, path string, site predSite) (*Pred, error) {
@@ -261,13 +307,15 @@ func parsePred(v any, path string, site predSite) (*Pred, error) {
 	if err != nil {
 		return nil, err
 	}
-	arm, err := oneArm(o, path, "match", "hasPointer", "and", "or", "not", "inView")
+	arm, err := oneArm(o, path, "match", "hasPointer", "and", "or", "not", "inView", "actsFor")
 	if err != nil {
 		return nil, err
 	}
 	raw, _ := o.Get(arm)
 	p := child(path, arm)
 	switch arm {
+	case "actsFor":
+		return parseActsFor(raw, p)
 	case "match":
 		m, err := asObject(raw, p, "match")
 		if err != nil {
@@ -302,7 +350,7 @@ func parsePred(v any, path string, site predSite) (*Pred, error) {
 		if err != nil {
 			return nil, err
 		}
-		c, err := parseConst(kv, child(p, "const"), cmp == "inSet")
+		c, err := parseConst(kv, child(p, "const"), cmp == "inSet", site)
 		if err != nil {
 			return nil, err
 		}
@@ -311,7 +359,7 @@ func parsePred(v any, path string, site predSite) (*Pred, error) {
 		}
 		return &Pred{Arm: arm, Field: field, Cmp: cmp, Const: c}, nil
 	case "hasPointer":
-		pp, err := parsePPred(raw, p)
+		pp, err := parsePPred(raw, p, site)
 		if err != nil {
 			return nil, err
 		}
@@ -402,7 +450,7 @@ func parsePred(v any, path string, site predSite) (*Pred, error) {
 	return out, nil
 }
 
-func parsePPred(v any, path string) (*PPred, error) {
+func parsePPred(v any, path string, site predSite) (*PPred, error) {
 	o, err := asObject(v, path, "hasPointer")
 	if err != nil {
 		return nil, err
@@ -419,7 +467,7 @@ func parsePPred(v any, path string) (*PPred, error) {
 		p := child(path, k)
 		switch k {
 		case "role", "context":
-			m, err := parseStrMatch(raw, p)
+			m, err := parseStrMatch(raw, p, site)
 			if err != nil {
 				return nil, err
 			}
@@ -448,6 +496,9 @@ func parsePPred(v any, path string) (*PPred, error) {
 				pp.TargetEntityRoot = true
 				continue
 			}
+			if site.noHoles {
+				return nil, shape(p, "no hole is allowed here")
+			}
 			name, err := parseHole(eo, p)
 			if err != nil {
 				return nil, err
@@ -466,7 +517,7 @@ func parsePPred(v any, path string) (*PPred, error) {
 			}
 			pp.TargetIsPrimitive = &b
 		case "targetValue":
-			vm, err := parseValMatch(raw, p)
+			vm, err := parseValMatch(raw, p, site)
 			if err != nil {
 				return nil, err
 			}
@@ -476,7 +527,7 @@ func parsePPred(v any, path string) (*PPred, error) {
 	return pp, nil
 }
 
-func parseValMatch(v any, path string) (*ValMatch, error) {
+func parseValMatch(v any, path string, site predSite) (*ValMatch, error) {
 	o, err := asObject(v, path, "a ValMatch")
 	if err != nil {
 		return nil, err
@@ -513,7 +564,7 @@ func parseValMatch(v any, path string) (*ValMatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		c, err := parseConst(val, child(p, "value"), false)
+		c, err := parseConst(val, child(p, "value"), false, site)
 		if err != nil {
 			return nil, err
 		}
@@ -722,7 +773,7 @@ func parseTerm(v any, path string, site termSite) (*Term, error) {
 		}
 		if raw == "all" {
 			t.KeepAll = true
-		} else if t.Keep, err = parseStrMatch(raw, child(path, "keep")); err != nil {
+		} else if t.Keep, err = parseStrMatch(raw, child(path, "keep"), predSite{}); err != nil {
 			return nil, err
 		}
 		t.In, err = sub("in")
@@ -732,7 +783,7 @@ func parseTerm(v any, path string, site termSite) (*Term, error) {
 		if err != nil {
 			return nil, err
 		}
-		if t.Role, err = parseStrMatch(raw, child(path, "role")); err != nil {
+		if t.Role, err = parseStrMatch(raw, child(path, "role"), predSite{}); err != nil {
 			return nil, err
 		}
 		sv, err := required(o, path, "schema")
@@ -802,4 +853,53 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// parseActsFor reads the actsFor predicate of SPEC-14 §5. Its syntax lives with SPEC-2; its
+// evaluation needs a principal resolver, which this witness does not have (GUESSES.md, G56).
+func parseActsFor(v any, path string) (*Pred, error) {
+	o, err := asObject(v, path, "actsFor")
+	if err != nil {
+		return nil, err
+	}
+	if err := closed(o, path, "root", "policy"); err != nil {
+		return nil, err
+	}
+	rv, err := required(o, path, "root")
+	if err != nil {
+		return nil, err
+	}
+	root, err := asString(rv, child(path, "root"), "root")
+	if err != nil {
+		return nil, err
+	}
+	pv, err := required(o, path, "policy")
+	if err != nil {
+		return nil, err
+	}
+	pp := child(path, "policy")
+	po, err := asObject(pv, pp, "policy")
+	if err != nil {
+		return nil, err
+	}
+	if err := closed(po, pp, "kind", "scope"); err != nil {
+		return nil, err
+	}
+	kv, err := required(po, pp, "kind")
+	if err != nil {
+		return nil, err
+	}
+	kind, _ := kv.(string)
+	if kind != "exact" && kind != "prefix" {
+		return nil, shape(child(pp, "kind"), "an actsFor kind is exact or prefix")
+	}
+	sv, err := required(po, pp, "scope")
+	if err != nil {
+		return nil, err
+	}
+	scope, err := asString(sv, child(pp, "scope"), "scope")
+	if err != nil {
+		return nil, err
+	}
+	return &Pred{Arm: "actsFor", ActsRoot: root, ActsKind: kind, ActsScope: scope}, nil
 }

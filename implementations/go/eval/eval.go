@@ -124,9 +124,13 @@ func Eval(t *Term, env Env) (Result, error) {
 		if in.Sort != SortHView {
 			return Result{}, errors.New("eval: prune needs a hyperview")
 		}
+		keep, err := t.Keep.expand(env)
+		if err != nil {
+			return Result{}, err
+		}
 		out := &HView{ID: in.HView.ID, Props: map[string][]Entry{}}
 		for name, entries := range in.HView.Props {
-			if t.KeepAll || t.Keep.Matches(name) {
+			if t.KeepAll || keep.Matches(name) {
 				out.Props[name] = entries
 			}
 		}

@@ -25,7 +25,11 @@ func fixtureNamed(t *testing.T, f *jsonstrict.Object) (*delta.Set, map[string]st
 	var names []string
 	if list, ok := fo.Get("deltas"); ok {
 		items = vt.List(t, list)
-		names = make([]string, len(items))
+		for _, it := range items {
+			n, _ := vt.Obj(t, it).Get("name")
+			s, _ := n.(string)
+			names = append(names, s)
+		}
 	} else {
 		for _, k := range fo.Keys {
 			v, _ := fo.Get(k)
@@ -121,6 +125,24 @@ func runCases(t *testing.T, file string) {
 			}
 		}
 		env := eval.Env{Input: input, Registry: reg, Readings: readings}
+		if want, ok := c.Get("expectedClosure"); ok {
+			m := eval.FirstAliased(term)
+			got, err := eval.Closure(m, env)
+			var ws []string
+			for _, w := range vt.List(t, want) {
+				ws = append(ws, w.(string))
+			}
+			if err != nil || len(got) != len(ws) {
+				t.Errorf("%s: closure %q, want %q (%v)", name, got, ws, err)
+			} else {
+				for i := range ws {
+					if got[i] != ws[i] {
+						t.Errorf("%s: closure %q, want %q", name, got, ws)
+						break
+					}
+				}
+			}
+		}
 		if root, ok := c.Get("root"); ok {
 			env.Root, env.HasRoot = root.(string), true
 		} else if only, ok := onlyEntity(input); ok {
@@ -274,3 +296,22 @@ func onlyEntity(s *delta.Set) (string, bool) {
 	}
 	return "", false
 }
+
+func TestEvalAliased(t *testing.T) {
+	runCases(t, "l1-eval/eval-aliased.json")
+	f := vt.Obj(t, vt.Load(t, "l1-eval/eval-aliased.json"))
+	set, byName := fixtureNamed(t, f)
+	sigs, _ := f.Get("signatures")
+	for _, item := range vt.List(t, sigs) {
+		c := vt.Obj(t, item)
+		d, ok := set.Get(byName[vt.Str(t, c, "delta")])
+		if !ok {
+			t.Fatalf("%s: no fixture delta", vt.Str(t, c, "name"))
+		}
+		if got := encode(t, eval.RelationSignature(d)); got != vt.Str(t, c, "canonicalHex") {
+			t.Errorf("%s: signature %s", vt.Str(t, c, "name"), got)
+		}
+	}
+}
+
+func TestEvalStrictKeys(t *testing.T) { runRejects(t, "l1-eval/eval-strict-keys.json") }

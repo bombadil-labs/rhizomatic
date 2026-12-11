@@ -30,6 +30,16 @@ func (c Const) value() cbor.Value {
 }
 
 func (m *StrMatch) value() cbor.Value {
+	if m.Arm == "aliased" {
+		e := []cbor.Entry{entry("name", cbor.Text(m.Value))}
+		if m.HasVia {
+			e = append(e, entry("via", cbor.Text(m.Via)))
+		}
+		if m.Trust != nil {
+			e = append(e, entry("trust", m.Trust.Value()))
+		}
+		return one("aliased", cbor.Map(e...))
+	}
 	if m.Arm == "inSet" {
 		items := make([]cbor.Value, len(m.Set))
 		for i, s := range m.Set {
@@ -96,6 +106,9 @@ func (p *Pred) Value() cbor.Value {
 		return one(p.Arm, cbor.Array(p.Args[0].Value(), p.Args[1].Value()))
 	case "not":
 		return one("not", p.Args[0].Value())
+	case "actsFor":
+		return one("actsFor", cbor.Map(entry("root", cbor.Text(p.ActsRoot)),
+			entry("policy", cbor.Map(entry("kind", cbor.Text(p.ActsKind)), entry("scope", cbor.Text(p.ActsScope))))))
 	}
 	x := one("field", cbor.Text(p.XField))
 	if p.XIsRole {

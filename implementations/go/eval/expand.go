@@ -86,6 +86,10 @@ func expand(t *Term, env Env) (Result, error) {
 			return Result{}, err
 		}
 	}
+	role, err := t.Role.expand(env)
+	if err != nil {
+		return Result{}, err
+	}
 	cache := map[string]*HView{}
 	out := &HView{ID: in.HView.ID, Props: map[string][]Entry{}}
 	for name, entries := range in.HView.Props {
@@ -95,7 +99,7 @@ func expand(t *Term, env Env) (Result, error) {
 				ne.Expanded[i] = x
 			}
 			for i, p := range e.Delta.Claims.Pointers {
-				if p.Target.Kind != delta.KindEntity || !t.Role.Matches(p.Role) {
+				if p.Target.Kind != delta.KindEntity || !role.Matches(p.Role) {
 					continue
 				}
 				hv, ok := cache[p.Target.ID]

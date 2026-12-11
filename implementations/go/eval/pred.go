@@ -40,6 +40,12 @@ func lower(p *Pred, env Env) (*Pred, error) {
 			s := v.Str
 			pp.TargetEntity, pp.TargetEntityHole = &s, ""
 		}
+		if pp.Role, err = pp.Role.expand(env); err != nil {
+			return nil, err
+		}
+		if pp.Context, err = pp.Context.expand(env); err != nil {
+			return nil, err
+		}
 		if pp.TargetValue != nil && pp.TargetValue.Arm == "vcmp" {
 			vm := *pp.TargetValue
 			if vm.Value, err = bind(vm.Value, env); err != nil {
@@ -57,6 +63,10 @@ func lower(p *Pred, env Env) (*Pred, error) {
 			}
 			out.Args = append(out.Args, l)
 		}
+	case "actsFor":
+		// Evaluation needs an explicit principal resolver; without one it fails loudly
+		// (SPEC-14 §5). This witness has none.
+		return nil, fmt.Errorf("eval: actsFor needs a principal resolver, which this witness does not implement")
 	case "inView":
 		sub, err := evalSet(p.View, env)
 		if err != nil {

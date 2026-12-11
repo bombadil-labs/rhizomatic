@@ -578,8 +578,9 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
   of SPEC-9, which is a PROPOSAL. `eval-aliased.json` sits in `l1-eval/` too.
 - What the spec says: SPEC-0 §5.1, quoted above.
 - Readings: (a) Level 1 includes SPEC-9 and SPEC-14; (b) these cases belong to a later level.
-- My choice: none yet. This witness does not implement `actsFor` or `aliased`. It keeps
-  `eval-parse-errors.json` out of the green gate (17 of 22 cases pass).
+- My choice: (a), as far as the parser goes. The second session added the `aliased` StrMatch of
+  SPEC-9 and the `actsFor` syntax of SPEC-14 §5. `eval-parse-errors.json` then passes all 22
+  cases. Correction: the first state of this entry said the file stayed out of the gate.
 - What settled it: contradiction between SPEC-0 §5.1 and the contents of `l1-eval/`.
 - Proposed spec text: list SPEC-9 and SPEC-14 under Level 1 in SPEC-0 §5.1, or move those cases
   to their own directory.
@@ -714,6 +715,41 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - What settled it: vector, by trial: that pair reproduces `expectedCanonicalHex`. A surprise
   too: the `MovieWithCast` term in `termHashes` is a legacy body. Its `expand` has no `reading`.
 - Proposed spec text: give the case a `fixture` key, or name the file whose fixture it uses.
+
+### G54: Which `aliased` node does `expectedClosure` pin?
+- Where: SPEC-9 §4.1 and §7; `eval/alias.go`, `FirstAliased`; `eval/vectors_test.go`.
+- The question: a case of `eval-aliased.json` carries `expectedClosure`, one sorted array. A term
+  could hold several `aliased` nodes. The README does not describe the file.
+- What the spec says: "Implementations MUST expose the computed closure for any `aliased` node
+  against a given set". Nothing says which node a vector names.
+- My choice: the first `aliased` node of a fixed walk. Every case has exactly one.
+- What settled it: vector. Each case holds one `aliased` node, so any walk finds it.
+- Proposed spec text: describe `expectedClosure` and `signatures` in the README.
+
+### G55: Does a slot declaration need its two contexts?
+- Where: SPEC-9 §2 and §4.1 step 4; `eval/alias.go`, `Closure`.
+- The question: §2 shows the declaration with `context: "rhizomatic.alias.concept"` on the slot
+  pointer and `context: "rhizomatic.alias.slots"` on the concept pointer. A delta with the two
+  roles and no contexts, or other contexts, reaches step 4.
+- What the spec says: "a delta whose pointers include" the two pointers, with those contexts.
+  §3 defines well-formedness for mappings, and nothing like it for declarations.
+- Readings: (a) roles and EntityRef targets suffice; (b) the contexts must match too.
+- My choice: (a), by analogy with the mapping rule of §3, which checks roles and target kinds.
+- What settled it: nothing. Every declaration in the fixture carries the shown contexts.
+- Proposed spec text: a well-formedness sentence for slot declarations, like the one in §3.
+
+### G56: What does an L1 witness do with `actsFor`?
+- Where: SPEC-14 §5; `eval/parse.go`, `parseActsFor`; `eval/pred.go`, `lower`.
+- The question: `eval-parse-errors.json` needs `actsFor` to parse. Evaluation needs "an explicit
+  principal resolver", which SPEC-14 defines and Level 1 does not list.
+- What the spec says: "Without it, evaluation fails loudly instead of silently matching no
+  authors." `root` is shown as `"ed25519:…"`; no rule says that other forms are refused.
+- My choice: parse the closed form `{root, policy: {kind: exact|prefix, scope}}` with any
+  string as `root`, and fail at evaluation with a named error.
+- What settled it: vector for the parse (`removed-op-under-a-valid-actsfor-select`); spec for
+  the loud failure; nothing for the form of `root`.
+- Proposed spec text: "`root` MUST be `ed25519:` and 64 lowercase hex characters", or say that
+  any author string is legal.
 
 ## Harness
 
