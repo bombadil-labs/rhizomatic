@@ -46,7 +46,7 @@ import qualified Data.Text as T
 import Rhizomatic.Cbor (Item (..), encode)
 import Rhizomatic.Delta (Claims (..), Pointer (..), Target (..))
 import Rhizomatic.HView
-import Rhizomatic.Resolve (PredFn, View (..), resolveHView, viewToCbor)
+import Rhizomatic.Resolve (PredFn, View (..), refuseAliasedReading, resolveHView, viewToCbor)
 import Rhizomatic.Term
 
 -- Data ----------------------------------------------------------------------------
@@ -261,12 +261,41 @@ eval env t = case t of
       RHView _ -> Right r
       _ -> Left "fix: a schema body must be HView-sort"
   TResolve sc i -> do
+    refuseAliasedReadings (envReg env) (TResolve sc i)
     r <- eval env i
     hv <- case r of
       RHView hv -> Right hv
       _ -> Left "resolve: operand must be HView-sort"
     v <- resolveHView (predFn env) sc hv
     Right (RView v)
+
+-- | ERRATA-5 R11: check every reading that a resolve applies before it
+-- evaluates anything: its own, and the reading of each expand it reaches
+-- through the registry. The refusal depends on the term alone.
+refuseAliasedReadings :: Registry -> Term -> Either String ()
+refuseAliasedReadings reg t0 = () <$ go S.empty t0
+  where
+    go seen x = case x of
+      TInput -> Right seen
+      TSelect _ i -> go seen i
+      TUnion l r -> go seen l >>= \s -> go s r
+      TIntersect l r -> go seen l >>= \s -> go s r
+      TMask _ i -> go seen i
+      TGroup _ i -> go seen i
+      TPrune _ i -> go seen i
+      TExpand _ sref rref i -> do
+        mapM_ (maybe (Right ()) refuseAliasedReading . lookupReading reg) rref
+        s <- go seen i
+        body s sref
+      TFix sref _ _ -> body seen sref
+      TResolve sc i -> refuseAliasedReading sc >> go seen i
+    body seen sref
+      | S.member key seen = Right seen
+      | otherwise = case lookupSchema reg sref of
+          Nothing -> Right (S.insert key seen)
+          Just hs -> go (S.insert key seen) (hsBody hs)
+      where
+        key = show sref
 
 -- | SPEC-17 §5: the entities at which evaluating a term runs a schema body
 -- (each `fix` entity and each expanded child root), in evaluation order.

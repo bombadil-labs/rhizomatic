@@ -89,8 +89,36 @@ name. The static check below decides it. A term that fails the check is **unanch
 | `expand`, `fix` | allowed; each child root or `fix` entity is an anchor; an `aliased` role makes the term unanchored |
 | `prune` | allowed; an `aliased` keep makes the term unanchored |
 | `inView(term, …)` | allowed only when `term` is a `select` whose predicate is a conjunction with at least one usable pin: a conjunct `hasPointer{targetEntity: G}` where G is a literal entity id, a hole bound to a string at the read, or the ambient root `{var: "root"}`. An unbound hole, or a hole bound to a non-string, supplies no pin, so an unbound hole beside a literal pin leaves the term anchored at the literal. The first usable pin in conjunct order is the anchor. A literal entity or a bound hole is a **static anchor**; the ambient root is the dynamic anchor r. With no usable pin, the term is unanchored |
-| `resolve`, every reading order | no source access |
+| `resolve`, every reading order | no source access. A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11): an `aliased` match in a `byPred` predicate of a reading makes the term unanchored, reason `aliased`. The analysis reads the reading of a `resolve` and the reading of each `expand` |
 | `actsFor` | already refused by core/1 |
+
+An unanchored result names one reason. The list is closed:
+
+| Reason | Fault |
+|---|---|
+| `result-sort` | the term, or the operand of its outer `resolve`, is not a `group`, `prune`, `expand` or `fix` |
+| `aliased` | an `aliased` match in a predicate, in an `expand` role, in a `prune` keep or in a reading order |
+| `reflection` | an `inView` with no usable pin |
+| `acts-for` | an `actsFor` predicate, in a gather or in a reading order |
+| `unknown-schema` | an `expand` or a `fix` names a HyperSchema that the registry does not hold |
+
+**Precedence** (decided by the steward on 2026-12-11, open to the owner's review). A term can hold
+more than one fault. The reason is the first fault in this order:
+
+1. `result-sort`, before anything else.
+2. Then a depth-first walk: a predicate (or a `prune` keep) before the operand, left before right,
+   a pointer's role before its context.
+3. `resolve`: its reading, then its operand.
+4. `expand`: its role, its input operand, the reading of the child, then the body of its schema.
+5. `fix`: the body of its schema.
+6. `inView`: its pin, then its term.
+7. A reading: its properties in ascending name order (the canonical string order of SPEC-2 §3), then
+   its default. A policy: its order, or the policy under `absentAs`. An order: a `byPred` predicate,
+   then its `then`; a `chain` from left to right.
+
+A schema name and a schema hash are different references, also when a schema is named by the hash
+of another one. An `expand` reading that the registry does not hold is no fault here: evaluation
+refuses it.
 
 A term's **static anchors** are the literal and bound-hole entities of its `inView` predicates and its `fix` entities. A constant or a bound hole always names an entity, even the entity named `root`; only
 `{var: "root"}` means the ambient root, which is a dynamic anchor. Its **dynamic anchors** at a root r over D are r and every entity at which the
@@ -218,6 +246,9 @@ text is SPEC-16 §4a.
     erasure reports it states exactly what it negates before it acts.
 - **Alias.** `aliased` needs a value-index first hop (`rhizomatic.alias.fragment == name`) to be
   anchored. Until then, an aliased term is unanchored.
+- **Alias in a reading order (issue #258).** Settled by the steward on 2026-12-11: a reading order
+  has no alias closure, and `aliased` there is refused (SPEC-5 §3, ERRATA-5 R11). The §5 table
+  says how the analysis treats it. Open to the owner's review.
 - **Maintained reads (M3).** Per-root scoped captures for install, refresh and read.
 - **Write side.** Loam's journal catch-up rereads the whole journal after a foreign write.
 - **Side finding (closed by slice R1b).** `isRootAnchored` ignores `aliased`, so an aliased

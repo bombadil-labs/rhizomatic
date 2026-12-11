@@ -12,7 +12,9 @@ use crate::pred::{
     MatchConst, Pred, StrMatch,
 };
 pub use crate::resolution::first_by_order;
-use crate::resolution::{resolve_view, view_canonical_hex, Order, Schema, View};
+use crate::resolution::{
+    refuse_aliased_reading, resolve_view, view_canonical_hex, Order, Schema, View,
+};
 use crate::schema::SchemaRegistry;
 use crate::schema_deltas::VOCAB_PREFIX;
 use crate::set::{fork, merge, DeltaSet};
@@ -158,11 +160,15 @@ fn is_negated(
 }
 
 /// negated(d, D) per SPEC-2 §4.3, over candidate negations restricted by `trusted` (E4).
-fn compute_negated(d: &DeltaSet, trusted: Option<&Pred>, root: Option<&str>) -> BTreeSet<String> {
+fn compute_negated(
+    d: &DeltaSet,
+    trusted: Option<&Pred>,
+    root: Option<&str>,
+) -> Result<BTreeSet<String>, String> {
     let mut negators: HashMap<String, Vec<String>> = HashMap::new();
     for n in d.iter() {
         if let Some(p) = trusted {
-            if !eval_pred(p, n, root) {
+            if !eval_pred(p, n, root)? {
                 continue;
             }
         }
@@ -178,10 +184,10 @@ fn compute_negated(d: &DeltaSet, trusted: Option<&Pred>, root: Option<&str>) -> 
         }
     }
     let mut memo: HashMap<String, bool> = HashMap::new();
-    d.iter()
+    Ok(d.iter()
         .filter(|delta| is_negated(&delta.id, &negators, &mut memo))
         .map(|delta| delta.id.clone())
-        .collect()
+        .collect())
 }
 
 /// closure(A, D) per SPEC-9 §4.1: name → slots → fragments, one hop, computed against the
@@ -189,15 +195,16 @@ fn compute_negated(d: &DeltaSet, trusted: Option<&Pred>, root: Option<&str>) -> 
 /// declarations, and the negations of both — and negation chains are walked within the trusted
 /// set only (mask(trust) semantics). The returned closure is sorted by the canonical string
 /// order; the name is always a member, so an aliased with no surviving mappings degrades to
-/// exact(name).
+/// exact(name). A trust predicate that cannot be evaluated (an aliased, actsFor or inView node that
+/// a caller built into it) is an error, as TS `aliasClosure` throws, never a panic (#258).
 pub fn alias_closure(
     input: &DeltaSet,
     name: &str,
     via: Option<&str>,
     trust: Option<&Pred>,
     root: Option<&str>,
-) -> Vec<String> {
-    let negated = compute_negated(input, trust, root);
+) -> Result<Vec<String>, String> {
+    let negated = compute_negated(input, trust, root)?;
     let fragment_role = format!("{VOCAB_PREFIX}.alias.fragment");
     let slot_role = format!("{VOCAB_PREFIX}.alias.slot");
     let concept_role = format!("{VOCAB_PREFIX}.alias.concept");
@@ -205,7 +212,7 @@ pub fn alias_closure(
     let mut slot_concepts: HashMap<String, BTreeSet<String>> = HashMap::new();
     for d in input.iter() {
         if let Some(p) = trust {
-            if !eval_pred(p, d, root) {
+            if !eval_pred(p, d, root)? {
                 continue;
             }
         }
@@ -269,51 +276,55 @@ pub fn alias_closure(
         }
     }
     // BTreeSet iteration is bytewise UTF-8 order — the canonical string order (E3).
-    closure.into_iter().collect()
+    Ok(closure.into_iter().collect())
 }
 
 /// Expand an aliased StrMatch to its InSet form against the ambient input; other forms pass.
-fn expand_str_match(m: &StrMatch, input: &DeltaSet, root: Option<&str>) -> StrMatch {
-    match m {
+fn expand_str_match(
+    m: &StrMatch,
+    input: &DeltaSet,
+    root: Option<&str>,
+) -> Result<StrMatch, String> {
+    Ok(match m {
         StrMatch::Aliased(a) => StrMatch::InSet(alias_closure(
             input,
             &a.name,
             a.via.as_deref(),
             a.trust.as_ref(),
             root,
-        )),
+        )?),
         _ => m.clone(),
-    }
+    })
 }
 
 /// Expand every aliased StrMatch in a predicate (ppred role/context) against the ambient input.
 /// Applied where predicates meet data (select / mask-trust), after hole substitution (SPEC-9
 /// §4.1).
-pub fn expand_aliased(pred: &Pred, input: &DeltaSet, root: Option<&str>) -> Pred {
-    match pred {
+pub fn expand_aliased(pred: &Pred, input: &DeltaSet, root: Option<&str>) -> Result<Pred, String> {
+    Ok(match pred {
         Pred::True | Pred::False | Pred::Match { .. } | Pred::ActsFor { .. } => pred.clone(),
         Pred::HasPointer(pp) => {
             let mut out = pp.clone();
             if let Some(m) = &pp.role {
-                out.role = Some(expand_str_match(m, input, root));
+                out.role = Some(expand_str_match(m, input, root)?);
             }
             if let Some(m) = &pp.context {
-                out.context = Some(expand_str_match(m, input, root));
+                out.context = Some(expand_str_match(m, input, root)?);
             }
             Pred::HasPointer(out)
         }
         Pred::And(l, r) => Pred::And(
-            Box::new(expand_aliased(l, input, root)),
-            Box::new(expand_aliased(r, input, root)),
+            Box::new(expand_aliased(l, input, root)?),
+            Box::new(expand_aliased(r, input, root)?),
         ),
         Pred::Or(l, r) => Pred::Or(
-            Box::new(expand_aliased(l, input, root)),
-            Box::new(expand_aliased(r, input, root)),
+            Box::new(expand_aliased(l, input, root)?),
+            Box::new(expand_aliased(r, input, root)?),
         ),
-        Pred::Not(p) => Pred::Not(Box::new(expand_aliased(p, input, root))),
+        Pred::Not(p) => Pred::Not(Box::new(expand_aliased(p, input, root)?)),
         // Aliased matches inside the sub-term expand during its own evaluation.
         Pred::InView { .. } => pred.clone(),
-    }
+    })
 }
 
 // --- reflective predicates (SPEC-2 §3.1) ----------------------------------------------------------
@@ -643,6 +654,66 @@ impl Memo<'_> {
 
 /// Look up an expand's reading — the child's resolution Schema (issue #23). Mirrors eval_schema's
 /// error discipline: unknown references fail loudly, never fall back.
+// ERRATA-5 R11: check every reading that a resolve applies before it evaluates anything: its own,
+// and the reading of each expand it reaches, through the registry. So the refusal of an aliased
+// reading order depends on the term alone, never on the entries. Mirrors TS
+// `refuseAliasedReadings`.
+fn refuse_aliased_readings(
+    term: &Term,
+    registry: Option<&SchemaRegistry>,
+    seen: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    match term {
+        Term::Input => Ok(()),
+        Term::Select { of, .. }
+        | Term::Mask { of, .. }
+        | Term::Group { of, .. }
+        | Term::Prune { of, .. } => refuse_aliased_readings(of, registry, seen),
+        Term::Union { left, right } | Term::Intersect { left, right } => {
+            refuse_aliased_readings(left, registry, seen)?;
+            refuse_aliased_readings(right, registry, seen)
+        }
+        Term::Expand {
+            schema,
+            reading,
+            of,
+            ..
+        } => {
+            let child = reading
+                .as_ref()
+                .and_then(|r| registry.and_then(|reg| reg.resolve_reading(r)));
+            if let Some(child) = child {
+                refuse_aliased_reading(child)?;
+            }
+            refuse_aliased_readings(of, registry, seen)?;
+            refuse_aliased_in_body(schema, registry, seen)
+        }
+        Term::Fix { schema, .. } => refuse_aliased_in_body(schema, registry, seen),
+        Term::Resolve { schema, of } => {
+            refuse_aliased_reading(schema)?;
+            refuse_aliased_readings(of, registry, seen)
+        }
+    }
+}
+
+fn refuse_aliased_in_body(
+    schema_ref: &SchemaRef,
+    registry: Option<&SchemaRegistry>,
+    seen: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    let key = match schema_ref {
+        SchemaRef::Name(n) => format!("name:{n}"),
+        SchemaRef::Pinned(h) => format!("hash:{h}"),
+    };
+    if !seen.insert(key) {
+        return Ok(());
+    }
+    match registry.and_then(|reg| reg.resolve(schema_ref)) {
+        Some(schema) => refuse_aliased_readings(&schema.body, registry, seen),
+        None => Ok(()),
+    }
+}
+
 fn lookup_reading(
     reading_ref: &SchemaRef,
     registry: Option<&SchemaRegistry>,
@@ -753,7 +824,7 @@ fn eval_term_inner(
                 "select",
             )?;
             let pred = resolve_reflective(
-                &expand_aliased(&substitute_holes(pred, bindings)?, input, root),
+                &expand_aliased(&substitute_holes(pred, bindings)?, input, root)?,
                 input,
                 root,
                 registry,
@@ -761,8 +832,14 @@ fn eval_term_inner(
                 scope,
                 memo,
             )?;
+            let mut kept = BTreeSet::new();
+            for d in set.iter() {
+                if eval_pred(&pred, d, root)? {
+                    kept.insert(d.id.clone());
+                }
+            }
             Ok(EvalStep::plain(dset_result(fork(&set, |d: &Delta| {
-                eval_pred(&pred, d, root)
+                kept.contains(&d.id)
             }))))
         }
         Term::Union { left, right } => {
@@ -798,11 +875,11 @@ fn eval_term_inner(
             )?;
             Ok(EvalStep::plain(match policy {
                 MaskPolicy::Drop => {
-                    let negated = compute_negated(&set, None, root);
+                    let negated = compute_negated(&set, None, root)?;
                     dset_result(fork(&set, |d: &Delta| !negated.contains(&d.id)))
                 }
                 MaskPolicy::Annotate => {
-                    let negated = compute_negated(&set, None, root);
+                    let negated = compute_negated(&set, None, root)?;
                     EvalResult::DSet {
                         set,
                         negated,
@@ -811,7 +888,7 @@ fn eval_term_inner(
                 }
                 MaskPolicy::Trust(pred) => {
                     let pred = resolve_reflective(
-                        &expand_aliased(&substitute_holes(pred, bindings)?, input, root),
+                        &expand_aliased(&substitute_holes(pred, bindings)?, input, root)?,
                         input,
                         root,
                         registry,
@@ -819,7 +896,7 @@ fn eval_term_inner(
                         scope,
                         memo,
                     )?;
-                    let negated = compute_negated(&set, Some(&pred), root);
+                    let negated = compute_negated(&set, Some(&pred), root)?;
                     dset_result(fork(&set, |d: &Delta| !negated.contains(&d.id)))
                 }
             }))
@@ -841,21 +918,27 @@ fn eval_term_inner(
             let h = match keep {
                 PruneKeep::All => h,
                 PruneKeep::Match(m) => {
-                    let m = expand_str_match(m, input, root);
-                    tree.children.retain(|(prop, _, _), _| str_match(&m, prop));
+                    let m = expand_str_match(m, input, root)?;
+                    let mut kept = BTreeSet::new();
+                    for prop in h.props.keys() {
+                        if str_match(&m, prop)? {
+                            kept.insert(prop.clone());
+                        }
+                    }
+                    tree.children.retain(|(prop, _, _), _| kept.contains(prop));
                     tree.own_entries = h
                         .props
                         .iter()
-                        .filter(|(p, _)| str_match(&m, p))
+                        .filter(|(p, _)| kept.contains(*p))
                         .map(|(_, es)| es.len())
                         .sum();
-                    tree.own_buckets = h.props.keys().filter(|p| str_match(&m, p)).count();
+                    tree.own_buckets = kept.len();
                     HView {
                         id: h.id,
                         props: h
                             .props
                             .into_iter()
-                            .filter(|(prop, _)| str_match(&m, prop))
+                            .filter(|(prop, _)| kept.contains(prop))
                             .collect(),
                     }
                 }
@@ -873,7 +956,7 @@ fn eval_term_inner(
                 eval_term_inner(of, input, root, registry, bindings, scope, memo)?,
                 "expand",
             )?;
-            let role = expand_str_match(role, input, root);
+            let role = expand_str_match(role, input, root)?;
             // Resolve the child's reading once, up front — an unknown reading fails the whole
             // evaluation loudly, exactly as an unknown gather schema does (issue #23).
             let reading = match reading {
@@ -897,7 +980,7 @@ fn eval_term_inner(
                         let Target::Entity(er) = &ptr.target else {
                             continue;
                         };
-                        if !str_match(&role, &ptr.role) {
+                        if !str_match(&role, &ptr.role)? {
                             continue;
                         }
                         let child_scope = scope.descend()?;
@@ -945,6 +1028,7 @@ fn eval_term_inner(
             Ok(EvalStep::hview(h, tree))
         }
         Term::Resolve { schema, of } => {
+            refuse_aliased_readings(term, registry, &mut BTreeSet::new())?;
             let (h, _tree) = expect_hview(
                 eval_term_inner(of, input, root, registry, bindings, scope, memo)?,
                 "resolve",
@@ -1229,7 +1313,7 @@ pub(crate) fn selected_definition(
             "no surviving schema definition for {schema_entity}"
         ));
     }
-    Ok(first_by_order(order, defs).unwrap().clone())
+    Ok(first_by_order(order, defs)?.unwrap().clone())
 }
 
 /// Materialization-only operational bounds; native/default/profile1 entry points remain unchanged.

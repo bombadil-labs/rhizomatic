@@ -688,6 +688,83 @@ cases.push({
     ),
   ],
 });
+// ERRATA-5 R11 (issue #258): a reading order has no alias closure, so a reading whose byPred
+// holds aliased is refused invalid-program before evaluation, whatever the source holds.
+const aliasedSchema: Schema = {
+  props: new Map(),
+  default: {
+    kind: "pick",
+    order: {
+      kind: "byPred",
+      pred: { kind: "hasPointer", ppred: { role: { kind: "aliased", name: "value" } } },
+      then: { kind: "byTimestamp", dir: "desc" },
+    },
+  },
+};
+const aliasedReading = resolution(aliasedSchema, "fixture.Aliased");
+const aliasedQuery = evaluationRequest(
+  gather,
+  aliasedReading,
+  HYPER_SCHEMA_SCHEMA.body,
+  aliasedSchema,
+);
+const invalidProgram = map([["code", tstr("invalid-program")]]);
+for (const [id, aliasedRows, rows] of [
+  ["reading_order_aliased", [height, newerHeight], "Two height entries"],
+  ["reading_order_aliased_one_entry", [height], "One height entry, so no order compares"],
+] as const) {
+  cases.push({
+    id,
+    scenario: "definition_validity_and_version",
+    execution: true,
+    steps: [
+      {
+        id: "command",
+        context: context(aliasedQuery, [gather, aliasedReading], [...aliasedRows]),
+        expected: {
+          oracle: `The reading orders by a byPred whose role is aliased. A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11). ${rows}; the program is refused invalid-program before evaluation all the same. Admitted rows stay; nothing is written.`,
+          artifact: artifact(aliasedQuery, [gather, aliasedReading]),
+          outcome: serializeCommandDelta(outcome(aliasedQuery, invalidProgram, "refused")),
+          result: result(invalidProgram, "refused"),
+          observed: observation([...aliasedRows]),
+        },
+      },
+    ],
+  });
+}
+// ERRATA-5 R11: the program validator refuses an aliased reading order of a child reading too,
+// though no pointer expands and so the child reading is never applied.
+const childAliasedBody: Term = {
+  kind: "expand",
+  role: { kind: "exact", value: "nobody" },
+  schema: { kind: "name", name: "fixture.Generic" },
+  reading: { kind: "name", name: "fixture.Aliased" },
+  of: HYPER_SCHEMA_SCHEMA.body,
+};
+const childAliased = hyper(childAliasedBody, "fixture.AliasedChild");
+const childAliasedQuery = evaluationRequest(childAliased, reading, childAliasedBody, latest, {
+  definitions: [gather, aliasedReading],
+});
+const childAliasedSupport = [childAliased, reading, gather, aliasedReading];
+cases.push({
+  id: "reading_order_aliased_child_reading",
+  scenario: "definition_validity_and_version",
+  execution: true,
+  steps: [
+    {
+      id: "command",
+      context: context(childAliasedQuery, childAliasedSupport, [height]),
+      expected: {
+        oracle:
+          "The gather expands role nobody, so no pointer expands and its child reading fixture.Aliased is never applied. That reading orders by an aliased byPred, so the closure validator refuses the program invalid-program before evaluation (SPEC-5 §3, ERRATA-5 R11). Admitted rows stay; nothing is written.",
+        artifact: artifact(childAliasedQuery, childAliasedSupport),
+        outcome: serializeCommandDelta(outcome(childAliasedQuery, invalidProgram, "refused")),
+        result: result(invalidProgram, "refused"),
+        observed: observation([height]),
+      },
+    },
+  ],
+});
 const localParentBody: Term = {
   kind: "expand",
   role: { kind: "exact", value: "link" },
@@ -771,6 +848,9 @@ const towersPath = new URL("../../../contracts/command/TOWERS.json", import.meta
 towers.required_peer_comparisons = ["same-value-different-receiver"];
 towers.required_execution_regressions = [
   "reading_order_variables",
+  "reading_order_aliased",
+  "reading_order_aliased_one_entry",
+  "reading_order_aliased_child_reading",
   "fix_local_reading_variables",
   "wrong_definition_kind_pin",
   "wrong_definition_kind_closure",

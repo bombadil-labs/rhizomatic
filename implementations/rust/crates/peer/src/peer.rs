@@ -4,10 +4,35 @@
 use std::collections::BTreeSet;
 
 use crate::eval::{eval_term, EvalResult, Term};
-use crate::pred::{eval_pred, Pred};
+use crate::pred::{eval_pred, Pred, StrMatch};
 use crate::reactor::{manifest_member_ids, IngestResult, Reactor};
 use crate::sign::{author_for_seed, sign_claims, verify_delta, Verification};
 use crate::types::{Claims, Delta};
+
+// An admission predicate meets one delta and no ambient input. So an aliased match (no closure),
+// an actsFor (no principal resolver) or an inView (no reflected set) in it can never be evaluated.
+// Such a predicate admits nothing, whatever the delta (issue #258). Mirrors TS `evaluable`.
+fn evaluable(pred: &Pred) -> bool {
+    match pred {
+        Pred::HasPointer(pp) => {
+            !matches!(pp.role, Some(StrMatch::Aliased(_)))
+                && !matches!(pp.context, Some(StrMatch::Aliased(_)))
+        }
+        Pred::And(l, r) | Pred::Or(l, r) => evaluable(l) && evaluable(r),
+        Pred::Not(p) => evaluable(p),
+        Pred::ActsFor { .. } | Pred::InView { .. } => false,
+        _ => true,
+    }
+}
+
+// The admission judgment of one delta. After `evaluable`, `eval_pred` cannot fail; an error would
+// refuse the delta.
+fn admitted(admission: &Option<Pred>, d: &Delta) -> bool {
+    match admission {
+        None => true,
+        Some(pred) => evaluable(pred) && eval_pred(pred, d, None).unwrap_or(false),
+    }
+}
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct SyncReport {
@@ -59,10 +84,7 @@ impl Peer {
 
     /// The admission judgment (SPEC-6 §5 step 3), exposed for transport bindings (F5).
     pub fn admits(&self, d: &Delta) -> bool {
-        match &self.admission {
-            None => true,
-            Some(pred) => eval_pred(pred, d, None),
-        }
+        admitted(&self.admission, d)
     }
 
     /// The offered set: eval(lens, log) — lens fidelity is a tested invariant (F4).
@@ -131,15 +153,11 @@ impl Peer {
             withheld,
             ..Default::default()
         };
-        let admit = |adm: &Option<Pred>, d: &Delta| match adm {
-            None => true,
-            Some(p) => eval_pred(p, d, None),
-        };
 
         for (manifest, members) in bundles {
             // Admission applies to the act: if the manifest or any member fails, decline.
-            let all_admitted = admit(&self.admission, &manifest)
-                && members.iter().all(|m| admit(&self.admission, m));
+            let all_admitted = admitted(&self.admission, &manifest)
+                && members.iter().all(|m| admitted(&self.admission, m));
             if !all_admitted {
                 report.rejected += 1 + members.len();
                 continue;
@@ -151,7 +169,7 @@ impl Peer {
             }
         }
         for d in loose {
-            if !admit(&self.admission, &d) {
+            if !admitted(&self.admission, &d) {
                 report.rejected += 1;
                 continue;
             }

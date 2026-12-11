@@ -316,7 +316,7 @@ func TestEvalHoles(t *testing.T) { runCases(t, "l1-eval/eval-holes.json") }
 
 func TestEvalResolve(t *testing.T) {
 	runCases(t, "l1-eval/eval-resolve.json")
-	runRejects(t, "l1-eval/eval-resolve.json", 1)
+	runRejects(t, "l1-eval/eval-resolve.json", 3)
 }
 
 func TestEvalExpand(t *testing.T) { runCases(t, "l1-eval/eval-expand.json") }

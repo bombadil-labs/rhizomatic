@@ -16,7 +16,12 @@ import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
 import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
 import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
 import { termHash, termToJson } from "../packages/algebra/src/syntax/term-io.js";
-import { parsePred, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import { parsePred, parseSchema, parseTerm } from "../packages/algebra/src/syntax/term-json.js";
+import {
+  applyPolicy,
+  firstByOrder,
+  resolveView,
+} from "../packages/algebra/src/resolve-kernel/resolution.js";
 import { strMatch } from "../packages/algebra/src/syntax/pred.js";
 import { VOCAB_PREFIX } from "../packages/algebra/src/delta/vocab.js";
 
@@ -170,5 +175,95 @@ describe("l1-eval aliased vectors (the alias closure, SPEC-9)", () => {
     // stays a one-line edit plus a vector regen.
     const m1 = doc.fixture.deltas.find((d) => d.name === "m1-employer")!;
     expect(JSON.stringify(m1.claims)).toContain(`${VOCAB_PREFIX}.alias.fragment`);
+  });
+});
+
+// Issue #258, SPEC-5 §3, ERRATA-5 R11: a reading order has no alias closure. A reading whose
+// byPred holds aliased anywhere is refused before any entry is compared: the refusal depends on
+// the reading alone, never on the entries, short-circuits or the sort. Rust gives the same answers.
+describe("aliased in a reading order is refused statically", () => {
+  const REFUSAL = "aliased is not allowed in a reading order (ERRATA-5 R11)";
+  const fact = (author: string, at: number, role: string, value: string) =>
+    makeDelta(
+      parseClaims({
+        timestamp: at,
+        validFrom: 1,
+        author,
+        pointers: [
+          { role: "of", target: { id: "e:1", context: "title" } },
+          { role, target: value },
+        ],
+      }),
+    );
+  const two = [fact("a", 2, "value", "A"), fact("b", 3, "v", "B")];
+  const read = (order: unknown) =>
+    parseTerm({
+      op: "resolve",
+      schema: { props: { title: { pick: { order } } }, default: { pick: { order: "lexById" } } },
+      in: {
+        op: "group",
+        key: "byTargetContext",
+        in: { op: "select", pred: { hasPointer: { targetEntity: { var: "root" } } }, in: "input" },
+      },
+    });
+  const byPred = (pred: unknown) => ({ byPred: { pred, then: "lexById" } });
+  const role = (match: unknown) => ({ hasPointer: { role: match } });
+  const answer = (order: unknown, deltas = two) => {
+    const r = evalTerm(read(order), DeltaSet.from(deltas), 1_000_000, "e:1");
+    return r.sort === "view" ? r.view : r.sort;
+  };
+  const aliased = (name: string) => ({ aliased: { name } });
+  it("two entries, the role position: refused", () => {
+    expect(() => answer(byPred(role(aliased("value"))))).toThrow(REFUSAL);
+  });
+  it("two entries, the context position: refused", () => {
+    expect(() => answer(byPred({ hasPointer: { context: aliased("title") } }))).toThrow(REFUSAL);
+  });
+  it("one entry: refused, though no order compares", () => {
+    expect(() => answer(byPred(role(aliased("value"))), [two[0]!])).toThrow(REFUSAL);
+  });
+  it("no entry: refused", () => {
+    expect(() => answer(byPred(role(aliased("value"))), [])).toThrow(REFUSAL);
+  });
+  it("a decisive order before the byPred: refused", () => {
+    expect(() => answer({ chain: [{ byTimestamp: "desc" }, byPred(role(aliased("v")))] })).toThrow(
+      REFUSAL,
+    );
+  });
+  it("an alias that a short-circuit never reaches: refused before any hole (issue #259)", () => {
+    const pred = {
+      or: [
+        { match: { field: "author", cmp: "eq", const: { hole: "who" } } },
+        { and: ["false", role(aliased("value"))] },
+      ],
+    };
+    expect(() => answer(byPred(pred))).toThrow(REFUSAL);
+  });
+  it("24 entries, an alias named after each timestamp: one refusal, whatever the sort", () => {
+    const stamps = "312423443310244104024230";
+    const deltas = [...stamps].map((d, i) => fact(`author${i}`, Number(d), "value", `v${i}`));
+    const pred = {
+      or: [..."01234"].map((d) => ({
+        and: [{ match: { field: "timestamp", cmp: "eq", const: Number(d) } }, role(aliased(d))],
+      })),
+    };
+    const nest = (preds: unknown[]): unknown =>
+      preds.length === 1 ? preds[0] : { or: [preds[0], nest(preds.slice(1))] };
+    const order = { chain: [{ byTimestamp: "asc" }, byPred(nest(pred.or))] };
+    expect(() => answer(order, deltas)).toThrow(REFUSAL);
+  });
+  it("the exact control answers", () => {
+    expect(answer(byPred(role({ exact: "value" })))).toEqual({ title: "A" });
+  });
+  it("resolveView, applyPolicy and firstByOrder refuse before any entry, with none", () => {
+    const schema = parseSchema({
+      props: {},
+      default: { pick: { order: byPred(role(aliased("v"))) } },
+    });
+    const policy = schema.default;
+    if (policy.kind !== "pick") throw new Error("pick");
+    expect(() => resolveView(schema, { id: "e:1", props: new Map() })).toThrow(REFUSAL);
+    expect(() => applyPolicy(policy, [], "e:1")).toThrow(REFUSAL);
+    expect(() => firstByOrder(policy.order, [])).toThrow(REFUSAL);
   });
 });

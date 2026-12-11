@@ -9,6 +9,49 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: a reading order with an `aliased` match is refused, statically, in every witness (issue #258)
+
+- What was wrong: a reading may order by `byPred` with an `aliased` match. A reading has no
+  source, so the alias has no closure. Rust reached `unreachable!`: a SPEC-15 command evaluate
+  with such a reading crashed the host, and native `eval_term` and WASM `evalTerm` panicked.
+- TypeScript threw only when the `byPred` compared two entries. So the answer depended on the
+  entries, on short-circuits and on the sort. The four clean-room witnesses each gave their own
+  answer.
+- The rule now (SPEC-5 §3, ERRATA-5 R11, decided by the steward, open to the owner's review): a
+  reading whose order holds a `byPred` predicate with `aliased` anywhere inside it is refused,
+  before any entry is compared. The refusal depends on the reading alone.
+- `resolve` checks its own reading and the reading of each `expand` that its term reaches,
+  through the registry, before it evaluates anything. `resolveView`, `applyPolicy` and
+  `firstByOrder` check their reading or order first.
+- A SPEC-15 command with such a reading is refused `invalid-program` by the program validator,
+  in every profile, whatever the source holds.
+- Behavior change: a one-entry property, or a decisive order before the `byPred`, gave a value
+  in TypeScript. It is refused now. The same holds in all six witnesses.
+- The anchor analysis (SPEC-17 §5) calls such a read unanchored, reason `aliased`. It reads the
+  reading of a `resolve` and of each `expand`, the properties in ascending name order, then the
+  default. In TypeScript a store read of such a term is refused before any store call.
+- SPEC-17 §5 now holds the closed list of the reasons and the order in which the analysis meets
+  the faults. All six witnesses report the same reason for a term with two faults. `actsFor`
+  gives `acts-for` (Python and Go said `actsFor`).
+- The TypeScript and Rust analyses no longer confuse a schema name with a schema hash. With a
+  schema named by the hash of another one, they could skip the second body and call the read
+  anchored.
+- The legacy peer (`Peer`): an admission predicate with an `aliased`, `actsFor` or `inView` node
+  cannot be evaluated against one delta. The peer now admits nothing. Before, TypeScript threw
+  and Rust panicked.
+- New vectors: two rejects in `vectors/l1-eval/eval-resolve.json`, eleven analysis cases and a
+  `readings` list in `vectors/l1-eval/eval-anchored.json`, and the execution cases
+  `reading_order_aliased`, `reading_order_aliased_one_entry` and
+  `reading_order_aliased_child_reading` in `vectors/command/execution.json`.
+
+#### ⚠️ Breaking (Rust API only)
+
+- `eval_pred`, `str_match`, `alias_closure` and `expand_aliased` return `Result<_, String>`. Each
+  returns the error that TypeScript throws for a predicate that it cannot evaluate, never a panic.
+- `first_by_order` returns `Result<Option<&HVEntry>, String>`. It keeps the `Result`: an order
+  that holds `aliased` is refused before any entry is compared, and that needs an error channel.
+- Migration: add `?` (or handle the `Err`) at each call. The `Ok` value is the old answer.
+
 ### Fixed: a principal read no longer lists every delegation path (issue #242)
 
 - What was wrong: `resolvePrincipal` built every delegation path from the root. A key could

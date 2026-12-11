@@ -627,10 +627,13 @@ correction in place.
 - Readings: for `resolve` at the top: (a) anchored when its operand is. (b) `result-sort`. For
   `actsFor`: a reason of its own, or a parse refusal.
 - My choice: the four words of the vector. A DSet-sort term at the top is `result-sort`; a
-  `resolve` is anchored when its operand is; `actsFor` gives the reason `actsFor`. The checks run
+  `resolve` is anchored when its operand is and no `byPred` order of its reading holds
+  `aliased` (issue #258, ERRATA-5 R11); `actsFor` gives the reason `actsFor`. The checks run
   in term order, so the first fault in that walk is the reason.
-- What settled it: vector, for the four words and their cases. Nothing, for `resolve`, `actsFor`
-  and the order of two faults. Input: `{"op": "resolve", "schema": ..., "in": <a plain gather>}`.
+- What settled it: spec and vector (issue #258, 2026-12-11). SPEC-17 section 5 now holds the closed
+  list of the words and the order of the checks, and `eval-anchored.json` holds terms with two
+  faults. This changed the code: `actsFor` gives `acts-for`; a `resolve` of a
+  DSet-sort term is `result-sort`; an `expand` is checked role, input, reading, schema body. Input: `{"op": "resolve", "schema": ..., "in": <a plain gather>}`.
 - Proposed spec text: add the reason words to section 5 as a closed list, with one rule each.
 
 ### G44: How does a `PPred` pin an `inView` sub-term, and how many discovery rounds?

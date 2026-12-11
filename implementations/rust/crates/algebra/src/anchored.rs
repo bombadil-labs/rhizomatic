@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::eval::{eval_term, eval_term_at, EvalResult, MaskPolicy, PruneKeep, SchemaRef, Term};
 use crate::hview::HView;
 use crate::pred::{Bindings, EntityMatch, Pred, StrMatch};
+use crate::resolution::reading_order_preds;
 use crate::schema::SchemaRegistry;
 use crate::set::DeltaSet;
 pub use crate::set::DeltaSource;
@@ -195,9 +196,10 @@ impl Analyzer<'_> {
             .and_then(|reg| reg.resolve(r))
             .map(|s| s.body.clone())
             .ok_or(UnanchoredReason::UnknownSchema)?;
+        // A name and a hash are kept apart: a schema may be named by another one's hash.
         let label = match r {
-            SchemaRef::Name(n) => n.clone(),
-            SchemaRef::Pinned(h) => h.clone(),
+            SchemaRef::Name(n) => format!("name:{n}"),
+            SchemaRef::Pinned(h) => format!("hash:{h}"),
         };
         let key = format!("{label}|{b:?}");
         if !self.seen.insert(key) {
@@ -231,10 +233,23 @@ impl Analyzer<'_> {
                 self.walk(of, b)
             }
             Term::Expand {
-                role, schema, of, ..
+                role,
+                schema,
+                reading,
+                of,
             } => {
                 check_str(Some(role))?;
                 self.walk(of, b)?;
+                // Resolution applies the child's own reading (issue #23). An unknown one fails
+                // evaluation. A reading order holds no alias closure (ERRATA-5 R11): one that
+                // holds aliased is unanchored, as the evaluation refuses it.
+                let registry = self.registry;
+                let child = reading
+                    .as_ref()
+                    .and_then(|r| registry.and_then(|reg| reg.resolve_reading(r)));
+                for p in child.map(reading_order_preds).unwrap_or_default() {
+                    self.pred(p, b)?;
+                }
                 self.schema(schema, b)
             }
             Term::Fix {
@@ -245,14 +260,20 @@ impl Analyzer<'_> {
                 self.anchors.insert(entity.clone());
                 self.schema(schema, bindings.as_ref().or(b))
             }
-            Term::Resolve { of, .. } => self.walk(of, b),
+            Term::Resolve { schema, of } => {
+                for p in reading_order_preds(schema) {
+                    self.pred(p, b)?;
+                }
+                self.walk(of, b)
+            }
         }
     }
 }
 
 /// Static check (SPEC-17 §5): is every place this term reads deltas tied to an entity it can name?
 /// Returns its static anchors (constant `inView` and `fix` entities), sorted.
-/// Referenced schema bodies are walked through the registry.
+/// Referenced schema bodies are walked through the registry. The first fault gives the reason, so
+/// the order of this walk is normative (SPEC-17 §5).
 pub fn anchor_analysis(
     term: &Term,
     registry: Option<&SchemaRegistry>,

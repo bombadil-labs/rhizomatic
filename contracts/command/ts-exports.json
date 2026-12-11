@@ -53281,6 +53281,36 @@
       "contract": "rhizomatic.syntax/native-api/1",
       "classification": "native_extension",
       "semantics": "Native syntax API parseTerm implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/term-json.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
+    },
+    {
+      "id": "ts:resolve-kernel/resolution.ts:readingOrderPreds",
+      "owner": "resolve-kernel",
+      "symbol": "readingOrderPreds",
+      "source": "implementations/ts/packages/algebra/src/resolve-kernel/resolution.ts",
+      "definition": "implementations/ts/packages/algebra/src/resolve-kernel/resolution.ts",
+      "contract": "rhizomatic.resolve-kernel/native-api/1",
+      "classification": "native_extension",
+      "semantics": "Native resolve-kernel API readingOrderPreds implements SPEC-5 resolution policies and canonical View at implementations/ts/packages/algebra/src/resolve-kernel/resolution.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
+    },
+    {
+      "id": "ts:resolve-kernel/resolution.ts:refuseAliasedReading",
+      "owner": "resolve-kernel",
+      "symbol": "refuseAliasedReading",
+      "source": "implementations/ts/packages/algebra/src/resolve-kernel/resolution.ts",
+      "definition": "implementations/ts/packages/algebra/src/resolve-kernel/resolution.ts",
+      "contract": "rhizomatic.resolve-kernel/native-api/1",
+      "classification": "native_extension",
+      "semantics": "Native resolve-kernel API refuseAliasedReading implements SPEC-5 resolution policies and canonical View at implementations/ts/packages/algebra/src/resolve-kernel/resolution.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
+    },
+    {
+      "id": "ts:syntax/pred.ts:predHoldsAliased",
+      "owner": "syntax",
+      "symbol": "predHoldsAliased",
+      "source": "implementations/ts/packages/algebra/src/syntax/pred.ts",
+      "definition": "implementations/ts/packages/algebra/src/syntax/pred.ts",
+      "contract": "rhizomatic.syntax/native-api/1",
+      "classification": "native_extension",
+      "semantics": "Native syntax API predHoldsAliased implements SPEC-2 serializable grammar and explicit binding rules at implementations/ts/packages/algebra/src/syntax/pred.ts. Native callbacks/options remain explicit caller inputs; this symbol does not advertise an additional serialized portable contract."
     }
   ]
 }

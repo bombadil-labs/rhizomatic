@@ -11,6 +11,7 @@ import { array, encode, map, tstr } from "../delta/cbor.js";
 import { bytesToHex } from "../delta/hash.js";
 import { hviewCanonicalHex, type HVEntry, type HView } from "../algebra/hview.js";
 import {
+  refuseAliasedReading,
   resolveView,
   viewCanonicalHex,
   type Schema,
@@ -418,6 +419,55 @@ export function evalTermRaw(
   return evalTermWithin(term, input, root, registry, bindings);
 }
 
+// ERRATA-5 R11: check every reading that a resolve applies before it evaluates anything: its own,
+// and the reading of each expand it reaches, through the registry. So the refusal of an aliased
+// reading order depends on the term alone, never on the entries.
+function refuseAliasedReadings(
+  term: Term,
+  registry: SchemaRegistry | undefined,
+  seen: Set<string>,
+): void {
+  const body = (ref: SchemaRefT) => {
+    const key = ref.kind === "name" ? `name:${ref.name}` : `hash:${ref.hash}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const schema = registry?.resolve(ref);
+    if (schema !== undefined) refuseAliasedReadings(schema.body, registry, seen);
+  };
+  switch (term.kind) {
+    case "input":
+      return;
+    case "select":
+    case "mask":
+    case "group":
+    case "prune":
+      refuseAliasedReadings(term.of, registry, seen);
+      return;
+    case "union":
+    case "intersect":
+      refuseAliasedReadings(term.left, registry, seen);
+      refuseAliasedReadings(term.right, registry, seen);
+      return;
+    case "expand": {
+      const reading =
+        term.reading === undefined ? undefined : registry?.resolveReading(term.reading);
+      if (reading !== undefined) refuseAliasedReading(reading);
+      refuseAliasedReadings(term.of, registry, seen);
+      body(term.schema);
+      return;
+    }
+    case "fix":
+      body(term.schema);
+      return;
+    case "resolve":
+      refuseAliasedReading(term.schema);
+      refuseAliasedReadings(term.of, registry, seen);
+      return;
+    default:
+      unknownTermKind(term);
+  }
+}
+
 function evalTermWithin(
   term: Term,
   input: DeltaSet,
@@ -603,6 +653,7 @@ function evalTermWithin(
         ),
       };
     case "resolve": {
+      refuseAliasedReadings(term, registry, new Set());
       const of = expectHView(
         evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
         "resolve",

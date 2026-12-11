@@ -18,14 +18,20 @@ defmodule Rhizomatic.EvalResolveTest do
   # A reject's own `schemas` replace the file's; the readings stay
   # (GUESSES G25). The stage is asserted: the term parses, the gather
   # evaluates, and only the resolve fails.
-  test "eval-resolve: the file holds one reject" do
-    assert length(@file_json["rejects"]) == 1
+  test "eval-resolve: the file holds three rejects" do
+    assert length(@file_json["rejects"]) == 3
   end
 
   for r <- @file_json["rejects"] do
     @r r
     test "eval-resolve reject: #{r["name"]}" do
-      reg = V.registry!(%{"schemas" => @r["schemas"], "readings" => @file_json["readings"]})
+      # A reject without its own registry reads the file's (vectors/README.md).
+      reg =
+        V.registry!(%{
+          "schemas" => @r["schemas"] || @file_json["schemas"],
+          "readings" => @file_json["readings"]
+        })
+
       ast = V.parse!(@r["term"])
       {:resolve, _, gather} = ast
       assert {:ok, {:hview, _}} = Eval.eval_raw(gather, @deltas, registry: reg)

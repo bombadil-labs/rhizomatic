@@ -11,6 +11,7 @@ from typing import Dict, Iterable, Optional
 from .delta import Delta, DeltaRef, EntityRef
 from .eval import evaluate
 from .eval import NEGATES
+from .resolve import reading_preds, registered_reading
 
 
 class Source:
@@ -63,17 +64,18 @@ class Unanchored(Exception):
         self.reason = reason
 
 
-_DSET = ("select", "union", "intersect", "mask")
+_GATHER = ("group", "prune", "expand", "fix")
 
 
 def analyze(term, registry=None, holes=None) -> dict:
     """``{"anchored": True, "anchors": [...]}`` or ``{"anchored": False, "reason": ...}``.
 
-    The reason words are those of eval-anchored.json (GUESSES.md G43).
+    The reason is the first fault of the walk. SPEC-17 section 5 fixes the words and the order.
     """
     try:
-        if term == "input" or term.get("op") in _DSET:
-            raise Unanchored("result-sort")  # a gather term yields an HView (GUESSES.md G43)
+        top = term["in"] if term != "input" and term["op"] == "resolve" else term
+        if top == "input" or top["op"] not in _GATHER:
+            raise Unanchored("result-sort")
         anchors = set()
         _term(term, registry, holes or {}, anchors, set())
         return {"anchored": True, "anchors": sorted(anchors, key=lambda e: e.encode("utf-8"))}
@@ -107,11 +109,24 @@ def _term(term, registry, holes, anchors, seen):
         _strmatch(term["keep"])
     if op == "expand":
         _strmatch(term["role"])
+        _term(term["in"], registry, holes, anchors, seen)
+        # Resolution applies the child's own reading. Its orders hold no alias closure (ERRATA-5
+        # R11), so an aliased one makes the read unanchored, as evaluation refuses it.
+        reading = registered_reading(registry, term.get("reading"))
+        if reading is not None:
+            for pred in reading_preds(reading):
+                _pred(pred, registry, holes, anchors, seen)
         _schema(term["schema"], registry, holes, anchors, seen)
+        return
     if op == "fix":
         anchors.add(term["entity"])
         env = dict(term["bindings"]) if "bindings" in term else holes
         _schema(term["schema"], registry, env, anchors, seen)
+    if op == "resolve":
+        # A byPred order may hold aliased (SPEC-9 section 4), but a reading has no source:
+        # ERRATA-5 R11 calls such a read unanchored (GUESSES.md G43).
+        for pred in reading_preds(term["schema"]):
+            _pred(pred, registry, holes, anchors, seen)
     for key in ("in", "left", "right"):
         if key in term:
             _term(term[key], registry, holes, anchors, seen)
@@ -140,7 +155,7 @@ def _pred(pred, registry, holes, anchors, seen):
     if "not" in pred:
         _pred(pred["not"], registry, holes, anchors, seen)
     if "actsFor" in pred:
-        raise Unanchored("actsFor")  # SPEC-17 section 5: "already refused by core/1" (G43)
+        raise Unanchored("acts-for")
     if "inView" in pred:
         sub = pred["inView"]["term"]
         if sub == "input" or sub["op"] != "select":

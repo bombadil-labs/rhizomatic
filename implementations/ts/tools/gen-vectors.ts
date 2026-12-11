@@ -2322,6 +2322,22 @@ const resolveReadings = [
     props: { name: { pick: { order: { byTimestamp: "asc" } } } },
     default: { pick: { order: { byTimestamp: "desc" } } },
   },
+  {
+    // ERRATA-5 R11: a reading order with an aliased match. Only the rejects below name it.
+    name: "AliasedReading",
+    alg: 1,
+    props: {},
+    default: {
+      pick: {
+        order: {
+          byPred: {
+            pred: { hasPointer: { role: { aliased: { name: "value" } } } },
+            then: "lexById",
+          },
+        },
+      },
+    },
+  },
 ];
 const resolveSchemas = [
   { name: "MovieRaw", alg: 1, body: rawBody },
@@ -2338,6 +2354,19 @@ const resolveSchemas = [
       role: { exact: "actor" },
       schema: "ActorNameV",
       reading: "ActorReading",
+      in: canonicalBody,
+    },
+  },
+  {
+    // ERRATA-5 R11: no pointer has the role "director", so nothing expands. The reading of the
+    // expand is still refused: the refusal depends on the term alone.
+    name: "MovieDirectorAliased",
+    alg: 1,
+    body: {
+      op: "expand",
+      role: { exact: "director" },
+      schema: "ActorNameV",
+      reading: "AliasedReading",
       in: canonicalBody,
     },
   },
@@ -2569,7 +2598,16 @@ const resolveVectors = resolveCases.map(({ name, spec, term, note }) => {
 // The legacy fate (issue #23): a body whose expand names no reading still parses and gathers,
 // but resolving one of its expansions MUST fail loudly — never fall back to the parent's Schema.
 // Verified at generation time so a regenerated vector can never ship a reject that resolves.
-const resolveRejects = [
+const aliasedOrder = {
+  byPred: { pred: { hasPointer: { role: { aliased: { name: "value" } } } }, then: "lexById" },
+};
+const resolveRejects: {
+  name: string;
+  spec: string;
+  reason: string;
+  schemas?: { name: string; alg: number; body: unknown }[];
+  term: unknown;
+}[] = [
   {
     name: "legacy-expand-resolve-rejected",
     spec: "SPEC-5 §4 / issue #23 (no parent-Schema fallback)",
@@ -2585,11 +2623,31 @@ const resolveRejects = [
     ],
     term: res({ default: latest }, fixMovie("MovieCastLegacy")),
   },
+  {
+    name: "aliased-reading-order-one-entry",
+    spec: "SPEC-5 §3 / ERRATA-5 R11 (a reading order has no alias closure)",
+    reason:
+      "releaseYear holds one entry, so its order never compares two; the aliased byPred is refused all the same, before any entry is read",
+    term: res(
+      { props: { releaseYear: { pick: { order: aliasedOrder } } }, default: latest },
+      fixMovie("MovieRaw"),
+    ),
+  },
+  {
+    name: "aliased-reading-order-of-an-expand-that-expands-nothing",
+    spec: "SPEC-5 §3 / ERRATA-5 R11 (a reading order has no alias closure)",
+    reason:
+      "MovieDirectorAliased expands no pointer, so its reading AliasedReading is never applied; it is refused all the same, before evaluation",
+    term: res({ default: latest }, fixMovie("MovieDirectorAliased")),
+  },
 ];
 for (const r of resolveRejects) {
-  const legacyRegistry = SchemaRegistry.build(
-    r.schemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
-  );
+  const legacyRegistry =
+    r.schemas === undefined
+      ? resolveRegistry
+      : SchemaRegistry.build(
+          r.schemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
+        );
   let rejected = false;
   try {
     evalTerm(
@@ -2599,11 +2657,33 @@ for (const r of resolveRejects) {
       undefined,
       legacyRegistry,
     );
-  } catch {
+  } catch (e) {
     rejected = true;
+    // Each reject names one rule: an aliased reject must be refused for its reading order.
+    if (r.name.startsWith("aliased-") && !String(e).includes("aliased is not allowed"))
+      throw new Error(`resolve reject "${r.name}" was refused for another reason: ${String(e)}`);
   }
   if (!rejected) {
     throw new Error(`resolve reject "${r.name}" was accepted; the legacy fate is violated (#23)`);
+  }
+  // With an exact match in place of the alias, in the term and in the registry's readings, the
+  // reject resolves: only the alias refuses it.
+  if (r.name.startsWith("aliased-")) {
+    const exact = (v: unknown) =>
+      JSON.parse(
+        JSON.stringify(v).replaceAll('{"aliased":{"name":"value"}}', '{"exact":"value"}'),
+      ) as unknown;
+    const exactRegistry = SchemaRegistry.build(
+      resolveSchemas.map((s) => ({ name: s.name, alg: s.alg, body: parseTerm(s.body) })),
+      resolveReadings.map((x) => parseSchema(exact(x))),
+    );
+    evalTerm(
+      parseTerm(exact(r.term)),
+      resolveFixtureSet,
+      1_000_000_000_000_000,
+      undefined,
+      exactRegistry,
+    );
   }
 }
 

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cbor::{decode, encode, CborValue};
 use crate::hview::{HVEntry, HView};
-use crate::pred::{compare_primitives, eval_pred, Pred};
+use crate::pred::{compare_primitives, eval_pred, pred_holds_aliased, Pred};
 use crate::types::{Primitive, Target};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -68,9 +68,63 @@ pub struct Schema {
     pub alg: Option<f64>,
 }
 
+// --- reading orders (ERRATA-5 R11) -----------------------------------------------------------------
+
+// The byPred predicates of one order: each byPred, then its `then`; a chain left to right.
+fn order_preds_into<'a>(order: &'a Order, out: &mut Vec<&'a Pred>) {
+    match order {
+        Order::ByPred { pred, then } => {
+            out.push(pred);
+            order_preds_into(then, out);
+        }
+        Order::Chain(orders) => {
+            for each in orders {
+                order_preds_into(each, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn policy_preds_into<'a>(policy: &'a Policy, out: &mut Vec<&'a Pred>) {
+    match policy {
+        Policy::AbsentAs { then, .. } => policy_preds_into(then, out),
+        Policy::Merge(_) => {}
+        Policy::Pick(o) | Policy::All(o, _) | Policy::Conflicts(o) => order_preds_into(o, out),
+    }
+}
+
+/// The byPred predicates of a reading's orders, in one fixed order: the properties in ascending
+/// name order (the canonical string order of a `BTreeMap`), then the default (SPEC-17 §5).
+pub(crate) fn reading_order_preds(schema: &Schema) -> Vec<&Pred> {
+    let mut out = Vec::new();
+    for policy in schema.props.values() {
+        policy_preds_into(policy, &mut out);
+    }
+    policy_preds_into(&schema.default, &mut out);
+    out
+}
+
+// A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11). The refusal depends on the
+// reading alone: never on the entries, a short-circuit or the sort.
+fn refuse_aliased_preds(preds: &[&Pred]) -> Result<(), String> {
+    if preds.iter().any(|p| pred_holds_aliased(p)) {
+        return Err("aliased is not allowed in a reading order (ERRATA-5 R11)".to_string());
+    }
+    Ok(())
+}
+
+/// Refuses a reading when an order of it holds `aliased` (SPEC-5 §3, ERRATA-5 R11).
+pub(crate) fn refuse_aliased_reading(schema: &Schema) -> Result<(), String> {
+    refuse_aliased_preds(&reading_order_preds(schema))
+}
+
 // --- ordering (R3: every chain ends in an implicit lexById tiebreak) ------------------------------
 
-fn cmp_by_order(order: &Order, a: &HVEntry, b: &HVEntry) -> Ordering {
+// A byPred predicate that cannot be evaluated here (an actsFor or an inView that a caller built
+// into an order) records its first fault and counts as no match, so the comparison stays a total
+// order. The sort then fails. An aliased match never gets here: it is refused before the sort.
+fn cmp_by_order(order: &Order, a: &HVEntry, b: &HVEntry, fault: &mut Option<String>) -> Ordering {
     match order {
         Order::ByTimestamp { desc } => {
             let o = a
@@ -108,31 +162,53 @@ fn cmp_by_order(order: &Order, a: &HVEntry, b: &HVEntry) -> Ordering {
             rank(&a.delta.claims.author).cmp(&rank(&b.delta.claims.author))
         }
         Order::ByPred { pred, then } => {
-            let am = !eval_pred(pred, &a.delta, None);
-            let bm = !eval_pred(pred, &b.delta, None);
+            let mut matches = |e: &HVEntry| {
+                eval_pred(pred, &e.delta, None).unwrap_or_else(|error| {
+                    if fault.is_none() {
+                        *fault = Some(error);
+                    }
+                    false
+                })
+            };
+            let am = !matches(a);
+            let bm = !matches(b);
             match am.cmp(&bm) {
-                Ordering::Equal => cmp_by_order(then, a, b),
+                Ordering::Equal => cmp_by_order(then, a, b, fault),
                 o => o, // matches (false < true after negation) first
             }
         }
         Order::Chain(orders) => orders
             .iter()
-            .map(|o| cmp_by_order(o, a, b))
+            .map(|o| cmp_by_order(o, a, b, fault))
             .find(|c| *c != Ordering::Equal)
             .unwrap_or(Ordering::Equal),
         Order::LexById => a.delta.id.cmp(&b.delta.id),
     }
 }
 
-fn sort_entries<'a>(order: &Order, entries: &'a [HVEntry]) -> Vec<&'a HVEntry> {
+fn sort_entries<'a>(order: &Order, entries: &'a [HVEntry]) -> Result<Vec<&'a HVEntry>, String> {
     let mut out: Vec<&HVEntry> = entries.iter().collect();
-    out.sort_by(|a, b| cmp_by_order(order, a, b).then_with(|| a.delta.id.cmp(&b.delta.id)));
-    out
+    let mut fault = None;
+    out.sort_by(|a, b| {
+        cmp_by_order(order, a, b, &mut fault).then_with(|| a.delta.id.cmp(&b.delta.id))
+    });
+    match fault {
+        Some(fault) => Err(fault),
+        None => Ok(out),
+    }
 }
 
-/// Choose a candidate by the same Policy ordering used by resolution.
-pub fn first_by_order<'a>(order: &Order, entries: &'a [HVEntry]) -> Option<&'a HVEntry> {
-    sort_entries(order, entries).into_iter().next()
+/// Choose a candidate by the same Policy ordering used by resolution. An order that holds
+/// `aliased` is refused before any entry is compared (ERRATA-5 R11); an order that cannot be
+/// evaluated is an error.
+pub fn first_by_order<'a>(
+    order: &Order,
+    entries: &'a [HVEntry],
+) -> Result<Option<&'a HVEntry>, String> {
+    let mut preds = Vec::new();
+    order_preds_into(order, &mut preds);
+    refuse_aliased_preds(&preds)?;
+    Ok(sort_entries(order, entries)?.into_iter().next())
 }
 
 // --- candidate value extraction (R1) ---------------------------------------------------------------
@@ -282,7 +358,7 @@ fn is_primitive(v: &View) -> Option<&Primitive> {
 
 fn apply_merge(fn_: MergeFn, entries: &[HVEntry], root: &str) -> Result<Option<View>, String> {
     // Fold in ascending delta-id order — float addition is order-dependent (R2).
-    let sorted = sort_entries(&Order::LexById, entries);
+    let sorted = sort_entries(&Order::LexById, entries)?;
     if fn_ == MergeFn::Count {
         return Ok(if sorted.is_empty() {
             None
@@ -371,12 +447,15 @@ pub fn apply_policy(
     entries: &[HVEntry],
     root: &str,
 ) -> Result<Option<View>, String> {
+    let mut preds = Vec::new();
+    policy_preds_into(policy, &mut preds);
+    refuse_aliased_preds(&preds)?;
     Ok(match policy {
         Policy::Pick(order) => {
             if entries.is_empty() {
                 return Ok(None);
             }
-            let sorted = sort_entries(order, entries);
+            let sorted = sort_entries(order, entries)?;
             Some(candidate_value(sorted[0], root)?)
         }
         Policy::All(order, distinct) => {
@@ -385,7 +464,7 @@ pub fn apply_policy(
             }
             let mut out: Vec<View> = Vec::with_capacity(entries.len());
             let mut seen: BTreeSet<String> = BTreeSet::new();
-            for e in sort_entries(order, entries) {
+            for e in sort_entries(order, entries)? {
                 let v = candidate_value(e, root)?;
                 if *distinct && !seen.insert(view_canonical_hex(&v)) {
                     continue;
@@ -396,7 +475,7 @@ pub fn apply_policy(
         }
         Policy::Merge(fn_) => apply_merge(*fn_, entries, root)?,
         Policy::Conflicts(order) => {
-            let sorted = sort_entries(order, entries);
+            let sorted = sort_entries(order, entries)?;
             let mut seen: BTreeSet<String> = BTreeSet::new();
             let mut distinct: Vec<View> = Vec::new();
             for e in sorted {
@@ -421,6 +500,7 @@ pub fn apply_policy(
 /// covers every property named in the schema plus every HView property (R3). Errs only on an
 /// expansion that carries no reading (a legacy expand body, issue #23).
 pub fn resolve_view(schema: &Schema, hview: &HView) -> Result<View, String> {
+    refuse_aliased_reading(schema)?;
     let mut keys: BTreeSet<&String> = schema.props.keys().collect();
     keys.extend(hview.props.keys());
     let empty: Vec<HVEntry> = Vec::new();

@@ -10,7 +10,7 @@ use rhizomatic::json_profile::parse_claims;
 use rhizomatic::reactor::{IngestResult, Reactor};
 use rhizomatic::schema::{HyperSchema, SchemaRegistry};
 use rhizomatic::set::{make_delta, make_negation_claims};
-use rhizomatic::term_json::parse_term;
+use rhizomatic::term_json::{parse_schema, parse_term};
 use rhizomatic::types::{Claims, Delta, EntityRef, Pointer, Primitive, Target};
 use serde_json::{json, Value};
 
@@ -23,6 +23,10 @@ fn load() -> Value {
 }
 
 fn registry_of(schemas: &[Value]) -> SchemaRegistry {
+    registry_with(schemas, &[])
+}
+
+fn registry_with(schemas: &[Value], readings: &[Value]) -> SchemaRegistry {
     SchemaRegistry::build(
         schemas
             .iter()
@@ -32,7 +36,7 @@ fn registry_of(schemas: &[Value]) -> SchemaRegistry {
                 body: parse_term(&s["body"]).unwrap(),
             })
             .collect(),
-        vec![],
+        readings.iter().map(|r| parse_schema(r).unwrap()).collect(),
     )
     .unwrap()
 }
@@ -72,7 +76,18 @@ fn anchored_vectors() {
             .map(|id| name_of.get(id).cloned().unwrap_or_else(|| id.clone()))
             .collect()
     };
-    let registry = registry_of(doc["schemas"].as_array().unwrap());
+    let registry = registry_with(
+        doc["schemas"].as_array().unwrap(),
+        doc["readings"].as_array().unwrap(),
+    );
+    assert_eq!(
+        (
+            doc["analysisCases"].as_array().unwrap().len(),
+            doc["readings"].as_array().unwrap().len()
+        ),
+        (20, 1),
+        "eval-anchored.json analysis cases and readings"
+    );
 
     for c in doc["scopeCases"].as_array().unwrap() {
         let name = c["name"].as_str().unwrap();
@@ -153,6 +168,91 @@ fn property_registry() -> SchemaRegistry {
         json!({ "name": "Tree", "alg": 1,
                 "body": { "op": "expand", "role": { "exact": "child" }, "schema": "Mid", "in": leaf() } }),
     ])
+}
+
+// ERRATA-5 R11: an aliased match in any order of a reading makes the read unanchored. Mirrors the
+// reading-order cases of ../ts/test/anchored.test.ts.
+#[test]
+fn an_aliased_reading_order_is_unanchored() {
+    let by_aliased = |at: &str| {
+        json!({ "byPred": { "pred": { "hasPointer": { at: { "aliased": { "name": "value" } } } },
+                            "then": "lexById" } })
+    };
+    let readings = [
+        (
+            "an exact role (control)",
+            json!({ "pick": { "order": { "byPred": {
+            "pred": { "hasPointer": { "role": { "exact": "value" } } }, "then": "lexById" } } } }),
+            true,
+        ),
+        (
+            "pick",
+            json!({ "pick": { "order": by_aliased("role") } }),
+            false,
+        ),
+        (
+            "all",
+            json!({ "all": { "order": by_aliased("context") } }),
+            false,
+        ),
+        (
+            "conflicts",
+            json!({ "conflicts": { "order": by_aliased("role") } }),
+            false,
+        ),
+        (
+            "absentAs",
+            json!({ "absentAs": { "const": 0, "then": { "pick": { "order": by_aliased("role") } } } }),
+            false,
+        ),
+        (
+            "a chain",
+            json!({ "pick": { "order": { "chain": [{ "byTimestamp": "desc" }, by_aliased("role")] } } }),
+            false,
+        ),
+        (
+            "a nested then",
+            json!({ "pick": { "order": { "byPred": { "pred": { "not": "true" }, "then": by_aliased("role") } } } }),
+            false,
+        ),
+    ];
+    let plain = json!({ "anchored": true, "anchors": [] });
+    for (name, policy, anchored) in readings {
+        let want = if anchored {
+            plain.clone()
+        } else {
+            json!({ "anchored": false, "reason": "aliased" })
+        };
+        let lex = json!({ "pick": { "order": "lexById" } });
+        for schema in [
+            json!({ "props": { "height": policy.clone() }, "default": lex }),
+            json!({ "props": {}, "default": policy.clone() }),
+        ] {
+            let resolve =
+                parse_term(&json!({ "op": "resolve", "schema": schema, "in": leaf() })).unwrap();
+            let got = anchor_analysis(&resolve, Some(&property_registry()), None);
+            assert_eq!(analysis_json(&got), want, "{name}: resolve");
+            let mut reading = parse_schema(&schema).unwrap();
+            reading.name = Some("Child".to_string());
+            let with_reading = SchemaRegistry::build(
+                vec![HyperSchema {
+                    name: "Leaf".to_string(),
+                    alg: 1,
+                    body: parse_term(&leaf()).unwrap(),
+                }],
+                vec![reading],
+            )
+            .unwrap();
+            let expand = json!({ "op": "expand", "role": { "exact": "child" }, "schema": "Leaf", "in": leaf() });
+            let mut named = expand.clone();
+            named["reading"] = json!("Child");
+            let got = anchor_analysis(&parse_term(&named).unwrap(), Some(&with_reading), None);
+            assert_eq!(analysis_json(&got), want, "{name}: expand reading");
+            // A legacy expand names no reading, so no reading order applies to the child.
+            let got = anchor_analysis(&parse_term(&expand).unwrap(), Some(&with_reading), None);
+            assert_eq!(analysis_json(&got), plain, "{name}: legacy expand");
+        }
+    }
 }
 
 fn property_terms() -> Vec<(&'static str, Value)> {

@@ -29,7 +29,7 @@ l1Suites =
     ("l1/eval-hview", casesFile "l1-eval/eval-hview.json" ["fixture", "cases"]),
     ("l1/eval-expand", casesFile "l1-eval/eval-expand.json" ["fixture", "schemas", "readings", "cases"]),
     ("l1/eval-holes", casesFile "l1-eval/eval-holes.json" ["fixture", "schemas", "cases"]),
-    ("l1/eval-resolve", rejectsFile "l1-eval/eval-resolve.json" ["fixture", "schemas", "readings", "cases", "rejects"] 1),
+    ("l1/eval-resolve", rejectsFile "l1-eval/eval-resolve.json" ["fixture", "schemas", "readings", "cases", "rejects"] 3),
     ("l1/eval-bytes", casesFile "l1-eval/eval-bytes.json" ["fixture", "schemas", "cases"]),
     ("l1/eval-distinct", rejectsFile "l1-eval/eval-distinct.json" ["fixture", "schemas", "cases", "rejects"] 3),
     ("l1/eval-reflective", casesFile "l1-eval/eval-reflective.json" ["fixture", "cases"]),
@@ -128,7 +128,7 @@ anchoredFile = do
         _ -> []
       ids c k = S.fromList [i | x <- names c k, Just i <- [idOf x]]
       nameOf c = maybe "?" T.unpack (field "name" c >>= textOf)
-  pure . guarded ["fixture", "schemas", "scopeCases", "analysisCases", "readCases"] file $ case (,) <$> registryOf file <*> fixtureDeltas file of
+  pure . guarded ["fixture", "schemas", "readings", "scopeCases", "analysisCases", "readCases"] file $ case (,) <$> registryOf file <*> fixtureDeltas file of
     Left err -> [failure "setup" err]
     Right (reg, ds) ->
       [ let admitted = dsetWithout (ids c "excluded") ds
@@ -594,6 +594,8 @@ rejectWant n = case n of
   "distinct-nonboolean-rejected" -> Just (AtParse InvalidShape)
   "pick-distinct-unknown-key-rejected" -> Just (AtParse UnknownKey)
   "legacy-expand-resolve-rejected" -> Just (AtEval "names no reading")
+  "aliased-reading-order-one-entry" -> Just (AtEval "aliased is not allowed in a reading order")
+  "aliased-reading-order-of-an-expand-that-expands-nothing" -> Just (AtEval "aliased is not allowed in a reading order")
   "expand-misspelled-reading" -> Just (AtParse UnknownKey)
   "groupkey-const-removed" -> Just (AtParse UnknownKey)
   _
@@ -834,8 +836,9 @@ nowRails =
     | (label, x) <- [("nan", 0 / 0), ("plus-infinity", 1 / 0), ("minus-infinity", -1 / 0)]
   ]
 
--- | The reviewer's counterexample (finding 6): a reading order that reads an
--- alias closure. The anchored read must equal the whole-set read, or refuse.
+-- | The reviewer's counterexample (finding 6): a reading order that holds an
+-- aliased match. ERRATA-5 R11: a reading order has no alias closure, so the
+-- whole-set read and the anchored read both refuse it (issue #258).
 aliasRail :: [Test]
 aliasRail =
   let older = testDelta 1 [Pointer "subject" (TEntity "e:1" (Just "p")), Pointer "label" (TString "older")]
@@ -852,9 +855,13 @@ aliasRail =
               anchored = anchoredRead emptyRegistry Nothing "e:1" ds t
               hexOf = encodeHex . encode . resultToCbor
            in [ case (whole, anchored) of
-                  (Left err, _) -> failure "anchored/alias-reading-order" ("whole-set: " ++ err)
-                  (Right w, Right a) -> expectEq "anchored/alias-reading-order" (hexOf (arResult a)) (hexOf w)
-                  (Right _, Left err) -> expect "anchored/alias-reading-order" ("unanchored" `isInfixOf` err) ("refused for another reason: " ++ err),
+                  (Left err, Left _) ->
+                    expect
+                      "anchored/alias-reading-order"
+                      ("aliased is not allowed in a reading order" `isInfixOf` err)
+                      ("whole-set refused for another reason: " ++ err)
+                  (Right w, _) -> failure "anchored/alias-reading-order" ("whole-set answered: " ++ hexOf w)
+                  (_, Right a) -> failure "anchored/alias-reading-order" ("anchored read answered: " ++ hexOf (arResult a)),
                 expect
                   "anchored/alias-reading-order-is-unanchored"
                   (anchorAnalysis emptyRegistry t == Unanchored "aliased")

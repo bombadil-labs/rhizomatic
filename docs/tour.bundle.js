@@ -3355,6 +3355,19 @@
         return false;
     }
   }
+  function predHoldsAliased(pred) {
+    switch (pred.kind) {
+      case "hasPointer":
+        return pred.ppred.role?.kind === "aliased" || pred.ppred.context?.kind === "aliased";
+      case "and":
+      case "or":
+        return predHoldsAliased(pred.left) || predHoldsAliased(pred.right);
+      case "not":
+        return predHoldsAliased(pred.pred);
+      default:
+        return false;
+    }
+  }
   var utf82 = new TextEncoder();
   function utf8Compare(a, b) {
     const ab = utf82.encode(a);
@@ -4448,6 +4461,30 @@
   function isBytesView(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v) && v.value instanceof Uint8Array;
   }
+  function orderPredsInto(order, out) {
+    if (order.kind === "byPred") {
+      out.push(order.pred);
+      orderPredsInto(order.then, out);
+    } else if (order.kind === "chain") for (const each of order.orders) orderPredsInto(each, out);
+  }
+  function policyPredsInto(policy, out) {
+    if (policy.kind === "absentAs") policyPredsInto(policy.then, out);
+    else if (policy.kind !== "merge") orderPredsInto(policy.order, out);
+  }
+  function readingOrderPreds(schema) {
+    const out = [];
+    for (const name of [...schema.props.keys()].sort(compareUtf8))
+      policyPredsInto(schema.props.get(name), out);
+    policyPredsInto(schema.default, out);
+    return out;
+  }
+  var ALIASED_READING_ORDER = "aliased is not allowed in a reading order (ERRATA-5 R11)";
+  function refuseAliasedPreds(preds) {
+    if (preds.some(predHoldsAliased)) throw new Error(ALIASED_READING_ORDER);
+  }
+  function refuseAliasedReading(schema) {
+    refuseAliasedPreds(readingOrderPreds(schema));
+  }
   function cmpByOrder(order, a, b) {
     switch (order.kind) {
       case "byTimestamp": {
@@ -4630,6 +4667,7 @@
     }
   }
   function resolveView(schema, hview) {
+    refuseAliasedReading(schema);
     const keys = /* @__PURE__ */ new Set([...schema.props.keys(), ...hview.props.keys()]);
     const obj = {};
     for (const key of keys) {
@@ -4979,6 +5017,46 @@
   function evalTermRaw(term, input, root, registry, bindings) {
     return evalTermWithin(term, input, root, registry, bindings);
   }
+  function refuseAliasedReadings(term, registry, seen) {
+    const body = (ref) => {
+      const key = ref.kind === "name" ? `name:${ref.name}` : `hash:${ref.hash}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const schema = registry?.resolve(ref);
+      if (schema !== void 0) refuseAliasedReadings(schema.body, registry, seen);
+    };
+    switch (term.kind) {
+      case "input":
+        return;
+      case "select":
+      case "mask":
+      case "group":
+      case "prune":
+        refuseAliasedReadings(term.of, registry, seen);
+        return;
+      case "union":
+      case "intersect":
+        refuseAliasedReadings(term.left, registry, seen);
+        refuseAliasedReadings(term.right, registry, seen);
+        return;
+      case "expand": {
+        const reading = term.reading === void 0 ? void 0 : registry?.resolveReading(term.reading);
+        if (reading !== void 0) refuseAliasedReading(reading);
+        refuseAliasedReadings(term.of, registry, seen);
+        body(term.schema);
+        return;
+      }
+      case "fix":
+        body(term.schema);
+        return;
+      case "resolve":
+        refuseAliasedReading(term.schema);
+        refuseAliasedReadings(term.of, registry, seen);
+        return;
+      default:
+        unknownTermKind(term);
+    }
+  }
   function evalTermWithin(term, input, root, registry, bindings, budget, memo) {
     switch (term.kind) {
       case "input":
@@ -5147,6 +5225,7 @@
           )
         };
       case "resolve": {
+        refuseAliasedReadings(term, registry, /* @__PURE__ */ new Set());
         const of = expectHView(
           evalTermWithin(term.of, input, root, registry, bindings, budget, memo),
           "resolve"
@@ -5319,7 +5398,7 @@
     const schema = (ref, b) => {
       const body = registry?.resolve(ref)?.body;
       if (body === void 0) throw new Unanchored("unknown-schema");
-      const key = `${ref.kind === "name" ? ref.name : ref.hash}|${JSON.stringify([...b ?? []])}`;
+      const key = JSON.stringify([ref.kind, ref.kind === "name" ? ref.name : ref.hash, ...b ?? []]);
       if (seen.has(key)) return;
       seen.add(key);
       walk(body, b);
@@ -5349,16 +5428,20 @@
           if (t.keep !== "all") checkStr(t.keep);
           walk(t.of, b);
           return;
-        case "expand":
+        case "expand": {
           checkStr(t.role);
           walk(t.of, b);
+          const reading = t.reading === void 0 ? void 0 : registry?.resolveReading(t.reading);
+          if (reading !== void 0) for (const p of readingOrderPreds(reading)) pred(p, b);
           schema(t.schema, b);
           return;
+        }
         case "fix":
           anchors.add(t.entity);
           schema(t.schema, t.bindings ?? b);
           return;
         case "resolve":
+          for (const p of readingOrderPreds(t.schema)) pred(p, b);
           walk(t.of, b);
           return;
         default:
@@ -6187,6 +6270,22 @@
 
   // packages/peer/src/federation/peer.ts
   var ALL = { kind: "input" };
+  function evaluable(pred) {
+    switch (pred.kind) {
+      case "hasPointer":
+        return pred.ppred.role?.kind !== "aliased" && pred.ppred.context?.kind !== "aliased";
+      case "and":
+      case "or":
+        return evaluable(pred.left) && evaluable(pred.right);
+      case "not":
+        return evaluable(pred.pred);
+      case "actsFor":
+      case "inView":
+        return false;
+      default:
+        return true;
+    }
+  }
   var Peer = class {
     constructor(seedHex, offeredLens = ALL, admission = void 0) {
       this.seedHex = seedHex;
@@ -6210,7 +6309,8 @@
     // own copy of the delta (`ownDelta`), once, and throws for a delta of the wrong shape.
     admits(d) {
       const own = ownDelta(d);
-      return this.admission === void 0 || evalPredOn(this.admission, own);
+      if (this.admission === void 0) return true;
+      return evaluable(this.admission) && evalPredOn(this.admission, own);
     }
     // The offered set: eval(lens, log) — lens fidelity is a tested invariant (F4).
     offeredSet() {
@@ -10049,6 +10149,29 @@
             }
           }
         }
+      },
+      {
+        name: "AliasedReading",
+        alg: 1,
+        props: {},
+        default: {
+          pick: {
+            order: {
+              byPred: {
+                pred: {
+                  hasPointer: {
+                    role: {
+                      aliased: {
+                        name: "value"
+                      }
+                    }
+                  }
+                },
+                then: "lexById"
+              }
+            }
+          }
+        }
       }
     ],
     schemas: [
@@ -10165,6 +10288,37 @@
           },
           schema: "ActorNameV",
           reading: "ActorReading",
+          in: {
+            op: "group",
+            key: "byTargetContext",
+            in: {
+              op: "select",
+              pred: {
+                hasPointer: {
+                  targetEntity: {
+                    var: "root"
+                  }
+                }
+              },
+              in: {
+                op: "mask",
+                policy: "drop",
+                in: "input"
+              }
+            }
+          }
+        }
+      },
+      {
+        name: "MovieDirectorAliased",
+        alg: 1,
+        body: {
+          op: "expand",
+          role: {
+            exact: "director"
+          },
+          schema: "ActorNameV",
+          reading: "AliasedReading",
           in: {
             op: "group",
             key: "byTargetContext",
@@ -10959,6 +11113,70 @@
           in: {
             op: "fix",
             schema: "MovieCastLegacy",
+            entity: "movie:matrix"
+          }
+        }
+      },
+      {
+        name: "aliased-reading-order-one-entry",
+        spec: "SPEC-5 \xA73 / ERRATA-5 R11 (a reading order has no alias closure)",
+        reason: "releaseYear holds one entry, so its order never compares two; the aliased byPred is refused all the same, before any entry is read",
+        term: {
+          op: "resolve",
+          schema: {
+            props: {
+              releaseYear: {
+                pick: {
+                  order: {
+                    byPred: {
+                      pred: {
+                        hasPointer: {
+                          role: {
+                            aliased: {
+                              name: "value"
+                            }
+                          }
+                        }
+                      },
+                      then: "lexById"
+                    }
+                  }
+                }
+              }
+            },
+            default: {
+              pick: {
+                order: {
+                  byTimestamp: "desc"
+                }
+              }
+            }
+          },
+          in: {
+            op: "fix",
+            schema: "MovieRaw",
+            entity: "movie:matrix"
+          }
+        }
+      },
+      {
+        name: "aliased-reading-order-of-an-expand-that-expands-nothing",
+        spec: "SPEC-5 \xA73 / ERRATA-5 R11 (a reading order has no alias closure)",
+        reason: "MovieDirectorAliased expands no pointer, so its reading AliasedReading is never applied; it is refused all the same, before evaluation",
+        term: {
+          op: "resolve",
+          schema: {
+            default: {
+              pick: {
+                order: {
+                  byTimestamp: "desc"
+                }
+              }
+            }
+          },
+          in: {
+            op: "fix",
+            schema: "MovieDirectorAliased",
             entity: "movie:matrix"
           }
         }

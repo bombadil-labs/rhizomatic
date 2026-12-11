@@ -151,6 +151,19 @@ pub fn pred_contains_in_view(pred: &Pred) -> bool {
     }
 }
 
+/// Does the predicate hold an aliased StrMatch anywhere? A reading order may not (ERRATA-5 R11).
+pub(crate) fn pred_holds_aliased(pred: &Pred) -> bool {
+    match pred {
+        Pred::HasPointer(pp) => {
+            matches!(pp.role, Some(StrMatch::Aliased(_)))
+                || matches!(pp.context, Some(StrMatch::Aliased(_)))
+        }
+        Pred::And(l, r) | Pred::Or(l, r) => pred_holds_aliased(l) || pred_holds_aliased(r),
+        Pred::Not(p) => pred_holds_aliased(p),
+        _ => false,
+    }
+}
+
 // --- the canonical total order over primitives (ERRATA-2 E3) -------------------------------------
 
 fn type_rank(p: &Primitive) -> u8 {
@@ -212,20 +225,20 @@ fn compare_with(cmp: Cmp, subject: &Primitive, constant: &MatchConst) -> bool {
 
 // --- evaluation ------------------------------------------------------------------------------------
 
-pub fn str_match(m: &StrMatch, s: &str) -> bool {
-    match m {
+pub fn str_match(m: &StrMatch, s: &str) -> Result<bool, String> {
+    Ok(match m {
         StrMatch::Exact(v) => s == v,
         StrMatch::Prefix(v) => s.starts_with(v.as_str()),
         StrMatch::InSet(vs) => vs.iter().any(|v| v == s),
-        // Every consumer expands aliased against the ambient input first (SPEC-9 §4.1); reaching
-        // here is an evaluator bug, not bad data.
+        // Every consumer expands aliased against the ambient input first (SPEC-9 §4.1). A caller
+        // that has no closure gets the error that TS `strMatch` throws, never a panic (#258).
         StrMatch::Aliased(a) => {
-            unreachable!(
+            return Err(format!(
                 "aliased(\"{}\") must be expanded before matching (SPEC-9)",
                 a.name
-            )
+            ))
         }
-    }
+    })
 }
 
 fn val_match(m: &ValMatch, v: &Primitive) -> bool {
@@ -247,15 +260,15 @@ fn val_match(m: &ValMatch, v: &Primitive) -> bool {
     }
 }
 
-fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> bool {
+fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> Result<bool, String> {
     if let Some(m) = &p.role {
-        if !str_match(m, &ptr.role) {
-            return false;
+        if !str_match(m, &ptr.role)? {
+            return Ok(false);
         }
     }
     if let Some(e) = &p.target_entity {
         let Target::Entity(er) = &ptr.target else {
-            return false;
+            return Ok(false);
         };
         // The root variable matches nothing without an ambient root (E10).
         let want = match e {
@@ -265,13 +278,13 @@ fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> bool {
             EntityMatch::Hole(_) => None,
         };
         if want != Some(er.id.as_str()) {
-            return false;
+            return Ok(false);
         }
     }
     if let Some(d) = &p.target_delta {
         match &ptr.target {
             Target::Delta(dr) if &dr.delta == d => {}
-            _ => return false,
+            _ => return Ok(false),
         }
     }
     if let Some(m) = &p.context {
@@ -282,28 +295,31 @@ fn pointer_matches(p: &PPred, ptr: &Pointer, root: Option<&str>) -> bool {
             Target::Primitive(_) | Target::Bytes { .. } => None,
         };
         match ctx {
-            Some(c) if str_match(m, c) => {}
-            _ => return false,
+            Some(c) if str_match(m, c)? => {}
+            _ => return Ok(false),
         }
     }
     if let Some(want) = p.target_is_primitive {
         if matches!(ptr.target, Target::Primitive(_)) != want {
-            return false;
+            return Ok(false);
         }
     }
     if let Some(m) = &p.target_value {
         match &ptr.target {
             Target::Primitive(v) if val_match(m, v) => {}
-            _ => return false,
+            _ => return Ok(false),
         }
     }
-    true
+    Ok(true)
 }
 
 /// Total and terminating: O(|delta|) per evaluation, no data dereference (SPEC-2 §3).
 /// root is the ambient root entity, consulted only by the root variable (E10).
-pub fn eval_pred(pred: &Pred, delta: &Delta, root: Option<&str>) -> bool {
-    match pred {
+/// Every evaluator expands `aliased` and lowers `inView` and `actsFor` first. A caller that did not
+/// gets the error that TS `evalPredOn` throws, never a panic (#258). It evaluates in the same order
+/// as TS and stops at the same point.
+pub fn eval_pred(pred: &Pred, delta: &Delta, root: Option<&str>) -> Result<bool, String> {
+    Ok(match pred {
         Pred::True => true,
         Pred::False => false,
         Pred::Match {
@@ -318,23 +334,24 @@ pub fn eval_pred(pred: &Pred, delta: &Delta, root: Option<&str>) -> bool {
             };
             compare_with(*cmp, &subject, constant)
         }
-        Pred::HasPointer(pp) => delta
-            .claims
-            .pointers
-            .iter()
-            .any(|ptr| pointer_matches(pp, ptr, root)),
-        Pred::And(l, r) => eval_pred(l, delta, root) && eval_pred(r, delta, root),
-        Pred::Or(l, r) => eval_pred(l, delta, root) || eval_pred(r, delta, root),
-        Pred::Not(p) => !eval_pred(p, delta, root),
+        Pred::HasPointer(pp) => {
+            for ptr in &delta.claims.pointers {
+                if pointer_matches(pp, ptr, root)? {
+                    return Ok(true);
+                }
+            }
+            false
+        }
+        Pred::And(l, r) => eval_pred(l, delta, root)? && eval_pred(r, delta, root)?,
+        Pred::Or(l, r) => eval_pred(l, delta, root)? || eval_pred(r, delta, root)?,
+        Pred::Not(p) => !eval_pred(p, delta, root)?,
         Pred::ActsFor { .. } => {
-            panic!("actsFor requires an explicit principal resolver (SPEC-14)")
+            return Err("actsFor requires an explicit principal resolver (SPEC-14)".to_string())
         }
-        // Every consumer lowers inView against the ambient input first (SPEC-2 §3.1); reaching
-        // here is an evaluator bug, not bad data.
         Pred::InView { .. } => {
-            unreachable!("inView must be resolved before matching (SPEC-2 §3.1)")
+            return Err("inView must be resolved before matching (SPEC-2 §3.1)".to_string())
         }
-    }
+    })
 }
 
 /// Eagerly resolve every hole in a predicate against the ambient bindings (E15). Applied where

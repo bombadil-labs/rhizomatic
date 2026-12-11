@@ -2,6 +2,7 @@ package eval
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -114,6 +115,9 @@ func (r *resolver) nested(x *Expansion) (cbor.Value, error) {
 
 // resolve applies a schema to a hyperview (SPEC-5 §2, §3).
 func (r *resolver) resolve(s *Schema, hv *HView) (cbor.Value, error) {
+	if err := refusePreds(readingPreds(s)); err != nil {
+		return cbor.Value{}, err
+	}
 	names := map[string]bool{}
 	for _, n := range s.Names {
 		names[n] = true
@@ -140,6 +144,11 @@ func (r *resolver) resolve(s *Schema, hv *HView) (cbor.Value, error) {
 
 // ApplyPolicy is the pure property operation of SPEC-5 §2. present is false for absent.
 func ApplyPolicy(p *Policy, candidates []Entry, root string, env Env, readings map[string]*Schema) (cbor.Value, bool, error) {
+	var preds []*Pred
+	policyPreds(p, &preds)
+	if err := refusePreds(preds); err != nil {
+		return cbor.Value{}, false, err
+	}
 	r := &resolver{env: env, readings: readings}
 	return r.apply(p, candidates, root)
 }
@@ -381,4 +390,120 @@ func cmpString(a, b string) int {
 		return 1
 	}
 	return 0
+}
+
+// errAliasedReadingOrder is the refusal of SPEC-5 §3: a reading order has no alias closure
+// (ERRATA-5 R11).
+var errAliasedReadingOrder = errors.New("aliased is not allowed in a reading order (ERRATA-5 R11)")
+
+// readingPreds lists the byPred predicates of a reading's orders: the properties in ascending
+// name order (the canonical string order, bytewise), then the default (SPEC-17 §5).
+func readingPreds(s *Schema) []*Pred {
+	var out []*Pred
+	names := make([]string, 0, len(s.Props))
+	for n := range s.Props {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		policyPreds(s.Props[n], &out)
+	}
+	policyPreds(s.Default, &out)
+	return out
+}
+
+func policyPreds(p *Policy, out *[]*Pred) {
+	for ; p != nil; p = p.Then {
+		if p.Order != nil {
+			orderPreds(p.Order, out)
+		}
+	}
+}
+
+func orderPreds(o *Order, out *[]*Pred) {
+	if o == nil {
+		return
+	}
+	if o.Arm == "byPred" {
+		*out = append(*out, o.Pred)
+		orderPreds(o.Then, out)
+	}
+	for _, c := range o.Chain {
+		orderPreds(c, out)
+	}
+}
+
+// holdsAliased reports an aliased match anywhere in a predicate.
+func holdsAliased(p *Pred) bool {
+	if p == nil {
+		return false
+	}
+	if p.Arm == "hasPointer" && p.PPred != nil {
+		for _, m := range []*StrMatch{p.PPred.Role, p.PPred.Context} {
+			if m != nil && m.Arm == "aliased" {
+				return true
+			}
+		}
+	}
+	if p.Arm == "and" || p.Arm == "or" || p.Arm == "not" {
+		for _, a := range p.Args {
+			if holdsAliased(a) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func refusePreds(preds []*Pred) error {
+	for _, p := range preds {
+		if holdsAliased(p) {
+			return errAliasedReadingOrder
+		}
+	}
+	return nil
+}
+
+// refuseAliasedReadings checks every reading that a resolve applies before it evaluates anything:
+// its own, and the reading of each expand it reaches through the registry. The refusal depends on
+// the term alone, never on the entries (ERRATA-5 R11).
+func refuseAliasedReadings(t *Term, reg *Registry, seen map[string]bool) error {
+	if t == nil {
+		return nil
+	}
+	switch t.Op {
+	case "resolve":
+		if t.Resolve != nil {
+			if err := refusePreds(readingPreds(t.Resolve)); err != nil {
+				return err
+			}
+		}
+	case "expand":
+		if t.HasReading {
+			if name, _, err := reg.readingIndex().lookup(t.Reading); err == nil {
+				if s, ok := reg.readingIndex().byName()[name]; ok {
+					if err := refusePreds(readingPreds(s)); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
+	if t.Op == "expand" || t.Op == "fix" {
+		key := t.Schema.Name + "|" + t.Schema.Pinned
+		if !seen[key] {
+			seen[key] = true
+			if body, err := reg.lookup(t.Schema); err == nil {
+				if err := refuseAliasedReadings(body, reg, seen); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for _, sub := range []*Term{t.In, t.Left, t.Right} {
+		if err := refuseAliasedReadings(sub, reg, seen); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -385,8 +385,9 @@ def evaluate_term(term, input_set: Dict[str, Delta], ctx: Context):
     if op == "fix":
         return fix(term["schema"], term["entity"], ctx, term.get("bindings"))
     if op == "resolve":
-        from .resolve import resolve_view
+        from .resolve import refuse_aliased_readings, resolve_view
 
+        refuse_aliased_readings(term, ctx.registry)
         view = _hview(evaluate_term(term["in"], input_set, ctx), op)
         return resolve_view(term["schema"], view, ctx)
     raise EvalError("unknown operator %r" % op)

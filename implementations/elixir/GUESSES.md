@@ -275,7 +275,9 @@ files of the other witnesses. I did not open them.
   (c) are holes legal inside `byPred`? (d) is `actsFor` legal inside `aliased.trust`?
 - My choice: all four are legal at parse. For (a), evaluation fails loudly: `applyPolicy` "uses
   no reactor, clock, network, or ambient authority", so a closure has no set to read.
-- What settled it: nothing for (a), (b), (d). For (c), SPEC-15: "Explicit request variables bind
+- What settled it, for (a): issue #258 (ERRATA-5 R11). `aliased` in a `byPred` still parses, but a
+  resolve refuses the reading before any entry is compared; the vectors pin it. Nothing for (b),
+  (d). For (c), SPEC-15: "Explicit request variables bind
   holes throughout the executable closure, including … reading order predicates".
 - Proposed spec text: a table in §9 with one row per predicate site and one column per form.
 
@@ -768,8 +770,10 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
   `actsFor` and for a term with two faults nothing is pinned.
 - My choice: the four strings of the vector; `acts-for` for `actsFor`; and the first fault in a
   depth-first walk in field order, after a check of the result sort at the root.
-- What settled it: vector for the four strings (from the `expected.reason` values). Nothing for
-  `acts-for` or for the order. Input: `group(byRole, select(hasPointer(role: aliased(name: "h")),
+- What settled it: vector for the four strings (from the `expected.reason` values). Issue #258
+  (2026-12-11) settled `acts-for` and the order: SPEC-17 §5 now holds the closed list and the
+  order, and the vector holds terms with two faults. An `expand` is now checked role, input,
+  reading, schema body. Input of the old question: `group(byRole, select(hasPointer(role: aliased(name: "h")),
   select(inView(select(match(author, eq, "x"), input), author, field author), input)))`: my
   walk reports `aliased`; a walk from the inside out reports `reflection`.
 - Proposed spec text: §5: "An unanchored result names one reason: `result-sort`,
@@ -784,8 +788,11 @@ The first session's G4 item 6 promised an entry for `expiringDefinitions` as G36
   is in the §5 table as "no source access".
 - Readings: (a) a read is HView-sort: `group`, `prune`, `expand`, a `fix` whose body is one,
   and a `resolve` over any of them. (b) only HView-sort, no `resolve`.
-- My choice: (a). `resolve` reads only the HView, so it keeps the anchoring of its operand.
-- What settled it: vector for the DSet case. Nothing for `resolve` or for a `fix` of a DSet body.
+- My choice: (a). `resolve` reads only the HView, so it keeps the anchoring of its operand,
+  unless a `byPred` order of its reading holds `aliased` (issue #258, ERRATA-5 R11).
+- What settled it: vector for the DSet case, and for an aliased reading order ("an aliased role
+  in a reading order"). SPEC-17 §5 (issue #258) now names the terms: `group`, `prune`, `expand`,
+  `fix`, or one `resolve` of them. A `fix` is not looked into; evaluation refuses a DSet body.
 - Proposed spec text: §5: "A read is a term of HView sort, or a `resolve` of one. Any other root
   is unanchored with reason `result-sort`."
 

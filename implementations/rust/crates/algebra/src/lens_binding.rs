@@ -117,10 +117,10 @@ pub fn load_lens_binding(
     let EvalResult::HView(view) = result else {
         return Err("lens bootstrap must yield an HView".to_string());
     };
-    let chosen = view
-        .props
-        .get("lens")
-        .and_then(|entries| first_by_order(order, entries))
-        .ok_or_else(|| format!("no surviving lens binding for {name}"))?;
+    let chosen = match view.props.get("lens") {
+        Some(entries) => first_by_order(order, entries)?,
+        None => None,
+    }
+    .ok_or_else(|| format!("no surviving lens binding for {name}"))?;
     read_binding(&chosen.delta, name)
 }

@@ -708,6 +708,29 @@
           }
         }
       }
+    },
+    {
+      "name": "AliasedReading",
+      "alg": 1,
+      "props": {},
+      "default": {
+        "pick": {
+          "order": {
+            "byPred": {
+              "pred": {
+                "hasPointer": {
+                  "role": {
+                    "aliased": {
+                      "name": "value"
+                    }
+                  }
+                }
+              },
+              "then": "lexById"
+            }
+          }
+        }
+      }
     }
   ],
   "schemas": [
@@ -824,6 +847,37 @@
         },
         "schema": "ActorNameV",
         "reading": "ActorReading",
+        "in": {
+          "op": "group",
+          "key": "byTargetContext",
+          "in": {
+            "op": "select",
+            "pred": {
+              "hasPointer": {
+                "targetEntity": {
+                  "var": "root"
+                }
+              }
+            },
+            "in": {
+              "op": "mask",
+              "policy": "drop",
+              "in": "input"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "MovieDirectorAliased",
+      "alg": 1,
+      "body": {
+        "op": "expand",
+        "role": {
+          "exact": "director"
+        },
+        "schema": "ActorNameV",
+        "reading": "AliasedReading",
         "in": {
           "op": "group",
           "key": "byTargetContext",
@@ -1618,6 +1672,70 @@
         "in": {
           "op": "fix",
           "schema": "MovieCastLegacy",
+          "entity": "movie:matrix"
+        }
+      }
+    },
+    {
+      "name": "aliased-reading-order-one-entry",
+      "spec": "SPEC-5 §3 / ERRATA-5 R11 (a reading order has no alias closure)",
+      "reason": "releaseYear holds one entry, so its order never compares two; the aliased byPred is refused all the same, before any entry is read",
+      "term": {
+        "op": "resolve",
+        "schema": {
+          "props": {
+            "releaseYear": {
+              "pick": {
+                "order": {
+                  "byPred": {
+                    "pred": {
+                      "hasPointer": {
+                        "role": {
+                          "aliased": {
+                            "name": "value"
+                          }
+                        }
+                      }
+                    },
+                    "then": "lexById"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "pick": {
+              "order": {
+                "byTimestamp": "desc"
+              }
+            }
+          }
+        },
+        "in": {
+          "op": "fix",
+          "schema": "MovieRaw",
+          "entity": "movie:matrix"
+        }
+      }
+    },
+    {
+      "name": "aliased-reading-order-of-an-expand-that-expands-nothing",
+      "spec": "SPEC-5 §3 / ERRATA-5 R11 (a reading order has no alias closure)",
+      "reason": "MovieDirectorAliased expands no pointer, so its reading AliasedReading is never applied; it is refused all the same, before evaluation",
+      "term": {
+        "op": "resolve",
+        "schema": {
+          "default": {
+            "pick": {
+              "order": {
+                "byTimestamp": "desc"
+              }
+            }
+          }
+        },
+        "in": {
+          "op": "fix",
+          "schema": "MovieDirectorAliased",
           "entity": "movie:matrix"
         }
       }

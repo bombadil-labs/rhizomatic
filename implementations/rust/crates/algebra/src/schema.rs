@@ -362,6 +362,9 @@ impl ProgramInspection {
                     }
                 }
                 self.contextual_reading |= contextual(pred);
+                // A reading order has no alias closure (SPEC-5 §3, ERRATA-5 R11): the program is
+                // invalid in every profile, whatever the source holds.
+                self.invalid |= crate::pred::pred_holds_aliased(pred);
                 self.predicate(pred, b);
                 self.order(then, b);
             }

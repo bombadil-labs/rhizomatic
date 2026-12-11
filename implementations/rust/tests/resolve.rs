@@ -94,10 +94,15 @@ fn reject_vectors() {
     let doc = load();
     let input = fixture_set(&doc);
     let rejects = doc["rejects"].as_array().unwrap();
-    assert_eq!(rejects.len(), 1, "eval-resolve.json rejects");
+    assert_eq!(rejects.len(), 3, "eval-resolve.json rejects");
     for r in rejects {
         let name = r["name"].as_str().unwrap();
-        let legacy = SchemaRegistry::build(hyper_schemas(&r["schemas"]), vec![]).unwrap();
+        // A reject without its own registry reads the file's (vectors/README.md, "Rejects").
+        let legacy = if r.get("schemas").is_some() {
+            SchemaRegistry::build(hyper_schemas(&r["schemas"]), vec![]).unwrap()
+        } else {
+            registry(&doc)
+        };
         let term = parse_term(&r["term"]).unwrap_or_else(|e| panic!("parse {name}: {e}"));
         let err = eval_term(&term, &input, None, Some(&legacy), None)
             .expect_err(&format!("{name}: evaluation must error"));

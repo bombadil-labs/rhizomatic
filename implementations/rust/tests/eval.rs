@@ -338,7 +338,7 @@ proptest! {
     #[test]
     fn select_agrees_with_fork(d in delta_set(), p in pred()) {
         let via_term = eval_dset(&select(p.clone(), Term::Input), &d);
-        let via_fork = fork(&d, |x: &Delta| eval_pred(&p, x, None));
+        let via_fork = fork(&d, |x: &Delta| eval_pred(&p, x, None).unwrap());
         prop_assert_eq!(via_term.digest(), via_fork.digest());
     }
 }

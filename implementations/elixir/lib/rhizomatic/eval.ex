@@ -224,6 +224,7 @@ defmodule Rhizomatic.Eval do
   end
 
   def eval({:resolve, schema, t}, ctx) do
+    Resolve.refuse_aliased_readings!({:resolve, schema, t}, ctx.registry)
     hv = hview!(eval(t, ctx), "resolve")
     {:view, Resolve.resolve(schema, hv, ctx)}
   end

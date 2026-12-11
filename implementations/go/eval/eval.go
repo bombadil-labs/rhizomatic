@@ -145,6 +145,9 @@ func Eval(t *Term, env Env) (Result, error) {
 	case "expand":
 		return expand(t, env)
 	case "resolve":
+		if err := refuseAliasedReadings(t, env.Registry, map[string]bool{}); err != nil {
+			return Result{}, err
+		}
 		in, err := Eval(t.In, env)
 		if err != nil {
 			return Result{}, err
