@@ -142,6 +142,14 @@ fn member_record(
     CborValue::Map(entries)
 }
 
+/// SPEC-8 §3.1 (ERRATA-8 P6): the reader rebuilds a member's timestamp as `manifest + dt` in
+/// f64. Keep the member form only when that sum gives back the timestamp. The comparison is
+/// numeric, so -0 equals +0 (the canonical encoding normalizes -0), and an infinite sum never
+/// matches.
+fn timestamp_round_trips(member: f64, manifest: f64) -> bool {
+    manifest + (member - manifest) == member
+}
+
 pub fn pack_set(set: &DeltaSet) -> Vec<u8> {
     let deltas: Vec<&Delta> = set.iter().collect(); // DeltaSet iterates id-sorted
     let manifests: Vec<&Delta> = deltas
@@ -159,17 +167,21 @@ pub fn pack_set(set: &DeltaSet) -> Vec<u8> {
         }
     }
     let manifest_ids: BTreeSet<&str> = manifests.iter().map(|m| m.id.as_str()).collect();
+    // A member whose dt does not round-trip is stored loose, hydrated. No other manifest is tried.
+    let dehydrates = |d: &Delta| -> bool {
+        member_to_manifest.get(&d.id).is_some_and(|&i| {
+            timestamp_round_trips(d.claims.timestamp, manifests[i].claims.timestamp)
+        })
+    };
     let members: Vec<&Delta> = deltas
         .iter()
         .copied()
-        .filter(|d| member_to_manifest.contains_key(&d.id) && !manifest_ids.contains(d.id.as_str()))
+        .filter(|d| !manifest_ids.contains(d.id.as_str()) && dehydrates(d))
         .collect();
     let loose: Vec<&Delta> = deltas
         .iter()
         .copied()
-        .filter(|d| {
-            !member_to_manifest.contains_key(&d.id) && !manifest_ids.contains(d.id.as_str())
-        })
+        .filter(|d| !manifest_ids.contains(d.id.as_str()) && !dehydrates(d))
         .collect();
 
     let mut string_set = BTreeSet::new();

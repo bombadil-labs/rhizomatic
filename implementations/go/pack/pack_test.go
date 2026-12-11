@@ -70,6 +70,9 @@ func roundTrip(t *testing.T, file string) {
 func TestPack(t *testing.T)      { roundTrip(t, "l0-pack/pack.json") }
 func TestPackBytes(t *testing.T) { roundTrip(t, "l0-pack/pack-bytes.json") }
 
+// SPEC-8 §3.1: a member whose dt does not give back its timestamp is stored loose.
+func TestPackFarTimestamp(t *testing.T) { roundTrip(t, "l0-pack/pack-far-timestamp.json") }
+
 // l0-pack/invalid-index.json: not in the README layout (GUESSES.md, G24).
 func TestInvalidIndex(t *testing.T) {
 	f := vt.Obj(t, vt.Load(t, "l0-pack/invalid-index.json"))
@@ -84,7 +87,7 @@ func TestInvalidIndex(t *testing.T) {
 }
 
 // ERRATA-8 P6: a member whose dt is lossy is stored loose, so the pack reads back
-// (GUESSES.md, G25). No shared vector holds this input.
+// (GUESSES.md, G25; SPEC-8 §3.1). l0-pack/pack-far-timestamp.json holds more inputs.
 func TestLossyDtStoredLoose(t *testing.T) {
 	member, err := delta.New(delta.Claims{Timestamp: 1, ValidFrom: 1, Author: "x",
 		Pointers: []delta.Pointer{{Role: "r", Target: delta.Str("v")}}})

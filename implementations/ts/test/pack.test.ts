@@ -191,7 +191,11 @@ describe("packs (SPEC-8, ERRATA-8)", () => {
     );
   });
 
-  for (const file of ["l0-pack/pack.json", "l0-pack/pack-bytes.json"]) {
+  for (const file of [
+    "l0-pack/pack.json",
+    "l0-pack/pack-bytes.json",
+    "l0-pack/pack-far-timestamp.json",
+  ]) {
     it(`matches the cross-impl pack vector (${file})`, () => {
       const vec = read(file) as {
         deltas: Array<{ claims: unknown; sig?: string }>;

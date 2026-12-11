@@ -35,14 +35,14 @@ Pack = map {
   "strings":   [tstr...],          // sorted unique string table — see below for order and contents
   "envelopes": [Record...],        // hydrated rhizomatic.txn manifests, sorted by manifest id
   "members":   [MemberRecord...],  // dehydrated members, sorted by member id
-  "loose":     [Record...],        // hydrated deltas claimed by no stored manifest, sorted by id
+  "loose":     [Record...],        // hydrated deltas that are not envelopes or members (§3.1), sorted by id
 }
 
 Record       = map { "a": authorIdx, "i": idIdx, "t": timestamp, "f": validFrom,
                      "u"?: validUntil, "p": [Ptr...], "s"?: sigIdx }
 MemberRecord = map { "m": envelopeIdx, "i": idIdx, "p": [Ptr...],
                      "a"?: authorIdx,   // only when it differs from the manifest's (invariant 2)
-                     "dt"?: number,     // timestamp minus manifest timestamp; omitted when 0
+                     "dt"?: number,     // timestamp minus manifest timestamp; omitted when 0 (§3.1)
                      "f": validFrom, "u"?: validUntil,
                      "s"?: sigIdx }     // stored whenever present (sigs are kept verbatim)
 Ptr = map { "r": roleIdx, "e"|"d"|"s": idx | "n": number | "b": bool | ("m": mimeIdx, "y": bstr), "c"?: ctxIdx }
@@ -75,22 +75,31 @@ not rebuild to its canonical delta bytes fails the content-address check.
 Relative to the referencing manifest's envelope:
 
 - `author` — omitted when equal to the manifest's author; else stored explicitly.
-- `dt` — the member's timestamp minus the manifest's; omitted when 0.
+- `dt` — the member's timestamp minus the manifest's; omitted when 0. The reader rebuilds the
+  timestamp as `manifest.t + dt` in IEEE-754 binary64 (round to nearest, ties to even); an absent
+  `dt` counts as 0. That sum does not always give back the member's timestamp: the subtraction
+  rounds when the two timestamps are far apart, and it overflows to an infinity when they are near
+  the largest double with opposite signs. **The packer MUST store a member as a MemberRecord only
+  when `manifest.t + (member.t − manifest.t)` equals `member.t` as a number.** −0 and +0 count as
+  equal, because SPEC-1 §4.1 encodes −0 as +0. An infinite sum is never equal. Otherwise the
+  packer MUST store the member in `loose`, hydrated, with its absolute `t`. The check uses only the
+  claiming manifest that the next rules choose; the packer does not try another claiming
+  manifest. So a `loose` record can hold a delta that a stored manifest claims, and a reader MUST
+  accept it. (ERRATA-8 P6, issue #249.)
 - `f` — the member's signed `validFrom`, always stored explicitly. `u` — the member's signed
   `validUntil`, stored when present. Neither is inferred from `timestamp` or the envelope.
 - `sig` — stored verbatim whenever present (manifest coverage governs *transport* requirements,
   SPEC-1 §5, not storage).
 - A member claimed by several manifests is stored once, dehydrated against the
   **lexicographically first** claiming manifest in the pack. Deltas whose claiming manifest is
-  absent from the set are stored loose, fully hydrated.
+  absent from the set are stored loose, fully hydrated, and so is a member whose `dt` does not
+  give back its timestamp (the `dt` rule above).
 - **Envelopes win** (#19 F6): a delta qualifies as a manifest for this section's partition iff it
   carries at least one pointer with role `rhizomatic.txn.member` **and** a DeltaRef target (the
   SPEC-1 §9 shape; a `rhizomatic.txn.member` pointer with a primitive target does not qualify).
   Every manifest in the set is stored hydrated in `envelopes`, never dehydrated — even when
   another manifest claims it as a member. (Member records point *at* envelope indices; a
   dehydrated envelope would make rehydration order-dependent.)
-- *(Open, #19 F5: `dt` is f64 arithmetic and lossy for pathologically distant timestamps — a
-  packer could emit a pack failing its own §4 fsck. See ERRATA-8.)*
 
 ### 3.2 Deferred physical conveniences
 
@@ -110,7 +119,7 @@ hydrate(packRecord) → canonical CBOR bytes → multihash → MUST equal the st
 
 - Rehydration MUST be byte-exact. Verification on rehydrate is therefore free integrity checking (`fsck` for the rhizome); reactors SHOULD verify on extraction and MUST verify on federation receipt.
 - Extraction of a single delta yields its full hydrated, self-contained form. If the extraction crosses a trust boundary and the delta is sig-less, the extractor attaches the covering manifest (or, in a future revision, a succinct Merkle path) — the delta travels with its proof (SPEC-1 §5).
-- Conformance (Level 0 extension): implementations that read or write packs MUST pass round-trip vectors — `(delta set) → pack → (delta set)` with byte-identical canonical members and matching ids, including vectors with divergent-field members, multiply-claimed members, and dictionary-compressed primitives.
+- Conformance (Level 0 extension): implementations that read or write packs MUST pass round-trip vectors — `(delta set) → pack → (delta set)` with byte-identical canonical members and matching ids, including vectors with divergent-field members, multiply-claimed members, members whose `dt` does not give back their timestamp (stored loose, §3.1), and dictionary-compressed primitives.
 
 ## 5. Repacking
 

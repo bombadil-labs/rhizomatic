@@ -36,12 +36,34 @@ the partition = at least one `rhizomatic.txn.member` pointer with a DeltaRef tar
 exercising manifest-claiming-a-manifest is still owed — currently pinned only by per-witness
 behavior.
 
-## P6 — OPEN: MemberRecord `dt` is lossy in principle (issue #19 F5)
+## P6 — MemberRecord `dt` is lossy (issue #19 F5); settled 2026-12-11 (issue #249)
 
-`dt = member.t − manifest.t` and `manifest.t + dt` are f64 operations; for pathologically
-distant timestamps (constructible: `1e300` vs `1`) the round-trip is inexact and the §4 fsck
-fails on a pack the packer itself produced, with no way to store the member dehydrated.
-Candidate fixes: an optional absolute `"t"` in MemberRecord (mirroring optional `"a"`), or a
-normative packer rule "verify `manifest.t + dt == member.t` bit-exactly, else store loose." No
-witness implements either yet; unreachable for realistic milliseconds-since-epoch values.
-Decide before packs carry adversarial input.
+`dt = member.t − manifest.t` and `manifest.t + dt` are f64 operations. For distant timestamps the
+round trip is inexact. Example: a manifest at `1e30` and a member at `1765000000000`, or a
+manifest at `1e20` and a member at `1`. The order matters: a manifest at `1` and a member at
+`1e300` round-trips. For timestamps of opposite sign near the largest double, `dt` overflows to an
+infinity, and the packer cannot encode it. In either case the packer wrote a pack that its own
+§4 check refused.
+
+This entry once called the case "unreachable for realistic milliseconds-since-epoch values". That
+premise failed. Packs now carry admitted remote deltas, and SPEC-1 permits any finite timestamp.
+Issue #249 showed the harm. One admitted manifest with a far timestamp, over a delta that the
+peer held, made the peer's single-peer image or ordinary journal unopenable after a restart.
+
+**Decision.** The second candidate, as a MUST, in SPEC-8 §3.1: the packer keeps the MemberRecord
+only when `manifest.t + (member.t − manifest.t)` equals `member.t` as a number. Otherwise it stores
+the member in `loose`, hydrated. The comparison is numeric: −0 equals +0, as the canonical
+encoding normalizes −0, and an infinite sum is never equal. Only the first claiming manifest is
+checked; the packer does not try another one.
+
+Why not the first candidate, an optional absolute `"t"` in MemberRecord: it adds a key to the
+wire grammar. The Haskell, Python and Go readers refuse an unknown key, so it is a format change.
+The chosen rule uses only the grammar that exists. Every existing vector keeps its pack bytes,
+because each of their members round-trips. No reader checked that a loose delta is unclaimed,
+except the Python reader, which packs the set again and compares the bytes. It follows its packer.
+The Go witness had already chosen this reading (its GUESSES G25). The Python witness had refused
+to pack (its GUESSES G21).
+
+Vector: `l0-pack/pack-far-timestamp.json`. It holds two far members, one overflowing member, a
+member whose first claiming manifest is far and whose second is near, and one near member that
+keeps the `dt` form.
