@@ -93,7 +93,7 @@ defmodule Rhizomatic.Resolve do
         {:present, Enum.reduce(t, h, &if(Pred.compare(&1, &2) == :lt, do: &1, else: &2))}
 
       {:sum, [{:number, h} | t]} ->
-        {:present, {:number, Enum.reduce(t, h, fn {:number, x}, acc -> acc + x end)}}
+        fold_sum(t, h)
 
       {:and, l} ->
         {:present, {:boolean, Enum.all?(l, &(&1 == {:boolean, true}))}}
@@ -104,6 +104,16 @@ defmodule Rhizomatic.Resolve do
       {:concat_sorted, l} ->
         {:present, {:list, Enum.sort(l, &(Pred.compare(&1, &2) != :gt))}}
     end
+  end
+
+  # Finite claims can overflow. A View holds only finite numbers (SPEC-1
+  # §2.1), so a sum whose fold is not finite is absent (SPEC-5 §3, ERRATA-5
+  # R10, issue #257). A BEAM float cannot hold an infinity: the addition
+  # that overflows raises, and the fold stops there.
+  defp fold_sum(t, h) do
+    {:present, {:number, Enum.reduce(t, h, fn {:number, x}, acc -> acc + x end)}}
+  rescue
+    ArithmeticError -> :absent
   end
 
   defp primitive?({k, _}) when k in [:string, :number, :boolean], do: true

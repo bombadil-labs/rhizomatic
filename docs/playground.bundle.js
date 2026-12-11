@@ -1391,7 +1391,8 @@
       case "sum": {
         const nums = prims.filter((v) => typeof v === "number");
         if (nums.length === 0) return ABSENT;
-        return nums.reduce((a, b) => a + b, 0);
+        const total = nums.reduce((a, b) => a + b, 0);
+        return Number.isFinite(total) ? total : ABSENT;
       }
       case "and":
       case "or": {

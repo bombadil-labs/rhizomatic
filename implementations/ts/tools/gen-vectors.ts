@@ -2195,6 +2195,115 @@ addRfx(
   ]),
 );
 
+// A third root for the overflow cases (issue #257, ERRATA-5 R10), so the pins above stay
+// byte-stable. Each delta is finite; some sums of them are not. A sum whose fold result is not
+// finite resolves to absent, because a View never holds a non-finite number (SPEC-1 §2.1).
+addRfx(
+  "o1-total-a",
+  claim(100, A, [
+    { role: "subject", ...subj("ledger:overflow", "total") },
+    { role: "value", target: 1e308 },
+  ]),
+);
+addRfx(
+  "o2-total-b",
+  claim(200, B, [
+    { role: "subject", ...subj("ledger:overflow", "total") },
+    { role: "value", target: 1e308 },
+  ]),
+);
+addRfx(
+  "o3-debt-a",
+  claim(100, A, [
+    { role: "subject", ...subj("ledger:overflow", "debt") },
+    { role: "value", target: -1e308 },
+  ]),
+);
+addRfx(
+  "o4-debt-b",
+  claim(200, B, [
+    { role: "subject", ...subj("ledger:overflow", "debt") },
+    { role: "value", target: -1e308 },
+  ]),
+);
+// `net` holds 1e308, 1e308 and -1e308. The exact sum is 1e308, but the fold runs in ascending
+// delta-id order, and the two positive claims sort first. The checks below the fixture pin that.
+addRfx(
+  "o5-net-a",
+  claim(100, A, [
+    { role: "subject", ...subj("ledger:overflow", "net") },
+    { role: "value", target: 1e308 },
+  ]),
+);
+addRfx(
+  "o6-net-b",
+  claim(200, B, [
+    { role: "subject", ...subj("ledger:overflow", "net") },
+    { role: "value", target: 1e308 },
+  ]),
+);
+addRfx(
+  "o7-net-c",
+  claim(306, C, [
+    { role: "subject", ...subj("ledger:overflow", "net") },
+    { role: "value", target: -1e308 },
+  ]),
+);
+// `swing` holds the same three values, but here the negative claim sorts between the positive
+// ones. Every partial sum stays finite, so the sum is present: the rule reads the pinned fold,
+// not a bound on the magnitudes.
+addRfx(
+  "o11-swing-a",
+  claim(100, A, [
+    { role: "subject", ...subj("ledger:overflow", "swing") },
+    { role: "value", target: 1e308 },
+  ]),
+);
+addRfx(
+  "o12-swing-b",
+  claim(200, B, [
+    { role: "subject", ...subj("ledger:overflow", "swing") },
+    { role: "value", target: 1e308 },
+  ]),
+);
+addRfx(
+  "o13-swing-c",
+  claim(300, C, [
+    { role: "subject", ...subj("ledger:overflow", "swing") },
+    { role: "value", target: -1e308 },
+  ]),
+);
+addRfx(
+  "o8-small-a",
+  claim(100, A, [
+    { role: "subject", ...subj("ledger:overflow", "small") },
+    { role: "value", target: 2 },
+  ]),
+);
+addRfx(
+  "o9-small-b",
+  claim(200, B, [
+    { role: "subject", ...subj("ledger:overflow", "small") },
+    { role: "value", target: 3 },
+  ]),
+);
+addRfx(
+  "o10-label",
+  claim(100, A, [
+    { role: "subject", ...subj("ledger:overflow", "label") },
+    { role: "value", target: "overflow ledger" },
+  ]),
+);
+{
+  const sortedIds = (names: string[]) => names.map((n) => rfx[n]!.id).sort();
+  if (sortedIds(["o5-net-a", "o6-net-b", "o7-net-c"])[2] !== rfx["o7-net-c"]!.id) {
+    throw new Error("o7-net-c must sort last, so the fold overflows before the negative claim");
+  }
+  if (sortedIds(["o11-swing-a", "o12-swing-b", "o13-swing-c"])[1] !== rfx["o13-swing-c"]!.id) {
+    throw new Error("o13-swing-c must sort in the middle, so no partial sum overflows");
+  }
+}
+
 const resolveFixtureSet = DeltaSet.from(
   Object.values(rfx).map((f) => makeDelta(parseClaims(f.claims))),
 );
@@ -2217,6 +2326,7 @@ const resolveReadings = [
 const resolveSchemas = [
   { name: "MovieRaw", alg: 1, body: rawBody },
   { name: "PersonRaw", alg: 1, body: rawBody },
+  { name: "LedgerRaw", alg: 1, body: rawBody },
   { name: "MovieView", alg: 1, body: canonicalBody },
   { name: "ActorNameV", alg: 1, body: canonicalBody },
   {
@@ -2240,6 +2350,7 @@ const resolveRegistry = SchemaRegistry.build(
 const latest = { pick: { order: { byTimestamp: "desc" } } };
 const fixMovie = (schema: string) => ({ op: "fix", schema, entity: "movie:matrix" });
 const fixWren = { op: "fix", schema: "PersonRaw", entity: "person:wren" };
+const fixLedger = { op: "fix", schema: "LedgerRaw", entity: "ledger:overflow" };
 const res = (schema: unknown, of: unknown) => ({ op: "resolve", schema, in: of });
 
 const resolveCases: Array<{ name: string; spec: string; term: unknown; note?: string }> = [
@@ -2415,6 +2526,24 @@ const resolveCases: Array<{ name: string; spec: string; term: unknown; note?: st
       fixWren,
     ),
     note: "Alice's claims first, then her oldest: Founder of the village archive",
+  },
+  {
+    name: "merge-sum-overflow-is-absent",
+    spec: "SPEC-5 §3 MergeFn / ERRATA-5 R10 (issue #257)",
+    term: res(
+      {
+        props: {
+          total: { merge: "sum" },
+          debt: { merge: "sum" },
+          net: { merge: "sum" },
+          swing: { merge: "sum" },
+          small: { merge: "sum" },
+        },
+        default: latest,
+      },
+      fixLedger,
+    ),
+    note: "every claim is finite. total (1e308 + 1e308) and debt (-1e308 + -1e308) overflow, so both are absent. net holds 1e308, 1e308 and -1e308; its exact sum is 1e308, but the id-order fold overflows before the negative claim, so net is absent too. swing holds the same values in an order that stays finite: 1e308. small is 2 + 3 = 5",
   },
 ];
 
