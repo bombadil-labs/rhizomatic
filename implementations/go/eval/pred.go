@@ -7,7 +7,7 @@ import (
 )
 
 func bind(c Const, env Env) (Const, error) {
-	if c.Hole == "" {
+	if !c.IsHole {
 		return c, nil
 	}
 	v, ok := env.Bindings[c.Hole]
@@ -29,7 +29,7 @@ func lower(p *Pred, env Env) (*Pred, error) {
 		}
 	case "hasPointer":
 		pp := *p.PPred
-		if pp.TargetEntityHole != "" {
+		if pp.TargetEntityIsHole {
 			v, ok := env.Bindings[pp.TargetEntityHole]
 			if !ok {
 				return nil, fmt.Errorf("eval: the hole %q is not bound", pp.TargetEntityHole)
@@ -38,7 +38,7 @@ func lower(p *Pred, env Env) (*Pred, error) {
 				return &Pred{Arm: "false"}, nil // a non-string binding names no entity
 			}
 			s := v.Str
-			pp.TargetEntity, pp.TargetEntityHole = &s, ""
+			pp.TargetEntity, pp.TargetEntityIsHole, pp.TargetEntityHole = &s, false, ""
 		}
 		if pp.Role, err = pp.Role.expand(env); err != nil {
 			return nil, err

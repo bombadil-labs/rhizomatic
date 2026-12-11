@@ -200,10 +200,11 @@ func (m *StrMatch) Matches(s string) bool {
 
 // Const is a predicate constant: a primitive, a hole, or a set of primitives.
 type Const struct {
-	Hole  string // non-empty for a hole
-	Prim  delta.Target
-	Set   []delta.Target
-	IsSet bool
+	IsHole bool   // a hole; its name may be empty (GUESSES.md, G65)
+	Hole   string // the hole name
+	Prim   delta.Target
+	Set    []delta.Target
+	IsSet  bool
 }
 
 func parseHole(o *jsonstrict.Object, path string) (string, error) {
@@ -223,7 +224,7 @@ func parseConst(v any, path string, set bool, site predSite) (Const, error) {
 			return Const{}, shape(path, "no hole is allowed here")
 		}
 		name, err := parseHole(o, path)
-		return Const{Hole: name}, err
+		return Const{IsHole: true, Hole: name}, err
 	}
 	if items, ok := v.([]any); ok {
 		if !set {
@@ -268,14 +269,15 @@ type Pred struct {
 
 // PPred is a pointer predicate: every given field holds on the same pointer.
 type PPred struct {
-	Role              *StrMatch
-	TargetEntity      *string
-	TargetEntityRoot  bool
-	TargetEntityHole  string
-	TargetDelta       *string
-	Context           *StrMatch
-	TargetIsPrimitive *bool
-	TargetValue       *ValMatch
+	Role               *StrMatch
+	TargetEntity       *string
+	TargetEntityRoot   bool
+	TargetEntityIsHole bool // a hole; its name may be empty (G65)
+	TargetEntityHole   string
+	TargetDelta        *string
+	Context            *StrMatch
+	TargetIsPrimitive  *bool
+	TargetValue        *ValMatch
 }
 
 // ValMatch compares a primitive target (SPEC-2 §3).
@@ -354,7 +356,7 @@ func parsePred(v any, path string, site predSite) (*Pred, error) {
 		if err != nil {
 			return nil, err
 		}
-		if cmp == "prefix" && c.Hole == "" && c.Prim.Kind != delta.KindString {
+		if cmp == "prefix" && !c.IsHole && c.Prim.Kind != delta.KindString {
 			return nil, shape(child(p, "const"), "prefix needs a string")
 		}
 		return &Pred{Arm: arm, Field: field, Cmp: cmp, Const: c}, nil
@@ -503,7 +505,7 @@ func parsePPred(v any, path string, site predSite) (*PPred, error) {
 			if err != nil {
 				return nil, err
 			}
-			pp.TargetEntityHole = name
+			pp.TargetEntityIsHole, pp.TargetEntityHole = true, name
 		case "targetDelta":
 			s, err := asString(raw, p, "targetDelta")
 			if err != nil {
@@ -568,7 +570,7 @@ func parseValMatch(v any, path string, site predSite) (*ValMatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		if cmp == "prefix" && c.Hole == "" && c.Prim.Kind != delta.KindString {
+		if cmp == "prefix" && !c.IsHole && c.Prim.Kind != delta.KindString {
 			return nil, shape(child(p, "value"), "prefix needs a string")
 		}
 		vm.Cmp, vm.Value = cmp, c

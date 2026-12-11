@@ -870,6 +870,19 @@ the BLAKE3 specification and its official `test_vectors.json`, and the Go 1.27 d
 - What settled it: spec, SPEC-2 §4.5 (re-check finding 2).
 - Proposed spec text: none needed.
 
+### G65: Is `{"hole": ""}`, a hole with an empty name, legal?
+- Where: SPEC-2 §9 (`Hole ::= { "hole": "<name>" }`) and §4.8; `eval/parse.go`, `parseHole`.
+- The question: the name of a hole is the empty string. `fix.bindings` is an open node, so
+  `{"": "e"}` can bind it.
+- What the spec says: nothing on the form of a hole name.
+- Readings: (a) accept it, like any other name; (b) refuse it at parse.
+- My choice: (a), the parser's earlier behavior. Since the confirmation review, a hole carries
+  an explicit flag. Before, the code read an empty name as "no hole": the serializer dropped the
+  field, `Lookup` failed, and evaluation read `{"hole": ""}` as no `targetEntity` at all, or as
+  the string `""` in a `match`. Now an unbound empty-named hole fails as unbound.
+- What settled it: nothing. No vector holds an empty hole name.
+- Proposed spec text: "A hole name is a non-empty string", or "any string, the empty one too".
+
 ## Harness
 
 Nothing to report. The new CI job "Go witness (L0)" passed on head `6bffcef9`. No other job
@@ -877,11 +890,11 @@ needed a log read at that point.
 
 ## Summary
 
-Counts of "What settled it", over G1 to G64:
+Counts of "What settled it", over G1 to G65:
 
 | Value | Count | Entries |
 |---|---|---|
-| nothing | 34 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55, G59, G62 |
+| nothing | 35 | G1–G13, G16, G17, G22–G25, G27, G28, G31, G36, G37, G39, G40, G43, G44, G47–G49, G55, G59, G62, G65 |
 | vector | 19 | G14, G15, G18, G20, G26, G29, G32, G33, G35, G38, G46, G50, G52–G54, G56–G58, G61 |
 | spec | 7 | G19, G30, G34, G41, G60, G63, G64 |
 | contradiction | 4 | G21, G42, G45, G51 |

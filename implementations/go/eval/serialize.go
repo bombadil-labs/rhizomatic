@@ -17,7 +17,7 @@ func primValue(t delta.Target) cbor.Value { return t.TargetValue() }
 
 func (c Const) value() cbor.Value {
 	switch {
-	case c.Hole != "":
+	case c.IsHole:
 		return one("hole", cbor.Text(c.Hole))
 	case c.IsSet:
 		items := make([]cbor.Value, len(c.Set))
@@ -74,7 +74,7 @@ func (pp *PPred) value() cbor.Value {
 		e = append(e, entry("targetEntity", cbor.Text(*pp.TargetEntity)))
 	case pp.TargetEntityRoot:
 		e = append(e, entry("targetEntity", one("var", cbor.Text("root"))))
-	case pp.TargetEntityHole != "":
+	case pp.TargetEntityIsHole:
 		e = append(e, entry("targetEntity", one("hole", cbor.Text(pp.TargetEntityHole))))
 	}
 	if pp.TargetDelta != nil {

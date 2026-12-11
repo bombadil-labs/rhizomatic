@@ -347,3 +347,44 @@ func TestRegistryOwnsWhatItValidated(t *testing.T) {
 		check("after an overwrite of a body from Lookup", reg)
 	}
 }
+
+// A hole with an empty name is still a hole. Lookup gives a copy with the same term hash, and
+// evaluation asks for the binding instead of reading the hole as absent (G65).
+func TestLookupKeepsAnEmptyHoleName(t *testing.T) {
+	body := `{"op":"group","key":"byTargetContext","in":{"op":"select","pred":{"hasPointer":{"targetEntity":{"hole":""}}},"in":"input"}}`
+	reg, err := eval.NewRegistry(parseJSON(t, `[{"name":"H","alg":1,"body":`+body+`}]`).([]any), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig, err := eval.ParseTerm(parseJSON(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, err := reg.Lookup(eval.SchemaRef{Name: "H"})
+	if err != nil {
+		t.Fatalf("Lookup: %v", err)
+	}
+	h1, _ := orig.Hash()
+	h2, _ := cp.Hash()
+	if h1 != h2 || encode(t, orig.Value()) != encode(t, cp.Value()) {
+		t.Fatalf("the copy hashes to %s, the body to %s", h2, h1)
+	}
+	if !strings.Contains(encode(t, orig.Value()), "64686f6c6560") { // "hole": ""
+		t.Fatal("the serialized body lost the empty hole")
+	}
+	set := mustSet(t, newDelta(t, 1, "a", ptr("subject", delta.EntityIn("e", "p"))))
+	fix := func(bindings string) (eval.Result, error) {
+		term, err := eval.ParseTerm(parseJSON(t, `{"op":"fix","schema":"H","entity":"e"`+bindings+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return eval.Eval(term, eval.Env{Input: set, Registry: reg})
+	}
+	if _, err := fix(""); err == nil || !strings.Contains(err.Error(), "not bound") {
+		t.Errorf("an unbound empty-named hole gave %v", err)
+	}
+	r, err := fix(`,"bindings":{"":"e"}`)
+	if err != nil || len(r.HView.Props["p"]) != 1 {
+		t.Errorf("a bound empty-named hole: %v", err)
+	}
+}

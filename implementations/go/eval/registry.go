@@ -144,16 +144,7 @@ func (r *Registry) Lookup(ref SchemaRef) (*Term, error) {
 	if err != nil {
 		return nil, err
 	}
-	return copyTerm(b)
-}
-
-// copyTerm returns a deep copy of a parsed term: it serializes the term and parses it again.
-func copyTerm(t *Term) (*Term, error) {
-	j, err := JSONOf(t.Value())
-	if err != nil {
-		return nil, err
-	}
-	return ParseTerm(j)
+	return b.clone(), nil
 }
 
 // lookup resolves a SchemaRef to the registry's own body. Evaluation and checks use it.

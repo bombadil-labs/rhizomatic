@@ -221,7 +221,7 @@ func (a *analyzer) inView(t *Term, bindings map[string]delta.Target) {
 			pinned = true
 		case pp.TargetEntityRoot:
 			pinned = true // a dynamic anchor: the ambient root
-		case pp.TargetEntityHole != "":
+		case pp.TargetEntityIsHole:
 			if v, ok := bindings[pp.TargetEntityHole]; ok && v.Kind == delta.KindString {
 				a.anchors[v.Str] = true
 				pinned = true
