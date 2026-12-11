@@ -90,8 +90,7 @@ defmodule Rhizomatic.SchemaDeltas do
     roles = for p <- [:name, :alg, :term], do: "#{@prefix}.#{vocab}.#{p}"
     [name_role, alg_role, term_role] = roles
 
-    with {:ok, {:entity, _, _}} <- one(delta, "#{@prefix}.#{vocab}.defines"),
-         {:ok, {:string, name}} <- one(delta, name_role),
+    with {:ok, {:string, name}} <- one(delta, name_role),
          {:ok, {:number, alg}} <- one(delta, alg_role),
          {:ok, {:string, hex}} <- one(delta, term_role),
          {:ok, bytes} <- unhex(hex),

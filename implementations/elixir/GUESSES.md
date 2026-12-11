@@ -851,17 +851,21 @@ test file of its vector, and each rail failed before its fix. Four of the fixes 
   "definition")`. S3: "take the `definition` property's surviving entries". Nothing on a delta
   that files there through another pointer.
 - Readings: (a) a candidate is a definition only when its own `.defines` pointer targets the
-  entity with context `definition`; other entries are skipped, so the load can report absence;
-  a candidate with two `.defines` pointers is malformed and fails. (b) such an entry makes the
+  entity with context `definition`; other entries are skipped, so the load can report absence. (b) such an entry makes the
   load fail. (c) every entry in the property is a definition (my first code).
 - My choice: (a). The other entry is a valid definition of another entity; it is not malformed.
 - What settled it: spec, for the `.defines` target (§5, shown as the pointer of the definition);
   nothing for skip against fail. Input: the `published` claims of `schema-deltas.json` with the
   `.defines` target changed to `elsewhere` and a pointer `{x → EntityRef(requested, context:
   "definition")}` added: (a) gives absence at `requested`, (b) an error.
-- Proposed spec text: S3: "A definition of E is a delta with exactly one `.defines` pointer, and
-  that pointer targets E with context `definition`. Other entries of the property are not
-  definitions of E and are skipped."
+- Correction (after the re-check at `3e094e2b`, finding 3): my fix also refused a delta with two
+  `.defines` pointers. A delta that repeats an identical `.defines` pointer is valid at Level 0,
+  and SPEC-3 §5 and ERRATA-3 S6 do not settle the count. The loader now checks only that some
+  `.defines` pointer targets E with context `definition`. The cardinality of `.defines` is open.
+  Rail: "a definition with a repeated identical .defines pointer loads".
+- Proposed spec text: S3: "A definition of E is a delta with a `.defines` pointer that targets E
+  with context `definition`. Other entries of the property are not definitions of E and are
+  skipped." And one sentence that settles the count: one `.defines` pointer, or any number.
 
 ### G52: The `sig` of an HVEntry
 - Where: `spec/02-operators.md` §5 (`"sig"?: tstr`); `vectors/README.md` (`"sig": "<128 hex
@@ -911,19 +915,38 @@ test file of its vector, and each rail failed before its fix. Four of the fixes 
 - Proposed spec text: §5: "An evaluation refuses an input delta whose id is not the content
   address of its claims."
 
+### G55: Two valid copies of one id: which one does the set keep?
+- Where: `spec/01-delta.md` §8; `spec/02-operators.md` §5; `eval.ex`, `insert/1`, `prefer/2`.
+- The question: a signed and an unsigned record of the same claims share one id. Both verify.
+  My set kept the last one to arrive, so the canonical HView depended on arrival order (re-check
+  at `3e094e2b`, finding 2). Which copy does the set keep?
+- What the spec says: SPEC-1 §8 deduplicates by id. SPEC-2 §5: no operator may observe delta-set
+  ordering, and the same inputs give identical canonical output. Nothing says which copy of an
+  id is kept. Issue #190 records the question as open.
+- Readings: (a) the signed copy wins; between two signed copies, the smaller sig hex. (b) the
+  unsigned copy wins. (c) the first copy wins (order-dependent, so not conformant).
+- My choice: (a), as the steward directed. It keeps the most evidence and does not depend on
+  order. A second valid signature over one id needs a second nonce; this witness signs
+  deterministically, so its tests cover only the signed-against-unsigned case, in both orders.
+- What settled it: nothing. The spec leaves the choice open (#190). Input: `signed-entity-ref`
+  of `deltas-signed.json`, signed and unsigned, grouped at `entity:keanu`: under (a) the entry
+  has `sig` in either order; under (b) it has none.
+- Proposed spec text: SPEC-1 §8: "When two valid records share an id, a set keeps the signed
+  one; between two signed records, the one with the smaller signature bytes."
+
 ---
 
 ## Summary
 
-All 16 files of `vectors/l1-eval/` pass: 350 tests in `mix test`, the Level 0 tests and the
+All 16 files of `vectors/l1-eval/` pass: 355 tests in `mix test`, the Level 0 tests and the
 review rails included. `witness.json` declares Level 1 (the steward's `fc8afaa8`; see "Harness").
 
-Count of entries by the value of "What settled it" (54 entries, G1 to G54). An entry with two
+Count of entries by the value of "What settled it" (55 entries, G1 to G55). An entry with two
 values counts under its first. G33 moved from "nothing" to "spec" after the review.
 
 | Value | Count | Entries |
 |---|---|---|
-| nothing | 27 | G5, G9, G10, G11, G14, G15, G16, G21, G22, G24, G25, G26, G27, G28, G30, G31, G32, G35, G38, G40, G43, G44, G45, G49, G50, G52, G53 |
+| nothing | 28 | G5, G9, G10, G11, G14, G15, G16, G21, G22, G24, G25, G26, G27, G28, G30, G31, G32, G35, G38, G40, G43, G44, G45, G49, G50, G52, G53, G55 |
 | vector | 18 | G2, G3, G4, G6, G8, G12, G17, G19, G29, G34, G36, G37, G39, G41, G42, G46, G47, G48 |
 | contradiction | 3 | G7, G18, G20 |
 | blocked | 2 | G1, G23 |

@@ -75,20 +75,34 @@ defmodule Rhizomatic.Eval do
   end
 
   defp run(term, deltas, opts) do
-    ctx = %{
-      input: Map.new(deltas, &{&1.id, &1}),
-      registry: Keyword.get(opts, :registry, Registry.empty()),
-      root: Keyword.get(opts, :root),
-      bindings: %{}
-    }
-
     try do
-      Enum.each(deltas, &verify!/1)
+      ctx = %{
+        input: insert(deltas),
+        registry: Keyword.get(opts, :registry, Registry.empty()),
+        root: Keyword.get(opts, :root),
+        bindings: %{}
+      }
+
       {:ok, eval(term, ctx)}
     rescue
       e in Error -> {:error, e.message}
     end
   end
+
+  # One traversal: each record is verified in the step that inserts it.
+  defp insert(deltas) do
+    Enum.reduce(deltas, %{}, fn d, acc ->
+      verify!(d)
+      Map.update(acc, d.id, d, &prefer(&1, d))
+    end)
+  end
+
+  # Two valid copies of one id: the signed copy wins; between two signed
+  # copies, the smaller sig hex. Arrival order never decides (GUESSES G55).
+  defp prefer(%{sig: a} = x, %{sig: b} = y), do: if(b < a, do: y, else: x)
+  defp prefer(%{sig: _} = x, _), do: x
+  defp prefer(_, %{sig: _} = y), do: y
+  defp prefer(x, _), do: x
 
   # SPEC-2 §4.3: a set verifies every id on insert. A record that carries a
   # `sig` is checked by the strict criterion of SPEC-1 §5.1 as well.

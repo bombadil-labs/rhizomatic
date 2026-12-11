@@ -119,4 +119,77 @@ defmodule Rhizomatic.ReviewFixesTest do
       end
     end
   end
+
+  # Re-check, finding 1: one traversal; the record checked is the record kept.
+  test "the evaluator verifies each record in the pass that inserts it" do
+    [d | _] = @deltas
+    changed = %{d | claims: %{d.claims | author: "did:key:zMallory"}}
+    {:ok, agent} = Agent.start_link(fn -> 0 end)
+
+    # A stream that yields the true record on its first pass and the changed
+    # one on any later pass.
+    stream =
+      Stream.resource(
+        fn -> Agent.get_and_update(agent, &{&1, &1 + 1}) end,
+        fn
+          :done -> {:halt, :done}
+          0 -> {[d], :done}
+          _ -> {[changed], :done}
+        end,
+        fn _ -> :ok end
+      )
+
+    assert {:ok, {:dset, m}} = Eval.eval_raw(:input, stream)
+    assert m == %{d.id => d}
+  end
+
+  # Re-check, finding 2: two valid copies of one id give one answer in
+  # either order; the signed copy wins (GUESSES G55, issue #190).
+  test "a signed and an unsigned copy of one delta give the same bytes in either order" do
+    v =
+      Enum.find(
+        Vectors.load!("l0-delta/deltas-signed.json"),
+        &(&1["name"] == "signed-entity-ref")
+      )
+
+    claims = Vectors.parse_claims!(v["claims"])
+    {:ok, signed} = Eval.signed_delta(claims, v["sig"])
+    unsigned = Eval.delta(claims)
+    [{:entity, root, _} | _] = for %{target: {:entity, _, _} = t} <- claims.pointers, do: t
+    term = {:group, :by_role, :input}
+
+    {:ok, a} = Eval.eval_raw(term, [signed, unsigned], root: root)
+    {:ok, b} = Eval.eval_raw(term, [unsigned, signed], root: root)
+    {:ok, only} = Eval.eval_raw(term, [signed], root: root)
+    assert Eval.canonical(a) == Eval.canonical(b)
+    assert Eval.canonical(a) == Eval.canonical(only)
+  end
+
+  # The signature check on insert, alone: a record whose sig does not verify
+  # is refused by the evaluator, not only by signed_delta/2.
+  test "the evaluator refuses a record whose sig does not verify" do
+    [v, w | _] = Vectors.load!("l0-delta/deltas-signed.json")
+    {:ok, d} = Eval.signed_delta(Vectors.parse_claims!(v["claims"]), v["sig"])
+    assert {:error, message} = Eval.eval_raw(:input, [%{d | sig: w["sig"]}])
+    assert message =~ "signature"
+  end
+
+  # The now check inside effective/2, alone.
+  test "effective/2 refuses a now that is not a number" do
+    assert_raise Eval.Error, fn -> Eval.effective(@deltas, :bogus) end
+    assert Eval.effective(@deltas, 150) == Eval.effective(@deltas, 150.0)
+  end
+
+  # Re-check, finding 3: the count of `.defines` pointers is open (G51);
+  # a repeated identical pointer loads.
+  test "a definition with a repeated identical .defines pointer loads" do
+    claims = @published["claims"]
+    [defines] = Enum.filter(claims["pointers"], &(&1["role"] == "rhizomatic.hyperschema.defines"))
+
+    d =
+      Eval.delta(Vectors.parse_claims!(%{claims | "pointers" => claims["pointers"] ++ [defines]}))
+
+    assert {:ok, loaded} = SchemaDeltas.load_hyperschema([d], @published["schemaEntity"])
+    assert loaded.hash == @published["expectedTermHash"]
+  end
 end
