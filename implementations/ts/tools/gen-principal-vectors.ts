@@ -277,6 +277,26 @@ if (
 ) {
   throw new Error("the team fixtures no longer have the id order their curated paths need");
 }
+const meshMembers = meshKeys.flatMap((signer) =>
+  meshKeys.filter((recipient) => recipient !== signer).map((r) => meshName(signer, r)),
+);
+// The "mesh" case pins "shortest first" only while a longer path sorts before a direct edge.
+if (
+  !(
+    id("meshUserRootOperatorRoot") < id("meshUserRootUserKey") &&
+    id("meshUserRootOperatorRoot") < id("meshUserRootConnection")
+  )
+) {
+  throw new Error("the mesh fixtures no longer have the id order their curated case needs");
+}
+// One path for the root's grant, then one for each self-delegation, in id order.
+const loopPaths = [
+  ["loopRootConnection"],
+  ...[5, 2, 3, 10, 12, 7, 11, 4, 8, 6, 1, 9].map((n) => [
+    "loopRootConnection",
+    `loopConnectionSelf${n}`,
+  ]),
+];
 
 const cases = [
   {
@@ -780,6 +800,41 @@ const cases = [
       delegable: true,
       authors: ["userRoot", "userKey", "connection", "replacement"],
       authorityPaths: [[], ["teamRootConnection", "teamConnectionRoot"]],
+    },
+  },
+  // Dense graphs. A reader that lists every path cannot finish these. Each witness path here is
+  // the root's direct edge, the shortest, though meshUserRootOperatorRoot sorts first.
+  {
+    name: "dense-delegation-graph",
+    members: meshMembers,
+    key: "replacement",
+    at: 1,
+    scope: "mesh",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "userKey", "connection", "replacement", "operatorRoot"],
+      authorityPaths: [
+        ["meshUserRootOperatorRoot", "meshOperatorRootReplacement"],
+        ["meshUserRootUserKey", "meshUserKeyReplacement"],
+        ["meshUserRootReplacement"],
+        ["meshUserRootConnection", "meshConnectionReplacement"],
+      ],
+    },
+  },
+  {
+    name: "self-delegation-cycle",
+    members: ["loopRootConnection", ...loopNames],
+    key: "connection",
+    at: 1,
+    scope: "loop",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "connection"],
+      authorityPaths: loopPaths,
     },
   },
 ] as const;

@@ -3232,6 +3232,146 @@
           ]
         ]
       }
+    },
+    {
+      "name": "dense-delegation-graph",
+      "members": [
+        "meshUserRootUserKey",
+        "meshUserRootConnection",
+        "meshUserRootReplacement",
+        "meshUserRootOperatorRoot",
+        "meshUserKeyUserRoot",
+        "meshUserKeyConnection",
+        "meshUserKeyReplacement",
+        "meshUserKeyOperatorRoot",
+        "meshConnectionUserRoot",
+        "meshConnectionUserKey",
+        "meshConnectionReplacement",
+        "meshConnectionOperatorRoot",
+        "meshReplacementUserRoot",
+        "meshReplacementUserKey",
+        "meshReplacementConnection",
+        "meshReplacementOperatorRoot",
+        "meshOperatorRootUserRoot",
+        "meshOperatorRootUserKey",
+        "meshOperatorRootConnection",
+        "meshOperatorRootReplacement"
+      ],
+      "key": "replacement",
+      "at": 1,
+      "scope": "mesh",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection",
+          "replacement",
+          "operatorRoot"
+        ],
+        "authorityPaths": [
+          [
+            "meshUserRootOperatorRoot",
+            "meshOperatorRootReplacement"
+          ],
+          [
+            "meshUserRootUserKey",
+            "meshUserKeyReplacement"
+          ],
+          [
+            "meshUserRootReplacement"
+          ],
+          [
+            "meshUserRootConnection",
+            "meshConnectionReplacement"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "self-delegation-cycle",
+      "members": [
+        "loopRootConnection",
+        "loopConnectionSelf1",
+        "loopConnectionSelf2",
+        "loopConnectionSelf3",
+        "loopConnectionSelf4",
+        "loopConnectionSelf5",
+        "loopConnectionSelf6",
+        "loopConnectionSelf7",
+        "loopConnectionSelf8",
+        "loopConnectionSelf9",
+        "loopConnectionSelf10",
+        "loopConnectionSelf11",
+        "loopConnectionSelf12"
+      ],
+      "key": "connection",
+      "at": 1,
+      "scope": "loop",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": true,
+        "authors": [
+          "userRoot",
+          "connection"
+        ],
+        "authorityPaths": [
+          [
+            "loopRootConnection"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf5"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf2"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf3"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf10"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf12"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf7"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf11"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf4"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf8"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf6"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf1"
+          ],
+          [
+            "loopRootConnection",
+            "loopConnectionSelf9"
+          ]
+        ]
+      }
     }
   ],
   "history": [

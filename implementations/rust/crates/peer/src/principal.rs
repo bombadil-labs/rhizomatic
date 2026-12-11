@@ -241,14 +241,12 @@ fn check_root_time(root: &str, time: f64) -> Result<(), String> {
 struct Path {
     key: String,
     ids: Vec<String>,
-    delegable: bool,
 }
 
 fn association_paths(records: &[Evidence<'_>], root: &str) -> Vec<Path> {
     let mut paths = vec![Path {
         key: root.to_string(),
         ids: Vec::new(),
-        delegable: true,
     }];
     for record in records {
         if record.delta.claims.author != root {
@@ -258,7 +256,6 @@ fn association_paths(records: &[Evidence<'_>], root: &str) -> Vec<Path> {
             paths.push(Path {
                 key: key.clone(),
                 ids: vec![record.delta.id.clone()],
-                delegable: false,
             });
         }
     }
@@ -282,7 +279,6 @@ fn association_paths(records: &[Evidence<'_>], root: &str) -> Vec<Path> {
                 paths.push(Path {
                     key: key.clone(),
                     ids,
-                    delegable: false,
                 });
             }
         }
@@ -291,48 +287,144 @@ fn association_paths(records: &[Evidence<'_>], root: &str) -> Vec<Path> {
     paths
 }
 
-fn authority_paths(
-    records: &[Evidence<'_>],
-    root: &str,
+/// One delegation edge of an authority read.
+struct Edge<'r> {
+    delta: &'r Delta,
+    key: &'r str,
+    delegable: bool,
+}
+
+/// The delegation edges of one authority read and the keys that may delegate (SPEC-14 §3, §4).
+struct AuthorityGraph<'r> {
+    /// Each effective delegation edge whose scope permits the request, sorted by delta id.
+    edges: Vec<Edge<'r>>,
+    /// Each key with a delegable path, and the index in `edges` of the last edge of its witness
+    /// path. The root has none.
+    witness: BTreeMap<&'r str, Option<usize>>,
+}
+
+/// Visit each key once, breadth first from the root. The first visit of a key gives its witness
+/// path: the shortest delegable path, then the least sequence of delta ids. The queue holds each
+/// layer in witness path order, and each signer's edges are in id order, so the first visit is
+/// the least. The work is linear in the edges; it does not grow with the number of paths
+/// (issue #242).
+fn authority_graph<'r>(
+    records: &'r [Evidence<'_>],
+    root: &'r str,
     scope: &str,
     policy: ScopePolicy,
-) -> Vec<Path> {
-    let mut paths = vec![Path {
-        key: root.to_string(),
-        ids: Vec::new(),
-        delegable: true,
-    }];
-    let delegations: Vec<&Evidence<'_>> = records
+) -> AuthorityGraph<'r> {
+    let mut edges: Vec<Edge<'r>> = records
         .iter()
-        .filter(|record| match &record.kind {
-            EvidenceKind::Delegation { scope: edge, .. } => permits(policy, edge, scope),
-            _ => false,
+        .filter_map(|record| match &record.kind {
+            EvidenceKind::Delegation {
+                key,
+                scope: edge_scope,
+                delegable,
+            } if permits(policy, edge_scope, scope) => Some(Edge {
+                delta: record.delta,
+                key: key.as_str(),
+                delegable: *delegable,
+            }),
+            _ => None,
         })
         .collect();
-    let mut index = 0;
-    while index < paths.len() {
-        let parent = paths[index].clone();
-        if parent.delegable {
-            for record in &delegations {
-                if let EvidenceKind::Delegation { key, delegable, .. } = &record.kind {
-                    if record.delta.claims.author != parent.key
-                        || parent.ids.contains(&record.delta.id)
-                    {
-                        continue;
-                    }
-                    let mut ids = parent.ids.clone();
-                    ids.push(record.delta.id.clone());
-                    paths.push(Path {
-                        key: key.clone(),
-                        ids,
-                        delegable: *delegable,
-                    });
+    edges.sort_by(|left, right| left.delta.id.cmp(&right.delta.id));
+    let mut by_signer = BTreeMap::<&'r str, Vec<usize>>::new();
+    for (index, edge) in edges.iter().enumerate() {
+        let delta: &'r Delta = edge.delta;
+        by_signer
+            .entry(delta.claims.author.as_str())
+            .or_default()
+            .push(index);
+    }
+    let mut witness = BTreeMap::<&'r str, Option<usize>>::new();
+    witness.insert(root, None);
+    let mut queue = vec![root];
+    let mut next = 0;
+    while next < queue.len() {
+        if let Some(indexes) = by_signer.get(queue[next]) {
+            for &index in indexes {
+                let edge = &edges[index];
+                if edge.delegable && !witness.contains_key(edge.key) {
+                    witness.insert(edge.key, Some(index));
+                    queue.push(edge.key);
                 }
             }
         }
-        index += 1;
+        next += 1;
     }
-    paths
+    AuthorityGraph { edges, witness }
+}
+
+/// The witness path of a key that has a delegable path: delta ids from the root.
+fn witness_path(graph: &AuthorityGraph<'_>, key: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    let mut edge = graph.witness.get(key).copied().flatten();
+    while let Some(index) = edge {
+        let delegation = &graph.edges[index];
+        ids.push(delegation.delta.id.clone());
+        edge = graph
+            .witness
+            .get(delegation.delta.claims.author.as_str())
+            .copied()
+            .flatten();
+    }
+    ids.reverse();
+    ids
+}
+
+/// The root, each key with a delegable path, and each key that such a key delegates to.
+fn authority_authors(graph: &AuthorityGraph<'_>) -> Vec<String> {
+    let mut authors: BTreeSet<&str> = graph.witness.keys().copied().collect();
+    for edge in &graph.edges {
+        if graph
+            .witness
+            .contains_key(edge.delta.claims.author.as_str())
+        {
+            authors.insert(edge.key);
+        }
+    }
+    authors
+        .into_iter()
+        .map(|author| author.to_string())
+        .collect()
+}
+
+fn check_read_options(root: &str, key: &str, options: &PrincipalReadOptions) -> Result<(), String> {
+    check_root_time(root, options.at)?;
+    if !is_author(key) {
+        return Err("key must be a lowercase Ed25519 author id".to_string());
+    }
+    if !options.now.is_finite() {
+        return Err("now must be finite".to_string());
+    }
+    if options.scope.is_empty() {
+        return Err("scope must be nonempty".to_string());
+    }
+    Ok(())
+}
+
+/// Evidence that stands at `at`: inside its validity interval and not effectively negated.
+fn active_evidence<'s, S>(
+    source: &'s S,
+    root: &str,
+    options: &PrincipalReadOptions,
+) -> Result<Vec<Evidence<'s>>, String>
+where
+    S: DeltaSource + ?Sized,
+{
+    let all = evidence(source, root);
+    let mut negations = negation_reader(source, options.at, |negation, target| {
+        suppresses(options.suppression, root, negation, target)
+    })?;
+    let active: Vec<Evidence<'s>> = all
+        .into_iter()
+        .filter(|record| {
+            valid_at(record.delta, options.at) && !negations.is_negated(&record.delta.id)
+        })
+        .collect();
+    Ok(active)
 }
 
 /// Resolve signed association separately from effective delegation authority.
@@ -345,26 +437,8 @@ pub fn resolve_principal<S>(
 where
     S: DeltaSource + ?Sized,
 {
-    check_root_time(root, options.at)?;
-    if !is_author(key) {
-        return Err("key must be a lowercase Ed25519 author id".to_string());
-    }
-    if !options.now.is_finite() {
-        return Err("now must be finite".to_string());
-    }
-    if options.scope.is_empty() {
-        return Err("scope must be nonempty".to_string());
-    }
-    let all = evidence(source, root);
-    let mut negations = negation_reader(source, options.at, |negation, target| {
-        suppresses(options.suppression, root, negation, target)
-    })?;
-    let active: Vec<Evidence<'_>> = all
-        .into_iter()
-        .filter(|record| {
-            valid_at(record.delta, options.at) && !negations.is_negated(&record.delta.id)
-        })
-        .collect();
+    check_read_options(root, key, options)?;
+    let active = active_evidence(source, root, options)?;
     let associations = association_paths(&active, root);
     let mine: Vec<&Path> = associations.iter().filter(|path| path.key == key).collect();
     let mut successor_groups = BTreeMap::<String, BTreeSet<String>>::new();
@@ -410,22 +484,38 @@ where
     } else {
         AssociationGrade::Unresolved
     };
-    let authority = authority_paths(&active, root, &options.scope, options.scope_policy);
-    let mine_authority: Vec<&Path> = authority.iter().filter(|path| path.key == key).collect();
-    let authors: BTreeSet<String> = authority.iter().map(|path| path.key.clone()).collect();
+    // One path for each final edge into the key: the signer's witness path, then the edge. The
+    // root's own read also has the empty path (SPEC-14 §4).
+    let graph = authority_graph(&active, root, &options.scope, options.scope_policy);
+    let mut authority_paths: Vec<Vec<String>> = graph
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.key == key
+                && graph
+                    .witness
+                    .contains_key(edge.delta.claims.author.as_str())
+        })
+        .map(|edge| {
+            let mut ids = witness_path(&graph, &edge.delta.claims.author);
+            ids.push(edge.delta.id.clone());
+            ids
+        })
+        .collect();
+    if key == root {
+        authority_paths.push(Vec::new());
+    }
     let mut association_paths: Vec<Vec<String>> =
         mine.iter().map(|path| path.ids.clone()).collect();
-    let mut authority_paths: Vec<Vec<String>> =
-        mine_authority.iter().map(|path| path.ids.clone()).collect();
     association_paths.sort();
     authority_paths.sort();
     Ok(PrincipalResult {
         grade,
         association_paths,
-        authorized: !mine_authority.is_empty(),
-        delegable: mine_authority.iter().any(|path| path.delegable),
+        authorized: !authority_paths.is_empty(),
+        delegable: graph.witness.contains_key(key),
         authority_paths,
-        authors: authors.into_iter().collect(),
+        authors: authority_authors(&graph),
     })
 }
 
@@ -438,7 +528,10 @@ pub fn authors_for_principal<S>(
 where
     S: DeltaSource + ?Sized,
 {
-    Ok(resolve_principal(source, root, root, options)?.authors)
+    check_read_options(root, root, options)?;
+    let active = active_evidence(source, root, options)?;
+    let graph = authority_graph(&active, root, &options.scope, options.scope_policy);
+    Ok(authority_authors(&graph))
 }
 
 /// Historical associations remain visible after validity or negation ends their present effect.

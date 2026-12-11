@@ -103,7 +103,8 @@ suppression callback MUST NOT recursively invoke the same negation reader.
 ## 4. Read results and time axes
 
 `resolvePrincipal(input, root, key, { at, now, scope, scopePolicy, suppression })` reports association and
-authority separately, with the supporting delta-id paths sorted by id. `now` is the caller's
+authority separately, with their supporting delta-id paths. The paths sort as sequences of delta
+ids, compared id by id; a path sorts before a longer path that starts with it. `now` is the caller's
 observation time: the input set is the evidence the caller has chosen to make available at
 that time. The principal tier MUST NOT synthesize arrival testimony from `timestamp` or
 `validFrom`, and changing `now` alone MUST NOT fabricate an unseen edge. `at` is the effective
@@ -119,6 +120,20 @@ a present association path; the history query below still reports it. Authority 
 boolean plus its evidence paths.
 Dispute does not authorize an otherwise unauthorized key, and does not erase a valid delegation
 path. All output paths are deterministic and independent of input iteration order.
+
+The authority evidence lists one path for each **final edge**, not every path (ERRATA P1). A
+final edge is an effective delegation edge whose `key` is the queried key, whose scope permits
+the request, and whose signer is the root or has an effective path whose last edge is
+`delegable: true`. The path for a final edge is its signer's **witness path**, then the edge.
+A key's witness path is its shortest effective path from the root in which every edge is
+`delegable: true`. Among the shortest such paths, the least sequence of delta ids is the
+witness. The root's witness path is empty, and a read for the root also lists the empty path.
+`authorized` is true when the key has at least one authority path. `delegable` is true when
+the key has a witness path. A reader MUST NOT list every path from the root. A delegate can sign
+delegations that make that number grow as a factorial of the delegation count (SPEC-17 P7).
+The rule chooses evidence only: `authorized`, `delegable` and `authors` do not depend on it.
+One breadth-first visit of the keys finds every witness path. Its work grows linearly with the
+number of delegation edges.
 
 `associatedKeys(input, root, now, suppression)` is a history query. Its suppression policy is
 explicit because the current negation state depends on that policy. It lists one row per root-associated key
