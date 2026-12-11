@@ -228,6 +228,88 @@ add(
   makeNegationClaims(author("userRoot"), 14, id("negateConnectionByRoot")),
 );
 
+// Authority evidence paths (SPEC-14 §4, issue #242). The scope "team" pins the witness path rule
+// on a small graph: parallel edges, a longer route, a self-delegation and an edge into the root.
+delegation("teamRootUserFirst", "userRoot", "userRoot", "userKey", "team", true, 0, undefined, 1);
+delegation("teamRootUserSecond", "userRoot", "userRoot", "userKey", "team", true, 0, undefined, 2);
+delegation("teamRootConnection", "userRoot", "userRoot", "connection", "team", true);
+delegation("teamUserConnection", "userKey", "userRoot", "connection", "team", true);
+delegation("teamUserReplacement", "userKey", "userRoot", "replacement", "team", true);
+delegation("teamConnectionReplacement", "connection", "userRoot", "replacement", "team", true);
+delegation("teamReplacementSelf", "replacement", "userRoot", "replacement", "team", true);
+delegation("teamConnectionRoot", "connection", "userRoot", "userRoot", "team", false);
+// The scope "mesh" is a dense graph: each of the five keys delegates to each other key. The old
+// reader listed every path, more than 26 million of them here.
+const meshKeys = ["userRoot", "userKey", "connection", "replacement", "operatorRoot"] as const;
+const meshName = (signer: KeyName, recipient: KeyName) =>
+  `mesh-${signer}-${recipient}`.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
+for (const signer of meshKeys) {
+  for (const recipient of meshKeys) {
+    if (signer !== recipient) {
+      delegation(meshName(signer, recipient), signer, "userRoot", recipient, "mesh", true);
+    }
+  }
+}
+// The scope "route": the root's direct edge to userKey cannot delegate, so userKey's witness path
+// is the longer route through connection.
+delegation("routeRootUserSealed", "userRoot", "userRoot", "userKey", "route", false);
+delegation("routeRootConnection", "userRoot", "userRoot", "connection", "route", true);
+delegation("routeConnectionUser", "connection", "userRoot", "userKey", "route", true);
+delegation("routeUserReplacement", "userKey", "userRoot", "replacement", "route", false);
+const routeMembers = [
+  "routeRootUserSealed",
+  "routeRootConnection",
+  "routeConnectionUser",
+  "routeUserReplacement",
+];
+// The scope "loop": a delegate signs twelve delegations to its own key. The old reader listed
+// floor(e * 12!) paths, about 1.3 billion.
+delegation("loopRootConnection", "userRoot", "userRoot", "connection", "loop", true);
+const loopNames = Array.from({ length: 12 }, (_, i) => `loopConnectionSelf${i + 1}`);
+loopNames.forEach((name, i) =>
+  delegation(name, "connection", "userRoot", "connection", "loop", true, 0, undefined, i + 1),
+);
+const teamMembers = [
+  "teamRootUserFirst",
+  "teamRootUserSecond",
+  "teamRootConnection",
+  "teamUserConnection",
+  "teamUserReplacement",
+  "teamConnectionReplacement",
+  "teamReplacementSelf",
+  "teamConnectionRoot",
+];
+// The curated "team" paths rely on this id order. A fixture change that breaks it fails here.
+if (
+  !(
+    id("teamRootConnection") < id("teamRootUserSecond") &&
+    id("teamRootUserSecond") < id("teamRootUserFirst") &&
+    id("teamUserReplacement") < id("teamConnectionReplacement")
+  )
+) {
+  throw new Error("the team fixtures no longer have the id order their curated paths need");
+}
+const meshMembers = meshKeys.flatMap((signer) =>
+  meshKeys.filter((recipient) => recipient !== signer).map((r) => meshName(signer, r)),
+);
+// The "mesh" case pins "shortest first" only while a longer path sorts before a direct edge.
+if (
+  !(
+    id("meshUserRootOperatorRoot") < id("meshUserRootUserKey") &&
+    id("meshUserRootOperatorRoot") < id("meshUserRootConnection")
+  )
+) {
+  throw new Error("the mesh fixtures no longer have the id order their curated case needs");
+}
+// One path for the root's grant, then one for each self-delegation, in id order.
+const loopPaths = [
+  ["loopRootConnection"],
+  ...[5, 2, 3, 10, 12, 7, 11, 4, 8, 6, 1, 9].map((n) => [
+    "loopRootConnection",
+    `loopConnectionSelf${n}`,
+  ]),
+];
+
 const cases = [
   {
     name: "root-needs-no-declaration",
@@ -697,6 +779,106 @@ const cases = [
       authors: ["userRoot", "userKey", "connection"],
     },
   },
+  // One path for each final edge. Its prefix is the signer's witness path: the shortest delegable
+  // path, then the least sequence of delta ids. teamRootConnection sorts before
+  // teamRootUserSecond, which sorts before teamRootUserFirst (checked below).
+  {
+    name: "authority-paths-one-per-final-edge",
+    members: teamMembers,
+    key: "replacement",
+    at: 1,
+    scope: "team",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "userKey", "connection", "replacement"],
+      authorityPaths: [
+        ["teamRootConnection", "teamConnectionReplacement"],
+        ["teamRootConnection", "teamConnectionReplacement", "teamReplacementSelf"],
+        ["teamRootUserSecond", "teamUserReplacement"],
+      ],
+    },
+  },
+  {
+    name: "authority-paths-for-the-root",
+    members: teamMembers,
+    key: "userRoot",
+    at: 1,
+    scope: "team",
+    expected: {
+      grade: "rooted",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "userKey", "connection", "replacement"],
+      authorityPaths: [[], ["teamRootConnection", "teamConnectionRoot"]],
+    },
+  },
+  // A shorter route that cannot delegate does not give the witness path: the read for replacement
+  // goes through connection, and userKey keeps both of its final edges.
+  {
+    name: "witness-path-skips-a-shorter-nondelegable-route",
+    members: routeMembers,
+    key: "replacement",
+    at: 1,
+    scope: "route",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: false,
+      authors: ["userRoot", "userKey", "connection", "replacement"],
+      authorityPaths: [["routeRootConnection", "routeConnectionUser", "routeUserReplacement"]],
+    },
+  },
+  {
+    name: "a-key-with-a-nondelegable-direct-edge-and-a-delegable-route",
+    members: routeMembers,
+    key: "userKey",
+    at: 1,
+    scope: "route",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "userKey", "connection", "replacement"],
+      authorityPaths: [["routeRootUserSealed"], ["routeRootConnection", "routeConnectionUser"]],
+    },
+  },
+  // Dense graphs. A reader that lists every path cannot finish these. Each witness path here is
+  // the root's direct edge, the shortest, though meshUserRootOperatorRoot sorts first.
+  {
+    name: "dense-delegation-graph",
+    members: meshMembers,
+    key: "replacement",
+    at: 1,
+    scope: "mesh",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "userKey", "connection", "replacement", "operatorRoot"],
+      authorityPaths: [
+        ["meshUserRootOperatorRoot", "meshOperatorRootReplacement"],
+        ["meshUserRootUserKey", "meshUserKeyReplacement"],
+        ["meshUserRootReplacement"],
+        ["meshUserRootConnection", "meshConnectionReplacement"],
+      ],
+    },
+  },
+  {
+    name: "self-delegation-cycle",
+    members: ["loopRootConnection", ...loopNames],
+    key: "connection",
+    at: 1,
+    scope: "loop",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: true,
+      authors: ["userRoot", "connection"],
+      authorityPaths: loopPaths,
+    },
+  },
 ] as const;
 
 const history = [
@@ -748,9 +930,29 @@ const predicates = [
 for (const c of [...cases, ...history, ...predicates]) {
   for (const name of c.members) if (!named.has(name)) throw new Error(`${c.name}: unknown ${name}`);
 }
+const comparePaths = (left: readonly string[], right: readonly string[]): number => {
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i]! < right[i]! ? -1 : 1;
+  }
+  return left.length - right.length;
+};
 for (const c of cases) {
   for (const alias of c.expected.authors) {
     if (!(alias in keys)) throw new Error(`${c.name}: unknown expected author ${alias}`);
+  }
+  // Curated authority paths name member deltas and are listed in the order a reader returns.
+  if ("authorityPaths" in c.expected) {
+    const paths: readonly (readonly string[])[] = c.expected.authorityPaths;
+    const members: readonly string[] = c.members;
+    for (const path of paths) {
+      for (const name of path) {
+        if (!members.includes(name)) throw new Error(`${c.name}: path names non-member ${name}`);
+      }
+    }
+    const ids = paths.map((path) => path.map(id));
+    for (let i = 1; i < ids.length; i++) {
+      if (comparePaths(ids[i - 1]!, ids[i]!) >= 0) throw new Error(`${c.name}: paths out of order`);
+    }
   }
 }
 const sortedHistory = history.map((c) => ({

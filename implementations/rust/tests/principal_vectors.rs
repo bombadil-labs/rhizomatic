@@ -13,10 +13,10 @@ use rhizomatic::principal::{
 };
 use rhizomatic::reactor::{IngestResult, Reactor};
 use rhizomatic::schema::{HyperSchema, SchemaRegistry};
-use rhizomatic::sign::{verify_delta, Verification};
+use rhizomatic::sign::{author_for_seed, sign_claims, verify_delta, Verification};
 use rhizomatic::term_io::{term_hash, term_to_json};
 use rhizomatic::term_json::parse_term;
-use rhizomatic::types::Delta;
+use rhizomatic::types::{Claims, Delta, EntityRef, Pointer, Primitive, Target};
 use serde_json::Value;
 
 fn vector() -> Value {
@@ -108,9 +108,25 @@ fn principal_authority_decisions_are_order_independent() {
             .map(|alias| keys[alias.as_str().unwrap()].as_str().unwrap().to_string())
             .collect();
         expected_authors.sort();
+        let expected_paths: Option<Vec<Vec<String>>> =
+            expected["authorityPaths"].as_array().map(|paths| {
+                paths
+                    .iter()
+                    .map(|path| {
+                        path.as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|member| named[member.as_str().unwrap()].id.clone())
+                            .collect()
+                    })
+                    .collect()
+            });
         for reverse in [false, true] {
             let reactor = case_reactor(case, &named, reverse);
             let result = resolve_principal(&reactor, root, key, &options).unwrap();
+            if let Some(paths) = &expected_paths {
+                assert_eq!(&result.authority_paths, paths, "{name}");
+            }
             assert_eq!(
                 result.grade.as_str(),
                 expected["grade"].as_str().unwrap(),
@@ -516,4 +532,137 @@ fn indexed_principal_resolver_requires_the_reactors_exact_current_input() {
     assert!(error.contains("input differs"), "{error}");
     let current = reactor.snapshot();
     assert!(eval_principal_term(&term, &current, 6.0, &fast, None, None, None).is_ok());
+}
+
+// Issue #242: the read listed every delegation path, so its cost grew as a factorial of the
+// delegation count. It now lists one path for each final edge (SPEC-14 §4).
+fn seed_of(n: u8) -> String {
+    format!("{n:02x}").repeat(32)
+}
+
+fn app_delegation(root: &str, signer_seed: &str, key: &str, timestamp: f64) -> Delta {
+    let primitive = |role: &str, value: Primitive| Pointer {
+        role: role.to_string(),
+        target: Target::Primitive(value),
+    };
+    sign_claims(
+        &Claims {
+            timestamp,
+            valid_from: 0.0,
+            valid_until: None,
+            author: author_for_seed(signer_seed).unwrap(),
+            pointers: vec![
+                Pointer {
+                    role: "principal".to_string(),
+                    target: Target::Entity(EntityRef {
+                        id: root.to_string(),
+                        context: Some("rhizomatic.principal".to_string()),
+                    }),
+                },
+                primitive("kind", Primitive::Str("delegation".to_string())),
+                primitive("key", Primitive::Str(key.to_string())),
+                primitive("scope", Primitive::Str("app".to_string())),
+                primitive("delegable", Primitive::Bool(true)),
+            ],
+        },
+        signer_seed,
+    )
+    .unwrap()
+}
+
+fn app_options() -> PrincipalReadOptions {
+    PrincipalReadOptions {
+        at: 10.0,
+        now: 10.0,
+        scope: "app".to_string(),
+        scope_policy: ScopePolicy::Exact,
+        suppression: PrincipalSuppression::SameAuthor,
+    }
+}
+
+fn reactor_with(deltas: &[Delta]) -> Reactor {
+    let mut reactor = Reactor::new();
+    for delta in deltas {
+        assert_eq!(reactor.ingest(delta.clone()), IngestResult::Accepted);
+    }
+    reactor
+}
+
+#[test]
+fn a_self_delegation_cycle_lists_one_path_per_final_edge() {
+    // The old read listed floor(e * m!) paths here: 326 at m = 5, about 10^62 at m = 48.
+    let root_seed = seed_of(1);
+    let root = author_for_seed(&root_seed).unwrap();
+    let delegate_seed = seed_of(2);
+    let delegate = author_for_seed(&delegate_seed).unwrap();
+    let mut authors = vec![root.clone(), delegate.clone()];
+    authors.sort();
+    for m in [5_u32, 48] {
+        let grant = app_delegation(&root, &root_seed, &delegate, 1.0);
+        let own: Vec<Delta> = (0..m)
+            .map(|i| app_delegation(&root, &delegate_seed, &delegate, 100.0 + f64::from(i)))
+            .collect();
+        let mut deltas = vec![grant.clone()];
+        deltas.extend(own.iter().cloned());
+        let reactor = reactor_with(&deltas);
+        let result = resolve_principal(&reactor, &root, &delegate, &app_options()).unwrap();
+        assert!(result.authorized, "m = {m}");
+        assert!(result.delegable, "m = {m}");
+        assert_eq!(result.authors, authors, "m = {m}");
+        let mut expected = vec![vec![grant.id.clone()]];
+        expected.extend(
+            own.iter()
+                .map(|edge| vec![grant.id.clone(), edge.id.clone()]),
+        );
+        expected.sort();
+        assert_eq!(result.authority_paths, expected, "m = {m}");
+        assert_eq!(
+            authors_for_principal(&reactor, &root, &app_options()).unwrap(),
+            authors,
+            "m = {m}"
+        );
+    }
+}
+
+#[test]
+fn a_ladder_of_doubled_edges_lists_one_path_per_final_edge() {
+    // The old read listed 2^(n-1) paths to the last key: 16 at n = 5, 2^39 at n = 40.
+    let root_seed = seed_of(1);
+    let root = author_for_seed(&root_seed).unwrap();
+    let seed = |i: u8| seed_of(10 + i);
+    let key = |i: u8| author_for_seed(&seed(i)).unwrap();
+    for n in [5_u8, 40] {
+        let mut deltas = vec![app_delegation(&root, &root_seed, &key(1), 1.0)];
+        for i in 1..n {
+            for t in [2 * i, 2 * i + 1] {
+                deltas.push(app_delegation(&root, &seed(i), &key(i + 1), f64::from(t)));
+            }
+        }
+        let reactor = reactor_with(&deltas);
+        let result = resolve_principal(&reactor, &root, &key(n), &app_options()).unwrap();
+        assert!(result.authorized, "n = {n}");
+        // Both paths share one witness prefix: at each rung, the edge with the lesser id.
+        let mut prefix = vec![deltas[0].id.clone()];
+        for rung in deltas[1..deltas.len() - 2].chunks(2) {
+            prefix.push(rung[0].id.clone().min(rung[1].id.clone()));
+        }
+        let mut expected: Vec<Vec<String>> = deltas[deltas.len() - 2..]
+            .iter()
+            .map(|last| {
+                let mut path = prefix.clone();
+                path.push(last.id.clone());
+                path
+            })
+            .collect();
+        expected.sort();
+        assert_eq!(result.authority_paths, expected, "n = {n}");
+        let mut authors: Vec<String> = (1..=n).map(key).collect();
+        authors.push(root.clone());
+        authors.sort();
+        assert_eq!(
+            authors_for_principal(&reactor, &root, &app_options()).unwrap(),
+            authors,
+            "n = {n}"
+        );
+    }
 }

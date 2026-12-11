@@ -212,44 +212,76 @@ function associationPaths(records: readonly Evidence[], root: string): Associati
   return paths;
 }
 
-interface AuthorityPath extends AssociationPath {
-  readonly delegable: boolean;
+type Delegation = Extract<Evidence, { kind: "delegation" }>;
+
+// The delegation edges of one authority read and the keys that may delegate (SPEC-14 §3, §4).
+interface AuthorityGraph {
+  /** Each effective delegation edge whose scope permits the request, sorted by delta id. */
+  readonly edges: readonly Delegation[];
+  /** Each key with a delegable path, and the last edge of its witness path. The root has none. */
+  readonly witness: ReadonlyMap<string, Delegation | undefined>;
 }
 
-function authorityPaths(
+// Visit each key once, breadth first from the root. The first visit of a key gives its witness
+// path: the shortest delegable path, then the least sequence of delta ids. The queue holds each
+// layer in witness path order, and each signer's edges are in id order, so the first visit is the
+// least. The walk takes each key and each edge at most once; it does not grow with the number of
+// paths (issue #242).
+function authorityGraph(
   records: readonly Evidence[],
   root: string,
   scope: string,
   policy: ScopePolicy,
-): AuthorityPath[] {
-  const paths: AuthorityPath[] = [{ key: root, ids: [], delegable: true }];
-  const delegations = records.filter(
-    (record): record is Extract<Evidence, { kind: "delegation" }> =>
-      record.kind === "delegation" && policyAllows(policy, record.scope, scope),
-  );
-  for (let i = 0; i < paths.length; i++) {
-    const parent = paths[i]!;
-    if (!parent.delegable) continue;
-    for (const delegation of delegations) {
-      if (delegation.delta.claims.author !== parent.key || parent.ids.includes(delegation.delta.id))
-        continue;
-      paths.push({
-        key: delegation.key,
-        ids: [...parent.ids, delegation.delta.id],
-        delegable: delegation.delegable,
-      });
+): AuthorityGraph {
+  // The source contract (SPEC-17 §3) already lists ids in ascending order. The sort guards a
+  // source that breaks it, so the witness rule never rests on the source.
+  const edges = records
+    .filter(
+      (record): record is Delegation =>
+        record.kind === "delegation" && policyAllows(policy, record.scope, scope),
+    )
+    .sort((left, right) =>
+      left.delta.id < right.delta.id ? -1 : left.delta.id > right.delta.id ? 1 : 0,
+    );
+  const bySigner = new Map<string, Delegation[]>();
+  for (const edge of edges) {
+    const group = bySigner.get(edge.delta.claims.author);
+    if (group === undefined) bySigner.set(edge.delta.claims.author, [edge]);
+    else group.push(edge);
+  }
+  const witness = new Map<string, Delegation | undefined>([[root, undefined]]);
+  const queue = [root];
+  for (let next = 0; next < queue.length; next++) {
+    for (const edge of bySigner.get(queue[next]!) ?? []) {
+      if (!edge.delegable || witness.has(edge.key)) continue;
+      witness.set(edge.key, edge);
+      queue.push(edge.key);
     }
   }
-  return paths;
+  return { edges, witness };
 }
 
-/** Resolve signed association and effective authority without choosing a governing root. */
-export function resolvePrincipal(
-  source: DeltaSource,
-  root: string,
-  key: string,
-  options: PrincipalReadOptions,
-): PrincipalResult {
+/** The witness path of a key that has a delegable path: delta ids from the root. */
+function witnessPath(graph: AuthorityGraph, key: string): string[] {
+  const ids: string[] = [];
+  let edge = graph.witness.get(key);
+  while (edge !== undefined) {
+    ids.push(edge.delta.id);
+    edge = graph.witness.get(edge.delta.claims.author);
+  }
+  return ids.reverse();
+}
+
+/** The root, each key with a delegable path, and each key that such a key delegates to. */
+function authorsOf(graph: AuthorityGraph): string[] {
+  const authors = new Set(graph.witness.keys());
+  for (const edge of graph.edges) {
+    if (graph.witness.has(edge.delta.claims.author)) authors.add(edge.key);
+  }
+  return [...authors].sort();
+}
+
+function checkReadOptions(root: string, key: string, options: PrincipalReadOptions): void {
   checkRootAndTime(root, options.at);
   if (!isAuthor(key)) throw new Error("key must be a lowercase Ed25519 author id");
   if (!Number.isFinite(options.now)) throw new Error("now must be finite");
@@ -262,15 +294,33 @@ export function resolvePrincipal(
   ) {
     throw new Error("unknown principal scope policy");
   }
+}
+
+/** Evidence that stands at `at`: inside its validity interval and not effectively negated. */
+function activeEvidence(
+  source: DeltaSource,
+  root: string,
+  options: PrincipalReadOptions,
+): Evidence[] {
   const isNegated = negationPredicate(
     source,
     options.at,
     suppressionFor(root, options.suppression),
   );
-  const all = evidence(source, root);
-  const active = all.filter(
+  return evidence(source, root).filter(
     (record) => validAt(record.delta, options.at) && !isNegated(record.delta.id),
   );
+}
+
+/** Resolve signed association and effective authority without choosing a governing root. */
+export function resolvePrincipal(
+  source: DeltaSource,
+  root: string,
+  key: string,
+  options: PrincipalReadOptions,
+): PrincipalResult {
+  checkReadOptions(root, key, options);
+  const active = activeEvidence(source, root, options);
   const associations = associationPaths(active, root);
   const mine = associations.filter((path) => path.key === key);
   const successorGroups = new Map<string, Set<string>>();
@@ -304,15 +354,20 @@ export function resolvePrincipal(
       : claimed
         ? "claimed"
         : "unresolved";
-  const authority = authorityPaths(active, root, options.scope, options.scopePolicy);
-  const mineAuthority = authority.filter((path) => path.key === key);
+  // One path for each final edge into the key: the signer's witness path, then the edge. The
+  // root's own read also has the empty path (SPEC-14 §4).
+  const graph = authorityGraph(active, root, options.scope, options.scopePolicy);
+  const authorityPaths = graph.edges
+    .filter((edge) => edge.key === key && graph.witness.has(edge.delta.claims.author))
+    .map((edge) => [...witnessPath(graph, edge.delta.claims.author), edge.delta.id]);
+  if (key === root) authorityPaths.push([]);
   return {
     grade,
     associationPaths: mine.map((path) => path.ids).sort(comparePaths),
-    authorized: mineAuthority.length > 0,
-    delegable: mineAuthority.some((path) => path.delegable),
-    authorityPaths: mineAuthority.map((path) => path.ids).sort(comparePaths),
-    authors: [...new Set(authority.map((path) => path.key))].sort(),
+    authorized: authorityPaths.length > 0,
+    delegable: graph.witness.has(key),
+    authorityPaths: authorityPaths.sort(comparePaths),
+    authors: authorsOf(graph),
   };
 }
 
@@ -322,7 +377,9 @@ export function authorsForPrincipal(
   root: string,
   options: PrincipalReadOptions,
 ): readonly string[] {
-  return resolvePrincipal(source, root, root, options).authors;
+  checkReadOptions(root, root, options);
+  const active = activeEvidence(source, root, options);
+  return authorsOf(authorityGraph(active, root, options.scope, options.scopePolicy));
 }
 
 /** Historical associations remain visible after validity or negation ends their current effect. */
