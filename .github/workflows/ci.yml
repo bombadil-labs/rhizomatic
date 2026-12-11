@@ -230,6 +230,24 @@ jobs:
       - name: green-gate (compile -Wall -Werror + tests)
         run: node check.mjs
 
+  python:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Python witness (L1)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: implementations/python
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: green-gate (unittest, standard library only)
+        run: python -B -m unittest discover -s tests -t .
+
   elixir:
     needs: changes
     if: needs.changes.outputs.code == 'true'
