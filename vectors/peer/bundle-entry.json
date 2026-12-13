@@ -19,6 +19,10 @@
     { "name": "malformed member returns invalid", "mutation": "malformedSecond", "expected": "invalid" },
     { "name": "forged repeated copy is invalid", "mutation": "forgedDuplicateFirst", "expected": "invalid" },
     { "name": "forged manifest signature is invalid before refusal", "mutation": "forgeManifest", "refused": "second", "expected": "invalid" },
-    { "name": "forged member id is invalid before refusal", "mutation": "forgeSecondId", "refused": "second", "expected": "invalid" }
+    { "name": "forged member id is invalid before refusal", "mutation": "forgeSecondId", "refused": "second", "expected": "invalid" },
+    { "name": "an upper-case manifest signature is invalid (SPEC-1 §5, ERRATA D19)", "mutation": "upperCaseManifest", "expected": "invalid" },
+    { "name": "an upper-case member signature is invalid (SPEC-1 §5, ERRATA D19)", "mutation": "upperCaseFirst", "expected": "invalid" },
+    { "name": "an upper-case copy of a held member is invalid, not a duplicate", "mutation": "upperCaseFirst", "active": "all", "expected": "invalid" },
+    { "name": "an upper-case member signature is invalid before refusal", "mutation": "upperCaseFirst", "refused": "second", "expected": "invalid" }
   ]
 }

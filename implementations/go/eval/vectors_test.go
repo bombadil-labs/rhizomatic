@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"math"
+	"reflect"
 	"sort"
 	"testing"
 
@@ -224,7 +225,7 @@ func ViewIDs(r eval.Result) []any {
 // runRejects checks that every term of rejects[] fails closed: at parse time, or with an
 // evaluation error over the file's fixture (GUESSES.md, G35). A reject with "root" evaluates at
 // that root. A reject with "forgedDelta" adds that delta, with its given id, to the fixture: the
-// set must refuse it on insert (SPEC-2 §4.3). want is the number of rejects that the file holds,
+// set must refuse it on insert (SPEC-2 §4.3), after the fixture deltas and before them. want is the number of rejects that the file holds,
 // so that an emptied list fails.
 func runRejects(t *testing.T, file string, want int) {
 	f := vt.Obj(t, vt.Load(t, file))
@@ -270,15 +271,28 @@ func runRejects(t *testing.T, file string, want int) {
 				continue
 			}
 			// The set itself must refuse the forged delta on insert, not a later step
-			// (SPEC-2 §4.3).
-			input = delta.NewSet()
-			for _, d := range set.Deltas() {
-				mustAdd(t, input, d)
+			// (SPEC-2 §4.3): after the fixture deltas and before them. A held delta stays.
+			given := delta.Delta{ID: vt.Str(t, fo, "id"), Claims: claims}
+			refuse := func(s *delta.Set, order string) {
+				if err := s.Add(given); err != nil {
+					t.Logf("%s: refused at insert %s the fixture: %v", name, order, err)
+				} else {
+					t.Errorf("%s: the set accepted the forged delta %s the fixture", name, order)
+				}
 			}
-			if err := input.Add(delta.Delta{ID: vt.Str(t, fo, "id"), Claims: claims}); err != nil {
-				t.Logf("%s: refused at insert: %v", name, err)
-			} else {
-				t.Errorf("%s: the set accepted the forged delta", name)
+			after, before := delta.NewSet(), delta.NewSet()
+			for _, d := range set.Deltas() {
+				mustAdd(t, after, d)
+			}
+			refuse(after, "after")
+			refuse(before, "before")
+			for _, d := range set.Deltas() {
+				mustAdd(t, before, d)
+			}
+			for _, got := range []*delta.Set{after, before} {
+				if !reflect.DeepEqual(got.Deltas(), set.Deltas()) {
+					t.Errorf("%s: the set does not hold the fixture deltas", name)
+				}
 			}
 			continue
 		}
@@ -305,7 +319,7 @@ func TestEvalBasic(t *testing.T) { runCases(t, "l1-eval/eval-basic.json") }
 
 func TestEvalSetAlgebra(t *testing.T) {
 	runCases(t, "l1-eval/eval-setalgebra.json")
-	runRejects(t, "l1-eval/eval-setalgebra.json", 6)
+	runRejects(t, "l1-eval/eval-setalgebra.json", 7)
 }
 
 func TestEvalHView(t *testing.T) { runCases(t, "l1-eval/eval-hview.json") }

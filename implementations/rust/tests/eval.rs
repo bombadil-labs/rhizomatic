@@ -141,21 +141,35 @@ fn set_algebra_rejects() {
         .collect();
     let input = DeltaSet::from_deltas(fixture.clone()).unwrap();
     let rejects = doc["rejects"].as_array().unwrap();
-    assert_eq!(rejects.len(), 6, "eval-setalgebra.json rejects");
+    assert_eq!(rejects.len(), 7, "eval-setalgebra.json rejects");
     for r in rejects {
         let name = r["name"].as_str().unwrap();
         if let Some(forged) = r.get("forgedDelta") {
             // The set itself must refuse the forged delta on insert, not a later step (SPEC-2
             // §4.3). The forged delta keeps its given id: the set, not this runner, checks it.
-            let mut deltas = fixture.clone();
-            deltas.push(Delta {
+            let given = Delta {
                 id: forged["id"].as_str().unwrap().to_string(),
                 claims: parse_claims(&forged["claims"]).unwrap(),
                 sig: None,
-            });
-            match DeltaSet::from_deltas(deltas) {
-                Ok(_) => panic!("{name}: the set accepted the forged delta"),
+            };
+            let refuse = |set: &mut DeltaSet| match set.add(given.clone()) {
+                Ok(added) => panic!("{name}: the set answered Ok({added}) for the forged delta"),
                 Err(err) => assert!(err.contains("does not match its claims"), "{name}: {err}"),
+            };
+            // After the fixture deltas: the set refuses it, and the held deltas stay.
+            let mut after = input.clone();
+            refuse(&mut after);
+            assert_eq!(after, input, "{name}: the held deltas changed");
+            // Before them: the set refuses it, and each true delta then enters.
+            let mut before = DeltaSet::new();
+            refuse(&mut before);
+            for d in &fixture {
+                assert_eq!(before.add(d.clone()), Ok(true), "{name}");
+            }
+            assert_eq!(before, input, "{name}");
+            // Only a second valid copy of a held delta is a duplicate (issue #276).
+            for d in &fixture {
+                assert_eq!(before.add(d.clone()), Ok(false), "{name}");
             }
             continue;
         }

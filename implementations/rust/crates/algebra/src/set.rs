@@ -64,13 +64,12 @@ impl DeltaSet {
         Ok(s)
     }
 
-    /// Idempotent insert; Ok(false) when the id was already present. Verifies content addressing
-    /// on the way in (P6): a delta whose id does not recompute is rejected, never repaired
-    /// (SPEC-4 §2) — set semantics depend on true ids.
+    /// Idempotent insert; Ok(false) for a second valid copy of a held delta, and the held copy
+    /// stays. Verifies content addressing on the way in (P6): a delta whose id does not recompute
+    /// is rejected, never repaired (SPEC-4 §2) — set semantics depend on true ids. The id check
+    /// comes before the lookup, so a forged object with a held id is refused, not called a
+    /// duplicate (SPEC-2 §4.3, issue #276).
     pub fn add(&mut self, delta: Delta) -> Result<bool, String> {
-        if self.by_id.contains_key(&delta.id) {
-            return Ok(false);
-        }
         let recomputed = compute_id(&delta.claims)?;
         if recomputed != delta.id {
             return Err(format!(
@@ -78,8 +77,19 @@ impl DeltaSet {
                 delta.id
             ));
         }
+        if self.by_id.contains_key(&delta.id) {
+            return Ok(false);
+        }
         self.by_id.insert(delta.id.clone(), delta);
         Ok(true)
+    }
+
+    /// Carries a member of another set into this one. That set checked its id on the way in, so
+    /// the id is not hashed again. A member that this set already holds stays.
+    fn hold_verified(&mut self, member: &Delta) {
+        self.by_id
+            .entry(member.id.clone())
+            .or_insert_with(|| member.clone());
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -141,8 +151,7 @@ impl DeltaSet {
 pub fn merge(a: &DeltaSet, b: &DeltaSet) -> DeltaSet {
     let mut s = a.clone();
     for d in b.iter() {
-        // Members of a DeltaSet already passed the content-address check.
-        let _ = s.add(d.clone());
+        s.hold_verified(d);
     }
     s
 }
@@ -152,7 +161,7 @@ pub fn fork(a: &DeltaSet, p: impl Fn(&Delta) -> bool) -> DeltaSet {
     let mut s = DeltaSet::new();
     for d in a.iter() {
         if p(d) {
-            let _ = s.add(d.clone());
+            s.hold_verified(d);
         }
     }
     s

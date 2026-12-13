@@ -40,8 +40,17 @@ class EvalFiles(unittest.TestCase):
                     # (SPEC-2 section 4.3). It keeps its given id: the set, not this runner, checks it.
                     item = case["forgedDelta"]
                     forged = Delta(item["id"], claims_from_json(item["claims"]))
+                    # After the fixture deltas: the held deltas stay.
+                    after = DeltaSet(deltas)
                     with self.assertRaises(DeltaError):
-                        DeltaSet(deltas + [forged])
+                        after.add(forged)
+                    self.assertEqual(list(after), list(DeltaSet(deltas)))
+                    # Before them: each true delta then enters, and a second copy is a duplicate.
+                    before = DeltaSet()
+                    with self.assertRaises(DeltaError):
+                        before.add(forged)
+                    self.assertEqual([before.add(d) for d in deltas], [True] * len(deltas))
+                    self.assertEqual([before.add(d) for d in deltas], [False] * len(deltas))
                     continue
                 with self.assertRaises((ParseError, EvalError)):
                     own = Registry(case.get("schemas", vector.get("schemas", [])),
@@ -56,7 +65,7 @@ class EvalFiles(unittest.TestCase):
         self.check("eval-hview.json", 10)
 
     def test_eval_setalgebra(self):
-        self.check("eval-setalgebra.json", 4, rejects=6)
+        self.check("eval-setalgebra.json", 4, rejects=7)
 
     def test_eval_reflective(self):
         self.check("eval-reflective.json", 5)

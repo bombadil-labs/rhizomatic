@@ -414,6 +414,10 @@
       ]
     },
     {
+      "file": "vectors/l2-reactor/ingest.json",
+      "package": "peer"
+    },
+    {
       "file": "vectors/l3-schema/governed-bindings.json",
       "package": "algebra"
     },

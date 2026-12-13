@@ -118,6 +118,7 @@ describe("l1-eval set algebra vectors (intersect)", () => {
     "removed-difference-rejected": "parse",
     "intersect-hview-operand-rejected": /^intersect requires a DSet operand/,
     "forged-id-rejected": "insert",
+    "forged-held-id-rejected": "insert",
   };
   it("names an expectation for each reject, and a reject for each expectation", () => {
     expect(evalSetAlgebra.rejects.map((r) => r.name).sort()).toEqual(
@@ -134,9 +135,21 @@ describe("l1-eval set algebra vectors (intersect)", () => {
         // The set itself must refuse the forged delta on insert, not a later step (SPEC-2 §4.3).
         // The forged delta keeps its given id: the set, not this runner, must check it.
         const forged = r.forgedDelta!;
-        expect(() =>
-          DeltaSet.from([...setAlgebraSet, { id: forged.id, claims: parseClaims(forged.claims) }]),
-        ).toThrow(/does not match its claims/);
+        const given = { id: forged.id, claims: parseClaims(forged.claims) };
+        const refusal = /does not match its claims/;
+        // After the fixture deltas: the set refuses it, and a held delta with that id stays.
+        const after = DeltaSet.from(setAlgebraSet);
+        const held = after.get(given.id);
+        expect(() => after.add(given)).toThrow(refusal);
+        expect(after.get(given.id)).toBe(held);
+        expect(after.ids()).toEqual(setAlgebraSet.ids());
+        // Before them: the set refuses it, and each true delta then enters.
+        const before = new DeltaSet();
+        expect(() => before.add(given)).toThrow(refusal);
+        for (const d of setAlgebraSet) expect(before.add(d)).toBe(true);
+        expect(before.ids()).toEqual(setAlgebraSet.ids());
+        // Only a second valid copy of a held delta is a duplicate (issue #276).
+        for (const d of setAlgebraSet) expect(before.add(structuredClone(d))).toBe(false);
         return;
       }
       expect(r.forgedDelta).toBeUndefined();

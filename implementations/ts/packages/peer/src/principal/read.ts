@@ -3,12 +3,16 @@
 // Every read here asks the source for `targets(root)`, then `get` and `negators` on those members
 // and on their negation chains. That is the scope S({root}) (SPEC-17 §4), so a source fetched for
 // the one entity `root` answers the same as the whole set.
-import { verifyDelta } from "rhizomatic-algebra";
 import { computeId } from "rhizomatic-algebra";
 import type { Delta, Pointer, Primitive } from "rhizomatic-algebra";
 import { negationPredicate, type Suppression } from "rhizomatic-algebra";
 import type { DeltaSource } from "rhizomatic-algebra";
-import { ownField, validBefore, validUntilOf } from "rhizomatic-algebra/internal";
+import {
+  ownField,
+  validBefore,
+  validUntilOf,
+  verifyCanonicalDelta,
+} from "rhizomatic-algebra/internal";
 
 export type ScopePolicy = "exact" | "prefix" | ((edgeScope: string, request: string) => boolean);
 export type PrincipalSuppression = "sameAuthor" | "rootOrSameAuthor" | Suppression;
@@ -68,6 +72,10 @@ const validAt = (delta: Delta, at: number): boolean =>
 // Signature verification is costly on a hot authority read. Cache only a successful verdict for
 // this exact object/id/signature, and recheck its content address each time: a caller that mutates
 // a held object cannot carry an old signature verdict into a new principal claim.
+//
+// The verdict is the whole SPEC-1 §5 rule. Evidence, a revocation or a counter-negation with its
+// signature or author key in upper-case hex does not count (SPEC-14 ERRATA P2, issue #275); the
+// legacy `verifyDelta` would accept it.
 const verifiedEvidence = new WeakMap<Delta, { readonly id: string; readonly sig: string }>();
 
 function evidenceSignatureHolds(delta: Delta): boolean {
@@ -78,7 +86,7 @@ function evidenceSignatureHolds(delta: Delta): boolean {
     computeId(delta.claims) === delta.id
   )
     return true;
-  if (verifyDelta(delta) !== "verified") return false;
+  if (verifyCanonicalDelta(delta) !== "verified") return false;
   verifiedEvidence.set(delta, { id: delta.id, sig: ownField(delta, "sig")! });
   return true;
 }

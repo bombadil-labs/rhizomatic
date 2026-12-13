@@ -5,7 +5,11 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
 import { parseClaims } from "../packages/algebra/src/delta/json-profile.js";
-import { Reactor } from "../packages/peer/src/reactor/reactor.js";
+import {
+  makeManifestClaims,
+  Reactor,
+  type IngestResult,
+} from "../packages/peer/src/reactor/reactor.js";
 import { DeltaSet, makeDelta } from "../packages/algebra/src/delta/set.js";
 import { authorForSeed, signClaims } from "../packages/algebra/src/delta/sign.js";
 import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
@@ -34,6 +38,78 @@ function ingestAll(deltas: readonly Delta[]): Reactor {
   }
   return r;
 }
+
+// The shared ingest cases: each offer goes through `ingest`, a batch of one and a bundle of one.
+interface IngestRow {
+  name: string;
+  id: string;
+  sig?: string;
+  claims: unknown;
+}
+const ingestDoc = read("l2-reactor/ingest.json") as {
+  cases: Array<{
+    name: string;
+    held: string[];
+    offer: string;
+    mutation?: "upperCaseSignature" | "changeSignature" | "otherClaims";
+    claimsOf?: string;
+    expected: Record<"ingest" | "batch" | "bundle", IngestResult["status"]>;
+  }>;
+};
+const ingestRows = new Map<string, Delta>(
+  [
+    ...(read("principal/evidence.json") as { deltas: IngestRow[] }).deltas,
+    ...(read("l0-delta/deltas-sig-edge.json") as IngestRow[]),
+  ].map((row) => [
+    row.name,
+    {
+      id: row.id,
+      claims: parseClaims(row.claims),
+      ...(row.sig === undefined ? {} : { sig: row.sig }),
+    },
+  ]),
+);
+
+describe("shared ingest vectors (SPEC-4 §2, §6)", () => {
+  const seed = "01".repeat(32);
+  const calls = {
+    ingest: (r: Reactor, d: Delta) => r.ingest(d),
+    batch: (r: Reactor, d: Delta) => r.ingestBatch([d]),
+    bundle: (r: Reactor, d: Delta) =>
+      r.ingestBundle(signClaims(makeManifestClaims(authorForSeed(seed), 2, [d.id]), seed), [d]),
+  };
+  const named = (name: string): Delta => {
+    const delta = ingestRows.get(name);
+    if (delta === undefined) throw new Error(`no fixture delta ${name}`);
+    return delta;
+  };
+  for (const c of ingestDoc.cases) {
+    for (const by of ["ingest", "batch", "bundle"] as const) {
+      it(`${c.name} (${by})`, () => {
+        const reactor = ingestAll(c.held.map(named));
+        const before = [...reactor.arrivalLog()];
+        const real = named(c.offer);
+        const offer: Delta =
+          c.mutation === "upperCaseSignature"
+            ? { ...real, sig: real.sig!.toUpperCase() }
+            : c.mutation === "changeSignature"
+              ? { ...real, sig: "00".repeat(64) }
+              : c.mutation === "otherClaims"
+                ? { id: real.id, claims: named(c.claimsOf!).claims }
+                : real;
+        expect(calls[by](reactor, offer).status).toBe(c.expected[by]);
+        if (c.expected[by] !== "rejected") return;
+        expect(reactor.arrivalLog()).toEqual(before);
+        if (c.mutation === undefined) return;
+        // The refused copy took no id: the true delta still enters.
+        const held = c.held.includes(c.offer);
+        const after = calls[by](reactor, real).status;
+        expect(after).toBe(held && by !== "bundle" ? "duplicate" : "accepted");
+        expect(reactor.get(real.id)).toEqual(real);
+      });
+    }
+  }
+});
 
 describe("ingest pipeline (SPEC-4 §2, ERRATA-4 V3)", () => {
   it("accepts, deduplicates, and is idempotent downstream", () => {

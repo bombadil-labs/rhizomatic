@@ -108,9 +108,12 @@ fn signed_entry(value: &str, timestamp: f64) -> serde_json::Value {
 }
 
 fn pull_offer(body: serde_json::Value) -> (usize, usize) {
+    pull_offer_into(&mut Peer::new(SEED_B), body)
+}
+
+fn pull_offer_into(peer: &mut Peer, body: serde_json::Value) -> (usize, usize) {
     let (url, handle) = serve_offer(body);
-    let mut b = Peer::new(SEED_B);
-    let counts = pull_from_url(&mut b, &url).unwrap();
+    let counts = pull_from_url(peer, &url).unwrap();
     handle.join().unwrap();
     counts
 }
@@ -207,4 +210,48 @@ fn a_bundle_whose_members_is_not_a_list_is_one_rejection_and_the_pull_goes_on() 
         serde_json::json!({ "manifest": wire_manifest }),
     )));
     assert_eq!(counts, vec![(2, 1); 5]);
+}
+
+/// Anyone can write this copy of a public signed delta, without its key and with the same id. The
+/// wire refuses it, loose or in a bundle, and the true delta then enters (SPEC-4 §2). Mirrors
+/// ../ts/test/http.test.ts.
+#[test]
+fn an_upper_case_copy_on_the_wire_takes_no_id() {
+    let author = rhizomatic::sign::author_for_seed(SEED_A).unwrap();
+    let real = rhizomatic::sign::sign_claims(&note_claims(&author, 1.0, "one"), SEED_A).unwrap();
+    let manifest = rhizomatic::sign::sign_claims(
+        &rhizomatic::reactor::make_manifest_claims(
+            &author,
+            5.0,
+            std::slice::from_ref(&real.id),
+            None,
+            None,
+        ),
+        SEED_A,
+    )
+    .unwrap();
+    let wire = |delta: &rhizomatic::types::Delta, upper: bool| {
+        let sig = delta.sig.clone().unwrap();
+        serde_json::json!({
+            "claims": rhizomatic::json_profile::claims_to_json(&delta.claims),
+            "sig": if upper { sig.to_uppercase() } else { sig },
+        })
+    };
+    let loose = |upper: bool| serde_json::json!({ "bundles": [], "loose": [wire(&real, upper)] });
+    let bundle = |upper_manifest: bool, upper_member: bool| {
+        serde_json::json!({
+            "bundles": [{
+                "manifest": wire(&manifest, upper_manifest),
+                "members": [wire(&real, upper_member)],
+            }],
+            "loose": [],
+        })
+    };
+    let mut peer = Peer::new(SEED_B);
+    for copy in [loose(true), bundle(false, true), bundle(true, false)] {
+        assert_eq!(pull_offer_into(&mut peer, copy), (0, 1));
+    }
+    assert_eq!(peer.reactor.len(), 0);
+    assert_eq!(pull_offer_into(&mut peer, loose(false)), (1, 0));
+    assert_eq!(peer.reactor.get(&real.id), Some(&real));
 }

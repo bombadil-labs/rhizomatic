@@ -88,6 +88,10 @@ fn signed_bundle_entry_matches_shared_vectors() {
                 forged.sig = Some("00".repeat(64));
                 members.push(forged);
             }
+            Some("upperCaseManifest") => manifest.sig = manifest.sig.map(|s| s.to_uppercase()),
+            Some("upperCaseFirst") => {
+                members[0].sig = first.sig.as_deref().map(str::to_uppercase);
+            }
             None => {}
             other => panic!("unknown mutation {other:?}"),
         }

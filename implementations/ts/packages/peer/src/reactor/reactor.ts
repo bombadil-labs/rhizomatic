@@ -31,7 +31,7 @@ import { memberIdsOf } from "rhizomatic-algebra/internal";
 export { manifestMemberIds } from "rhizomatic-algebra";
 import { idOfOwn } from "rhizomatic-algebra/internal";
 import { ownDelta, ownField } from "rhizomatic-algebra/internal";
-import { verifyOwnDelta } from "rhizomatic-algebra/internal";
+import { verifyOwnCanonicalDelta, verifyOwnDelta } from "rhizomatic-algebra/internal";
 import type { Delta, Primitive } from "rhizomatic-algebra";
 
 // A change event carries: root, affected property paths, responsible delta ids, new content
@@ -152,21 +152,44 @@ function boundaryAfter(node: BoundaryNode | undefined, now: number): number | un
 const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 // Why the reactor refuses an own copy (`ownDelta`), or undefined: its claims must be valid, a
-// present signature must verify, and its id must recompute (P6). It makes no second copy.
-function refusal(own: Delta): string | undefined {
+// present signature must verify, and its id must recompute (P6). It makes no second copy. Unsigned
+// deltas remain legal at L1 (D9).
+//
+// An offered delta needs the whole rule of SPEC-1 §5: a `sig` or an author key in upper-case hex
+// does not verify (ERRATA D19). Anyone can write such a copy of a signed delta, with the same id.
+// If it took the id, the true delta would be a duplicate, and the arrival order would decide what
+// the reactor holds (SPEC-4 §2).
+function refusal(own: Delta, verify: typeof verifyOwnDelta): string | undefined {
   let id: string;
   try {
     id = idOfOwn(own.claims);
   } catch (e) {
     return reasonOf(e);
   }
-  if (ownField(own, "sig") !== undefined && verifyOwnDelta(own, id) !== "verified")
+  if (ownField(own, "sig") !== undefined && verify(own, id) !== "verified")
     return "signature does not verify";
   if (id !== own.id) return `delta id ${own.id} does not match its claims (content addressing, P6)`;
   return undefined;
 }
 
+// Set by the class below: installs rows that the host already holds.
+let install: (reactor: Reactor, rows: Iterable<Delta>) => IngestResult;
+
+/**
+ * Installs rows that the host already holds, such as the members of an opened journal's set. It
+ * checks them as `ingestBatch` does, with one difference: it takes a `sig` or an author key in
+ * upper-case hex, because an old journal can hold one and must still open (SPEC-1 ERRATA D19). The
+ * package root does not export it. An offered delta never comes this way.
+ */
+export function holdRows(reactor: Reactor, rows: Iterable<Delta>): IngestResult {
+  return install(reactor, rows);
+}
+
 export class Reactor implements DeltaSource {
+  static {
+    install = (reactor, rows) => reactor.installAll(rows, verifyOwnDelta);
+  }
+
   // The append-only log in arrival order (v0: in-memory; the log is still the truth — V2).
   private readonly log: Delta[] = [];
   private readonly set = new DeltaSet();
@@ -183,7 +206,8 @@ export class Reactor implements DeltaSource {
     Map<string, { value: Primitive; ids: Set<string> }>
   >();
 
-  // Validate -> persist -> index. Idempotent by id; rejected deltas leave no trace (V3).
+  // Validate -> persist -> index. Idempotent by id; rejected deltas leave no trace (V3). A delta
+  // is checked before its id is looked up, so only a valid copy of a held delta is a duplicate.
   // The reactor reads only the own copy of the delta (`ownDelta`), which the set holds.
   ingest(given: Delta): IngestResult {
     let delta: Delta;
@@ -192,10 +216,9 @@ export class Reactor implements DeltaSource {
     } catch (e) {
       return { status: "rejected", reason: reasonOf(e) };
     }
-    if (this.set.has(delta.id)) return { status: "duplicate" };
-    // A present signature must verify; unsigned deltas remain legal at L1 (D9).
-    const reason = refusal(delta);
+    const reason = refusal(delta, verifyOwnCanonicalDelta);
     if (reason !== undefined) return { status: "rejected", reason };
+    if (this.set.has(delta.id)) return { status: "duplicate" };
     holdChecked(this.set, delta);
     this.log.push(delta);
     this.index(delta);
@@ -684,6 +707,10 @@ export class Reactor implements DeltaSource {
    * duplicates. It does not make a signed bundle; the peer enforces unsigned-member coverage.
    */
   ingestBatch(deltas: readonly Delta[]): IngestResult {
+    return this.installAll(deltas, verifyOwnCanonicalDelta);
+  }
+
+  private installAll(deltas: Iterable<Delta>, verify: typeof verifyOwnDelta): IngestResult {
     const fresh: Delta[] = [];
     const seen = new Set<string>();
     let owned: Delta[];
@@ -693,7 +720,7 @@ export class Reactor implements DeltaSource {
       return { status: "rejected", reason: `batch member: ${reasonOf(e)}` };
     }
     for (const d of owned) {
-      const reason = refusal(d);
+      const reason = refusal(d, verify);
       if (reason !== undefined)
         return { status: "rejected", reason: `batch member ${d.id}: ${reason}` };
       if (this.set.has(d.id) || seen.has(d.id)) continue;
@@ -724,10 +751,9 @@ export class Reactor implements DeltaSource {
     } catch (e) {
       return { status: "rejected", reason: `bundle member: ${reasonOf(e)}` };
     }
-    const fresh = [...members, manifest].filter((d) => !this.set.has(d.id));
-    // Validate all before admitting any (atomic acceptance).
-    for (const d of fresh) {
-      const reason = refusal(d);
+    // Validate all before admitting any (atomic acceptance), and before any id is looked up.
+    for (const d of [...members, manifest]) {
+      const reason = refusal(d, verifyOwnCanonicalDelta);
       if (reason !== undefined)
         return { status: "rejected", reason: `bundle member ${d.id}: ${reason}` };
     }
@@ -738,6 +764,7 @@ export class Reactor implements DeltaSource {
         return { status: "rejected", reason: `member ${m.id} is not claimed by the manifest` };
       }
     }
+    const fresh = [...members, manifest].filter((d) => !this.set.has(d.id));
     if (fresh.length === 0) return { status: "duplicate" };
     for (const d of fresh) {
       holdChecked(this.set, d);

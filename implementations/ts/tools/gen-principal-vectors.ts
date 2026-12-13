@@ -3,9 +3,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ed25519 } from "@noble/curves/ed25519";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import { computeId } from "../packages/algebra/src/delta/delta.js";
 import { claimsToJson } from "../packages/algebra/src/delta/json-profile.js";
 import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
-import { signClaims } from "../packages/algebra/src/delta/sign.js";
+import { signClaims, verifyCanonicalDelta } from "../packages/algebra/src/delta/sign.js";
 import type { Claims, Delta, Pointer, Primitive } from "../packages/algebra/src/delta/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +31,8 @@ const keys = Object.fromEntries(
   (Object.keys(keyIds) as KeyName[]).map((name) => [name, author(name)]),
 );
 
-const entries: Array<{ name: string; delta: Delta }> = [];
+// `verdict` marks a delta whose signature spelling is not canonical (SPEC-1 ERRATA D19).
+const entries: Array<{ name: string; delta: Delta; verdict?: "invalid" }> = [];
 const named = new Map<string, Delta>();
 function add(name: string, claims: Claims, signer?: KeyName): Delta {
   if (named.has(name)) throw new Error(`duplicate fixture name ${name}`);
@@ -227,6 +231,37 @@ add(
   "unsignedRootCounter",
   makeNegationClaims(author("userRoot"), 14, id("negateConnectionByRoot")),
 );
+
+// Evidence in a spelling that SPEC-1 §5 does not name (SPEC-14 ERRATA P2, issue #275). The bytes
+// of each signature verify; only the hex case differs. Anyone can write such a copy of a signed
+// delta without its key: `sig` is detached, so the copy keeps the id of the original.
+function addInvalid(name: string, delta: Delta): void {
+  if (named.has(name)) throw new Error(`duplicate fixture name ${name}`);
+  if (verifyCanonicalDelta(delta) !== "invalid") throw new Error(`${name}: expected invalid`);
+  entries.push({ name, delta, verdict: "invalid" });
+  named.set(name, delta);
+}
+for (const name of [
+  "userDelegation",
+  "bindingUserKey",
+  "negateConnectionByRoot",
+  "counterRootByRoot",
+  "negateBinding",
+]) {
+  const original = named.get(name)!;
+  addInvalid(`${name}UppercaseSig`, { ...original, sig: original.sig!.toUpperCase() });
+}
+// A claimed binding whose author is userKey in upper-case hex. `signClaims` refuses that author,
+// so the signature is made here over the id of these claims.
+{
+  const spelled: Claims = {
+    ...named.get("claimedConnectionBinding")!.claims,
+    author: `ed25519:${author("userKey").slice("ed25519:".length).toUpperCase()}`,
+  };
+  const spelledId = computeId(spelled);
+  const sig = bytesToHex(ed25519.sign(hexToBytes(spelledId), hexToBytes(key("userKey").seedHex)));
+  addInvalid("claimedConnectionBindingUppercaseAuthor", { id: spelledId, claims: spelled, sig });
+}
 
 // Authority evidence paths (SPEC-14 §4, issue #242). The scope "team" pins the witness path rule
 // on a small graph: parallel edges, a longer route, a self-delegation and an edge into the root.
@@ -779,6 +814,89 @@ const cases = [
       authors: ["userRoot", "userKey", "connection"],
     },
   },
+  // A signature or an author key in upper-case hex verifies as "invalid" (SPEC-1 ERRATA D19). Such
+  // a delta gives no authority and no association, and it neither revokes nor restores (P2).
+  {
+    name: "uppercase-sig-delegation-gives-no-authority",
+    members: ["userDelegationUppercaseSig"],
+    key: "userKey",
+    at: 1,
+    scope: "ada",
+    expected: { grade: "unresolved", authorized: false, delegable: false, authors: ["userRoot"] },
+  },
+  {
+    name: "uppercase-sig-binding-gives-no-association",
+    members: ["bindingUserKeyUppercaseSig"],
+    key: "userKey",
+    at: 1,
+    scope: "ada",
+    expected: { grade: "unresolved", authorized: false, delegable: false, authors: ["userRoot"] },
+  },
+  {
+    name: "uppercase-author-claim-is-not-evidence",
+    members: ["claimedConnectionBindingUppercaseAuthor"],
+    key: "connection",
+    at: 1,
+    scope: "ada",
+    expected: { grade: "unresolved", authorized: false, delegable: false, authors: ["userRoot"] },
+  },
+  {
+    name: "uppercase-sig-revocation-does-not-revoke",
+    members: ["userDelegation", "connectionDelegation", "negateConnectionByRootUppercaseSig"],
+    key: "connection",
+    at: 12,
+    scope: "ada:journal",
+    scopePolicy: "prefix",
+    suppression: "rootOrSameAuthor",
+    expected: {
+      grade: "unresolved",
+      authorized: true,
+      delegable: false,
+      authors: ["userRoot", "userKey", "connection"],
+    },
+  },
+  {
+    name: "uppercase-sig-counter-does-not-restore",
+    members: [
+      "userDelegation",
+      "connectionDelegation",
+      "negateConnectionByRoot",
+      "counterRootByRootUppercaseSig",
+    ],
+    key: "connection",
+    at: 14,
+    scope: "ada:journal",
+    scopePolicy: "prefix",
+    suppression: "rootOrSameAuthor",
+    expected: {
+      grade: "unresolved",
+      authorized: false,
+      delegable: false,
+      authors: ["userRoot", "userKey"],
+    },
+  },
+  // Both copies of one revocation. A reactor refuses the upper-case copy at ingest, so it takes no
+  // id, and the true one enters in either order (SPEC-4 §2).
+  {
+    name: "uppercase-copy-does-not-block-the-true-revocation",
+    members: [
+      "userDelegation",
+      "connectionDelegation",
+      "negateConnectionByRootUppercaseSig",
+      "negateConnectionByRoot",
+    ],
+    key: "connection",
+    at: 12,
+    scope: "ada:journal",
+    scopePolicy: "prefix",
+    suppression: "rootOrSameAuthor",
+    expected: {
+      grade: "unresolved",
+      authorized: false,
+      delegable: false,
+      authors: ["userRoot", "userKey"],
+    },
+  },
   // One path for each final edge. Its prefix is the signer's witness path: the shortest delegable
   // path, then the least sequence of delta ids. teamRootConnection sorts before
   // teamRootUserSecond, which sorts before teamRootUserFirst (checked below).
@@ -901,6 +1019,21 @@ const history = [
       { key: "replacement", via: ["bindingUserKey", "successionToReplacement"], negated: true },
     ],
   },
+  {
+    name: "uppercase-sig-binding-has-no-history",
+    members: ["bindingUserKeyUppercaseSig"],
+    now: 30,
+    expected: [{ key: "userRoot", via: [], negated: false }],
+  },
+  {
+    name: "uppercase-sig-revocation-leaves-history-standing",
+    members: ["bindingUserKey", "negateBindingUppercaseSig"],
+    now: 30,
+    expected: [
+      { key: "userRoot", via: [], negated: false },
+      { key: "userKey", via: ["bindingUserKey"], negated: false },
+    ],
+  },
 ] as const;
 
 const predicates = [
@@ -975,17 +1108,18 @@ const predicateCases = predicates.map((c) => ({
 const output = {
   spec: "SPEC-14 §§1–5",
   keys,
-  deltas: entries.map(({ name, delta }) => ({
+  deltas: entries.map(({ name, delta, verdict }) => ({
     name,
     id: delta.id,
     ...(delta.sig === undefined ? {} : { sig: delta.sig }),
+    ...(verdict === undefined ? {} : { verdict }),
     claims: claimsToJson(delta.claims),
   })),
   defaults: { root: "userRoot", now: 30, scopePolicy: "exact", suppression: "sameAuthor" },
   cases,
   history: sortedHistory,
   predicates: predicateCases,
-  note: "Expected decisions are curated from SPEC-14, not computed by the generator. Case members name signed deltas above. Query output author aliases are sets; witnesses compare them after sorting by author id. Implementations must run every case in forward and reverse ingest order.",
+  note: "Expected decisions are curated from SPEC-14, not computed by the generator. Case members name signed deltas above. A delta with `verdict` invalid spells its signature or its author key in upper-case hex (SPEC-1 ERRATA D19). A reactor refuses such a delta at ingest (SPEC-4 §2), so a member with that verdict is offered and not held. A copy with an upper-case signature has the id of the original. Query output author aliases are sets; witnesses compare them after sorting by author id. Implementations must run every case in forward and reverse ingest order.",
 };
 const out = resolve(root, "vectors/principal/evidence.json");
 mkdirSync(dirname(out), { recursive: true });

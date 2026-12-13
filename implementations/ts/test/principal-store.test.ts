@@ -12,6 +12,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { makeDelta, makeNegationClaims } from "../packages/algebra/src/delta/set.js";
+import { verifyCanonicalDelta } from "../packages/algebra/src/delta/sign.js";
 import type { DeltaSource } from "../packages/algebra/src/delta/source.js";
 import type { Delta } from "../packages/algebra/src/delta/types.js";
 import {
@@ -62,7 +63,12 @@ for (const entry of vector.deltas) {
 const membersOf = (names: readonly string[]): Delta[] => names.map((name) => named.get(name)!);
 const reactorOf = (deltas: readonly Delta[]): Reactor => {
   const reactor = new Reactor();
-  for (const delta of deltas) expect(reactor.ingest(delta)).toEqual({ status: "accepted" });
+  for (const delta of deltas) {
+    // A reactor refuses a signature or an author key that is not lowercase hex (SPEC-4 §2). A
+    // store checks the form of the signature only, so it holds such an author key.
+    const refused = delta.sig !== undefined && verifyCanonicalDelta(delta) !== "verified";
+    expect(reactor.ingest(delta).status).toBe(refused ? "rejected" : "accepted");
+  }
   return reactor;
 };
 const defaultRoot = vector.keys[vector.defaults.root]!;
@@ -73,6 +79,13 @@ const optionsOf = (c: (typeof vector.cases)[number]): PrincipalReadOptions => ({
   scopePolicy: c.scopePolicy ?? vector.defaults.scopePolicy,
   suppression: c.suppression ?? vector.defaults.suppression,
 });
+
+// A store keeps a signature only as 128 lowercase hex characters (SPEC-18 §4.11 reading 20), so a
+// case with another spelling has no scope to read. Its Reactor run is in principal-vectors.test.ts.
+const storable = (members: readonly Delta[]): boolean =>
+  members.every((delta) => delta.sig === undefined || /^[0-9a-f]{128}$/.test(delta.sig));
+const expectNotStored = async (members: readonly Delta[]): Promise<void> =>
+  expect(loadPeer(members)).rejects.toMatchObject({ code: "invalid-admission" });
 
 /** Deltas that point at no principal root: facts on other entities and strikes on some. */
 function unrelated(count: number): Delta[] {
@@ -103,8 +116,14 @@ describe("principal reads over a fetched scope (SPEC-14 over SPEC-18)", () => {
   });
 
   it("resolves every association and authority case from the scope of the root alone", async () => {
+    const notStored: string[] = [];
     for (const c of vector.cases) {
       const members = membersOf(c.members);
+      if (!storable(members)) {
+        await expectNotStored(members);
+        notStored.push(c.name);
+        continue;
+      }
       const root = vector.keys[c.root ?? vector.defaults.root]!;
       const key = vector.keys[c.key]!;
       const options = optionsOf(c);
@@ -123,11 +142,24 @@ describe("principal reads over a fetched scope (SPEC-14 over SPEC-18)", () => {
       // The paths are not in the vector; the Reactor run over the whole set pins them.
       expect(result, c.name).toEqual(resolvePrincipal(reactorOf(members), root, key, options));
     }
+    expect(notStored).toEqual([
+      "uppercase-sig-delegation-gives-no-authority",
+      "uppercase-sig-binding-gives-no-association",
+      "uppercase-sig-revocation-does-not-revoke",
+      "uppercase-sig-counter-does-not-restore",
+      "uppercase-copy-does-not-block-the-true-revocation",
+    ]);
   });
 
   it("keeps historical association paths from the scope of the root alone", async () => {
+    const notStored: string[] = [];
     for (const c of vector.history) {
       const members = membersOf(c.members);
+      if (!storable(members)) {
+        await expectNotStored(members);
+        notStored.push(c.name);
+        continue;
+      }
       const { peer } = await loadPeer(members);
       const source = await fetchEntities(peer, [defaultRoot]);
       const rows = associatedKeys(source, defaultRoot, c.now, "sameAuthor");
@@ -145,12 +177,16 @@ describe("principal reads over a fetched scope (SPEC-14 over SPEC-18)", () => {
         associatedKeys(reactorOf(members), defaultRoot, c.now, "sameAuthor"),
       );
     }
+    expect(notStored).toEqual([
+      "uppercase-sig-binding-has-no-history",
+      "uppercase-sig-revocation-leaves-history-standing",
+    ]);
   });
 
   it("answers the same with every delta of the vector loaded beside each case", async () => {
     // One peer holds the whole fixture set, so every case reads its own root among the evidence
     // of the other root. The Reactor over the same whole set is the oracle.
-    const all = [...named.values()];
+    const all = [...named.values()].filter((delta) => storable([delta]));
     const { peer } = await loadPeer(all);
     const whole = reactorOf(all);
     for (const c of vector.cases) {

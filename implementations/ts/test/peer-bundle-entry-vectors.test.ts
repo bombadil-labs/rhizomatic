@@ -22,7 +22,9 @@ interface Case {
     | "forgeSecondId"
     | "malformedManifest"
     | "malformedSecond"
-    | "forgedDuplicateFirst";
+    | "forgedDuplicateFirst"
+    | "upperCaseManifest"
+    | "upperCaseFirst";
   expected: string;
 }
 const here = dirname(fileURLToPath(import.meta.url));
@@ -64,6 +66,9 @@ describe("shared SPEC-6 bundle entry vectors", () => {
         members = [first, { ...second, claims: { ...second.claims, validUntil: 1 } }];
       if (c.mutation === "forgedDuplicateFirst")
         members = [first, second, { ...first, sig: "00".repeat(64) }];
+      const upperCase = (delta: Delta): Delta => ({ ...delta, sig: delta.sig!.toUpperCase() });
+      if (c.mutation === "upperCaseManifest") manifest = upperCase(manifest);
+      if (c.mutation === "upperCaseFirst") members = [upperCase(first), second];
       if (c.mutation === "forgeSecondId")
         members = [first, { ...second, id: `1e20${"00".repeat(32)}` }];
       const active = new Set(

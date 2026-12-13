@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rhizomatic::delta::compute_id;
 use rhizomatic::eval::{eval_term_at, result_canonical_hex, EvalResult, GroupKey, SchemaRef, Term};
 use rhizomatic::json_profile::parse_claims;
+use rhizomatic::pred::{PrincipalPolicy, PrincipalPolicyKind};
 use rhizomatic::principal::{
     associated_keys, authors_for_principal, eval_principal_term, principal_resolver,
     principal_resolver_for_reactor, register_principal_materialization, resolve_principal,
@@ -13,7 +14,10 @@ use rhizomatic::principal::{
 };
 use rhizomatic::reactor::{IngestResult, Reactor};
 use rhizomatic::schema::{HyperSchema, SchemaRegistry};
-use rhizomatic::sign::{author_for_seed, sign_claims, verify_delta, Verification};
+use rhizomatic::set::{DeltaSet, DeltaSource};
+use rhizomatic::sign::{
+    author_for_seed, sign_claims, verify_canonical_delta, verify_delta, Verification,
+};
 use rhizomatic::term_io::{term_hash, term_to_json};
 use rhizomatic::term_json::parse_term;
 use rhizomatic::types::{Claims, Delta, EntityRef, Pointer, Primitive, Target};
@@ -44,6 +48,64 @@ fn fixtures(v: &Value) -> BTreeMap<String, Delta> {
         .collect()
 }
 
+/// A reactor refuses a signature or an author key that is not lowercase hex (SPEC-4 §2).
+fn refused_at_ingest(delta: &Delta) -> bool {
+    delta.sig.is_some() && verify_canonical_delta(delta) != Verification::Verified
+}
+
+/// A delta source over rows that are already held. It checks no signature, as the rows of an old
+/// journal are not checked again (SPEC-1 ERRATA D19). A reactor refuses such a row at ingest, so
+/// only a source like this one shows what a principal read does with it (SPEC-14 ERRATA P2).
+struct HeldRows(BTreeMap<String, Delta>);
+
+impl HeldRows {
+    /// The members of a case, or `None` when two members have one id.
+    fn of(case: &Value, named: &BTreeMap<String, Delta>) -> Option<Self> {
+        let members = case["members"].as_array().unwrap();
+        let rows: BTreeMap<String, Delta> = members
+            .iter()
+            .map(|name| named[name.as_str().unwrap()].clone())
+            .map(|row| (row.id.clone(), row))
+            .collect();
+        (rows.len() == members.len()).then_some(Self(rows))
+    }
+
+    fn pointing(&self, matches: impl Fn(&Pointer) -> bool) -> Vec<String> {
+        self.0
+            .values()
+            .filter(|row| row.claims.pointers.iter().any(&matches))
+            .map(|row| row.id.clone())
+            .collect()
+    }
+}
+
+impl DeltaSource for HeldRows {
+    fn get(&self, id: &str) -> Option<&Delta> {
+        self.0.get(id)
+    }
+    fn targets(&self, entity: &str) -> Vec<String> {
+        self.pointing(|p| matches!(&p.target, Target::Entity(e) if e.id == entity))
+    }
+    fn negators(&self, id: &str) -> Vec<String> {
+        self.pointing(|p| {
+            p.role == "negates" && matches!(&p.target, Target::Delta(d) if d.delta == id)
+        })
+    }
+}
+
+/// The sources that each case runs over: a reactor in each ingest order, and the held rows. The
+/// held rows show the read's own rule: it ignores a row that an old journal holds.
+fn case_sources(case: &Value, named: &BTreeMap<String, Delta>) -> Vec<Box<dyn DeltaSource>> {
+    let mut sources: Vec<Box<dyn DeltaSource>> = Vec::new();
+    for reverse in [false, true] {
+        sources.push(Box::new(case_reactor(case, named, reverse)));
+    }
+    if let Some(rows) = HeldRows::of(case, named) {
+        sources.push(Box::new(rows));
+    }
+    sources
+}
+
 fn case_reactor(case: &Value, named: &BTreeMap<String, Delta>, reverse: bool) -> Reactor {
     let members = case["members"].as_array().unwrap();
     let mut reactor = Reactor::new();
@@ -55,10 +117,12 @@ fn case_reactor(case: &Value, named: &BTreeMap<String, Delta>, reverse: bool) ->
         names.reverse();
     }
     for name in names {
+        let delta = named.get(name).expect("known fixture");
+        let answer = reactor.ingest(delta.clone());
         assert_eq!(
-            reactor.ingest(named.get(name).expect("known fixture").clone()),
-            IngestResult::Accepted,
-            "case {}",
+            answer == IngestResult::Accepted,
+            !refused_at_ingest(delta),
+            "case {}: {name}: {answer:?}",
             case["name"]
         );
     }
@@ -121,9 +185,9 @@ fn principal_authority_decisions_are_order_independent() {
                     })
                     .collect()
             });
-        for reverse in [false, true] {
-            let reactor = case_reactor(case, &named, reverse);
-            let result = resolve_principal(&reactor, root, key, &options).unwrap();
+        for source in case_sources(case, &named) {
+            let source = source.as_ref();
+            let result = resolve_principal(source, root, key, &options).unwrap();
             if let Some(paths) = &expected_paths {
                 assert_eq!(&result.authority_paths, paths, "{name}");
             }
@@ -144,7 +208,7 @@ fn principal_authority_decisions_are_order_independent() {
             );
             assert_eq!(result.authors, expected_authors, "{name}");
             assert_eq!(
-                authors_for_principal(&reactor, root, &options).unwrap(),
+                authors_for_principal(source, root, &options).unwrap(),
                 expected_authors,
                 "{name}"
             );
@@ -182,10 +246,10 @@ fn principal_history_keeps_negated_associations() {
                 )
             })
             .collect();
-        for reverse in [false, true] {
-            let reactor = case_reactor(case, &named, reverse);
+        for source in case_sources(case, &named) {
+            let source = source.as_ref();
             let rows = associated_keys(
-                &reactor,
+                source,
                 root,
                 case["now"].as_f64().unwrap(),
                 PrincipalSuppression::SameAuthor,
@@ -199,7 +263,7 @@ fn principal_history_keeps_negated_associations() {
             for row in rows {
                 assert_eq!(row.intervals.len(), row.via.len(), "{name}");
                 for (interval, id) in row.intervals.iter().zip(&row.via) {
-                    let claims = &reactor.get(id).unwrap().claims;
+                    let claims = &source.get(id).unwrap().claims;
                     assert_eq!(interval.valid_from, claims.valid_from, "{name}");
                     assert_eq!(interval.valid_until, claims.valid_until, "{name}");
                 }
@@ -250,10 +314,53 @@ fn principal_predicates_lower_through_an_explicit_resolver() {
     }
 }
 
+/// Such a set comes from a journal that took the row before a gate refused it. The row does not
+/// count, and it does not make the read fail (SPEC-14 ERRATA P2).
+#[test]
+fn the_resolver_answers_over_a_set_that_holds_a_row_in_another_spelling() {
+    let v = vector();
+    let named = fixtures(&v);
+    let root = v["keys"][v["defaults"]["root"].as_str().unwrap()]
+        .as_str()
+        .unwrap();
+    let authors = |names: &[&str], scope: &str, at: f64| {
+        let set = DeltaSet::from_deltas(names.iter().map(|name| named[*name].clone())).unwrap();
+        let policy = PrincipalPolicy {
+            kind: PrincipalPolicyKind::Prefix,
+            scope: scope.to_string(),
+        };
+        let resolver = principal_resolver(PrincipalSuppression::RootOrSameAuthor);
+        resolver(&set, root, &policy, at).unwrap()
+    };
+    assert_eq!(
+        authors(&["userDelegationUppercaseSig", "dataRoot"], "ada", 1.0),
+        [root]
+    );
+    let mut expected = [
+        root,
+        v["keys"]["userKey"].as_str().unwrap(),
+        v["keys"]["connection"].as_str().unwrap(),
+    ];
+    expected.sort();
+    assert_eq!(
+        authors(
+            &[
+                "userDelegation",
+                "connectionDelegation",
+                "negateConnectionByRootUppercaseSig",
+            ],
+            "ada:journal",
+            12.0,
+        ),
+        expected
+    );
+}
+
 #[test]
 fn principal_fixture_ids_signatures_and_references() {
     let v = vector();
     let mut named = BTreeMap::<String, Delta>::new();
+    let mut invalid_spellings = 0;
     for entry in v["deltas"].as_array().unwrap() {
         let name = entry["name"].as_str().unwrap();
         let claims = parse_claims(&entry["claims"]).unwrap();
@@ -265,17 +372,35 @@ fn principal_fixture_ids_signatures_and_references() {
             claims,
             sig: sig.clone(),
         };
+        let invalid = match entry["verdict"].as_str() {
+            None => false,
+            Some("invalid") => true,
+            Some(other) => panic!("fixture {name}: unknown verdict {other}"),
+        };
         assert_eq!(
-            verify_delta(&delta),
-            if sig.is_some() {
+            verify_canonical_delta(&delta),
+            if invalid {
+                Verification::Invalid
+            } else if sig.is_some() {
                 Verification::Verified
             } else {
                 Verification::Unsigned
             },
             "fixture {name}"
         );
+        // Only the spelling of a delta with verdict "invalid" is wrong (SPEC-1 ERRATA D19): the
+        // legacy verifier, which decodes either case, accepts its bytes.
+        if invalid {
+            assert_eq!(
+                verify_delta(&delta),
+                Verification::Verified,
+                "fixture {name}"
+            );
+            invalid_spellings += 1;
+        }
         assert!(named.insert(name.to_string(), delta).is_none());
     }
+    assert_eq!(invalid_spellings, 6);
 
     let keys = v["keys"].as_object().unwrap();
     let mut case_names = BTreeSet::new();
@@ -301,10 +426,14 @@ fn principal_fixture_ids_signatures_and_references() {
                 } else {
                     ordered.clone()
                 };
+                let mut refused = 0;
                 for delta in source {
-                    assert_eq!(reactor.ingest(delta), IngestResult::Accepted, "case {name}");
+                    let wanted = !refused_at_ingest(&delta);
+                    refused += usize::from(!wanted);
+                    let accepted = reactor.ingest(delta) == IngestResult::Accepted;
+                    assert_eq!(accepted, wanted, "case {name}");
                 }
-                assert_eq!(reactor.len(), members.len(), "case {name}");
+                assert_eq!(reactor.len(), members.len() - refused, "case {name}");
             }
             if group == "cases" {
                 assert!(case["at"].as_f64().unwrap().is_finite());

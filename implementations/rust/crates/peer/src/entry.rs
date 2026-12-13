@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::reactor::manifest_member_ids;
 use crate::set::DeltaSet;
-use crate::sign::{verify_canonical_delta, verify_delta, Verification};
+use crate::sign::{verify_canonical_delta, Verification};
 use crate::types::Delta;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,14 +41,15 @@ pub fn loose_entry_status(
     LooseEntryStatus::Eligible
 }
 
-/// Verify one signed-bundle candidate before lens, guards, or quota.
+/// Verify one signed-bundle candidate before lens, guards, or quota. The author key and `sig` of
+/// the manifest and of each signed member must be lower-case hex (SPEC-1 §5, issue #272).
 pub fn bundle_entry_status(
     manifest: &Delta,
     members: &[Delta],
     active_ids: &BTreeSet<String>,
     refused_ids: &BTreeSet<String>,
 ) -> LooseEntryStatus {
-    if verify_delta(manifest) != Verification::Verified {
+    if verify_canonical_delta(manifest) != Verification::Verified {
         return LooseEntryStatus::Invalid;
     }
     let committed = manifest_member_ids(manifest);
@@ -61,7 +62,7 @@ pub fn bundle_entry_status(
     let has_unsigned = members.iter().any(|member| member.sig.is_none());
     let mut probe = DeltaSet::new();
     for delta in std::iter::once(manifest).chain(members.iter()) {
-        if verify_delta(delta) == Verification::Invalid
+        if verify_canonical_delta(delta) == Verification::Invalid
             || (has_unsigned && delta.claims.author != manifest.claims.author)
             || probe.add(delta.clone()).is_err()
         {

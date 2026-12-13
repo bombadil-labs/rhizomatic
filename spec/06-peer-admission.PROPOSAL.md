@@ -64,7 +64,8 @@ The pipeline is:
 
 1. Verify canonical bytes, ids, and signatures or signed-manifest coverage for the complete
    proposed transfer. A self-signed loose candidate is invalid when its author is not `ed25519:`
-   plus lowercase hex, or its `sig` is not lowercase hex (SPEC-1 §5, ERRATA D19). Apply the
+   plus lowercase hex, or its `sig` is not lowercase hex (SPEC-1 §5, ERRATA D19). The same holds
+   for a bundle's manifest and for each of its signed members. Apply the
    receiver's permanent refusal set on **every** entry path,
    including local append and foreign transfer, before any caller-selected guard. An id in that
    set cannot re-enter even when its erasure record is negated. Deduplicate ids already **admitted**

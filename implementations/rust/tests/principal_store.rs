@@ -17,6 +17,7 @@ use rhizomatic::principal::{
 };
 use rhizomatic::reactor::{IngestResult, Reactor};
 use rhizomatic::set::{make_delta, make_negation_claims, DeltaSource};
+use rhizomatic::sign::{verify_canonical_delta, Verification};
 use rhizomatic::store::{
     scope_source, Admission, Anchor, AppendResult, ArrivalRecord, CreatePeerOptions,
     ErasurePosture, PeerStore, ScopeRequest, ScopeSource, Store, VerifiedDelta,
@@ -58,10 +59,27 @@ fn members_of(case: &Value, named: &BTreeMap<String, Delta>) -> Vec<Delta> {
         .collect()
 }
 
+/// A store keeps a signature only as 128 lowercase hex characters (SPEC-18 §4.11 reading 20), so
+/// a case with another spelling has no scope to read. Its Reactor run is in
+/// `principal_vectors.rs`.
+fn storable(delta: &Delta) -> bool {
+    delta.sig.as_deref().is_none_or(|sig| {
+        sig.len() == 128
+            && sig
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
 fn reactor_of(deltas: &[Delta]) -> Reactor {
     let mut reactor = Reactor::new();
     for delta in deltas {
-        assert_eq!(reactor.ingest(delta.clone()), IngestResult::Accepted);
+        // A reactor refuses a signature or an author key that is not lowercase hex (SPEC-4 §2). A
+        // store checks the form of the signature only, so it holds such an author key.
+        let refused =
+            delta.sig.is_some() && verify_canonical_delta(delta) != Verification::Verified;
+        let answer = reactor.ingest(delta.clone());
+        assert_eq!(answer == IngestResult::Accepted, !refused, "{answer:?}");
     }
     reactor
 }
@@ -235,9 +253,14 @@ fn every_authority_case_resolves_from_the_scope_of_the_root_alone() {
     let keys = v["keys"].as_object().unwrap();
     let cases = v["cases"].as_array().unwrap();
     assert!(cases.len() >= 43, "the vector lost cases");
+    let mut not_stored = Vec::new();
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let members = members_of(case, &named);
+        if !members.iter().all(storable) {
+            not_stored.push(name);
+            continue;
+        }
         let root = root_of(&v, case);
         let key = keys[case["key"].as_str().unwrap()].as_str().unwrap();
         let options = options_of(&v, case);
@@ -291,6 +314,16 @@ fn every_authority_case_resolves_from_the_scope_of_the_root_alone() {
             "{name}"
         );
     }
+    assert_eq!(
+        not_stored,
+        [
+            "uppercase-sig-delegation-gives-no-authority",
+            "uppercase-sig-binding-gives-no-association",
+            "uppercase-sig-revocation-does-not-revoke",
+            "uppercase-sig-counter-does-not-restore",
+            "uppercase-copy-does-not-block-the-true-revocation",
+        ]
+    );
 }
 
 #[test]
@@ -301,9 +334,14 @@ fn history_reads_from_the_scope_of_the_root_alone() {
     let root = default_root(&v);
     let history = v["history"].as_array().unwrap();
     assert!(history.len() >= 2, "the vector lost history cases");
+    let mut not_stored = Vec::new();
     for case in history {
         let name = case["name"].as_str().unwrap();
         let members = members_of(case, &named);
+        if !members.iter().all(storable) {
+            not_stored.push(name);
+            continue;
+        }
         let now = case["now"].as_f64().unwrap();
         let loaded = load_peer(&members);
         let source = fetch(loaded.peer.as_ref(), &[root]);
@@ -340,6 +378,13 @@ fn history_reads_from_the_scope_of_the_root_alone() {
             "{name}"
         );
     }
+    assert_eq!(
+        not_stored,
+        [
+            "uppercase-sig-binding-has-no-history",
+            "uppercase-sig-revocation-leaves-history-standing",
+        ]
+    );
 }
 
 /// One peer holds the whole fixture set, so every case reads its own root among the evidence of
@@ -349,7 +394,7 @@ fn every_case_answers_the_same_with_the_whole_vector_loaded_beside_it() {
     let v = vector();
     let named = fixtures(&v);
     let keys = v["keys"].as_object().unwrap();
-    let all: Vec<Delta> = named.values().cloned().collect();
+    let all: Vec<Delta> = named.values().filter(|d| storable(d)).cloned().collect();
     let loaded = load_peer(&all);
     let whole = reactor_of(&all);
     for case in v["cases"].as_array().unwrap() {

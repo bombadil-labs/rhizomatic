@@ -1,6 +1,5 @@
 import { memberIdsOf, verifyCanonicalDelta } from "rhizomatic-algebra/internal";
 import { ownDelta, ownField } from "rhizomatic-algebra/internal";
-import { verifyDelta } from "rhizomatic-algebra";
 import type { Delta } from "rhizomatic-algebra";
 
 export type LooseEntryStatus = "invalid" | "refused" | "duplicate" | "eligible";
@@ -11,9 +10,11 @@ export interface EntryCheck {
   readonly deltas: readonly Delta[];
 }
 
-function verificationOf(delta: Delta, verify: typeof verifyDelta): ReturnType<typeof verifyDelta> {
+// SPEC-1 §5 names lower-case hex for the author key and for `sig`. The legacy `verifyDelta`
+// decodes either case, so each gate uses the canonical verifier (issues #250, #272).
+function verificationOf(delta: Delta): ReturnType<typeof verifyCanonicalDelta> {
   try {
-    return verify(delta);
+    return verifyCanonicalDelta(delta);
   } catch {
     return "invalid";
   }
@@ -45,9 +46,7 @@ export function looseEntry(
   refusedIds: ReadonlySet<string>,
 ): EntryCheck {
   const deltas = owned([given]);
-  // SPEC-1 §5 names lower-case hex for the author key and for `sig`. The legacy `verifyDelta`
-  // decodes either case, so this gate uses the canonical verifier (issue #250).
-  if (deltas === undefined || verificationOf(deltas[0]!, verifyCanonicalDelta) !== "verified")
+  if (deltas === undefined || verificationOf(deltas[0]!) !== "verified")
     return { status: "invalid", deltas: [] };
   return { status: listed(deltas, activeIds, refusedIds), deltas };
 }
@@ -63,7 +62,7 @@ export function bundleEntry(
   const deltas = owned([givenManifest, ...Array.from(givenMembers)]);
   if (deltas === undefined) return invalid;
   const [manifest, ...members] = deltas as [Delta, ...Delta[]];
-  if (verificationOf(manifest, verifyDelta) !== "verified") return invalid;
+  if (verificationOf(manifest) !== "verified") return invalid;
   const committed = memberIdsOf(manifest);
   if (
     committed.length === 0 ||
@@ -73,7 +72,7 @@ export function bundleEntry(
     return invalid;
   const hasUnsigned = members.some((member) => ownField(member, "sig") === undefined);
   for (const member of members) {
-    if (verificationOf(member, verifyDelta) === "invalid") return invalid;
+    if (verificationOf(member) === "invalid") return invalid;
     if (hasUnsigned && member.claims.author !== manifest.claims.author) return invalid;
   }
   return { status: listed(deltas, activeIds, refusedIds), deltas };
@@ -95,8 +94,9 @@ export function looseEntryStatus(
 }
 
 /**
- * Verify one signed-bundle candidate before lens, guards, or quota. It reads the own copy of the
- * manifest and of each member (`ownDelta`), once.
+ * Verify one signed-bundle candidate before lens, guards, or quota. The author key and `sig` of
+ * the manifest and of each signed member must be lower-case hex (SPEC-1 §5). It reads the own copy
+ * of the manifest and of each member (`ownDelta`), once.
  */
 export function bundleEntryStatus(
   manifest: Delta,
