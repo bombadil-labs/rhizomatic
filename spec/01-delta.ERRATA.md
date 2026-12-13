@@ -259,3 +259,6 @@ whole rule, so it refuses every other form. Two paths are not covered. The bundl
 uses the legacy verifier, so a signed manifest or member in upper-case hex can enter that way. A
 journal that already holds such a row still opens, and its source capture answers
 `source-unavailable`. Whether the legacy verifiers and the bundle gate change is open.
+
+**Principal reads (2026-12-13, issue #275).** A principal read uses the whole rule, for evidence
+and for each negation that a portable suppression policy honors (SPEC-14 ERRATA P2).

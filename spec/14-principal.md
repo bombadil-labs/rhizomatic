@@ -27,7 +27,9 @@ discoverable evidence, but cannot make an unpinned root govern another principal
 All principal evidence is an ordinary signed delta. No new field or encoding is added to
 SPEC-1. Its id and signed creation time remain content claims; neither proves when another peer
 received the delta. A principal reader MUST verify the signature before using an evidence delta,
-even if the input delta set permits unsigned data. An erased or missing evidence delta cannot
+even if the input delta set permits unsigned data. Verification is the whole rule of SPEC-1 §5. A
+signature or an author key that is not lowercase hex verifies as `invalid`, so that delta is not
+evidence (SPEC-1 ERRATA D19, ERRATA P2). An erased or missing evidence delta cannot
 establish association or authority from an index entry alone.
 
 ## 2. Evidence records
@@ -94,6 +96,7 @@ The caller chooses which negations have authority through an explicit suppressio
 in SPEC-4. Principal resolution MUST NOT silently treat a negation by any signer as binding.
 The portable profiles honor a negation edge only when its signature verifies, including a
 counter-negation edge. An unsigned delta's claimed `author` cannot revoke or restore authority.
+A negation whose verification answers `invalid` for its spelling alone cannot either (ERRATA P2).
 The `sameAuthor` profile then honors a negation only when its signer is the target record's
 signer. The portable `rootOrSameAuthor` profile also lets the pinned root negate any delegation
 under that root, including a delegation signed by another key. The same rule applies to

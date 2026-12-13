@@ -69,3 +69,45 @@ This entry does not bound association paths. `resolvePrincipal`'s `associationPa
 
 So this read still breaks SPEC-17 P7. Issue #273 tracks the bound. §4 promises the history query
 one row per supporting path, so the bound needs its own decision.
+
+## P2 — Evidence counts only under the whole signature rule (2026-12-13, issue #275)
+
+§1 says that a reader verifies the signature before it uses an evidence delta. §3 says that the
+portable policies honor a negation only when its signature verifies. SPEC-1 ERRATA D19 says that a
+`sig` or an author key that is not lowercase hex verifies as `invalid`. Both principal readers
+still called the legacy verifier, which decodes either case. So a delegation whose detached
+signature was rewritten in upper-case hex gave authority.
+
+**Decision.** Principal evidence counts only when the whole SPEC-1 §5 rule answers `verified`
+(`verifyCanonicalDelta`, `verify_canonical_delta`). The rule holds for each evidence record, each
+revocation and each counter-negation, in every read of §4 and in `actsFor` (§5). A caller-supplied
+suppression callback still decides for itself.
+
+**A revocation in another spelling does not revoke.** The other answer would let such a revocation
+count while such a grant does not. The reasons against it:
+
+- §3 already decides it. A negation is honored only when its signature verifies, and the verdict
+  is `invalid`.
+- A verdict belongs to the delta, not to what the delta says. A counter-negation is a negation
+  too. A rule that honors each negation in another spelling restores authority as well.
+- An unsigned copy of a revocation does not revoke either (`unsigned-root-claim-does-not-revoke`).
+
+**What this does not protect.** The signature is detached, so a copy of a signed revocation in
+another spelling, or with no signature, has the id of the original. Anyone can write that copy
+without the key. A set keeps the first copy of an id. When such a copy enters first, the true
+revocation is a duplicate, and the authority stands. No read can repair that, because the read
+does not see the second copy. So the gates must refuse the copy:
+
+- The loose entry gate refuses both copies (SPEC-6 vNext §2 step 1). A store refuses a signature
+  that is not lowercase hex (SPEC-18 §4.12 reading 20).
+- The bundle entry gate, the v0 sync wire and a direct reactor ingest still accept a copy in
+  upper-case hex. Issue #272 holds the bundle gate, the stored rows and the legacy verifiers. No
+  bundle reaches durable state today. Before one can, its gate needs the whole rule.
+
+**A row that is already held.** A journal or a reactor that holds evidence in upper-case hex still
+opens. That evidence gave authority, or took it away, before this rule. It does neither now.
+
+Cases in `vectors/principal/evidence.json`, each of which the legacy verifier answers wrong:
+`uppercase-sig-delegation-gives-no-authority`, `uppercase-sig-binding-gives-no-association`,
+`uppercase-author-claim-is-not-evidence`, `uppercase-sig-revocation-does-not-revoke` and
+`uppercase-sig-counter-does-not-restore`. Two history cases hold the rule for `associatedKeys`.

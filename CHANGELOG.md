@@ -9,6 +9,39 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); newest first.
 Nothing in this section is published. A release publishes all six packages together, at one
 version.
 
+### Fixed: principal evidence with a signature in upper-case hex gives no authority (issue #275)
+
+- What was wrong: the principal reads verified with `verifyDelta` / `verify_delta`, which decode
+  hex in either case. SPEC-1 ERRATA D19 says that only lowercase hex verifies.
+- So a delegation whose detached signature was rewritten in upper case gave authority. The same
+  fault held for a binding, a succession, a revocation and a counter-negation.
+- Who was affected: `resolvePrincipal`, `authorsForPrincipal`, `associatedKeys`, each `actsFor`
+  lowering and each principal materialization, over a reactor or a set that holds such a row. The
+  loose entry gate and the stores already refuse it.
+- Evidence, and each negation that `sameAuthor` or `rootOrSameAuthor` honors, now counts only when
+  `verifyCanonicalDelta` / `verify_canonical_delta` answers `verified`.
+- ⚠️ A revocation in upper-case hex no longer revokes, and such a counter-negation no longer
+  restores. SPEC-14 ERRATA P2 gives the reasons.
+- Not changed: `verifyDelta`, `verify_delta`, the bundle entry gate and how a stored row opens
+  (issue #272). A copy of a revocation in upper-case hex that enters through one of those before
+  the true copy makes the true copy a duplicate, so the revocation has no effect there.
+- Five new cases and two history cases in `vectors/principal/evidence.json`.
+
+### Fixed: a set refuses a forged object whose id it already holds (issue #276)
+
+- What was wrong: `DeltaSet.add` looked the id up before it checked the id against the claims. An
+  object with the id of a held delta and other claims got the answer of a duplicate: `false` in
+  TypeScript, `Ok(false)` in Rust. The held delta did not change.
+- The set now checks the id first. Such an object is refused in either order of arrival, as SPEC-2
+  §4.3 says. Only a second valid copy of a held delta is a duplicate.
+- ⚠️ `add`, `DeltaSet.from` / `from_deltas` and their callers now throw, or return an error, for
+  such an object. A caller that fed a set from an unchecked source must handle it.
+- Cost: adding a second copy of a held delta now hashes its claims once. `merge`, `fork` and
+  `federate` carry members of a set that already checked them. Rust hashed each carried member
+  again; it no longer does. TypeScript never did.
+- New reject `forged-held-id-rejected` in `vectors/l1-eval/eval-setalgebra.json`. Python, Go,
+  Haskell and Elixir already refused it.
+
 ### Fixed: a reading order with an `aliased` match is refused, statically, in every witness (issue #258)
 
 - What was wrong: a reading may order by `byPred` with an `aliased` match. A reading has no

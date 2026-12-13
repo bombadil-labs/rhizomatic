@@ -62,7 +62,8 @@ in forward and reverse ingest order. Author aliases in expected results resolve 
 and compare after sorting by author id. A delta with `"verdict": "invalid"` spells its signature
 or its author key in upper-case hex, so its verification answers `invalid` (SPEC-1 ERRATA D19). It
 is not evidence (SPEC-14 ERRATA P2). A copy with an upper-case signature has the id of its
-original. No case holds both.
+original. No case holds both. A store refuses an upper-case signature at append (SPEC-18 §4.12
+reading 20), so a store-backed run of these cases has no scope to read.
 
 ## Bringing up a new witness (the L0 path)
 

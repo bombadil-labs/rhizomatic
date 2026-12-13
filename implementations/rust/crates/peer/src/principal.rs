@@ -12,7 +12,7 @@ use crate::reactor::Reactor;
 use crate::resolution::{Order, Policy, Schema};
 use crate::schema::SchemaRegistry;
 use crate::set::{negation_reader, DeltaSet, DeltaSource};
-use crate::sign::{verify_delta, Verification};
+use crate::sign::{verify_canonical_delta, Verification};
 use crate::types::{Delta, Primitive, Target};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,8 +134,15 @@ fn exact(fields: &BTreeMap<&str, &Target>, roles: &[&str]) -> bool {
             .all(|role| *role == "principal" || *role == "kind" || roles.contains(role))
 }
 
+/// The whole SPEC-1 §5 rule. Evidence, a revocation or a counter-negation with its signature or
+/// author key in upper-case hex does not count (SPEC-14 ERRATA P2, issue #275); the legacy
+/// `verify_delta` would accept it.
+fn evidence_signature_holds(delta: &Delta) -> bool {
+    verify_canonical_delta(delta) == Verification::Verified
+}
+
 fn parse_evidence<'a>(delta: &'a Delta, root: &str) -> Option<Evidence<'a>> {
-    if verify_delta(delta) != Verification::Verified {
+    if !evidence_signature_holds(delta) {
         return None;
     }
     let mut fields = BTreeMap::<&str, &Target>::new();
@@ -222,7 +229,7 @@ fn permits(policy: ScopePolicy, edge_scope: &str, request: &str) -> bool {
 }
 
 fn suppresses(policy: PrincipalSuppression, root: &str, negation: &Delta, target: &Delta) -> bool {
-    verify_delta(negation) == Verification::Verified
+    evidence_signature_holds(negation)
         && (negation.claims.author == target.claims.author
             || (policy == PrincipalSuppression::RootOrSameAuthor && negation.claims.author == root))
 }

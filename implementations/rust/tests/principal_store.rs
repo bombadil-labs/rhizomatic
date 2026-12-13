@@ -58,6 +58,18 @@ fn members_of(case: &Value, named: &BTreeMap<String, Delta>) -> Vec<Delta> {
         .collect()
 }
 
+/// A store keeps a signature only as 128 lowercase hex characters (SPEC-18 §4.12 reading 20), so
+/// a case with another spelling has no scope to read. Its Reactor run is in
+/// `principal_vectors.rs`.
+fn storable(delta: &Delta) -> bool {
+    delta.sig.as_deref().is_none_or(|sig| {
+        sig.len() == 128
+            && sig
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
 fn reactor_of(deltas: &[Delta]) -> Reactor {
     let mut reactor = Reactor::new();
     for delta in deltas {
@@ -235,9 +247,14 @@ fn every_authority_case_resolves_from_the_scope_of_the_root_alone() {
     let keys = v["keys"].as_object().unwrap();
     let cases = v["cases"].as_array().unwrap();
     assert!(cases.len() >= 43, "the vector lost cases");
+    let mut not_stored = Vec::new();
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let members = members_of(case, &named);
+        if !members.iter().all(storable) {
+            not_stored.push(name);
+            continue;
+        }
         let root = root_of(&v, case);
         let key = keys[case["key"].as_str().unwrap()].as_str().unwrap();
         let options = options_of(&v, case);
@@ -291,6 +308,15 @@ fn every_authority_case_resolves_from_the_scope_of_the_root_alone() {
             "{name}"
         );
     }
+    assert_eq!(
+        not_stored,
+        [
+            "uppercase-sig-delegation-gives-no-authority",
+            "uppercase-sig-binding-gives-no-association",
+            "uppercase-sig-revocation-does-not-revoke",
+            "uppercase-sig-counter-does-not-restore",
+        ]
+    );
 }
 
 #[test]
@@ -301,9 +327,14 @@ fn history_reads_from_the_scope_of_the_root_alone() {
     let root = default_root(&v);
     let history = v["history"].as_array().unwrap();
     assert!(history.len() >= 2, "the vector lost history cases");
+    let mut not_stored = Vec::new();
     for case in history {
         let name = case["name"].as_str().unwrap();
         let members = members_of(case, &named);
+        if !members.iter().all(storable) {
+            not_stored.push(name);
+            continue;
+        }
         let now = case["now"].as_f64().unwrap();
         let loaded = load_peer(&members);
         let source = fetch(loaded.peer.as_ref(), &[root]);
@@ -340,6 +371,13 @@ fn history_reads_from_the_scope_of_the_root_alone() {
             "{name}"
         );
     }
+    assert_eq!(
+        not_stored,
+        [
+            "uppercase-sig-binding-has-no-history",
+            "uppercase-sig-revocation-leaves-history-standing",
+        ]
+    );
 }
 
 /// One peer holds the whole fixture set, so every case reads its own root among the evidence of
@@ -349,12 +387,7 @@ fn every_case_answers_the_same_with_the_whole_vector_loaded_beside_it() {
     let v = vector();
     let named = fixtures(&v);
     let keys = v["keys"].as_object().unwrap();
-    // A delta in an upper-case signature has the id of its original, so the set holds the first.
-    let mut by_id = BTreeMap::<&str, &Delta>::new();
-    for delta in named.values() {
-        by_id.entry(&delta.id).or_insert(delta);
-    }
-    let all: Vec<Delta> = by_id.into_values().cloned().collect();
+    let all: Vec<Delta> = named.values().filter(|d| storable(d)).cloned().collect();
     let loaded = load_peer(&all);
     let whole = reactor_of(&all);
     for case in v["cases"].as_array().unwrap() {

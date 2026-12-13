@@ -4313,16 +4313,18 @@
       for (const [id, delta] of other.byId) if (!s.byId.has(id)) s.byId.set(id, delta);
       return s;
     }
-    // Idempotent insert; returns false when the id was already present. Verifies content
-    // addressing on the way in (P6): a delta whose id does not recompute is rejected, never
-    // repaired (SPEC-4 §2) — set semantics depend on true ids. The set holds the own copy of the
-    // delta (`ownDelta`), not the caller's object; `get` answers that copy.
+    // Idempotent insert; returns false for a second valid copy of a held delta, and the held copy
+    // stays. Verifies content addressing on the way in (P6): a delta whose id does not recompute is
+    // rejected, never repaired (SPEC-4 §2) — set semantics depend on true ids. The id check comes
+    // before the lookup, so a forged object with a held id is refused, not called a duplicate
+    // (SPEC-2 §4.3, issue #276). The set holds the own copy of the delta (`ownDelta`), not the
+    // caller's object; `get` answers that copy.
     add(delta) {
       const own = ownDelta(delta);
-      if (this.byId.has(own.id)) return false;
       if (idOfOwn(own.claims) !== own.id) {
         throw new Error(`delta id ${own.id} does not match its claims (content addressing, P6)`);
       }
+      if (this.byId.has(own.id)) return false;
       this.byId.set(own.id, own);
       return true;
     }
