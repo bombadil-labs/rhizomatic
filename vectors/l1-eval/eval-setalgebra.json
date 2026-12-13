@@ -1,5 +1,5 @@
 {
-  "note": "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time). A reject with `root` is evaluated at that root. A reject with `forgedDelta` adds that delta, with its given id, to the fixture: the set must refuse it on insert (SPEC-2 §4.3).",
+  "note": "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time). A reject with `root` is evaluated at that root. A reject with `forgedDelta` adds that delta, with its given id, to the fixture: the set must refuse it on insert (SPEC-2 §4.3), after the fixture deltas and before them.",
   "fixture": {
     "note": "identical to eval-basic.json — the same 8 content-addressed deltas",
     "deltas": [
@@ -406,6 +406,33 @@
             {
               "role": "value",
               "target": "cyberpunk"
+            }
+          ]
+        }
+      },
+      "term": "input"
+    },
+    {
+      "name": "forged-held-id-rejected",
+      "spec": "SPEC-2 §4.3 (sets verify every id on insert) / SPEC-4 §2 (reject, never repair) / issue #276",
+      "reason": "`forgedDelta` has the id of `d1-title-matrix`, which the fixture holds, and the claims of `d2-title-reloaded`. It is not a duplicate: only a second valid copy of a held delta is one. The input set must refuse it after the fixture deltas and before them, and the held delta stays. A set that looks the id up before it checks it reports a duplicate",
+      "forgedDelta": {
+        "id": "1e20c4442e4ade47b142b5d1389c16c7f65c296ec6a9535194fb9c1e026e261505d2",
+        "claims": {
+          "timestamp": 200,
+          "validFrom": 200,
+          "author": "did:key:zBob",
+          "pointers": [
+            {
+              "role": "subject",
+              "target": {
+                "id": "movie:matrix",
+                "context": "title"
+              }
+            },
+            {
+              "role": "value",
+              "target": "Matrix Reloaded"
             }
           ]
         }

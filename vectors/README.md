@@ -59,7 +59,10 @@ associations, and `actsFor` predicate cases are checked by the TypeScript and Ru
 Each case names a subset of the corpus and its expected
 result. A missing case field uses the file's explicit `defaults`; witnesses run the same subset
 in forward and reverse ingest order. Author aliases in expected results resolve through `keys`
-and compare after sorting by author id.
+and compare after sorting by author id. A delta with `"verdict": "invalid"` spells its signature
+or its author key in upper-case hex, so its verification answers `invalid` (SPEC-1 ERRATA D19). It
+is not evidence (SPEC-14 ERRATA P2). A copy with an upper-case signature has the id of its
+original. No case holds both.
 
 ## Bringing up a new witness (the L0 path)
 
@@ -248,7 +251,10 @@ fields that a reject can hold:
   the fixture deltas. Do not recompute the id in the runner. The set MUST refuse it on insert
   (SPEC-2 §4.3, "Sets verify every id on insert"). The runner asserts that the insert itself
   refuses it. A refusal from a later step, such as evaluation, does not pass. A witness whose set
-  is filled inside its evaluator checks that the refusal is the insert's own.
+  is filled inside its evaluator checks that the refusal is the insert's own. Insert it after the
+  fixture deltas, and again before them: the set MUST refuse it in both orders. The given `id` can
+  be the id of a fixture delta (`forged-held-id-rejected`, issue #276). Such an object is not a
+  duplicate, and the held delta stays. Only a second valid copy of a held delta is a duplicate.
 - `now`, `input` (`eval-time.json`): the time of the read and the fixture deltas that it reads.
   Each `now` there is a spelled non-finite number (next section). The read MUST refuse it
   (SPEC-2 §5).

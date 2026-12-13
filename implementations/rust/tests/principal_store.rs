@@ -349,7 +349,12 @@ fn every_case_answers_the_same_with_the_whole_vector_loaded_beside_it() {
     let v = vector();
     let named = fixtures(&v);
     let keys = v["keys"].as_object().unwrap();
-    let all: Vec<Delta> = named.values().cloned().collect();
+    // A delta in an upper-case signature has the id of its original, so the set holds the first.
+    let mut by_id = BTreeMap::<&str, &Delta>::new();
+    for delta in named.values() {
+        by_id.entry(&delta.id).or_insert(delta);
+    }
+    let all: Vec<Delta> = by_id.into_values().cloned().collect();
     let loaded = load_peer(&all);
     let whole = reactor_of(&all);
     for case in v["cases"].as_array().unwrap() {

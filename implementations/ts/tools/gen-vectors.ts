@@ -1159,12 +1159,27 @@ if (forgedDelta.id === computeId(parseClaims(forgedClaims)) || fixtureSet.has(fo
   throw new Error("the forged delta must carry an id that is not its own and not a fixture id");
 }
 
+// The same fault with an id that the input set already holds: the id of d1-title-matrix over the
+// claims of d2-title-reloaded (issue #276). A set that looks the id up before it checks it answers
+// "duplicate" for this object.
+const forgedHeldDelta = {
+  id: fx["d1-title-matrix"]!.id,
+  claims: fx["d2-title-reloaded"]!.claims,
+};
+if (
+  !fixtureSet.has(forgedHeldDelta.id) ||
+  forgedHeldDelta.id === computeId(parseClaims(forgedHeldDelta.claims))
+) {
+  throw new Error("the forged delta must carry the id of a fixture delta that is not its own id");
+}
+
 // The §8 fail-closed guards — each MUST be rejected (parse-time: unknown op / wrong operand keys;
 // eval-time: HView operand, E9; insert-time: a delta whose id does not match its claims), never
 // partially evaluated. Verified at generation time so a regenerated vector can never silently ship
 // a "reject" term that actually evaluates. A reject that names a `root` is evaluated at that root,
 // so that the sort check, not the missing root of E9, refuses it (issue #260). A reject that names
-// a `forgedDelta` adds it, with its given id, to the fixture before the evaluation.
+// a `forgedDelta` adds it, with its given id, to the fixture before the evaluation. The set must
+// refuse it after the fixture deltas and before them (issue #276).
 const setAlgRejects: Array<{
   name: string;
   spec: string;
@@ -1221,22 +1236,34 @@ const setAlgRejects: Array<{
     forgedDelta,
     term: "input",
   },
+  {
+    name: "forged-held-id-rejected",
+    spec: "SPEC-2 §4.3 (sets verify every id on insert) / SPEC-4 §2 (reject, never repair) / issue #276",
+    reason:
+      "`forgedDelta` has the id of `d1-title-matrix`, which the fixture holds, and the claims of `d2-title-reloaded`. It is not a duplicate: only a second valid copy of a held delta is one. The input set must refuse it after the fixture deltas and before them, and the held delta stays. A set that looks the id up before it checks it reports a duplicate",
+    forgedDelta: forgedHeldDelta,
+    term: "input",
+  },
 ];
 const NOW_LATE = 1_000_000_000_000_000;
-const setAlgInput = (forged?: { id: string; claims: unknown }): DeltaSet =>
-  DeltaSet.from([
-    ...fixtureSet,
-    ...(forged === undefined ? [] : [{ id: forged.id, claims: parseClaims(forged.claims) }]),
-  ]);
+// The inputs that each reject runs over: the fixture, or the fixture and the forged delta in each
+// order of arrival.
+const setAlgInputs = (forged?: { id: string; claims: unknown }): Array<() => DeltaSet> => {
+  if (forged === undefined) return [() => fixtureSet];
+  const given = { id: forged.id, claims: parseClaims(forged.claims) };
+  return [() => DeltaSet.from([...fixtureSet, given]), () => DeltaSet.from([given, ...fixtureSet])];
+};
 for (const r of setAlgRejects) {
-  let rejected = false;
-  try {
-    evalTerm(parseTerm(r.term), setAlgInput(r.forgedDelta), NOW_LATE, r.root);
-  } catch {
-    rejected = true;
-  }
-  if (!rejected) {
-    throw new Error(`set-algebra reject "${r.name}" was accepted; §8 fail-closed is violated`);
+  for (const input of setAlgInputs(r.forgedDelta)) {
+    let rejected = false;
+    try {
+      evalTerm(parseTerm(r.term), input(), NOW_LATE, r.root);
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) {
+      throw new Error(`set-algebra reject "${r.name}" was accepted; §8 fail-closed is violated`);
+    }
   }
 }
 // Controls (issue #260): with the named fault removed, the rest of each changed reject evaluates.
@@ -1260,7 +1287,7 @@ evalTerm(
 );
 
 const setAlgOut = {
-  note: "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time). A reject with `root` is evaluated at that root. A reject with `forgedDelta` adds that delta, with its given id, to the fixture: the set must refuse it on insert (SPEC-2 §4.3).",
+  note: "Set algebra over delta-sets: the first-class `intersect` term op (SPEC-2 §4.9, ERRATA-2 E17), symmetric with `union` (§4.2). `difference` was removed (issue #202, ERRATA-2 E24). Fixture is the eval-basic fixture (same 8 content-addressed deltas). `cases` are positive oracles; `rejects` are the §8 fail-closed parity guards (unknown-op / unknown-tag / wrong-sort MUST be rejected, verified at generation time). A reject with `root` is evaluated at that root. A reject with `forgedDelta` adds that delta, with its given id, to the fixture: the set must refuse it on insert (SPEC-2 §4.3), after the fixture deltas and before them.",
   fixture: {
     note: "identical to eval-basic.json — the same 8 content-addressed deltas",
     deltas: Object.entries(fx).map(([name, f]) => ({ name, id: f.id, claims: f.claims })),

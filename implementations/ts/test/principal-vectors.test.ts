@@ -17,7 +17,12 @@ import {
   registerPrincipalMaterialization,
 } from "../packages/peer/src/principal/principal.js";
 import { Reactor } from "../packages/peer/src/reactor/reactor.js";
-import { authorForSeed, signClaims, verifyDelta } from "../packages/algebra/src/delta/sign.js";
+import {
+  authorForSeed,
+  signClaims,
+  verifyCanonicalDelta,
+  verifyDelta,
+} from "../packages/algebra/src/delta/sign.js";
 import { evalTerm, resultCanonicalHex } from "../packages/algebra/src/resolve/eval.js";
 import type { Term } from "../packages/algebra/src/resolve/eval.js";
 import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
@@ -31,7 +36,13 @@ const vector = JSON.parse(
   readFileSync(resolve(here, "../../../vectors/principal/evidence.json"), "utf8"),
 ) as {
   keys: Record<string, string>;
-  deltas: Array<{ name: string; id: string; sig?: string; claims: unknown }>;
+  deltas: Array<{
+    name: string;
+    id: string;
+    sig?: string;
+    verdict?: "invalid";
+    claims: unknown;
+  }>;
   cases: Array<{
     name: string;
     members: string[];
@@ -81,10 +92,18 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
 
   it("pins every content address and detached signature", () => {
     expect(named.size).toBe(vector.deltas.length);
-    for (const delta of named.values()) {
-      expect(computeId(delta.claims)).toBe(delta.id);
-      expect(verifyDelta(delta)).toBe(delta.sig === undefined ? "unsigned" : "verified");
+    for (const { name, verdict } of vector.deltas) {
+      const delta = named.get(name)!;
+      expect(computeId(delta.claims), name).toBe(delta.id);
+      expect(verifyCanonicalDelta(delta), name).toBe(
+        verdict ?? (delta.sig === undefined ? "unsigned" : "verified"),
+      );
+      // Only the spelling of a delta with verdict "invalid" is wrong (SPEC-1 ERRATA D19): the
+      // legacy verifier, which decodes either case, accepts its bytes. So a reactor holds it, and
+      // only the principal read can refuse it.
+      if (verdict === "invalid") expect(verifyDelta(delta), name).toBe("verified");
     }
+    expect(vector.deltas.filter((d) => d.verdict === "invalid").length).toBe(6);
   });
 
   it("pins every referenced subset and author alias in both ingest orders", () => {

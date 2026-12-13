@@ -883,6 +883,160 @@
       }
     },
     {
+      "name": "userDelegationUppercaseSig",
+      "id": "1e2020693b22bd3ec0b6d5dbb500bc2c84a9e85898d1b7c8b1b8940b77c099d5792b",
+      "sig": "D3A9DD0CB27F738F2090086A08E0C4497F2FA14788AFC1AB917E0CEDC12C74E921221ED32E5AEB780C460BF9DD313AA8EDE8A7958168491827498E79734A4B00",
+      "verdict": "invalid",
+      "claims": {
+        "timestamp": 1000,
+        "validFrom": 0,
+        "validUntil": 50,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "delegation"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          },
+          {
+            "role": "scope",
+            "target": "ada"
+          },
+          {
+            "role": "delegable",
+            "target": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "bindingUserKeyUppercaseSig",
+      "id": "1e2027f878b8101b74e6449f623b94fd2fbd3c7d177e7268a67e8ccc484d7d61f903",
+      "sig": "11A16E551C58953DBB45BD7BD60F745EFB0FA8EC047A5D20009EB1E2DF066ECD10EAB0A0715A135333C08EF960211E7B097CBB9D7861320FE06CEA3BC5C72300",
+      "verdict": "invalid",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "validUntil": 50,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "binding"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+          }
+        ]
+      }
+    },
+    {
+      "name": "negateConnectionByRootUppercaseSig",
+      "id": "1e20c551de626cbe579ec64c2dc81c25ce307e53153b2e3e4cb9eec3df2131a819ab",
+      "sig": "DE8D369A93AF5984637DC162364AB694FA0F98A3FFE19174BB30A6951BA7C0AB3091958224800F0118967030989D168D910C3084045DF5577C23B1E7FEDD4406",
+      "verdict": "invalid",
+      "claims": {
+        "timestamp": 12,
+        "validFrom": 12,
+        "validUntil": 19,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "negates",
+            "target": {
+              "delta": "1e202767f0f4d1f2b6706f971789df809f134811bacfaad29690f4750b3819f6cd3f"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "counterRootByRootUppercaseSig",
+      "id": "1e20b1d809daa153e0fef5d0434af1d78b593e40bfbe77cce32771bb9c4177e913a7",
+      "sig": "B38F3F1EE070CF00E554573FB992A97B7C3E59B933577FDB3AC0E0CE3323322720F7B643EE81375A61DDCAA079F3E9069F31708F72E3589BB932AD2E41ACC900",
+      "verdict": "invalid",
+      "claims": {
+        "timestamp": 14,
+        "validFrom": 14,
+        "validUntil": 19,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "negates",
+            "target": {
+              "delta": "1e20c551de626cbe579ec64c2dc81c25ce307e53153b2e3e4cb9eec3df2131a819ab"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "negateBindingUppercaseSig",
+      "id": "1e2098794d8fda75f542be323a367553ced7d4f73f0a8bf0d1b9983c1bb80c34baa5",
+      "sig": "10893733CD6044FB7124A9BCAFCDCE5330B35D94A51B7C916AEA36A2026F8404F98C7B68B6CDE81EC5D3D6E14C6B8E840A3DE2D56D7F006340D48B22537ADC0F",
+      "verdict": "invalid",
+      "claims": {
+        "timestamp": 25,
+        "validFrom": 25,
+        "validUntil": 45,
+        "author": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "pointers": [
+          {
+            "role": "negates",
+            "target": {
+              "delta": "1e2027f878b8101b74e6449f623b94fd2fbd3c7d177e7268a67e8ccc484d7d61f903"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "claimedConnectionBindingUppercaseAuthor",
+      "id": "1e20603f426065174830f119a36f7c497ef617ef9f2fce9d4110574c9654dc6e0c77",
+      "sig": "3d1ad54614e8e1f206d4594c6b09fcc990f19862eb81e108b06f8207f7aa3eac480f427bec191ee47fd97ef67b2c33bff7580cb7bcf8febac510731fc2ecd60c",
+      "verdict": "invalid",
+      "claims": {
+        "timestamp": 0,
+        "validFrom": 0,
+        "author": "ed25519:8139770EA87D175F56A35466C34C7ECCCB8D8A91B4EE37A25DF60F5B8FC9B394",
+        "pointers": [
+          {
+            "role": "principal",
+            "target": {
+              "id": "ed25519:8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+              "context": "rhizomatic.principal"
+            }
+          },
+          {
+            "role": "kind",
+            "target": "binding"
+          },
+          {
+            "role": "key",
+            "target": "ed25519:ff57575dc7af8bfc4d0837cc1ce2017b686a88145dc5579a958e3462fe9a908e"
+          }
+        ]
+      }
+    },
+    {
       "name": "teamRootUserFirst",
       "id": "1e207a0655ca6d626d3738f3e853d7c7edb0c13d3b63519637aa85a75aca3aace9ef",
       "sig": "048d620be72463710f6fa1a2b2975f195a92b81a8874eacf3929821ffba95be26122d232947cd24fcb0f2dd98492809941f187161fbf625143d1f88e9ac02a01",
@@ -3298,6 +3452,103 @@
       }
     },
     {
+      "name": "uppercase-sig-delegation-gives-no-authority",
+      "members": [
+        "userDelegationUppercaseSig"
+      ],
+      "key": "userKey",
+      "at": 1,
+      "scope": "ada",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": false,
+        "delegable": false,
+        "authors": [
+          "userRoot"
+        ]
+      }
+    },
+    {
+      "name": "uppercase-sig-binding-gives-no-association",
+      "members": [
+        "bindingUserKeyUppercaseSig"
+      ],
+      "key": "userKey",
+      "at": 1,
+      "scope": "ada",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": false,
+        "delegable": false,
+        "authors": [
+          "userRoot"
+        ]
+      }
+    },
+    {
+      "name": "uppercase-author-claim-is-not-evidence",
+      "members": [
+        "claimedConnectionBindingUppercaseAuthor"
+      ],
+      "key": "connection",
+      "at": 1,
+      "scope": "ada",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": false,
+        "delegable": false,
+        "authors": [
+          "userRoot"
+        ]
+      }
+    },
+    {
+      "name": "uppercase-sig-revocation-does-not-revoke",
+      "members": [
+        "userDelegation",
+        "connectionDelegation",
+        "negateConnectionByRootUppercaseSig"
+      ],
+      "key": "connection",
+      "at": 12,
+      "scope": "ada:journal",
+      "scopePolicy": "prefix",
+      "suppression": "rootOrSameAuthor",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": true,
+        "delegable": false,
+        "authors": [
+          "userRoot",
+          "userKey",
+          "connection"
+        ]
+      }
+    },
+    {
+      "name": "uppercase-sig-counter-does-not-restore",
+      "members": [
+        "userDelegation",
+        "connectionDelegation",
+        "negateConnectionByRoot",
+        "counterRootByRootUppercaseSig"
+      ],
+      "key": "connection",
+      "at": 14,
+      "scope": "ada:journal",
+      "scopePolicy": "prefix",
+      "suppression": "rootOrSameAuthor",
+      "expected": {
+        "grade": "unresolved",
+        "authorized": false,
+        "delegable": false,
+        "authors": [
+          "userRoot",
+          "userKey"
+        ]
+      }
+    },
+    {
       "name": "authority-paths-one-per-final-edge",
       "members": [
         "teamRootUserFirst",
@@ -3630,6 +3881,42 @@
           "negated": true
         }
       ]
+    },
+    {
+      "name": "uppercase-sig-binding-has-no-history",
+      "members": [
+        "bindingUserKeyUppercaseSig"
+      ],
+      "now": 30,
+      "expected": [
+        {
+          "key": "userRoot",
+          "via": [],
+          "negated": false
+        }
+      ]
+    },
+    {
+      "name": "uppercase-sig-revocation-leaves-history-standing",
+      "members": [
+        "bindingUserKey",
+        "negateBindingUppercaseSig"
+      ],
+      "now": 30,
+      "expected": [
+        {
+          "key": "userKey",
+          "via": [
+            "bindingUserKey"
+          ],
+          "negated": false
+        },
+        {
+          "key": "userRoot",
+          "via": [],
+          "negated": false
+        }
+      ]
     }
   ],
   "predicates": [
@@ -3704,5 +3991,5 @@
       "missingResolverMustThrow": true
     }
   ],
-  "note": "Expected decisions are curated from SPEC-14, not computed by the generator. Case members name signed deltas above. Query output author aliases are sets; witnesses compare them after sorting by author id. Implementations must run every case in forward and reverse ingest order."
+  "note": "Expected decisions are curated from SPEC-14, not computed by the generator. Case members name signed deltas above. A delta with `verdict` invalid spells its signature or its author key in upper-case hex (SPEC-1 ERRATA D19). A copy with an upper-case signature has the id of the original, so no case holds both. Query output author aliases are sets; witnesses compare them after sorting by author id. Implementations must run every case in forward and reverse ingest order."
 }

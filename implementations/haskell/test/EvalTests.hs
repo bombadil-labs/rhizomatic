@@ -23,7 +23,7 @@ import Rhizomatic.Term
 l1Suites :: [(String, IO [Test])]
 l1Suites =
   [ ("l1/eval-basic", casesFile "l1-eval/eval-basic.json" ["fixture", "cases"]),
-    ("l1/eval-setalgebra", rejectsFile "l1-eval/eval-setalgebra.json" ["fixture", "cases", "rejects"] 6),
+    ("l1/eval-setalgebra", rejectsFile "l1-eval/eval-setalgebra.json" ["fixture", "cases", "rejects"] 7),
     ("l1/eval-parse-errors", parseErrorsFile),
     ("l1/eval-strict-keys", rejectsFile "l1-eval/eval-strict-keys.json" ["rejects"] 24),
     ("l1/eval-hview", casesFile "l1-eval/eval-hview.json" ["fixture", "cases"]),
@@ -587,6 +587,7 @@ rejectWant n = case n of
   -- the sort check can refuse the term.
   "intersect-hview-operand-rejected" -> Just (AtEval "DSet-sort")
   "forged-id-rejected" -> Just AtInsert
+  "forged-held-id-rejected" -> Just AtInsert
   "product-op-rejected" -> Just (AtParse UnknownOp)
   "join-op-rejected" -> Just (AtParse UnknownOp)
   "nested-product-rejected" -> Just (AtParse UnknownOp)
@@ -643,8 +644,14 @@ casesOf keys file = pure . guarded keys file $ case (,) <$> registryOf file <*> 
         claims <- claimsFromJson cj
         fid <- maybe (Left "forgedDelta without id") Right (field "id" fj >>= textOf)
         Right (Just (Delta fid claims Nothing))
+    refused deltas = case mkDSetE deltas of
+      Left err
+        | "content address" `isInfixOf` err -> Right ()
+        | otherwise -> Left ("refused for another reason: " ++ err)
+      Right _ -> Left "the set accepted the forged delta"
     negative reg ds c =
       let n = "reject/" ++ nameOf c
+          held = M.elems (dsetMap ds)
        in case (rejectWant (nameOf c), ownRegistry reg c, field "term" c) of
             (Nothing, _, _) -> failure n "the runner has no expectation for this reject"
             (_, Left err, _) -> failure n ("its own schemas do not build: " ++ err)
@@ -652,11 +659,10 @@ casesOf keys file = pure . guarded keys file $ case (,) <$> registryOf file <*> 
             (Just AtInsert, _, Just _) -> case forgedOf c of
               Left err -> failure n err
               Right Nothing -> failure n "an insert reject without forgedDelta"
-              Right (Just f) -> case mkDSetE (M.elems (dsetMap ds) ++ [f]) of
-                Left err
-                  | "content address" `isInfixOf` err -> ok n
-                  | otherwise -> failure n ("refused for another reason: " ++ err)
-                Right _ -> failure n "the set accepted the forged delta"
+              -- The set refuses it after the fixture deltas and before them (issue #276).
+              Right (Just f) -> case mapM_ refused [held ++ [f], f : held] of
+                Left err -> failure n err
+                Right () -> ok n
             (Just want, Right reg', Just tj) -> case (want, parseTerm tj) of
               (AtParse k, Left pe)
                 | peKind pe /= k -> failure n ("refused at parse with " ++ show (peKind pe) ++ ", want " ++ show k ++ ": " ++ peMsg pe)

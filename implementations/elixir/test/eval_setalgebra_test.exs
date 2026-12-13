@@ -15,7 +15,7 @@ defmodule Rhizomatic.EvalSetalgebraTest do
 
   # The stage of each reject (GUESSES G30). The HView-operand reject names its
   # root, so its group succeeds and the sort check is what fails (issue #260).
-  # The forged-id reject must fail when the evaluator inserts its input into
+  # The forged-id rejects must fail when the evaluator inserts its input into
   # its set, with the insert's own refusal (SPEC-2 §4.3).
   @stages %{
     "unknown-op-rejected" => :parse,
@@ -23,7 +23,8 @@ defmodule Rhizomatic.EvalSetalgebraTest do
     "intersect-missing-operand-rejected" => :parse,
     "intersect-hview-operand-rejected" => :eval,
     "removed-difference-rejected" => :parse,
-    "forged-id-rejected" => :insert
+    "forged-id-rejected" => :insert,
+    "forged-held-id-rejected" => :insert
   }
 
   test "eval-setalgebra: each reject has a stage, and each stage a reject" do
@@ -35,7 +36,9 @@ defmodule Rhizomatic.EvalSetalgebraTest do
     @r r
     test "eval-setalgebra reject: #{r["name"]}" do
       stage = Map.fetch!(@stages, @r["name"])
+      # A forged delta is refused in either order of arrival (issue #276).
       V.rejects!(@r["term"], stage, @deltas ++ forged(@r), root: @r["root"])
+      V.rejects!(@r["term"], stage, forged(@r) ++ @deltas, root: @r["root"])
     end
   end
 

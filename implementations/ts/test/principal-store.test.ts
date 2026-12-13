@@ -150,7 +150,10 @@ describe("principal reads over a fetched scope (SPEC-14 over SPEC-18)", () => {
   it("answers the same with every delta of the vector loaded beside each case", async () => {
     // One peer holds the whole fixture set, so every case reads its own root among the evidence
     // of the other root. The Reactor over the same whole set is the oracle.
-    const all = [...named.values()];
+    // A delta in an upper-case signature has the id of its original, so the set holds the first.
+    const byId = new Map<string, Delta>();
+    for (const delta of named.values()) if (!byId.has(delta.id)) byId.set(delta.id, delta);
+    const all = [...byId.values()];
     const { peer } = await loadPeer(all);
     const whole = reactorOf(all);
     for (const c of vector.cases) {

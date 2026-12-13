@@ -13,7 +13,9 @@ use rhizomatic::principal::{
 };
 use rhizomatic::reactor::{IngestResult, Reactor};
 use rhizomatic::schema::{HyperSchema, SchemaRegistry};
-use rhizomatic::sign::{author_for_seed, sign_claims, verify_delta, Verification};
+use rhizomatic::sign::{
+    author_for_seed, sign_claims, verify_canonical_delta, verify_delta, Verification,
+};
 use rhizomatic::term_io::{term_hash, term_to_json};
 use rhizomatic::term_json::parse_term;
 use rhizomatic::types::{Claims, Delta, EntityRef, Pointer, Primitive, Target};
@@ -254,6 +256,7 @@ fn principal_predicates_lower_through_an_explicit_resolver() {
 fn principal_fixture_ids_signatures_and_references() {
     let v = vector();
     let mut named = BTreeMap::<String, Delta>::new();
+    let mut invalid_spellings = 0;
     for entry in v["deltas"].as_array().unwrap() {
         let name = entry["name"].as_str().unwrap();
         let claims = parse_claims(&entry["claims"]).unwrap();
@@ -265,17 +268,36 @@ fn principal_fixture_ids_signatures_and_references() {
             claims,
             sig: sig.clone(),
         };
+        let invalid = match entry["verdict"].as_str() {
+            None => false,
+            Some("invalid") => true,
+            Some(other) => panic!("fixture {name}: unknown verdict {other}"),
+        };
         assert_eq!(
-            verify_delta(&delta),
-            if sig.is_some() {
+            verify_canonical_delta(&delta),
+            if invalid {
+                Verification::Invalid
+            } else if sig.is_some() {
                 Verification::Verified
             } else {
                 Verification::Unsigned
             },
             "fixture {name}"
         );
+        // Only the spelling of a delta with verdict "invalid" is wrong (SPEC-1 ERRATA D19): the
+        // legacy verifier, which decodes either case, accepts its bytes. So a reactor holds it,
+        // and only the principal read can refuse it.
+        if invalid {
+            assert_eq!(
+                verify_delta(&delta),
+                Verification::Verified,
+                "fixture {name}"
+            );
+            invalid_spellings += 1;
+        }
         assert!(named.insert(name.to_string(), delta).is_none());
     }
+    assert_eq!(invalid_spellings, 6);
 
     let keys = v["keys"].as_object().unwrap();
     let mut case_names = BTreeSet::new();
