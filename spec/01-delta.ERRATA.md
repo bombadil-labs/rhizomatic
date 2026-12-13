@@ -254,11 +254,17 @@ now. Journal and state readers call them on stored rows, so a change could refus
 opens today. The whole rule is `verifyCanonicalDelta` and `verify_canonical_delta`. Each of the two
 witnesses reads the L0 cases through it.
 
-**What the rule covers at admission.** The loose entry gate (SPEC-6 vNext §2 step 1) uses the
-whole rule, so it refuses every other form. Two paths are not covered. The bundle entry gate still
-uses the legacy verifier, so a signed manifest or member in upper-case hex can enter that way. A
-journal that already holds such a row still opens, and its source capture answers
-`source-unavailable`. Whether the legacy verifiers and the bundle gate change is open.
+**What the rule covers at admission (amended 2026-12-13, issues #272 and #275).** Each path that
+takes an offered delta uses the whole rule:
+
+- the loose and the bundle entry gate (SPEC-6 vNext §2 step 1);
+- `ingest`, `ingestBatch` and `ingestBundle` of a reactor (SPEC-4 §2), and so the v0 sync wire.
+
+Before this amendment, the bundle gate and the reactor used the legacy verifier. A copy in
+upper-case hex that arrived first took the id, and the true delta was a duplicate.
+
+One path is not covered. A journal that already holds such a row still opens, and its source
+capture answers `source-unavailable`. Whether the legacy verifiers change is open (issue #272).
 
 **Principal reads (2026-12-13, issue #275).** A principal read uses the whole rule, for evidence
 and for each negation that a portable suppression policy honors (SPEC-14 ERRATA P2).

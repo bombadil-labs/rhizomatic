@@ -1,6 +1,6 @@
 // Lower the serializable actsFor predicate through an explicit principal resolver (SPEC-14 §5).
 import { evalTerm, type EvalResult } from "rhizomatic-algebra";
-import { Reactor } from "../reactor/reactor.js";
+import { holdRows, Reactor } from "../reactor/reactor.js";
 import type { DeltaSet } from "rhizomatic-algebra";
 import type { SchemaRegistry } from "rhizomatic-algebra";
 import type { Order, Policy, Schema, Term } from "rhizomatic-algebra";
@@ -20,11 +20,10 @@ export type PrincipalResolver = (
 export function principalResolver(suppression: PrincipalSuppression): PrincipalResolver {
   return (input, root, policy, at) => {
     const reactor = new Reactor();
-    for (const delta of input) {
-      const result = reactor.ingest(delta);
-      if (result.status !== "accepted")
-        throw new Error("principal input contains an invalid delta");
-    }
+    // The set already holds these rows. One in upper-case hex, from an old journal, does not make
+    // the read fail; the read ignores it (SPEC-14 ERRATA P2).
+    if (holdRows(reactor, input).status === "rejected")
+      throw new Error("principal input contains an invalid delta");
     return authorsForPrincipal(reactor, root, {
       at,
       now: at,

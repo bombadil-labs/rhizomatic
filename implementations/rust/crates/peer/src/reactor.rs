@@ -13,7 +13,7 @@ use crate::resolution::{view_canonical_hex, View};
 use crate::schema::SchemaRegistry;
 pub use crate::set::NegationReader;
 use crate::set::{negation_reader, DeltaSet};
-use crate::sign::{verify_delta, Verification};
+use crate::sign::{verify_canonical_delta, verify_delta, Verification};
 use crate::types::{Delta, Primitive, Target};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,16 +92,20 @@ impl Reactor {
         self.membership_revision
     }
 
-    /// Validate -> persist -> index. Idempotent by id; rejected deltas leave no trace (V3).
+    /// Validate -> persist -> index. Idempotent by id; rejected deltas leave no trace (V3). A
+    /// delta is checked before its id is looked up, so only a valid copy of a held delta is a
+    /// duplicate.
+    ///
+    /// An offered delta needs the whole rule of SPEC-1 §5: a `sig` or an author key in upper-case
+    /// hex does not verify (ERRATA D19). Anyone can write such a copy of a signed delta, with the
+    /// same id. If it took the id, the true delta would be a duplicate, and the arrival order
+    /// would decide what the reactor holds (SPEC-4 §2).
     pub fn ingest(&mut self, delta: Delta) -> IngestResult {
-        if self.set.contains(&delta.id) {
-            return IngestResult::Duplicate;
-        }
         // A present signature must verify; unsigned deltas remain legal at L1 (D9).
-        if delta.sig.is_some() && verify_delta(&delta) != Verification::Verified {
+        if delta.sig.is_some() && verify_canonical_delta(&delta) != Verification::Verified {
             return IngestResult::Rejected("signature does not verify".to_string());
         }
-        // add() recomputes the content address and runs L1 validation.
+        // add() recomputes the content address and runs L1 validation, then looks the id up.
         match self.set.add(delta.clone()) {
             Ok(true) => {}
             Ok(false) => return IngestResult::Duplicate,
@@ -532,10 +536,22 @@ impl Reactor {
     /// delta, including a duplicate, is verified here. Bundle coverage remains the caller's
     /// admission obligation.
     pub fn ingest_batch(&mut self, deltas: &[Delta]) -> IngestResult {
+        self.install(deltas, verify_canonical_delta)
+    }
+
+    /// Installs rows that the host already holds, such as the members of an opened journal's set.
+    /// It checks them as `ingest_batch` does, with one difference: it takes a `sig` or an author
+    /// key in upper-case hex, because an old journal can hold one and must still open (SPEC-1
+    /// ERRATA D19). An offered delta never comes this way.
+    pub(crate) fn hold_rows(&mut self, rows: &[Delta]) -> IngestResult {
+        self.install(rows, verify_delta)
+    }
+
+    fn install(&mut self, deltas: &[Delta], verify: fn(&Delta) -> Verification) -> IngestResult {
         let mut fresh: Vec<Delta> = Vec::new();
         let mut seen = BTreeSet::new();
         for d in deltas {
-            if d.sig.is_some() && verify_delta(d) != Verification::Verified {
+            if d.sig.is_some() && verify(d) != Verification::Verified {
                 return IngestResult::Rejected(format!(
                     "batch member {}: signature does not verify",
                     d.id
@@ -562,15 +578,12 @@ impl Reactor {
         IngestResult::Accepted
     }
 
-    /// Manifest-keyed atomic ingestion: validate everything first; all members become visible to
-    /// dispatch in one step, or none do.
+    /// Manifest-keyed atomic ingestion: validate everything first, and before any id is looked up;
+    /// all members become visible to dispatch in one step, or none do.
     pub fn ingest_bundle(&mut self, manifest: Delta, members: &[Delta]) -> IngestResult {
         let mut fresh: Vec<Delta> = Vec::new();
         for d in members.iter().chain(std::iter::once(&manifest)) {
-            if self.set.contains(&d.id) {
-                continue;
-            }
-            if d.sig.is_some() && verify_delta(d) != Verification::Verified {
+            if d.sig.is_some() && verify_canonical_delta(d) != Verification::Verified {
                 return IngestResult::Rejected(format!(
                     "bundle member {}: signature does not verify",
                     d.id
@@ -580,7 +593,9 @@ impl Reactor {
             if let Err(e) = probe.add(d.clone()) {
                 return IngestResult::Rejected(format!("bundle member {}: {e}", d.id));
             }
-            fresh.push(d.clone());
+            if !self.set.contains(&d.id) {
+                fresh.push(d.clone());
+            }
         }
         // The manifest must commit to every supplied member by content address (SPEC-1 §9).
         let committed = manifest_member_ids(&manifest);

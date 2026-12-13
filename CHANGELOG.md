@@ -17,15 +17,40 @@ version.
   fault held for a binding, a succession, a revocation and a counter-negation.
 - Who was affected: `resolvePrincipal`, `authorsForPrincipal`, `associatedKeys`, each `actsFor`
   lowering and each principal materialization, over a reactor or a set that holds such a row. The
-  loose entry gate and the stores already refuse it.
+  loose entry gate and the stores already refused it.
 - Evidence, and each negation that `sameAuthor` or `rootOrSameAuthor` honors, now counts only when
   `verifyCanonicalDelta` / `verify_canonical_delta` answers `verified`.
 - ⚠️ A revocation in upper-case hex no longer revokes, and such a counter-negation no longer
   restores. SPEC-14 ERRATA P2 gives the reasons.
-- Not changed: `verifyDelta`, `verify_delta`, the bundle entry gate and how a stored row opens
-  (issue #272). A copy of a revocation in upper-case hex that enters through one of those before
-  the true copy makes the true copy a duplicate, so the revocation has no effect there.
-- Five new cases and two history cases in `vectors/principal/evidence.json`.
+- Not changed: `verifyDelta`, `verify_delta` and how a stored row opens (issue #272). A journal
+  that already holds a revocation in upper-case hex still opens, and that revocation does not count.
+- Six new cases and two history cases in `vectors/principal/evidence.json`.
+
+### Fixed: a reactor and the bundle gate check a delta before they look its id up (issues #272, #275, #276)
+
+- What was wrong: `Reactor.ingest` and `ingestBundle` looked the id up first. A forged object with
+  a held id got the answer `duplicate`. They and `ingestBatch` also took a signature or an author
+  key in upper-case hex. The bundle entry gate took that spelling too.
+- Anyone can write an upper-case copy of a signed delta, without its key and with the same id. A
+  copy that arrived first took the id, and the true delta was a `duplicate`. So the arrival order
+  decided what the reactor held.
+- All three calls now check the whole delta, then look the id up. SPEC-4 §2 states the rule. The
+  v0 sync wire reaches the reactor through them, so it refuses the copy too.
+- New file `vectors/l2-reactor/ingest.json`, and four cases in `vectors/peer/bundle-entry.json`.
+
+#### ⚠️ Breaking
+
+- `ingest`, `ingestBatch` (`ingest_batch`) and `ingestBundle` (`ingest_bundle`) answer `rejected`
+  for a delta whose `sig` or author key is in upper-case hex. They answered `accepted`, or
+  `duplicate` when they held the id.
+- `ingest` and `ingestBundle` answer `rejected` for an object with a held id that does not check:
+  other claims, or a signature that does not verify. They answered `duplicate`.
+- `bundleEntryStatus` (`bundle_entry_status`) answers `invalid` for a manifest or a signed member
+  in upper-case hex.
+- Migration: a host that fills a reactor from its own old rows must handle `rejected` for such a
+  row. Rewrite its `sig` in lower case first; the id does not change. A delta signed under an
+  upper-case author key has no such repair, because the author is part of the id.
+- Cost: offering a held delta again now checks its id and its signature.
 
 ### Fixed: a set refuses a forged object whose id it already holds (issue #276)
 

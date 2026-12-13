@@ -14,7 +14,7 @@ export {
   validUntilOf,
 } from "./delta/own.js";
 export { holdChecked } from "./delta/set.js";
-export { verifyCanonicalDelta, verifyOwnDelta } from "./delta/sign.js";
+export { verifyCanonicalDelta, verifyOwnCanonicalDelta, verifyOwnDelta } from "./delta/sign.js";
 export { asObject } from "./delta/strict.js";
 export { evalMaterializationTerm } from "./resolve/eval.js";
 export { EvaluationResourceLimit } from "./resolve/evaluation-budget.js";

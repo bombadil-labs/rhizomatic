@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::eval::{eval_term_at, EvalResult, MaskPolicy, Term};
 use crate::pred::{Bindings, Cmp, Field, MatchConst, Pred, PrincipalPolicy, PrincipalPolicyKind};
-use crate::reactor::Reactor;
+use crate::reactor::{IngestResult, Reactor};
 use crate::resolution::{Order, Policy, Schema};
 use crate::schema::SchemaRegistry;
 use crate::set::{negation_reader, DeltaSet, DeltaSource};
@@ -599,10 +599,11 @@ pub fn principal_resolver(
 ) -> impl Fn(&DeltaSet, &str, &PrincipalPolicy, f64) -> Result<Vec<String>, String> {
     move |input, root, policy, at| {
         let mut reactor = Reactor::new();
-        for delta in input.iter() {
-            if reactor.ingest(delta.clone()) != crate::reactor::IngestResult::Accepted {
-                return Err("principal input contains an invalid delta".to_string());
-            }
+        // The set already holds these rows. One in upper-case hex, from an old journal, does not
+        // make the read fail; the read ignores it (SPEC-14 ERRATA P2).
+        let rows: Vec<Delta> = input.iter().cloned().collect();
+        if let IngestResult::Rejected(_) = reactor.hold_rows(&rows) {
+            return Err("principal input contains an invalid delta".to_string());
         }
         let scope_policy = match policy.kind {
             PrincipalPolicyKind::Exact => ScopePolicy::Exact,

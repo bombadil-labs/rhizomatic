@@ -114,14 +114,26 @@ function verifyOwn({ own: delta, id }: { own: Delta; id: string }): Verification
   return "verified";
 }
 
+// SPEC-1 §5 names one spelling of a signed delta's author key and of its `sig` (ERRATA D19).
+function canonicalSpelling(own: Delta): boolean {
+  const sig = ownField(own, "sig");
+  return (
+    /^ed25519:[0-9a-f]{64}$/.test(own.claims.author) &&
+    (sig === undefined || /^[0-9a-f]{128}$/.test(sig))
+  );
+}
+
 /** Strict debug-profile appearance verification; preserves the legacy byte verifier API. */
 export function verifyCanonicalDelta(delta: Delta): Verification {
   const own = ownDelta(delta);
-  const sig = ownField(own, "sig");
-  if (
-    !/^ed25519:[0-9a-f]{64}$/.test(own.claims.author) ||
-    (sig !== undefined && !/^[0-9a-f]{128}$/.test(sig))
-  )
-    return "invalid";
+  if (!canonicalSpelling(own)) return "invalid";
   return verifyOwn({ own, id: idOfOwn(own.claims) });
+}
+
+/**
+ * `verifyCanonicalDelta` on a delta that is already an own copy (`ownDelta`) whose claims hash to
+ * `id`. The package root does not export it; only code that holds such a copy calls it.
+ */
+export function verifyOwnCanonicalDelta(own: Delta, id: string): Verification {
+  return canonicalSpelling(own) ? verifyOwn({ own, id }) : "invalid";
 }

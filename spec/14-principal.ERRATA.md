@@ -92,22 +92,27 @@ count while such a grant does not. The reasons against it:
   too. A rule that honors each negation in another spelling restores authority as well.
 - An unsigned copy of a revocation does not revoke either (`unsigned-root-claim-does-not-revoke`).
 
-**What this does not protect.** The signature is detached, so a copy of a signed revocation in
-another spelling, or with no signature, has the id of the original. Anyone can write that copy
-without the key. A set keeps the first copy of an id. When such a copy enters first, the true
-revocation is a duplicate, and the authority stands. No read can repair that, because the read
-does not see the second copy. So the gates must refuse the copy:
+**A copy in another spelling never blocks the true delta.** The signature is detached, so a copy
+of a signed revocation in upper-case hex has the id of the original. Anyone can write that copy
+without the key. If the copy took the id, the true revocation would be a duplicate, and the
+authority would stand or fall by arrival order. So no path that takes an offered delta accepts the
+copy (SPEC-4 §2, SPEC-1 ERRATA D19). A store refuses a signature that is not lowercase hex
+(SPEC-18 §4.11 reading 20). The case `uppercase-copy-does-not-block-the-true-revocation` offers
+both copies in each order.
 
-- The loose entry gate refuses both copies (SPEC-6 vNext §2 step 1). A store refuses a signature
-  that is not lowercase hex (SPEC-18 §4.11 reading 20).
-- The bundle entry gate, the v0 sync wire and a direct reactor ingest still accept a copy in
-  upper-case hex. Issue #272 holds the bundle gate, the stored rows and the legacy verifiers. No
-  bundle reaches durable state today. Before one can, its gate needs the whole rule.
+**Two residuals.**
 
-**A row that is already held.** A journal or a reactor that holds evidence in upper-case hex still
-opens. That evidence gave authority, or took it away, before this rule. It does neither now.
+- **A row that a journal already holds (issue #272).** Such a journal still opens. Evidence in
+  upper-case hex gave authority, or took it away, before this rule. It does neither now. A held
+  revocation in that spelling does not count, and its id is taken: the true revocation is a
+  duplicate there. No repair exists. Issue #272 holds that decision.
+- **A copy with no signature.** An unsigned delta is legal in a reactor (SPEC-1 ERRATA D9), and it
+  has the same id too. The entry gates refuse it, loose or under the manifest of another author.
+  A direct `ingest` and a v0 bundle accept it. When it arrives first, the true revocation is a
+  duplicate in that reactor. This is older than P2, and P2 does not change it.
 
 Cases in `vectors/principal/evidence.json`, each of which the legacy verifier answers wrong:
 `uppercase-sig-delegation-gives-no-authority`, `uppercase-sig-binding-gives-no-association`,
 `uppercase-author-claim-is-not-evidence`, `uppercase-sig-revocation-does-not-revoke` and
 `uppercase-sig-counter-does-not-restore`. Two history cases hold the rule for `associatedKeys`.
+A reactor refuses these rows, so each witness also runs the cases over a source that holds them.

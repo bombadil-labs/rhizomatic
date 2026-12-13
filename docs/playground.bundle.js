@@ -3466,6 +3466,13 @@
     verifiedSigs.add(key);
     return "verified";
   }
+  function canonicalSpelling(own) {
+    const sig = ownField(own, "sig");
+    return /^ed25519:[0-9a-f]{64}$/.test(own.claims.author) && (sig === void 0 || /^[0-9a-f]{128}$/.test(sig));
+  }
+  function verifyOwnCanonicalDelta(own, id) {
+    return canonicalSpelling(own) ? verifyOwn({ own, id }) : "invalid";
+  }
 
   // packages/algebra/src/syntax/term-analysis.ts
   function termContainsInView(t) {
@@ -5232,19 +5239,23 @@
     return next;
   }
   var reasonOf = (e) => e instanceof Error ? e.message : String(e);
-  function refusal(own) {
+  function refusal(own, verify) {
     let id;
     try {
       id = idOfOwn(own.claims);
     } catch (e) {
       return reasonOf(e);
     }
-    if (ownField(own, "sig") !== void 0 && verifyOwnDelta(own, id) !== "verified")
+    if (ownField(own, "sig") !== void 0 && verify(own, id) !== "verified")
       return "signature does not verify";
     if (id !== own.id) return `delta id ${own.id} does not match its claims (content addressing, P6)`;
     return void 0;
   }
+  var install;
   var Reactor = class {
+    static {
+      install = (reactor, rows) => reactor.installAll(rows, verifyOwnDelta);
+    }
     // The append-only log in arrival order (v0: in-memory; the log is still the truth — V2).
     log = [];
     set = new DeltaSet();
@@ -5257,7 +5268,8 @@
     membershipRevision = 0;
     // value index: role -> canonical primitive key -> { value, ids } (V1: keyed by role)
     valueIndex = /* @__PURE__ */ new Map();
-    // Validate -> persist -> index. Idempotent by id; rejected deltas leave no trace (V3).
+    // Validate -> persist -> index. Idempotent by id; rejected deltas leave no trace (V3). A delta
+    // is checked before its id is looked up, so only a valid copy of a held delta is a duplicate.
     // The reactor reads only the own copy of the delta (`ownDelta`), which the set holds.
     ingest(given) {
       let delta;
@@ -5266,9 +5278,9 @@
       } catch (e) {
         return { status: "rejected", reason: reasonOf(e) };
       }
-      if (this.set.has(delta.id)) return { status: "duplicate" };
-      const reason = refusal(delta);
+      const reason = refusal(delta, verifyOwnCanonicalDelta);
       if (reason !== void 0) return { status: "rejected", reason };
+      if (this.set.has(delta.id)) return { status: "duplicate" };
       holdChecked(this.set, delta);
       this.log.push(delta);
       this.index(delta);
@@ -5672,6 +5684,9 @@
      * duplicates. It does not make a signed bundle; the peer enforces unsigned-member coverage.
      */
     ingestBatch(deltas) {
+      return this.installAll(deltas, verifyOwnCanonicalDelta);
+    }
+    installAll(deltas, verify) {
       const fresh = [];
       const seen = /* @__PURE__ */ new Set();
       let owned;
@@ -5681,7 +5696,7 @@
         return { status: "rejected", reason: `batch member: ${reasonOf(e)}` };
       }
       for (const d of owned) {
-        const reason = refusal(d);
+        const reason = refusal(d, verify);
         if (reason !== void 0)
           return { status: "rejected", reason: `batch member ${d.id}: ${reason}` };
         if (this.set.has(d.id) || seen.has(d.id)) continue;
@@ -5711,9 +5726,8 @@
       } catch (e) {
         return { status: "rejected", reason: `bundle member: ${reasonOf(e)}` };
       }
-      const fresh = [...members, manifest].filter((d) => !this.set.has(d.id));
-      for (const d of fresh) {
-        const reason = refusal(d);
+      for (const d of [...members, manifest]) {
+        const reason = refusal(d, verifyOwnCanonicalDelta);
         if (reason !== void 0)
           return { status: "rejected", reason: `bundle member ${d.id}: ${reason}` };
       }
@@ -5723,6 +5737,7 @@
           return { status: "rejected", reason: `member ${m.id} is not claimed by the manifest` };
         }
       }
+      const fresh = [...members, manifest].filter((d) => !this.set.has(d.id));
       if (fresh.length === 0) return { status: "duplicate" };
       for (const d of fresh) {
         holdChecked(this.set, d);

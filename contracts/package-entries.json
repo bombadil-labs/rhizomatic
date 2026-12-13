@@ -357,6 +357,7 @@
             "validClaims",
             "validUntilOf",
             "verifyCanonicalDelta",
+            "verifyOwnCanonicalDelta",
             "verifyOwnDelta"
           ],
           "types": [
@@ -435,6 +436,7 @@
         "validateMaterializationProgram": "schema/command-program.ts",
         "validateMaterializationReading": "schema/command-program.ts",
         "verifyCanonicalDelta": "delta/sign.ts",
+        "verifyOwnCanonicalDelta": "delta/sign.ts",
         "verifyOwnDelta": "delta/sign.ts"
       }
     },
