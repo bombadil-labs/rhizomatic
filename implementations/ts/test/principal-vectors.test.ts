@@ -29,7 +29,10 @@ import { parseTerm } from "../packages/algebra/src/syntax/term-json.js";
 import { termToJson } from "../packages/algebra/src/syntax/term-io.js";
 import { termHash } from "../packages/algebra/src/syntax/term-io.js";
 import { SchemaRegistry } from "../packages/algebra/src/schema/schema.js";
+import { DeltaSet } from "../packages/algebra/src/delta/set.js";
+import type { DeltaSource } from "../packages/algebra/src/delta/source.js";
 import type { Delta } from "../packages/algebra/src/delta/types.js";
+import { heldRows } from "./support/held-rows.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vector = JSON.parse(
@@ -90,6 +93,23 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
     named.set(entry.name, delta);
   }
 
+  // Offer each member in this order. A reactor refuses a member whose verdict is "invalid" and
+  // accepts each other one (SPEC-4 §2), so the order cannot change what it holds.
+  const invalid = new Set(vector.deltas.filter((d) => d.verdict === "invalid").map((d) => d.name));
+  const offered = (names: readonly string[]): Reactor => {
+    const reactor = new Reactor();
+    for (const name of names) {
+      const { status } = reactor.ingest(named.get(name)!);
+      expect(status, name).toBe(invalid.has(name) ? "rejected" : "accepted");
+    }
+    return reactor;
+  };
+  // The members as held rows, or undefined when two members have one id.
+  const held = (names: readonly string[]): DeltaSource | undefined => {
+    const rows = names.map((name) => named.get(name)!);
+    return new Set(rows.map((row) => row.id)).size === rows.length ? heldRows(rows) : undefined;
+  };
+
   it("pins every content address and detached signature", () => {
     expect(named.size).toBe(vector.deltas.length);
     for (const { name, verdict } of vector.deltas) {
@@ -99,8 +119,7 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
         verdict ?? (delta.sig === undefined ? "unsigned" : "verified"),
       );
       // Only the spelling of a delta with verdict "invalid" is wrong (SPEC-1 ERRATA D19): the
-      // legacy verifier, which decodes either case, accepts its bytes. So a reactor holds it, and
-      // only the principal read can refuse it.
+      // legacy verifier, which decodes either case, accepts its bytes.
       if (verdict === "invalid") expect(verifyDelta(delta), name).toBe("verified");
     }
     expect(vector.deltas.filter((d) => d.verdict === "invalid").length).toBe(6);
@@ -113,11 +132,8 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
       expect(new Set(c.members).size).toBe(c.members.length);
       for (const name of c.members) expect(named.has(name), `${c.name}: ${name}`).toBe(true);
       for (const order of [c.members, [...c.members].reverse()]) {
-        const reactor = new Reactor();
-        for (const name of order) {
-          expect(reactor.ingest(named.get(name)!)).toEqual({ status: "accepted" });
-        }
-        expect(reactor.size).toBe(c.members.length);
+        const reactor = offered(order);
+        expect(reactor.size).toBe(c.members.filter((name) => !invalid.has(name)).length);
       }
     }
     for (const c of vector.cases) {
@@ -141,11 +157,10 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
 
   it("matches every curated association and authority decision in both ingest orders", () => {
     for (const c of vector.cases) {
-      for (const members of [c.members, [...c.members].reverse()]) {
-        const reactor = new Reactor();
-        for (const name of members) {
-          expect(reactor.ingest(named.get(name)!)).toEqual({ status: "accepted" });
-        }
+      // The held rows show the read's own rule: it ignores a row that an old journal holds.
+      const sources = [offered(c.members), offered([...c.members].reverse()), held(c.members)];
+      for (const source of sources) {
+        if (source === undefined) continue;
         const root = vector.keys[c.root ?? vector.defaults.root]!;
         const key = vector.keys[c.key]!;
         const options = {
@@ -155,13 +170,13 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
           scopePolicy: c.scopePolicy ?? vector.defaults.scopePolicy,
           suppression: c.suppression ?? vector.defaults.suppression,
         } as const;
-        const result = resolvePrincipal(reactor, root, key, options);
+        const result = resolvePrincipal(source, root, key, options);
         expect(result.grade, c.name).toBe(c.expected.grade);
         expect(result.authorized, c.name).toBe(c.expected.authorized);
         expect(result.delegable, c.name).toBe(c.expected.delegable);
         const expectedAuthors = c.expected.authors.map((alias) => vector.keys[alias]!).sort();
         expect(result.authors, c.name).toEqual(expectedAuthors);
-        expect(authorsForPrincipal(reactor, root, options), c.name).toEqual(expectedAuthors);
+        expect(authorsForPrincipal(source, root, options), c.name).toEqual(expectedAuthors);
         if (c.expected.authorityPaths !== undefined) {
           expect(result.authorityPaths, c.name).toEqual(
             c.expected.authorityPaths.map((path) => path.map((name) => named.get(name)!.id)),
@@ -173,13 +188,11 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
 
   it("keeps historical association paths after effective negation", () => {
     for (const c of vector.history) {
-      for (const members of [c.members, [...c.members].reverse()]) {
-        const reactor = new Reactor();
-        for (const name of members) {
-          expect(reactor.ingest(named.get(name)!)).toEqual({ status: "accepted" });
-        }
+      const sources = [offered(c.members), offered([...c.members].reverse()), held(c.members)];
+      for (const source of sources) {
+        if (source === undefined) continue;
         const rows = associatedKeys(
-          reactor,
+          source,
           vector.keys[vector.defaults.root]!,
           c.now,
           "sameAuthor",
@@ -197,7 +210,7 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
         for (const row of rows) {
           expect(row.intervals).toEqual(
             row.via.map((id) => {
-              const claims = reactor.get(id)!.claims;
+              const claims = source.get(id)!.claims;
               return {
                 validFrom: claims.validFrom,
                 ...(claims.validUntil === undefined ? {} : { validUntil: claims.validUntil }),
@@ -230,6 +243,27 @@ describe("frozen principal evidence fixtures (SPEC-14)", () => {
         );
       }
     }
+  });
+
+  it("the resolver answers over a set that holds a row in another spelling", () => {
+    // Such a set comes from a journal that took the row before a gate refused it. The row does
+    // not count, and it does not make the read fail (SPEC-14 ERRATA P2).
+    const root = vector.keys[vector.defaults.root]!;
+    const authors = (names: readonly string[], scope: string, at: number) =>
+      principalResolver("rootOrSameAuthor")(
+        DeltaSet.from(names.map((name) => named.get(name)!)),
+        root,
+        { kind: "prefix", scope },
+        at,
+      );
+    expect(authors(["userDelegationUppercaseSig", "dataRoot"], "ada", 1)).toEqual([root]);
+    expect(
+      authors(
+        ["userDelegation", "connectionDelegation", "negateConnectionByRootUppercaseSig"],
+        "ada:journal",
+        12,
+      ),
+    ).toEqual([root, vector.keys.userKey!, vector.keys.connection!].sort());
   });
 
   it("refreshes principal membership when delegation arrives or reaches its start", () => {

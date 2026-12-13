@@ -39,6 +39,8 @@ vectors/
     eval-time.json         validity at an explicit now (SPEC-2 §5) + rejects: a non-finite now
   l2-reactor/
     governed.json         governed author/validity slices and indexed timed-negation witnesses
+    ingest.json           what a reactor answers to a forged, re-spelled or repeated delta, alone,
+                          in a batch and in a bundle (SPEC-4 §2, §6; ERRATA D19)
   l3-schema/
     governed-bindings.json governed definition loaders and named lens bindings (SPEC-3 §5)
   principal/
@@ -60,10 +62,13 @@ Each case names a subset of the corpus and its expected
 result. A missing case field uses the file's explicit `defaults`; witnesses run the same subset
 in forward and reverse ingest order. Author aliases in expected results resolve through `keys`
 and compare after sorting by author id. A delta with `"verdict": "invalid"` spells its signature
-or its author key in upper-case hex, so its verification answers `invalid` (SPEC-1 ERRATA D19). It
-is not evidence (SPEC-14 ERRATA P2). A copy with an upper-case signature has the id of its
-original. No case holds both. A store refuses an upper-case signature at append (SPEC-18 §4.12
-reading 20), so a store-backed run of these cases has no scope to read.
+or its author key in upper-case hex, so its verification answers `invalid` (SPEC-1 ERRATA D19). A
+reactor refuses it at ingest (SPEC-4 §2): the runner asserts `rejected` for such a member and
+`accepted` for each other one, in both orders. So a copy with an upper-case signature, which has
+the id of its original, never takes that id. The runner also runs each case over a plain source
+that already holds the members, when no two members have one id. There the read itself must ignore
+the re-spelled row (SPEC-14 ERRATA P2). A store refuses an upper-case signature at append (SPEC-18
+§4.11 reading 20), so a store-backed run of these cases has no scope to read.
 
 ## Bringing up a new witness (the L0 path)
 

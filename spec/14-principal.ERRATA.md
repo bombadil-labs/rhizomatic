@@ -99,7 +99,7 @@ revocation is a duplicate, and the authority stands. No read can repair that, be
 does not see the second copy. So the gates must refuse the copy:
 
 - The loose entry gate refuses both copies (SPEC-6 vNext §2 step 1). A store refuses a signature
-  that is not lowercase hex (SPEC-18 §4.12 reading 20).
+  that is not lowercase hex (SPEC-18 §4.11 reading 20).
 - The bundle entry gate, the v0 sync wire and a direct reactor ingest still accept a copy in
   upper-case hex. Issue #272 holds the bundle gate, the stored rows and the legacy verifiers. No
   bundle reaches durable state today. Before one can, its gate needs the whole rule.

@@ -4,7 +4,7 @@ use proptest::prelude::*;
 use rhizomatic::eval::governed_deltas;
 use rhizomatic::eval::result_canonical_hex;
 use rhizomatic::json_profile::parse_claims;
-use rhizomatic::reactor::{IngestResult, Reactor};
+use rhizomatic::reactor::{make_manifest_claims, IngestResult, Reactor};
 use rhizomatic::set::{make_delta, make_negation_claims, DeltaSet};
 use rhizomatic::sign::{author_for_seed, sign_claims};
 use rhizomatic::term_json::parse_term;
@@ -110,6 +110,108 @@ fn governed_slice_filters_authors_and_half_open_validity() {
     assert!(!at_end.contains(&first.id));
     assert!(at_end.contains(&second.id));
     assert!(governed_deltas(&set, f64::NAN, |_| true).is_err());
+}
+
+/// Each offer of `vectors/l2-reactor/ingest.json` goes through `ingest`, a batch of one and a
+/// bundle of one.
+#[test]
+#[allow(deprecated)] // the deprecated whole-set reactor methods are this test's oracle or subject
+fn shared_ingest_vectors() {
+    let doc = read("l2-reactor/ingest.json");
+    let named: std::collections::BTreeMap<String, Delta> = [
+        read("principal/evidence.json")["deltas"].clone(),
+        read("l0-delta/deltas-sig-edge.json"),
+    ]
+    .iter()
+    .flat_map(|rows| rows.as_array().unwrap().clone())
+    .map(|row| {
+        (
+            row["name"].as_str().unwrap().to_string(),
+            Delta {
+                id: row["id"].as_str().unwrap().to_string(),
+                claims: parse_claims(&row["claims"]).unwrap(),
+                sig: row["sig"].as_str().map(str::to_string),
+            },
+        )
+    })
+    .collect();
+    let seed = "01".repeat(32);
+    let call = |by: &str, reactor: &mut Reactor, delta: &Delta| match by {
+        "ingest" => reactor.ingest(delta.clone()),
+        "batch" => reactor.ingest_batch(std::slice::from_ref(delta)),
+        "bundle" => {
+            let author = author_for_seed(&seed).unwrap();
+            let claims =
+                make_manifest_claims(&author, 2.0, std::slice::from_ref(&delta.id), None, None);
+            reactor.ingest_bundle(
+                sign_claims(&claims, &seed).unwrap(),
+                std::slice::from_ref(delta),
+            )
+        }
+        other => panic!("unknown call {other}"),
+    };
+    let status = |result: &IngestResult| match result {
+        IngestResult::Accepted => "accepted",
+        IngestResult::Duplicate => "duplicate",
+        IngestResult::Rejected(_) => "rejected",
+    };
+    // Every wrong answer, so that one run shows them all.
+    let mut wrong = Vec::new();
+    for case in doc["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let offer_name = case["offer"].as_str().unwrap();
+        let real = &named[offer_name];
+        let held: Vec<&str> = case["held"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|held| held.as_str().unwrap())
+            .collect();
+        let mut offer = real.clone();
+        match case["mutation"].as_str() {
+            None => {}
+            Some("upperCaseSignature") => offer.sig = offer.sig.map(|sig| sig.to_uppercase()),
+            Some("changeSignature") => offer.sig = Some("00".repeat(64)),
+            Some("otherClaims") => {
+                offer.claims = named[case["claimsOf"].as_str().unwrap()].claims.clone();
+                offer.sig = None;
+            }
+            Some(other) => panic!("unknown mutation {other}"),
+        }
+        for by in ["ingest", "batch", "bundle"] {
+            let expected = case["expected"][by].as_str().unwrap();
+            let mut reactor = Reactor::new();
+            for name in &held {
+                assert_eq!(reactor.ingest(named[*name].clone()), IngestResult::Accepted);
+            }
+            let before = reactor.arrival_log().to_vec();
+            let answer = call(by, &mut reactor, &offer);
+            if status(&answer) != expected {
+                wrong.push(format!("{name} ({by}): {answer:?}, want {expected}"));
+                continue;
+            }
+            if expected != "rejected" {
+                continue;
+            }
+            assert_eq!(reactor.arrival_log(), before, "{name} ({by})");
+            if case["mutation"].is_null() {
+                continue;
+            }
+            // The refused copy took no id: the true delta still enters.
+            let after = if held.contains(&offer_name) && by != "bundle" {
+                "duplicate"
+            } else {
+                "accepted"
+            };
+            assert_eq!(
+                status(&call(by, &mut reactor, real)),
+                after,
+                "{name} ({by})"
+            );
+            assert_eq!(reactor.get(&real.id), Some(real), "{name} ({by})");
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]

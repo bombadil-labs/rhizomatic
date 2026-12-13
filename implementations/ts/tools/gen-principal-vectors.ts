@@ -875,6 +875,28 @@ const cases = [
       authors: ["userRoot", "userKey"],
     },
   },
+  // Both copies of one revocation. A reactor refuses the upper-case copy at ingest, so it takes no
+  // id, and the true one enters in either order (SPEC-4 §2).
+  {
+    name: "uppercase-copy-does-not-block-the-true-revocation",
+    members: [
+      "userDelegation",
+      "connectionDelegation",
+      "negateConnectionByRootUppercaseSig",
+      "negateConnectionByRoot",
+    ],
+    key: "connection",
+    at: 12,
+    scope: "ada:journal",
+    scopePolicy: "prefix",
+    suppression: "rootOrSameAuthor",
+    expected: {
+      grade: "unresolved",
+      authorized: false,
+      delegable: false,
+      authors: ["userRoot", "userKey"],
+    },
+  },
   // One path for each final edge. Its prefix is the signer's witness path: the shortest delegable
   // path, then the least sequence of delta ids. teamRootConnection sorts before
   // teamRootUserSecond, which sorts before teamRootUserFirst (checked below).
@@ -1097,7 +1119,7 @@ const output = {
   cases,
   history: sortedHistory,
   predicates: predicateCases,
-  note: "Expected decisions are curated from SPEC-14, not computed by the generator. Case members name signed deltas above. A delta with `verdict` invalid spells its signature or its author key in upper-case hex (SPEC-1 ERRATA D19). A copy with an upper-case signature has the id of the original, so no case holds both. Query output author aliases are sets; witnesses compare them after sorting by author id. Implementations must run every case in forward and reverse ingest order.",
+  note: "Expected decisions are curated from SPEC-14, not computed by the generator. Case members name signed deltas above. A delta with `verdict` invalid spells its signature or its author key in upper-case hex (SPEC-1 ERRATA D19). A reactor refuses such a delta at ingest (SPEC-4 §2), so a member with that verdict is offered and not held. A copy with an upper-case signature has the id of the original. Query output author aliases are sets; witnesses compare them after sorting by author id. Implementations must run every case in forward and reverse ingest order.",
 };
 const out = resolve(root, "vectors/principal/evidence.json");
 mkdirSync(dirname(out), { recursive: true });

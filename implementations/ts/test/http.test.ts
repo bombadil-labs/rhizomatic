@@ -87,7 +87,10 @@ describe("the blessed HTTP binding (ERRATA-6 F5)", () => {
 
 // One wire offer, served from 127.0.0.1 on a free port. Mirrors `serve_offer` of
 // ../rust/tests/http.rs: the same offers and the same expected counts.
-async function pullOffer(body: unknown): Promise<{ accepted: number; rejected: number }> {
+async function pullOffer(
+  body: unknown,
+  peer = new Peer("b2".repeat(32)),
+): Promise<{ accepted: number; rejected: number }> {
   const server = createServer((_, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
@@ -95,7 +98,7 @@ async function pullOffer(body: unknown): Promise<{ accepted: number; rejected: n
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const { port } = server.address() as AddressInfo;
-    return await pullFromUrl(new Peer("b2".repeat(32)), `http://127.0.0.1:${port}`);
+    return await pullFromUrl(peer, `http://127.0.0.1:${port}`);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -169,5 +172,32 @@ describe("a malformed wire entry is one rejection, and the pull goes on (as Rust
       counts.push(await pullOffer(offer({ manifest: wireManifest, members })));
     counts.push(await pullOffer(offer({ manifest: wireManifest })));
     expect(counts).toEqual([1, 2, 3, 4, 5].map(() => ({ accepted: 2, rejected: 1 })));
+  });
+});
+
+describe("an upper-case copy on the wire takes no id (SPEC-4 §2, as Rust)", () => {
+  // Anyone can write this copy of a public signed delta, without its key and with the same id.
+  it("a loose copy and a bundled copy are refused, and the true delta then enters", async () => {
+    const real = signClaims(note(1, "one"), SEED_A);
+    const manifest = signClaims(makeManifestClaims(AUTHOR_A, 5, [real.id]), SEED_A);
+    const wire = (delta: { claims: Claims; sig?: string }, upper: boolean) => ({
+      claims: claimsToJson(delta.claims),
+      sig: upper ? delta.sig!.toUpperCase() : delta.sig,
+    });
+    const peer = new Peer("b2".repeat(32));
+    const bundle = (upperManifest: boolean, upperMember: boolean) => ({
+      bundles: [{ manifest: wire(manifest, upperManifest), members: [wire(real, upperMember)] }],
+      loose: [],
+    });
+    const refused = { accepted: 0, rejected: 1 };
+    expect(await pullOffer({ bundles: [], loose: [wire(real, true)] }, peer)).toEqual(refused);
+    expect(await pullOffer(bundle(false, true), peer)).toEqual(refused);
+    expect(await pullOffer(bundle(true, false), peer)).toEqual(refused);
+    expect(peer.reactor.size).toBe(0);
+    expect(await pullOffer({ bundles: [], loose: [wire(real, false)] }, peer)).toEqual({
+      accepted: 1,
+      rejected: 0,
+    });
+    expect(peer.reactor.get(real.id)).toEqual(real);
   });
 });

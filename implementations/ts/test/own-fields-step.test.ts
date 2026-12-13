@@ -1299,6 +1299,6 @@ describe("no plain delta changes", () => {
       else differ.push(JSON.stringify(json));
     }
     expect(differ).toEqual([]);
-    expect([files.length, parsed, same]).toEqual([72, 4427, 4427]);
+    expect([files.length, parsed, same]).toEqual([73, 4427, 4427]);
   });
 });

@@ -17,6 +17,7 @@ use rhizomatic::principal::{
 };
 use rhizomatic::reactor::{IngestResult, Reactor};
 use rhizomatic::set::{make_delta, make_negation_claims, DeltaSource};
+use rhizomatic::sign::{verify_canonical_delta, Verification};
 use rhizomatic::store::{
     scope_source, Admission, Anchor, AppendResult, ArrivalRecord, CreatePeerOptions,
     ErasurePosture, PeerStore, ScopeRequest, ScopeSource, Store, VerifiedDelta,
@@ -58,7 +59,7 @@ fn members_of(case: &Value, named: &BTreeMap<String, Delta>) -> Vec<Delta> {
         .collect()
 }
 
-/// A store keeps a signature only as 128 lowercase hex characters (SPEC-18 §4.12 reading 20), so
+/// A store keeps a signature only as 128 lowercase hex characters (SPEC-18 §4.11 reading 20), so
 /// a case with another spelling has no scope to read. Its Reactor run is in
 /// `principal_vectors.rs`.
 fn storable(delta: &Delta) -> bool {
@@ -73,7 +74,12 @@ fn storable(delta: &Delta) -> bool {
 fn reactor_of(deltas: &[Delta]) -> Reactor {
     let mut reactor = Reactor::new();
     for delta in deltas {
-        assert_eq!(reactor.ingest(delta.clone()), IngestResult::Accepted);
+        // A reactor refuses a signature or an author key that is not lowercase hex (SPEC-4 §2). A
+        // store checks the form of the signature only, so it holds such an author key.
+        let refused =
+            delta.sig.is_some() && verify_canonical_delta(delta) != Verification::Verified;
+        let answer = reactor.ingest(delta.clone());
+        assert_eq!(answer == IngestResult::Accepted, !refused, "{answer:?}");
     }
     reactor
 }
@@ -315,6 +321,7 @@ fn every_authority_case_resolves_from_the_scope_of_the_root_alone() {
             "uppercase-sig-binding-gives-no-association",
             "uppercase-sig-revocation-does-not-revoke",
             "uppercase-sig-counter-does-not-restore",
+            "uppercase-copy-does-not-block-the-true-revocation",
         ]
     );
 }
