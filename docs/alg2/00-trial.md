@@ -96,9 +96,10 @@ A desired primitive without defined behavior earns no credit. Report ambiguities
 Publish the ledger of rule, consumer, reuse and reason for each count in the trial report.
 Require every expected answer and source attribution. A single false inference fails that arm.
 A win requires at least one fewer maintained decision with both passing, or a correctness advantage
-that survives the repair round. A tie or a sign change under plausible recounting is inconclusive.
+that survives the repair round. The setup charge is a plausible recount. A win on count must keep a margin of at least one under every plausible recount. Otherwise the result is inconclusive.
 Steps 1–4 use real facts with labelled, constructed reader acts. Only these steps can contribute to the margin.
 The hypothetical transfer to R in step 2 and all of step 5 are mandatory pass/fail checks with no margin.
+An arm that fails a control cannot win. That failure gives the other arm no correctness advantage.
 Only a win can open milestone 1. A loss, tie, inconclusive count or failure of both arms stops that progression.
 Return the value question to Myk. Two readers and hand extraction cannot establish adoption or extraction savings.
 Apply the roadmap's stop conditions and report what would change the verdict. Do not tune the metric after scoring.

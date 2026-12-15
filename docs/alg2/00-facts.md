@@ -49,6 +49,10 @@ Display both links together wherever the pair is used. No passage is a new state
 | R 8 | Comparison and mathematical audit | `not an algorithmic time lower bound` | Limit on certificate size interpretation. No benchmark claim. |
 | C 74 | ENG-SEAM-20261215 | `Always keep both pinned review links together` | Clearance metadata only. Preserve scope and avoid any general speedup claim. |
 
+The complete package includes a publication-status check for E1, M and M3. The pinned E1 report contains no explicit statement that the finding was published before correction. M 36 and M 79 supply the statements for M and M3. The incomplete package omits M 36 and declares that M's status input is missing.
+
+The complete check covers E1 in full. Line 13 describes published vectors, distinct from the inference under review.
+
 The Engineering artifacts share task names and commit references. Research and Engineering share the review pin.
 The two MechInterp entries share ledger headings. No common identifier connects those measurements to SEAM.
 No signatures or publication histories have been independently reconstructed. These are observations of documents.

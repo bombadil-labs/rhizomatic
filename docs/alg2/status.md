@@ -28,4 +28,12 @@ Fable confirmed the roadmap and requested five amendments to the experiment at `
 The revised [packet](00-trial.md) attributes the coverage inference to the reader, freezes [shared facts](00-facts.md),
 tests both citation and scope, includes a positive publication case and fixes [setup costs](00-capabilities.md).
 It also specifies independent traces, symmetric repairs and a stop on an inconclusive result.
-Await Fable's table check before writing either trace. No score is recorded.
+Fable's review of `59b43a1a` granted agreement on adoption of three specified edits.
+This freeze applies all three. The package declares publication coverage, the setup recount can erase a win,
+and a control failure cannot give the other arm a correctness advantage. No trace or score is approved.
+
+Astra checked the full E1 report, including its reference to published vectors.
+The [pinned source C](00-facts.md#sources) names the public MechInterp ledger on line 11.
+Sections 1 and 3 are used as documentary examples only. Lines 70–77 and 79–84 cover SEAM and ZIGCERT
+within their stated scope. No approval for new scientific claims or lab publication is inferred.
+Both arms receive the same 24 extracted rows, nine source files and three publication checks.
