@@ -143,7 +143,7 @@ Keep release automation off until reviewed.
 signatures and verification evidence. Test invalid and duplicate inputs, conflicting evidence, signature upgrades,
 permutations, erasure boundaries and fork/union laws. Deliver a signed file round trip.
 In the same milestone, pass those bytes through a local AT repository and back. Discover carrier constraints early.
-Confirm the pilot operator, account custody, key bindings and publication authority. Use local fixtures for development.
+Use local fixtures. Myk deferred live account decisions until the AT bindings are ready.
 
 **3 · Evaluate one bounded question.** Pin a finite program, typed bindings, explicit sources and policy dependencies.
 Transmit a signed program, policy and mapping as claims and validate their transitive references.
@@ -161,7 +161,7 @@ Test the two-export mapping and its removal. Reopen the language if this require
 
 **5 · Ship a first-class AT transport.** Complete the [transport plan](docs/alg2/atproto.md).
 Prove file and repository parity, retries, updates, deletions, outages, resumption and identity changes locally.
-Run the cleared three-account pilot. Document what can be independently verified after the PDS disappears.
+Once the bindings work, settle account custody, key bindings and publication authority. Run the cleared three-account pilot. Document what can be independently verified after the PDS disappears.
 Block preview on any case where an interrupted read manufactures certainty.
 
 Before milestone 6 agree with Myk on package names, preview dist-tag and the switch to main.

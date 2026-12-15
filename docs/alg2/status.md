@@ -11,7 +11,8 @@
   and signature binding of generation and profile on every preview claim.
   The roadmap agreement covers no unit. The branch override in `44024eee` records Myk's process directions.
 - First proposed unit is [0A](00-trial.md). No feature work has started.
-  Live provisioning, publication authority and the preview namespace are pending. Use disposable identities locally.
+- Myk specified [three intended account names](atproto.md) and separate stores via AT Protocol.
+  Defer live setup until the bindings are ready. No domain or provisioning decision yet. Use disposable identities locally.
 
 ## Historical inputs
 

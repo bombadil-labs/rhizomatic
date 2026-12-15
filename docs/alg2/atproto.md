@@ -5,8 +5,19 @@ The first test uses disposable identities on a local PDS. No live account is nee
 
 ## First users
 
-Give `research-lab`, `engineering-lab` and `mechinterp-lab` distinct accounts on the shared Bombadil Labs PDS.
-Confirm the host, handles, operator, recovery owners and publication authority before provisioning.
+Each lab will have its own Rhizomatic store via AT Protocol and its own account on the shared Bombadil Labs PDS.
+
+| Lab | Intended account name |
+|---|---|
+| `research-lab` | `bombadil-research` |
+| `engineering-lab` | `bombadil-engineering` |
+| `mechinterp-lab` | `bombadil-mechinterp` |
+
+Myk deferred setup until the bindings are ready. These names are provisional. No domain has been selected.
+Do not reserve accounts or request credentials during design.
+When the bindings work locally, confirm the host, full handles, operator, recovery owners and publication authority.
+Test that one lab can rebuild its own store from its published records and documented retained inputs.
+State what a new reader cannot recover after a replacement or deletion. Never require another lab's private state.
 Record the verified DIDs in the pilot configuration. Isolate each lab's credentials and recovery route.
 Keep secrets out of the repo, fixtures and handoffs. Use only approved public material.
 Treat publishing as a separate decision from account creation. Do not automate lab work or approve a finding on import.
