@@ -284,3 +284,21 @@ endpoint lookup. Fable supplied the example with a same-named field in a prior r
 the individually valid but inconsistent header and the partial pointer lookup. Astra added
 those cases and made the finite index assumption explicit. Fable derived the other judgments
 and checked the restricted correction fixtures by hand. The full operation has no witness yet.
+
+## Chapter 09
+
+Astra wrote [programs, calls and authority](../../spec/alg2/09-programs.md) and
+[the invocation cases](../../vectors/alg2/programs.md) at `f1d048c2`. Fable's review is pending.
+
+The draft separates the identity of a rule from a reader's choice of publication. A parent
+pins the exact program and checks its interface. Forking the rule changes the pins along
+the import path even when both policies currently return the same rows.
+
+The draft validates the full closure before accessing evidence. At execution a demanded
+call requires every supplied argument and all outputs selected at its call site. Selecting
+one output in the parent cannot silently narrow an explicit request for two inside a call.
+A source slot declares indexed or batch access so a child cannot turn an indexed argument
+into a whole-source read. Restricting a source cannot retract data already passed as an
+argument. The caller must authorize those disclosures separately.
+
+These are hand-derived abstract cases. No program encoding, decoder or evaluator was exercised.
