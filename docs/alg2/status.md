@@ -406,10 +406,10 @@ binding. Astra reproduced the digest Fable supplied for the child of E.
 ## Chapter 14
 
 Astra wrote [the Basis format](../../spec/alg2/14-basis.md) and its
-[reconstruction cases](../../vectors/alg2/basis.md) at `84b8867d`. Fable's independent
-derivation and review are pending.
+[reconstruction cases](../../vectors/alg2/basis.md) at `84b8867d`. Fable independently
+derived all seven items before seeing the cases and reproduced them byte for byte.
 
-The draft keeps observed outputs and the inputs needed to recover their logical
+The format keeps observed outputs and the inputs needed to recover their logical
 dependencies with the pinned programs. Repeated uses of one component request
 share storage. Each use retains its own site and role. Checking the calculation
 assumes the recorded inputs. A recipient needs further evidence to verify that
@@ -420,3 +420,9 @@ agreed on the digests. The examples reuse the earlier program and publication pi
 request key, typed empty response, commitment and Answer projection. Removing the
 silent issuer changes the Basis digest while preserving the result. These are byte
 checks and hand derivations. No decoder, evaluator or witness was run.
+
+Astra accepts chapter 14 with both required amendments. A directly exported
+parameter is demanded. The calculation check requires consistent projected bindings,
+matching keys and a single Header per Ref. Full evidence checks belong to verification.
+Astra reproduced Fable's four additional digests for the miskeyed response,
+direct export and its complete and incomplete Basis items.

@@ -201,3 +201,29 @@ edits make no other change. Assume no expected digest unless specified.
 | Change S's o to one empty record | Decodes, projection from zero rows cannot produce it |
 | Copy S's entry to a second name M, after L, with no corresponding slot | Decodes, spurious demand |
 | Retain S but withhold all receipt proofs | Same item, calculation still checks, run unverified |
+
+## 5. Conditions for a calculation
+
+Fable proposed these cases. Astra independently reproduced the four digests.
+
+For F start with S. In place of E use [H](typed-bytes.md#3-the-body-index) with
+just the row's attached key changed to the Ref of body B. Keep the request for A
+and the Header of A. Change o to {()}. F occupies 498 octets, digest
+`5856b757b49e0953893cfac0021c58ffac352eb14ae2a0c21dbffa91fc1f07d3`.
+
+| Decodable item | Result |
+|---|---|
+| F | Calculation fails even though the projection agrees. The row does not answer the request. |
+| A correction inspects sourceHeader and the header slot supplies two unequal Headers at one Ref across components | Calculation fails. There is no single Header. |
+| Two demanded calls narrow to C at different boundaries | Calculation fails. C has conflicting meanings. |
+| Run U with two distinct keys in r and two unavailable entries for L with qualifications 0 and 2 | Calculation passes with o = {()}. Verification fails on inconsistent inventory qualifications. |
+
+For a direct export keep P's parameter r and type T, no slots, imports or instructions.
+The sole output is ["keep", T, ["r"]]. The program occupies 77 octets with pin
+`de327d8f8290231eea2d7e6fa87205d2af580f420c783423cb66738e07715183`.
+Use §1's direct input. Both rows survive. Parameter 0 is demanded through keep.
+The 118-octet Basis has digest
+`b5c916388cc20e17839d9cb2d455d056c59d9d9d99d9e3bc08812b8167d4e05d`.
+Replacing arguments with [] gives 100 octets and digest
+`bd89dd6d00e25def6a1915589a64d4c017c659dc39c6b234ce628746334e441b`.
+It decodes but the calculation lacks r.

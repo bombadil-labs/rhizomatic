@@ -1,6 +1,6 @@
 # 14 · The identity of an explanation
 
-**Draft · Generation 2, profile preview.1.** A rule kept one finding. Did it see
+**Accepted · Generation 2, profile preview.1.** A rule kept one finding. Did it see
 another finding and reject it? Did one of the sources return no rows? Was a second
 authority consulted and found silent? Each difference matters even if the answer
 fits in a single bit.
@@ -32,7 +32,9 @@ Use its Answer projection as usual.
 **Arguments.** In strictly increasing parameter order give one [ordinal, pair] per
 demanded root parameter. Use its entire [typed pair](05-typed-bytes.md#1-one-value).
 Apply the static rule of chapter 10 §2 even in unchosen expression arms and on empty
-relations. Use [] when none are demanded. Child arguments follow from the calls.
+relations. A relation parameter is demanded when [chapter 09 §5](09-programs.md#5-what-runs)
+marks it, including as the direct operand of a selected output.
+Use [] when none are demanded. Child arguments follow from the calls.
 
 **Slots.** Use all root slots in [chapter 13 §2](13-invocations.md#2-source-choices)
 order, each a nonempty sequence. Project every component to [name, source, boundary,
@@ -98,6 +100,11 @@ permission and the exact program closure, reconstruct the logical graph as follo
    to recover instances, arguments, parameter uses, bindings and instructions. Keep
    the parent component ordinal on a restriction. For each unchanged slot the
    mapping and ordinals follow from the call and its parent binding.
+   Before calculating, require every chapter 13 §2 binding rule decidable from
+   the retained fields. One name must denote one projected component throughout.
+   Require each strict row to carry its entry's key and match it under the index
+   in [chapter 04 §2](04-coverage.md#2-the-exact-question). Require at most one
+   distinct Header per Ref across the table. Any violation defeats this check.
 2. Supply each logical component use from §2. Restore its full chapter 10 label
    including site, slot, operation and the question **without revision**. Recover
    the latter using the component's source, boundary and cutoffs, the common profile
@@ -112,10 +119,14 @@ permission and the exact program closure, reconstruct the logical graph as follo
    infer a link from equality of two independently produced rows.
 4. Require every selection, argument, binding projection and request entry to
    correspond exactly to the reconstructed demands, including the response form.
-   Require success and equality of both output pairs. A missing or extra demand,
+   Require equality of both output pairs and success on these responses, meaning
+   the calculation encounters neither `ambiguous` nor `cycle`. A missing or extra demand,
    an inconsistent calculation or different result defeats this check. Do not fill
    gaps from an ambient source, choose default values for omitted parameters or
    discard an inconvenient entry.
+
+Leave permission, qualification agreement, implied rows and all other chapter 04
+evidence and consistency checks to verification against a run.
 
 This checks the calculation **conditional on the recorded inputs**. It can be done
 without knowing the revision, verifying the bodies, establishing authority or
