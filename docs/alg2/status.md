@@ -605,3 +605,23 @@ Fable independently derived the collection node and unsigned commit,
 verified the signed bytes and timestamps and matched 400 random tree
 inventories against direct filtering. Withholding a visited block
 always left a gap. The head and restart sequences were checked by hand.
+
+## Chapter 21
+
+Astra drafted [the lab policy](../../spec/alg2/21-lab-authority.md) and
+[seven binary fixtures with worked cases](../../vectors/alg2/lab-authority.md)
+at `f37cb069`. Independent review is pending. The first Fable request
+hit a provider usage limit before review.
+
+The policy tests verified claimed authors against one signed roster for
+a specific account, lab, purpose and scope. The reader pins the issuer
+and edition independently. A separate mapping must establish what the
+claim is about. The selected roster Ref is the support unit. Reissuing
+the roster can change the support without changing the eligible key.
+
+Astra encoded literal program arrays and roster values with @atproto/lex-cbor,
+then compared the decoded program to the expanded chapter 21 diagram.
+Node signed with the published test 2 fixture. Astra also reconstructed
+the three bodies with literal byte headers, verified the proofs with
+Python cryptography and checked all seven digests. The policy judgments
+are hand derivations. No program evaluator, live key or lab account was used.

@@ -48,6 +48,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Native AT citations, supplied content and path observations | [18 · Citing a native AT record](18-at-references.md) | [Replacement and support cases](../../vectors/alg2/at-references.md) | Accepted |
 | Signed AT commits and evidence of presence or absence at one path | [19 · Checking one repository path](19-at-paths.md) | [Tree proofs and signatures](../../vectors/alg2/at-paths.md) | Accepted |
 | Observed AT heads, collection inventories and resumable member recovery | [20 · Synchronizing one AT collection](20-at-sync.md) | [Interrupted recovery and head changes](../../vectors/alg2/at-sync.md) | Accepted |
+| Scoped lab eligibility under an independently chosen roster | [21 · Lab authority](21-lab-authority.md) | [Policy and signed roster cases](../../vectors/alg2/lab-authority.md) | Review pending |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | Restricted cases under chapter 08 §6 |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
@@ -66,6 +67,7 @@ Chapter 17 carries individual members through AT records and blobs.
 Chapter 18 separates what a reader signed about a native record from what a repository held.
 Chapter 19 checks a single path at a pinned commit under a declared key binding.
 Chapter 20 separates an observed head from the last complete snapshot and specifies recovery.
-Lab authority and cross-chapter checks remain.
+Chapter 21 uses a portable policy to check key eligibility for one lab, purpose and scope.
+Independent review of that policy and cross-chapter checks remain.
 The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.
