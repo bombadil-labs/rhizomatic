@@ -65,7 +65,7 @@ explanation and replay. [Fourteen worked cases](../../spec/alg2/pressure-tests.m
 and counterexamples. These are paper derivations. The existing TypeScript tests cover a subproblem only.
 
 The first independent review by Fable at `8663757e` returned REVISE. Revision `303e6aa6` addresses the
-following objections. Agreement on the revisions is pending.
+following objections. The second review found six resolved and one interaction still open.
 
 | Objection | Proposed resolution | Worked case |
 |---|---|---|
@@ -80,3 +80,22 @@ following objections. Agreement on the revisions is pending.
 Astra added explicit keyed joins after working through case 2. An authored relationship and a computed
 pair have different authority. The new design also makes exact arithmetic, approval intervals and
 comparison of declared support explicit. These choices remain open to review. No implementation authorized.
+
+### Cross-check of the worked cases
+
+Fable returned REVISE at `303e6aa6`. It checked that covered sources, withdrawal across repositories
+and profile limits worked together. It found a missing dependency when a chain alternated between
+a whole assertion and a pointer inside another assertion. Four other cases needed a more precise rule.
+
+Astra revised the [proposal](../../spec/alg2/algebra.PROPOSAL.md) and
+[worked cases](../../spec/alg2/pressure-tests.md) at `a61dce2e`.
+
+| Question | Predicted result under the stated reading |
+|---|---|
+| Does a co-signature on another author's endorsement replace a withdrawn endorsement? | No. Case 6 counts distinct rostered authors whose own proofs verify. |
+| Can a reader call contradictory receipts an outage? | No. Both probe and read refuse incomplete in case 8. |
+| Does replacing a replacement revive the original? | No. Case 9 separates succession from withdrawal. A withdrawn last successor can leave no current act. Concurrent successors can leave several. |
+| Can a query follow a citation to one position at an unknown depth? | Yes. Case 10 retains the exact citation and shows the cost of requesting every in-scope position. The resulting path indicates possible impact. |
+| Can grant scope and grant time come from different records? | No. Case 11 checks the same pointer and the same grant row together, including the independently established scope of the target. |
+
+The new review concerns these proposed meanings. The implementation pause still applies.
