@@ -99,8 +99,8 @@ Ref `fa632fb79094fad8c6436d994048c21dca35f08f304bba58a346f046072e8681`.
 Use this Ref in the chapter 02 signing message. Replacing K by J gives a different publication
 of P. The author proof must cover the new Ref. Adding a pointer with a different role also
 changes the Ref while preserving P's pin. Repeating the program pointer gives a valid ordinary
-assertion that cannot serve as a program publication. The same holds if its contents are
-replaced by the raw pin of P. No example here supplies a signature or permission to execute.
+assertion that cannot serve as a program publication. Replacing the contents by the raw pin
+of P fails admission against the expected pin of P. No example here supplies a signature or permission to execute.
 
 ## 4. Syntax distinctions
 
@@ -165,3 +165,45 @@ For a call to a child declaring parameters z then a and ports y then b, assign z
 and select y before b when both are requested. Reversing either sequence gives invalid-program
 at the call. A record constructor with fields z then a has the opposite constraint. Its field
 names must be in Text order, a then z. The program decoder never fixes either order.
+
+## 6. Boundaries between checks
+
+Fable supplied the following variations. Each starts afresh. Use the original interface
+where an altered child is pinned.
+
+### Import or child
+
+- Give the parent of P the empty expected interface [[],[],[]], no instructions and the
+  output ["keep",T,["r"]]. Those 118 octets have digest
+  `f1e6296175d514d394d4c6de05c0fac140c8f3073a7f9aa8296b91c3a66253f2`.
+  Even standalone, refuse invalid-program at imports[0]. A duplicate port label or a
+  shared name between a parameter and slot of the interface fails there too.
+- Append null as a fourth item inside P's output declaration. The resulting 111 octets
+  have digest `6805a3caa83bb5c4c4d56164230e5b4b409c2ee003e03f3a3d46128f977d1b12`.
+  Alone this gives invalid-program at outputs[0]. Its re-pinned parent has digest
+  `3cd866bc4155f4f70b4b5bf92ff6e7b3ae785784b792281e9e7969e95b2d27fb`.
+  With both supplied refuse invalid-program at imports[0]. There is no child interface.
+- Instead give P the well-shaped output operand ["missing","rows"]. The interface
+  agrees. Its re-pinned parent fails invalid-program at imports[0]/outputs[0].
+- Give a parent two pinned imports, the first of generation 3 and the second truncated.
+  Framing the reachable items gives invalid-encoding before either profile is judged.
+
+### Binder scope
+
+In a correction rule use one case on sourceHeader and another in a later test on
+targetHeader. Bind h in each Some arm and return a Bool in every arm. With h otherwise
+unused these disjoint bindings are legal. Move the second case into the first Some arm,
+accessing the same targetHeader. Reusing h gives invalid-program at the correction
+instruction. The same applies if the second case is inside a matching predicate there,
+accessing targetHeader through its pair. Even one binder h conflicts with a later
+instruction named h. The fault is at the instruction containing the binder.
+
+### Publication or program
+
+Take P with the tag "WHERE" in place of "where". The 110 octets have digest
+`7ddbc64d035dc2244f4c3faf1d1bbf1370e542ae4cba9560edf2f2928963b179`.
+Publish as in §3, recomputing the Ref and using that digest as expected pin. Admission
+succeeds. Evaluation refuses invalid-program at instructions[0]. With the expected pin
+of the original P instead, refuse invalid-publication without evaluation. With both the
+old Ref and old pin, address-mismatch comes first. With a matching Ref and digest, a
+truncated program also passes publication admission, then fails framing with invalid-encoding.

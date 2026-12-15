@@ -339,9 +339,10 @@ only. It supplies no evidence of binary interchange or implementation conformanc
 ## Chapter 11
 
 Astra wrote [program bytes, pins and publications](../../spec/alg2/11-program-bytes.md) and
-[the byte cases](../../vectors/alg2/program-bytes.md) at `373ba0d3`. Fable's review is pending.
+[the byte cases](../../vectors/alg2/program-bytes.md) at `373ba0d3`. Fable independently reproduced all
+five encodings and digests before opening the cases.
 
-The draft uses the existing restricted CBOR and typed value encodings. Operation names
+The chapter uses the existing restricted CBOR and typed value encodings. Operation names
 are literal Text. An importing program commits to the exact program pin and expected
 interface. A signed publication commits to the complete program payload. This lets two
 authors publish the same rule and lets another reader change that rule without changing
@@ -350,3 +351,9 @@ the original publication.
 Astra assembled the five complete examples by hand. OpenSSL and sha256sum agreed on all
 five hashes. The two parent programs differ only in the child pin. The publication contains
 the exact original filter bytes. These checks did not run a decoder or sign the publication.
+
+Astra accepts chapter 11 after applying Fable's three conditions. A malformed interface
+fails at the import. Disjoint case binders can share a name. Publication admission checks
+the assertion, pointer shape and pin before interpreting the payload. Astra reproduced
+the four additional digests in Fable's counterexamples. The chapter now distinguishes
+a refused publication from an admitted publication carrying an invalid program.

@@ -1,6 +1,6 @@
 # 11 · Program bytes, pins and publications
 
-**Draft for independent review · Generation 2, profile preview.1.** A reader receives a
+**Accepted · Generation 2, profile preview.1.** A reader receives a
 published policy and a second program that imports it. Which bytes identify the policy?
 Which bytes must change when the reader forks it? The [examples](../../vectors/alg2/program-bytes.md)
 follow one edit through both pins and distinguish the signed publication from its payload.
@@ -34,6 +34,10 @@ For a relation use the entire Set type, including on outputs. A pin is a Bstr of
 An interface is [parameters, slots, ports] using the imported program's parameter and slot
 sections and the sequence of [name, type] from its outputs, all in their declared order.
 The caller writes the expected interface into the import. No imported body is inlined.
+An expected interface must itself satisfy the declaration rules for these sections. Require
+exact entry forms, valid kinds, modes and types, distinct names across parameters and slots,
+distinct port labels and at least one port. A violation belongs to the import, even in a
+standalone check.
 
 A relation operand is [parameterName] for a relation parameter or [instructionName, resultLabel]
 for one result of an earlier instruction. Use the exact result labels in chapter 09 §2,
@@ -77,6 +81,11 @@ ref and position under their respective types.
 
 Tag is the integer variant code 0 through 9 in [chapter 02 §2](02-assertion-bytes.md#2-one-assertion).
 The empty tuple constructor uses ["record", []]. Names introduced by case are nonempty Text.
+A binder must differ from every parameter, slot, import and instruction name of its program,
+including later ones, and from every binder whose Some arm encloses it, even across a §4 form.
+Disjoint arms, expressions and rule tests may reuse a name. A violation belongs to the
+instruction containing the binder.
+
 Preserve expression order and repeats in both collection constructors. A literal set's
 **payload** has the strict element order of chapter 05. A set constructor contains executable
 expressions whose results coalesce during evaluation. They have distinct syntactic positions.
@@ -123,7 +132,7 @@ Index is one of "body", "pointers", "incoming", "location", "author", "proof", "
 The type of K fixes all constraint fields. No index key is inferred from the first actual row.
 
 Reducers is a sequence of [fieldName, reducer] in declaration order. Use Text names,
-distinct and excluding "key". Each reducer is one of the following items.
+possibly empty, distinct and excluding "key". Each reducer is one of the following items.
 
     ["count"]         ["collect", E]       ["list", E, order]
     ["first", order]  ["sum", E]           ["mean", E]
@@ -156,6 +165,7 @@ a Bool expression on the pair record, with these four additional forms from
 The records in parentheses use those literal Text field names. A is an earlier relation
 operand. E and F are equal-typed keys in the last two forms. No argument expression here
 can contain any of these four forms or capture an option binder from outside the form.
+The four forms can occur wherever a test admits a Bool expression subject to these limits.
 The two single-predicate forms differ in their pointer domains as specified in chapter 08.
 
 Resolve the pair's type before ordinary expression checking. Start with source and target.
@@ -172,19 +182,23 @@ through aliases, evaluation order or runtime values.
 
 Publish a program through a [chapter 02 assertion](02-assertion-bytes.md). Exactly one
 pointer in the body must have the role "rhizomatic.program". Require that pointer to have
-no context and a Bytes target with media "application/cbor" and contents equal to the complete
-program encoding. Other roles, including ordinary occasion or attribution pointers, and the
+no context and a Bytes target with media "application/cbor". Put the complete program
+encoding in its contents. Other roles, including ordinary occasion or attribution pointers, and the
 body's ordinary optional times are permitted. No extra wrapper or metadata inside the
 program item is permitted. Verify a claim of authorship under [chapter 03](03-proofs.md)
 over the assertion, which commits to the program bytes. Never use the program pin as the
 assertion Ref in a signing input.
 
-For a selected publication require the exact assertion Ref, the designated payload and the
-expected program pin to agree. An additional ordinary pointer may change the publication Ref
-while leaving the program pin unchanged. A wrong shape prevents use as a program publication.
-Its bytes can still form a valid ordinary assertion. No other pointer supplies executable
-instructions, grants authority or silently fills an import. A caller can explicitly supply
-an unpublished program under its pin.
+Admission of a selected publication precedes evaluation. Accept the assertion under chapter 02
+with the expected Ref, preserving its refusal. Then require the designated pointer shape and
+equality of the SHA-256 digest of its contents with the expected pin. A failure of either gives
+`invalid-publication`, with no evaluation and no site. Admission does not parse the contents.
+Section 6 alone decides whether they are a supported, valid program.
+
+An additional ordinary pointer can change the publication Ref while leaving the program pin
+unchanged. An assertion rejected as a publication can remain valid ordinary data. No other
+pointer supplies instructions, grants authority or silently fills an import. A caller can
+explicitly supply an unpublished program under its pin.
 
 ## 6. Acceptance and cost
 
@@ -216,7 +230,12 @@ distinction is between framing and validating the executable closure.
   Profile checks precede structure checks. A missing, mismatched or nonunique resolution
   fails in the structure phase. In that phase put a wrong top-level arity or malformed
   section container at the program root. Put a malformed declaration or nested syntax at its
-  declaration, including malformed expected interfaces at their import. A malformed section
+  declaration, including malformed expected interfaces at their import.
+  Compare interfaces at the import before checking the child's declarations. If a child
+  lacks a parameter, slot or output section in array form, or any entry there lacks the
+  exact form of §1, the child has no interface and the fault is at the import. An output
+  operand with the correct form but an invalid reference is a fault of the child's output.
+  A malformed section
   cannot hide a profile failure in a structurally located import. Do not run standalone
   step 3 on each program and report whichever fails first.
 - Apply actual bindings and demand only after those checks succeed. Execution authority and
