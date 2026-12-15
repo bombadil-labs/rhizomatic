@@ -313,6 +313,7 @@ explicit stages or a supplied edge relation.
 | `values(rows)` | A finite relation of typed constants or bound parameter rows, including a typed empty relation. |
 | `where(R,p)` | Keep the rows satisfying p. |
 | `project(R,fields)` | Compute a named record per row, coalescing equal results. Renaming is projection. |
+| `expand(R,e)` | Open one Option, Set or List per input row, keeping that row and each value, plus position for lists. See [chapter 07](07-relations.md#2-construct-select-and-change-rows). |
 | `union(R,T)` | Union of relations with identical schemas. |
 | `match(R,T,k,h,mode)` | Keep each r when some t has k(r) = h(t) for mode present, or when none does for mode absent. |
 | `join(R,T,k,h)` | One record (left = r, right = t) per pair for which k(r) = h(t). Both complete rows survive. |
@@ -334,7 +335,7 @@ A constant key expresses a Cartesian product. The cost includes every pair, even
 collapses them. A computed pair confers no authority. Each association that needs its own assertion
 address must be supplied by an author. Return two keyed relations separately when pairing is unwarranted.
 
-A call binds scalar and relation parameters by exact type. Its named relation outputs are available
+A call binds explicitly declared value and relation parameters by exact type. Its named relation outputs are available
 as separate operands to subsequent instructions. Request named outputs at invocation, including for calls.
 Only the requested outputs contribute to demand. Record that selection in invocation identity.
 
@@ -612,7 +613,7 @@ logical inputs. The algebra has no observable timer, optimizer plan or remaining
 For a fixed, expanded program, the following bounds concern rows. Charge variable-size values separately.
 
 - Projection, filtering and matching emit at most the left input size. Attach does too, or refuses.
-  Union emits at most the sum. Summarize emits exactly one row per requested key.
+  Expansion emits the sum of the selected cardinalities. Union emits at most the sum. Summarize emits exactly one row per requested key.
   Join emits exactly the sum, over matching keys, of the products of the two group sizes.
   With indexed equality, hash grouping is expected linear in the input and key sizes.
   Sorting a group of size g costs O(g log g) comparisons.

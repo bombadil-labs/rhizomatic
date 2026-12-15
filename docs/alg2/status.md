@@ -239,10 +239,11 @@ Neither author generated signatures for these three bodies.
 ## Chapter 07
 
 Astra wrote [the pure relational instructions](../../spec/alg2/07-relations.md) and
-[their cases](../../vectors/alg2/relations.md) at `5855b93c`. Fable's review is pending.
+[their cases](../../vectors/alg2/relations.md) at `5855b93c`. Fable reproduced the eight original sections and
+returned REVISE with conditional agreement on three changes.
 
 The reviewed proposal could return a set of findings per method. It lacked a direct way
-for the next rule to use those findings as body keys. The draft adds one operation, `expand`.
+for the next rule to use those findings as body keys. Chapter 07 adds one operation, `expand`.
 It opens one level of a Set, List or Option and keeps the input row. Lists also keep position.
 This lets a rule select the matching payload of a Target without inventing a fallback value.
 The cost includes every element and the full size of any repeated data on serialization.
@@ -250,3 +251,10 @@ The cost includes every element and the full size of any repeated data on serial
 The support case distinguishes losing an author from losing one of that author's two acts.
 The collected set of keys can support a new query. To identify the lost act a recipient needs
 the acts or the basis. No implementation or claim of conformance follows from these examples.
+
+Astra accepts chapter 07 with all three amendments and their cases. A declaration distinguishes
+a value parameter from a relation parameter even at the same type. A collected element or list
+position retains its own contributors in addition to the whole group's dependencies. Expanded
+schemas and type checking count even on zero rows. Fable supplied the examples of a changed
+sibling, an unchanged set with a replaced contributor and exponential type growth. Astra added
+the repeated list and parameter conversion cases. The type bound was derived on paper.

@@ -44,7 +44,7 @@ Reordering the original list changes the left field too.
 | Extract Bool from Target Bool(false), case None → true, Some(x) → x | false |
 | Form an Occurrence at position 3/2, then expand | Zero rows |
 | Form one at position 3 without looking up the body, then expand | One row |
-| Has prefix ("éclair", "e") and ("éclair", "") | false and true |
+| Has prefix ("éclair", "e") and ("éclair", "") with initial U+00E9 | false and true |
 | Is {1,2} a member of the set containing {2,1} alone? | true |
 | Divide Number 0 by 0, then expand | Zero rows |
 | Subtract Time(4) from Time(−3) | Number −7 |
@@ -149,6 +149,20 @@ After the second change a reader who counted authors sees no change in that set.
 The basis of (z,Peer) still loses q2. Expanding the collected keys alone cannot identify
 the lost act. Retain the act output or inspect the basis to answer that question.
 
+Expand the initial author set and the set after dropping r. The Peer rows are
+((z,{Peer,Other}),Peer) and ((z,{Peer}),Peer). Whole-row difference loses one and adds one.
+Project both to (link,author) first. Only (z,Other) is lost, and nothing is added.
+
+### Same collection, different contributors
+
+For (method Entity, act Ref, finding Ref) start with {(m,e1,f1),(m,e2,f2)}. Collect findings
+by method and expand. Replace e2 by e3, keeping f2. Both collections are {f1,f2} and the two
+expanded rows stay equal across evaluations. The complete group changes. The element f1 still
+traces only to e1. For f2 the contributor changes from e2 to e3. Direct projection to
+(method,finding) gives the same contributors. Add (m,e4,f2). The set still stays equal,
+and f2 now traces to e3 and e4. List findings instead in ascending act order with e1 < e3 < e4.
+The positions 0, 1 and 2 trace respectively to e1, e3 and e4, including the repeated f2.
+
 ## 7. Walk only the given edges
 
 Use vertices (principal Key, run Entity). Start at (Root,u) and (Lone,u).
@@ -170,3 +184,27 @@ or with empty input. Each is independent.
 - Form a List(Number) with one Time, divide a Time by a Number or give a conditional unlike arm types.
 - Use two fields called key in a summary, repeat a reducer name, omit an order direction or sum Text.
 - Use a walk with an extra edge label column or endpoints of different types.
+
+### Same data, different parameter declarations
+
+Use roster of type Set({signer Key}) containing one row (signer = K), and A with authors K
+and J. Each column below is a separate program. Membership tests (signer = row.author) in
+roster. Present match uses A on author and roster on signer.
+
+| Declaration of roster | Filter A by membership | Present match against roster |
+|---|---|---|
+| Value | Only K | invalid-program |
+| Relation | invalid-program | Only K |
+
+For the value declaration put roster in a singleton row, expand and project the value field
+as a whole record. The resulting relation is a valid right operand and matches K.
+For the relation declaration collect whole rows on one requested constant key. The resulting
+field contains exactly the supplied set, including when roster is empty.
+
+### An empty answer can carry a large type
+
+Start with no rows of type {v Number}. Project to {a = row, b = row} forty times. Every result
+has zero rows. The last schema has 2^40 Number leaves. Expanding a singleton set expression
+containing the current row at each step also doubles the leaves via left and value. Charge
+type work and expanded schema size in both cases. This is a paper bound. A host limit stops
+execution without a semantic result. No conformance check needs to allocate that schema.

@@ -1,6 +1,6 @@
 # 07 · From evidence to judgments
 
-**Draft for independent review · Generation 2, profile preview.1.** A published rule returns
+**Accepted · Generation 2, profile preview.1.** A published rule returns
 a set of findings for each method. A second reader wants to check the authors of those findings.
 They must be able to use the first rule's result, keep the link to each method and distinguish
 a finding listed twice from two distinct findings.
@@ -29,8 +29,13 @@ A row expression is a finite tree. It can refer to the current whole row, its bo
 parameters and local bindings introduced by option cases. With no current row, only parameters,
 constants and local bindings are available. An expression cannot refer to an instruction by name,
 capture another input's row, initiate a read, call a program or evaluate data as instructions.
-A relation operand names a supplied relation parameter or an earlier result. A relation parameter
-cannot be read as an ambient value in a row expression. A Set field inside a row is an ordinary value.
+
+Declare each parameter as a value or a relation. Either can have type Set(R) for a record R.
+Only a relation parameter or earlier relation result can supply a relation operand. Only a
+value parameter can occur in an expression. A Set field inside a row is an ordinary value.
+To open a set parameter declared as a value, put it in a row with `values` and use `expand`.
+To put a relation into a field, `summarize` with a singleton requested key, a constant matching
+key and `collect` of the whole row. Even an empty relation then supplies a set.
 
 The following forms are exhaustive. Each has one result type determined before reading data.
 T and U denote types. Indexes, component names, field names, variant choices and
@@ -85,7 +90,9 @@ per element of the returned collection. Use a subsequent instruction to process 
 Only one level opens. Some(None) emits one row with value None. A list position is local
 to that list. It confers no assertion address. Preserve the requested keys separately if
 a later stage must report empty collections. A collected set cannot recover discarded
-multiplicity or attest to the eligibility of its members. A receiver needs the underlying
+multiplicity or attest to the eligibility of its members. Since left includes the whole
+collection when it is a field of a, a change to a sibling can change every expanded row.
+Project to stable keys before comparing support across evaluations. A receiver needs the underlying
 evidence to check that judgment.
 
 ## 3. Test, pair or require uniqueness
@@ -158,7 +165,16 @@ and list positions. Keep these links through later coalescing.
 For match, join and attach retain the requested keys, corresponding left rows and each complete
 matching group including misses. Record both inputs to each joined pair. A positive match
 retains every witness. A negative one depends on the completed group. For summarize keep each
-requested key, group, order and winning row where applicable. For walk keep seeds and every
+requested key, group, order and winning row where applicable.
+
+For collect retain every group row that produced each distinct element. For list retain the
+producing row at each position, even when the values repeat. When expand opens that collection,
+link each value to those contributors in addition to the dependency of the whole row on the
+complete group. A changed group alone does not establish changed support for each element.
+These links can be derived from the group and rule. A collection supplied without its basis
+exposes only the immediate input, with no inferred upstream contributors.
+
+For walk keep seeds and every
 supplied edge with a reached source, including edges to already reached vertices. No enumeration
 of paths is required. Sharing a group or subgraph must preserve all these dependencies.
 
@@ -170,7 +186,9 @@ Summarize emits exactly the size of K and can sort a group of size g in O(g log 
 per order. Walk can index the supplied edges once and visit every reached vertex and outgoing
 edge once. No instruction needs to scan unrelated holdings.
 
-Charge all input and intermediate values, expressions, comparisons, numeric work, group and
+Charge expanded schema size and type-checking work even for empty relations. Charge input
+and intermediate values, expressions, comparisons, numeric work, group and
 edge visits, basis records and expanded output bytes. For example, expanding a list in one
 row of length n can repeat that entire row n times. Even n result rows can cost quadratic
-bytes. Internal sharing cannot reduce the size charged for a fully expanded serialization.
+bytes. An unserialized intermediate may be charged at its shared storage size, including
+references. Charge actual work on every use and the full expanded bytes for serialization.

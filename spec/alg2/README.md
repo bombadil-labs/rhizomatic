@@ -2,7 +2,7 @@
 
 **In development.** The [reviewed design](algebra.PROPOSAL.md) describes the whole system.
 This specification turns it into requirements that independent implementations can follow.
-Chapters 01–06 are accepted. No published profile or package exists yet.
+Chapters 01–07 are accepted. No published profile or package exists yet.
 
 ## What a reader must be able to do
 
@@ -34,7 +34,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Component bindings, time, strict reads, probes and receipt sets | [04 · Coverage](04-coverage.md) | [Coverage cases](../../vectors/alg2/coverage.md) | Accepted |
 | Canonical values, typed sets and response digests | [05 · Typed bytes](05-typed-bytes.md) | [Value and digest cases](../../vectors/alg2/typed-bytes.md) | Accepted |
 | Exact requests, receipt bodies and signed observations | [06 · Portable coverage evidence](06-receipts.md) | [Request and evidence cases](../../vectors/alg2/receipts.md) | Accepted |
-| Expressions, expansion, keyed joins, summaries and reachability | [07 · Relations](07-relations.md) | [Composition and support cases](../../vectors/alg2/relations.md) | Under review |
+| Expressions, expansion, keyed joins, summaries and reachability | [07 · Relations](07-relations.md) | [Composition and support cases](../../vectors/alg2/relations.md) | Accepted |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | To reconcile with full judgment |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
