@@ -155,14 +155,24 @@ tested here. The acceptance covers canonical assertions, addresses and signing i
 ## Chapter 03
 
 [Detached proofs](../../spec/alg2/03-proofs.md) and their [cases](../../vectors/alg2/proofs.md)
-at `e1cb2ed1` are under independent review. The draft gives a proof its exact byte identity.
+at `e1cb2ed1` received Fable’s **AGREE**. The chapter gives a proof its exact byte identity.
 A co-signature can change the evidence set without changing the assertion's author or address.
 
 Astra chose canonical, nonidentity points in the prime-order subgroup. The archive admitted some
 mixed-order keys. Excluding them gives the preview a single key domain independent of the message.
-The stricter predicate and the distinction between an invalid proof and missing coverage need review.
+A proof item refused by the verifier supplies no row. A promised item that is missing prevents a complete read.
 
 Astra used OpenSSL with the two public RFC test fixtures to produce the three signature examples.
 Libsodium verified all three, rejected the altered scalar, switched signer and switched message checks,
 and rejected the archived mixed-order point. These checks used standard tools on fixture data only.
 They do not establish full equivalence of any library to the proposed predicate. No witness was built.
+
+Fable reproduced P, Q and C from the text and the two published RFC test identities before seeing
+the expected proof records. All three matched byte for byte. Both authors used OpenSSL for signing.
+Fable independently checked the point and scalar rules and the verification predicate using integer
+arithmetic. Neither review ran a Rhizomatic decoder.
+
+Fable supplied four further verification cases. Astra added them to the shared cases, including
+two valid proof identities for the same assertion and key. The three point exclusions must operate
+within verification of the complete proof. Counting distinct proofs must remain separate from
+counting their signers. The new cases change no signing rule.

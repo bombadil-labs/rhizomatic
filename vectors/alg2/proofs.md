@@ -63,6 +63,51 @@ For success, write the Ref by its body letter.
 | A | P with K replaced by 32 zero octets | invalid-proof |
 | A missing its last octet | P with generation 03 | invalid-encoding |
 
+### Point checks in complete proofs
+
+Fable derived these four verification inputs for body A. Start each from P, keeping the header
+and Ref. Replace the signer field when shown and the entire 64-octet signature in every case.
+Run the complete check in chapter 03 §3. All four satisfy the group equation. The first three
+must fail on the point requirements. P2 is an additional verification input, while P remains
+the expected result of the deterministic signing operation for K.
+
+| Case | Signer | Expected |
+|---|---|---|
+| Identity key | Shown below | invalid-proof |
+| Identity R | K | invalid-proof |
+| Mixed-order key | Shown below | invalid-proof |
+| P2 | K | (A, K, P2), author verified |
+
+Identity key and signature
+
+```text
+0100000000000000000000000000000000000000000000000000000000000000
+5866666666666666666666666666666666666666666666666666666666666666
+0100000000000000000000000000000000000000000000000000000000000000
+```
+
+Identity R signature
+
+```text
+0100000000000000000000000000000000000000000000000000000000000000
+ef9e09d974ac02071c718bc98cec81a950d26bb9ed6902539b0bd369510c2802
+```
+
+Mixed-order key and signature
+
+```text
+5ca7ced5657291c4cb376e2929ebbb0747dee3aee81452ea424f42974f81fdba
+d4b4f5784868c3020403246717ec169ff79e26608ea126a1ab69ee77d1b16712
+93f6fa4dffe0ace2ffa6113087cfa1d7facba43c6f6950e8af49e653cbff950e
+```
+
+P2 signature
+
+```text
+ef4f62f8479733ad879cfaced3c89a9c39dd4fc795ef2efa1c3eafe4d729a081
+ac5de3f1fcd441aca0106c4012275d1ccaa6f2187592b146be659b52587d900f
+```
+
 ## Point and scalar checks
 
 Check these inputs directly at the indicated predicate, without relying on failure of a later equation.
@@ -92,6 +137,7 @@ X is P with the last octet changed to 07.
 | None | ∅ | ∅ | unverified |
 | C | C | J | unverified |
 | C, C, X | C | J | unverified |
+| P, P2 | P, P2 | K | verified |
 | P, C, P, X | P, C | K, J | verified |
 | P, promised C unavailable | incomplete | no result | no result |
 

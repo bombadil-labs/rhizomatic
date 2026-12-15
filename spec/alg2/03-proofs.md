@@ -1,6 +1,6 @@
 # 03 · Detached proofs and verified authorship
 
-**Draft for independent review · Generation 2, profile preview.1.** A proof binds a signing key
+**Accepted · Generation 2, profile preview.1.** A proof binds a signing key
 to one assertion. Verification answers which keys signed the assertion. A reader still has to decide
 what that evidence establishes. See the [worked proofs](../../vectors/alg2/proofs.md).
 
@@ -82,7 +82,7 @@ For a body at r, project the rows at r to distinct signer keys. Authorship is ve
 when that set contains the claimed author. A co-signature alone gives no such result. A trusted
 binding between a key and a person, a lab or a role is a separate judgment.
 
-A fully checked invalid proof supplies no row. It cannot remove an accepted proof or change the
+A proof item refused under §3 steps 2–4 supplies no row. It cannot remove an accepted proof or change the
 body. A missing item promised by the source, an interrupted check or an unchecked remainder
 cannot establish a complete result. A reader may conclude that there is no verified author
 **in this scope** only with the available body and complete evidence for that question.
