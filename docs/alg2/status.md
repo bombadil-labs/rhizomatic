@@ -426,3 +426,23 @@ parameter is demanded. The calculation check requires consistent projected bindi
 matching keys and a single Header per Ref. Full evidence checks belong to verification.
 Astra reproduced Fable's four additional digests for the miskeyed response,
 direct export and its complete and incomplete Basis items.
+
+## Chapter 15
+
+Astra wrote [evaluation and replay](../../spec/alg2/15-replay.md) and its
+[worked cases](../../vectors/alg2/replay.md) at `5e21237a`. Fable's independent
+derivation and review are pending.
+
+The evaluation digest commits to a successful run's inputs independently of
+the reported result. Replay pairs it with the Basis digest. A recipient needs
+independent authority to rely on the declared trust choices and repeat the run.
+The draft retains additional verification premises as a typed record. A reader
+who cannot establish those premises cannot attest to full replay.
+
+Astra assembled a filter example and a strict body lookup with signed coverage.
+OpenSSL signed and verified the two coverage messages with public test fixtures.
+OpenSSL and sha256sum agreed on the digests. A second construction of the read's
+Basis from chapter 14's empty response example reproduced the same bytes.
+The system CBOR library checked framing and outer arities of thirteen items.
+The examples total 500 and 2,012 octets respectively before carrier framing.
+No witness, full profile verifier or replay engine ran.

@@ -42,6 +42,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Answer, Candidates, refusal and support comparison bytes | [12 · Result bytes](12-result-bytes.md) | [Result and comparison cases](../../vectors/alg2/result-bytes.md) | Accepted |
 | Bound questions, publication choices, restricted slots and entered calls | [13 · Invocation identity](13-invocations.md) | [Invocation cases](../../vectors/alg2/invocations.md) | Accepted |
 | Basis identity, shared responses and reconstruction of dependencies | [14 · The identity of an explanation](14-basis.md) | [Basis cases](../../vectors/alg2/basis.md) | Accepted |
+| Successful evaluation inputs, Replay identity and offline verification | [15 · Evaluation and replay](15-replay.md) | [Signed read and replay cases](../../vectors/alg2/replay.md) | Under review |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | Restricted cases under chapter 08 §6 |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
@@ -54,7 +55,8 @@ Chapter 11 binds program syntax and imported rules into portable bytes.
 Chapter 12 gives the bytes of results and directed comparisons of their support.
 Chapter 13 asks when a new run preserves the identity of a question.
 Chapter 14 specifies how to recover the logical explanation from the pinned rules and recorded inputs.
-The remaining work includes canonical evaluation and replay formats, exchange
+Chapter 15 binds the inputs and explanation of a successful run for independent offline verification.
+The remaining work includes exchange
 over files and AT Protocol, and checks of the complete contract across chapters.
 The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.
