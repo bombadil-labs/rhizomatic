@@ -177,8 +177,11 @@ of distinct component slots with their own boundaries, coverage authorities and 
 to distinct components in declared order. For every requested key take set union of matching rows,
 retaining component witnesses. Check body agreement at every encountered address. Require complete
 responses from **all** components, even for an empty result. A proof must be admitted with its body
-in the component supplying it. A program that requires evidence from a particular component binds it
-separately. Combining slots requires permission to use the resulting evidence together. A restriction can only intersect that domain.
+in the component supplying it. A body in one slot and a detached proof alone in another therefore
+supply no verified signer through slot union. Merging holdings and verifying together can establish
+one, under a new snapshot. This difference can change whether a withdrawal takes effect.
+Bind a component separately when its provenance matters. Combining slots requires permission to use
+the resulting evidence together. A restriction can only intersect that domain.
 All slot access, including corrections and grants, uses the declared snapshot. A child cannot reset it.
 Do not reveal the existence of anything outside a boundary in an answer, absence explanation or replay package.
 
@@ -203,9 +206,14 @@ for which scope. The algebra assumes the accepted declarations. It cannot prove 
 the truth or possesses everything that exists. A complete local collection says nothing about the world.
 A coverage record binds its authority, that entire component request, its disposition, profile
 qualification and the digest of the complete canonical set of response rows for success.
-The digest covers the index result, including any attached key. A changed or missing set invalidates the evidence of completion. An availability-only receipt can attest
-to that digest without disclosing the set, but cannot supply the rows. Inconsistent receipts for the same
-request cannot establish completeness. Holdings union never promotes an old declaration to a new revision.
+The digest covers the index result, including any attached key. A changed or missing set cannot
+satisfy a strict read. An availability-only receipt can attest to that digest without disclosing the rows.
+
+For each exact component request compare all receipts accepted under the pinned authorities.
+They must agree on disposition, profile qualification and, for complete responses, digest. Agreement
+from multiple authorities is allowed. Preserve their separate evidence. Contradiction or lack of any
+accepted receipt gives `incomplete` for both probe and strict read. Only consistent affirmative evidence
+of unavailability yields an unavailable probe row. Holdings union never promotes an old declaration to a new revision.
 A subset requires new coverage unless it still contains everything needed for the original requests.
 
 Each source is scoped to exactly the invocation's generation and profile. A different profile cannot
@@ -269,22 +277,34 @@ These extra key fields may be computed by earlier stages. A reader may use `all`
 
 `probe(s,index,K)` asks about availability of precisely the corresponding requests. Return one row per
 (key, component) with disposition complete or unavailable, and the profile qualification. These are
-closed Text values. A complete probe requires an availability receipt or a verified complete response.
+closed Text values. A complete probe requires a consistent complete receipt, either alone or with the rows.
 An unavailable probe row requires an explicit accepted statement of unavailability. All components must report complete before a union key qualifies for a strict read.
 A recorded unavailable response is a valid probe observation. Lack of an accepted disposition for the
 probe itself gives `incomplete`. Offline omission cannot manufacture an observed outage. A complete probe
 followed by missing or mismatched rows still fails the strict read. A reader may explicitly return the
 unavailable keys alongside the results for covered keys. Authorization limits apply to probing too.
 
-`discover(s,K,roles)` takes Ref seeds and a finite relation of exact role names. For every reached Ref t,
-request incoming Ref(t) for each listed role. Emit every matching occurrence and add each source Ref to
-the reached set. Start with K and stop at the least closed set. Request each (component, t, role) once.
-Return the occurrence relation, including edges closing cycles. Every response must be complete.
-No admission policy runs inside discovery. For a dependency chain of assertions referring to prior
-assertions, correct the discovered sources, filter the edges and then walk from the original seeds
-over (target Ref, source Ref). This may require coverage behind a rejected edge. It does not follow
-arbitrary paths through the other fields of an association. Such paths require explicit stages or
-a supplied edge relation.
+`discover(s,K,roles,mode)` takes Ref seeds, a finite relation of exact role names and a required mode.
+Start with K. If roles is empty, return an empty occurrence relation without requests. Otherwise, for
+every reached Ref t, build the target set specified by the mode.
+
+- `whole` includes Ref(t) alone.
+- `whole-and-parts` includes Ref(t) and Occurrence(t,i) for every position i returned by pointers(t)
+  in s. Require complete pointer coverage once per reached Ref, including seeds and leaves. A complete
+  miss supplies no positions. This mode covers citations to positions of bodies in s. A dangling
+  position or a position on a body outside that view requires its own exact incoming query.
+
+For each target and each listed role, request incoming once per component. Emit every matching
+occurrence with its **exact** target. Add its source Ref to the reached set and repeat the same mode at
+every hop until closed. Include edges closing cycles. Every demanded response must be complete.
+Discovery does no admission filtering. It can require coverage behind a subsequently rejected edge.
+
+For a question about potential impact on whole assertions, correct the discovered sources, filter edges,
+then project to (containing Ref of target, source Ref) and walk from the seeds. The containing Ref of
+Ref(t) or Occurrence(t,i) is t. This deliberately treats any part as a possible dependency. Preserve
+positions for more selective policies. A citation to one inference cannot establish that every other
+inference in the same assertion was used. Paths through separate association records still need
+explicit stages or a supplied edge relation.
 
 ### 5.3 Relational core
 
@@ -375,18 +395,24 @@ applies at every depth. D need not be in S.
 
 For each pair the rule returns exactly one of three dispositions. It is an ordered list of Bool tests
 with a disposition for each and an explicit fallback. The first true test decides. Use the expressions
-of §5.1 on n and t, and the following declared inputs only.
+of §5.1. The pair exposes the two Refs n and t, plus whichever of their headers and verified
+signer sets the rule names. Additional row variables exist only inside the following explicit tests.
 
 - Endpoint headers from H are Option(header). A complete miss gives None, meaning absent in this view.
   It gives no reason for absence. Distinguishing expiry requires a separately authorized history read.
   Verified signer sets come from P. A complete empty proof response gives the empty set.
-- A test may ask whether some matching occurrence, or some pointer of n read from S, meets a row
-  predicate. It may also ask whether an earlier relation has a row at a typed equality key satisfying
-  a predicate on that row and the pair. These tests cannot nest. Test grant scope and start and end
-  times on the same grant row. An evidence citation proves only that n cites something.
+- A test may ask whether some matching occurrence, or some pointer of n read from S, meets a predicate
+  on that occurrence and the pair. An evidence citation proves only that n cites something.
+- A test may ask whether an earlier relation has a row at a typed equality key satisfying a predicate
+  on that row and the pair. It may also bind **one** pointer of n from S in this same test. In that
+  form, for each pointer p compare the key computed from (pair,p) to the key of each earlier row g.
+  The test succeeds iff some equal-key combination satisfies the predicate on (pair,p,g). All conditions
+  must hold for that same combination. No test nests another or initiates further discovery.
 - Require all inputs mentioned anywhere in the rule for each candidate pair, even if a test would
   short-circuit. An unavailable required request gives `incomplete`. Constant choices need no
-  endpoint reads. Record the group, including misses, for each existence test.
+  endpoint reads. If an optional header field is absent, key expressions must still be total.
+  Use an option key on both sides or explicitly supply an alternative. Record each tested group, including misses and all satisfying combinations. For a
+  correlated test retain each pointer and its matching row group even when another pointer succeeds.
 
 Ignore records the pair without adding an edge or following n through it. Suppress and dispute both
 add the edge n → t and require discovery at n. Visit every reached ID once. An ignored pair cannot hide
@@ -396,7 +422,8 @@ For the self-retraction policy used below, ignore n if either header is absent o
 under its own claimed key. Otherwise suppress when the two claimed keys agree, dispute when they differ.
 The target Ref already commits to its claimed key. Losing the target's proof cannot undo a verified
 withdrawal. Separately require a verified target to display it as authenticated. Standing alone never
-establishes that a target is present, valid or verified.
+establishes that a target is present, valid or verified. Bind H to include every displayed target and
+eligible correction for this policy. A narrower H can turn a valid withdrawal into an ignored pair.
 
     suppressedBy(t) = { n | n → t, standing(n), disposition(n,t) = suppress }
     disputedBy(t)   = { n | n → t, standing(n), disposition(n,t) = dispute }
@@ -465,12 +492,13 @@ link from a stranger cannot trigger ambiguity before the roster filter.
    For each listed member collect the set of booleans. Exactly {true} confirms, exactly {false} excludes,
    the empty set records no stated status, and both values record conflict. Filter for confirmed members.
    If publication coverage is missing, this fork refuses incomplete. Running the first program still succeeds.
-5. For a support monitor, fetch standing endorsements of each surviving link. Project to
-   (link Ref, verified signer Key), then count per requested link. Count assertions separately if desired.
-   The first reader can require one signer. The second can require two. Neither count implies independent humans.
+5. For a support monitor, fetch standing endorsements of each surviving link. For each endorsement
+   require a proof whose signer equals its rostered claimed author. Project to (link Ref, claimed author
+   Key), then count per requested link. The first reader requires one author key and the second two.
+   Counting signatures, co-signers, assertions or independent humans would ask different questions.
 
 The initial lists both contain x. Link z has two supporting keys. Other retracts r.
-The first list and the one-signer answer remain unchanged. The evidence changes, and the two-signer threshold fails.
+The first list and the one-author answer remain unchanged. The evidence changes, and the two-author threshold fails.
 If Curator retracts z instead, neither list contains x. The finding, challenge and publication status still exist.
 A third party's dispute of z leaves the link standing under this rule. Each change has a distinct basis.
 An earlier package containing only steps 1–3 can answer the fork only if it covers the additional requests.
@@ -512,7 +540,7 @@ Keep the bound values and rules used at each site. Edges have named input roles.
 
 These are logical dependencies, not an execution trace or a minimal causal explanation.
 Two independent paths from a common witness do not make two independent witnesses.
-A reader can count distinct assertion IDs, signer keys or evidenced principals by choosing the projection.
+A reader can count distinct assertion IDs, verified author keys, signer keys or evidenced principals by choosing the projection.
 A comparison across two evaluations aligns unchanged sites, typed keys and stable evidence IDs,
 and reports changes in answers, candidates, supports, dispositions, policy, coverage and revisions separately.
 Across different program pins, show the changed program and compare only explicitly aligned outputs or sites.
@@ -587,10 +615,12 @@ For a fixed, expanded program, the following bounds concern rows. Charge variabl
   Join emits exactly the sum, over matching keys, of the products of the two group sizes.
   With indexed equality, hash grouping is expected linear in the input and key sizes.
   Sorting a group of size g costs O(g log g) comparisons.
-- A read emits at most the total number of entries from its distinct probes. Discover charges every reached key times
-  the number of roles and components, plus the responses. A walk visits supplied
+- A read emits at most the total number of entries from its distinct probes. Charge discovery for
+  every target times the number of roles and components, plus responses. In whole-and-parts mode
+  also charge the pointer reads and include every returned position in the target count. A walk visits supplied
   vertices and edges once with adjacency indexing. Corrections cost linear work in the reached graph,
-  plus role and component probes, obtaining the scoped edges and deciding them. Repeated pointer occurrences count as input.
+  plus role and component probes, obtaining the scoped edges and deciding them. Charge every pointer
+  and matched group in a correlated test. A constant key can pair every pointer with every grant.
 - A projection can repeat a large grouped value. Share it by reference internally and charge the expanded
   serialized result. Two equal-size groups of n joined through one shared collection can cost n² bytes.
   Even a tiny program DAG can expand exponentially through repeated calls. Bound expanded calls and value depth.
@@ -617,7 +647,24 @@ A publication, receipt, adoption or computation can be an ordinary assertion abo
 Use a separate act Ref when the occasion matters. Include a stable occurrence token as an ordinary pointer
 when two otherwise identical occasions must differ. A retry reuses the token and body.
 A deterministic output can therefore recur in the sequence 8, 9, 8 with three distinct adoption acts.
-Supersede the previous adoption, leaving reusable result content and unrelated members alone.
+
+### A policy for the current adoption
+
+An adoption can name a predecessor with a separate replaces role. Keep this role out of the correction
+roles. Replacement records succession. A withdrawal challenges the standing of an act. The following
+policy can be expressed by ordinary relations. It makes no change to storage or to the meaning of a Ref.
+
+1. In history mode form A, the authorized adoption acts for the chosen stream and snapshot. Apply the
+   reader's checks on authorship, stream and form before this step. Include withdrawn acts in A.
+2. Join each replaces pointer of an act in A to its exact predecessor in A on (stream, predecessor Ref).
+   Project the named predecessors to R. A successor need not itself be current or standing to contribute.
+3. Compute standing acts in A using `correct` for withdrawals. Keep the standing acts with an absent
+   match in R. Return every remaining act before projecting its content.
+
+Withdrawing a successor leaves its recorded replacement in effect under this policy. There may be
+no current act, or concurrent successors may leave several. A fresh adoption can restore an old value.
+A different accepted history can change R. This policy prevents automatic revival by withdrawal within
+a fixed accepted history. A reader who wants fallback can instead order standing acts explicitly.
 
 Eligibility, authority, time and standing of an act must be joined on the **same act Ref** before
 projecting its members. To order by an act's time, select a qualifying act and carry its identity forward.
@@ -667,7 +714,9 @@ These choices need review before implementation.
   intermediate relation. Is the ability to ask for each pair worth the corresponding cost and limits?
 - Keep authority and vocabulary judgments in earlier stages. Limit recursive acquisition to incoming
   references and corrections. Separate association records can require a supplied graph for deeper walks.
-- Keep ordinary reads strict. Use explicit probes when a reader wants to expose unavailable keys.
+- Keep ordinary reads strict. Use explicit probes when a reader wants to expose unavailable known keys.
+  A missing response at unknown depth refuses the entire discovery or correction call. Isolating failures
+  per root requires separate invocations when the missing keys cannot be known in advance.
   Selecting a different profile creates a separate question. A later profile cannot silently withdraw
   a claim in a prior one.
 - Exact arithmetic avoids host-dependent folds. It may be too costly for some devices. A numeric profile

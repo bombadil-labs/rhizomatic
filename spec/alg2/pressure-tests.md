@@ -141,13 +141,16 @@ graphs test the operation's domain. They do not assume one can manufacture cycli
 
 In [the worked question](algebra.PROPOSAL.md#7-worked-composition), add a second Peer endorsement q2
 with a distinct occasion token. Deliver q twice and provide two valid proofs under the same key for q.
-Count distinct (link, endorsement Ref) and separately distinct (link, verified signer). Initially the
-counts are three and two. Other retracts r. The counts are now two and one. The one-signer list is
-unchanged, the two-signer list loses x, and the basis of both records the withdrawal.
+Other also co-signs q, as does a key outside the roster. Count distinct (link, endorsement Ref)
+and separately distinct (link, claimed author) after requiring a proof by that author. Initially the
+counts are three and two. Other retracts r. The counts are now two and one. The one-author list is
+unchanged, the two-author list loses x, and the basis of both records the withdrawal. The only lost
+author support for z is Other. Counting every signer of surviving endorsements would still give three
+keys, including Other. That measures signatures by distinct keys, a different kind of evidence.
 
 Start instead from a body q with an unverified author, with no other endorsements. A completed empty proof
-response yields zero eligible signers. A valid detached proof arrives. There is still one body at exactly
-the same address, now one eligible signer. A second valid proof from the same key changes the proof group
+response yields zero verified authors. A valid detached proof arrives. There is still one body at exactly
+the same address, now one verified author. A second valid proof from the same key changes the proof group
 only. A duplicate delivery changes no group. A missing proof page cannot support the zero count.
 A second key might belong to Peer too. Counting distinct people requires an independently justified binding.
 
@@ -194,6 +197,11 @@ and one unavailable key from the probe. A strict read of all 100 refuses incompl
 both true and false, it moves to conflict. Deleting the unavailable receipt invalidates replay of
 the probe. A program cannot decide that a provider observed an outage from an absent file.
 
+For the same component request and revision, supply both an accepted complete receipt and an accepted
+unavailability statement. Both probe and read refuse incomplete. Replace the latter with a second
+complete receipt carrying a different digest. Both still refuse, even when the supplied rows match
+one of the two receipts. Duplicate the first receipt instead. The original complete answer stands.
+
 A recipient imports a program with read access only to public grants. A grant exists solely in
 a private slot. An authorized empty public response licenses absence there and only there.
 A call trying to bind the private slot without permission fails before data access. Removing
@@ -215,22 +223,38 @@ passes a positive date requirement. If b itself expires, its body lookup can be 
 A self-retraction check with no target header ignores that pair. Checking for a present, valid act
 still excludes b. That miss alone cannot tell the reader whether b expired or was never held.
 
-Now adopt contents 8, 9 and 8 in that order with distinct authored occasion tokens and exact previous
-act references. Withdraw just the second adoption. Content identity gives two values. Act identity
-gives three events. Reposting the third body gives no fourth act. References to the first 8 remain
-valid and do not acquire the third occasion's time. A policy choosing the most recent standing act
-must order act rows and project the value afterwards.
+Now use the [current adoption policy](algebra.PROPOSAL.md#a-policy-for-the-current-adoption).
+In one stream a1 adopts 8, a2 adopts 9 and replaces a1, and a3 adopts 10 and replaces a2.
+All three are authorized. R is {a1,a2}, so the only current act is a3. Treating replaces as negates
+would suppress a2 and revive a1. Withdraw a3. Now a1 and a2 stand, both are replaced, and there is
+no current act. A fallback policy choosing the latest standing act by authored time would select a2
+given increasing times. From the original three acts instead add a4 replacing a2 concurrently with
+a3. Both a3 and a4 are current. The policy chooses no winner by delivery order.
+
+In a separate stream repeat the chain with contents 8, 9 and 8 and distinct occasion tokens.
+Withdraw just the middle act. History contains three acts and two values. Standing gives two acts
+and one value. The current relation contains only the third act, with value 8. Reposting that body
+gives no fourth act. References to the first 8 do not acquire the third occasion's time.
 
 ## 10. Does correcting a dependency break every path?
 
 Record f with three inference pointers. Review i challenges Occurrence(f,1). Read incoming at that
 typed address, then resolve position 1 on f. A challenge to position 2 is absent there. Position 9 is
 dangling on complete pointers. An omitted pointer response is incomplete. None is a whole-body edge.
-For a use tied to one inference, first look up uses at its exact occurrence address, then seed further
-dependency discovery with those use IDs.
+For a use tied to one inference, first resolve that position and look up uses at its exact address,
+then seed further discovery with those use IDs. This keeps sibling inferences out of the first hop.
+
+In a separate chain a uses Ref(f), g uses Occurrence(a,1) and h uses Ref(g). Position 1 exists on a.
+In whole mode the raw edge set contains only a → Ref(f). In whole-and-parts mode the reader looks
+up each reached body's positions too, including those of h. It finds the exact citation from g to
+position 1 and then the whole citation from h to g. With all sources standing, project the target to
+its containing Ref. Walk over (f,a), (a,g), (g,h) and remove the seed. Potential dependents are
+{a,g,h}. This does not prove that position 1 itself depended on f. Omit the pointer response for a
+or the incoming response for its position 1 and mixed discovery refuses incomplete. An additional
+citation to the nonexistent position 9 of a does not extend this walk. It is a dangling address.
 
 For whole-body dependencies let a and b use f, c use both a and b, and d use c. Discover incoming
-uses from f. The probes are f, a, b, c and d, including the empty response for d. Keep five occurrences.
+uses from f in whole mode. The probes are f, a, b, c and d, including the empty response for d. Keep five occurrences.
 Correct the discovered sources, remove suppressed edges, walk from f and subtract the seed.
 With all links standing the result is {a,b,c,d}. Withdraw a. The result becomes {b,c,d}.
 The basis at c loses an active path while d is still reached. Withdraw b too and the answer is empty.
@@ -244,16 +268,30 @@ does not implement transitive traversal through arbitrary association records.
 
 ## 11. Can a delegate backdate a withdrawal?
 
-Use two grants for the same delegate. One permits u over [0,5), one permits v over [5,10).
-A verified withdrawal for u asserts time 7. A keyed group of grants for the delegate has two rows,
-but no row satisfies both scope and interval. The withdrawal is disputed. A forged signature makes
-it ignored under the example rule. A verified act at time 4 naming u passes an **authored-time** policy.
-That outcome is unsafe for a reader requiring evidence that the act really existed before time 5.
+The delegate K has grants for run u over [0,5) and run v over [5,10). An earlier stage joins verified,
+standing grants to independently admitted (target Ref, run Entity) rows on run, yielding G(delegate,
+target, run, start, end). The target t belongs only to u. The withdrawal n by K names t with negates,
+asserts time 7 and carries a scope pointer to Entity(u).
 
-Instead require an earlier relation of trusted receipt times keyed to this exact withdrawal Ref.
-A trusted receipt at 7 cannot demonstrate receipt before 5. Use the receipt time in a prior join
-with the grant and require a matching authorized tuple in the edge rule. A missing receipt response
-refuses. A complete empty receipt set supplies no admission. This is an explicit trust decision.
+For this reader, ignore an absent header or an unverified withdrawing author. Otherwise suppress
+when the authored time is present and this **single** existence test succeeds. Fall back to dispute.
+
+1. For each pointer p of n, use (optional claimed key of n, t, p.target) as the lookup key in G,
+   comparing against (Some(g.delegate), g.target, Entity target of g.run). A missing header gives None.
+2. On that same combination require p.role = scope. If the authored time is Some(time), also require
+   g.start ≤ time < g.end. A missing time fails the test.
+
+Only the u grant can match at t and its interval fails. The result is dispute. Adding a scope pointer
+to v cannot authorize withdrawal of t. Even if t were legitimately linked to both runs, with only
+the original u pointer the interval of the v grant could not be borrowed. A forged signature alone
+gives ignore. A verified act at time 4 naming u passes this policy. That outcome is unsafe for a
+reader requiring evidence that the act really existed before time 5.
+
+Instead require an earlier relation of trusted observations (withdrawal Ref, delegate, receipt time).
+A trusted receipt at 7 cannot demonstrate receipt before 5. Join the supplied receipt relation to G
+on delegate, retain intervals containing the receipt time and include the withdrawal Ref in both
+sides of the lookup key above. Keep the scope role test and drop both authored-time requirements.
+A missing receipt response refuses. A complete empty receipt set supplies no admission. This is an explicit trust decision.
 An author cannot prove a historical fact by putting an earlier date on a new assertion.
 
 If a rule also requires a citation, inspect the withdrawing assertion's own pointers even at depth two.
