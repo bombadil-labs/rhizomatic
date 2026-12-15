@@ -1,0 +1,172 @@
+# Pure relational instructions · preview.1
+
+Astra derived these cases by hand for [chapter 07](../../spec/alg2/07-relations.md).
+Each starts with complete typed inputs unless stated otherwise. Table headings name fields.
+Parentheses in examples abbreviate rows in the stated column order. Braces denote sets and
+square brackets denote lists. All letters used for IDs stand for distinct values of the named
+type unless repeated. Text is case-sensitive. None of these invented rows asserts a lab finding.
+
+## 1. Use a published result as input
+
+An upstream rule returns R(method Entity, findings Set(Ref)) = {(m,{a,b}), (n,{b}), (o,{})}.
+A new reader has R and wants to check who claimed authorship of each finding.
+
+1. Expand findings. The three rows (left, value) are ((m,{a,b}),a), ((m,{a,b}),b)
+   and ((n,{b}),b). The basis includes the empty expansion at o.
+2. Project to (ref = value). The two body keys are a and b. Both contributions to b remain.
+   Take the returned headers projected to (ref Ref, author Key) to be {(a,K), (b,J)}.
+3. Join the expanded rows on value to those headers on ref, then project to
+   (method = left.left.method, author = right.author). Get {(m,K), (m,J), (n,J)}.
+4. Project R to (key = method). Summarize step 3 on method with collect(author).
+   Get {(m,{J,K}), (n,{J}), (o,{})}. Using only the methods in step 3 as the requested domain
+   would lose o. No author proof has been checked.
+
+If the covered response for b is empty, only (m,K) survives step 3. An absent match from
+step 1 against the returned headers finds **both** links to b. If b's response is missing,
+the demanded strict read refuses incomplete. No author list follows.
+
+Change findings to List(Ref), with m listing [b,a,b]. Its three expansions have
+(position, value) = (0,b), (1,a), (2,b), each with the entire m row on the left.
+Projecting to (method, ref) leaves two rows. To reconstruct [b,a,b] from the expanded
+values, project to (method, position, ref) and list ref by ascending position.
+Reordering the original list changes the left field too.
+
+## 2. Options, targets and empty rows
+
+| Expression or operation | Result |
+|---|---|
+| Expand None of Option(Ref) | Zero rows |
+| Expand Some(None of Ref) | One row with value None of Ref |
+| Expand Some(false) | One row with value false |
+| Expand a list of sets [{1,2},{}] | Two rows, the second with position 1 and value {} |
+| Expand value on those two rows | Two rows, both tracing to position 0 |
+| Extract Ref then expand on Target values Ref(a), Text("a"), Entity(a-name) | One row, from Ref(a) |
+| Extract Bool from Target Bool(false), case None → true, Some(x) → x | false |
+| Form an Occurrence at position 3/2, then expand | Zero rows |
+| Form one at position 3 without looking up the body, then expand | One row |
+| Has prefix ("éclair", "e") and ("éclair", "") | false and true |
+| Is {1,2} a member of the set containing {2,1} alone? | true |
+| Divide Number 0 by 0, then expand | Zero rows |
+| Subtract Time(4) from Time(−3) | Number −7 |
+
+For values with one field v of Number, supply [1,1,2] as the three field values.
+Two rows survive. The basis of (v = 1) includes input positions 0 and 1.
+Project each row to the empty record. The result has one row with two contributors.
+The same projection on the empty relation has zero rows. Union the first projected result
+with itself. It still has one row with both operand roles in its basis.
+
+## 3. Connect two vocabularies
+
+A candidate has (id Ref, filing Text, context Option(Text), role Text).
+A mapping has (id Ref, filing Text, context Option(Text), role Text, field Entity).
+Use Some for each nonempty context shown.
+
+| id | filing | context | role |
+|---|---|---|---|
+| e | subject | build | status |
+| s | subject | desk | verdict |
+| b | subject | build | verdict |
+| t | subject | None | verdict |
+
+| id | filing | context | role | field |
+|---|---|---|---|---|
+| m | subject | build | status | release |
+| n | subject | desk | verdict | release |
+| p | subject | None | verdict | review |
+
+Join on (filing, context, role) and project to the two IDs. Expect {(e,m),(s,n),(t,p)}.
+The absent match gives {b} by ID. Its empty group is retained. Two separate tests of
+context and role would let b borrow build from m and verdict from n. Dropping None keys
+from both operands removes (t,p). Requiring context to be present on the mapping side alone
+also places t in the absent match. A change of policy can therefore change which cases the
+reader sees as unmapped.
+
+## 4. Membership, unique lookup and pairs
+
+A(review Ref, run Entity) = {(a,u),(b,u),(c,v)}.
+B(use Ref, run Entity) = {(d,u),(e,u),(f,u),(g,w),(h,w)}.
+Use run as both keys. Report rows below by their IDs.
+
+| Operation | Outcome |
+|---|---|
+| Present match | a and b, each with the same three witnesses |
+| Absent match | c |
+| Attach | ambiguous at the instruction, no answer for c either |
+| Join | (a,d), (a,e), (a,f), (b,d), (b,e), (b,f) |
+| Project join to use | d, e and f, two contributors each |
+| Join with the empty record as both keys | 15 pairs |
+| Attach after removing e and f, delivering d twice | (a,Some(d)), (b,Some(d)), (c,None). The two rows on w cannot interfere. |
+| Attach to B with no left rows | Empty relation |
+
+For two matching pointer rows that agree except at position, attach refuses ambiguous.
+Project away position first and attach succeeds with one distinct projected row. A rule asking
+whether there is exactly one occurrence needs the first reading. On an empty left input,
+a demanded failed read supplying the right input still refuses even for absent match.
+
+## 5. Preserve an empty group and resolve ties
+
+Request key Text values x, y and z. Group the following rows on item. tag and item are Text.
+All other columns are Number. Supply the row tagged b twice.
+
+| item | tag | rank | amount |
+|---|---|---|---|
+| x | a | 3 | 1/2 |
+| x | b | 3 | −1 |
+| x | c | 1 | 1/2 |
+| y | d | 0 | 0 |
+| w | e | 9 | 5 |
+
+Take first and list in descending rank order. Whole-row ascending compares amount first.
+Thus b precedes a. Display the winning whole row by tag and the list by amount.
+
+| key | count | collect(amount) | list(amount) | first | sum(amount) | mean(amount) |
+|---|---|---|---|---|---|---|
+| x | 3 | {−1,1/2} | [−1,1/2,1/2] | Some(b) | Some(0) | Some(0) |
+| y | 1 | {0} | [0] | Some(d) | Some(0) | Some(0) |
+| z | 0 | {} | [] | None | None | None |
+
+No w row appears. With no reducers the result is precisely the three requested keys.
+With an empty order the tag sequence for x is b,c,a. With rank descending then tag ascending
+it is a,b,c. Projecting to (item,amount) before summarizing gives x count 2, sum Some(−1/2)
+and mean Some(−1/4). Reversing delivery order changes none of these results.
+
+## 6. A verdict survives a loss of support
+
+Take already eligible endorsements (link Ref, act Ref, author Key) =
+{(z,q,Peer), (z,q2,Peer), (z,r,Other)}. Eligibility required verification by the claimed
+author. Another signature by Other on q supplies no additional author row.
+Use the fixed domain {z}. Summarize once by link on whole rows and once after projecting
+to (link,author). Collect authors too.
+
+| State | Acts | Author keys | At least one key | At least two keys |
+|---|---|---|---|---|
+| Initial | 3 | {Peer,Other} | true | true |
+| Drop r | 2 | {Peer} | true | false |
+| Also drop q2 | 1 | {Peer} | true | false |
+| Also drop q | 0 | {} | false | false |
+
+After the second change a reader who counted authors sees no change in that set.
+The basis of (z,Peer) still loses q2. Expanding the collected keys alone cannot identify
+the lost act. Retain the act output or inspect the basis to answer that question.
+
+## 7. Walk only the given edges
+
+Use vertices (principal Key, run Entity). Start at (Root,u) and (Lone,u).
+Supply Root → A on u, A → B on v, C → D and D → C on u. Each stated run appears
+on both ends of its edge. Only the two seeds and (A,u) are reached.
+Add A → C and Root → D on u. Now (C,u) and (D,u) are also reached. The reached
+edge graph has five edges, including both directions of the cycle. It contains no edge
+on v. Projecting away run **before** walking incorrectly reaches B for the scoped question.
+Remove both edges from Root and recompute. Only the seeds remain.
+
+## 8. Static refusals
+
+Each change gives invalid-program before any source read, including in an unused instruction
+or with empty input. Each is independent.
+
+- Use a Text predicate, project to a scalar, expand a bare Ref or union records differing by one field.
+- Compare a Target to a bare Text, match a Ref to Option(Ref) or use a tuple position as a Text name.
+- Use a Some binder in the None arm, shadow a parameter, or put a read in a conditional arm.
+- Form a List(Number) with one Time, divide a Time by a Number or give a conditional unlike arm types.
+- Use two fields called key in a summary, repeat a reducer name, omit an order direction or sum Text.
+- Use a walk with an extra edge label column or endpoints of different types.
