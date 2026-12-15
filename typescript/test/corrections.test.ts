@@ -101,6 +101,18 @@ describe("evaluateCorrections", () => {
     assert.deepEqual(ok(evaluateCorrections(["d"], new Map([["d", []]]))).survivors, ["d"]);
   });
 
+  test("a caller changing one refusal cannot affect later calls", () => {
+    const omitted = new Map<string, IncomingEdge[]>();
+    const cycle = new Map<string, IncomingEdge[]>([["d", [{ source: "d", decision: "dispute" }]]]);
+    for (const relation of [omitted, cycle]) {
+      const first = evaluateCorrections(["d"], relation);
+      const expected = { ...first };
+      // JavaScript callers can add fields even when the TypeScript interface is readonly.
+      Object.assign(first, { note: "local to this call" });
+      assert.deepEqual(evaluateCorrections(["d"], relation), expected);
+    }
+  });
+
   test("refuses two decisions for one edge", () => {
     const relation = new Map<string, IncomingEdge[]>([
       ["d", [{ source: "n", decision: "allow" }, { source: "n", decision: "dispute" }]],

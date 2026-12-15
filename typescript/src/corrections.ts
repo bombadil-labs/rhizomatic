@@ -52,9 +52,6 @@ interface Node {
   standing: boolean;
 }
 
-const INCOMPLETE: CorrectionResult = { outcome: "incomplete" };
-const CYCLE: CorrectionResult = { outcome: "cycle" };
-
 /**
  * Judges the candidates D against the incoming corrections within S.
  *
@@ -86,9 +83,9 @@ export function evaluateCorrections(
   for (let next = 0; next < work.length; next += 1) {
     const node = work[next]!;
     const edges = incoming.get(node.id);
-    if (edges === undefined) return INCOMPLETE;
+    if (edges === undefined) return { outcome: "incomplete" };
     for (const { source, decision } of edges) {
-      if (decision === undefined) return INCOMPLETE;
+      if (decision === undefined) return { outcome: "incomplete" };
       const prior = node.sources.get(source);
       if (prior === undefined) {
         const from = reach(source);
@@ -122,7 +119,7 @@ export function evaluateCorrections(
   }
 
   // A node left unjudged waits on a cycle among the reached nodes.
-  if (causes.size < work.length) return CYCLE;
+  if (causes.size < work.length) return { outcome: "cycle" };
 
   const survivors = work
     .slice(0, roots)
