@@ -1,6 +1,7 @@
 # Values and assertions · semantic cases
 
-Astra derived these answers by hand for [chapter 01](../../spec/alg2/01-values.md).
+These [chapter 01](../../spec/alg2/01-values.md) cases were derived by hand.
+The [review record](../../docs/alg2/status.md#chapter-01) identifies the authors and checks.
 They test abstract values before encoding. They specify no digest bytes, cryptographic proofs or
 runner syntax. A portable fixture must preserve these answers when the byte contract is defined.
 
@@ -55,7 +56,8 @@ in microseconds. Its pointer list follows. Text in the role column is literal.
 | 3 | object | Text("X") | None |
 
 Use B afresh in every row. The label r stands for its Ref. A comparison with B asks about complete
-body equality. The responses at r are complete except where explicitly omitted.
+body equality. Use history mode unless a case specifies a time. The responses at r are complete
+except where explicitly omitted.
 
 | Case | Input or question | Expected |
 |---|---|---|
@@ -63,26 +65,36 @@ body equality. The responses at r are complete except where explicitly omitted.
 | generation | Remove generation and empty the pointer list | unsupported |
 | profile | Replace profile with preview.2 | unsupported |
 | absent-profile | Remove profile | unsupported |
+| generation-type | Replace generation with Text("2") | unsupported |
 | empty | Empty the pointer list | invalid body |
+| extra-field | Add an unlisted field to B | invalid body |
 | bounds | Set upper bound to Time(0) | invalid body |
 | role | Use empty role at position 1 | invalid body |
 | context | Set context at position 1 to Some("") | invalid body |
 | kind | Set context at position 3 to Some("work") | invalid body |
+| empty-media | Set the target at position 3 to Bytes("", no octets) | invalid body |
 | validity | Ask at Times −1, 0, 9, 10 respectively | false, true, true, false |
 | intersection | Require role object and context Some("work") together | no occurrences |
 | reflexive | Exclude filing 0 and keep object positions | 1, 2, 3 in order |
 | projection | Count those occurrences, then count distinct typed targets | 3, 2 |
+| pointer-order | Compare pointer 0 with a copy having role "z" and context None | greater |
 | address | Construct with r and Number(2), then resolve | Some(Occurrence(r,2)), then pointer 2 |
+| component | Compare the position of Occurrence(r,2) with Number(2) | equal |
 | fraction | Construct with r and Number(1/2) | None |
 | negative-position | Construct with r and Number(−1) | None |
 | dangling | Construct with r and Number(4), then resolve | Some(Occurrence(r,4)), then dangling |
 | uncovered | Resolve Occurrence(r,4) with pointer response omitted | incomplete |
+| expired | Resolve Occurrence(r,2) in validity mode at Time(10), then in history mode | dangling, then pointer 2 |
+| absent-body | Resolve Occurrence(r,0) with a complete response and no body at r | dangling |
 | duplicate | Swap positions 1 and 2 | same body |
 | order | Swap positions 2 and 3 | different body, unchanged object target set |
 | no-clock | Set authored time to Some(Time(0)) | different body |
 | retry | Merge two copies of B | one body |
 | co-sign | Add only a valid proof under a different key | same body and r, no verified authorship by K |
+| invalid-proof | Supply only an invalid proof claiming K | same body and r, no verified authorship by K |
 | upgrade | Add a valid proof under K | same body and r, verified authorship by K |
 | conflict | Supply B and an unequal body at r in either order, then look up r | identity-conflict |
+| conflict-position | Supply B and an unequal body at r agreeing at position 0, then resolve Occurrence(r,0) | identity-conflict |
 
+In pointer-order, Some("work") follows None even though "subject" precedes "z".
 The conflict is a symbolic input to lookup. It requires no choice of hash or construction of a collision.

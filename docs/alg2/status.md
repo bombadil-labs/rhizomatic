@@ -116,6 +116,17 @@ review or approve every rule. Astra owns routine decisions and will bring back c
 consequential tradeoffs and irreversible choices. The [specification index](../../spec/alg2/README.md)
 records the promise to readers and the status of each contract.
 
-The first unit at `fe7dba0a` covers abstract values, order, assertion structure, occurrences, identity
-and merge. Astra wrote the [cases](../../vectors/alg2/values.md) by hand. Fable is reviewing the unit.
-Byte encodings and the signing contract follow separately. Implementation remains paused.
+## Chapter 01
+
+[Values and assertions](../../spec/alg2/01-values.md) is accepted for abstract semantics.
+At `fe7dba0a`, Fable independently derived all 47 named answers and three additional operations
+in Astra's [hand-derived cases](../../vectors/alg2/values.md). All agreed. Fable made agreement
+conditional on four clarifications. Astra applied all four. A conflicted Ref cannot resolve even
+at a shared position. Resolution uses the chosen scope and time mode. Component types are explicit.
+Pointers are named records, so comparison starts with context.
+
+Fable supplied six new cases. Astra checked their outcomes and added three for pointer order,
+a mistyped generation and invalid proof evidence. The latter three are Astra's derivations.
+The chapter also makes extra fields, generation and profile types and invalid proofs explicit.
+These are paper cases. No byte encoding, proof algorithm or executable witness was validated.
+Implementation remains paused.

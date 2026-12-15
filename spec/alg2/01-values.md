@@ -1,8 +1,10 @@
 # 01 · Values and assertions
 
-**Draft for independent review.** This chapter specifies the abstract inputs to an alg 2 read.
-It covers [design §2](algebra.PROPOSAL.md#2-values-occurrences-and-equality) and the value operations
-used by §5.1. Its [cases](../../vectors/alg2/values.md) use mathematical notation.
+**Accepted · Abstract semantics.** This chapter specifies the abstract inputs to an alg 2 read.
+It covers [design §2](algebra.PROPOSAL.md#2-values-occurrences-and-equality) and, from §5.1,
+exact arithmetic, variant extraction, component access and Occurrence construction.
+The remaining expressions belong to the program chapter.
+The [cases](../../vectors/alg2/values.md) use mathematical notation.
 No spelling on this page defines a wire encoding.
 
 The key question is which distinctions a reader can still observe. A pointer can address one occurrence
@@ -59,6 +61,10 @@ otherwise. The difference between two Times is the Number of microseconds given 
 second. Substituting a rounded, saturated or wrapped value is forbidden. Exhausting a host limit
 is an execution failure. A host must not turn it into a value, an empty answer or a semantic refusal.
 
+Component access is total. Bytes exposes media as Text and octets as a List(Number) of integers
+from 0 through 255. External exposes scheme, locator and version as Text. Occurrence exposes its
+Ref and its position as a Number. Entity, Ref and Key expose no components.
+
 ### Constructed values
 
 - Option(T) contains None and Some(x) for x of type T. None sorts first. Compare two Some values
@@ -79,11 +85,13 @@ For a fixed type the result of equality must agree across grouping, membership, 
 
 ## 2. Authored bodies
 
-A body has exactly the following fields. A pointer is a product (role, target, context).
+A body has exactly the following fields. A pointer is a Record with the Text field names role,
+target and context. The order in which this page lists them has no significance. Under §1 pointer
+comparison examines context first, then role, then target.
 
 | Field | Requirement |
 |---|---|
-| Generation and profile | Both required. This draft uses generation 2 and profile preview.1. |
+| Generation and profile | Generation is Number(2) and profile is Text("preview.1"). Any other value or type is unsupported. |
 | Claimed author | One Key. |
 | Authored time | Option(Time). |
 | Lower and upper validity bounds | Two independent Option(Time) values. When both are present the lower must be strictly less than the upper. |
@@ -98,8 +106,9 @@ Authored time is independent of validity. An assertion is valid at t exactly whe
 is absent or ≤ t, and its upper bound is absent or > t. A history read ignores these two bounds.
 
 Given a candidate abstract body, first require the supported generation and profile together.
-If either is absent or unsupported, reject as unsupported. Then reject a violation of any remaining
-field requirement as an invalid body. Accept a well-formed body without requiring that the reader hold
+If either is absent or unsupported, reject as unsupported. Then reject a missing or additional field,
+or a violation of any remaining requirement, as an invalid body.
+Accept a well-formed body without requiring that the reader hold
 its targets, know its author or have a signature. This check establishes structure alone.
 Byte decoding, proof checking, admission to a particular source and the disposition of a read over
 unavailable evidence are separate contracts.
@@ -108,9 +117,14 @@ unavailable evidence are separate contracts.
 
 For a body at r with k pointers, its occurrences are exactly (r,i) for integer i in [0,k).
 The constructor from a Ref and Number returns Some(Occurrence(r,i)) for any nonnegative integer i,
-otherwise None. Construction has no dependency on the body or on k. To resolve the address, require
-the complete pointer response for r in the chosen scope. A present position yields its pointer.
-A complete miss yields a dangling address in that scope. Missing coverage cannot establish a miss.
+otherwise None. Construction has no dependency on the body or on k.
+
+To resolve the address, require the complete pointer response for r in the chosen scope and time mode.
+If unequal bodies are present at r in that scope, resolving any Occurrence of r refuses
+`identity-conflict`, even where those bodies agree at that position. Otherwise an incomplete
+response refuses `incomplete`. A present position yields its pointer. If the complete response has
+no such position, the address is dangling for that scope and time mode. This holds whether the body
+is absent, excluded by its validity bounds, or has too few pointers.
 
 An operation excluding a selected filing must remove exactly that occurrence. All other occurrences
 remain eligible, including identical pointers at other positions and pointers to the same entity as
@@ -132,8 +146,9 @@ merely because their digests agree. If unequal bodies are encountered at one add
 conflict. A lookup at that address refuses `identity-conflict` regardless of arrival order.
 
 Detached signatures, transport events, verification outcomes and computed judgments are outside
-body equality. Verification under the claimed key supports authorship. A co-signature under another
-key supplies evidence of that signature only. Neither a publisher nor a co-signer inherits authorship.
+body equality. Verification under the claimed key supports authorship. An invalid proof supplies
+no support for authorship. A co-signature under another key supplies evidence of that signature only.
+Neither a publisher nor a co-signer inherits authorship.
 A new proof can change the support for an answer while the body, its Ref and the answer stay fixed.
 
 Holdings are sets of bodies and evidence records. Merge is set union, including conflicting inputs.
