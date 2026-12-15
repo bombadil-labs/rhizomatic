@@ -60,3 +60,28 @@ With no standing mapping for employer the answer is {employer}. An uncovered ini
 incomplete. Withdrawing only the declaration for organization gives the same singleton under
 Employment while an unrestricted query still finds job. A roster-only change can change the answer
 with identical candidate bodies. An offline reader lacking a required roster cannot replay the judgment.
+
+## Claim scope for unit 1B
+
+These dispositions concern the archived files at alg1-final. Keep the
+archive intact. The [portable claim cases](../../vectors/alg2/claim.md)
+supply the new expectations. No alg 1 digest, serialized body or
+signature serves as a preview expectation.
+
+| File under vectors/l0-delta | Disposition and check |
+|---|---|
+| cbor-invalid-length.json | Keep length-before-allocation checks in array-length and string-length. Maps now fail the vocabulary check. |
+| cbor-nesting.json | Keep bounded traversal in 1B's local parser tests. The old depth cutoff has no portable semantic status. |
+| cbor-primitives.json | Replace floating point with exact fractions and integers. See float, time-low, time-big and number-big. |
+| deltas-bytes.json | Keep empty contents and media constraints in empty-bytes and no-media. |
+| deltas-invalid.json | Replace the old shape. Check the new field, context, interval, tag and address refusals. |
+| deltas-sig-edge.json | Replace the permissive mixed-order outcome with the chapter 03 predicate. See identity-key, identity-r, mixed-key and order. |
+| deltas-signed.json | Replace embedded signatures with author and co-signing cases and explicit proof selection. |
+| deltas-text.json | Keep exact scalar spelling in bom, decomposed, accent and utf8. |
+| deltas.json | Replace body layout, time units and key representation. Keep authored order and multiplicity in b, reversed and repeat. |
+| set-digest.json | Retire the old helper. Test the chapter 16 file digest for the selected members. No reconciliation digest is promised. |
+
+Replace keys/keys.json with the published test identities named by the
+claim protocol. Defer assets/bonzo.png to a later binary payload trial.
+This is a family-level migration decision for claims. Archive removal
+still requires the remaining inventory and review.

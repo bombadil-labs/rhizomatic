@@ -677,3 +677,19 @@ history. No existing fixture or normative rule changed.
 Proceed to specify one signed claim in a file with a portable test corpus.
 The older 1A packet remains historical. Neither code nor archive removal
 is authorized by this review.
+
+## Unit 1B · Signed claim exchange
+
+Astra proposes the [first claim packet](03-signed-claim.md) and
+[101 portable cases](../../vectors/alg2/claim.md). The
+[archive inventory](inventory.md#claim-scope-for-unit-1b) records the
+claim-specific decisions. Independent review is pending. No build has begun.
+
+Astra transcribed the reviewed examples, expanded the literal edits,
+added boundary and ordering cases and derived the outcomes from the
+chapters. Python cbor2 and cryptography checked the positive bodies,
+digests, signature inputs, selected file contents and member shapes.
+A pointer length error in the draft was corrected before submission.
+Node reproduced all three signing outputs. The three point failures can
+pass a library equation check. Their expected refusals come from the
+independently derived chapter 03 cases. No witness supplied expectations.

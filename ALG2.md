@@ -2,7 +2,7 @@
 
 Working roadmap · 15 December 2026 · integration branch `alg2`
 
-**Current phase · Specify the first signed claim.** The [cross-chapter review](docs/alg2/validation.md)
+**Current phase · Specify [the first signed claim](docs/alg2/03-signed-claim.md).** The [cross-chapter review](docs/alg2/validation.md)
 of the [specification](spec/alg2/README.md) is complete. Myk supports the overall
 design and delegated its stewardship to Astra. Specify one unit at a time with independently checked
 examples. Preserve the ability to fork a published interpretation and explain a change in support.
