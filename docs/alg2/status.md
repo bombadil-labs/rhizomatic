@@ -310,3 +310,20 @@ a forbidden flow can therefore require a reader to use the earlier pin or a narr
 Slot-specific faults belong to the slot, so an earlier missing parameter wins over an
 undefined component. Fable supplied both counterexamples and the duplicate pin clarification.
 Astra added cases for those, an unused call and a missing invocation clock.
+
+## Chapter 10
+
+Astra wrote [observations and changes in support](../../spec/alg2/10-observations.md) and
+[the cases](../../vectors/alg2/observations.md) at `fd7ab582`. Fable's review is pending.
+
+The draft lets the reader expose candidates already computed for the selected answer.
+Naming a candidate cannot add a read. A separate comparison names the verdict relation,
+the support relation and the unit counted on each side. Only continuing verdicts have a
+support delta. Unmatched support rows stay visible, and a missing observation cannot show
+that support disappeared.
+
+The explanation distinguishes a contributing act from the author key it supplies, a covered
+miss from no request and a policy change from a change of publication. Revision changes alone
+remain visible at Replay without renaming the rows used in the explanation. The final case
+compares both policies against both inputs so a reader can see an interaction that a single
+before-and-after comparison would obscure. These are hand derivations with no witness code.

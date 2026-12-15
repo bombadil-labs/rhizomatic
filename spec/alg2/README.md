@@ -37,6 +37,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Expressions, expansion, keyed joins, summaries and reachability | [07 · Relations](07-relations.md) | [Composition and support cases](../../vectors/alg2/relations.md) | Accepted |
 | Recursive discovery, correction rules and standing | [08 · Discovery and correction](08-discovery.md) | [Cross-source judgments](../../vectors/alg2/discovery.md) | Accepted |
 | Program interfaces, authority, output demand and refusal sites | [09 · Programs and calls](09-programs.md) | [Fork and invocation cases](../../vectors/alg2/programs.md) | Accepted |
+| Observation equality, explanations, replay and changes in support | [10 · Observations](10-observations.md) | [Epistemic telemetry cases](../../vectors/alg2/observations.md) | Under review |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | Restricted cases under chapter 08 §6 |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
@@ -44,7 +45,8 @@ request. Chapter 05 fixes the bytes of the typed answer. Chapter 06 specifies ho
 reader checks which receipts an observer saw. Chapter 07 describes what a reader can compute
 from supplied relations, including results of another rule. Chapter 08 follows citations
 and judges chains of corrections. Chapter 09 composes these operations into pinned programs.
-The remaining work includes explanation and comparison, canonical program and replay formats,
-and exchange over files and AT Protocol.
+Chapter 10 asks which answers, witnesses and underlying evidence changed between runs.
+The remaining work includes canonical program, observation and replay formats, and exchange
+over files and AT Protocol.
 The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.
