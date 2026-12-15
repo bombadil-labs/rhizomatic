@@ -1,3 +1,19 @@
+## Owner's directions for the alg2 branch · 15 December 2026
+
+Read [ALG2.md](ALG2.md) first. Myk assigned this rewrite to Astra.
+Astra owns direction, packets, review and merge. Fable 5.2 challenges the plan and each unit separately.
+Opus 5.5 implements agreed units. Wait for explicit agreement on both roadmap and unit before feature work.
+Build TypeScript first. Rust follows the shareable preview from an isolated spec and vector export.
+Rust implementers must never read the TypeScript witness. Record independent derivations for expected results.
+Preserve spec and vector discipline, independent review, safety, machine limits and the product boundary.
+ADLC remains suspended. No new contributions to alg 1. Do not publish packages or write to live lab accounts.
+
+The older instructions below describe the archive. Their stewardship, sequencing, release and lockstep rules
+are superseded here. The old CI and source tree remain for inventory pending a reviewed bootstrap.
+Do not claim that passing old checks proves alg 2 behavior.
+
+---
+
 # Rhizomatic — Working Agreement
 
 This file defines *how we work* in this repo. The normative spec in `spec/` defines *what we

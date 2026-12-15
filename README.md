@@ -1,3 +1,7 @@
+> **The alg 2 rewrite is in design review.** See the [roadmap](ALG2.md) and [transport trial](docs/alg2/atproto.md).
+> We are declining new alg 1 contributions. Its [last baseline](https://github.com/bombadil-labs/rhizomatic/tree/alg1-final) remains available.
+> The documentation and implementations below describe alg 1. No alg 2 package is available yet.
+
 # Rhizomatic
 
 **A format for claims, and a small closed algebra for reading them. Any two sets of claims merge
