@@ -22,3 +22,41 @@ Derive alg 2 expectations independently. A matching filename grants no compatibi
 Before bootstrap, classify each file and identify the test that carries each retained behavior.
 Review the errata and outstanding defects alongside these vectors. Include cases where all witnesses previously agreed on a bad rule.
 Keep this historical map out of the Rust implementer's clean-room packet.
+
+## Worked translation of the alias question
+
+The [old alias rule](https://github.com/bombadil-labs/rhizomatic/blob/86a8440f/spec/09-alias.PROPOSAL.md#4-the-aliased-strmatch-l2-extension)
+is a useful check on the [new vocabulary](../../spec/alg2/algebra.PROPOSAL.md#5-closed-instructions).
+This is an expression of its one-hop behavior on typed inputs. The historical vectors still need
+independent evaluation before any claim of full agreement.
+
+The query names the Text employer. The optional concept is Employment. A slot declaration relates
+Entity organization to Employment and another relates Entity worker to Employment. Two mappings
+name employer and job at organization. A third maps staff to worker. A fourth maps job to a slot
+at another concept and a fifth maps position there. Assume all are trusted and standing.
+
+1. Use incoming at Text(employer) with the fragment role. Keep trusted mappings and correct their IDs.
+   Apply the same trust rule to candidate declarations and mappings throughout. For the old trusted-set
+   behavior, ignore edges from outside that trust set at **every** depth and suppress on admitted edges.
+   One expressible rule uses a pinned roster of verified signers. Pin the roster in the invocation.
+2. On standing IDs, read pointers. Select the fragment role with Text payloads and the slot role with
+   Entity payloads. Join those two relations on the same assertion ID. Keep both positions and the ID.
+   This vocabulary expressly pairs every listed fragment with every listed slot. A malformed record with
+   no qualifying fragment or no qualifying slot yields no pair.
+3. Keep pairs for the original spelling and project to distinct slot IDs. If a concept was requested,
+   find trusted standing declarations via those slots and match both typed ends and declaration contexts
+   on the same assertion. Keep the slots declared for that concept. The result is {organization}.
+4. Use incoming at those Entity keys with the slot role. Repeat the trusted mapping extraction.
+   Restrict the resulting pairs to the slots from step 3, project to fragments, and union with the
+   singleton input spelling. Stop. The result is {employer, job}. Test role or context membership
+   using this output without renaming the candidate.
+
+Staff is on the other end. Position is a second hop through job. Neither is a match, even when
+the concept restriction is lifted. One mapping listing {employer, job} and {organization, worker}
+produces four pairs under this vocabulary and adds staff. A trusted withdrawal of that mapping
+removes all four of its pairs together. A trusted counter-withdrawal restores them.
+
+With no standing mapping for employer the answer is {employer}. An uncovered initial lookup refuses
+incomplete. Withdrawing only the declaration for organization gives the same singleton under
+Employment while an unrestricted query still finds job. A roster-only change can change the answer
+with identical candidate bodies. An offline reader lacking a required roster cannot replay the judgment.
