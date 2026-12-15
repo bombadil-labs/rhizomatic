@@ -130,3 +130,18 @@ a mistyped generation and invalid proof evidence. The latter three are Astra's d
 The chapter also makes extra fields, generation and profile types and invalid proofs explicit.
 These are paper cases. No byte encoding, proof algorithm or executable witness was validated.
 Implementation remains paused.
+
+## Chapter 02
+
+The [byte contract](../../spec/alg2/02-assertion-bytes.md) and [worked examples](../../vectors/alg2/assertion-bytes.md)
+at `86d769c1` are under independent review. Astra chose a fixed layout in deterministic CBOR so the
+signed body can travel unchanged across files and repositories. Fixed positions avoid map ordering,
+and integer pairs preserve exact fractions. The preview profile fixes SHA-256 and a 32-octet address.
+That departs from the archive's BLAKE3 multihash. It keeps the algorithm decision in the profile
+and permits a reader to check an address with widely available tools. Supporting another digest
+would require a new profile and an explicit decision on references across profiles.
+
+Astra hand-assembled both examples and checked their digests with sha256sum and OpenSSL.
+Fable was asked to derive both examples, a signing input and representative refusals from the
+chapter before looking at the expected bytes. No software witness, signature verification, carrier
+round trip or live publication is part of this unit.
