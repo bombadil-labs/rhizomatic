@@ -134,7 +134,7 @@ Implementation remains paused.
 ## Chapter 02
 
 The [byte contract](../../spec/alg2/02-assertion-bytes.md) and [worked examples](../../vectors/alg2/assertion-bytes.md)
-at `86d769c1` are under independent review. Astra chose a fixed layout in deterministic CBOR so the
+at `86d769c1` received Fable’s **AGREE**. Astra chose a fixed layout in deterministic CBOR so the
 signed body can travel unchanged across files and repositories. Fixed positions avoid map ordering,
 and integer pairs preserve exact fractions. The preview profile fixes SHA-256 and a 32-octet address.
 That departs from the archive's BLAKE3 multihash. It keeps the algorithm decision in the profile
@@ -142,6 +142,12 @@ and permits a reader to check an address with widely available tools. Supporting
 would require a new profile and an explicit decision on references across profiles.
 
 Astra hand-assembled both examples and checked their digests with sha256sum and OpenSSL.
-Fable was asked to derive both examples, a signing input and representative refusals from the
-chapter before looking at the expected bytes. No software witness, signature verification, carrier
-round trip or live publication is part of this unit.
+Before opening the vectors Fable independently derived both complete bodies, both addresses, both
+signing messages and four refusal outcomes. The original file listed only A's message. Astra checked
+B's message against the same signing layout and the separately recomputed digest and added it.
+Fable also checked all nine original fragments and fifteen refusals against the text.
+
+Astra adopted the three wording clarifications, added the empty External case and nine more refusal
+cases from Fable's review. A different profile can have a different byte vocabulary.
+No decoder, software witness, signature verification, carrier round trip or live publication was
+tested here. The acceptance covers canonical assertions, addresses and signing inputs only.

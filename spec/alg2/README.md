@@ -2,7 +2,7 @@
 
 **In development.** The [reviewed design](algebra.PROPOSAL.md) describes the whole system.
 This specification turns it into requirements that independent implementations can follow.
-Chapter 01 is accepted for abstract semantics. No published profile or package exists yet.
+Chapters 01 and 02 are accepted. No published profile or package exists yet.
 
 ## What a reader must be able to do
 
@@ -29,7 +29,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Scope | Contract | Evidence | Status |
 |---|---|---|---|
 | Typed values, comparison, assertion bodies, occurrences and identity | [01 · Values and assertions](01-values.md) | [Hand-derived cases](../../vectors/alg2/values.md) | Accepted |
-| Canonical assertion, Ref and exact signing input | [02 · Assertion bytes](02-assertion-bytes.md) | [Byte examples and refusals](../../vectors/alg2/assertion-bytes.md) | Draft |
+| Canonical assertion, Ref and exact signing input | [02 · Assertion bytes](02-assertion-bytes.md) | [Byte examples and refusals](../../vectors/alg2/assertion-bytes.md) | Accepted |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | To reconcile with full judgment |
 
 Chapter 02 specifies what a signer commits to. The next dependency is verification of detached

@@ -58,6 +58,15 @@ Ref payload
 66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36
 ```
 
+Message for K, 97 octets. Fable derived it independently and Astra checked it against the
+message for A by replacing the final 32 octets with the digest of B.
+
+```text
+85 70 7268697a6f6d617469632e70726f6f66 02 69 707265766965772e31
+5820 d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
+5820 66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36
+```
+
 ## Target fragments
 
 Each row is the complete target array only. For a body test substitute it for A's target
@@ -74,6 +83,7 @@ of hex digits concatenate.
 | Ref of B | 82 06 5820 66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36 |
 | Key K | 82 07 5820 d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a |
 | External ("s","l","v1") | 84 08 6173 616c 627631 |
+| External ("","","") | 84 08 60 60 60 |
 | Occurrence at position 1 of B | 83 09 5820 66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36 01 |
 
 ## Refusals
@@ -87,10 +97,19 @@ Start each row afresh. Replacements are literal octets. No expected Ref is suppl
 | A with generation 02 replaced by 18 02 | invalid-encoding |
 | A with role 6178 replaced by 61ff | invalid-encoding |
 | A with target 82 00 f5 replaced by 82 04 c2 41 01 | invalid-encoding |
+| A with target 82 00 f5 replaced by 82 04 c2 4a 00 01 0000000000000000 | invalid-encoding |
+| A with target 82 00 f5 replaced by 82 04 f9 0000 | invalid-encoding |
+| A with target 82 00 f5 replaced by a0 | invalid-encoding |
+| A with target 82 00 f5 replaced by 9f 00 f5 ff | invalid-encoding |
+| A with domain's first character 72 replaced by 73 | invalid-encoding |
 | A with generation 03 and final f6 missing | invalid-encoding |
 | Only 81 74 7268697a6f6d617469632e617373657274696f6e | unsupported |
 | A with final profile character 31 replaced by 32 | unsupported |
 | A with generation 03 and entire pointer list replaced by 80 | unsupported |
+| A with entire pointer list replaced by 80 | invalid-body |
+| A with initial 88 replaced by 89 and one f6 appended | invalid-body |
+| A with target 82 00 f5 replaced by 83 01 00 02 | invalid-body |
+| A with target 82 00 f5 replaced by 83 01 01 00 | invalid-body |
 | A with context f6 replaced by 6163 | invalid-body |
 | A with target 82 00 f5 replaced by 82 0a 00 | invalid-body |
 | A with target 82 00 f5 replaced by 82 06 40 | invalid-body |

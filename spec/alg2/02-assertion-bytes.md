@@ -1,6 +1,6 @@
 # 02 · Assertion bytes, address and signing input
 
-**Draft for independent review · Generation 2, profile preview.1.** Given one
+**Accepted · Generation 2, profile preview.1.** Given one
 [well-formed body](01-values.md) in this profile, two implementations must produce the same bytes, Ref and
 message for a given signer. Given bytes, they must agree on acceptance before computing a Ref.
 The [examples](../../vectors/alg2/assertion-bytes.md) include complete inputs and refusals.
@@ -54,7 +54,7 @@ other than literal values stand for a single CBOR item.
 | Entity | [5, name] | Nonempty Bstr, compared verbatim |
 | Ref | [6, address] | Bstr of 32 octets as defined in §3 |
 | Key | [7, key] | Bstr of 32 octets |
-| External | [8, scheme, locator, version] | Three Text values, preserved verbatim |
+| External | [8, scheme, locator, version] | Three Text values, each possibly empty, preserved verbatim |
 | Occurrence | [9, address, i] | Ref payload followed by a nonnegative integer |
 
 A Key throughout this profile is the 32 octets claimed as an
@@ -103,10 +103,11 @@ checks in order. The first failure decides. A refusal returns no decoded body or
 
 The byte parser checks framing before it can apply chapter 01 to a candidate body. A complete
 well-framed array with the wrong generation and an empty pointer list is unsupported. Truncation
-or a nonminimal integer anywhere in that array gives invalid-encoding first.
+or a nonminimal integer anywhere in that array gives invalid-encoding first. This refusal concerns
+the vocabulary of this profile alone. It says nothing about validity under a different profile.
 
 A complete assertion encoding of length at least 2⁶¹ octets lies outside the SHA-256 message domain. Treat an attempt
-to process an assertion that large as an execution limit before step 1. The same limit applies to an
+to process an input that large as an execution limit before step 1. The same limit applies to an
 encoder. Other host ceilings may also halt execution without a semantic outcome. Bound declared lengths
 against remaining input before allocation. Charge all bytes examined, nesting, pointer count, integer
 sizes and fraction reduction, including on refusal. A reader must never round to fit a host number.
