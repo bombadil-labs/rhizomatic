@@ -1,6 +1,6 @@
 # 10 · Observations and changes in support
 
-**Draft for independent review · Generation 2, profile preview.1.** A finding still qualifies.
+**Accepted · Generation 2, profile preview.1.** A finding still qualifies.
 One of its two endorsing authors withdrew. A second act by the remaining author keeps the
 number of endorsements at two. Which observations changed?
 
@@ -67,8 +67,10 @@ references compares their labels, without recursively expanding the referenced s
   and ordinal as in chapter 09. Include the root instance and each demanded call instance.
 - For every demanded instruction record its site, all operand links by syntactic position,
   and every result by result label, type and full relation. Record all demanded parameter
-  values at their declarations, including all arguments passed to a demanded call. Keep
-  argument and slot assignments, child selections and links back from each call result to
+  values at their declarations. A value parameter is demanded iff it occurs in any expression
+  of a demanded instruction, including an unchosen arm, a later test or an expression applied
+  to no row. Every argument of a demanded call is also demanded. Keep argument and slot
+  assignments, child selections and links back from each call result to
   the child output. Link each observed output to its operand. A direct parameter export
   can have no producing instruction.
 - Label a row by the producing relation (parameter or site and result label) and its whole
@@ -150,6 +152,10 @@ the actual strict responses and required canonical body and proof witnesses. Com
 logical sets of evidence with duplicates removed. Ignore delivery order, transport envelopes,
 unrequested files and local cache state unless separately admitted as explicit inputs.
 
+The accepted authentications of a demanded observation or receipt are all distinct valid
+proofs under its claimed author among the evidence fixed for this evaluation. Stopping after
+one success does not reduce this set. Co-signatures and invalid proofs are not members.
+
 An offline replay checks the pins and repeats the same invocation from this evidence.
 No ambient fetch or substitution of a newer authority observation is allowed. Compare the
 result at the level claimed. Reusing the evidence under a changed policy or selection creates
@@ -207,6 +213,7 @@ Apply these checks in order before computing any differences.
 
 1. Unless both observations are successes, report the status of each side (success, refusal,
    missing, withheld or interrupted). Include the reason and site for each refusal.
+   Show the root pins where available. Equal sites in two forks can name different operations.
 2. If either actual pin or requested relation is unavailable at the supplied level, report
    insufficient observation.
 3. For any other violation of this contract, including a wrong pin, wrong schema or unequal
@@ -222,7 +229,8 @@ alignment chosen for a human explanation. At one program pin align sites by §2 
 compare their facts by typed set difference in both directions. Report separately the changes
 in output rows, candidates, programs and publications, bound inputs, component requests and
 coverage, decisions, alternatives and, at Replay, revisions and evidence. Report missing
-levels as unavailable. Do not attribute a change of coverage to a change of belief.
+levels as unavailable. Changing effective time, boundary or cutoffs replaces the affected
+request labels even if every returned row still aligns. Do not attribute a change of coverage to a change of belief.
 
 Across root pins report the changed programs. For a row or site difference require labels paired
 explicitly by the caller. Use one-to-one alignments of outputs with equal types or of instructions with

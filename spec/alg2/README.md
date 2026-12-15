@@ -2,7 +2,7 @@
 
 **In development.** The [reviewed design](algebra.PROPOSAL.md) describes the whole system.
 This specification turns it into requirements that independent implementations can follow.
-Chapters 01–09 are accepted. No published profile or package exists yet.
+Chapters 01–10 are accepted. No published profile or package exists yet.
 
 ## What a reader must be able to do
 
@@ -37,7 +37,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Expressions, expansion, keyed joins, summaries and reachability | [07 · Relations](07-relations.md) | [Composition and support cases](../../vectors/alg2/relations.md) | Accepted |
 | Recursive discovery, correction rules and standing | [08 · Discovery and correction](08-discovery.md) | [Cross-source judgments](../../vectors/alg2/discovery.md) | Accepted |
 | Program interfaces, authority, output demand and refusal sites | [09 · Programs and calls](09-programs.md) | [Fork and invocation cases](../../vectors/alg2/programs.md) | Accepted |
-| Observation equality, explanations, replay and changes in support | [10 · Observations](10-observations.md) | [Epistemic telemetry cases](../../vectors/alg2/observations.md) | Under review |
+| Observation equality, explanations, replay and changes in support | [10 · Observations](10-observations.md) | [Epistemic telemetry cases](../../vectors/alg2/observations.md) | Accepted |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | Restricted cases under chapter 08 §6 |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered

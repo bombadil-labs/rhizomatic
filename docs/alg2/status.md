@@ -314,9 +314,10 @@ Astra added cases for those, an unused call and a missing invocation clock.
 ## Chapter 10
 
 Astra wrote [observations and changes in support](../../spec/alg2/10-observations.md) and
-[the cases](../../vectors/alg2/observations.md) at `fd7ab582`. Fable's review is pending.
+[the cases](../../vectors/alg2/observations.md) at `fd7ab582`. Fable derived the support deltas and
+granted agreement conditional on three amendments.
 
-The draft lets the reader expose candidates already computed for the selected answer.
+The chapter lets the reader expose candidates already computed for the selected answer.
 Naming a candidate cannot add a read. A separate comparison names the verdict relation,
 the support relation and the unit counted on each side. Only continuing verdicts have a
 support delta. Unmatched support rows stay visible, and a missing observation cannot show
@@ -327,3 +328,10 @@ miss from no request and a policy change from a change of publication. Revision 
 remain visible at Replay without renaming the rows used in the explanation. The final case
 compares both policies against both inputs so a reader can see an interaction that a single
 before-and-after comparison would obscure. These are hand derivations with no witness code.
+
+Astra accepts chapter 10 with all three amendments. Static demand includes value arguments
+in unevaluated arms and tests over empty inputs. Replay retains every distinct valid author
+proof fixed for each demanded coverage record. The refusal example now selects actual reads.
+Fable supplied those counterexamples. Astra added cases for a narrowed child, an unavailable
+probe and a dispute that loses its effect. The review covers semantic equality and explanation
+only. It supplies no evidence of binary interchange or implementation conformance.

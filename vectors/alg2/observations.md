@@ -67,7 +67,12 @@ u appears on both sides. It cannot establish an actual hold verdict.
 
 ## 3. An unavailable comparison supplies no deltas
 
-Start with A to B of §1. Each row is a separate change.
+Start with A to B of §1. Each row is a separate change. For the refusal row and the
+refusal comparisons below, extend the program with a slot and a nonempty body key
+parameter. Add strict body and pointers reads of those keys at instructions[2] and [3].
+Select both extra outputs as well. Supply both complete responses on success. To refuse
+at [2], omit the body response. To refuse at [3], supply the body response and omit the
+pointers response.
 
 | Change | Outcome |
 |---|---|
@@ -102,10 +107,35 @@ When inputs change, include fresh coverage where needed.
 | Advance the used revision, preserving successful rows, roster, dispositions and qualifications | Replay | The full questions and coverage evidence change |
 | Replace a receipt observation by a newly pinned observation of the identical set | Replay | The exact observation changes |
 | Add a second accepted author proof to a coverage receipt, preserving its body | Replay | Distinct authentication of the same receipt |
+| Add a co-signature or an invalid proof to the coverage receipt | None | Neither supplies an author authentication |
 | Deliver the same item twice or move the intact package to a different carrier | None | No logical record changes |
 
 The second row can use P and P2 of [the proof cases](proofs.md). The proof read observes
 both. By contrast, the tenth row changes only evidence authenticating coverage.
+
+In a separate program export the rows of A(n Number) kept by
+`if on then row.n > limit else true`. Change only the root value argument limit from
+5 to 6 in each variant. No candidate labels are designated.
+
+| Variant | First level that differs |
+|---|---|
+| on is false and A contains (6) | Basis, even in the unchosen arm |
+| on is true and A is empty | Basis, even without a predicate application |
+| Only an undemanded instruction mentions limit, export A directly | Replay |
+| on is true and A contains (6) | Answer, the row drops out |
+
+### Same answer, different scope or judgment
+
+- Call [Inspect](programs.md#4-authority-across-calls) for present at a missing key.
+  Narrow the child to an authorized subview with its own covered miss. Both answers
+  are empty. Basis changes at the slot mapping and the request.
+- Probe one key and project the probe result to the key alone. Change complete to
+  unavailable under fresh coverage. The projected key stays fixed. Basis changes at
+  the disposition. No index rows are inferred on either side.
+- Select only survivors for d. Compare no incoming edges with one effective dispute.
+  Then add an effective suppression of the disputing source. All three answers are {d}.
+  Basis distinguishes no pair, an effective dispute and an ineffective dispute. The
+  third graph retains the decision and the cause of its source's suppression.
 
 ## 5. A negative read and a rejected alternative
 
