@@ -477,3 +477,32 @@ clarification explicit. If a requested member fails inspection the exporter
 cannot silently omit it. Fable recovered both exact exports from the union,
 checked each single-member omission, verified the test signatures and checked
 the envelope mutations. Neither review executed the replays.
+
+## Chapter 17
+
+Astra wrote [AT Protocol records](../../spec/alg2/17-at-records.md), the
+[Lexicon](../../spec/alg2/pub.rhizomatic.object2p1.json) and the
+[carrier cases](../../vectors/alg2/at-records.md) at `e7799372`.
+Fable's independent derivation and review are pending.
+
+The [earlier bridge](https://github.com/bombadil-labs/rhizomatic-atp/blob/4b74d3155fc6728afb4f85f85c5364d33e33a7c5/src/map.ts)
+derives an unsigned delta with the repository DID as author. The draft preserves
+each standalone member, including each detached proof, under a key derived from
+its bytes. The repository location and record CID stay separate. Unknown proofs
+and incoming corrections need indexed discovery. A member key alone cannot find them.
+
+Astra chose the provisional NSID pub.rhizomatic.object2p1, inline data through
+32 KiB and blobs above that through 8 MiB. These are carrier choices. Check
+domain control before live use. The [AT data model](https://atproto.com/specs/data-model),
+[Lexicon](https://atproto.com/specs/lexicon), [record key](https://atproto.com/specs/record-key),
+[repository](https://atproto.com/specs/repository) and [blob](https://atproto.com/specs/blob)
+specifications informed the draft.
+
+Astra assembled literal record headers and checked five keys and record CIDs.
+The installed AT libraries accepted the Lexicon and reproduced the bytes and CIDs
+for the body, proof and three size boundaries. All 15 members of the three
+chapter 16 files survived binary and JSON conversion and reconstructed the exact
+files in reversed delivery order. The checks used @atproto/lexicon 0.7.21,
+lex-cbor 0.1.11, lex-json 0.1.10, lex-data 0.1.11 and syntax 0.7.9.
+No PDS, live account or Rhizomatic implementation was used. Server acceptance
+of this collection, blob metadata, limits and retries still need a local trial.

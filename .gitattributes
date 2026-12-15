@@ -3,13 +3,14 @@
 # stable line endings; never let Windows CRLF leak into committed files.
 * text=auto eol=lf
 
-# Vector and source files are always text.
+# Text fixtures and source files use LF.
 *.json   text eol=lf
 *.md     text eol=lf
 *.ts     text eol=lf
 *.rs     text eol=lf
 *.toml   text eol=lf
 
-# Binary artifacts (none yet, but be explicit when they arrive).
+# Preserve exact binary fixture and artifact bytes.
+*.cbor   binary
 *.wasm   binary
 *.png    binary
