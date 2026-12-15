@@ -1,10 +1,22 @@
 # Rhizomatic with alg 2
 
-Draft for design review · 15 December 2026 · integration branch `alg2`
+Second draft for design review · 15 December 2026 · integration branch `alg2`
 
 **Can a stranger connect two tools after both have shipped, explain the connection and revise it without changing either tool?**
 That is the release test. Our first users are three labs. Their work already has independent evidence standards.
 The format must let them keep those standards.
+
+## Commitments inherited from [SPEC-0 §2](https://github.com/bombadil-labs/rhizomatic/blob/86a8440f/spec/00-overview.md#2-load-bearing-principles)
+
+| Principle | Disposition and consequence |
+|---|---|
+| P1 Context | Keep. An assertion stands on its own. Fork by taking a subset and merge by union. A judgment can change after union. |
+| P2 Immutability | Keep. Corrections add assertions. Local availability, erasure and loss of access are separate observations. |
+| P3 One primitive | Keep the delta as the single authored unit. Programs, policies and mappings travel as attributable, content-addressed, forkable claims. Decide their exact encoding in the model. Indexes and receipts need no independent authority. |
+| P4 Closed algebra | Keep. Only finite, declared operations travel as executable meaning. External computation can contribute attributed results. |
+| P5 Determinism | Keep. Bind every observable input. Equal inputs give equal canonical results. Readers may choose different policies. |
+| P6 Identity | Keep. Anyone can derive content identity from canonical bytes. Retries and distinct acts must be distinguishable where intended. |
+| P7 Bounded access | Keep the later cost requirement. Charge reads to declared inputs and reached evidence. Count work, including refusals. |
 
 ## What earns a preview
 
@@ -25,9 +37,30 @@ Use a clearly synthetic fixture for the three-way case if the evidence doesn't c
    Include a negative control where the mapping is unjustified. Withhold or negate it and rerun.
 3. Recover the same judgment and explanation offline and over AT Protocol for identical logical inputs.
    Change policy with sources disconnected. Indicate when the new question needs more evidence.
-4. A new reader repeats this from published instructions and a clean install, without an author present.
-   Record their edits, time, misunderstandings and wrong conclusions. Compare with a direct join of the original exports.
-   If portable corrections and explanations give them nothing useful, revisit the design before widening scope.
+4. Someone uninvolved in design, implementation and review starts from a clean install and public instructions.
+   They author a previously unseen mapping across different schemas, predict the effect, check it, then retract it.
+   They fork a received policy and locate the resulting difference. No author assists. Record time, edits and mistakes.
+   A synthetic cross-schema case tests mechanics only. An honest connection between real exports is required to claim utility.
+
+### Test the value before building
+
+At milestone 0 freeze two real, cleared exports, one real correction, a defensible mapping and a false match.
+Use the same source facts for a hand-worked Rhizomatic trace and the best practical direct join.
+Give the join its native IDs, provenance fields and normal revision handling. Allow a fair implementation of each task.
+Predict where the join needs an additional convention. Record the extra rules and maintained transformations on both sides.
+A general program can implement any of these behaviors. The question is which work the next reader has to repeat.
+
+Score both at milestone 0 and repeat at milestone 6. Require every task to pass.
+
+- Correctly separate affected uses, unaffected uses and insufficient evidence. Reject the false match.
+- Trace the scope correction to its author and exact version. Never turn a candidate link into verification.
+- Identify a lost support with an unchanged answer. Reproduce both policies offline from the same eligible evidence.
+- Add and retract the new link and fork a rule without changing either exporter or writing custom evaluator code.
+
+Stop before milestone 1 if we lack cleared inputs or an honest use, cannot work all answers by hand,
+or the join does equally well with no more consumer-specific work. Reconsider the value proposition with Myk.
+At milestone 6 withhold preview if the independent reader fails any task or needs private instructions.
+Record the provenance of each expected result and seek an independent challenge to the model.
 
 A shareable preview includes the TypeScript package, public spec, portable vectors, working AT adapter,
 a small offline example, reproducible three-account trial, cost limits and known gaps.
@@ -62,6 +95,16 @@ Leave existing PRs as evidence until disposition. Carry relevant findings, inclu
 No compatibility runtime, data migration, silent reinterpretation or release from the archive.
 A program must name its generation. Reject absent and unsupported generations before execution.
 A content ID survives only where its original byte contract survives. Pin executable meanings transitively.
+Loam stays on its existing dependency until a separate adoption decision.
+
+Reserve the pair `(alg = 2, profile = preview.1)` for the first published experiment.
+Both fields are mandatory in its executable identity and bound into signatures over that meaning.
+Use a dedicated preview Lexicon NSID. Never treat bare 2 as the preview.
+Any change to published bytes or meaning requires a new profile and corresponding transport namespace.
+Old signatures retain only their old interpretation. An unsupported profile fails closed.
+Warn users that records may not carry forward. Preserve the corresponding spec and vectors with each release.
+Before a live pilot someone independent derives identity, signing and refusal bytes from the text alone.
+Record the derivation, check the vectors and reconcile disagreements before publication.
 
 Work in this repository. Start with new spec, vectors and a small TypeScript package.
 At bootstrap remove historical build targets from the active tree after inventory and review.
@@ -81,9 +124,10 @@ These are milestones. Split each into small agreed packets as evidence arrives.
 Define content, occurrences, attribution, source scope, time, declared dependencies, typed projection,
 judgment, explanation and replay. Specify which distinctions each consumer observes.
 Test the cases below. Show the smallest operation set that can express the trial.
-Stop on ambiguity. Preserve an unresolved design question as such.
+Start the read-only inventory now. Settle the native AT reference case in the transport brief.
+Run the paper trial and stop on the failure conditions above. Preserve unresolved questions explicitly.
 
-**1 · Establish the executable contract.** Inventory the archive by behavior. For each family of old vectors,
+**1 · Establish the executable contract.** First replace historical agent instructions and CI for this branch. Inventory the archive by behavior. For each family of old vectors,
 keep the invariant, replace a changed answer with a rationale, or defer the capability explicitly.
 Create a clean tree with a minimal runner, CI, version refusal, portable fixture format and one hand-computed success and failure.
 An empty, skipped or misread suite must fail. Prove an intentional wrong expectation fails.
@@ -93,17 +137,19 @@ Keep release automation off until reviewed.
 signatures and verification evidence. Test invalid and duplicate inputs, conflicting evidence, signature upgrades,
 permutations, erasure boundaries and fork/union laws. Deliver a signed file round trip.
 In the same milestone, pass those bytes through a local AT repository and back. Discover carrier constraints early.
-No remote writes or lab data needed.
+Confirm the pilot operator, account custody, key bindings and publication authority. Use local fixtures for development.
 
 **3 · Evaluate one bounded question.** Pin a finite program, typed bindings, explicit sources and policy dependencies.
+Transmit a signed program, policy and mapping as claims and validate their transitive references.
 Validate the whole program before looking at data. Gather a role-aware graph, apply edge judgments and project typed values.
 Test a self-reference, disputed correction, correction of a correction, authority changes and an empty dependency.
 A finite batch evaluation is the oracle. Bound work, memory and output. Refuse incomplete work as specified.
 Ordinary reads must name indexed roots and scale with reached evidence. Full import and explicit batch jobs account for all input.
 
-**4 · Explain and replay.** Package the smallest sufficient evidence for a declared question and observer,
+**4 · Explain and replay.** Package deterministic, sufficient and bounded evidence for a declared question and observer,
 including coverage, provenance, relevant absences and bound policy inputs. Define canonical order and stable reason identities.
-Run a second policy offline, compare two revisions, and show an unchanged answer with lost support.
+Have a recipient fork one part of a published rule and identify the change in the explanation.
+Run a second policy offline, compare two revisions, and show an unchanged answer with lost support. Report package size.
 Replay must distinguish an incomplete package from completed empty evidence. Limit disclosure to authorized scope.
 Test the two-export mapping and its removal. Reopen the language if this requires application callbacks in the evaluator.
 
@@ -111,6 +157,9 @@ Test the two-export mapping and its removal. Reopen the language if this require
 Prove file and repository parity, retries, updates, deletions, outages, resumption and identity changes locally.
 Run the cleared three-account pilot. Document what can be independently verified after the PDS disappears.
 Block preview on any case where an interrupted read manufactures certainty.
+
+Before milestone 6 agree with Myk on package names, preview dist-tag and the switch to main.
+Propose a reviewed integration PR from `alg2` to `main` after acceptance. Retain the archive tag.
 
 **6 · Hand it to a stranger.** Freeze a candidate, run the release test above, install the packed package in a clean consumer,
 and rebuild examples from public inputs. Check bounded reads against unrelated data using counted work.

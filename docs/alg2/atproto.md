@@ -16,6 +16,21 @@ a test or a narrower result. MechInterp can export an instrument correction and 
 Preserve native IDs and source revisions. Preserve who asserted each link.
 Two of the labs already exchange data. Include an independently authored mapping to a different vocabulary.
 
+## Native records are evidence
+
+At milestone 0 model an ordinary record published by a tool unaware of Rhizomatic.
+An observer signs a claim about a typed external reference containing a DID-based AT URI and a specific record CID.
+Example: a reader sees a method reference at version A and records how it relates to a result.
+The publisher replaces A with B at the same URI. The observation still names A.
+A deletion changes current availability. A failed fetch leaves availability unknown.
+Neither event rewrites the observation. Preserve an independent distinction between historical and current questions.
+A verified inclusion proof can support a statement about publication. Only the observer signed the interpretation.
+Never infer endorsement by the repository owner. Test each state and a replay without the historical bytes.
+Decide representation, proof scope and refusal rules before signing any preview bytes.
+
+Use the preview-specific namespace and identity in the roadmap. Tell operators before any live write that
+deleting a public record cannot recall copies other readers have made.
+
 ## Contract to settle with the first signed file
 
 - Specify a versioned Lexicon under a controlled namespace, deterministic record key, limits, byte encoding,
