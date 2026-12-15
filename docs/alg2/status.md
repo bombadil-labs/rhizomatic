@@ -151,3 +151,18 @@ Astra adopted the three wording clarifications, added the empty External case an
 cases from Fable's review. A different profile can have a different byte vocabulary.
 No decoder, software witness, signature verification, carrier round trip or live publication was
 tested here. The acceptance covers canonical assertions, addresses and signing inputs only.
+
+## Chapter 03
+
+[Detached proofs](../../spec/alg2/03-proofs.md) and their [cases](../../vectors/alg2/proofs.md)
+at `e1cb2ed1` are under independent review. The draft gives a proof its exact byte identity.
+A co-signature can change the evidence set without changing the assertion's author or address.
+
+Astra chose canonical, nonidentity points in the prime-order subgroup. The archive admitted some
+mixed-order keys. Excluding them gives the preview a single key domain independent of the message.
+The stricter predicate and the distinction between an invalid proof and missing coverage need review.
+
+Astra used OpenSSL with the two public RFC test fixtures to produce the three signature examples.
+Libsodium verified all three, rejected the altered scalar, switched signer and switched message checks,
+and rejected the archived mixed-order point. These checks used standard tools on fixture data only.
+They do not establish full equivalence of any library to the proposed predicate. No witness was built.
