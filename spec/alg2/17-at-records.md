@@ -1,6 +1,6 @@
 # 17 · AT Protocol records
 
-**Draft · Generation 2, profile preview.1.** Research publishes a claim.
+**Accepted · Generation 2, profile preview.1.** Research publishes a claim.
 Engineering republishes both body and proof and adds its own signature. A reader can recover
 one body, its original author evidence and a separate co-signature even if
 the first publisher goes offline.
@@ -51,7 +51,8 @@ it, substitute a digest, omit it or imply that the chapter 16 file is invalid.
 A blob descriptor has exactly the fields $type equal to "blob", ref equal to the
 raw CID link of M, mimeType equal to "application/octet-stream" and size equal to
 the integer octet count. Require the current blob form. The returned metadata must
-match exactly. A host unable to retain that media type cannot supply this carrier.
+match exactly. A host can assign a different media type based on the content of
+a particular member. Such a member makes the selection unavailable at that host.
 
 ## 2. The AT bytes and identities
 
@@ -130,8 +131,10 @@ outside this procedure. An invalid supplied value is judged below.
 
 A failed check cannot yield an admitted member, a correction or a covered
 miss. Preserve failed observations separately within the authorized boundary.
-When original bytes are available for a demanded pin, apply chapter 16's
-resolution rule to those bytes even on member inspection failure. Never
+Only after steps 1–4 and the member digest check in step 5 pass may these
+bytes participate in chapter 16 pin resolution. Preserve them for that rule
+even if member inspection itself fails. Independent deliveries stand on
+their own. Never
 supply a different member by following an embedded pointer. A missing blob
 does not invalidate a verified fact about the descriptor's inclusion.
 
@@ -153,7 +156,13 @@ An exact record and identical recovered M satisfy the retry. An established
 vacancy permits a create-only retry. A different occupant or unequal bytes
 at a shared digest is a conflict. Never overwrite it. Missing evidence,
 a failed read or an unavailable blob leaves delivery unresolved. Recheck after
-a race. Never infer success from a duplicate-key error alone. A deliberate
+a race. A report of record not found alone cannot establish vacancy. Never
+infer success from a duplicate-key error alone.
+
+If the exact record remains but the blob is unavailable, a publisher with
+continuing authorization for that delivery may upload the identical M again.
+Check the descriptor and recover the record and blob again before declaring
+success. Never rewrite the record to repair a blob. A deliberate
 removal ends the old publication intent. Require fresh authorization before
 republishing a known removal.
 

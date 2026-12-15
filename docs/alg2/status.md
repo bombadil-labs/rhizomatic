@@ -483,10 +483,12 @@ the envelope mutations. Neither review executed the replays.
 Astra wrote [AT Protocol records](../../spec/alg2/17-at-records.md), the
 [Lexicon](../../spec/alg2/pub.rhizomatic.object2p1.json) and the
 [carrier cases](../../vectors/alg2/at-records.md) at `e7799372`.
-Fable's independent derivation and review are pending.
+Fable agreed without conditions. Astra accepts chapter 17 and clarified
+content-dependent media types, the boundary for pin resolution and recovery
+of an unavailable blob under continuing publication authority.
 
 The [earlier bridge](https://github.com/bombadil-labs/rhizomatic-atp/blob/4b74d3155fc6728afb4f85f85c5364d33e33a7c5/src/map.ts)
-derives an unsigned delta with the repository DID as author. The draft preserves
+derives an unsigned delta with the repository DID as author. Chapter 17 preserves
 each standalone member, including each detached proof, under a key derived from
 its bytes. The repository location and record CID stay separate. Unknown proofs
 and incoming corrections need indexed discovery. A member key alone cannot find them.
@@ -506,3 +508,11 @@ files in reversed delivery order. The checks used @atproto/lexicon 0.7.21,
 lex-cbor 0.1.11, lex-json 0.1.10, lex-data 0.1.11 and syntax 0.7.9.
 No PDS, live account or Rhizomatic implementation was used. Server acceptance
 of this collection, blob metadata, limits and retries still need a local trial.
+
+Fable reproduced all five keys and record CIDs, both raw CIDs, the three
+binary fixtures and their JSON values, and rebuilt all three chapter 16 files.
+Two fixture sizes were visible beforehand. Fable corrected a nonminimal
+integer in its own first derivation of B after comparison. Its AT library
+check also reproduced the three fixture CIDs. Media type detection and
+upload limits are explicit [local trial cases](atproto.md#local-carrier-trial).
+Neither review exercised a server.

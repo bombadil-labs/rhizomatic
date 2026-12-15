@@ -117,6 +117,14 @@ correct bytes unless varied.
   followed by an unreadable path gives no success and no established vacancy.
 - A blob upload returns different metadata. Send no record referencing it.
   A later successful upload and create still need content and location checks.
+- B's exact record remains but the blob cannot be read. With continuing
+  authorization, upload B again. Matching metadata alone leaves the retry
+  unresolved. Recovering the same record and B satisfies it. A known
+  deliberate removal blocks the retry under the old authorization.
+- Put the uppercase program of [chapter 16](files.md) at a wrong key.
+  Even if its inner bytes match a demanded pin, this delivery supplies no
+  candidate. At its correct key with the correct record CID, keep the
+  candidate for pin resolution despite the program inspection failure.
 - The reader has pinned the original read Replay. A publisher deletes A.
   Retained evidence can reproduce the historical read. A reader lacking A
   cannot obtain it from the current listing alone. Neither reader acquires

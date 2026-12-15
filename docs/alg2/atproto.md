@@ -65,6 +65,22 @@ deleting a public record cannot recall copies other readers have made.
 - Measure parity on logical inputs. File and AT receipts may differ. If policy consumes transport evidence,
   include the same evidence in file replay or report it missing. Never compare unequal inputs as an evaluator failure.
 
+## Local carrier trial
+
+Use the [chapter 17 cases](../../vectors/alg2/at-records.md) with disposable
+identities. Record the server version, settings and actual responses.
+
+- Try a server without the Lexicon installed. Leave the optional validate
+  flag unset, then compare with validation explicitly requested.
+- Try upload limits below and at or above 8 MiB. Send application/octet-stream.
+  In a copy of B, replace octets 128 through 131 (zero based) with ASCII DICM.
+  Recompute both identifiers. This is still valid Text. Check whether content
+  detection changes the media type. Also test an earlier pending upload with
+  different metadata. Never publish a mismatched descriptor.
+- Exercise a blob redirect and an unavailable blob with an intact record.
+  Check recovery by authorized re-upload and a fresh read. Check that a
+  RecordNotFound report alone never authorizes a retry at an occupied path.
+
 ## Pilot acceptance
 
 Publish only cleared records with each lab's own authority. Read each back from a separate consumer.
