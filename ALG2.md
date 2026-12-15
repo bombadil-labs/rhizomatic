@@ -2,6 +2,10 @@
 
 Working roadmap · 15 December 2026 · integration branch `alg2`
 
+**Current phase · Whole-algebra design and validation.** Myk paused implementation.
+The corrections witness in [PR 279](https://github.com/bombadil-labs/rhizomatic/pull/279) is provisional.
+Revisit it against the agreed model. No further implementation or archive removal during this phase.
+
 **Can a stranger connect two tools after both have shipped, explain the connection and revise it without changing either tool?**
 That is the release test. Our first users are three labs. Their work already has independent evidence standards.
 The format must let them keep those standards.
@@ -46,7 +50,7 @@ Use a clearly synthetic fixture for the three-way case if the evidence doesn't c
 
 [Unit 0A](docs/alg2/00-result.md) found no advantage in reader decisions inside a shared system.
 Its score stands. A paper count cannot tell us what a new consumer has to rebuild.
-Continue with [corrections](docs/alg2/01-corrections.md). No second paper comparison is required.
+Use realistic scenarios to challenge the algebra. No second market comparison is required.
 
 When working bindings are available, use the lab handoff above to see which rules and corrections
 a separately maintained reader can reuse unchanged. Record new translation work, mistakes and missing context.
@@ -120,7 +124,7 @@ Define content, occurrences, attribution, source scope, time, declared dependenc
 judgment, explanation and replay. Specify which distinctions each consumer observes.
 Test the cases below. Show the smallest operation set that can express the trial.
 Start the read-only inventory now. Settle the native AT reference case in the transport brief.
-Use the completed trial as examples. Settle decisions as they become necessary for the next implementation unit.
+Validate the complete algebra and its interactions before any further implementation. Bring the proposal and open objections to Myk.
 
 **1 · Establish the executable contract.** First replace historical agent instructions and CI for this branch. Inventory the archive by behavior. For each family of old vectors,
 keep the invariant, replace a changed answer with a rationale, or defer the capability explicitly.

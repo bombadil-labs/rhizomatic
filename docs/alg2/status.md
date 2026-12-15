@@ -10,7 +10,7 @@
   at `e2e18bad` applies all three. Require independent schemas, independent scoring with a release stop,
   and signature binding of generation and profile on every preview claim.
   The roadmap agreement covers no unit. The branch override in `44024eee` records Myk's process directions.
-- Unit [0A](00-result.md) is complete. The result is inconclusive. No feature work has started.
+- Unit [0A](00-result.md) is complete. The result is inconclusive.
 - Myk specified [three intended account names](atproto.md) and separate stores via AT Protocol.
   Defer live setup until the bindings are ready. No domain or provisioning decision yet. Use disposable identities locally.
 
@@ -52,3 +52,8 @@ Fable agreed to the revised roadmap and finite corrections at `e3e40f6e`.
 It checked the twelve cases by hand and requested a dispute-only cycle in the vectors.
 The [first TypeScript unit](02-first-witness.md) brings up that operation with its own CI.
 Its scope supersedes the older bootstrap order for this unit. Archive removal remains separate.
+
+Fable agreed to 1A at `206c3d73`. [PR 279](https://github.com/bombadil-labs/rhizomatic/pull/279)
+merged at `71b6c9b1` with 95 passing tests. The implementation is provisional.
+Myk restored the original order. The whole algebra comes first. Stop implementation and test the design
+against hypothetical uses and counterexamples. The earlier local agreements do not approve the whole.
