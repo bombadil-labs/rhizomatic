@@ -1,6 +1,7 @@
 # Coverage cases · preview.1
 
-Astra derived these outcomes by hand against [chapter 04](../../spec/alg2/04-coverage.md).
+Astra and Fable derived these outcomes by hand against [chapter 04](../../spec/alg2/04-coverage.md).
+See the [review record](../../docs/alg2/status.md#chapter-04) for attribution.
 They are logical fixtures. Receipt authentication and the encoding of commitments are inputs
 to these cases. The cases require no network, PDS account, live identity or clock.
 
@@ -14,7 +15,9 @@ assert that A belongs to that snapshot.
 
 C(X) represents a trusted complete receipt committing to X. U is a trusted statement of
 unavailability. Each has qualification unknown unless changed. A prime indicates a second trusted
-issuer. The pin contains exactly the listed trusted receipts unless an omission is stated.
+issuer. Call the issuers L and L′. Accept L, and also L′ where specified. Assume established
+observations for each with exactly the listed receipts for q unless otherwise stated. An observation
+with no receipt for q establishes silence unless the case specifies an observation failure.
 A supplied H includes A's bytes unless explicitly omitted. A dash means no response was delivered.
 Each operation runs independently. On probe success the table abbreviates the single row by its
 disposition. Its key, component Lab and qualification are implicit.
@@ -35,6 +38,9 @@ disposition. Its key, component Lab and qualification are implicit.
 | untrusted | C(H) plus an untrusted U | H | complete | H |
 | retry | C(H) twice | H twice | complete | H |
 | corroboration | C(H), C′(H) | H | complete | H |
+| trusted-silent | C(H), L′ established silent | H | complete | H |
+| trusted-unreached | C(H), L′ lookup failed | H | incomplete | incomplete |
+| lost-silence | C(H), L′ silence pinned but its evidence omitted | H | incomplete | incomplete |
 | disagreement | C(H), U′ | H | incomplete | incomplete |
 | digest-conflict | C(E), C′(H) | H | incomplete | incomplete |
 | inventory-conflict | C(H), C′(H) with none-observed | H | incomplete | incomplete |
@@ -45,6 +51,14 @@ disposition. Its key, component Lab and qualification are implicit.
 Corroboration keeps two receipts. Retry keeps one. The hit, retry and corroboration rows have
 the same strict answer. Losing one of the two authorities in a separately authorized new binding
 can give a new successful answer. It cannot reproduce the corroboration basis.
+
+A receipt from L serves the same q for the reader trusting L and the reader also trusting L′.
+Start with trusted-silent. L′ then issues U′ about the same v1. Replaying the earlier pin gives H.
+A new observation including U′ yields disagreement. The source revision and L's receipt are unchanged.
+A reader accepting only L can still obtain H under that reader's binding.
+
+Two authentications by L of the same C(H) tuple give one receipt with two pieces of evidence.
+Replacing one authentication changes that evidence while preserving the receipt identity.
 
 ## 2. Two stores and one offline copy
 
@@ -68,9 +82,15 @@ occurrence of n with the key attached. Use complete, covered responses except wh
    reports other-profiles-observed. Review reports none-observed. The union still returns {N}.
    Probe preserves both qualifications. Binding Archive as preview.2 in this invocation instead
    fails invalid-binding before either component is consulted.
-5. A child receives the public union and tries to add a private component. Binding fails before
-   data access. An undisclosed private withdrawal never changes a public result with unchanged
-   public requests, responses and coverage.
+5. A supplied child binding widening the public union to include a private component gives
+   `invalid-binding`. A call naming a private slot absent from the caller's declarations gives
+   `invalid-program`. Both fail before data access. An undisclosed private withdrawal never
+   changes a public result with unchanged public requests, responses and coverage.
+6. A parent reads body(a) as H in Lab. Its child inherits history and narrows to LabSubset at the
+   same source authority and revision, excluding a. With independent coverage of E in LabSubset
+   both reads succeed. The parent receipt alone gives incomplete for the child. Reusing the name
+   Lab for this restriction or supplying a child override to validity at time 10 gives `invalid-binding`.
+   A permitted union of Lab and LabSubset retains both lookups and returns H.
 
 ## 3. Exact keys and time
 
@@ -96,6 +116,10 @@ Queries with no stated time use history. Every result includes its own key. Unde
 authored time −1 is independent of its lower validity bound 0. A program that filters candidates
 to authored ≥ 0 after a history read leaves its other history requests unchanged.
 
+An authorized inventory also containing a foreign-profile record reports other-profiles-observed
+under both history and validity at 10, even with an authored-time cutoff excluding all local bodies.
+No interpretation of the foreign record's time fields is required.
+
 ## 4. An answer changing under inspection
 
 Use one component, revision and scope throughout each row. All invoked receipts and commitments
@@ -116,6 +140,28 @@ specified. In all cases a refusal ends the compound evaluation without a partial
 Reverse the first two reads in the second row. The empty pointer read alone has no contradiction.
 The body lookup now exposes it. Move the empty pointer answer to another component and the two
 answers are consistent. The conflict row is symbolic, as in [chapter 01](values.md).
+
+A sibling call reading pointers(a) as empty under another name for the same coordinates succeeds
+alone and refuses incomplete after body(a) returns H. The same applies to a cached answer.
+If a demanded response supplies an unequal body at a and also fails its own digest check, the
+encountered conflict with A still wins.
+
+For a single pointers(b) response include only position 0 of B with its body and a matching
+one-row digest. The response passes the individual check. Its witness B implies position 1 too.
+The instruction therefore refuses incomplete without another lookup.
+
+### A contradiction inside recursive acquisition
+
+Start at a and b. Ask for incoming negates at each reached Ref in one component. Follow every
+edge. The response at a is empty. The response at b includes a pointer of n negating b, with the
+complete body of n also negating a. Both responses have matching commitments and pass individually.
+
+- In either root order n is reached. Its incoming lookup completes empty. The missing row at a
+  implied by n gives incomplete at this instruction.
+- Change only the response at n to expose two unequal bodies at one Ref in the authorized evidence.
+  Both root orders reach the conflict. The result is identity-conflict in both orders.
+- Instead omit the receipt for the lookup at b. That request now fails individually. It supplies
+  no edge to n. With no other route to n, the answer is incomplete. No conflict behind n is observed.
 
 ## 5. Proofs and receipt changes
 

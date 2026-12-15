@@ -180,8 +180,8 @@ counting their signers. The new cases change no signing rule.
 ## Chapter 04
 
 Astra wrote [the coverage contract](../../spec/alg2/04-coverage.md) and
-[its logical cases](../../vectors/alg2/coverage.md) at `d117b90a`. Independent review is in progress.
-Two proposed rules matter for a reader who takes evidence offline.
+[its logical cases](../../vectors/alg2/coverage.md) at `d117b90a`. Fable reproduced the original worked answers by hand.
+Two rules matter for a reader who takes evidence offline.
 
 - A receipt committing to rows can detect the loss of a row. A separate commitment to the accepted
   receipt set for a request can detect the loss of dissent. The original observation or trusted
@@ -191,3 +191,16 @@ Two proposed rules matter for a reader who takes evidence offline.
 
 The cases assume authenticated inputs. The chapter does not specify the portable bytes for those
 commitments or how a provider demonstrates them. Implementation remains paused.
+
+Fable returned REVISE with conditional agreement on seven amendments. Astra applied all seven
+and accepts chapter 04 for logical coverage. The source request excludes the reader's trust choices.
+Pin every accepted authority's observation, including established silence, separately from the source
+revision. Treat multiple authentications as evidence of one receipt. Determine inventory qualifications
+before time restrictions. Give a narrowed component its own name and coverage and inherit the clock.
+Separate undeclared access in a program from an unauthorized binding. Complete recursive discovery
+over individually valid responses before checking their consistency together.
+
+Fable supplied the silence versus failed lookup, restricted child, omitted position and recursive
+counterexamples. Astra checked both root orders and added cases for aliases, lost evidence of silence,
+a later dissent, duplicate authentication, qualification, escalation and invalid branches.
+No encoder or runtime was used to derive the outcomes.
