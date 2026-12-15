@@ -39,6 +39,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Program interfaces, authority, output demand and refusal sites | [09 · Programs and calls](09-programs.md) | [Fork and invocation cases](../../vectors/alg2/programs.md) | Accepted |
 | Observation equality, explanations, replay and changes in support | [10 · Observations](10-observations.md) | [Epistemic telemetry cases](../../vectors/alg2/observations.md) | Accepted |
 | Program grammar, import pins and publication identity | [11 · Program bytes](11-program-bytes.md) | [Filter, fork and publication](../../vectors/alg2/program-bytes.md) | Accepted |
+| Answer, Candidates, refusal and support comparison bytes | [12 · Result bytes](12-result-bytes.md) | [Result and comparison cases](../../vectors/alg2/result-bytes.md) | Under review |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | Restricted cases under chapter 08 §6 |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
@@ -48,7 +49,8 @@ from supplied relations, including results of another rule. Chapter 08 follows c
 and judges chains of corrections. Chapter 09 composes these operations into pinned programs.
 Chapter 10 asks which answers, witnesses and underlying evidence changed between runs.
 Chapter 11 binds program syntax and imported rules into portable bytes.
-The remaining work includes canonical invocation, observation and replay formats, exchange
+Chapter 12 gives the bytes of results and directed comparisons of their support.
+The remaining work includes canonical invocation, basis and replay formats, exchange
 over files and AT Protocol, and checks of the complete contract across chapters.
 The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.

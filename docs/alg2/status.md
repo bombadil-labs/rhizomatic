@@ -357,3 +357,18 @@ fails at the import. Disjoint case binders can share a name. Publication admissi
 the assertion, pointer shape and pin before interpreting the payload. Astra reproduced
 the four additional digests in Fable's counterexamples. The chapter now distinguishes
 a refused publication from an admitted publication carrying an invalid program.
+
+## Chapter 12
+
+Astra wrote [result bytes and portable comparisons](../../spec/alg2/12-result-bytes.md)
+and [their cases](../../vectors/alg2/result-bytes.md) at `a265871b`. Fable's review is pending.
+
+Two programs can have distinct pins and the same Answer digest. A Candidates digest also
+binds the named candidate relations. A report of changed support names its inputs in order,
+the output labels, program pins and declared witness units. Checking that calculation
+requires the actual observations. Establishing how each program obtained them requires replay.
+
+Astra assembled eight complete items by hand and checked lengths and hashes with OpenSSL
+and sha256sum. The embedded outputs agree with their Answer projections. The comparison
+contains the two Candidates digests in the intended order and one removed witness. The
+comparison uses a symbolic program pin. No decoder, evaluator or replay engine was used.
