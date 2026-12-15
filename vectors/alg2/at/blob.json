@@ -1,0 +1,11 @@
+{
+  "$type": "pub.rhizomatic.object2p1",
+  "blob": {
+    "$type": "blob",
+    "ref": {
+      "$link": "bafkreihoao6pod72oygx6ljbdjln4bpiqc75bbntnuqgwcesm3boo6pegq"
+    },
+    "mimeType": "application/octet-stream",
+    "size": 32769
+  }
+}

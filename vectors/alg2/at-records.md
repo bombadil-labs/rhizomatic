@@ -1,0 +1,127 @@
+# AT record exchange · preview.1
+
+Astra derived the keys and CIDs under [chapter 17](../../spec/alg2/17-at-records.md)
+using literal AT headers, existing member bytes, SHA-256 and base32. Each .cbor
+fixture contains the whole **outer** AT record. Each JSON file represents the
+same value. Keys and CIDs below use their entire case-sensitive spellings.
+The collection is `pub.rhizomatic.object2p1` throughout.
+
+## 1. Publish the signed claim
+
+Take A and P from [claim.cbor](files/claim.cbor). For A use
+[assertion.json](at/assertion.json) and [assertion.cbor](at/assertion.cbor).
+For detached proof P use [proof.json](at/proof.json) and
+[proof.cbor](at/proof.cbor). The record keys differ, although both members
+concern the same assertion.
+
+| Member | Record octets | Record key | Record CID |
+|---|---|---|---|
+| A | 118 | `e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655` | `bafyreibkvuqtzrbzg2ekuq55vh6c2qj2tbw76vm2x37bwybwqcxec6icuy` |
+| P | 207 | `a7a26f6c2598ada039677ab7a46f0a36f0f844d47a18fefc08f229c4d27592ff` | `bafyreidojqf3wujja6lzgylce6jewavrlbk5vwxphqeb5mvyopsfdv7zku` |
+
+The data records have the following literal hex layout. Insert A after 58 4e
+or P after 58 a7. The two Text keys in encoding order are data and $type.
+
+    a2 64 64617461
+       58 4e A
+       65 2474797065 78 18 7075622e7268697a6f6d617469632e6f626a656374327031
+
+Read P first. Its shape passes and verification is pending. With A and P
+in a single authorized snapshot the chapter 03 check gives author K.
+Deliver A again from a second DID. The AT location changes. Neither the CID
+nor the signer set changes. If only the second account holds A and only the
+first holds P, a union of their separate proof-index reads finds no signer.
+
+For each [chapter 16 fixture](files.md) send one record per member, then
+recover the explicitly selected bytes in reverse order of file membership.
+Re-encode the set in file order. Expect byte equality with the original file.
+The totals count only the canonical AT record values, excluding paths,
+repository structures and all network overhead.
+
+| File | Records | Total record octets | Recovered file octets |
+|---|---|---|---|
+| [claim](files/claim.cbor) | 2 | 325 | 278 |
+| [filter](files/filter.cbor) | 5 | 700 | 539 |
+| [read](files/read.cbor) | 8 | 2,335 | 2,060 |
+
+For read omit A during recovery. The remaining seven records pass individually.
+They cannot verify the original Replay. Recover the exact A from another
+authorized delivery. The original Replay can now be checked under its own pins
+and authority. The second carrier has supplied no new membership or coverage.
+
+## 2. Inline and blob boundaries
+
+Use a [standalone Text value](../../spec/alg2/05-typed-bytes.md#1-one-value).
+Start with these 30 octets, then append the indicated Text header in hex
+and exactly the stated number of lowercase ASCII x octets (78 hex).
+
+    85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31 02
+
+| Member | Text header | Count | Member octets | Delivery |
+|---|---|---|---|---|
+| I | 79 7fdf | 32,735 | 32,768 | data with Bstr header 59 8000 |
+| B | 79 7fe0 | 32,736 | 32,769 | blob |
+| M | 7a 007fffdd | 8,388,573 | 8,388,608 | blob |
+| X | 7a 007fffde | 8,388,574 | 8,388,609 | Valid member, selection unavailable over this carrier |
+
+| Member | Record octets | Record key | Record CID |
+|---|---|---|---|
+| I | 32809 | `eebbadcee75b558d18928809d15e87966b5baf3167acef7d0c853ff01abaa492` | `bafyreicexwdbjeugua37lj3zn6mb6zjleyad2zyowimrpjbdq5gfjyyhoq` |
+| B | 138 | `ee03bcf70ffa760d7f2d211a56de05e880bfd085b36d206b089266c2e779e434` | `bafyreidl5pboha3eusq5xfg3zxhw5umairor7ifthn2uqsjyjnjsoqimju` |
+| M | 140 | `7f596035c8278ee3d4ded8e28ad7f66a36c14b2b59f88911c7fc5f5a40e40fa7` | `bafyreidaboitumy2lfy73iqgup24fjdrtslnyfvhwqbuyaxqpynrm2gspi` |
+
+For B use [blob.json](at/blob.json) and [blob.cbor](at/blob.cbor) with raw CID
+`bafkreihoao6pod72oygx6ljbdjln4bpiqc75bbntnuqgwcesm3boo6pegq`.
+The descriptor's link begins d8 2a 58 25 00 01 55 12 20 followed by B's 32
+digest octets. Size is 19 8001. For M use raw CID
+`bafkreid7lfqdlsbhr3r5jxwy4kfnp5tkg3auwk2z7cerdr74l5nebzapu4`
+and size 1a 00800000. Only the link digest and size change between these
+two descriptors. The descriptor bytes without the blob cannot supply a member.
+
+## 3. Candidate decisions
+
+Start each case afresh. Unless testing a mismatched CID or key, give the
+recomputed identifiers for structural changes. All locations otherwise use
+the expected collection and the original account. All blob cases supply the
+correct bytes unless varied.
+
+| Change | First result |
+|---|---|
+| Use pub.rhizomatic.claim as collection and omit data in A | invalid-location |
+| Uppercase the first digit e of A's key | invalid-location |
+| Supply P's key at A's record and CID | member-mismatch |
+| Supply P's advertised CID for A | record-mismatch |
+| Omit $type, append #main to it, or add createdAt | invalid-record |
+| Include both data and blob or neither | invalid-record |
+| Use data of zero length, B inline or I via blob | invalid-record |
+| Reverse JSON fields and change whitespace | Same record and CID |
+| Remove P's final base64 padding character | Same record and CID |
+| Replace the final wgY= in P's base64 by wgZ=, setting a pad bit | invalid-record |
+| Use a bare string in place of the $bytes object or duplicate the data key | invalid-record |
+| Reverse binary map order, encode a length nonminimally or append f6 | invalid-record |
+| Use a record CID codec inside B's raw link, or size 32768 | invalid-record |
+| Supply I's key for B and omit the blob | member-mismatch |
+| Give B a wrong advertised CID and omit the blob | record-mismatch |
+| Withhold B's blob | blob-unavailable |
+| Truncate B's blob or flip one octet without changing length | blob-mismatch |
+| Change A's inner generation to 3, updating both identifiers | unsupported |
+| Carry the file envelope itself inline at its own digest | invalid-encoding from member inspection |
+| Flip the last bit of P's signature, recomputing key and record CID | Member shape accepted, proof fails verification against A |
+
+## 4. Retry and observation cases
+
+- The create response is lost. The original DID now resolves to a different
+  service. Reconcile at the same DID and path. Identical verified A satisfies
+  the retry. A service lookup failure leaves the operation unresolved.
+- The path is occupied by a different record. Report conflict. A failed write
+  followed by an unreadable path gives no success and no established vacancy.
+- A blob upload returns different metadata. Send no record referencing it.
+  A later successful upload and create still need content and location checks.
+- The reader has pinned the original read Replay. A publisher deletes A.
+  Retained evidence can reproduce the historical read. A reader lacking A
+  cannot obtain it from the current listing alone. Neither reader acquires
+  a signed withdrawal. An intentionally removed record requires fresh
+  publication authority even if a retry job still holds its bytes.
+
+These cases assume the indicated observations. They exercise no service,
+account, repository inclusion proof or synchronization process.
