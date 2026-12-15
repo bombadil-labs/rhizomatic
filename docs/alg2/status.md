@@ -45,3 +45,10 @@ Under the original plan this returned the value question to Myk. He asked Astra 
 about the cost of that pause. Astra retired the comparative gate. The result stands.
 Observe integration work during the working pilot. Continue with [unit 0B](01-corrections.md).
 No second market test or additional scoring round is planned.
+
+## Units 0B and 1A
+
+Fable agreed to the revised roadmap and finite corrections at `e3e40f6e`.
+It checked the twelve cases by hand and requested a dispute-only cycle in the vectors.
+The [first TypeScript unit](02-first-witness.md) brings up that operation with its own CI.
+Its scope supersedes the older bootstrap order for this unit. Archive removal remains separate.

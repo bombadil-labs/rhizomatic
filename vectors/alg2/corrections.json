@@ -1,0 +1,288 @@
+[
+  {
+    "name": "unfiled-correction",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n"],
+      "complete": ["d","n"],
+      "pointers": [["n","negates","ref","d"]],
+      "decisions": [["n","d","allow"]]
+    },
+    "expected": ["ok",[],[["d",["n"],[]],["n",[],[]]]]
+  },
+  {
+    "name": "outside-evidence",
+    "input": {
+      "candidates": ["d","n"],
+      "evidence": ["d"],
+      "complete": ["d","n"],
+      "pointers": [["n","negates","ref","d"]],
+      "decisions": []
+    },
+    "expected": ["ok",["d","n"],[["d",[],[]],["n",[],[]]]]
+  },
+  {
+    "name": "reinstatement",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m"],
+      "complete": ["d","m","n"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"]],
+      "decisions": [["n","d","allow"],["m","n","allow"]]
+    },
+    "expected": ["ok",["d"],[["d",[],[]],["m",[],[]],["n",["m"],[]]]]
+  },
+  {
+    "name": "other-correction-remains",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m","k"],
+      "complete": ["d","m","n","k"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"],["k","negates","ref","d"]],
+      "decisions": [["n","d","allow"],["m","n","allow"],["k","d","allow"]]
+    },
+    "expected": ["ok",[],[["d",["k"],[]],["k",[],[]],["m",[],[]],["n",["m"],[]]]]
+  },
+  {
+    "name": "one-author-two-targets",
+    "input": {
+      "candidates": ["d","e"],
+      "evidence": ["n"],
+      "complete": ["d","e","n"],
+      "pointers": [["n","negates","ref","d"],["n","negates","ref","e"]],
+      "decisions": [["n","d","allow"],["n","e","dispute"]]
+    },
+    "expected": ["ok",["e"],[["d",["n"],[]],["e",[],["n"]],["n",[],[]]]]
+  },
+  {
+    "name": "same-pointer",
+    "input": {
+      "candidates": ["d","e"],
+      "evidence": ["n"],
+      "complete": ["d","e","n"],
+      "pointers": [["n","attests","ref","d"],["n","negates","ref","e"]],
+      "decisions": [["n","e","allow"]]
+    },
+    "expected": ["ok",["d"],[["d",[],[]],["e",["n"],[]],["n",[],[]]]]
+  },
+  {
+    "name": "disputed-counter",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m"],
+      "complete": ["d","n","m"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"]],
+      "decisions": [["n","d","allow"],["m","n","dispute"]]
+    },
+    "expected": ["ok",[],[["d",["n"],[]],["m",[],[]],["n",[],["m"]]]]
+  },
+  {
+    "name": "two-distinct-causes",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","k"],
+      "complete": ["d","n","k"],
+      "pointers": [["n","negates","ref","d"],["n","negates","ref","d"],["k","negates","ref","d"]],
+      "decisions": [["n","d","allow"],["n","d","allow"],["k","d","allow"]]
+    },
+    "expected": ["ok",[],[["d",["k","n"],[]],["k",[],[]],["n",[],[]]]]
+  },
+  {
+    "name": "complete-empty",
+    "input": {
+      "candidates": ["d"],
+      "evidence": [],
+      "complete": ["d"],
+      "pointers": [],
+      "decisions": []
+    },
+    "expected": ["ok",["d"],[["d",[],[]]]]
+  },
+  {
+    "name": "omitted-root",
+    "input": {
+      "candidates": ["d"],
+      "evidence": [],
+      "complete": [],
+      "pointers": [],
+      "decisions": []
+    },
+    "expected": ["incomplete"]
+  },
+  {
+    "name": "omitted-decision",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n"],
+      "complete": ["d","n"],
+      "pointers": [["n","negates","ref","d"]],
+      "decisions": []
+    },
+    "expected": ["incomplete"]
+  },
+  {
+    "name": "cycle",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m"],
+      "complete": ["d","m","n"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"],["n","negates","ref","m"]],
+      "decisions": [["n","d","allow"],["m","n","allow"],["n","m","allow"]]
+    },
+    "expected": ["cycle"]
+  },
+  {
+    "name": "dispute-cycle",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m"],
+      "complete": ["d","m","n"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"],["n","negates","ref","m"]],
+      "decisions": [["n","d","dispute"],["m","n","dispute"],["n","m","dispute"]]
+    },
+    "expected": ["cycle"]
+  },
+  {
+    "name": "missing-beats-cycle",
+    "input": {
+      "candidates": ["d","e"],
+      "evidence": ["n","m"],
+      "complete": ["d","m","n"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"],["n","negates","ref","m"]],
+      "decisions": [["n","d","allow"],["m","n","allow"],["n","m","allow"]]
+    },
+    "expected": ["incomplete"]
+  },
+  {
+    "name": "unreached-faults",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m","k"],
+      "complete": ["d","m","n"],
+      "pointers": [["m","negates","ref","n"],["n","negates","ref","m"],["k","negates","ref","m"]],
+      "decisions": [["m","n","allow"],["n","m","allow"]]
+    },
+    "expected": ["ok",["d"],[["d",[],[]]]]
+  },
+  {
+    "name": "unreached-cycle",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m"],
+      "complete": ["d","m","n"],
+      "pointers": [["m","negates","ref","n"],["n","negates","ref","m"]],
+      "decisions": [["m","n","allow"],["n","m","allow"]]
+    },
+    "expected": ["ok",["d"],[["d",[],[]]]]
+  },
+  {
+    "name": "omitted-disputed-leaf",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n"],
+      "complete": ["d"],
+      "pointers": [["n","negates","ref","d"]],
+      "decisions": [["n","d","dispute"]]
+    },
+    "expected": ["incomplete"]
+  },
+  {
+    "name": "same-text",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n"],
+      "complete": ["d"],
+      "pointers": [["n","negates","text","d"]],
+      "decisions": []
+    },
+    "expected": ["ok",["d"],[["d",[],[]]]]
+  },
+  {
+    "name": "empty-candidates",
+    "input": {
+      "candidates": [],
+      "evidence": ["n"],
+      "complete": [],
+      "pointers": [["n","negates","ref","n"]],
+      "decisions": []
+    },
+    "expected": ["ok",[],[]]
+  },
+  {
+    "name": "suppressed-dispute",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m"],
+      "complete": ["d","m","n"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"]],
+      "decisions": [["n","d","dispute"],["m","n","allow"]]
+    },
+    "expected": ["ok",["d"],[["d",[],[]],["m",[],[]],["n",["m"],[]]]]
+  },
+  {
+    "name": "mixed-causes",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","k","m"],
+      "complete": ["d","n","k","m"],
+      "pointers": [["n","negates","ref","d"],["k","negates","ref","d"],["m","negates","ref","d"]],
+      "decisions": [["n","d","allow"],["k","d","dispute"],["m","d","dispute"]]
+    },
+    "expected": ["ok",[],[["d",["n"],["k","m"]],["k",[],[]],["m",[],[]],["n",[],[]]]]
+  },
+  {
+    "name": "shared-counter",
+    "input": {
+      "candidates": ["e","d"],
+      "evidence": ["m","n","k"],
+      "complete": ["e","d","n","k","m"],
+      "pointers": [["n","negates","ref","d"],["k","negates","ref","e"],["m","negates","ref","n"],["m","negates","ref","k"]],
+      "decisions": [["n","d","allow"],["k","e","allow"],["m","n","allow"],["m","k","allow"]]
+    },
+    "expected": ["ok",["d","e"],[["d",[],[]],["e",[],[]],["k",["m"],[]],["m",[],[]],["n",["m"],[]]]]
+  },
+  {
+    "name": "one-distinct-cause",
+    "input": {
+      "candidates": ["d","d"],
+      "evidence": ["n","n"],
+      "complete": ["n","d"],
+      "pointers": [["n","negates","ref","d"],["n","negates","ref","d"]],
+      "decisions": [["n","d","allow"],["n","d","allow"]]
+    },
+    "expected": ["ok",[],[["d",["n"],[]],["n",[],[]]]]
+  },
+  {
+    "name": "self-cycle",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["d"],
+      "complete": ["d"],
+      "pointers": [["d","negates","ref","d"]],
+      "decisions": [["d","d","allow"]]
+    },
+    "expected": ["cycle"]
+  },
+  {
+    "name": "missing-on-cycle",
+    "input": {
+      "candidates": ["d"],
+      "evidence": ["n","m"],
+      "complete": ["d","m","n"],
+      "pointers": [["n","negates","ref","d"],["m","negates","ref","n"],["n","negates","ref","m"]],
+      "decisions": [["n","d","allow"],["n","m","allow"]]
+    },
+    "expected": ["incomplete"]
+  },
+  {
+    "name": "same-input-other-policy",
+    "input": {
+      "candidates": ["d","e"],
+      "evidence": ["n"],
+      "complete": ["d","e","n"],
+      "pointers": [["n","negates","ref","d"],["n","negates","ref","e"]],
+      "decisions": [["n","d","dispute"],["n","e","dispute"]]
+    },
+    "expected": ["ok",["d","e"],[["d",[],["n"]],["e",[],["n"]],["n",[],[]]]]
+  }
+]
