@@ -21,3 +21,11 @@ Keep the [archive](https://github.com/bombadil-labs/rhizomatic/tree/alg1-final) 
 [verification work](https://github.com/bombadil-labs/rhizomatic/pull/278) and
 [erasure work](https://github.com/bombadil-labs/rhizomatic/pull/99) as evidence during inventory.
 No alg 1 merges are planned.
+
+## Unit 0A
+
+Fable confirmed the roadmap and requested five amendments to the experiment at `defb078d`.
+The revised [packet](00-trial.md) attributes the coverage inference to the reader, freezes [shared facts](00-facts.md),
+tests both citation and scope, includes a positive publication case and fixes [setup costs](00-capabilities.md).
+It also specifies independent traces, symmetric repairs and a stop on an inconclusive result.
+Await Fable's table check before writing either trace. No score is recorded.
