@@ -45,6 +45,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Successful evaluation inputs, Replay identity and offline verification | [15 · Evaluation and replay](15-replay.md) | [Signed read and replay cases](../../vectors/alg2/replay.md) | Accepted |
 | File intake, signed claims and exact offline exports | [16 · File exchange](16-files.md) | [Cases and binary fixtures](../../vectors/alg2/files.md) | Accepted |
 | AT record and blob bytes, identity, delivery and file parity | [17 · AT Protocol records](17-at-records.md) · [Lexicon](pub.rhizomatic.object2p1.json) | [Record and CID cases](../../vectors/alg2/at-records.md) | Accepted |
+| Native AT citations, supplied content and path observations | [18 · Citing a native AT record](18-at-references.md) | [Replacement and support cases](../../vectors/alg2/at-references.md) | Under review |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | Restricted cases under chapter 08 §6 |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
@@ -60,6 +61,7 @@ Chapter 14 specifies how to recover the logical explanation from the pinned rule
 Chapter 15 binds the inputs and explanation of a successful run for independent offline verification.
 Chapter 16 packages signed claims and the evidence needed for offline replay.
 Chapter 17 carries individual members through AT records and blobs.
-Native record observations, repository verification, synchronization and cross-chapter checks remain.
+Chapter 18 separates what a reader signed about a native record from what a repository held.
+Repository verification, synchronization and cross-chapter checks remain.
 The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.

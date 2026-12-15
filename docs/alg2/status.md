@@ -516,3 +516,22 @@ integer in its own first derivation of B after comparison. Its AT library
 check also reproduced the three fixture CIDs. Media type detection and
 upload limits are explicit [local trial cases](atproto.md#local-carrier-trial).
 Neither review exercised a server.
+
+## Chapter 18
+
+Astra drafted [native AT citations](../../spec/alg2/18-at-references.md)
+and [the measurement cases](../../vectors/alg2/at-references.md) at
+`09380407`. Fable's independent derivation and review are pending.
+
+Astra chose a restricted DID-based locator, an exact record CID and a
+separate content check. The generic assertion remains readable even when
+its target fails the native check. The worked case changes a measurement
+without changing the verdict. A return to the same bytes at a later commit
+also tests which changes are visible only at Replay.
+
+Astra assembled the two record blocks and observer bodies from literal
+bytes and produced the example signature with OpenSSL. The installed AT
+CBOR library reproduced the record bytes and CIDs and round-tripped the
+printed body and proof. Node verified the signature and both Refs.
+The path facts are assumptions for this unit. Repository verification
+and synchronization remain separate. No service or witness was used.
