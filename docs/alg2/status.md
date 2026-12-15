@@ -98,4 +98,13 @@ Astra revised the [proposal](../../spec/alg2/algebra.PROPOSAL.md) and
 | Can a query follow a citation to one position at an unknown depth? | Yes. Case 10 retains the exact citation and shows the cost of requesting every in-scope position. The resulting path indicates possible impact. |
 | Can grant scope and grant time come from different records? | No. Case 11 checks the same pointer and the same grant row together, including the independently established scope of the target. |
 
-The new review concerns these proposed meanings. The implementation pause still applies.
+Fable 5.2 returned **AGREE** on the [semantic proposal](https://github.com/bombadil-labs/rhizomatic/blob/a61dce2edd29926165efd912931584b245eedd87/spec/alg2/algebra.PROPOSAL.md)
+and [cases](https://github.com/bombadil-labs/rhizomatic/blob/a61dce2edd29926165efd912931584b245eedd87/spec/alg2/pressure-tests.md)
+at `a61dce2e`. Fable independently derived cases 6 and 8–11 and closed all five objections.
+Astra adopted Fable's optional wording in §9 to distinguish an interrupted read from an accepted
+report of unavailability. The outcomes in §§4 and 5.2 are unchanged.
+
+**Ready for Myk's design review. Implementation remains paused.** The review establishes agreement
+on the paper model and worked answers. Canonical bytes, proof and receipt formats, program grammar,
+resource limits and cross-implementation conformance remain unverified. The existing corrections
+witness is provisional.

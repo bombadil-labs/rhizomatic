@@ -590,7 +590,8 @@ An invalid program never consults data.
 
 Return one refusal with its logical location and no partial result. The correction fixture observes only
 the reason code. Independent outputs needing different completeness guarantees can be requested separately.
-An unavailable provider, invalid proof of coverage or torn read can supply only unavailable for that logical request.
+An unavailable provider, invalid proof of coverage or torn read cannot support a complete response.
+Without an accepted statement of unavailability, both probe and strict read refuse `incomplete`.
 Re-execution after more evidence arrives is a different evaluation.
 
 ### Physical execution
