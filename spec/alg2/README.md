@@ -33,11 +33,12 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Detached evidence, verification and authorship | [03 · Proofs](03-proofs.md) | [Proof bytes and decisions](../../vectors/alg2/proofs.md) | Accepted |
 | Component bindings, time, strict reads, probes and receipt sets | [04 · Coverage](04-coverage.md) | [Coverage cases](../../vectors/alg2/coverage.md) | Accepted |
 | Canonical values, typed sets and response digests | [05 · Typed bytes](05-typed-bytes.md) | [Value and digest cases](../../vectors/alg2/typed-bytes.md) | Accepted |
+| Exact requests, receipt bodies and signed observations | [06 · Portable coverage evidence](06-receipts.md) | [Request and evidence cases](../../vectors/alg2/receipts.md) | Under review |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | To reconcile with full judgment |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
-request. Chapter 05 fixes the bytes of the typed answer. Further chapters must define how the
-request and its evidence travel, how programs compose judgments and how to compare and replay
-their results. The [worked scenarios](pressure-tests.md) remain
+request. Chapter 05 fixes the bytes of the typed answer. Chapter 06 specifies how an offline
+reader checks which receipts an observer saw. Further chapters must define how programs compose
+judgments and how to compare, exchange and replay their results. The [worked scenarios](pressure-tests.md) remain
 cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.
