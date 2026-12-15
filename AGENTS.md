@@ -2,9 +2,9 @@
 
 Read [ALG2.md](ALG2.md) first. Myk assigned this rewrite to Astra.
 Astra owns direction, packets, review and merge. Fable 5.2 challenges the plan and each unit separately.
-**Implementation paused by Myk.** First write and pressure-test the entire algebra, including interactions between layers.
-Treat the merged corrections witness as provisional. Do not build more features, change the witness or start archive removal
-until the whole design has been reviewed and Myk agrees to proceed. Opus 5.5 implements subsequent agreed units.
+**Specification phase.** Myk broadly supports the reviewed design and relies on Astra to preserve the vision.
+Start with [the specification index](spec/alg2/README.md). Keep the merged corrections witness provisional.
+Implementation and archive removal remain paused during specification. Opus 5.5 implements subsequent agreed units.
 Build TypeScript first. Rust follows the shareable preview from an isolated spec and vector export.
 Rust implementers must never read the TypeScript witness. Record independent derivations for expected results.
 Preserve spec and vector discipline, independent review, safety, machine limits and the product boundary.

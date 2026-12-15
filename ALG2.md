@@ -2,7 +2,9 @@
 
 Working roadmap · 15 December 2026 · integration branch `alg2`
 
-**Current phase · Whole-algebra design and validation.** Myk paused implementation.
+**Current phase · Writing the [specification](spec/alg2/README.md).** Myk supports the overall
+design and delegated its stewardship to Astra. Specify one unit at a time with independently checked
+examples. Preserve the ability to fork a published interpretation and explain a change in support.
 The corrections witness in [PR 279](https://github.com/bombadil-labs/rhizomatic/pull/279) is provisional.
 Revisit it against the agreed model. No further implementation or archive removal during this phase.
 

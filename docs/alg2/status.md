@@ -104,7 +104,18 @@ at `a61dce2e`. Fable independently derived cases 6 and 8–11 and closed all fiv
 Astra adopted Fable's optional wording in §9 to distinguish an interrupted read from an accepted
 report of unavailability. The outcomes in §§4 and 5.2 are unchanged.
 
-**Ready for Myk's design review. Implementation remains paused.** The review establishes agreement
+**Whole design reviewed.** The review establishes agreement
 on the paper model and worked answers. Canonical bytes, proof and receipt formats, program grammar,
 resource limits and cross-implementation conformance remain unverified. The existing corrections
 witness is provisional.
+
+## From design to specification
+
+Myk gave the overall design his support and asked Astra to keep the project focused. He did not
+review or approve every rule. Astra owns routine decisions and will bring back changes to the goal,
+consequential tradeoffs and irreversible choices. The [specification index](../../spec/alg2/README.md)
+records the promise to readers and the status of each contract.
+
+The first unit at `fe7dba0a` covers abstract values, order, assertion structure, occurrences, identity
+and merge. Astra wrote the [cases](../../vectors/alg2/values.md) by hand. Fable is reviewing the unit.
+Byte encodings and the signing contract follow separately. Implementation remains paused.
