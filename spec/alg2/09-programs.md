@@ -1,6 +1,6 @@
 # 09 · Programs, calls and authority
 
-**Draft for independent review · Generation 2, profile preview.1.** A reader publishes a
+**Accepted · Generation 2, profile preview.1.** A reader publishes a
 rule that identifies findings needing review. A colleague adds a second output restricted
 to findings confirmed as published. A package may answer the original question yet lack
 the evidence for the new one. Which parts of the fork have to be checked? Which run?
@@ -140,8 +140,9 @@ output section belong to that program's root.
 2. **Structure.** Refuse `invalid-program` for a violation of the static program rules of
    §§1–3 or chapters 04, 07 and 08. Check the caller's actual inputs and authority only in phase 3.
    A missing, nonunique or mismatched program for a required pin
-   fails at that import, or the root for the root pin. Equal copies count once. A missing
-   import declaration referenced by a call fails at the call. Check each import's interface
+   fails at that import, or the root for the root pin. Equal copies count once. Unequal entries
+   supplied under a required pin make it nonunique even if one matches. Apply this rule in
+   both passes. A missing import declaration referenced by a call fails at the call. Check each import's interface
    at the import. An import naming a program on the active import path fails at that closing
    import. Otherwise check each shared body once at its first visit. Check **all** declarations,
    including unused imports, calls, instructions, tests and branches. No program lookup
@@ -150,11 +151,16 @@ output section belong to that program's root.
    run the pinned material, a valid selection of root outputs, exact named root arguments
    and bindings for every declared root slot. Require batch permission for a batch root slot.
    Validate [source bindings](04-coverage.md#1-what-the-caller-fixes) and call restrictions,
-   including unused declarations. An invalid selection, excess argument or slot, invalid
-   context, unrecognized call path or missing execution authorization belongs to the root.
+   including unused declarations. Check argument and key flows at every declared site of
+   the root and every call instance, even when the selection does not demand the site.
+   An invalid selection, excess argument or slot, unrecognized call path or missing execution
+   authorization belongs to the root. A context fault belongs to the root only if it affects
+   the invocation as a whole, such as a missing or invalid time mode.
    A restriction at a valid call path naming no corresponding slot belongs to that call.
    Missing, duplicate or mistyped root arguments belong to their parameter. Missing, duplicate,
    unauthorized or incompatible slot bindings belong to their slot, including in a child.
+   This includes an undefined component or union, a cyclic union, a component of another
+   profile, an attempted time override at a call or a conflicting component name.
    A denied argument flow at a call belongs to that call. This phase validates authority
    and input shape without demanding coverage or looking at computed rows.
 4. **Execution.** Process demanded instructions as in §5. Stop at the first failing instruction

@@ -88,6 +88,12 @@ With the original missing response, selecting only present **in the call** succe
 both in the call refuses incomplete at instructions[0]/instructions[2]. Selecting marked
 alone while still exporting present fails invalid-program at outputs[0] before any access.
 
+Deny the key flow to catalog.pointers at instruction 2, leaving the body lookup authorized.
+Selecting only present in Inspect now gives invalid-binding at instructions[2]. Selecting
+only present in the parent's call gives invalid-binding at instructions[0]/instructions[2].
+Neither run sends a key. With authorization restored, the missing pointers response alone
+does not prevent either present-only selection from succeeding.
+
 ## 3. The cost of supplying an argument
 
 Child Echo has two relation parameters first and second of row type (ref Ref), no slots
@@ -108,6 +114,9 @@ is {(x)}. The caller supplied an empty second argument and its basis retains the
 Omit the second assignment from the program instead. Even selecting original alone fails
 invalid-program at instructions[2].
 
+Keep both assignments but deny the argument flow to Echo at instruction 2. Even selecting
+original alone gives invalid-binding at instructions[2], without a body request.
+
 ## 4. Authority across calls
 
 Start from the parent in §2 selecting only present in the call. Use keys = {(x)}.
@@ -122,6 +131,9 @@ Bind evidence to Lab at revision r in history. Lab contains x. Change only the i
 | Narrow the boundary but retain the component name Lab | invalid-binding at instructions[0]/slots[0] |
 | Supply a private component outside the parent binding for catalog | invalid-binding at instructions[0]/slots[0] |
 | Direct the call to a private slot absent from the parent declarations | invalid-program at instructions[0] |
+| Bind the parent slot to a union with an undefined component | invalid-binding at slots[0] |
+| Same undefined component, also omit keys | invalid-binding at parameters[0] |
+| Same two faults, also omit the invocation time mode | invalid-binding at root |
 | Omit the parent slot binding | invalid-binding at slots[0] |
 | Deny disclosure of keys to the child | invalid-binding at instructions[0] |
 
@@ -145,6 +157,7 @@ The two imports, where present, are named A and B in that order. No source is co
 |---|---|---|
 | A missing and B supplied with generation 3 | unsupported | imports[1] |
 | A imports C with missing profile, B also unsupported | unsupported | imports[0]/imports[0] |
+| A has two unequal supplied bodies under its pin, one correct, B supported | invalid-program | imports[0] |
 | A missing, B supported, root argument absent | invalid-program | imports[0] |
 | A has the right output type but a different parameter kind from the expected interface | invalid-program | imports[0] |
 | A imports B and B imports A at ordinal 0 in each | invalid-program | imports[0]/imports[0]/imports[0] |

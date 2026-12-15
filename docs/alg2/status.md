@@ -288,13 +288,14 @@ and checked the restricted correction fixtures by hand. The full operation has n
 ## Chapter 09
 
 Astra wrote [programs, calls and authority](../../spec/alg2/09-programs.md) and
-[the invocation cases](../../vectors/alg2/programs.md) at `f1d048c2`. Fable's review is pending.
+[the invocation cases](../../vectors/alg2/programs.md) at `f1d048c2`. Fable reproduced the six original
+sections and granted agreement conditional on two amendments.
 
-The draft separates the identity of a rule from a reader's choice of publication. A parent
+The chapter separates the identity of a rule from a reader's choice of publication. A parent
 pins the exact program and checks its interface. Forking the rule changes the pins along
 the import path even when both policies currently return the same rows.
 
-The draft validates the full closure before accessing evidence. At execution a demanded
+The chapter validates the full closure before accessing evidence. At execution a demanded
 call requires every supplied argument and all outputs selected at its call site. Selecting
 one output in the parent cannot silently narrow an explicit request for two inside a call.
 A source slot declares indexed or batch access so a child cannot turn an indexed argument
@@ -302,3 +303,10 @@ into a whole-source read. Restricting a source cannot retract data already passe
 argument. The caller must authorize those disclosures separately.
 
 These are hand-derived abstract cases. No program encoding, decoder or evaluator was exercised.
+
+Astra accepts chapter 09 with both amendments. Authorization covers every declared flow,
+including unused call sites. Evidence is demanded only for selected work. A fork adding
+a forbidden flow can therefore require a reader to use the earlier pin or a narrower program.
+Slot-specific faults belong to the slot, so an earlier missing parameter wins over an
+undefined component. Fable supplied both counterexamples and the duplicate pin clarification.
+Astra added cases for those, an unused call and a missing invocation clock.
