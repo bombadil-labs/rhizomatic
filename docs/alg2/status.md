@@ -548,7 +548,9 @@ The support comparisons were hand-derived, without executing a replay.
 
 Astra drafted [repository path verification](../../spec/alg2/19-at-paths.md)
 and [signed tree cases](../../vectors/alg2/at-paths.md) at `dbf09f14`.
-Fable's independent derivation and review are pending.
+Fable conditioned agreement on three right-child cases. All three
+are included. Astra accepts chapter 19 and added a successful descent
+on the right and a trailing-octet case.
 
 The proof establishes the result of one search at a pinned signed commit.
 A missing child block leaves the path unknown. A null link in the selected
@@ -564,3 +566,10 @@ Only public points and signatures were retained. The AT library and Python
 cryptography verified both signatures. Astra checked every block digest
 and both signed commit encodings. The failure cases are hand derivations.
 No Rhizomatic witness, DID resolution or service was used.
+
+Fable reproduced the tree and unsigned commit before opening the examples,
+having seen fixture sizes. It checked both signatures and commit CIDs.
+Its checker matched 180 searches on six generated trees. A mutant treating
+every right link as null passed the original cases. The added Run-6 case
+requires a missing block instead of absence. Astra checked the changed
+root's CID and the layers of the new leaf entries.

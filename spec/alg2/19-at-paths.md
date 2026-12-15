@@ -1,6 +1,6 @@
 # 19 · Checking one repository path
 
-**Draft · Generation 2, profile preview.1.** A colleague kept the signed
+**Accepted · Generation 2, profile preview.1.** A colleague kept the signed
 repository commit and three tree nodes. Can they show that a particular
 measurement was listed, or that the adjacent path had no entry, after
 the service disappears?

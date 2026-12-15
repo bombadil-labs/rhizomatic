@@ -90,6 +90,7 @@ Every failure here leaves the path unknown in the absence of other proof.
 | Omit the commit and Root | missing-block |
 | Substitute P under HK, or truncate K | block-mismatch |
 | Change prev from null to absent and repin | invalid-commit |
+| Append a trailing null octet to K and repin | invalid-commit |
 | Use a different well-formed expected DID, with a binding for it at HK | invalid-commit |
 | Change the first revision digit to z and repin | invalid-commit |
 | Change the final revision digit to b and repin without signing again | invalid-signature |
@@ -111,6 +112,9 @@ of the two fixed signatures above.
 |---|---|
 | Link Root directly to Leaf, query Run-1 | invalid-tree, layer 1 expected |
 | Link Root directly to Leaf, query Run-6 | absent, left subtree unvisited |
+| Give Root's Run-5 entry t linking Middle, withhold Middle, query Run-6 | missing-block, never absent |
+| Same Root, supply Middle and Leaf, query Run-6 | invalid-tree, Leaf outside the inherited interval |
+| Same Root, supply Middle and Leaf, query Run-4 | absent, right subtree unvisited |
 | Give Middle a null l | invalid-tree, empty nonroot leaf |
 | Use Middle as the root | invalid-tree, empty root with child |
 | Use a root with e = [] and null l | absent |
@@ -119,6 +123,13 @@ of the two fixed signatures above.
 | Repeat the first path as the second, query Run-1 | invalid-tree even on an early hit |
 | Replace Run-3 with Run-6 at layer zero using maximal compression | invalid-tree, outside inherited interval |
 | Add a child link after Run-3, query Run-1 | invalid-tree, child below layer zero |
+
+The Root with both l and t linking Middle has 161 octets and CID
+`bafyreicmifyvvnci4tj5kof2tijtgpthw6q2ogecxkt7fxb5p6ql7wus4a`.
+For a valid right branch leave l as before and give t its own empty
+intermediate node pointing left to a new leaf. Give that leaf Run-6
+and Run-8 at layer zero with values C2 and C1 respectively. Run-6
+now gives C2. Run-7 gives absence only with that leaf supplied.
 
 A successful proof plus a failed delivery still establishes the successful
 fact. Losing the accepted key premise prevents checking the corresponding
