@@ -94,6 +94,8 @@ The caller establishes boundary 03 as narrower than 02 under source 52. The chil
 receives only C with source 52 and trust (54,08), restricted to timed bodies authored
 at or before −1 and valid at 0. Assume revisions 11 for A and 12 for B, both hex.
 C inherits 12. The program issues zero requests. The child still receives the binding.
+Replace the parent digest in D with E's digest. This child item occupies 80 octets
+with digest `1e4ba2460fabfa5469cbb88e2e4c85cd172759fa0579b6c1ad860b0caac666bf`.
 
 | Change from E | Consequence |
 |---|---|
@@ -101,7 +103,7 @@ C inherits 12. The program issues zero requests. The child still receives the bi
 | Advance B to revision 13, C follows | Same root and child identities, different Replay, equal Basis |
 | Advance B alone and insist C stays at 12 | invalid-binding at instructions[0]/slots[0] |
 | Use a new fixed trust choice for B and let C inherit it | New root and child identities, same Answer |
-| Retain B unchanged as [[1]] | New identities, child receives B with no added cutoff |
+| Retain B unchanged as [[1]] | New identities, child receives B with an empty cutoff list |
 | Remove all restrictions | New identities, child receives A and B |
 | Deny permission to combine A and B | invalid-binding at slots[0] even with zero requests |
 | Try to pass component 1 of the child slot to a grandchild | No such component, even though B was ordinal 1 at the root |
@@ -149,6 +151,8 @@ every other octet intact. No expected digest is supplied unless specified.
 | Replace the integer time in E by false | invalid-invocation |
 | Set the restriction path in E to [] | invalid-invocation |
 | Use retained [[1],[0]] in E | invalid-invocation |
+| In E use retained [[0,"C",h'03',[]],[1,"C",h'03',[]]] | invalid-invocation |
+| In E use retained [[0],[1,"A",h'03',[]]] | Decodes, cannot verify because the resulting slot repeats A |
 | Set instruction to −1 in D | invalid-invocation |
 | Supply A's digest when checking B | address-mismatch |
 | Use [] for arguments in A | Decodes, cannot verify against P |
@@ -158,3 +162,17 @@ every other octet intact. No expected digest is supplied unless specified.
 
 An abstract attempt to invoke P with the missing argument gives invalid-binding at
 parameters[0]. A claim lacking that argument cannot document an established invocation.
+
+## 5. Admission before program framing
+
+Start with C and supply P's pin alongside K's selected publication. For the truncation
+cases remove the last octet of the parent and use the recomputed pin of those truncated
+bytes as the root pin. Keep P and its publication intact unless stated.
+
+| Change to run inputs | First outcome |
+|---|---|
+| Select K's publication at [1] | invalid-binding at root, no such import |
+| Select K's publication at [] with expected pin P | invalid-binding at root, path resolves to the parent |
+| Truncate parent and give a different expected Ref for K's publication | address-mismatch before program framing |
+| Truncate parent with admissible publication at [0] | invalid-encoding before evaluation |
+| At [] give K's publication with a wrong expected Ref, at [0] give it with the right Ref but Q's expected pin | address-mismatch at admission, even if [0] is supplied first |

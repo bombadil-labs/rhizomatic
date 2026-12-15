@@ -2,7 +2,7 @@
 
 **In development.** The [reviewed design](algebra.PROPOSAL.md) describes the whole system.
 This specification turns it into requirements that independent implementations can follow.
-Chapters 01–12 are accepted. No published profile or package exists yet.
+Chapters 01–13 are accepted. No published profile or package exists yet.
 
 ## What a reader must be able to do
 
@@ -40,7 +40,7 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Observation equality, explanations, replay and changes in support | [10 · Observations](10-observations.md) | [Epistemic telemetry cases](../../vectors/alg2/observations.md) | Accepted |
 | Program grammar, import pins and publication identity | [11 · Program bytes](11-program-bytes.md) | [Filter, fork and publication](../../vectors/alg2/program-bytes.md) | Accepted |
 | Answer, Candidates, refusal and support comparison bytes | [12 · Result bytes](12-result-bytes.md) | [Result and comparison cases](../../vectors/alg2/result-bytes.md) | Accepted |
-| Bound questions, publication choices, restricted slots and entered calls | [13 · Invocation identity](13-invocations.md) | [Invocation cases](../../vectors/alg2/invocations.md) | Under review |
+| Bound questions, publication choices, restricted slots and entered calls | [13 · Invocation identity](13-invocations.md) | [Invocation cases](../../vectors/alg2/invocations.md) | Accepted |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | Restricted cases under chapter 08 §6 |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered

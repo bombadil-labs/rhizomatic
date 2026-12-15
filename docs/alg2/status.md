@@ -383,8 +383,8 @@ comparison with both digest utilities. A missing label supplies no evidence of a
 ## Chapter 13
 
 Astra wrote [invocation identity](../../spec/alg2/13-invocations.md) and its
-[worked cases](../../vectors/alg2/invocations.md) at `eb2419c5`. Fable's independent
-derivation and review are pending.
+[worked cases](../../vectors/alg2/invocations.md) at `eb2419c5`. Fable independently
+reproduced the five complete items and the two program pins before opening the cases.
 
 The root binds the program, publications, arguments, output choices, observer, clock,
 batch permission, source scopes, coverage trust choices and restrictions. A later
@@ -396,3 +396,9 @@ Astra assembled five items by hand and checked their lengths and SHA-256 digests
 with sha256sum and OpenSSL. The two additional program pins match the chapter 11
 programs after inserting the slot declarations, updating the child pin and passing
 the slot through the call. No decoder, evaluator or witness was run.
+
+Astra accepts chapter 13 with Fable's two amendments. Only repeated explicit narrowing
+names within a restriction fail the standalone name check on that restriction. Check
+the resulting slot at binding. Admit publications in path order with caller-supplied
+expected pins before program framing, then check those paths against the closure at
+binding. Astra reproduced the digest Fable supplied for the child of E.

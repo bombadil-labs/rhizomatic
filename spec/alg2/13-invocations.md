@@ -1,6 +1,6 @@
 # 13 · Invocation identity
 
-**Draft · Generation 2, profile preview.1.** A lab asks every week which findings
+**Accepted · Generation 2, profile preview.1.** A lab asks every week which findings
 need review. The source advances. A colleague forks the review policy. A third reader
 uses the original policy but restricts a call to public evidence. Which of these readers
 asked the same question?
@@ -70,8 +70,8 @@ alone cannot establish any of them.
 
 Use a single meaning for a component name throughout. At evaluation bind exactly one
 revision to each such name, including unused components. A derived component inherits
-its parent's revision. If several derivations impose unequal revisions on one name the
-binding fails. Use the complete revision in **every** q. Never use an invocation digest
+its parent's revision. Different derivations can share a name across slots exactly
+when the entire component and its revision agree. Use the complete revision in **every** q. Never use an invocation digest
 to select a revision, answer a request or establish coverage.
 
 ### Restrictions at calls
@@ -90,7 +90,8 @@ Each entry has one of two forms.
 | [i] | Retain component i unchanged |
 | [i, name, boundary, cutoffs] | Narrow component i to this scope under a distinct Text name, inheriting source and trust |
 
-Use the same field types as in component. A narrowing must change boundary or cutoffs
+Use the same field types as in component. Boundary and cutoffs give the complete
+resulting scope. Do not append the parent's cutoffs. A narrowing must change boundary or cutoffs
 and must be established as a permitted restriction under
 [chapter 09 §3](09-programs.md#3-calls). A mere change of name is invalid. Never repeat
 a name within a resulting slot. Omit a restriction that would retain every component
@@ -126,6 +127,13 @@ publication failure, or a refusal before binding completes, needs no invocation 
 Preserve the original failure and site where defined. An execution refusal can accompany
 an established invocation.
 
+For a run, the caller supplies an expected program pin with each selected publication
+Ref. Apply [publication admission](11-program-bytes.md#5-publication) in §1 path order
+before program framing. The first failure decides. In the binding phase, a path that
+does not resolve through the pinned closure, or whose program has a different pin,
+gives `invalid-binding` at the root. A valid path already fixes that pin, so the
+invocation item does not repeat it.
+
 For either item in isolation apply these checks in order.
 
 1. Apply [chapter 02 limits](02-assertion-bytes.md#4-acceptance-and-cost). Require one
@@ -135,7 +143,9 @@ For either item in isolation apply these checks in order.
    give `unsupported`.
 3. Require the exact forms, field types, nonemptiness, orders and uniqueness above,
    including valid embedded pairs, disjoint ordinal sets, distinct names within each root
-   slot and equal components for a repeated root name. Defer checks requiring other
+   slot and equal components for a repeated root name. Within one restriction, require
+   distinct names among its narrowed entries. Defer every other name comparison
+   involving a restriction. Defer checks requiring other
    items, declarations, derived bindings or authority. A violation gives `invalid-invocation`.
 4. If given an expected digest, require equality or give `address-mismatch`.
 
