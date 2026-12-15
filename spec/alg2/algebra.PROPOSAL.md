@@ -59,8 +59,9 @@ The following is a mathematical signature. Spellings illustrate constructors, no
 | Bytes | A pair of nonempty media type text and a finite octet sequence. Both participate. |
 | Time | Signed integer microseconds from the Unix epoch, a separate type from Number. |
 | Entity, Ref, Key | Opaque entity name, content address of an assertion, identifier of a verification key. Disjoint types even with the same spelling. |
-| External | A scheme, an opaque canonical locator and an exact version, all compared within that scheme. |
-| Target | Tagged sum of Bool, Number, Text, Bytes, Time, Entity, Ref, Key and External. |
+| External | A scheme, an opaque canonical locator and an exact version. Compare all three fields, scheme first. |
+| Occurrence | An assertion Ref and a nonnegative integer position, compared in that order. |
+| Target | Tagged sum of Bool, Number, Text, Bytes, Time, Entity, Ref, Key, External and Occurrence. |
 | Option(T) | None or Some(value). Absence is distinct from every value, including false, empty text and an empty collection. |
 | Record | A fixed set of distinct named fields, compared field by field. Tuples abbreviate records with fixed positions. |
 | List(T), Set(T) | Finite ordered sequence with repeats, or finite unordered set without repeats. Equality follows the chosen type. |
@@ -84,14 +85,16 @@ No reader silently replaces an unsupported number with a nearby representable va
 
 ### 2.2 The authored unit
 
-An assertion has a generation and profile, a claimed author Key, optional authored time,
+An assertion (also called a delta) has a generation and profile, a claimed author Key, optional authored time,
 optional lower and upper validity bounds, and a nonempty ordered sequence of pointers.
 A pointer has a nonempty role, a Target and an optional nonempty context. Role and context are Text.
-Only Entity and Ref may carry context. If both bounds exist the lower is strictly smaller.
+Only Entity, Ref and Occurrence may carry context. If both bounds exist the lower is strictly smaller.
 A missing bound is unbounded on that side. No time defaults to zero.
 
 An occurrence is the pair (assertion Ref, zero-based pointer position). It identifies a role, target
-and context together. A question can select several occurrences of the same assertion.
+and context together. A pointer can address it directly using Target variant Occurrence.
+Read the referenced assertion's pointers and match the exact position to resolve it. A complete miss
+is a dangling address. Reordering a body cannot retarget old addresses. A question can select several occurrences of the same assertion.
 A filing is one explicitly selected occurrence. A context gives the author's proposed backreference at that target.
 A contextless reference still exists. A program may explicitly select it by role.
 
@@ -144,7 +147,7 @@ sorts, all fields, role and key arity, order clauses, output names, scopes and r
 Check even empty branches and unused declarations. Reject unbound or shadowed names, unknown constructs,
 ambiguous fields, recursive imports, mixed generations and implicit conversions.
 Evaluate only the dependency ancestors of named outputs after validation. All operands of a demanded
-instruction are strict. A present but unused source declaration never initiates a read.
+instruction are strict. A call demands its declared arguments even if its selected outputs ignore some of them. A present but unused source declaration never initiates a read.
 Runtime data can select keys and rows. It cannot select a new operator or import.
 
 The following identities answer different questions. Each digest commits to a tagged record of the listed parts.
@@ -166,9 +169,16 @@ A cache must distinguish every dependency of the chosen observer. Matching answe
 ## 4. Scope, time and coverage
 
 A read context fixes a finite vector of named source snapshots, each with an authorization boundary and revision.
-An input revision covers bodies, evidence, coverage and availability as observed. Across repositories the
+A revision is an immutable snapshot identifier under its source authority, preserved on export.
+It fixes bodies, evidence, coverage and availability. A transport commit is additional provenance. Across repositories the
 vector is a declared combination. It need not have existed at one physical instant.
-A source slot denotes its authorized contents at that revision. A restriction can only intersect that domain.
+A slot denotes its authorized contents at that revision. A union slot binds a finite nonempty list
+of distinct component slots with their own boundaries, coverage authorities and revisions. Flatten unions
+to distinct components in declared order. For every requested key take set union of matching rows,
+retaining component witnesses. Check body agreement at every encountered address. Require complete
+responses from **all** components, even for an empty result. A proof must be admitted with its body
+in the component supplying it. A program that requires evidence from a particular component binds it
+separately. Combining slots requires permission to use the resulting evidence together. A restriction can only intersect that domain.
 All slot access, including corrections and grants, uses the declared snapshot. A child cannot reset it.
 Do not reveal the existence of anything outside a boundary in an answer, absence explanation or replay package.
 
@@ -179,7 +189,8 @@ untimed records qualify. A cutoff on candidates alone leaves other sources uncha
 Knowledge as of a revision and validity at a time are independent axes. Compare historical evaluations by
 making separate invocations. An expired correction can cease to suppress an otherwise valid claim.
 
-A logical source request has a slot, scoped revision, time mode, relation, exact key and requested fields.
+A logical source request has a slot, authorized scope, scoped revision, generation and profile,
+time mode and effective time, relation, exact key including constraints and requested fields.
 Its response is either a complete finite set for that request or unavailable.
 A complete empty response licenses local absence. An omitted key, interrupted page, missing required field,
 unavailable body or insufficiently trusted coverage is unavailable. It never licenses a negative answer.
@@ -187,10 +198,24 @@ Policies can distinguish a complete source with no statement of publication from
 check was omitted. A program can explicitly ask about recorded availability as data. It cannot catch an
 incomplete evidence read as an empty relation.
 
-A declaration of coverage is attributable. The caller states which supplying authorities may establish it
+A declaration of coverage is attributable. The caller pins which supplying authorities may establish it
 for which scope. The algebra assumes the accepted declarations. It cannot prove that a remote peer told
 the truth or possesses everything that exists. A complete local collection says nothing about the world.
-A smaller disclosed subset is a new scope unless completeness for the original request can be established.
+A coverage record binds its authority, that entire component request, its disposition, profile
+qualification and the digest of the complete canonical set of response rows for success.
+The digest covers the index result, including any attached key. A changed or missing set invalidates the evidence of completion. An availability-only receipt can attest
+to that digest without disclosing the set, but cannot supply the rows. Inconsistent receipts for the same
+request cannot establish completeness. Holdings union never promotes an old declaration to a new revision.
+A subset requires new coverage unless it still contains everything needed for the original requests.
+
+Each source is scoped to exactly the invocation's generation and profile. A different profile cannot
+correct, sign for, or reinterpret a claim in this one. A publisher can issue an additional retraction
+under the original profile. Refuse a binding requesting mixed-profile interpretation. Every component
+reports the scope qualification `other-profiles-observed`, `none-observed` or `unknown` for the authorized
+source inventory at that revision, independently of the requested key. It discloses no out-of-scope
+record. Only an authorized inventory can establish either observation. Preserve the component values
+in the basis and allow inspection by probe. A foreign record alone cannot block a covered in-profile
+read. Even a successful answer is expressly limited to the named profile.
 
 ## 5. Closed instructions
 
@@ -206,13 +231,16 @@ whenever multiplicity matters. Every sort, including a row schema, must be known
 
 Expressions comprise typed literals, parameters, field access, record construction, tagged target injection
 and extraction, variant tests, option construction and case analysis, literal lists and sets, equality,
-total comparison, set membership, text prefix, boolean connectives and typed conditional choice.
+total comparison, set membership, Occurrence construction from Ref and Number
+(returning None for invalid positions and Some otherwise), text prefix, boolean connectives and typed conditional choice.
 A predicate is a Bool expression. Expressions are pure and total on well-typed records.
 Option case analysis binds the payload only in the Some arm. A conditional selects a value within a row.
 Branches cannot contain reads. Field access requires a record or a named component of
 Bytes (media, octets) or External (scheme, locator, version). External components are Text.
-Octets are a finite sequence of Numbers from 0 through 255. A cross-version location key retains the scheme. No arithmetic, parsing, user functions,
-callbacks, or implicit stringification occur here. Numeric reduction is defined separately.
+Octets are a finite sequence of integer Numbers from 0 through 255. Occurrence exposes Ref and position.
+A cross-version location key retains the scheme. Allow exact Number addition, subtraction, multiplication,
+and division returning None on zero divisor or Some(quotient) otherwise. Subtracting two Times gives
+a Number of microseconds. No parsing, callbacks or implicit stringification occur here.
 
 ### 5.2 Sources
 
@@ -226,6 +254,7 @@ These indexes define logical relations independently of the physical store.
 | body | Ref | The assertion's header including its Ref and author, times and profile |
 | pointers | Ref | All occurrences with position, role, target and context |
 | incoming | Target | Occurrences targeting that exact typed value, with their source Ref |
+| location | (scheme, locator) | Incoming occurrences targeting External values there, retaining exact versions |
 | author | Key | Headers claiming that key |
 | proof | Ref | Accepted proof identities and verified signer keys bound to this assertion |
 | all | Empty record | All headers in the scoped source |
@@ -237,6 +266,25 @@ names the missing Ref. If a promised result cannot be delivered, §4 applies ins
 An incoming request may specify an exact role and, independently, an exact optional context.
 Omitting a constraint matches every value. Apply both constraints to the same occurrence.
 These extra key fields may be computed by earlier stages. A reader may use `all` only as an explicit batch question. Physical routing and bounds are in §9.
+
+`probe(s,index,K)` asks about availability of precisely the corresponding requests. Return one row per
+(key, component) with disposition complete or unavailable, and the profile qualification. These are
+closed Text values. A complete probe requires an availability receipt or a verified complete response.
+An unavailable probe row requires an explicit accepted statement of unavailability. All components must report complete before a union key qualifies for a strict read.
+A recorded unavailable response is a valid probe observation. Lack of an accepted disposition for the
+probe itself gives `incomplete`. Offline omission cannot manufacture an observed outage. A complete probe
+followed by missing or mismatched rows still fails the strict read. A reader may explicitly return the
+unavailable keys alongside the results for covered keys. Authorization limits apply to probing too.
+
+`discover(s,K,roles)` takes Ref seeds and a finite relation of exact role names. For every reached Ref t,
+request incoming Ref(t) for each listed role. Emit every matching occurrence and add each source Ref to
+the reached set. Start with K and stop at the least closed set. Request each (component, t, role) once.
+Return the occurrence relation, including edges closing cycles. Every response must be complete.
+No admission policy runs inside discovery. For a dependency chain of assertions referring to prior
+assertions, correct the discovered sources, filter the edges and then walk from the original seeds
+over (target Ref, source Ref). This may require coverage behind a rejected edge. It does not follow
+arbitrary paths through the other fields of an association. Such paths require explicit stages or
+a supplied edge relation.
 
 ### 5.3 Relational core
 
@@ -251,7 +299,7 @@ These extra key fields may be computed by earlier stages. A reader may use `all`
 | `attach(R,T,k,h)` | For each r, return (left = r, right = Some(t)) for the unique matching t. No match gives None. More than one distinct t for a requested key refuses `ambiguous`. |
 | `summarize(K,R,h,reducers)` | One row per distinct requested group key in K. Apply the declared reducers to exactly the rows where h(r) equals that key. |
 | `walk(K,E)` | Least set of vertices containing K and closed under the directed edges E between values of that same type. |
-| `correct(D,S,rule)` | Judge the incoming correction graph of candidate Refs D in the explicit evidence source S under the bound edge rule in §6. |
+| `correct(D,S,roles,H,P,rule)` | Judge candidates D using incoming occurrences in S, bound role names, endpoint header source H, proof source P and the rule in §6. |
 | `call(pin,args,slots)` | Substitute the named arguments and permitted sources into an imported program once. Return its named relations. |
 
 Keys k and h are total row expressions of the same type. In `match`, `join` and `attach`, comparisons include every key
@@ -313,42 +361,56 @@ No implicit copying of subtrees, delegation of authority or recursive invocation
 A generic positive walk cannot implement the alternating effect of a correction to a correction.
 Other claims about claims use ordinary incoming reads, typed selection and grouping.
 
-D is a relation with one Ref column. S is a scope descriptor on a named source.
-It may further restrict sources of corrections by a local header predicate and equality membership
-in earlier relations on header fields. The restriction applies at every depth.
-A reader can explicitly admit no corrections. An empty policy choice and an omitted response are different.
-Only an assertion in S with one pointer having role `negates` and target Ref(t) contributes an edge n → t.
-Coalesce repeats of the same ordered pair. The target need not itself belong to S.
+D is a relation with one Ref column. S, H and P are explicit slots, possibly unions.
+Roles are a finite relation of exact role names, supplied as constants or by an earlier stage.
+A reader can use a trusted mapping to admit both negates and retracts. The mapping's own standing
+must already be settled, for example by a prior call with literal roles. An empty role set requests
+no edges. It is different from a missing role lookup.
 
-Starting from D, request all incoming correction edges in S for each reached target once, disputes included.
-This is a request for the matching role, kind and target together. Record even an empty response.
-The edge request may use the header restrictions above as part of its scope. If only an unrestricted
-route exists, charge every examined occurrence and check coverage before applying those restrictions.
-The rule assigns one disposition to each reached edge. It is a Bool expression, true for suppression and
-false for dispute, on the two endpoint headers and their verified signer sets.
-It may also test membership by typed key in earlier relations. These tests are semijoins defined in §5.3.
-The invocation declares the endpoint header and proof sources explicitly. Fetch the endpoint fields used
-by the rule at the same snapshot. A required header that cannot be bound or an unavailable proof request
-gives `incomplete`. A completed empty proof set is evidence of no verified signature in that source.
-A constant rule requires neither headers nor proofs. No rule can invoke this judgment recursively.
+Start at D. For each reached target t request incoming Ref(t) in S once per role. Record even empty
+responses. A candidate pair (n,t) exists when some single occurrence of n carries both a listed role
+and Ref(t). An Occurrence target never counts as a whole-assertion retraction. Group all matches into
+one pair with its matching occurrences, regardless of repetitions, roles or components. The same rule
+applies at every depth. D need not be in S.
 
-For a reader honoring only self-retractions, require equal claimed keys and verification for each under that key.
-For a delegate, match the authorized tuple (principal, signer, scope) as one row in a prior relation.
-Establish grant eligibility before consulting it. A separate policy can exclude untrusted actors from S entirely.
-Calling something a dispute is a visible decision. Exclusion from S creates no such edge.
+For each pair the rule returns exactly one of three dispositions. It is an ordered list of Bool tests
+with a disposition for each and an explicit fallback. The first true test decides. Use the expressions
+of §5.1 on n and t, and the following declared inputs only.
 
-    suppressedBy(t) = { n | n → t, standing(n), rule(n,t) }
-    disputedBy(t)   = { n | n → t, standing(n), ¬rule(n,t) }
+- Endpoint headers from H are Option(header). A complete miss gives None, meaning absent in this view.
+  It gives no reason for absence. Distinguishing expiry requires a separately authorized history read.
+  Verified signer sets come from P. A complete empty proof response gives the empty set.
+- A test may ask whether some matching occurrence, or some pointer of n read from S, meets a row
+  predicate. It may also ask whether an earlier relation has a row at a typed equality key satisfying
+  a predicate on that row and the pair. These tests cannot nest. Test grant scope and start and end
+  times on the same grant row. An evidence citation proves only that n cites something.
+- Require all inputs mentioned anywhere in the rule for each candidate pair, even if a test would
+  short-circuit. An unavailable required request gives `incomplete`. Constant choices need no
+  endpoint reads. Record the group, including misses, for each existence test.
+
+Ignore records the pair without adding an edge or following n through it. Suppress and dispute both
+add the edge n → t and require discovery at n. Visit every reached ID once. An ignored pair cannot hide
+a different path to n. No rule consults the standing being computed.
+
+For the self-retraction policy used below, ignore n if either header is absent or n lacks verification
+under its own claimed key. Otherwise suppress when the two claimed keys agree, dispute when they differ.
+The target Ref already commits to its claimed key. Losing the target's proof cannot undo a verified
+withdrawal. Separately require a verified target to display it as authenticated. Standing alone never
+establishes that a target is present, valid or verified.
+
+    suppressedBy(t) = { n | n → t, standing(n), disposition(n,t) = suppress }
+    disputedBy(t)   = { n | n → t, standing(n), disposition(n,t) = dispute }
     standing(t)     = suppressedBy(t) = ∅
 
-Return two relations. `survivors` contains each standing candidate Ref. `causes` contains one row
-(target Ref, suppressors Set(Ref), disputes Set(Ref)) per reached target, including empty sets.
-Check completeness before reporting reachable cycles. Any reachable correction cycle, even through
+Return survivors (standing candidate Refs), causes (target Ref, suppressors Set(Ref), disputes Set(Ref))
+per reached target including empty sets, and decisions (target, source, disposition, effective) per
+candidate pair. Effective means an admitted edge from a standing source. It is false for ignored pairs.
+Check completeness before reporting reachable cycles. Any reachable admitted cycle, even through
 disputes alone, refuses `cycle`. An unrelated cycle has no effect. Suppressed sources exert neither effect.
-Retain the examined edges and decisions in the basis, including the ineffective ones.
-The [finite examples](corrections.md) use prebound edge decisions for this operation.
-They assume one disposition per pair. A contradictory table is malformed input, outside that operation's domain.
-A well-typed rule computes a single Bool. Competing grants must be resolved explicitly before use.
+
+The [finite examples](corrections.md) fix the role to negates, supply prebound decisions after ignores
+and observe only survivors and causes. A contradictory table is malformed input outside that operation's
+domain. Those cases alone exercise neither discovery across slots nor the new policy interface.
 
 This operation does not delete data, rewrite a target, establish a fact's truth or imply that a disputed
 claim is unfit for display. It answers a reader's standing question. The reader can expose suppressed claims too.
@@ -380,16 +442,19 @@ eligibility test. Multiple occurrences refuse ambiguous, including equal targets
 Every named set below consists of earlier rows or explicit parameters. No row triggers a program lookup.
 
 For this example all evidence types live in one authorized lab snapshot, bound to each named slot.
-Use verified self-retraction for every standing check. Each singular link role must also pass the same
-field check as its payload, so a two-member record cannot falsely attach a status to both members.
+Use roles {negates} and verified self-retraction for every standing check. For steps 1, 3, 4 and 5
+apply the same ordered pipeline. Fetch incoming, read headers, match the roster, require proof under
+the claimed key, correct the retained IDs, keep survivors, then check the singleton incoming role
+before its payload. Roster keys respectively are Curator, Reviewer, Lab and {Peer, Other}. A malformed
+link from a stranger cannot trigger ambiguity before the roster filter.
 
 1. Fetch incoming category occurrences at instruments in the catalog source. Keep verified curator links by
    matching their headers and proofs to the pinned curator roster. Run `correct` on those link IDs with
    self-retraction in the declared correction scope. Attach the member field to surviving links.
    Keep (link Ref, member Ref). A recipient can now ask about evidence for the mapping itself.
-2. For the distinct member keys, read body and pointers in the findings source. Keep available findings
-   with a well-formed inference. Record dangling links separately by absent match on complete body reads.
-   Keep only standing findings under the chosen correction rule. Their IDs are the eligible member keys.
+2. For the distinct member keys, read body in the findings source. Record dangling links separately
+   by absent match on complete body reads. Filter to Lab, require its proof, correct, retain survivors,
+   then check one Text inference. The remaining IDs are the eligible member keys.
 3. Fetch incoming challenges for those keys. Require the same-target reference, a standing challenge,
    a verified reviewer in the bound roster and the stated premise. Project to the challenged IDs.
    Match the step 1 rows against those IDs. Project the output to member IDs. This is the first list.
@@ -422,13 +487,16 @@ when a later consumer needs them. No observation requires storing a copy of ever
 | Basis | Candidates plus the logical dependency graph below. |
 | Replay | Basis plus pinned inputs, revisions, coverage records, program publications and the evidence needed to repeat the evaluation. |
 
-The logical basis is a finite directed graph. Use stable labels for an instruction (program pin, call path,
+The logical basis is a finite directed graph. For a successful evaluation it contains exactly the
+demanded logical instructions, their operands, results, requests and dependencies described below.
+For refusal the public observation is the same reason and logical site at every level. A separate
+diagnostic may record additional authorized detail. Do not treat it as a successful partial basis. Use stable labels for an instruction (program pin, call path,
 declaration), its typed output row, a request (slot, scope, time mode, relation, key, fields),
 an assertion Ref, an occurrence and an accepted proof. Keep revisions on the evaluation receipt.
 Changing only a delivery timestamp or an unused source revision must not rewrite every logical row identity.
 Keep the bound values and rules used at each site. Edges have named input roles.
 
-- A read records the key, coverage disposition and returned rows. A complete empty read is a node.
+- A read records the key, coverage disposition, component qualifications and returned rows. A probe records dispositions and qualifications. A complete empty read is a node.
   An unavailable read records the missing dependency at a permitted level of detail.
 - Projection and union keep the set of contributing alternatives for each coalesced result.
   A selection records the predicate, input row and pass or fail. Preserve rejected candidates for an authorized basis.
@@ -437,7 +505,7 @@ Keep the bound values and rules used at each site. Edges have named input roles.
   A proof of membership cannot establish nonmembership.
 - Summaries keep their key and input group. A chosen row records the order and which row won.
   An empty group still depends on its key domain and the contributing relation.
-- Walk records the seed set and reached edge graph, including cycles. Correction records the reached graph,
+- Discovery records all reached keys and raw occurrences. Walk records the seed set and reached edge graph, including cycles. Correction records the reached graph,
   its scoped lookups, dispositions and direct causes. Store shared subgraphs once. Never enumerate paths.
 - Every instruction links to its input relations even when it emits zero rows. An empty upstream result
   can explain why a downstream lookup was never issued. No claim is made about hypothetical missing facts.
@@ -450,9 +518,20 @@ and reports changes in answers, candidates, supports, dispositions, policy, cove
 Across different program pins, show the changed program and compare only explicitly aligned outputs or sites.
 Multiple inputs may have changed. Attribution to a unique cause requires an additional controlled evaluation.
 
+For a support comparison, the program designates an output relation of (question, verdict) and a
+second of (question, verdict, witness), with statically declared types. Choose the witness unit explicitly,
+for example a signer or an endorsement. Count support only for verdicts present at the same evaluation.
+For aligned outputs of identical schemas, return added and removed verdict rows by set difference in
+each direction. For each verdict row present on both sides, return the corresponding added and removed
+support triples by the same operation. Report missing or refused evaluations separately, never as empty.
+Rejected inputs may change the basis with no change to either set. These relations report the writer's
+declared interpretation of support. The basis lets another reader challenge it.
+
 A replay package supplies the pinned program closure, bindings, context, required bodies and evidence,
 and a response with accepted coverage for each demanded read. Pin the verification rules and historical
-verification inputs as well. Offline evaluation performs no ambient fetch. An exactly covered query must
+verification inputs as well. Offline evaluation performs no ambient fetch. Transport envelopes and delivery events are outside replay equality unless explicitly read as facts.
+Copy the original component identities and revisions when exporting. Import as a new snapshot changes
+the receipt even if the answers coincide. An exactly covered query must
 reproduce the declared observation. A new policy can use the same package only when every new request
 is answered under the original scope and time. Exact request matching suffices. A broader response
 can stand in only with a proof that local filtering preserves the requested rows and coverage.
@@ -467,12 +546,16 @@ It cannot carry a claim of full independent replay under the original scope.
 
 Within the finite model apply the following priority. Report the first failing phase.
 Within a phase report the least failing site in declaration order, imports depth first at each import in listed order.
-Use the first encounter of an import in a cycle. At one site compare offending keys by the canonical order.
+Use the first encounter of an import in a cycle. A site is the path of declaration ordinals through imports and calls to the failing instruction
+or declaration. At one site the reason has priority over any key. For a recursive acquisition instruction,
+continue over every completely established branch. A failed request yields no new edges for that key.
+A failed rule input yields no disposition or traversal for that pair. Take the highest-priority observed
+failure over this closure. Failed keys belong in diagnostics only.
 An invalid program never consults data.
 
 1. Missing or unsupported generation or profile in supplied executable material gives `unsupported`.
 2. Missing pins, bad structure, ill-typed expressions, scope escalation and recursion give `invalid-program`.
-   Missing or mistyped invocation parameters and incompatible source bindings give `invalid-binding` after program validation.
+   Missing or mistyped invocation parameters and incompatible or unauthorized source bindings give `invalid-binding` after program validation.
 3. Process demanded instructions in declared order, substituting calls in place with their own declared order.
    Within one instruction use `identity-conflict`, `incomplete`, `ambiguous`, then `cycle`.
    For corrections, an incomplete reachable portion precludes a cycle verdict even if another path loops.
@@ -504,9 +587,10 @@ For a fixed, expanded program, the following bounds concern rows. Charge variabl
   Join emits exactly the sum, over matching keys, of the products of the two group sizes.
   With indexed equality, hash grouping is expected linear in the input and key sizes.
   Sorting a group of size g costs O(g log g) comparisons.
-- A read emits at most the total number of entries from its distinct probes. A walk visits supplied
+- A read emits at most the total number of entries from its distinct probes. Discover charges every reached key times
+  the number of roles and components, plus the responses. A walk visits supplied
   vertices and edges once with adjacency indexing. Corrections cost linear work in the reached graph,
-  plus the cost of obtaining the scoped edges and deciding them. Repeated pointer occurrences count as input.
+  plus role and component probes, obtaining the scoped edges and deciding them. Repeated pointer occurrences count as input.
 - A projection can repeat a large grouped value. Share it by reference internally and charge the expanded
   serialized result. Two equal-size groups of n joined through one shared collection can cost n² bytes.
   Even a tiny program DAG can expand exponentially through repeated calls. Bound expanded calls and value depth.
@@ -525,7 +609,7 @@ Files and AT Protocol can carry the same assertion bytes. Verification of the as
 of the publication are different questions. A repost preserves the assertion's Ref and claimed signer.
 An observation of a native AT record uses External(at, DID-based AT URI, record CID).
 Both locator and version participate in equality. A location-only comparison uses an explicitly selected
-locator column supplied by the observer. A replacement has another version. A deletion changes current
+scheme and locator or a location index request. A replacement has another version. A deletion changes current
 availability. A failed fetch leaves availability unresolved. Neither constitutes a signed retraction.
 A later reader may be unable to recover the old bytes. Exact references alone never prove possession.
 
@@ -552,7 +636,7 @@ The arguments here are over the finite mathematical inputs. They are obligations
    resolves ties, arithmetic is exact, walk has a least closure, and correction has the unique solution below.
    Logical sites, recorded groups and refusal priority are fixed. Physical work order cannot decide an answer.
 2. **Termination.** The program and import graph are finite and acyclic. Each ordinary instruction consumes
-   finite relations. Walk adds each vertex once. Incoming correction discovery adds each ID once.
+   finite relations. Walk adds each vertex once. Discovery and correction each add a reached ID once per call.
    A topological evaluation of a complete acyclic correction graph determines each vertex from already
    determined sources. A residual cycle refuses. No general fixed point is implied.
 3. **Conservation of authorship.** Source assertions originate in declared evidence. Every other instruction
@@ -581,11 +665,11 @@ These choices need review before implementation.
 
 - Keep transient typed records and explicit keyed joins. A many-to-many question can create a large
   intermediate relation. Is the ability to ask for each pair worth the corresponding cost and limits?
-- Keep authority and vocabulary judgments in finite earlier stages. Admit positive reachability over a
-  supplied edge relation. Forbid self-authorizing negative recursion. Some live delegation searches need
-  a separately maintained adjacency source. Do we need recursive indexed acquisition beyond corrections?
-- Keep explicit completeness per question. A compound question fails together. An application can request
-  independent outputs separately. Would a mandatory per-property partial result be worth its additional logic?
+- Keep authority and vocabulary judgments in earlier stages. Limit recursive acquisition to incoming
+  references and corrections. Separate association records can require a supplied graph for deeper walks.
+- Keep ordinary reads strict. Use explicit probes when a reader wants to expose unavailable keys.
+  Selecting a different profile creates a separate question. A later profile cannot silently withdraw
+  a claim in a prior one.
 - Exact arithmetic avoids host-dependent folds. It may be too costly for some devices. A numeric profile
   must preserve the promised results or refuse execution explicitly.
 - Local proofs of coverage, verification suites, canonical byte encodings, resource schedules and a concrete
