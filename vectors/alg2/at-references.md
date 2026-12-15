@@ -74,6 +74,14 @@ use that new version in the target too.
 | Reverse map entries, repeat ms, append null or encode 1000 with four argument octets, recomputing CID | invalid-record |
 | Omit $type or change it to an integer, recomputing CID | invalid-record |
 
+Add a nested map with integer $type = 1 to B1. Use this exact 44-octet
+block with version `bafyreihjtn4kgwqmpryn7fmevihnrdcudlmpeohf3gciw4cztq6keemusy` at L.
+
+    a3626d731903e86524747970656f6f72672e6578616d706c652e72756e666e6573746564a165247479706501
+
+Expect `matched`. Only the top-level $type must equal the collection.
+A separate application check may reject the nested value.
+
 An unusable AT reference with three Text fields and absent context still
 passes the generic target check. Adding pointer context to X1 fails the
 chapter 02 body check before native interpretation.

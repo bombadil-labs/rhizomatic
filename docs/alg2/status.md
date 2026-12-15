@@ -521,7 +521,10 @@ Neither review exercised a server.
 
 Astra drafted [native AT citations](../../spec/alg2/18-at-references.md)
 and [the measurement cases](../../vectors/alg2/at-references.md) at
-`09380407`. Fable's independent derivation and review are pending.
+`09380407`. Fable conditioned agreement on specifying the entire content
+test and adding the nested $type example. Both changes are in place.
+Astra accepts chapter 18 and also clarified that an established CID and
+established absence at one commit conflict.
 
 Astra chose a restricted DID-based locator, an exact record CID and a
 separate content check. The generic assertion remains readable even when
@@ -535,3 +538,8 @@ CBOR library reproduced the record bytes and CIDs and round-tripped the
 printed body and proof. Node verified the signature and both Refs.
 The path facts are assumptions for this unit. Repository verification
 and synchronization remain separate. No service or witness was used.
+
+Fable independently reproduced both block CIDs, both assertion Refs and
+the first body and proof bytes. Its separate checker agreed on the native
+content cases. Astra verified the additional 44-octet block and CID.
+The support comparisons were hand-derived, without executing a replay.

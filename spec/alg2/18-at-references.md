@@ -1,6 +1,6 @@
 # 18 · Citing a native AT record
 
-**Draft · Generation 2, profile preview.1.** A lab reports elapsed time in
+**Accepted · Generation 2, profile preview.1.** A lab reports elapsed time in
 an ordinary AT record. A reader publishes a conversion to seconds. The lab
 then changes the measurement. Can another reader recover the old conversion
 and identify which uses need review, without asking the lab to change tools?
@@ -79,7 +79,11 @@ shortest arguments throughout. Require distinct Text map keys in strictly
 increasing unsigned lexicographic order of their complete encoded keys
 (length first). A link is tag 42 on a byte string of 00 followed by the
 36 binary octets of a record or raw CID as in chapter 17. No other tags,
-floats or trailing bytes. Preserve every field. Never hash JSON or re-encode
+floats or trailing bytes. These constraints and the top-level $type test
+are the whole of step 4. Nested fields beginning with $, including $type,
+$link and $bytes, are ordinary map entries here.
+
+Preserve every field. Never hash JSON or re-encode
 a supplied block to make it pass. No link is followed. Collection-specific
 [Lexicon](https://atproto.com/specs/lexicon) rules, nested blob semantics
 and the meaning of a measurement require their own evidence.
@@ -92,8 +96,8 @@ Report the following separately from the content check.
 
 | Established path facts | State relative to this citation |
 |---|---|
-| Exactly one CID, equal to the version | present |
-| Exactly one CID, different from the version | different, with that CID |
+| Exactly one CID and no established absence, equal to the version | present |
+| Exactly one CID and no established absence, different from the version | different, with that CID |
 | Established absence alone | absent |
 | No established fact | unknown |
 | Incompatible facts | conflict, retain all and use none as settled |
