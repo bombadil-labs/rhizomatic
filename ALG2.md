@@ -1,6 +1,6 @@
 # Rhizomatic with alg 2
 
-Second draft for design review · 15 December 2026 · integration branch `alg2`
+Working roadmap · 15 December 2026 · integration branch `alg2`
 
 **Can a stranger connect two tools after both have shipped, explain the connection and revise it without changing either tool?**
 That is the release test. Our first users are three labs. Their work already has independent evidence standards.
@@ -42,29 +42,18 @@ Use a clearly synthetic fixture for the three-way case if the evidence doesn't c
    They fork a received policy and locate the resulting difference. No author assists. Record time, edits and mistakes.
    A synthetic cross-schema case tests mechanics only. An honest connection between real exports is required to claim utility.
 
-### Test the value before building
+### Learn from the working pilot
 
-At milestone 0 freeze two real, cleared exports whose native schemas were designed independently.
-Two records under one shared exchange contract do not qualify. Include one real correction, a defensible mapping and a false match.
-Use the same source facts for a hand-worked Rhizomatic trace and the best practical direct join.
-Give the join its native IDs, provenance fields and normal revision handling. Allow a fair implementation of each task.
-Predict where the join needs an additional convention. Record the extra rules and maintained transformations on both sides.
-A general program can implement any of these behaviors. The question is which work the next reader has to repeat.
+[Unit 0A](docs/alg2/00-result.md) found no advantage in reader decisions inside a shared system.
+Its score stands. A paper count cannot tell us what a new consumer has to rebuild.
+Continue with [corrections](docs/alg2/01-corrections.md). No second paper comparison is required.
 
-Before working either side, fix the tasks, expected answers, the count of consumer-specific rules and transformations,
-and the margin that counts as a win. Someone other than the Rhizomatic trace's author builds or challenges the join
-and checks the score. Score both at milestone 0 and repeat at milestone 6. Require every task to pass.
-
-- Correctly separate affected uses, unaffected uses and insufficient evidence. Reject the false match.
-- Trace the scope correction to its author and exact version. Never turn a candidate link into verification.
-- Identify a lost support with an unchanged answer. Reproduce both policies offline from the same eligible evidence.
-- Add and retract the new link and fork a rule without changing either exporter or writing custom evaluator code.
-
-Stop before milestone 1 if we lack cleared inputs or an honest use, cannot work all answers by hand,
-or the join does equally well with no more consumer-specific work. Reconsider the value proposition with Myk.
-At milestone 6 withhold preview if the independent reader fails any task or needs private instructions.
-At milestone 6 also withhold preview if the join meets the same tasks with no more consumer-specific work.
-Record the provenance of each expected result and seek an independent challenge to the model.
+When working bindings are available, use the lab handoff above to see which rules and corrections
+a separately maintained reader can reuse unchanged. Record new translation work, mistakes and missing context.
+Include the cost of getting each producer ready. Report where ordinary shared views would suffice.
+Use the evidence to choose the scope of integrations and to qualify claims about savings.
+The functional release test still requires independent use, correct attribution and reproducible answers.
+A comparative win is not a release requirement.
 
 A shareable preview includes the TypeScript package, public spec, portable vectors, working AT adapter,
 a small offline example, reproducible three-account trial, cost limits and known gaps.
@@ -131,7 +120,7 @@ Define content, occurrences, attribution, source scope, time, declared dependenc
 judgment, explanation and replay. Specify which distinctions each consumer observes.
 Test the cases below. Show the smallest operation set that can express the trial.
 Start the read-only inventory now. Settle the native AT reference case in the transport brief.
-Run the paper trial and stop on the failure conditions above. Preserve unresolved questions explicitly.
+Use the completed trial as examples. Settle decisions as they become necessary for the next implementation unit.
 
 **1 · Establish the executable contract.** First replace historical agent instructions and CI for this branch. Inventory the archive by behavior. For each family of old vectors,
 keep the invariant, replace a changed answer with a rationale, or defer the capability explicitly.

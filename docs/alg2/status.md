@@ -41,5 +41,7 @@ Both arms receive the same 24 extracted rows, nine source files and three public
 The freeze is `cc2ba809`. The independent submissions are preserved at `93562dc2`.
 [The checked result and repair log](00-result.md) record one round for each author.
 Both corrected paper traces pass the tasks. Neither has an advantage across plausible recounts.
-The question now with Myk is whether to test handoff across independent readers before implementation.
-Milestone 1 has not started.
+Under the original plan this returned the value question to Myk. He asked Astra to exercise judgment
+about the cost of that pause. Astra retired the comparative gate. The result stands.
+Observe integration work during the working pilot. Continue with [unit 0B](01-corrections.md).
+No second market test or additional scoring round is planned.
