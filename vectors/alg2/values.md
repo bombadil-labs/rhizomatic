@@ -1,0 +1,88 @@
+# Values and assertions · semantic cases
+
+Astra derived these answers by hand for [chapter 01](../../spec/alg2/01-values.md).
+They test abstract values before encoding. They specify no digest bytes, cryptographic proofs or
+runner syntax. A portable fixture must preserve these answers when the byte contract is defined.
+
+## Comparison
+
+The operands in each row are typed as shown. Quoted strings are Text. U+ denotes a scalar in hex.
+Brackets are lists, braces are sets unless field names are given, and angle brackets are tuples.
+Each opaque symbol X in Entity, Ref and Key stands for the same illustrative octets within its type.
+The two opaque names L and H have octets 7f and 80 respectively. The expressions in the Number
+cases denote arithmetic on exact values.
+
+| Case | Left | Right | Expected |
+|---|---|---|---|
+| rational | 1/10 + 2/10 | 3/10 | equal |
+| large | 9007199254740992 | 9007199254740993 | less |
+| negative | −2/3 | −3/5 | less |
+| time | Time(−1) − Time(2) | Number(−3) | equal |
+| clock | Time(0) | Number(0) | ill-typed |
+| spelling | Text(U+00E9) | Text(U+0065 U+0301) | greater |
+| scalar-order | Text(U+E000) | Text(U+10000) | less |
+| prefix | "a" | Text(U+0061 U+0000) | less |
+| media | Bytes("a/b",ff) | Bytes("a/c",00) | less |
+| opaque | Key(L) | Key(H) | less |
+| location | External("s","l","v1") | External("s","l","v2") | less |
+| position | Occurrence(Ref(X),2) | Occurrence(Ref(X),10) | less |
+| separate | Entity(X) | Ref(X) | ill-typed |
+| tagged | Target(Entity(X)) | Target(Ref(X)) | less |
+| key-tag | Target(Ref(X)) | Target(Key(X)) | less |
+| optional | None of Option(Bool) | Some(false) | less |
+| fields | {z=0,a=1} | {a=0,z=2} | greater |
+| record-order | {z=0,a=1} | {a=1,z=0} | equal |
+| tuple | ⟨0,1⟩ | ⟨1,0⟩ | less |
+| list | [1,1,2] | [1,2] | less |
+| set | {2,1,2} | {1,2} | equal |
+| nested | {{1,3},{2}} | {{2},{1,4}} | less |
+
+The scalar-order case catches implementations that compare UTF-16 code units. The fields case
+compares a first. The nested case compares the sorted sets {1,3} and {1,4} first.
+Separately, division of 1 by 0 yields None, division of 0 by 1 yields Some(0), and extracting
+Ref from Target(Entity(X)) yields None. None of these three operations refuses.
+
+## Authored bodies
+
+Let B have generation 2, profile preview.1, claimed Key(K), no authored time and validity [0,10)
+in microseconds. Its pointer list follows. Text in the role column is literal.
+
+| Position | Role | Target | Context |
+|---|---|---|---|
+| 0 | subject | Entity(X) | Some("work") |
+| 1 | object | Entity(X) | None |
+| 2 | object | Entity(X) | None |
+| 3 | object | Text("X") | None |
+
+Use B afresh in every row. The label r stands for its Ref. A comparison with B asks about complete
+body equality. The responses at r are complete except where explicitly omitted.
+
+| Case | Input or question | Expected |
+|---|---|---|
+| original | Check B without evidence or held targets | accepted |
+| generation | Remove generation and empty the pointer list | unsupported |
+| profile | Replace profile with preview.2 | unsupported |
+| absent-profile | Remove profile | unsupported |
+| empty | Empty the pointer list | invalid body |
+| bounds | Set upper bound to Time(0) | invalid body |
+| role | Use empty role at position 1 | invalid body |
+| context | Set context at position 1 to Some("") | invalid body |
+| kind | Set context at position 3 to Some("work") | invalid body |
+| validity | Ask at Times −1, 0, 9, 10 respectively | false, true, true, false |
+| intersection | Require role object and context Some("work") together | no occurrences |
+| reflexive | Exclude filing 0 and keep object positions | 1, 2, 3 in order |
+| projection | Count those occurrences, then count distinct typed targets | 3, 2 |
+| address | Construct with r and Number(2), then resolve | Some(Occurrence(r,2)), then pointer 2 |
+| fraction | Construct with r and Number(1/2) | None |
+| negative-position | Construct with r and Number(−1) | None |
+| dangling | Construct with r and Number(4), then resolve | Some(Occurrence(r,4)), then dangling |
+| uncovered | Resolve Occurrence(r,4) with pointer response omitted | incomplete |
+| duplicate | Swap positions 1 and 2 | same body |
+| order | Swap positions 2 and 3 | different body, unchanged object target set |
+| no-clock | Set authored time to Some(Time(0)) | different body |
+| retry | Merge two copies of B | one body |
+| co-sign | Add only a valid proof under a different key | same body and r, no verified authorship by K |
+| upgrade | Add a valid proof under K | same body and r, verified authorship by K |
+| conflict | Supply B and an unequal body at r in either order, then look up r | identity-conflict |
+
+The conflict is a symbolic input to lookup. It requires no choice of hash or construction of a collision.
