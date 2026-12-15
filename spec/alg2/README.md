@@ -34,11 +34,13 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Component bindings, time, strict reads, probes and receipt sets | [04 · Coverage](04-coverage.md) | [Coverage cases](../../vectors/alg2/coverage.md) | Accepted |
 | Canonical values, typed sets and response digests | [05 · Typed bytes](05-typed-bytes.md) | [Value and digest cases](../../vectors/alg2/typed-bytes.md) | Accepted |
 | Exact requests, receipt bodies and signed observations | [06 · Portable coverage evidence](06-receipts.md) | [Request and evidence cases](../../vectors/alg2/receipts.md) | Accepted |
+| Expressions, expansion, keyed joins, summaries and reachability | [07 · Relations](07-relations.md) | [Composition and support cases](../../vectors/alg2/relations.md) | Under review |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | To reconcile with full judgment |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
 request. Chapter 05 fixes the bytes of the typed answer. Chapter 06 specifies how an offline
-reader checks which receipts an observer saw. Further chapters must define how programs compose
-judgments and how to compare, exchange and replay their results. The [worked scenarios](pressure-tests.md) remain
-cross-chapter checks. Each answer needs a derivation independent of implementation output.
+reader checks which receipts an observer saw. Chapter 07 describes what a reader can compute
+from supplied relations, including results of another rule. The remaining work includes source
+discovery, correction, program composition and exchange, explanation and replay.
+The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.

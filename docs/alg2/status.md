@@ -235,3 +235,18 @@ cases. All matched byte for byte. Fable also reproduced the ten request variatio
 offline decisions by hand. Astra clarified full input consumption and added Fable's two cases
 for conflicts reached through a valid observation and hidden behind an unauthenticated one.
 Neither author generated signatures for these three bodies.
+
+## Chapter 07
+
+Astra wrote [the pure relational instructions](../../spec/alg2/07-relations.md) and
+[their cases](../../vectors/alg2/relations.md) at `5855b93c`. Fable's review is pending.
+
+The reviewed proposal could return a set of findings per method. It lacked a direct way
+for the next rule to use those findings as body keys. The draft adds one operation, `expand`.
+It opens one level of a Set, List or Option and keeps the input row. Lists also keep position.
+This lets a rule select the matching payload of a Target without inventing a fallback value.
+The cost includes every element and the full size of any repeated data on serialization.
+
+The support case distinguishes losing an author from losing one of that author's two acts.
+The collected set of keys can support a new query. To identify the lost act a recipient needs
+the acts or the basis. No implementation or claim of conformance follows from these examples.
