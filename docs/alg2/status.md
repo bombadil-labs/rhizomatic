@@ -456,9 +456,11 @@ cannot invalidate the original claim. No example bytes changed.
 
 Astra wrote [file exchange](../../spec/alg2/16-files.md) and the
 [cases and binary fixtures](../../vectors/alg2/files.md) at `ba260923`.
-Fable's independent derivation and review are pending.
+Fable independently reconstructed all three binary files and compared
+them byte for byte. The file sizes were visible before derivation, while
+the orders, contents and digests were unseen.
 
-The draft separates envelope acceptance, member inspection and verification of
+The format separates envelope acceptance, member inspection and verification of
 a chosen claim. An exact Replay export keeps the standalone program closure
 even when a publication also contains a program. A recipient can verify a
 Replay from several deliveries without granting authority to any carrier.
@@ -469,3 +471,9 @@ members. The signed claim occupies 278 octets. The two Replay exports occupy
 The system CBOR library checked member boundaries and content against the
 selected bytes. OpenSSL verified the extracted claim signature and rejected
 the one-bit change. These checks used no project witness or replay engine.
+
+Fable agreed without conditions. Astra accepts chapter 16 and made the optional
+clarification explicit. If a requested member fails inspection the exporter
+cannot silently omit it. Fable recovered both exact exports from the union,
+checked each single-member omission, verified the test signatures and checked
+the envelope mutations. Neither review executed the replays.

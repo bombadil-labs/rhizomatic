@@ -1,6 +1,6 @@
 # 16 · File exchange
 
-**Draft · Generation 2, profile preview.1.** One reader sends a signed claim.
+**Accepted · Generation 2, profile preview.1.** One reader sends a signed claim.
 Another sends the evidence behind a decision. The recipient can combine the
 deliveries, keep the original identities and check an authorized replay offline.
 
@@ -74,7 +74,9 @@ its domain or the member refusal. Keep each position and its original bytes
 distinct. An envelope can pass with refused members. No refused member enters
 holdings as an accepted object or establishes absence. Never certify a complete
 source import by silently dropping one. A conforming export uses only members
-that pass these standalone checks. A host limit can interrupt inspection.
+that pass these standalone checks. If a selection contains a refused member,
+that export is unavailable. Never omit the member to produce it.
+A host limit can interrupt inspection.
 Report no completed inspection from partial work.
 
 A detached proof can travel alone. Standalone acceptance establishes its
