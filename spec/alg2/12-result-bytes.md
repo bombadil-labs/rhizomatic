@@ -1,6 +1,6 @@
 # 12 · Result identity and portable support comparisons
 
-**Draft for independent review · Generation 2, profile preview.1.** Two readers can reach
+**Accepted · Generation 2, profile preview.1.** Two readers can reach
 the same answer by different rules. They can also agree on the answer while one sees fewer
 witnesses. This chapter fixes the bytes that must agree in each case and how to check a
 report of a change against the two observations it names.
@@ -49,9 +49,9 @@ Use the whole path in order. Neither key diagnostics nor the program pin are par
 | "identity-conflict", "incomplete", "ambiguous", "cycle" | One or more instructions steps |
 
 These are structural requirements. Checking the actual declaration, selected labels,
-types, demand and result requires the invocation. A malformed outer item, a failure of
-publication admission, an interruption and a decision to withhold data supply no result
-item. In particular, "unsupported" in a well-formed refusal describes what the evaluating
+types, demand and result requires the invocation. A malformed result item, a program
+framing failure under chapter 11 §6, a failure of publication admission, an interruption
+and a decision to withhold data supply no result item. In particular, "unsupported" in a well-formed refusal describes what the evaluating
 profile observed about a supplied program. The outer profile still identifies this format.
 
 ## 2. Equality and commitments
@@ -96,6 +96,11 @@ when their payloads have the same length.
 | ["candidates", digest] | Supplied Candidates success with this result digest |
 | ["refusal", reason, site] | The refusal of §1, given directly |
 | ["missing"], ["withheld"], ["interrupted"] | The corresponding absence of a semantic outcome |
+
+Use missing when no evaluation took place, including after a framing or admission failure,
+or when no observation was supplied and no other status is known. Use interrupted when a
+started evaluation halted without an outcome. Use withheld when the holder declined to
+disclose an observation.
 
 Each digest here is a Bstr of 32 octets. For a Basis or Replay success use its Candidates
 projection. If only Answer is disclosed, the comparison has only that input. Never silently
@@ -148,9 +153,10 @@ For either standalone item check in this order.
    as `invalid-result` or `invalid-comparison` in the corresponding domain. For comparison
    decoding require status iff at least one side lacks a success. With two successes and
    either actual pin null require insufficient-observation. For two successes with both
-   pins present, permit any of the other three outcomes at this step. Check the structure
+   pins present, permit any outcome except status at this step. Check the structure
    of changes against its stated Q, V and W. Defer the comparison calculation, including
-   checks of unit names, label availability and pin agreement, to verification. Never reorder, repair or supply missing rows.
+   checks of empty or unequal unit names, label distinctness and availability, agreement of
+   input schemas and pins, to verification. Never reorder, repair or supply missing rows.
 4. If given an expected digest require exact agreement or give `address-mismatch`.
    Return the decoded item and digest only on success.
 

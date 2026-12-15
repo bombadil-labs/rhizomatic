@@ -129,6 +129,9 @@ changing an observation. Keep labels v and s. Compare each outcome exactly.
 | Supply the after Candidates but no actual program pin | insufficient-observation |
 | Supply both Candidates but change one unit to "person" | incompatible-comparison |
 | Change the expected pin alone on one side | incompatible-comparison |
+| A pinned import fails framing before evaluation | status with missing on that side |
+| A selected publication fails admission | status with missing on that side |
+| A started evaluation halts at a host limit | status with interrupted on that side |
 | Before missing, after withheld | status with the two distinct side tags |
 | After refuses as in §2, before succeeds | status with the nested site and the before result digest |
 | After interrupted and before has no actual pin | status, decided before the missing pin check |
@@ -138,16 +141,29 @@ The transported after refusal above is from the Inspect example. Use that run's 
 accompanying pin if known. Do not claim that an execution of the synthetic label example
 issued a pointers request.
 
+### Zero witnesses or no witness list
+
+Keep the §3 verdict and designate s after, but return no support rows. In the after
+Candidates item replace the final `81 83 617a f5 614b` with `80`. The resulting 125 octets
+have digest `24315f0f6fc1370565f4d4679e4be410268af15eceb35a325fee7b71743eef0f`.
+Use that digest in the comparison and replace removedSupport with
+`82 83 617a f5 614a 83 617a f5 614b`. Both J and K have disappeared. The comparison
+occupies 311 octets with digest `38f1bb29d538b992df914184786ecbbe23739c68aa1aaa6a92222b97c84f9ee9`.
+
+Instead designate no candidate labels after. The empty candidate record lacks s. The outcome
+is insufficient-observation. Neither removal follows.
+
 ## 5. Decoding and verification are separate
 
 For these mutations request no expected digest unless specified. Adjust array lengths
-where needed to keep the enclosing item well framed.
+to keep the item well framed except in the first and third rows. Those edit raw octets
+with no other change.
 
 | Change | Expected |
 |---|---|
-| Append null to the first result or decode it as a support item | invalid-encoding |
+| Append the octet `f6` after the complete first result, or decode that result as a support item | invalid-encoding |
 | Change result generation to 3 and remove outputs | unsupported |
-| Change generation to 3 and truncate a final row | invalid-encoding |
+| In the second result of §1, change generation to 3 and delete the final octet `f5` | invalid-encoding |
 | Give an answer the empty record instead of outputs | invalid-result |
 | Give outputs a field of type Bool instead of Set(Record) | invalid-result |
 | Repeat the keep field in candidates or repeat a row within keep | invalid-result |

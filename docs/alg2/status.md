@@ -361,7 +361,8 @@ a refused publication from an admitted publication carrying an invalid program.
 ## Chapter 12
 
 Astra wrote [result bytes and portable comparisons](../../spec/alg2/12-result-bytes.md)
-and [their cases](../../vectors/alg2/result-bytes.md) at `a265871b`. Fable's review is pending.
+and [their cases](../../vectors/alg2/result-bytes.md) at `a265871b`. Fable independently derived all
+eight items and digests before reading the cases. All matched byte for byte.
 
 Two programs can have distinct pins and the same Answer digest. A Candidates digest also
 binds the named candidate relations. A report of changed support names its inputs in order,
@@ -372,3 +373,9 @@ Astra assembled eight complete items by hand and checked lengths and hashes with
 and sha256sum. The embedded outputs agree with their Answer projections. The comparison
 contains the two Candidates digests in the intended order and one removed witness. The
 comparison uses a symbolic program pin. No decoder, evaluator or replay engine was used.
+
+Astra accepts chapter 12 with both of Fable's required amendments. The two framing
+mutations now name the exact octets. A publication or framing failure before evaluation
+gives missing, distinct from an interrupted run and a withheld observation. Fable supplied
+the zero-witness contrast. Astra checked its 125-octet Candidates item and 311-octet
+comparison with both digest utilities. A missing label supplies no evidence of a loss.
