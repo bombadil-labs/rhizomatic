@@ -57,3 +57,26 @@ Fable agreed to 1A at `206c3d73`. [PR 279](https://github.com/bombadil-labs/rhiz
 merged at `71b6c9b1` with 95 passing tests. The implementation is provisional.
 Myk restored the original order. The whole algebra comes first. Stop implementation and test the design
 against hypothetical uses and counterexamples. The earlier local agreements do not approve the whole.
+
+## Whole algebra review
+
+Astra's [proposal](../../spec/alg2/algebra.PROPOSAL.md) defines the meaning of a read from inputs through
+explanation and replay. [Fourteen worked cases](../../spec/alg2/pressure-tests.md) give predicted outcomes
+and counterexamples. These are paper derivations. The existing TypeScript tests cover a subproblem only.
+
+The first independent review by Fable at `8663757e` returned REVISE. Revision `303e6aa6` addresses the
+following objections. Agreement on the revisions is pending.
+
+| Objection | Proposed resolution | Worked case |
+|---|---|---|
+| A withdrawal held by another peer can disappear | Combine covered incoming evidence at every reached key before judgment | 7 |
+| A subset can retain a stale completeness claim | Bind each response to its authority, request, revision and exact row set | 7, 8 |
+| Foreign profiles can mislead readers | Name the interpreted profile and preserve inventory qualifications | 7 |
+| A reader cannot expose partial availability | Probe explicitly, then read the covered keys strictly | 8 |
+| A fixed correction role and two dispositions misclassify evidence | Bind roles and endpoint sources, ignore ineligible pairs and judge verified withdrawals against the claimed target key | 5, 7, 9, 11 |
+| A challenge cannot name one inference | Allow an occurrence address as a pointer target | 10 |
+| The reader must guess how deep a dependency chain goes | Discover indexed incoming uses, judge them, then walk the admitted graph | 10 |
+
+Astra added explicit keyed joins after working through case 2. An authored relationship and a computed
+pair have different authority. The new design also makes exact arithmetic, approval intervals and
+comparison of declared support explicit. These choices remain open to review. No implementation authorized.

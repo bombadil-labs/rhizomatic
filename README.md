@@ -1,4 +1,5 @@
-> **The alg 2 rewrite is in design review.** See the [roadmap](ALG2.md) and [transport trial](docs/alg2/atproto.md).
+> **The alg 2 rewrite is in design review.** Start with the [algebra proposal](spec/alg2/algebra.PROPOSAL.md)
+> and [worked counterexamples](spec/alg2/pressure-tests.md). See the [roadmap](ALG2.md) for sequencing.
 > We are declining new alg 1 contributions. Its [last baseline](https://github.com/bombadil-labs/rhizomatic/tree/alg1-final) remains available.
 > The documentation and implementations below describe alg 1. No alg 2 package is available yet.
 

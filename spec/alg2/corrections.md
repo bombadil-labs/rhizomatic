@@ -1,5 +1,9 @@
 # Alg 2 · Corrections
 
+**Provisional subproblem.** [The full proposal](algebra.PROPOSAL.md#6-corrections-evidence-and-trust)
+defines how to discover edges and apply policy before judging the admitted graph. The existing
+witness exercises only the operation below.
+
 This contract covers the finite correction operation. Inputs are already scoped by the caller.
 The [shared cases](../../vectors/alg2/corrections.json) use symbolic IDs.
 

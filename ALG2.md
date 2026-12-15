@@ -6,6 +6,10 @@ Working roadmap · 15 December 2026 · integration branch `alg2`
 The corrections witness in [PR 279](https://github.com/bombadil-labs/rhizomatic/pull/279) is provisional.
 Revisit it against the agreed model. No further implementation or archive removal during this phase.
 
+Read the [whole proposal](spec/alg2/algebra.PROPOSAL.md), the [worked cases](spec/alg2/pressure-tests.md)
+and the [review record](docs/alg2/status.md#whole-algebra-review). The example in §7 takes one question
+from source selection through a policy fork and a change in its support.
+
 **Can a stranger connect two tools after both have shipped, explain the connection and revise it without changing either tool?**
 That is the release test. Our first users are three labs. Their work already has independent evidence standards.
 The format must let them keep those standards.
