@@ -1,0 +1,52 @@
+# AT Protocol and the three labs
+
+Design brief for [alg 2](../../ALG2.md). This is a required transport for the preview.
+The first test uses disposable identities on a local PDS. No live account is needed to develop the format.
+
+## First users
+
+Give `research-lab`, `engineering-lab` and `mechinterp-lab` distinct accounts on the shared Bombadil Labs PDS.
+Confirm the host, handles, operator, recovery owners and publication authority before provisioning.
+Record the verified DIDs in the pilot configuration. Isolate each lab's credentials and recovery route.
+Keep secrets out of the repo, fixtures and handoffs. Use only approved public material.
+Treat publishing as a separate decision from account creation. Do not automate lab work or approve a finding on import.
+
+Research can export a pinned method with assumptions. Engineering can independently describe a proposed use,
+a test or a narrower result. MechInterp can export an instrument correction and a dependent catalog entry.
+Preserve native IDs and source revisions. Preserve who asserted each link.
+Two of the labs already exchange data. Include an independently authored mapping to a different vocabulary.
+
+## Contract to settle with the first signed file
+
+- Specify a versioned Lexicon under a controlled namespace, deterministic record key, limits, byte encoding,
+  retry behavior, validation errors and a file equivalent. Test through an actual local PDS.
+  Keep the original canonical assertion and its independently verifiable evidence available offline.
+  Check the existing bridge's assumptions. It currently constructs unsigned claims from AT records.
+- Separate assertion identity, signer, repository DID, record location, version CID and observed repository revision.
+  A repost must not acquire another author. A publisher can carry somebody else's signed claim.
+  Bind a lab to a signing key explicitly with scope and revision. Preserve the evidence used by each policy.
+  Decide the required proof of repository inclusion separately. An unverified listing alone cannot prove authorship.
+- Follow a DID across a handle or host change. Define key rotation and the validation time for historical evidence.
+  Name trusted inputs for offline replay. Test an unverified publisher, another lab reposting and loss of a binding.
+- Distinguish immutable local observations from a source's current offerings.
+  A replacement, deletion or missing page cannot synthesize a signed correction.
+  Show two readers with different histories what each can still establish.
+  Pin each account's observation separately. Avoid any claim of a single atomic revision across repositories.
+- Specify bounded paging, resume checkpoints, retry deduplication, inconsistent pages, outdated snapshots,
+  unavailable dependencies and explicit coverage. Exercise a correction arriving before its target.
+  Recovery must converge with a fresh read at the same declared scope for current-state observations.
+  Historical observations may differ. A complete scan of a collection establishes no global negative.
+- Measure parity on logical inputs. File and AT receipts may differ. If policy consumes transport evidence,
+  include the same evidence in file replay or report it missing. Never compare unequal inputs as an evaluator failure.
+
+## Pilot acceptance
+
+Publish only cleared records with each lab's own authority. Read each back from a separate consumer.
+Reconstruct the agreed judgments offline. Compare canonical outputs, evidence and receipt differences.
+Show a failed source, a retry, an explicit correction and a stable answer with changed support.
+Use local fixtures for destructive scenarios. Document the operator procedure, recovery and export limits.
+No claim of independent administration or broad federation follows from one shared PDS.
+
+Use the AT Protocol [repository](https://atproto.com/specs/repository),
+[DID](https://atproto.com/specs/did), [sync](https://atproto.com/specs/sync) and
+[data model](https://atproto.com/specs/data-model) specifications when pinning the wire contract.
