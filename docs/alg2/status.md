@@ -258,3 +258,21 @@ position retains its own contributors in addition to the whole group's dependenc
 schemas and type checking count even on zero rows. Fable supplied the examples of a changed
 sibling, an unchanged set with a replaced contributor and exponential type growth. Astra added
 the repeated list and parameter conversion cases. The type bound was derived on paper.
+
+## Chapter 08
+
+Astra wrote [discovery and correction](../../spec/alg2/08-discovery.md) and
+[the worked judgments](../../vectors/alg2/discovery.md) at `23ef168f`. Fable's review is pending.
+
+Discovery preserves each citation and position. A reader who removes withdrawn links must
+recompute reachability from the seeds. Correction admits edges by an explicit rule before
+judging standing. In the three-repository example, removing a vocabulary mapping and adding
+a withdrawal of a correction both leave the original finding standing. The decisions, causes
+and evidence distinguish the two outcomes.
+
+The draft makes one choice about failure order explicit. A valid component can reveal a
+correction while another component fails. Exploration can follow that pair under a constant
+rule. A rule inspecting all matching occurrences needs the complete group first. Neither
+case can give a successful judgment. The distinction determines whether a deeper conflict
+is reached. The provisional evaluator only receives an already decided graph. It remains
+untouched during specification.
