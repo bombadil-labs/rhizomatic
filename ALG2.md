@@ -26,7 +26,7 @@ Two readers can disagree and locate why. A change in support can be visible even
 We call that last capability **epistemic telemetry**. It reports observable changes to the basis of a judgment.
 It cannot establish truth, independence of people, or what a model thought.
 
-Use one cleared export per lab. Research and Engineering [already exchange records](https://github.com/bombadil-labs/engineering-lab/blob/main/exchange/README.md).
+Use one cleared export per lab. Research and Engineering [share an exchange contract](https://github.com/bombadil-labs/engineering-lab/blob/main/exchange/README.md).
 Keep the method revision, assumptions and destination's disposition distinct. A catalog match is a lead.
 MechInterp has [instrument corrections and a circuit catalog](https://github.com/bombadil-labs/mechinterp-lab).
 Use a real correction to test impact on a dependent result. Never invent a scientific link between labs.
@@ -44,13 +44,16 @@ Use a clearly synthetic fixture for the three-way case if the evidence doesn't c
 
 ### Test the value before building
 
-At milestone 0 freeze two real, cleared exports, one real correction, a defensible mapping and a false match.
+At milestone 0 freeze two real, cleared exports whose native schemas were designed independently.
+Two records under one shared exchange contract do not qualify. Include one real correction, a defensible mapping and a false match.
 Use the same source facts for a hand-worked Rhizomatic trace and the best practical direct join.
 Give the join its native IDs, provenance fields and normal revision handling. Allow a fair implementation of each task.
 Predict where the join needs an additional convention. Record the extra rules and maintained transformations on both sides.
 A general program can implement any of these behaviors. The question is which work the next reader has to repeat.
 
-Score both at milestone 0 and repeat at milestone 6. Require every task to pass.
+Before working either side, fix the tasks, expected answers, the count of consumer-specific rules and transformations,
+and the margin that counts as a win. Someone other than the Rhizomatic trace's author builds or challenges the join
+and checks the score. Score both at milestone 0 and repeat at milestone 6. Require every task to pass.
 
 - Correctly separate affected uses, unaffected uses and insufficient evidence. Reject the false match.
 - Trace the scope correction to its author and exact version. Never turn a candidate link into verification.
@@ -60,6 +63,7 @@ Score both at milestone 0 and repeat at milestone 6. Require every task to pass.
 Stop before milestone 1 if we lack cleared inputs or an honest use, cannot work all answers by hand,
 or the join does equally well with no more consumer-specific work. Reconsider the value proposition with Myk.
 At milestone 6 withhold preview if the independent reader fails any task or needs private instructions.
+At milestone 6 also withhold preview if the join meets the same tasks with no more consumer-specific work.
 Record the provenance of each expected result and seek an independent challenge to the model.
 
 A shareable preview includes the TypeScript package, public spec, portable vectors, working AT adapter,
@@ -99,6 +103,8 @@ Loam stays on its existing dependency until a separate adoption decision.
 
 Reserve the pair `(alg = 2, profile = preview.1)` for the first published experiment.
 Both fields are mandatory in its executable identity and bound into signatures over that meaning.
+Every signed preview claim, executable or not, binds its generation and profile in the signed, content-addressed bytes.
+A file and an AT record carry the same binding. A reader refuses a claim that lacks it.
 Use a dedicated preview Lexicon NSID. Never treat bare 2 as the preview.
 Any change to published bytes or meaning requires a new profile and corresponding transport namespace.
 Old signatures retain only their old interpretation. An unsupported profile fails closed.

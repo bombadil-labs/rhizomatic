@@ -14,7 +14,7 @@ Treat publishing as a separate decision from account creation. Do not automate l
 Research can export a pinned method with assumptions. Engineering can independently describe a proposed use,
 a test or a narrower result. MechInterp can export an instrument correction and a dependent catalog entry.
 Preserve native IDs and source revisions. Preserve who asserted each link.
-Two of the labs already exchange data. Include an independently authored mapping to a different vocabulary.
+Research and Engineering share an exchange contract. Include an independently authored mapping to a different vocabulary.
 
 ## Native records are evidence
 
