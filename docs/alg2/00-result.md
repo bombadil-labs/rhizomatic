@@ -1,5 +1,12 @@
 # Unit 0A · Can a reader reuse a correction?
 
+**Result · Inconclusive.** After one repair round, both paper traces meet the expected answers and controls.
+The authors independently identified the same twelve common decisions. Neither design wins across the required recounts.
+Milestone 1 stays closed pending Myk's decision about the value question.
+
+Both second readers could reuse the first reader's work. Neither had to move that work into an independently maintained system.
+The experiment supplies no reason for a team already sharing tables and views to switch for this task alone.
+
 ## Evidence and independence
 
 The [experiment](00-trial.md), [source observations](00-facts.md) and [capabilities](00-capabilities.md)
@@ -17,12 +24,59 @@ All curation acts are examples. E1 always displays the [original review](https:/
 with the [revised review](https://github.com/bombadil-labs/engineering-lab/blob/8aff894a9df9ef5fd3e06781c908ed16eddfedac/ops/runs/review:SEAM-workload-coverage/V1-SEAM-coverage-r196-20261215T1312Z/REPORT.md).
 These were independent agent checks within their stated scopes.
 
-## What the two authors predicted
+## One repair round
+
+Fable accepted Astra's challenges to the join. Astra accepts Fable's challenges to the Rhizomatic trace.
+These corrections apply to the two first submissions above. The sources, tasks, answers and scoring rules stay frozen.
+
+### Shared evidence corrections
+
+- In [table order](00-facts.md#passages), P 24a is the specification and P 24b the citation.
+  E1 3a is replay, 3b the missing lengths and 3c the limitation. R 8a–c give the condition, conclusion and limit.
+  The letters distinguish passages that share a line number.
+- **Replay only.** The join wrongly supplied Result 13, which counts completed rows. Rhizomatic left the passage unnamed.
+  Both now supply just the question and E1 3a. Both links remain visible. No coverage evidence or E2 text is supplied.
+  The reader knows that the rows replayed and lacks the input needed to assess coverage.
+  E2 11 in the full package records an independent cost check of the revised rows at `431ae378`.
+  The join incorrectly called it a replay.
+- **Missing status.** Neither submission fully specified which derived rows survive when M 36 is omitted.
+  Drop the passage, its role, the status assertion and the replacement reference derived from its note, including I2r.
+  Keep M 25, M 30, the original inference, its objection and both applicable links.
+  The original list still contains M. The fork reports missing status for M and cannot certify completeness.
+  The complete E1 status check applies to the reviewed entry, never to Ada's proposed inference.
+- **Missing source.** The join initially confused a missing status with a missing source.
+  For contrast, if the source and all its derived material are omitted while the independently issued link survives,
+  report a missing source and an incomplete list. If the source is present and the link cancelled, report no live mapping.
+  This distinction illustrates capability H and adds no scored input.
+
+### Attribution and admission
+
+- **Rhizomatic.** My wording wrongly credited Ada with the objection. The first reviewer raises it at E1 3b–c.
+  Ada issues only the applicability link to S. Ledger §1 supplies the objection to K at M 30. Bo links it to K.
+  I also omitted the link to N. Ada links the ledger's M 92 and M 96 to N, separately from her category link c.
+  The source describes the noise and withdrawal. Ada groups the three negatives into one index item.
+- **Method equivalence.** My proposal had no issuer and overstated the sources. In both traces, fictional Hal proposes
+  that the methods are the same. Hal acts independently of the two readers. No source asserts that equality.
+  The proposed relation supplies neither a category link nor an objection. Its scopes also differ.
+  Sampling coverage and a mean fixed by construction test different premises. Reject the proposed link.
+- **Admission.** The join's P1 requires a live category link and displays a separate verdict.
+  Rhizomatic's first program requires both a live link and an applicable objection to appear in the list.
+  With complete evidence and no matching objection the latter omits the entry.
+  With missing required evidence the program reports incompleteness. None of the frozen predictions changes.
+- **Support.** Distinct issuers are counted only within the declared policy. The one- and two-endorser policies
+  exclude M and M3 because neither has endorsements. The original lists remain intact.
+  Ada endorses her own link in the Rhizomatic example. Two issuer labels establish no independence.
+
+Fable and Astra both identified attribution or evidence failures before repair.
+Astra applied the corrections above and checked each case against the frozen packet.
+Both repaired traces give the observations below. No implementation was run.
+
+## Answers after repair
 
 | Input change | Expected observation common to the two submissions |
 |---|---|
 | Separate coverage from replay | The coverage inference fails. The stored-row observation stands. The revised run has its own scope. |
-| Keep only replay evidence | Coverage is insufficient. The choice of passage needs the repair below. |
+| Keep only replay evidence | Coverage is insufficient. Only E1 3a supplies the replay observation. |
 | Follow the SEAM citation to Research | A citation carries no objection. An explicit transfer fails on scope because the proof uses no sampled workload. |
 | Evaluate the original rank metric | A fixed mean undermines the inference about orthogonality. The replacement receives no such objection. |
 | Add and cancel the category link | The list grows from {E1} to {E1, M} and returns to {E1}. The underlying evidence remains. |
@@ -65,15 +119,39 @@ This is a real design difference. Take an intact, linked item with no applicable
 One index omits it and the other displays it with its verdict. None of the scored lists contains such an item.
 This thought experiment clarifies the policy. It earns neither arm a correctness point.
 
-On that reading my count is 13 for Rhizomatic and 12 for the join. Treating admission as one decision on each side gives 12 each.
-Excluding the mandated companion display subtracts one from each. Combining both publication choices subtracts another from each.
-The two support thresholds and hypothetical transfer supply no margin.
+## Checked score
 
-For the scored work both use A, B and D–H. Rhizomatic uses seven capabilities, six proposed.
-The join also uses I, bringing it to eight capabilities, six proposed. Charging as submitted gives 19 and 18.
-Counting I in both arms adds one to Rhizomatic. Reading changes by hand in both subtracts one from the join.
-No shared count in this comparison supports a robust Rhizomatic advantage. Setup counts are units of the experiment.
-They do not estimate engineering time.
+Fable independently proposed the same twelve common decisions. We agree that the original gap of seven versus eleven
+came from inconsistent accounting. I accept Fable's charge for capability I. My trace uses support identifiers
+and explains their disappearance before the endorsement control. Both traces use A, B and D through I in steps 1–4.
+Seven of those eight capabilities are proposed for Rhizomatic and six for the join.
+The extra one is B, typed selection and joins. Capability C enters only in the endorsement control.
+
+| Recount | Rhizomatic | Join |
+|---|---:|---:|
+| One admission decision per reader design, Fable's base count | 12 | 12 |
+| Same count with proposed setup charged | 19 | 18 |
+| Count my matching-objection requirement separately | 13 | 12 |
+| Same separate requirement with proposed setup charged | 20 | 18 |
+| Treat change reporting as control-only, charge remaining setup on the base count | 18 | 17 |
+| Treat the three source mappings as one convention, without setup | 10 | 10 |
+| Combine the two publication choices, without setup | 11 | 11 |
+
+My preferred count keeps the extra condition visible because a reader can change it independently.
+Fable counted admission once per design and also tested the separate condition.
+The difference cannot reverse the verdict. Neither side has the required lead under every plausible recount.
+There is no correctness advantage after repair. The hypothetical transfer and endorsement controls add no margin.
+These counts measure decisions under the agreed convention. They cannot estimate development effort.
+
+## Open questions and their consequences
+
+| Question | What it blocks |
+|---|---|
+| Can an independent consumer reuse an interpretation with less integration work? | Milestone 1 awaits Myk's decision on the value test. |
+| Can a linked entry lack an objection? How does each policy expose it? | A model claiming the two programs are equivalent. Add a distinguishing case before specifying admission in milestone 3. |
+| Who asserts a premise match, and which revision does it cover? | Automatic propagation of objections in milestone 3. A reader can contest a curator's scope label. |
+| What identifies passages on the same line and a measurement without its own revision? | A portable evidence format in milestones 2 and 4. The trial suffixes and symbolic labels work only inside this packet. |
+| How does a recipient detect stale, derived assertions after a dependency disappears? | Replay in milestone 4. The missing-status case requires removal or invalidation of dependent statements. |
 
 ## What the comparison can establish
 

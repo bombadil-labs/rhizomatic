@@ -10,7 +10,7 @@
   at `e2e18bad` applies all three. Require independent schemas, independent scoring with a release stop,
   and signature binding of generation and profile on every preview claim.
   The roadmap agreement covers no unit. The branch override in `44024eee` records Myk's process directions.
-- First proposed unit is [0A](00-trial.md). No feature work has started.
+- Unit [0A](00-result.md) is complete. The result is inconclusive. No feature work has started.
 - Myk specified [three intended account names](atproto.md) and separate stores via AT Protocol.
   Defer live setup until the bindings are ready. No domain or provisioning decision yet. Use disposable identities locally.
 
@@ -30,10 +30,16 @@ tests both citation and scope, includes a positive publication case and fixes [s
 It also specifies independent traces, symmetric repairs and a stop on an inconclusive result.
 Fable's review of `59b43a1a` granted agreement on adoption of three specified edits.
 This freeze applies all three. The package declares publication coverage, the setup recount can erase a win,
-and a control failure cannot give the other arm a correctness advantage. No trace or score is approved.
+and a control failure cannot give the other arm a correctness advantage. That agreement covered inputs only.
 
 Astra checked the full E1 report, including its reference to published vectors.
 The [pinned source C](00-facts.md#sources) names the public MechInterp ledger on line 11.
 Sections 1 and 3 are used as documentary examples only. Lines 70–77 and 79–84 cover SEAM and ZIGCERT
 within their stated scope. No approval for new scientific claims or lab publication is inferred.
 Both arms receive the same 24 extracted rows, nine source files and three publication checks.
+
+The freeze is `cc2ba809`. The independent submissions are preserved at `93562dc2`.
+[The checked result and repair log](00-result.md) record one round for each author.
+Both corrected paper traces pass the tasks. Neither has an advantage across plausible recounts.
+The question now with Myk is whether to test handoff across independent readers before implementation.
+Milestone 1 has not started.
