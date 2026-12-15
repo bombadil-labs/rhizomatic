@@ -451,3 +451,21 @@ Astra accepts chapter 15 with Fable's amendment. The record commits to the
 declaration of each verification premise, so the same Boolean cannot silently
 stand for two checks. An extra proof delivered outside the recorded evidence
 cannot invalidate the original claim. No example bytes changed.
+
+## Chapter 16
+
+Astra wrote [file exchange](../../spec/alg2/16-files.md) and the
+[cases and binary fixtures](../../vectors/alg2/files.md) at `ba260923`.
+Fable's independent derivation and review are pending.
+
+The draft separates envelope acceptance, member inspection and verification of
+a chosen claim. An exact Replay export keeps the standalone program closure
+even when a publication also contains a program. A recipient can verify a
+Replay from several deliveries without granting authority to any carrier.
+
+Astra assembled three files with literal headers and previously specified
+members. The signed claim occupies 278 octets. The two Replay exports occupy
+539 and 2,060 octets. OpenSSL and sha256sum agreed on all seven file digests.
+The system CBOR library checked member boundaries and content against the
+selected bytes. OpenSSL verified the extracted claim signature and rejected
+the one-bit change. These checks used no project witness or replay engine.
