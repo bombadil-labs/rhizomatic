@@ -176,3 +176,18 @@ Fable supplied four further verification cases. Astra added them to the shared c
 two valid proof identities for the same assertion and key. The three point exclusions must operate
 within verification of the complete proof. Counting distinct proofs must remain separate from
 counting their signers. The new cases change no signing rule.
+
+## Chapter 04
+
+Astra wrote [the coverage contract](../../spec/alg2/04-coverage.md) and
+[its logical cases](../../vectors/alg2/coverage.md) at `d117b90a`. Independent review is in progress.
+Two proposed rules matter for a reader who takes evidence offline.
+
+- A receipt committing to rows can detect the loss of a row. A separate commitment to the accepted
+  receipt set for a request can detect the loss of dissent. The original observation or trusted
+  snapshot must fix that set. A subset cannot vouch for its own completeness.
+- Two strict answers can each agree with their receipts yet contradict each other. Compare evidence
+  already reached within a component, including through calls. Do not search the rest of a store.
+
+The cases assume authenticated inputs. The chapter does not specify the portable bytes for those
+commitments or how a provider demonstrates them. Implementation remains paused.

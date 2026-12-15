@@ -31,11 +31,12 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Typed values, comparison, assertion bodies, occurrences and identity | [01 · Values and assertions](01-values.md) | [Hand-derived cases](../../vectors/alg2/values.md) | Accepted |
 | Canonical assertion, Ref and exact signing input | [02 · Assertion bytes](02-assertion-bytes.md) | [Byte examples and refusals](../../vectors/alg2/assertion-bytes.md) | Accepted |
 | Detached evidence, verification and authorship | [03 · Proofs](03-proofs.md) | [Proof bytes and decisions](../../vectors/alg2/proofs.md) | Accepted |
+| Component bindings, time, strict reads, probes and receipt sets | [04 · Coverage](04-coverage.md) | [Coverage cases](../../vectors/alg2/coverage.md) | Draft |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | To reconcile with full judgment |
 
-Chapter 03 asks what the reader can establish from one signature. The next dependency is coverage.
-A complete empty response, a report of unavailability and an unanswered request have different
-consequences. Further chapters must settle the closed program language and judgment, the observable
-basis and replay, and exchange. The [worked scenarios](pressure-tests.md)
-remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
+Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
+request. It specifies the evidence a reader needs for a logical judgment. Further chapters must
+define how to encode typed relations and carry the evidence, how programs compose judgments and
+how to compare and replay their results. The [worked scenarios](pressure-tests.md) remain
+cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.
