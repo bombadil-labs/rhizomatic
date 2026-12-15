@@ -573,3 +573,25 @@ Its checker matched 180 searches on six generated trees. A mutant treating
 every right link as null passed the original cases. The added Run-6 case
 requires a missing block instead of absence. Astra checked the changed
 root's CID and the layers of the new leaf entries.
+
+## Chapter 20
+
+Astra drafted [collection synchronization](../../spec/alg2/20-at-sync.md)
+and [recovery cases](../../vectors/alg2/at-sync.md) at `6c5dc00c`.
+Fable's independent derivation and review are pending.
+
+The preview uses a pinned batch search. The observed head can advance before
+a new inventory or member snapshot is ready. One refused or unavailable
+occupant blocks a complete member snapshot. Independent point proofs
+and authorized historical snapshots remain usable. The [AT sync](https://atproto.com/specs/sync)
+and [revision](https://atproto.com/specs/tid) specifications informed this
+choice. No continuous subscription or live lab setup is required here.
+
+Astra assembled the new tree block with literal headers and the chapter 17
+record CIDs. @atproto/repo 0.11.7 built the same root in reverse insertion
+order. @atproto/crypto 0.5.8 signed the example with a disposable key.
+Astra reconstructed the signed bytes from the earlier fixture, verified
+the signature with Python cryptography and checked both CIDs, the three
+revision timestamps and the evidence sizes. The checkpoint, authority
+and failure scenarios are hand derivations. No implementation or PDS
+was exercised for recovery.
