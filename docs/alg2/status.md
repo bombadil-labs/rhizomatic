@@ -610,7 +610,7 @@ always left a gap. The head and restart sequences were checked by hand.
 
 Astra drafted [the lab policy](../../spec/alg2/21-lab-authority.md) and
 [seven binary fixtures with worked cases](../../vectors/alg2/lab-authority.md)
-at `f37cb069`. Independent review is pending. The first Fable request
+at `f37cb069`. The first Fable request
 hit a provider usage limit before review. Myk authorized Gemini 4 Neon
 as an occasional fallback. Astra sent the same pinned unit to Gemini
 and cancelled the scheduled Fable retry.
@@ -627,3 +627,10 @@ Node signed with the published test 2 fixture. Astra also reconstructed
 the three bodies with literal byte headers, verified the proofs with
 Python cryptography and checked all seven digests. The policy judgments
 are hand derivations. No program evaluator, live key or lab account was used.
+
+Gemini 4 Neon agreed without amendments. The provider reported
+`gemini-4-neon-high`. Astra accepts chapter 21 as a pilot policy.
+Gemini independently derived all seven files before opening the cases,
+matched every byte and verified the three signatures. It checked program
+typing, strict demand, the support comparison, scope, rotation and replay
+by reasoning. Neither review ran the policy through a witness.

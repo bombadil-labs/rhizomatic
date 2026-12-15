@@ -1,6 +1,6 @@
 # 21 · Which keys may speak for a lab?
 
-**Draft · Generation 2, profile preview.1.** Engineering republishes a
+**Accepted · Generation 2, profile preview.1.** Engineering republishes a
 Research observation. A reader still has the author's proof. Which lab
 recognizes that key for reporting this experiment? What can the reader
 check after the lab rotates keys?
