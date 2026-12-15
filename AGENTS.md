@@ -2,6 +2,8 @@
 
 Read [ALG2.md](ALG2.md) first. Myk assigned this rewrite to Astra.
 Astra owns direction, packets, review and merge. Fable 5.2 challenges the plan and each unit separately.
+When Fable is unavailable, Myk permits occasional focused reviews by Gemini 4 Neon.
+Use one reviewer per review round and record who reviewed the pinned revision.
 **Specification phase.** Myk broadly supports the reviewed design and relies on Astra to preserve the vision.
 Start with [the specification index](spec/alg2/README.md). Keep the merged corrections witness provisional.
 Implementation and archive removal remain paused during specification. Opus 5.5 implements subsequent agreed units.

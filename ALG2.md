@@ -74,6 +74,8 @@ Label it single-implementation until independent reproduction. Keep a local, syn
 Myk sets goals and resolves disputed scope or irreversible choices. Astra owns the roadmap, specifications,
 review and merge. Fable 5.2 challenges the plan, then prosecutes each unit through its acceptance criteria.
 Opus 5.5 builds from the agreed packet. Each model gets the counterexamples and can object.
+Fable is the default reviewer. When unavailable, Gemini 4 Neon may cover a focused review
+and give the required independent verdict. Use this fallback sparingly and avoid duplicate reviews.
 
 - Obtain Fable's explicit agreement on the roadmap first. Record objections, amendments and the reviewed revision.
   Then do the same for **one unit**. Silence or a tool failure leaves the gate open.

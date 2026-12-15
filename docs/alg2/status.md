@@ -611,7 +611,9 @@ always left a gap. The head and restart sequences were checked by hand.
 Astra drafted [the lab policy](../../spec/alg2/21-lab-authority.md) and
 [seven binary fixtures with worked cases](../../vectors/alg2/lab-authority.md)
 at `f37cb069`. Independent review is pending. The first Fable request
-hit a provider usage limit before review.
+hit a provider usage limit before review. Myk authorized Gemini 4 Neon
+as an occasional fallback. Astra sent the same pinned unit to Gemini
+and cancelled the scheduled Fable retry.
 
 The policy tests verified claimed authors against one signed roster for
 a specific account, lab, purpose and scope. The reader pins the issuer
