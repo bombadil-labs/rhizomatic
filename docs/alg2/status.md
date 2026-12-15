@@ -335,3 +335,18 @@ proof fixed for each demanded coverage record. The refusal example now selects a
 Fable supplied those counterexamples. Astra added cases for a narrowed child, an unavailable
 probe and a dispute that loses its effect. The review covers semantic equality and explanation
 only. It supplies no evidence of binary interchange or implementation conformance.
+
+## Chapter 11
+
+Astra wrote [program bytes, pins and publications](../../spec/alg2/11-program-bytes.md) and
+[the byte cases](../../vectors/alg2/program-bytes.md) at `373ba0d3`. Fable's review is pending.
+
+The draft uses the existing restricted CBOR and typed value encodings. Operation names
+are literal Text. An importing program commits to the exact program pin and expected
+interface. A signed publication commits to the complete program payload. This lets two
+authors publish the same rule and lets another reader change that rule without changing
+the original publication.
+
+Astra assembled the five complete examples by hand. OpenSSL and sha256sum agreed on all
+five hashes. The two parent programs differ only in the child pin. The publication contains
+the exact original filter bytes. These checks did not run a decoder or sign the publication.
