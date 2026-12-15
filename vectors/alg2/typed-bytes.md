@@ -1,0 +1,132 @@
+# Typed values and response digests · preview.1
+
+[Chapter 05](../../spec/alg2/05-typed-bytes.md) uses the order defined in chapter 01.
+Astra assembled the following examples by hand. Each block is one complete standalone item
+in hex. Ignore spaces and line breaks. Digests are SHA-256 over the decoded octets.
+
+## 1. Numeric order
+
+The set {2, −1, 1/2} has type Set(Number). Its payload enumerates −1, 1/2, 2.
+The first numerator is encoded as 20 hex, which sorts after the other two numerator bytes
+if an encoder mistakenly orders by octets. The standalone value occupies 42 octets.
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 01 83 82 20 01 82 01 02 82 02 01
+```
+
+Digest `b8007a3f79cc6addde85f0b7b769cb482152355df605d9b0d092ad7ca4b75e2a`.
+
+## 2. Two relations of the empty record type
+
+No rows, 35 octets
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 82 0e 80 80
+```
+
+Digest `6afb32716ab2541ad3bbfbe02368a42e7c90d31c5b7115f67de1f123e8b470cf`.
+
+One empty row, 36 octets
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 82 0e 80 81 80
+```
+
+Digest `6b941ba86a4c564f31b626b57c7f37f1c1cd3ae8be38aace78bad25d23a9f4b0`.
+As key relations for the batch all index, the first issues no requests and the second issues
+one per component.
+
+## 3. The body index
+
+Use H and E from the [coverage cases](coverage.md#1-one-request). The key is the named record
+{ref = a} where a is the Ref of [body A](assertion-bytes.md#a--one-fact). The row fields are
+key and value. In the Header, author precedes authored because it is a proper prefix. The
+remaining fields are generation, lower, profile, ref, upper. K occurs once. The Ref occurs twice.
+There are three absent times and the generation is Number(2).
+
+H, one result, 251 octets
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 82 0e 82
+82 63 6b6579 82 0e 81 82 63 726566 06
+82 65 76616c7565 82 0e 87
+82 66 617574686f72 07
+82 68 617574686f726564 82 0b 04
+82 6a 67656e65726174696f6e 01
+82 65 6c6f776572 82 0b 04
+82 67 70726f66696c65 02
+82 63 726566 06
+82 65 7570706572 82 0b 04
+81 82 81 5820 e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655
+87 5820 d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
+80 82 02 01 80 69 707265766965772e31
+5820 e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655 80
+```
+
+Digest `0582d3b9e6092bc8e7bb1fc696af8e6170e3367b36306db54fc4722bafbd7c7d`.
+
+E, covered empty result, 130 octets
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 82 0e 82
+82 63 6b6579 82 0e 81 82 63 726566 06
+82 65 76616c7565 82 0e 87
+82 66 617574686f72 07
+82 68 617574686f726564 82 0b 04
+82 6a 67656e65726174696f6e 01
+82 65 6c6f776572 82 0b 04
+82 67 70726f66696c65 02
+82 63 726566 06
+82 65 7570706572 82 0b 04
+80
+```
+
+Digest `aef49b8e9abead844a3a0d56130c2a92154724c3bfd865b05cb1bb20f3cb1948`.
+In a scope containing neither A nor B, a request for B's header has the same empty result bytes.
+Supplying only the receipt for A to a strict read of B gives incomplete. Changing H's attached
+key to B's Ref while keeping A's header gives a well-typed value but fails the index check.
+
+## 4. Embedded pairs
+
+Each row gives a complete [type, payload] pair in hex. The enclosing profile is preview.1.
+
+| Meaning | Pair |
+|---|---|
+| None of Option(Option(Bool)) | 82 82 0b 82 0b 00 80 |
+| Some(None) of that type | 82 82 0b 82 0b 00 81 80 |
+| List(Bool) with false twice | 82 82 0c 00 82 f4 f4 |
+| Tuple of Text "x" and Time −1 | 82 82 0f 82 02 04 82 6178 20 |
+| Record with z = true and aa = false | 82 82 0e 82 82 626161 00 82 617a 00 82 f4 f5 |
+| Bytes with media "a/b" and empty contents | 82 03 82 63 612f62 40 |
+| Target containing those Bytes | 82 0a 83 03 63 612f62 40 |
+| Entity with sole octet 00 | 82 05 4100 |
+| External ("s","l","v") | 82 08 83 6173 616c 6176 |
+| Occurrence at position 0 of A | 82 09 82 5820 e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655 00 |
+
+## 5. Refusals
+
+Use the 29-octet prefix of §1 through the profile text. Append each suffix literally as its
+two remaining items. Where given, supply the expected type separately. Start afresh each time.
+
+| Suffix | Reason | Result |
+|---|---|---|
+| 82 0d 01 82 82 01 02 82 20 01 | Decreasing set | invalid-value |
+| 82 0d 00 82 f4 f4 | Equal neighbors | invalid-value |
+| 82 0e 82 82 617a 00 82 626161 00 82 f5 f4 | Names in encoded-length order | invalid-value |
+| 82 0e 82 82 6178 00 82 6178 00 82 f4 f4 | Duplicate field | invalid-value |
+| 82 0f 80 80 | Empty positional schema | invalid-value |
+| 82 0e 80 81 f4 | Extra record field | invalid-value |
+| 82 0b 00 f6 | Null for None | invalid-value |
+| 01 82 02 04 | Unreduced fraction | invalid-value |
+| 0a 82 00 00 | Integer in a Bool target | invalid-value |
+| 10 80 | Unknown type code 16 | invalid-value |
+| 82 0d 02 80 | Expected Set(Number) | type-mismatch |
+| 82 0d 01 81 82 18 00 01 | Nonminimal integer | invalid-encoding |
+
+Change the prefix's generation to 03 with suffix 10 80. Expect unsupported. Append a trailing
+00 to that entire input. Expect invalid-encoding.
