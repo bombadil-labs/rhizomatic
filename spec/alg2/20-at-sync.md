@@ -1,6 +1,6 @@
 # 20 · Synchronizing one AT collection
 
-**Draft · Generation 2, profile preview.1.** A reader last saw an
+**Accepted · Generation 2, profile preview.1.** A reader last saw an
 endorsement. Their next download stops halfway through. Which version
 can they use? Could the missing half contain a withdrawal?
 
@@ -56,12 +56,31 @@ in order.
    resets the remembered revision. Never present an earlier success as
    the result of that refresh.
 
+With the head keep the latest observed time among successful refreshes
+of H. Retain all supporting observations tied at that time. Never replace
+it with an older observation merely because the older one arrived last.
+
+Remember every head observation that passed the trust and age tests in
+step 1, even if its commit was missing, untrusted, deferred or stale.
+If any names a different CID at a strictly later observed time than the
+successful observation of H, give no current answer. Keep the head and
+historical snapshots. This restriction lasts until a successful refresh
+leaves no such later observation. Apply the test even when reports arrive
+out of order or before the first successful refresh. A failed attempt with
+no accepted observation has no such effect. Equal observed times alone
+establish no later report. The equal-revision dispute rule still applies.
+
+For the later-report test it suffices to keep the two most recent
+distinct CIDs with their latest times, plus the supporting head
+observations. Retain the premises relied
+upon for replay. Update this state together with the refresh decision.
+
 A current answer is relative to the successful observation and the head
 at the moment of selection. Require an undisputed head still equal to H,
-a still accepted head observation and key binding, continuing permission
-and the complete requested result there. Repeat the age and future tests
-of step 1 with the selection Time in place of as-of. Recheck these conditions atomically
-with selection. A slow worker may finish a historical snapshot but cannot
+a still accepted supporting observation at that latest time, an accepted
+key binding, continuing permission and the complete requested result there.
+Repeat the age and future tests of step 1 with the selection Time in place
+of as-of. Recheck these conditions atomically with selection. A slow worker may finish a historical snapshot but cannot
 move the head back. Record the selection instant and premises if relied on.
 A reader can choose a different trust policy for a new comparison. Never
 silently reset the old policy's state after an outage or host migration.
@@ -110,6 +129,7 @@ An **inventory** request ends at §2. It proves paths and CIDs only.
 For a **member snapshot** require C = pub.rhizomatic.object2p1 and the
 complete inventory. In path order resolve each exact record block and any
 required blob, applying [chapter 17 §3](17-at-records.md#3-checking-a-candidate).
+Resolve the record before applying chapter 17 step 1.
 Use computed CIDs for pool lookups, including raw CIDs for blobs. A missing
 record gives `missing-block`, a missing blob gives `blob-unavailable`.
 Preserve a demanded block conflict and every other applicable chapter 17
@@ -157,7 +177,9 @@ next path and any pending blob dependency. A path string alone cannot
 identify an unfinished gap. Commit progress and its supporting state
 together. Recovery sees either side of each checkpoint, never a cursor
 ahead of the durable data. Publish each completed result atomically under
-its exact target. A checkpoint is local and grants no permission.
+its exact target. A new head observation of the same H does not change
+the recovery target. Recheck currentness separately at selection.
+A checkpoint is local and grants no permission.
 
 Resume only from an intact trusted checkpoint for that operation with
 continuing authorization. Otherwise re-establish the prefix by the same

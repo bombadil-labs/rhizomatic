@@ -84,7 +84,8 @@ chapter 04 receipts.
 For a separate trusted commit add an occupant at record key `bad`
 in this collection carrying a copy of A's record. The inventory includes
 the extra path. With all blocks present expect `invalid-location` there
-and no complete member snapshot. With P also missing, expect
+and no complete member snapshot. With the record at bad missing, expect `missing-block` there before
+checking its key. With P also missing, expect
 `missing-block` at P first. The path order is a7…, bad, e3…, ee….
 
 ## 3. The head can advance before recovery
@@ -125,6 +126,22 @@ its existing revision floor. A second DID starts independently. A matching
 handle or an identical tree cannot transfer one account's progress.
 Withhold the key binding for HJ and repeat step 3. Expect `untrusted-key`,
 with the previous dispute intact.
+
+### Observations arriving out of order
+
+Use the same age and future bounds. Assume the requested inventories
+are complete unless stated. Refresh at the observation time or the later
+as-of time given. Cases start afresh except where marked as continuations.
+
+| Sequence | Expected |
+|---|---|
+| HK at T, then HJ observed at T+1 without its commit block, select at T+1 | missing-block. Head HK, no current answer. HK history still checks. |
+| Continue by supplying the HJ commit and retrying the refresh | HJ accepted. Current answers resume once the requested result is complete. |
+| HJ at T, then HK observed at T+1 | Stale. Head HJ, no current answer until HJ is reconfirmed from T+1 or later. |
+| HK at T, then HK observed at T−5 with as-of T, select at T+7 | Current using the T observation |
+| HJ at T+1 without its block, then HK observed at T with as-of T+2 | HK accepted, no current answer |
+| HK at T, service timeout at T+1 without an accepted observation, select at T+2 | Failed refresh. Separate selection still gives HK. |
+| HK at T, pause after Middle, reconfirm HK at T+11 | Resume at Leaf. The newer observation can support selection on completion. |
 
 ## 4. Restart and withdrawal
 

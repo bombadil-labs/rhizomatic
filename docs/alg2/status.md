@@ -578,7 +578,12 @@ root's CID and the layers of the new leaf entries.
 
 Astra drafted [collection synchronization](../../spec/alg2/20-at-sync.md)
 and [recovery cases](../../vectors/alg2/at-sync.md) at `6c5dc00c`.
-Fable's independent derivation and review are pending.
+Fable conditioned agreement on specifying which observations support
+a current answer. The rule and cases are in place. Astra accepts chapter
+20. A later trusted report of a different CID blocks current selection
+even if the reader cannot yet check its commit. An older reconfirmation
+cannot shorten the freshness window. Reconfirming the same head leaves
+recovery progress intact. A missing record fails before its key check.
 
 The preview uses a pinned batch search. The observed head can advance before
 a new inventory or member snapshot is ready. One refused or unavailable
@@ -595,3 +600,8 @@ the signature with Python cryptography and checked both CIDs, the three
 revision timestamps and the evidence sizes. The checkpoint, authority
 and failure scenarios are hand derivations. No implementation or PDS
 was exercised for recovery.
+
+Fable independently derived the collection node and unsigned commit,
+verified the signed bytes and timestamps and matched 400 random tree
+inventories against direct filtering. Withholding a visited block
+always left a gap. The head and restart sequences were checked by hand.
