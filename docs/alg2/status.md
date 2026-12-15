@@ -262,7 +262,8 @@ the repeated list and parameter conversion cases. The type bound was derived on 
 ## Chapter 08
 
 Astra wrote [discovery and correction](../../spec/alg2/08-discovery.md) and
-[the worked judgments](../../vectors/alg2/discovery.md) at `23ef168f`. Fable's review is pending.
+[the worked judgments](../../vectors/alg2/discovery.md) at `23ef168f`. Fable returned REVISE with conditional
+agreement on two amendments.
 
 Discovery preserves each citation and position. A reader who removes withdrawn links must
 recompute reachability from the seeds. Correction admits edges by an explicit rule before
@@ -270,9 +271,16 @@ judging standing. In the three-repository example, removing a vocabulary mapping
 a withdrawal of a correction both leave the original finding standing. The decisions, causes
 and evidence distinguish the two outcomes.
 
-The draft makes one choice about failure order explicit. A valid component can reveal a
+Chapter 08 makes one choice about failure order explicit. A valid component can reveal a
 correction while another component fails. Exploration can follow that pair under a constant
 rule. A rule inspecting all matching occurrences needs the complete group first. Neither
 case can give a successful judgment. The distinction determines whether a deeper conflict
 is reached. The provisional evaluator only receives an already decided graph. It remains
 untouched during specification.
+
+Astra accepts chapter 08 with both amendments. The joint suppression and dispute case names
+the rule selecting the suppressor. Only access to a field on the pair itself demands its
+endpoint lookup. Fable supplied the example with a same-named field in a prior relation,
+the individually valid but inconsistent header and the partial pointer lookup. Astra added
+those cases and made the finite index assumption explicit. Fable derived the other judgments
+and checked the restricted correction fixtures by hand. The full operation has no witness yet.

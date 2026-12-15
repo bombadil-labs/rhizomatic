@@ -1,6 +1,6 @@
 # 08 · Discovering uses and judging corrections
 
-**Draft for independent review · Generation 2, profile preview.1.** A reviewer narrows a
+**Accepted · Generation 2, profile preview.1.** A reviewer narrows a
 finding. One reader asks who cited the finding, including citations of individual inferences.
 Another asks whether the review still stands. The first question can follow every citation.
 The second must decide whose corrections to follow and whether a correction itself survived.
@@ -93,7 +93,9 @@ pair, explicit value parameters and the indicated local rows are available. Loca
 are distinct and cannot shadow. No expression can manufacture a role request or a program call.
 
 The pair always exposes fields source (Ref n) and target (Ref t). It also exposes exactly
-those fields in the following table named anywhere in the rule. References include those in keys and inner predicates.
+those fields in the following table that the rule accesses **on the pair record**, including
+in keys and inner predicates. A field of the same name on a pointer, an earlier row or a
+constructed record makes no request.
 Each such reference requires the indicated strict request for **every** candidate pair.
 
 | Field | Type | Binding |
@@ -158,7 +160,9 @@ and, for portable evidence, [chapter 06 §4](06-receipts.md#4-checking-portable-
   A rule independent of the matching group can still decide a witnessed pair when another
   incoming request fails. These steps determine only which failures are reachable.
 - Compare individually valid responses together and with prior observations as in chapter 04.
-  An inconsistency never removes a discovered edge during exploration. A known identity conflict
+  Decide the rule from the actual rows of individually valid responses, even if those
+  responses later prove inconsistent. An inconsistency is not a failed input and never
+  overrides the rule's choice of edges. A known identity conflict
   already fixes the highest refusal. No rule has to choose between unequal bodies at one Ref.
 
 Report `identity-conflict` for any encountered identity conflict, otherwise `incomplete` for
@@ -201,7 +205,9 @@ always select one disposition for a fully supplied pair.
 
 ## 7. Determinacy and work
 
-The reached set grows only by seeds and Refs in finite supplied responses. A step depends
+The seed relation and the set of pinned components are finite. Each component has finite
+indexes under [chapter 04 §2](04-coverage.md#2-the-exact-question). Only seeds and citing
+Refs from those indexes can enter the reached set. A step depends
 on fixed requests, earlier relations and its pair alone. Processing a new Ref cannot reverse
 an earlier decision. Induction on discovery depth therefore fixes the least reached set and
 all demanded groups. Once complete, a finite acyclic admitted graph has sources with no

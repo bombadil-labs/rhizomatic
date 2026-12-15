@@ -103,6 +103,12 @@ queried. The edge is effective and d is suppressed. Change roles to the empty re
 There are no requests, no decisions, one empty cause row for d and survivors {d}.
 With no candidates all three results are empty even under the original rule.
 
+Now use a supplied relation G(ref Ref, sourceSigners Set(Key)) with the sole row (n,{K}).
+Suppress if some g keyed by g.ref = pair.source has K in g.sourceSigners, otherwise ignore.
+Withhold proof(n) in P. The rule uses only G and the source Ref. It issues no proof request
+and d is suppressed. Replace g.sourceSigners in the test with pair.sourceSigners. The same
+missing proof response now gives incomplete.
+
 ## 5. Ignore one edge and follow another from the same source
 
 Use D = {d,e,f}. In n place negates at Ref(d) with context "draft", negates at Ref(e)
@@ -116,8 +122,11 @@ Add a second negates at Ref(e) with context "draft" in a replacement for n. Both
 ignored. No request for incoming at the new source is demanded. Change the original test
 to look for any **source pointer** with that context. Both original pairs are now ignored.
 One pointers(n) request supplies both tests. Omitting it gives incomplete.
-With the original test and an additional unconditional suppressor of e, the dispute stays
-effective alongside the suppression. Only d and f survive.
+
+Return to the original n and matching occurrence test. Add k with one negates at Ref(e)
+and no context. Before the dispute fallback insert a second test that suppresses when
+pair.source equals k. The causes of e are suppressors {k} and disputes {n}, both effective.
+Only d and f survive. Without the new test both sources dispute and e stands.
 
 ## 6. A grant must fit one withdrawal
 
@@ -171,6 +180,23 @@ them. Try both component orders and both delivery orders. The outcome is unchang
   Omit an incoming response for another seed and the refusal becomes incomplete. Expose an
   identity conflict on a third seed too and it becomes identity-conflict. Ignore the edge
   b → a with no other route to b. Only a is reached and stands when run from a alone.
+
+### Individually valid answers that disagree
+
+Use one component for S, H and P. Incoming at d supplies n negating d with its body.
+The body(n) request has a complete empty answer with matching commitment. Both responses
+pass individually. Use verified self-retraction with all other required inputs supplied and
+a conflict behind n. The missing header gives None, so the rule ignores the pair. The
+conflict is never reached. Consistency checking detects the omitted header and refuses
+incomplete. No lookup is repaired by substituting the witness from the other response.
+
+### One missing component in mixed discovery
+
+Use §1 with S = A union B. A has all the stated bodies. B has no bodies but fails to
+supply pointers(a). A still supplies positions 0 and 1. The incoming lookup at Occurrence(a,1)
+finds g. A conflict at g therefore gives identity-conflict. Without the conflict, the missing
+response in B gives incomplete. If A's pointers(a) response is also missing, the conflict at g
+is unreachable and the refusal is incomplete.
 
 The [earlier table](corrections.json) supplies additional examples after rule binding.
 No case requires a real digest collision or construction of a cyclic chain of hashes.
