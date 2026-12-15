@@ -543,3 +543,24 @@ Fable independently reproduced both block CIDs, both assertion Refs and
 the first body and proof bytes. Its separate checker agreed on the native
 content cases. Astra verified the additional 44-octet block and CID.
 The support comparisons were hand-derived, without executing a replay.
+
+## Chapter 19
+
+Astra drafted [repository path verification](../../spec/alg2/19-at-paths.md)
+and [signed tree cases](../../vectors/alg2/at-paths.md) at `dbf09f14`.
+Fable's independent derivation and review are pending.
+
+The proof establishes the result of one search at a pinned signed commit.
+A missing child block leaves the path unknown. A null link in the selected
+gap establishes absence. Authority for that commit's key is a separate
+premise. An unvisited subtree can still be malformed. A single proof
+cannot establish the head, a collection inventory or a lab's endorsement.
+
+Astra assembled the three nodes and unsigned commit with literal headers.
+@atproto/repo 0.11.7 built the same root from the three entries in reverse
+order and recovered all six lookup results from the supplied nodes.
+@atproto/crypto 0.5.8 produced two fixed signatures with disposable keys.
+Only public points and signatures were retained. The AT library and Python
+cryptography verified both signatures. Astra checked every block digest
+and both signed commit encodings. The failure cases are hand derivations.
+No Rhizomatic witness, DID resolution or service was used.
