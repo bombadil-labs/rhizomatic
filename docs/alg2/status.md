@@ -640,8 +640,7 @@ by reasoning. Neither review ran the policy through a witness.
 Astra traced the [fourteen design challenges](validation.md) against
 chapters 01–21 and drafted a [single offline handoff](../../vectors/alg2/handoff.md).
 It imports the accepted lab policy, counts mapping acts, checks corrections
-across two stores and changes the threshold in a fork. Independent review
-of the combined case remains open. Implementation stays paused.
+across two stores and changes the threshold in a fork. Implementation stays paused.
 
 Astra derived the judgments, request sets and changes by hand. The programs,
 claims, responses and expected results were assembled from literal arrays
@@ -650,3 +649,31 @@ A separate check with Python cbor2 and cryptography re-encoded all 54
 members, checked the digest links, receipt commitments, supplied signatures
 and the projected Candidates digest. These checks used no project code.
 They cannot establish that either program executes as predicted.
+
+Fable 5.2 returned **AGREE** at `5a9ef242` without conditions. Astra
+accepts the combined design check. Fable independently rebuilt the
+41,847-octet export in scratch work from the specification, including
+all signed coverage evidence. All 54 members matched and omitting any
+one prevented verification with the stipulated trust inputs. The two
+programs demanded 14, 21 and 27 distinct component requests at Start,
+Withdraw and Restore respectively. Both comparisons, all eight variations
+and the refusal sites agreed.
+
+Fable derived the request sets before reading the totals. The holdings
+table also revealed the expected verdicts and the digests were visible
+before the scratch evaluation. The byte reconstruction used no project
+implementation. Static checks and the fourteen design challenges were
+reviewed by reasoning. The run did not exercise every operation, call
+restrictions, validity mode, host limits or repository synchronization.
+This is evidence for one complete interaction, with no claim of general
+conformance, live service behavior or independent witness parity.
+
+Astra corrected the section links, made the fork's changed context explicit
+and supplied the separate Start and Two-at-Withdraw Candidates items.
+Their hashes match the already reviewed comparison inputs. Checking a
+difference needs both sides. Replaying one decision does not supply its
+history. No existing fixture or normative rule changed.
+
+Proceed to specify one signed claim in a file with a portable test corpus.
+The older 1A packet remains historical. Neither code nor archive removal
+is authorized by this review.

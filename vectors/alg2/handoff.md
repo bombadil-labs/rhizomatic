@@ -130,6 +130,15 @@ pins equal to the corresponding rule, labels verdicts and support and unit
 | Two, stop | 506 | `906af38dbff87800ad24c466009a43ea1a72cf29bf4a26227bd540386c62b306` |
 | incomplete at instructions[24] | 66 | `2f65145175d0e8b13501f3d846de07ddbb86d96b55d8da0c9b1749f0e05cb3a9` |
 
+To check these reports under [chapter 12 §4](../../spec/alg2/12-result-bytes.md#4-decode-and-check),
+use [Start Candidates](handoff/start.cbor) for either rule. Project One
+at Withdraw from the file's Basis. Use [Two at Withdraw](handoff/two-withdraw.cbor)
+for the other after side. Verify each side against its independently chosen
+pin, alignment and digest. The withdrawal file alone lacks Start and cannot
+verify either comparison. Without Start the reports remain unverified.
+The two extra items allow checking the differences. They give no Replay
+of the Start run and are outside the 54-member export.
+
 ## 4. What must travel?
 
 For this fixture each source identifier is the ASCII octet of the
@@ -193,7 +202,7 @@ complete coverage unless this table explicitly withholds evidence.
 
 | Variation | Required distinction |
 |---|---|
-| Verify One, then run Two from the same source evidence | Change the invocation, clear the publication selection and its proof premise, and retain the independent roster checks. Every q is reusable. Two returns no verdict. |
+| Verify One, then run Two from the same source evidence | Change the invocation, clear the publication selection, remove publicationProof and rewrite terms to declare only the remaining fields and premises. Retain the independent roster checks. Every q is reusable. Two returns no verdict. |
 | Omit just the archive observation for incoming negates at n | Prior Replay unverifiable from this subset. A fresh run using those incomplete inputs refuses `incomplete` at instructions[24] for either rule. Comparison with that refusal yields status. |
 | Offer m alongside the file without changing the archive revision | The exact file changes. The historical Replay still checks and n remains effective. To restore b use the new archive revision and complete its requests. |
 | Withhold R's proof response for O1 | A fresh run refuses `incomplete` at instructions[1]/instructions[1]. A new complete R revision with no proof instead yields no verdict. |

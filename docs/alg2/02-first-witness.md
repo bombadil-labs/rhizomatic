@@ -1,5 +1,8 @@
 # Unit 1A · Execute the correction contract
 
+**Historical packet.** This covers only the provisional corrections experiment
+in PR 279. It gives no instructions for the next implementation.
+
 Deliver one working TypeScript operation. Start with the [spec](../../spec/alg2/corrections.md)
 and [vectors](../../vectors/alg2/corrections.json). A future Rust author needs only those two files.
 The first contract is deliberately independent of the eventual signed format.

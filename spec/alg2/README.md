@@ -69,7 +69,7 @@ Chapter 19 checks a single path at a pinned commit under a declared key binding.
 Chapter 20 separates an observed head from the last complete snapshot and specifies recovery.
 Chapter 21 uses a portable policy to check key eligibility for one lab, purpose and scope.
 
-[The cross-chapter review](../../docs/alg2/validation.md) is in progress.
+[The cross-chapter review](../../docs/alg2/validation.md) found no blocking ambiguity in the handoff.
 Try the [offline handoff](../../vectors/alg2/handoff.md) to follow
 one alert through a withdrawal, a policy fork and reinstatement.
 The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.

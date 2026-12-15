@@ -1,6 +1,6 @@
 # Can the reader still change the rule?
 
-**Cross-chapter review draft.** Read the [alert case](../../vectors/alg2/handoff.md)
+**Reviewed at `5a9ef242`.** Read the [alert case](../../vectors/alg2/handoff.md)
 first. The first reader sends one file after a withdrawal. A second
 reader should be able to verify the original alert, change one threshold
 and explain why the same evidence now leaves the alert list empty.
@@ -15,6 +15,11 @@ for ordering them. Two endpoint digests cannot deliver that promise.
 Counting mappings as corroborating people would also mislead the reader.
 In this case the two acts share both a key and a measurement.
 
+Fable independently rebuilt the 54-member export byte for byte, checked
+every single-member omission and reproduced both comparisons. The
+[review record](status.md#cross-chapter-validation) gives the scope and
+limits. This closes the design check for specifying the first signed claim.
+
 ## What the fourteen challenges require
 
 Each row revisits one [design challenge](../../spec/alg2/pressure-tests.md)
@@ -28,16 +33,16 @@ give reasoning and fixtures, with no claim that a witness has passed them.
 | 2 · Incident response | 07 | Two reviews and three deployments produce six usable pairs. Membership returns two reviews and unique attachment refuses. See [relations §4](../../vectors/alg2/relations.md). |
 | 3 · Reflexivity | 01, 02, 07 | Exclude the filing by position. Keep three occurrences, two targets and one distinct Entity. A permutation can change the Ref while preserving the target set. See [values](../../vectors/alg2/values.md). |
 | 4 · Distributed grants | 04, 07–09 | Both local views can be empty while the combined read succeeds. Recompute on withdrawal. Keep the run in each delegation vertex. See [walk](../../vectors/alg2/relations.md#7-walk-only-the-given-edges). |
-| 5 · One act, two effects | 08 | Decide each ordered pair once. Repeated pointers give one suppression, the other target a dispute. Suppressing the source removes both effects. See [discovery `3–5](../../vectors/alg2/discovery.md). |
+| 5 · One act, two effects | 08 | Decide each ordered pair once. Repeated pointers give one suppression, the other target a dispute. Suppressing the source removes both effects. See [discovery §§3–5](../../vectors/alg2/discovery.md). |
 | 6 · Lost support | 03, 10, 12, 14 | Require proof under the claimed key. Count three acts by two authors before, two by one after. A co-signer cannot fill the gap. See [observations §1](../../vectors/alg2/observations.md). |
 | 7 · Dropped evidence | 04–06, 08, 15, 16 | Traverse the union before judging. Revisions bind each receipt. Losing the archive response cannot make a withdrawal stand. See [handoff §5](../../vectors/alg2/handoff.md#5-try-to-get-the-wrong-answer). |
 | 8 · Partial disclosure | 04, 06, 09, 13 | Probe 100 known keys, read 99, keep 98 stated and one checked miss. An unavailable key needs affirmative evidence. A private grant cannot fill that miss. See [coverage](../../vectors/alg2/coverage.md) and [calls](../../vectors/alg2/programs.md). |
 | 9 · Expiry and replacement | 01, 04, 07, 08 | Intersect date and standing on the same act. To express the example's replacement policy, project predecessors from all eligible replacements, then use absent match on standing acts. Withdrawing act three revives no predecessor. See [time cases](../../vectors/alg2/coverage.md#3-exact-keys-and-time). |
-| 10 · Dependency paths | 01, 07, 08 | Discover whole and part citations at every hop. Walk again after removing edges. A disconnected descendant disappears. An omitted deep lookup still refuses. See [discovery `1–2](../../vectors/alg2/discovery.md). |
+| 10 · Dependency paths | 01, 07, 08 | Discover whole and part citations at every hop. Walk again after removing edges. A disconnected descendant disappears. An omitted deep lookup still refuses. See [discovery §§1–2](../../vectors/alg2/discovery.md). |
 | 11 · Backdating | 08, 21 | Match one scope pointer to one grant and test its interval on that row. Historical existence needs a separately trusted observation. Roster eligibility alone cannot supply it. See [grants](../../vectors/alg2/discovery.md#6-a-grant-must-fit-one-withdrawal). |
 | 12 · Precision | 01, 05, 07 | At exactly two percent, inclusive passes and strict fails. Retain reading IDs before taking a mean. See [ordering and grouping](../../vectors/alg2/relations.md#5-preserve-an-empty-group-and-resolve-ties). |
 | 13 · Native records | 04, 15–21 | A locator can match two versions. Only the exact CID fixes content. A path proof concerns one commit. A failed refresh can prevent a current answer without erasing history. See [citations](../../vectors/alg2/at-references.md), [paths](../../vectors/alg2/at-paths.md) and [recovery](../../vectors/alg2/at-sync.md). |
-| 14 · Optimization | 04, 07–11 | Check unused imports and permissions, demand only selected work, report the first failing instruction. Finish each recursive closure before settling its local refusal. A host limit supplies no semantic answer. See [programs `4–6](../../vectors/alg2/programs.md) and [failure order](../../vectors/alg2/discovery.md#7-where-exploration-stops-on-failure). |
+| 14 · Optimization | 04, 07–11 | Check unused imports and permissions, demand only selected work, report the first failing instruction. Finish each recursive closure before settling its local refusal. A host limit supplies no semantic answer. See [programs §§4–6](../../vectors/alg2/programs.md) and [failure order](../../vectors/alg2/discovery.md#7-where-exploration-stops-on-failure). |
 
 ## Where the argument depends on composition
 
