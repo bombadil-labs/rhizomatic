@@ -1,6 +1,6 @@
 # 05 · Typed values and response digests
 
-**Draft for independent review · Generation 2, profile preview.1.** A reader must be able to
+**Accepted · Generation 2, profile preview.1.** A reader must be able to
 check a commitment to an answer, including an empty answer, from the declared type and rows.
 This chapter gives the canonical bytes for every [chapter 01 value](01-values.md) in the preview
 and the exact digest used by [coverage receipts](04-coverage.md#3-coverage-evidence).

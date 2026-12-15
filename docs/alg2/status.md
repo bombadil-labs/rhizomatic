@@ -204,3 +204,15 @@ Fable supplied the silence versus failed lookup, restricted child, omitted posit
 counterexamples. Astra checked both root orders and added cases for aliases, lost evidence of silence,
 a later dissent, duplicate authentication, qualification, escalation and invalid branches.
 No encoder or runtime was used to derive the outcomes.
+
+## Chapter 05
+
+[Typed values and response digests](../../spec/alg2/05-typed-bytes.md) received Fable's **AGREE**
+at `71f0c628`. Before opening [the cases](../../vectors/alg2/typed-bytes.md), Fable independently
+derived the five original encodings and digests. All five matched. Fable also checked the embedded
+pairs and refusals by hand. The review text reversed "aa" and "z" once. Chapter 01's Text order
+and the published bytes put "aa" first. Astra added that explanation and two more hand-derived
+empty incoming results suggested by Fable. The two additions have local digest checks only.
+
+Astra checked all seven published digests with OpenSSL and sha256sum. This establishes agreement
+on the listed inputs. No decoder, signed coverage record or replay package has been tested here.

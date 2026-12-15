@@ -2,7 +2,7 @@
 
 **In development.** The [reviewed design](algebra.PROPOSAL.md) describes the whole system.
 This specification turns it into requirements that independent implementations can follow.
-Chapters 01–04 are accepted. No published profile or package exists yet.
+Chapters 01–05 are accepted. No published profile or package exists yet.
 
 ## What a reader must be able to do
 
@@ -32,11 +32,12 @@ Only the reviewed scope of each chapter becomes normative. A draft confers no pe
 | Canonical assertion, Ref and exact signing input | [02 · Assertion bytes](02-assertion-bytes.md) | [Byte examples and refusals](../../vectors/alg2/assertion-bytes.md) | Accepted |
 | Detached evidence, verification and authorship | [03 · Proofs](03-proofs.md) | [Proof bytes and decisions](../../vectors/alg2/proofs.md) | Accepted |
 | Component bindings, time, strict reads, probes and receipt sets | [04 · Coverage](04-coverage.md) | [Coverage cases](../../vectors/alg2/coverage.md) | Accepted |
+| Canonical values, typed sets and response digests | [05 · Typed bytes](05-typed-bytes.md) | [Value and digest cases](../../vectors/alg2/typed-bytes.md) | Accepted |
 | Incoming corrections with decisions already supplied | [Provisional subproblem](corrections.md) | [Symbolic cases](../../vectors/alg2/corrections.json) | To reconcile with full judgment |
 
 Chapter 04 distinguishes a complete empty response, a report of unavailability and an unanswered
-request. It specifies the evidence a reader needs for a logical judgment. Further chapters must
-define how to encode typed relations and carry the evidence, how programs compose judgments and
-how to compare and replay their results. The [worked scenarios](pressure-tests.md) remain
+request. Chapter 05 fixes the bytes of the typed answer. Further chapters must define how the
+request and its evidence travel, how programs compose judgments and how to compare and replay
+their results. The [worked scenarios](pressure-tests.md) remain
 cross-chapter checks. Each answer needs a derivation independent of implementation output.
 See the [roadmap](../../ALG2.md) for the build and release sequence.

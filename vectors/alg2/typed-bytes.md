@@ -108,6 +108,9 @@ Each row gives a complete [type, payload] pair in hex. The enclosing profile is 
 | External ("s","l","v") | 82 08 83 6173 616c 6176 |
 | Occurrence at position 0 of A | 82 09 82 5820 e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655 00 |
 
+The record puts "aa" before "z" under Text comparison. The two payload values in field order
+are false and true. Ordering encoded field names by length would reverse the fields.
+
 ## 5. Refusals
 
 Use the 29-octet prefix of §1 through the profile text. Append each suffix literally as its
@@ -130,3 +133,42 @@ two remaining items. Where given, supply the expected type separately. Start afr
 
 Change the prefix's generation to 03 with suffix 10 80. Expect unsupported. Append a trailing
 00 to that entire input. Expect invalid-encoding.
+
+## 6. Empty incoming results with different key schemas
+
+In a scope containing only A, ask for incoming at Entity(41 hex). First omit both constraints.
+Then explicitly require context None and leave role unconstrained. Both result sets are empty.
+In the first, key contains only target. In the second it contains context of type Option(Text)
+and target. The Pointer fields in both are context, position, ref, role, target in that order.
+Position is a Number in the row. Neither result carries an actual key value.
+
+Unconstrained, 107 octets
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 82 0e 82 82 63 6b6579 82 0e 81
+82 66 746172676574 0a
+82 65 76616c7565 82 0e 85
+82 67 636f6e74657874 82 0b 02
+82 68 706f736974696f6e 01
+82 63 726566 06 82 64 726f6c65 02 82 66 746172676574 0a 80
+```
+
+Digest `7e5349b80f754488ebb19392de999191b6b47de06bf561f6667465688e69aeff`.
+
+Explicit None, 119 octets
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 82 0e 82 82 63 6b6579 82 0e 82
+82 67 636f6e74657874 82 0b 02
+82 66 746172676574 0a
+82 65 76616c7565 82 0e 85
+82 67 636f6e74657874 82 0b 02
+82 68 706f736974696f6e 01
+82 63 726566 06 82 64 726f6c65 02 82 66 746172676574 0a 80
+```
+
+Digest `50af56825936c0ad27f8a7b67afb18752dd83c203771f2ba1929a6711367073a`.
+A key with context Some("c") would have the second schema too. It would have the same empty
+result digest as explicit None, and a distinct request.
