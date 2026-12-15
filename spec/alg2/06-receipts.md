@@ -1,6 +1,6 @@
 # 06 · Portable requests, receipts and observations
 
-**Draft for independent review · Generation 2, profile preview.1.** A source answers a question.
+**Accepted · Generation 2, profile preview.1.** A source answers a question.
 Another reader may trust different coverage authorities for the same question. This chapter
 specifies what can travel unchanged, what the reader must pin, and how the recipient can check
 that evidence offline. It gives one portable realization of [chapter 04](04-coverage.md).
@@ -128,8 +128,9 @@ An observer who omits a receipt can mislead a caller who trusts it. This scheme 
 to an observation and cannot establish the honesty of its author. A different observation can
 be compared by evaluating with a new pin.
 
-Apply chapter 02 §4 length and host limits to standalone requests. For decoding require one complete chapter 02 §1 item with the literal request
-domain first in an array, otherwise `invalid-encoding`. Next require the generation and profile,
+Apply chapter 02 §4 length and host limits to standalone requests. For decoding require one complete
+chapter 02 §1 item consuming the entire input, an array with the literal request domain first.
+Otherwise refuse `invalid-encoding`. Next require the generation and profile,
 otherwise `unsupported`. Any remaining violation of §1 gives `invalid-request`. For receipt or
 observation bodies, failure of their additional shape or payload requirements only prevents use
 as that kind of evidence. An otherwise valid chapter 02 assertion keeps its identity and can still

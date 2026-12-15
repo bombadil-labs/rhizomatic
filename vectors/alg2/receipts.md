@@ -112,6 +112,11 @@ probe below has qualification unknown.
 | Repeat C's Ref within O or reverse a two-member array | incomplete | incomplete |
 | Put an extra pointer on C or put a byte string around its embedded q | incomplete | incomplete |
 | Supply two unequal accepted bodies at C's Ref, even with H absent (symbolic collision) | identity-conflict | identity-conflict |
+| Supply the collision at C's Ref and leave another accepted issuer's pin missing | identity-conflict | identity-conflict |
+| Supply the collision at C's Ref but omit J's proof on O, the only route to C | incomplete | incomplete |
+
+Both operations follow O's members even if a second pin fails. Without authentication of O,
+neither reaches C through it. Files simply present in a package do not establish a lookup.
 
 The added pointer can form a valid ordinary assertion. It cannot make a receipt under this
 profile. S establishes an empty receipt set for K. Only another authority can supply the

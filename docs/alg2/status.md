@@ -220,7 +220,7 @@ on the listed inputs. No decoder, signed coverage record or replay package has b
 ## Chapter 06
 
 Astra wrote [portable requests, receipts and observations](../../spec/alg2/06-receipts.md) and
-[their cases](../../vectors/alg2/receipts.md) at `9553bf24`. Fable's review is pending.
+[their cases](../../vectors/alg2/receipts.md) at `9553bf24`. Fable returned **AGREE**.
 The caller fixes who may attest to coverage and who may establish the set of attestations.
 Both roles may use the same key. An offline recipient needs an independent reason to accept
 the original pins. This detects evidence lost after the observation. An observer trusted in
@@ -229,3 +229,9 @@ error can still misreport what it saw.
 Astra verified the four hex blocks against their lengths and SHA-256 digests with OpenSSL and
 sha256sum, checked the embedded request and member addresses, and compared the body Ref and
 row digest to chapters 02 and 05. The cases assume the specified author proof outcomes.
+
+Fable independently derived the four encodings from the text before opening the chapter's
+cases. All matched byte for byte. Fable also reproduced the ten request variations and eighteen
+offline decisions by hand. Astra clarified full input consumption and added Fable's two cases
+for conflicts reached through a valid observation and hidden behind an unauthenticated one.
+Neither author generated signatures for these three bodies.
