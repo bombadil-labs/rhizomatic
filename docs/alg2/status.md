@@ -379,3 +379,20 @@ mutations now name the exact octets. A publication or framing failure before eva
 gives missing, distinct from an interrupted run and a withheld observation. Fable supplied
 the zero-witness contrast. Astra checked its 125-octet Candidates item and 311-octet
 comparison with both digest utilities. A missing label supplies no evidence of a loss.
+
+## Chapter 13
+
+Astra wrote [invocation identity](../../spec/alg2/13-invocations.md) and its
+[worked cases](../../vectors/alg2/invocations.md) at `eb2419c5`. Fable's independent
+derivation and review are pending.
+
+The root binds the program, publications, arguments, output choices, observer, clock,
+batch permission, source scopes, coverage trust choices and restrictions. A later
+revision can answer the same question. Keep actual revisions and verification inputs
+in the evaluation. Each entered call binds its site and what the child received,
+including an argument it ignores. A digest grants no authority.
+
+Astra assembled five items by hand and checked their lengths and SHA-256 digests
+with sha256sum and OpenSSL. The two additional program pins match the chapter 11
+programs after inserting the slot declarations, updating the child pin and passing
+the slot through the call. No decoder, evaluator or witness was run.
