@@ -133,6 +133,7 @@ required inputs.
 | Variation | Prior claim and effect |
 |---|---|
 | Reverse delivery, repeat C, change carrier or add an unrelated file | Verified, identical Replay |
+| Add another valid K proof of C alongside the package, absent from the recorded evaluation | Verified, extra proof unused |
 | A later receipt for q exists outside O's pinned membership | Verified, later receipt unused |
 | O and C remain but A is lost | Cannot verify, a new strict read refuses incomplete at instructions[0] |
 | Remove H everywhere while retaining the original commitment | Cannot verify, a new strict read refuses incomplete at instructions[0] |
@@ -152,6 +153,12 @@ Now vary the original inputs and create fresh claims.
 | New revision, same verified rows, issuer, qualification and disposition, new exact coverage | Replay, including evaluation identity |
 | Additional accepted issuer established silent | Basis |
 | Caller relies on an additional fixed premise with all other choices unchanged | Replay, including evaluation identity |
+| Keep a premise's field name, type and value but change its declaration | Replay, including evaluation identity |
+
+For the last case, use a field reviewed with a pair containing its declaration as
+Bytes and the Boolean true. Change only the declaration from "verified publication
+authorship" to "checked external grant". A bare reviewed = true with the declaration
+only in an accompanying note cannot establish either premise from the evaluation.
 
 With two accepted K proofs of C, retain both in the evaluation. Losing either
 prevents reproducing that Replay. One valid proof still suffices to verify C

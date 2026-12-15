@@ -430,13 +430,13 @@ direct export and its complete and incomplete Basis items.
 ## Chapter 15
 
 Astra wrote [evaluation and replay](../../spec/alg2/15-replay.md) and its
-[worked cases](../../vectors/alg2/replay.md) at `5e21237a`. Fable's independent
-derivation and review are pending.
+[worked cases](../../vectors/alg2/replay.md) at `5e21237a`. Fable independently
+reproduced both runs' items and digests, both signatures and both size totals.
 
 The evaluation digest commits to a successful run's inputs independently of
 the reported result. Replay pairs it with the Basis digest. A recipient needs
 independent authority to rely on the declared trust choices and repeat the run.
-The draft retains additional verification premises as a typed record. A reader
+The evaluation retains additional verification premises as a typed record. A reader
 who cannot establish those premises cannot attest to full replay.
 
 Astra assembled a filter example and a strict body lookup with signed coverage.
@@ -446,3 +446,8 @@ Basis from chapter 14's empty response example reproduced the same bytes.
 The system CBOR library checked framing and outer arities of thirteen items.
 The examples total 500 and 2,012 octets respectively before carrier framing.
 No witness, full profile verifier or replay engine ran.
+
+Astra accepts chapter 15 with Fable's amendment. The record commits to the
+declaration of each verification premise, so the same Boolean cannot silently
+stand for two checks. An extra proof delivered outside the recorded evidence
+cannot invalidate the original claim. No example bytes changed.

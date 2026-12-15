@@ -1,6 +1,6 @@
 # 15 · Evaluation identity and offline replay
 
-**Draft · Generation 2, profile preview.1.** A lab publishes a result. Its repository
+**Accepted · Generation 2, profile preview.1.** A lab publishes a result. Its repository
 changes and later goes offline. Can a colleague still recover the decision and challenge
 one rule? Which part of the record changes if another observer confirms the same evidence?
 
@@ -31,7 +31,8 @@ follow from this invocation and the recorded responses.
 name exactly once throughout the resolved bindings, including unused slots,
 undemanded restrictions and derived components. Revision is the nonempty Bstr
 under its source authority. Enforce inheritance and single meanings under
-[chapter 13 §2](13-invocations.md#2-source-choices). Retain aliases separately.
+[chapter 13 §2](13-invocations.md#2-source-choices). Distinct names at equal
+coordinates have separate entries. Source and union aliases have none.
 
 **Context** is one [embedded pair](05-typed-bytes.md#1-one-value) for a named
 record. It contains the caller's additional fixed verification inputs. The profile
@@ -45,7 +46,10 @@ If the caller relies on additional premises, fix the field names, types, meaning
 and values independently of the result. Retain the exact declarations and evidence
 relied upon, for example an extra proof of authorship of a selected publication or
 an externally established grant. Represent such evidence by its complete typed
-value, using Bytes for an exact document. A changed record changes the evaluation.
+value, using Bytes for an exact document. A field name alone fixes no meaning.
+For every field, put its exact declaration in the record as Bytes, or identify it
+there by an authority and an identifier which that authority must never reassign.
+A changed record changes the evaluation.
 Keep unrelated files, host settings, credentials and private signing material out.
 The record travels as data. No field adds an instruction, makes a policy executable,
 changes the profile's verification rules or grants permission.
