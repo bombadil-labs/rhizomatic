@@ -402,3 +402,21 @@ names within a restriction fail the standalone name check on that restriction. C
 the resulting slot at binding. Admit publications in path order with caller-supplied
 expected pins before program framing, then check those paths against the closure at
 binding. Astra reproduced the digest Fable supplied for the child of E.
+
+## Chapter 14
+
+Astra wrote [the Basis format](../../spec/alg2/14-basis.md) and its
+[reconstruction cases](../../vectors/alg2/basis.md) at `84b8867d`. Fable's independent
+derivation and review are pending.
+
+The draft keeps observed outputs and the inputs needed to recover their logical
+dependencies with the pinned programs. Repeated uses of one component request
+share storage. Each use retains its own site and role. Checking the calculation
+assumes the recorded inputs. A recipient needs further evidence to verify that
+the original run had authority, coverage and the claimed snapshot.
+
+Astra assembled five Basis items and two programs by hand. OpenSSL and sha256sum
+agreed on the digests. The examples reuse the earlier program and publication pins,
+request key, typed empty response, commitment and Answer projection. Removing the
+silent issuer changes the Basis digest while preserving the result. These are byte
+checks and hand derivations. No decoder, evaluator or witness was run.
