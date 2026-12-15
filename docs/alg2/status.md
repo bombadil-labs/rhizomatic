@@ -634,3 +634,19 @@ Gemini independently derived all seven files before opening the cases,
 matched every byte and verified the three signatures. It checked program
 typing, strict demand, the support comparison, scope, rotation and replay
 by reasoning. Neither review ran the policy through a witness.
+
+## Cross-chapter validation
+
+Astra traced the [fourteen design challenges](validation.md) against
+chapters 01–21 and drafted a [single offline handoff](../../vectors/alg2/handoff.md).
+It imports the accepted lab policy, counts mapping acts, checks corrections
+across two stores and changes the threshold in a fork. Independent review
+of the combined case remains open. Implementation stays paused.
+
+Astra derived the judgments, request sets and changes by hand. The programs,
+claims, responses and expected results were assembled from literal arrays
+with @atproto/lex-cbor and Node crypto using the public test fixtures.
+A separate check with Python cbor2 and cryptography re-encoded all 54
+members, checked the digest links, receipt commitments, supplied signatures
+and the projected Candidates digest. These checks used no project code.
+They cannot establish that either program executes as predicted.

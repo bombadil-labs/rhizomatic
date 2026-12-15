@@ -1,0 +1,207 @@
+# An alert survives a withdrawal · preview.1
+
+A lab reports a run in milliseconds. Engineering gives a budget in seconds.
+A curator signs two mappings relating that report to that budget. One reader
+accepts either mapping. A second reader forks the published rule to require
+two. What does each reader see when the curator withdraws one mapping?
+
+This is a synthetic [cross-chapter check](../../spec/alg2/README.md).
+The [complete file](handoff/withdrawal.cbor) is the first reader's Replay
+after the withdrawal. A recipient can check that decision and try the
+[fork](handoff/two.cbor) offline. The other snapshots below are worked inputs.
+No lab, repository or network access is needed.
+
+## 1. What to trust for this exercise
+
+Use history, no batch access, no cutoffs, no call restrictions. Reader T
+authorizes these programs, slots, combinations, flows, output and evidence
+disclosures. Accept these choices and the pins in this document independently
+of the file. T makes the following direct choices at Time(0). All keys are
+public test fixtures. Repeated roles of one key are separate choices.
+
+- R holds [O1 and K's proof](at-references.md). T identifies O1 as the
+  experiment report. Use its Ref as value argument report. This asks about
+  the signed observation. No claim of repository inclusion, correct
+  transcription, current availability or lab publication is made.
+- Use the [lab policy](lab/policy.cbor), [roster 01](lab/roster-1.cbor) and
+  [its proof](lab/proof-1.cbor) from [the lab cases](lab-authority.md).
+  T accepts J as issuer for exactly that report use U and selects edition 01
+  by Ref. Check [chapter 21 §2](../../spec/alg2/21-lab-authority.md#2-supply-a-signed-roster)
+  and pass the resulting value g. Only K is eligible.
+- E holds the [budget](handoff/budget.cbor). T selects its Ref directly
+  as argument budget. J is the claimed author. No proof of that authorship
+  is supplied or needed for this choice. The question fixes the two input
+  versions. It tests the standing of mappings only.
+- T accepts J as curator and as publisher of [One](handoff/one.cbor).
+  Select [the publication](handoff/publication.cbor) at the root and
+  check [its proof](handoff/publication-proof.cbor). The import is direct.
+  For Two supply its own pin directly and clear the root publication.
+  Do not transfer J's signature to the fork.
+
+The following bodies claim J. All times and contexts are absent. Entries
+give pointers in position order. Letters used as Ref targets denote the
+exact body digests. Entity payloads are hex.
+
+| Body | Pointers | Author proof |
+|---|---|---|
+| E | limitSeconds Number(4/5) | None |
+| [a](handoff/a.cbor) | measurement Ref(O1), budget Ref(E), basis Entity(01) | [a](handoff/a-proof.cbor) |
+| [b](handoff/b.cbor) | measurement Ref(O1), budget Ref(E), basis Entity(02) | [b](handoff/b-proof.cbor) |
+| [n](handoff/n.cbor) | negates Ref(b) | [n](handoff/n-proof.cbor) |
+| [m](handoff/m.cbor) | negates Ref(n) | [m](handoff/m-proof.cbor) |
+
+Both mappings have one author and rely on the same measurement. Distinct
+basis tokens distinguish the two acts. The rule counts distinct mapping
+Refs. It establishes no independence between the acts.
+
+| Object | SHA-256 |
+|---|---|
+| E | `e8a4e771cf5e92e5e825b8f85b22a120097713320e198f559994fcda8403bb49` |
+| a | `d321507d0977592640756d1ce30c53a963910091d44aa014ad64e31d00d89c86` |
+| b | `b6e17c100e1af5b21bd4d78130d3f9e81b5ecd109ef6ef5720522fb1b5fac576` |
+| n | `edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a` |
+| m | `0dcd1b9c3d5d9b908f57f7f9d2cb52a8da91c67804bf5304b317a3f6d14d4631` |
+| One | `c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa` |
+| Two | `61af292106c2bd28f6a5911703acb7680fa35efbb6b389e7286beb4d2e42a5c8` |
+| Publication of One | `ff3e561dabd266a26127ab77636188c5c91cafee07be9186030f165b1ab16b7b` |
+
+## 2. Run each rule
+
+Bind indexed slots lab, engineering, maps and changes to R, E, M and the
+ordered union (M,A) respectively. A is an archive. M is the same component
+in both slots. The table lists all holdings with their stated proofs.
+R and E remain at revision 01. Request Replay with verdicts selected
+and support designated as a candidate.
+
+| Snapshot | M | A | Standing mappings | One witnesses | Two witnesses |
+|---|---|---|---|---|---|
+| Start | 01 holds a,b | 01 empty | a,b | a,b | a,b |
+| Withdraw | 02 holds a,b,n | 01 empty | a | a | ∅ |
+| Restore | 02 holds a,b,n | 02 holds m | a,b | a,b | a,b |
+
+Read the two 4,311-octet programs under [chapter 11](../../spec/alg2/11-program-bytes.md).
+Their only difference is byte offset 3633 (zero-based), changing the
+numerator of the threshold at instruction 28 from 1 to 2. Work the rows
+in this order for each program.
+
+| Root instructions | Derivation |
+|---|---|
+| 0–5 | Call the lab policy with the singleton O1 key, g and R, selecting verdicts. K signed O1 and belongs to the roster. Match the eligible Ref to O1's numeric elapsedMs at position 1. This yields 1000. |
+| 6–11 | Extract numeric limitSeconds at position 0 of E. Each side has at most one reading, so the constant-key join makes at most one pair. The test 1000 > 1000 × 4/5 passes. |
+| 12–17 | Ask M for incoming measurement at Ref(O1) and budget at Ref(E), both with context None. Require positions 0 and 1 respectively and the same containing Ref. Project a,b. |
+| 18–22 | Read the M headers and proofs. Require claimed author J and a matching proof on (Ref, claimed author). Both pass. |
+| 23–24 | Use only negates, with changes as S, H and P and [verified self-retraction](../../spec/alg2/08-discovery.md#example-policy-for-verified-self-retraction). At Withdraw, n suppresses b. At Restore, m suppresses n, making n's edge ineffective. |
+| 25–29 | Keep surviving Refs when over budget. Count them for the one requested question, including a zero count. Keep those acts only if the threshold passes. |
+| 30–31 | Project one support triple per kept act and project verdicts from those triples. Both acts give the same verdict. Thus the support operand is already demanded. |
+
+Write x for the named record (budget = Ref(E), report = Ref(O1), use = U).
+Each witness w in the table means (question = x, verdict = true, witness = Ref(w)).
+A nonempty column gives the single verdict (x,true). An empty column gives
+no verdict. It says nothing about whether the measurement met the budget.
+
+## 3. What changed?
+
+Use [chapter 12](../../spec/alg2/12-result-bytes.md), actual and expected
+pins equal to the corresponding rule, labels verdicts and support and unit
+"mapping Ref". Compare Candidates in the direction Start to Withdraw.
+
+- [One](handoff/loss.cbor) has only removedSupport = {(x,true,b)}.
+  The Answer alone conceals this change. With only that disclosure the
+  comparison yields `insufficient-observation`.
+- [Two](handoff/stop.cbor) has only removedVerdicts = {(x,true)}.
+  No support loss is reported for a verdict that disappeared. Even a
+  is absent from the support output, while its standing survives in the Basis.
+- Withdraw to Restore reverses the two changes. Start to Restore has
+  all six relations empty, yet the later Basis retains both correction
+  decisions. Comparing just the endpoints misses the intervening loss.
+- Comparing One to Two at Withdraw gives only removedVerdicts = {(x,true)}.
+  Both use the same evidence. The changed threshold accounts for the
+  difference. Neither this comparison nor one across snapshots infers a cause
+  from the set difference alone.
+
+| Chapter 12 item | Octets | SHA-256 |
+|---|---|---|
+| Answer with x | 248 | `cbfc9fc92e67435f90911152e6fcb60461e849d7bc55b18aca59efcd5234de19` |
+| Empty verdicts | 141 | `cc72f6f5791bdfa7d8727e0199a973a3b012fc335041ab306cb394949c79f9af` |
+| Candidates b,a in Ref order | 647 | `2e5459b585e270c8dcfe1b135c28e59dd019c26571c96ac37f6f74660056bec3` |
+| Candidates a only | 506 | `87e298d27c35abee9d30d74a4ddca229a5b75f19eedfbbaaac8459fc3cbaeffa` |
+| Both labels present, both empty | 258 | `b3c9a9d2522b2101d0d3226ab7b1f6e3f6930d48c68eb9d16cf997e0282d10a4` |
+| One, loss | 540 | `b3050856d6900d55ddd0802bdd98586a1990c57e80e320351e58536e0a3ec91f` |
+| Two, stop | 506 | `906af38dbff87800ad24c466009a43ea1a72cf29bf4a26227bd540386c62b306` |
+| incomplete at instructions[24] | 66 | `2f65145175d0e8b13501f3d846de07ddbb86d96b55d8da0c9b1749f0e05cb3a9` |
+
+## 4. What must travel?
+
+For this fixture each source identifier is the ASCII octet of the
+component name, boundary 01 means the complete stated holdings, and
+revisions are single hex octets. Trust is (ASCII T, hex 01). T accepts
+only K as coverage issuer and J as observer for every request. Use
+qualification 1, one complete receipt per request and observation token
+01 with that one receipt as its entire membership. Use deterministic
+author signatures with the [test keys](proofs.md). For this exercise
+T accepts exactly the observation pins derived this way from the
+stipulated holdings, independently of the supplied file.
+
+At Withdraw count each (component, index, typed key) once, preserving
+all uses. The correction role requests omit context.
+
+| Component | Distinct strict requests | Total | Covered empty |
+|---|---|---|---|
+| R | body, proof and pointers of O1 | 3 | 0 |
+| E | pointers of E | 1 | 0 |
+| M | two link keys, body and proof of a,b,n, incoming negates at a,b,n | 11 | 2 |
+| A | incoming negates at a,b,n, body of b,n and proof of n | 6 | 6 |
+
+The target header lookup of b in M already occurred at instruction 18.
+Start has 14 requests. Reaching n adds two incoming, three new header
+requests and two proofs. Reaching m adds two incoming, two headers and
+two proofs for 27 at Restore. These totals are identical across the fork.
+Results and their discriminating evidence are hand derived.
+
+Under [chapter 15](../../spec/alg2/15-replay.md) the context record has
+four Bytes fields. Use application/cbor for publicationProof, roster and
+rosterProof with the exact files from §1. The terms field is text/plain,
+the following single ASCII line without a newline.
+
+    terms declares these four fields. At Time(0) reader T directly accepted the experiment report use in g, J as its roster issuer and exactly the edition in roster under rosterProof. Reader T chose O1 as the report, E by Ref as its budget and J as mapper and program publisher under publicationProof. roster is the roster body. The two proofs are selected author proofs.
+
+Use [chapter 16 §4](../../spec/alg2/16-files.md#4-export-one-successful-replay).
+One at Withdraw requires 4 identity and observation items below, 2 standalone
+programs, 1 selected publication, 5 evidence bodies (O1,E,a,b,n) and 42
+coverage and observation bodies. The 42 coverage signatures are in the
+evaluation. The four indexed signatures are in the Basis. The roster and
+publication proof travel in context. No loose proof is required.
+
+| Item | Octets | SHA-256 |
+|---|---|---|
+| Invocation | 461 | `b8d1b6e7edc8b936e49c29302e7a00c622a76001afe8c3ad8f2d111ab266e05c` |
+| Basis | 7480 | `d66c6bf844da72f835527bc95cbf15ed9cebacb84142199be622d578108b20ca` |
+| Evaluation | 11856 | `983c7d2c339083616bbf5cca0985ceec2ca83e5697f81313bf1911ac7218e492` |
+| Replay | 98 | `ef1507419a79f2a1f65789a48a2ad4a4ca28f69626aade2810e4162bb8b3d126` |
+| Exact file | 41847 | `fe562eadc1a4b32e9bfafcfbf659a82b55a57e6f4c1823189f553760f156cd97` |
+
+At [chapter 17](../../spec/alg2/17-at-records.md) all 54 members fit
+inline. The largest is the evaluation. Reassembling those members from
+any delivery order gives the same file. The envelope itself has no record.
+Transport alone supplies neither permission nor a current repository head.
+
+## 5. Try to get the wrong answer
+
+Reset to Withdraw before each variation. A fresh run always requires its
+own authorization. A change to holdings uses a new revision with fresh
+complete coverage unless this table explicitly withholds evidence.
+
+| Variation | Required distinction |
+|---|---|
+| Verify One, then run Two from the same source evidence | Change the invocation, clear the publication selection and its proof premise, and retain the independent roster checks. Every q is reusable. Two returns no verdict. |
+| Omit just the archive observation for incoming negates at n | Prior Replay unverifiable from this subset. A fresh run using those incomplete inputs refuses `incomplete` at instructions[24] for either rule. Comparison with that refusal yields status. |
+| Offer m alongside the file without changing the archive revision | The exact file changes. The historical Replay still checks and n remains effective. To restore b use the new archive revision and complete its requests. |
+| Withhold R's proof response for O1 | A fresh run refuses `incomplete` at instructions[1]/instructions[1]. A new complete R revision with no proof instead yields no verdict. |
+| Add a signed link with measurement at 0 but budget only at 2, and another with budget at 1 but no measurement | Both incoming keys have hits. Neither new Ref passes instructions 14–16. One retains only a. |
+| Replace O1 by O2 in the report argument and supply O2 with a valid K proof in R | 1100 still exceeds 800. Both existing mappings cite O1. Neither rule alerts. Same native locator does not align versions. |
+| Repeat the delivery of a or give a another valid proof under J | Repetition changes nothing. Another proof changes the proof group under new coverage. Neither produces a second act. |
+| Use a fork that additionally reads proof(E) from engineering | The file has no receipt for that key. A new strict read refuses `incomplete` even though the stated holdings allow a fresh issuer to certify an empty set. |
+
+These checks distinguish the signed acts from the decisions a reader makes
+about them. They do not measure utility, independence, live service behavior
+or a witness's cost.

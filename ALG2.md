@@ -2,7 +2,7 @@
 
 Working roadmap · 15 December 2026 · integration branch `alg2`
 
-**Current phase · Writing the [specification](spec/alg2/README.md).** Myk supports the overall
+**Current phase · [Cross-chapter validation](docs/alg2/validation.md) of the [specification](spec/alg2/README.md).** Myk supports the overall
 design and delegated its stewardship to Astra. Specify one unit at a time with independently checked
 examples. Preserve the ability to fork a published interpretation and explain a change in support.
 The corrections witness in [PR 279](https://github.com/bombadil-labs/rhizomatic/pull/279) is provisional.
