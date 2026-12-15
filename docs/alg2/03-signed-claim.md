@@ -1,6 +1,6 @@
 # Unit 1B · Exchange one signed claim
 
-**Draft for independent review. Implementation is paused.** The question
+**Contract accepted at `8299051a`. Implementation is paused.** The question
 is whether a second reader can recover the exact claim and distinguish
 its author's signature from a co-signature, a pending proof and an invalid
 extra proof. The [provisional experiment](02-first-witness.md) supplies
@@ -78,6 +78,9 @@ exact proofs. No evidence outside the supplied selection is available.
   a valid expected Ref in a temporary copy. Require the affected ID and
   actual output, with nonzero exit. Removing a case must fail the
   distributed inventory check. No skipped cases.
+- Include the [review cases](../../vectors/alg2/claim.md#checks-beyond-the-json-suite)
+  in local tests. These isolate eight faults that survived the frozen
+  JSON suite in review. Keep the distributed inventory unchanged.
 - Exercise the three equation-valid point failures through normal
   verification. Check the [point and scalar cases](../../vectors/alg2/proofs.md#point-and-scalar-checks)
   at their respective predicates. Include the positive second signature P2.

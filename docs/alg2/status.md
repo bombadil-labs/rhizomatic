@@ -680,10 +680,10 @@ is authorized by this review.
 
 ## Unit 1B · Signed claim exchange
 
-Astra proposes the [first claim packet](03-signed-claim.md) and
+Astra prepared the [first claim packet](03-signed-claim.md) and
 [101 portable cases](../../vectors/alg2/claim.md). The
 [archive inventory](inventory.md#claim-scope-for-unit-1b) records the
-claim-specific decisions. Independent review is pending. No build has begun.
+claim-specific decisions. No build has begun.
 
 Astra transcribed the reviewed examples, expanded the literal edits,
 added boundary and ordering cases and derived the outcomes from the
@@ -693,3 +693,24 @@ A pointer length error in the draft was corrected before submission.
 Node reproduced all three signing outputs. The three point failures can
 pass a library equation check. Their expected refusals come from the
 independently derived chapter 03 cases. No witness supplied expectations.
+
+Fable 5.2 returned **AGREE** on the packet, test interface and corpus at
+`8299051a`. Astra accepts the unit contract. Fable's independent scratch
+reader matched every one of the 101 rows, reproduced the three signatures
+and both signed exports, and checked the refusal order. It also checked
+60 regroupings of deliveries and the round trip of every accepted
+single-byte substitution in A and B. The latter checks preservation,
+without an independent acceptance judgment on each substitution.
+
+The JSON detected 29 of 37 changes to Fable's reader. The eight surviving
+changes motivated [supplementary checks](../../vectors/alg2/claim.md#checks-beyond-the-json-suite)
+for the future build. Astra checked the five structural edits for
+canonical framing, recomputed S + L from P, confirmed rejection of that
+proof with Python cryptography and checked the two point encodings.
+The 101-row JSON and its digest are unchanged. These additions document
+existing requirements after review. They were outside the reviewed commit.
+
+The review checked the contract without using a project implementation.
+Runner failures, the TypeScript dependency choice, resource limits,
+conflicting addresses, CI and Rust agreement remain untested for 1B.
+Implementation and archive removal remain paused.

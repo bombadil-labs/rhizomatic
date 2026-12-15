@@ -1,6 +1,6 @@
 # One signed claim · portable cases
 
-**Draft for unit 1B.** [claim.json](claim.json) transcribes the
+**Unit 1B · Accepted test interface.** [claim.json](claim.json) transcribes the
 [assertion](assertion-bytes.md), [proof](proofs.md) and [file](files.md)
 examples for the signed claim subset of chapters 01–03 and 16. This is
 a test interface. Only the enclosed CBOR bytes travel between readers.
@@ -107,3 +107,37 @@ SHA-256 of the supplied JSON bytes including final LF is
 `a4de0f9a17002963621f5f67d4ed2aae66331588e12c053a2ac8a1605c528ce7`.
 Use this inventory to check the distributed suite. The runner must also
 accept structurally valid variations and detect wrong answers by comparison.
+
+## Checks beyond the JSON suite
+
+The following local checks supplement the 101 fixed rows. Fable found
+that each of these eight checks could be omitted by a reader that still
+matched the JSON. They exercise existing rules and use the same A, B,
+P and claim.cbor as the suite. Start each edit from the original.
+Use no expected digest or Ref. Keep CBOR framing valid throughout.
+
+| Check | Input | Expected |
+|---|---|---|
+| Empty context | In B change the Entity pointer's context from Text "c" (`61 63`) to empty Text (`60`) | body gives `invalid-body` |
+| Author length | In A shorten the claimed key to its first 31 octets, changing its header from `58 20` to `58 1f` | body gives `invalid-body` |
+| Generation type | In A replace integer 2 by Text "2" (`61 32`) | body gives `unsupported` |
+| File arity | Change the first octet of claim.cbor from `84` to `85` and append `f6` | file gives `invalid-file` before member inspection |
+| Proof arity | Change the first octet of P from `86` to `87` and append `f6` | verify against A gives `invalid-proof` |
+| Scalar bound | In P replace just the last 32 octets by the little-endian encoding of S + L below | verify against A gives `invalid-proof` |
+| Coordinate bound | Use the [point case](proofs.md#point-and-scalar-checks) with y = 2²⁵⁵−19 | Reject at point decoding |
+| Sign of zero | Use the same table's encoding of y = 1 with its sign bit set | Reject at point decoding |
+
+For the scalar case, S is the original scalar of P and L is the order
+of the base point. Fable derived these replacement octets.
+
+    a9541f486cd7d42cee137725acf7990635e3602e933c2e4e28eb3c68e959c216
+
+Adding L leaves the group equation unchanged. Only the scalar range
+check rules out this spelling. The JSON case `order` sets S to L and
+also fails the equation. A rejection of that case alone cannot show
+that the range check is present. Likewise, test both point encodings
+directly so a later equation failure cannot hide a decoding error.
+
+For a positive control, explicitly co-sign A with K. The signing
+message and proof are the same as in `author-a`. The requested mode
+does not enter the signed bytes.

@@ -2,8 +2,11 @@
 
 Working roadmap · 15 December 2026 · integration branch `alg2`
 
-**Current phase · Specify [the first signed claim](docs/alg2/03-signed-claim.md).** The [cross-chapter review](docs/alg2/validation.md)
-of the [specification](spec/alg2/README.md) is complete. Myk supports the overall
+**Specification checkpoint.** The [cross-chapter review](docs/alg2/validation.md)
+of the [specification](spec/alg2/README.md) is complete. Fable agreed to
+[the first signed claim packet](docs/alg2/03-signed-claim.md) and its
+101 portable cases. [The review record](docs/alg2/status.md#unit-1b--signed-claim-exchange)
+distinguishes that agreement from implementation evidence. Myk supports the overall
 design and delegated its stewardship to Astra. Specify one unit at a time with independently checked
 examples. Preserve the ability to fork a published interpretation and explain a change in support.
 The corrections witness in [PR 279](https://github.com/bombadil-labs/rhizomatic/pull/279) is provisional.

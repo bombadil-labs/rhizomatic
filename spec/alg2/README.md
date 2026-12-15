@@ -69,6 +69,10 @@ Chapter 19 checks a single path at a pinned commit under a declared key binding.
 Chapter 20 separates an observed head from the last complete snapshot and specifies recovery.
 Chapter 21 uses a portable policy to check key eligibility for one lab, purpose and scope.
 
+For signed claim exchange, the [portable test interface](../../vectors/alg2/claim.md)
+covers chapters 01–03 and the claim subset of 16. Its [101 cases](../../vectors/alg2/claim.json)
+are available for independent implementations.
+
 [The cross-chapter review](../../docs/alg2/validation.md) found no blocking ambiguity in the handoff.
 Try the [offline handoff](../../vectors/alg2/handoff.md) to follow
 one alert through a withdrawal, a policy fork and reinstatement.
