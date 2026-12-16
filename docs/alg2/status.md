@@ -1940,3 +1940,41 @@ One more exceeds the limit, even though the input fits. Require
 this mutation to fail. In [§4](../../vectors/alg2/relations.md#4-membership-unique-lookup-and-pairs)
 six pairs of seven payload nodes each give 51 nodes with the
 schema and Set. The unrequested group adds none.
+
+## 3.7 · A reader can trace each joined pair
+
+[PR #299](https://github.com/bombadil-labs/rhizomatic/pull/299)
+merged as `5e894542` with the tree reviewed at `87f908fe`.
+Opus 5.5 implemented the join. Astra kept a position for each
+left hit so that output work scales with the number of pairs even
+when almost every request misses. A one-to-one join now returns
+512 pairs at exactly 1,048,576 executed steps. This tests a
+successful boundary without relying on which limit message a
+constant-key join gives.
+
+**Evidence.** [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49781544532/job/153365787143).
+Astra and fresh reviewer Fable 5.2 each passed 1,008 tests and
+the unchanged 101 claim cases on Node 24.0.0 and 24.14.0.
+On each version Astra compared 8,192 subsets with a nested loop,
+including 12,288 pairs and 14,336 misses. Fable agreed to merge
+after 400 independent comparisons, tracing both projections and
+catching all 19 mutations. An unequal three-pair result fit at
+65,536 nodes. One more node stopped it before any pair formed.
+The 4,096 by 4,096 constant-key case also formed zero pairs.
+Aggregate Text, byte and integer work remains open.
+
+**What changed.** Fable substituted a role-only key in the
+[two-tool example](../../vectors/alg2/relations.md#two-tools-on-supplied-rows).
+Both displays had the same bytes. The extra pair (b,n) behind
+“ship” exposed the fault. The supplied-row part of the Unit 3
+exit now works. The withdrawal still needs an actual correction,
+and withholding evidence must still give an incomplete judgment.
+
+**Next.** Keep unique attachment separate, as planned. In the
+[incident response case](../../spec/alg2/pressure-tests.md#2-does-that-survive-a-move-from-dashboards-to-incident-response)
+all six pairs matter to one reader. A reader asking for one
+deployment per review needs a refusal. Reuse the whole-key groups
+and test which groups can cause that refusal before adding other
+relations. This preserves the [inventory](inventory.md) questions
+about identity, absence and bounded query cost. The unit exit
+and later units stay unchanged.

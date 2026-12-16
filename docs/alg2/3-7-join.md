@@ -1,6 +1,6 @@
 # 3.7 · Which pairs produced the same answer?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #299](https://github.com/bombadil-labs/rhizomatic/pull/299) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Give the reader every pair behind a
 whole-key match as a relation. Let them project it and trace each
 contribution to both original rows. Check how large the result
