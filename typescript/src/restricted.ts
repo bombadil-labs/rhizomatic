@@ -113,6 +113,7 @@ export class Work {
   #comparisons = 0;
   #compared = 0;
   #copied = 0;
+  #hashes = 0;
   #hashed = 0;
   #bodies = 0;
   #verifications = 0;
@@ -133,6 +134,8 @@ export class Work {
   /** Octets copied, hashed with SHA-256 or retained in a result. */
   get copied() { return this.#copied; }
   get hashed() { return this.#hashed; }
+  /** SHA-256 calls, independent of the number of octets hashed. */
+  static hashCount(work: Work): number { return work.#hashes; }
   get retained() { return this.#retained; }
   /** Assertion bodies decoded and proofs given to the Ed25519 predicate. */
   get bodies() { return this.#bodies; }
@@ -177,7 +180,7 @@ export class Work {
   }
 
   static copy(work: Work, octets: number): void { work.#copied += octets; }
-  static hash(work: Work, octets: number): void { work.#hashed += octets; }
+  static hash(work: Work, octets: number): void { work.#hashes++; work.#hashed += octets; }
   static retain(work: Work, octets: number): void { work.#retained += octets; }
   static decodeBody(work: Work): void { work.#bodies++; }
   static verify(work: Work): void { work.#verifications++; }
