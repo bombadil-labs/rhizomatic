@@ -24,7 +24,7 @@ unasked question and a missing input have distinct outcomes.
 Next, decide whether the supplied elapsed time exceeds the
 budget in [both lab rules](vectors/alg2/handoff.md#2-run-each-rule).
 The measurement test controls which acts reach the count.
-[3.12 · Exact threshold product](docs/alg2/3-12-product.md) awaits design review.
+[3.12 · Exact threshold product](docs/alg2/3-12-product.md) is agreed for implementation.
 
 ## Units and slices
 

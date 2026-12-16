@@ -1,6 +1,6 @@
 # 3.12 · Did the measurement exceed the budget?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. Decide the strict threshold in
 [both handoff programs](../../vectors/alg2/handoff.md#2-run-each-rule)
 on supplied readings. Let a reader trace an empty result to a
@@ -39,7 +39,10 @@ The new shared cases are [§18](../../vectors/alg2/relations.md#18-did-the-measu
 Use one fresh allowance of **1,048,576 units inclusive** per
 public run of an expression, operation, values item or summary.
 All products in that call share it across nested expressions,
-rows, both sides of a match or join and all roots of values.
+rows, both sides of match, join or attach and all roots of values.
+Keep the operation step and component limits confined to the
+calls that already use them. Standalone expressions gain only
+the multiplication allowance.
 A separate call gets its own allowance even on the same meter.
 Keep counts cumulative there. Preserve [fraction validation](2-1-fractions.md)
 and [comparison limits](3-1-typed-keys.md#one-order-and-bounded-work)
@@ -78,7 +81,8 @@ It leaves other aggregate integer, Text and byte costs open.
    nesting. Decode and compare each §18 product with an
    independently constructed Number. Test −256 × 1 and
    256 × (1/256) followed by another product and a comparison.
-   Check widths via the charges. Have two different expressions
+   Check widths via the charges. Require 0 × 256 to spend nine
+   units even though the result is zero. Have two expressions
    yield the same reduced row in values and retain both positions.
    Refuse missing and extra operands, Bool, Time, Text, Target
    and Option operands, a bad dead arm and a bad empty projection.
@@ -91,7 +95,10 @@ It leaves other aggregate integer, Text and byte costs open.
    more and must stop with zero charged. Use a fresh validation
    meter for the inputs. Repeat the fitting run on a shared
    expression meter. An additional × 1 in the same expression
-   stops with the full charge retained.
+   stops with the full charge retained. Call the wider operand
+   R′ = X(705)/(X(512)+1). R′ × (1/R′) would give one but
+   requests 2,203,009 units. Stop before cancellation with
+   zero spent on this product.
 4. Use the oversized product in each operand position. A left
    stop prevents the right operand running. Zero on the left
    still reaches a stopping right operand. Check executed counts.

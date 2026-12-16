@@ -2344,3 +2344,21 @@ only 704 to 705 adds 256 + 768. This gives a test for one
 product and a separate one for many small products without
 requiring large allocations. Other arithmetic can have different
 intermediate widths. Revisit it after measuring this case.
+
+## 3.12 · Exact threshold product agreed
+
+Fable 5.2 reached its usage limit before returning a verdict.
+Gemini 4 Neon (reported as `gemini-4-neon-high`) served as the
+authorized fallback and sole design reviewer. It agreed to the
+roadmap, Unit 3 order and [brief](3-12-product.md) at `2ad8e6e2`
+against `90fd443c` with no conditions. It decoded both handoff
+programs and the lab policy and independently reproduced all
+ten §18 lengths and digests. This was a design review only.
+
+Astra checked two suggested probes using exact fractions. Zero
+times 256 costs nine units even though the result occupies one
+octet per integer. For widths 705,512,512,705 the products cost
+twice 705 × 512 and the reduction estimate is 1,217 squared.
+The total of 2,203,009 exceeds the allowance even when the
+factors are reciprocals. Keep both probes. Name attach alongside
+match and join and preserve standalone expression limits.
