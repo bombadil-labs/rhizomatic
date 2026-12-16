@@ -20,9 +20,9 @@ import {
   type DecodeRefusal,
 } from "./assertion.ts";
 import { checkProof, checkShape, proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "./proof.ts";
-import { compareBytes, equal, stableBytes, Work, Writer } from "./restricted.ts";
+import { compareBytes, equal, stableBytes, Unimplemented, Work, Writer } from "./restricted.ts";
 
-export { Work } from "./restricted.ts";
+export { Unimplemented, Work } from "./restricted.ts";
 
 export const FILE_DOMAIN = "rhizomatic.file";
 
@@ -39,11 +39,6 @@ const UNIMPLEMENTED_DOMAINS: readonly string[] = [
   "rhizomatic.evaluation",
   "rhizomatic.replay",
 ];
-
-/** A member of a recognized domain whose check this witness does not implement. Not an outcome. */
-export class Unimplemented extends Error {
-  override name = "Unimplemented";
-}
 
 export type FileRefusal = "invalid-encoding" | "unsupported" | "invalid-file" | "address-mismatch";
 export type MemberRefusal = "invalid-encoding" | "unsupported" | "invalid-body" | "invalid-proof";
