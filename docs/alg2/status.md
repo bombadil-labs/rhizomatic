@@ -3389,3 +3389,43 @@ preserve individual successes on a failed branch, earlier
 observations and every logical use. A loop of whole strict
 reads would lose those distinctions. The Unit 3 exit stays
 fixed.
+
+## 3.24 · Proposed for review
+
+[Acquire one fixed read or probe](3-24-acquire.md) from an
+already authorized slot. Bind each name to the coordinates,
+the caller's choice of issuers and pins, the evidence route
+and, for strict, the answer route. Capture every roster
+before asking a store for rows. These are synchronous calls
+in the private witness. Their order sets no transport rule.
+The checks apply even when a caller supplies different routes
+for identical questions. No host can establish a correct
+binding merely by inspecting the replies.
+
+Astra derived all thirteen [coverage §11](../../vectors/alg2/coverage.md#11-which-questions-leave-the-reader)
+lengths and hashes with a separate Python encoder from
+chapters 02, 05 and 06 and the fixed response digests.
+Hash the handoff bodies to get b, a, n in Ref order.
+The twelve distinct permutations of n, a, b, a each give
+13,16,12,15,14,17 in M,A order. The six questions occupy
+678 octets. With the stipulated issuer, observer and token
+each reconstructed receipt and observation occurs once
+in the withdrawal file. Losing 13's observation proof
+removes one member lookup, leaving eleven.
+
+At Time(0), n remains valid. Excluding untimed assertions
+removes the second contribution alone. The first strict
+run costs 230 question octets, 302 + 263 + 306 + 267 for
+evidence bodies, 668 for four proofs, 357 for the two
+responses and 117 for n, or 2,510. The answer bytes stay
+fixed when the second column starts admitting n too.
+
+**Limits.** Bound the input columns even with no keys,
+and check the combined question size before any disclosure.
+For the body example a revision with a five-octet Bstr
+head adds its payload length to 42 for the prefix through
+history or to 92 for q. Two prefixes or two requests reach
+16 MiB at the respective sizes in the brief. Check room
+for each reply against the running total before copying it. The joint
+comparison still counts every q once. Reuse across sites
+and discovery remain later work.

@@ -909,3 +909,107 @@ still commits to its own component's response at one key.
 | Q, C, P, P2 union | 1,250 | `115cf21b5fd919f4cbdea83f3d5491dcac55304191f55453c291de5a3b5fcf91` |
 | Keys projected from the four proofs | 111 | `183e2a1920047d36dbfc3ed0195d2b077de3b554a40899a9f9559bb8a59bc866` |
 | Incoming at N and R from T | 801 | `9fbe25fd961fd066ed6c686c54f4d104054b5b17eb7a2bc846e00de2bdcbaa07` |
+
+## 11. Which questions leave the reader?
+
+Use [04 §§1–5](../../spec/alg2/04-coverage.md) and
+[06 §§1–4](../../spec/alg2/06-receipts.md). The caller
+has authorized each use and pinned the observations
+independently. Provide a separate keyed source of answers
+and evidence for each name. A component receives only the
+exact q for its key. A lookup for evidence uses only a Ref.
+The name selects the route locally.
+
+### Ask the two stores
+
+At Withdraw give the reader the keys of [§9](#six-questions-three-keys)
+in delivery order n, a, b, a. Bind M and A as in
+[handoff §4](handoff.md#4-what-must-travel). Ask incoming
+with role negates and target Ref, omitting context. Generate
+the questions from the binding and key relation. Do not
+supply a table of questions for the reader to issue.
+
+| Slot | Questions in demand order, numbered as in §6 | M receives | A receives |
+|---|---|---|---|
+| M, A | 13,16,12,15,14,17 | 13,12,14 | 16,15,17 |
+| A, M | 16,13,15,12,17,14 | 13,12,14 | 16,15,17 |
+
+For transcription, concatenate the six complete q in
+demand order. Separately concatenate the six raw observation
+Refs. Finally take the observation Ref followed by its
+sole receipt Ref for each demand. Use no array headers or
+separators between items. These checks fix the example,
+without prescribing a transport or a schedule for hosts.
+
+| Slot | Items | Octets | SHA-256 |
+|---|---|---:|---|
+| M, A | Questions | 678 | `c95f12b6d5e0e41315d944410f95bfcaeb8e2bbf4f42c044bc1fdfadd96e6a03` |
+| M, A | Pins | 192 | `29d52f5e90daa9ad08e589e3824c9ddfd9bb776c309dcfcbb9a046eaa22174f1` |
+| M, A | Evidence addresses | 384 | `50c0ceb8e73af518906d3bce707d3565005c1c0c63eba39cc40d6dc6b670e76f` |
+| A, M | Questions | 678 | `20627e2f49d5097a70b1024f4bea168321499a764a822eaeea6449aed09c18a1` |
+| A, M | Pins | 192 | `f34d41361899abb019f6cf4813e2977bebc5ef0fce717eb668fc1d06e5d5e944` |
+| A, M | Evidence addresses | 384 | `4956e8b056170c267ef0130c07ec0c13f058abc9f65bf400647d78ad322e3eae` |
+
+Probe and strict use the same pins and evidence addresses.
+Only strict asks for the six responses. Recover the reports
+of §9 and the read of §10 with all their links. No question
+goes to R or E. There is no body request for b and no
+request about m. The answer at 13 needs n as a witness.
+
+Change one input per run.
+
+- Withhold the response at 17. The probe still succeeds.
+  Strict gives `incomplete`. The reader cannot supply the
+  missing bytes by reusing the empty answer at 14.
+- Lose the proof on the observation at 13. Both operations
+  give `incomplete`. Reach the other five observations and
+  their receipts. Do not follow 13's member.
+- At Restore advance A alone to revision 02. Its three q
+  now occupy 339 octets with concatenated SHA-256
+  `bcec8560dbcfc62e072dabdcf6b42960ed77d319f0dddcd581c5de321698f416`
+  in b, a, n order. M's q stay fixed. With the old pins for
+  A both operations fail. With fresh matching evidence and
+  responses, recover Restore of §10.
+
+### One clock, two views of the same act
+
+Take just the incoming key at b. Use validity at Time(0).
+The first name M keeps its Withdraw coordinates and no
+cutoffs. The second name Timed has the same source,
+revision and boundary and adds [1,0,false]. Use fresh
+pins derived exactly as in handoff §4 for these questions.
+The assertion n has no validity bounds and no authored
+time. The first response is the 243 octets of §6 at 13.
+Timed supplies the 114-octet empty set. Then change only
+false to true in a separate run, with fresh evidence.
+Timed now returns the same row as M.
+
+| View | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| M | q | 113 | `17af16cfdf2b6b16464b66880f326008c66922577a4fae1f1c6f466cc692854c` |
+| M | Observation | 302 | `596664b47508be77ed3e5b098d916b97af5a115d53223464165299fdc8200818` |
+| Timed, false | q | 117 | `9c5f273ecb29fee4bbfb05fef153ee059e6699bc2205a70897791929cb8db37c` |
+| Timed, false | Observation | 306 | `614b0b7a7c09aa958c8700fc00d9d49f5ace25156900ed54b2bbd826aa904990` |
+| Timed, true | q | 117 | `bcc4cfdc10f1153d9014c7bbe7d94ed33770d3c545153785e48b01b22fd2c46c` |
+| Timed, true | Observation | 306 | `7072e42a5733277b8a77f73f3fbd672190227c4d7eaf277129f383ece009bbc4` |
+
+The union is the same in both runs. The group changes from
+[(0,0)] with miss 1 to [(0,0),(1,0)] with no miss. Keeping
+the old empty response after changing the flag fails against
+the new commitment. Substituting the history pin for M's
+validity pin likewise gives `incomplete`.
+
+### One question on two routes
+
+Use Mirror and L from [§9](#one-question-two-names).
+The q delivered to each is byte-identical. Mirror reports
+unavailable under Yx and L reports complete under O. Keep
+both decisions in a probe. Strict gives `incomplete`.
+
+Now give both names O and C, with H and A behind both.
+The one strict row has both contributions. Drop A from
+Mirror's reply alone. Even when the reader has A through L,
+strict gives `incomplete`. Alternatively keep both replies
+and omit O on Mirror's evidence route. Both operations
+give `incomplete` even though L can supply that exact Ref.
+No reply can choose a replacement pin.
