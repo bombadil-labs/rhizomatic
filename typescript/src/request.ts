@@ -233,6 +233,8 @@ interface State {
   readonly boundary: Span;
   readonly cutoffs: readonly Cut[];
   readonly at: bigint | null;
+  /** The end of the effective time item: the prefix through it is the scope of q. */
+  readonly scope: number;
   readonly index: IndexName;
   readonly key: Value;
   /** The private frozen key schema it matched. */
@@ -310,6 +312,22 @@ export function requestInventory(request: Request, meter: RequestWork = new Requ
   const m = meterOf(meter);
   Work.copy(RequestWork.budget(m), s.boundary.end);
   return Buffer.from(s.bytes.buffer, s.bytes.byteOffset, s.boundary.end).toString("latin1");
+}
+
+/**
+ * The scope of q and its question within that scope, for the implied-row test (04 §4,
+ * docs/alg2/3-21-implied.md). The scope is the canonical prefix through the effective time: the
+ * domain, generation, profile, source, revision, boundary, the exact cutoff array and the time
+ * mode with any effective time, each item self-delimiting. The question is the rest: the index
+ * and the key pair. Both are Latin-1 strings; q is exactly their concatenation, so two requests
+ * are equal exactly when both parts are. Charges the octets read.
+ */
+export function requestScope(request: Request, meter: RequestWork = new RequestWork()): { readonly scope: string; readonly question: string } {
+  const s = open(request);
+  const m = meterOf(meter);
+  Work.copy(RequestWork.budget(m), s.bytes.length);
+  const text = (start: number, end: number) => Buffer.from(s.bytes.buffer, s.bytes.byteOffset + start, end - start).toString("latin1");
+  return { scope: text(0, s.scope), question: text(s.scope, s.bytes.length) };
 }
 
 /** Fresh copies of every field. No returned array changes the request or a later inspection. */
@@ -529,6 +547,7 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   }
   if (at === null) out.bytes[out.at++] = 0xf6;
   else out.integer(at);
+  const scope = out.at;
   out.head(3, index.length);
   for (let i = 0; i < index.length; i += 1) out.bytes[out.at++] = index.charCodeAt(i);
   out.raw(pair);
@@ -545,6 +564,7 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
         boundary: spans[2],
         cutoffs: Object.freeze(cuts),
         at,
+        scope,
         index: index as IndexName,
         key,
         schema,
@@ -627,6 +647,7 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
     if (at === null) return INVALID;
     RequestWork.widths(m, width(argumentOf(at)));
   }
+  const scope = r.position;
 
   const index = r.textOrNull();
   if (index === null || !INDEXES.has(index)) return INVALID;
@@ -652,6 +673,7 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
         boundary,
         cutoffs: Object.freeze(cuts),
         at,
+        scope,
         index: index as IndexName,
         key: decoded.value,
         schema,

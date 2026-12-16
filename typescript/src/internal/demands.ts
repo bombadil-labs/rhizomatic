@@ -4,6 +4,7 @@ import { isRequest, requestOctets, RequestWork, type Request } from "../request.
 import { Work } from "../restricted.ts";
 import { ValueWork } from "../value.ts";
 import { CoverageWork, snapshotRoster, type Entry, type Lookup, type RosterEntry } from "./coverage.ts";
+import { ImpliedWork } from "./implied.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { Totals, type Counts, type Limits } from "./totals.ts";
 
@@ -39,6 +40,7 @@ export class DemandsWork {
   readonly #value: ValueWork;
   readonly #coverage: CoverageWork;
   readonly #response: ResponseWork;
+  readonly #implied = new ImpliedWork();
   readonly #counts: Counts = { demands: 0, rosters: 0, members: 0, candidates: 0, octets: 0 };
   #addresses = 0;
   #repeats = 0;
@@ -56,6 +58,8 @@ export class DemandsWork {
   get coverage() { return this.#coverage; }
   /** The 3.19 meter of every strict position: decodes, rows, retained bodies. */
   get response() { return this.#response; }
+  /** The 3.21 implied-row counts: positions, scopes, questions, witnesses, visits and lookups. */
+  get implied() { return this.#implied; }
   /** Demands read. */
   get demands() { return this.#counts.demands; }
   /** Roster entries read across demands. */
@@ -87,12 +91,14 @@ export class DemandsWork {
       inventories: this.#inventories,
       coverage: this.#coverage.toJSON(),
       response: this.#response.toJSON(),
+      implied: this.#implied.toJSON(),
     };
   }
 
   // Private fields throughout: a caller can shadow the public getters.
   static coverageMeter(m: DemandsWork): CoverageWork { return m.#coverage; }
   static responseMeter(m: DemandsWork): ResponseWork { return m.#response; }
+  static impliedMeter(m: DemandsWork): ImpliedWork { return m.#implied; }
   static totals(m: DemandsWork, bounds: Limits): Totals { return new Totals(bounds, m.#counts); }
   static address(m: DemandsWork): void { m.#addresses++; }
   static repeat(m: DemandsWork): void { m.#repeats++; }

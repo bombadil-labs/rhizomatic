@@ -10,6 +10,7 @@ import {
 } from "./coverage.ts";
 import { DemandsWork, snapshot, type Demand } from "./demands.ts";
 import { Encounters } from "./identity.ts";
+import { implied, type Answer, type ImpliedWork } from "./implied.ts";
 import {
   check, decodeCandidates, ResponseWork, snapshotResponse,
   type Accepted, type Outcome as ResponseOutcome, type State as ResponseState,
@@ -194,7 +195,7 @@ export function checkResponse(
 ): ResponseResult {
   const outcome = runResponse(request, coverage, response, candidates, meter, null);
   if (outcome.kind !== "checked") return { ok: false, reason: outcome.kind };
-  ResponseWork.retain(meter, outcome.state.bodies.length, outcome.retained);
+  ResponseWork.retain(meter, outcome.state.bodies.length, outcome.retained, outcome.pointers);
   return { ok: true, response: constructResponse(outcome.state) };
 }
 
@@ -341,7 +342,7 @@ export function runJoint(
         const checked = check(snap.request, coverage.coverage, inspectCoverage(coverage.coverage),
           snap.supplied!.input, accepted, rw, null);
         if (checked.kind === "checked") {
-          ResponseWork.retain(rw, checked.state.bodies.length, checked.retained);
+          ResponseWork.retain(rw, checked.state.bodies.length, checked.retained, checked.pointers);
           response = { ok: true, response: constructResponse(checked.state) };
         } else {
           response = { ok: false, reason: checked.kind };
@@ -391,4 +392,29 @@ export function runJoint(
   const outcome = conflict ? "identity-conflict" : failed ? "incomplete" : "passed";
   // Never return handles from a symbolic experiment, including real ones at other positions.
   return { outcome, positions: label === null && traversal === null ? positions : [] };
+}
+
+// The implied-row test (3.21) over the sealed responses of a passed comparison.
+
+/**
+ * Whether every strict response among the positions holds every row implied in its scope by the
+ * witnesses of all of them (see ./implied.ts). A probe position has a null response. Opens only
+ * genuine IndividualResponse handles; a forgery throws TypeError before any work. Returns a bare
+ * decision and produces no handle: only the public checkImplied in ../demands.ts, which opens a
+ * genuine Demands, turns it into a result.
+ */
+export function runImplied(
+  positions: readonly { readonly request: Request; readonly response: IndividualResponse | null }[],
+  meter: ImpliedWork,
+): boolean {
+  // Keep opened states in our own array. An input array can override map or choose
+  // its result constructor and thereby retain the callback results.
+  const answers: Answer[] = [];
+  for (const { request, response } of positions) {
+    if (!isRequest(request)) throw new TypeError("expected a checked Request");
+    const state = response === null ? null : openResponse(response);
+    if (state !== null && state.request !== request) throw new TypeError("a response belongs to another request");
+    answers.push({ request, state });
+  }
+  return implied(answers, meter);
 }

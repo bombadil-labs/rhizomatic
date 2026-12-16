@@ -39,6 +39,7 @@ export class ResponseWork {
   #proofs = 0;
   #retained = 0;
   #octetsRetained = 0;
+  #pointersRetained = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
     ValueWork.budget(value); // TypeError for anything but a ValueWork.
@@ -81,6 +82,14 @@ export class ResponseWork {
    * the response bytes that already hold it.
    */
   get octetsRetained() { return this.#octetsRetained; }
+  /**
+   * Pointers held in the decoded form of those supporting bodies. Each kept supporting body also
+   * keeps the decoded body that the chapter 02 check of its candidate already built, so the
+   * implied-row test (3.21) can read its checked fields without decoding again. The decoded form
+   * is linear in the body's octets and is kept only for bodies that support a row. Not counted
+   * in octetsRetained.
+   */
+  get pointersRetained() { return this.#pointersRetained; }
   /** Assertion bodies accepted on the shared Work, by any operation that shares it. */
   get accepted() { return ValueWork.budget(this.#value).bodies; }
   /** SHA-256 calls on the shared Work. */
@@ -104,6 +113,7 @@ export class ResponseWork {
       proofs: this.#proofs,
       retained: this.#retained,
       octetsRetained: this.#octetsRetained,
+      pointersRetained: this.#pointersRetained,
       hashes: Work.hashCount(work),
       value: this.#value.toJSON(),
       work: work.toJSON(),
@@ -124,9 +134,10 @@ export class ResponseWork {
   static row(m: ResponseWork): void { m.#rows++; }
   static position(m: ResponseWork): void { m.#positions++; }
   static proof(m: ResponseWork): void { m.#proofs++; }
-  static retain(m: ResponseWork, bodies: number, octets: number): void {
+  static retain(m: ResponseWork, bodies: number, octets: number, pointers: number): void {
     m.#retained += bodies;
     m.#octetsRetained += octets;
+    m.#pointersRetained += pointers;
   }
 }
 
@@ -136,6 +147,8 @@ export class ResponseWork {
 export interface KeptBody {
   readonly ref: Uint8Array;
   readonly bytes: Uint8Array;
+  /** The decoded form already checked under chapter 02 for this candidate. Never handed out. */
+  readonly body: AssertionBody;
 }
 export interface KeptRow {
   /** Index of the supporting body in State.bodies. */
@@ -306,7 +319,7 @@ function sameOption(x: ValueInput, body: bigint | string | null): boolean {
 // The check
 
 export type Outcome =
-  | { readonly kind: "checked"; readonly state: State; readonly retained: number }
+  | { readonly kind: "checked"; readonly state: State; readonly retained: number; readonly pointers: number }
   | { readonly kind: "identity-conflict" }
   | { readonly kind: "incomplete" };
 
@@ -519,13 +532,17 @@ export function check(
     }
     if (h.slot === -1) {
       h.slot = bodies.length;
-      bodies.push({ ref: h.ref, bytes: h.bytes });
+      bodies.push({ ref: h.ref, bytes: h.bytes, body: h.body });
     }
     kept.push({ body: h.slot, position, proof });
   }
 
   let retained = input.length + decoded.digest.length;
-  for (const b of bodies) retained += b.ref.length + b.bytes.length;
+  let pointers = 0;
+  for (const b of bodies) {
+    retained += b.ref.length + b.bytes.length;
+    pointers += b.body.pointers.length;
+  }
   const state: State = {
     coverage,
     request,
@@ -535,7 +552,7 @@ export function check(
     bodies,
     rows: kept,
   };
-  return { kind: "checked", retained, state };
+  return { kind: "checked", retained, pointers, state };
 }
 
 /** Every Header field reconstructed from the accepted body. The row's ref was already matched. */
