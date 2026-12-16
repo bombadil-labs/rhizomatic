@@ -1182,3 +1182,43 @@ otherwise leave a successful exit code.
 
 This is design agreement. Blob behavior on the running server remains
 to be measured. Keep the settings fixed for this slice.
+
+## 2.6 · Signed claim with a blob landed
+
+[PR #288](https://github.com/bombadil-labs/rhizomatic/pull/288) merged
+at `bba2398a`. Opus 5.5 extended the [local trial](../../typescript/trials/pds/REPORT.md).
+On @atproto/pds 0.7.1 the upload and record replies used different
+field orders for the same descriptor. A checked record and one download
+of 32,769 octets supplied Large. Together with Proof it gave K and the
+exact 32,970-octet file. The six additional requests carried 33,573
+body octets out and 34,490 back. A failed download or a completed
+substitute after success still left Proof pending in the new selection.
+
+Astra corrected transfer counts on failed reads, checked download
+targets and tested a broken pipe at the first summary. Separate probes
+covered 64 damaged downloads and four malformed upload replies. Fable
+5.2 independently rebuilt the claim and returned MERGE at `23260913`
+after two runs with 30 checks each, nine isolation tests, 72 HTTP
+controls and seven mutations. It also checked output failures including
+a full device. Both witness runtimes passed 626 tests and agreed on
+all 101 portable cases. [TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49720518917/job/153162702711).
+Only the control server supplied redirects, missing blobs and Marked.
+Inclusion and independent host recovery remain unproven. A broken
+pipe is caught on the next write. SIGKILL can still prevent cleanup.
+
+**What changes next.** The [inventory](inventory.md) asks what survives
+partial delivery. Fable found a second distinction outside the fixed
+selections. With A, P and a damaged copy of P, the trial exported just
+A and P. Astra also reproduced this with an unrelated proof or body.
+The verified author is correct. The smaller file cannot stand for the
+whole selection. The witness already refuses an explicit failed proof
+under [chapter 16 §3](../../spec/alg2/16-files.md#3-export-one-signed-claim).
+Guard exact export in the trial before widening its inputs. Also pin
+the missing-read check and clarify when body counts are available.
+
+Keep size separate from media handling. Large fits both the landed
+download cap and the server default. Maximum fits neither. Test the
+same bytes with two server settings while retaining the tight bound
+for each requested member. Later vary the content and pending upload
+history at a fixed size. This separates a host limit from a changed
+descriptor and leaves retry decisions for their own test.

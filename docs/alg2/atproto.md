@@ -103,14 +103,19 @@ reading HTTP responses. Check status and media type before passing the
 original bytes to the reader. Test blob behavior separately once the
 inline path works.
 
-The [inline trial](../../typescript/trials/pds/REPORT.md) recovered
-the signed file from both locations. Try the first signed blob next.
-Check the record before fetching bytes and bound the second transfer
-separately. Keep the default service settings for this test. Then
-vary upload limits and media handling before testing retries.
+The [trial](../../typescript/trials/pds/REPORT.md) recovered the inline
+claim from both locations. The server accepted the unfamiliar collection
+with validation left unset and refused strict validation. It also
+carried Large under default settings. The reader checked its descriptor
+and fetched the body once. Keep those checks as controls.
 
-- Try a server without the Lexicon installed. Leave the optional validate
-  flag unset, then compare with validation explicitly requested.
+Check the whole selection before writing. Also require the exact
+selection when exporting a signed claim. A failed extra proof can
+prevent that export while leaving a verified author visible.
+Test the size boundary next. A different upload limit can change
+the result even for identical bytes. Then test media handling at a
+fixed size, followed by interrupted delivery and retries.
+
 - Try upload limits below and at or above 8 MiB. Send application/octet-stream.
   In a copy of B, replace octets 128 through 131 (zero based) with ASCII DICM.
   Repeat with Large and Marked from §5 for an assertion.

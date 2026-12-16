@@ -1,6 +1,6 @@
 # 2.6 · Recover a signed claim whose body travels as a blob
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Landed in [PR #288](https://github.com/bombadil-labs/rhizomatic/pull/288) · historical brief** of [unit 2](atproto.md#unit-2). One private trial PR.
 A reader has the proof and a matching record. Can they show that
 the body came from the blob response and keep the proof pending
 when that response is missing or wrong?
