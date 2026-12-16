@@ -187,14 +187,35 @@ export interface BlobRead {
 /** The refusals of 17 §3 steps 1–3. */
 const STEPS_1_TO_3: readonly string[] = ["invalid-location", "invalid-record", "record-mismatch"];
 
-/** A strict JSON object of an error body, or null. */
+// JSON.parse keeps only the last occurrence of a name. In a valid JSON
+// object each top-level colon outside strings marks one original field.
+// Count them before relying on the decoded names for an upload decision.
+function fieldCount(json: string): number {
+  let depth = 0, count = 0;
+  let quoted = false;
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "{" || c === "[") depth++;
+    else if (c === "}" || c === "]") depth--;
+    else if (depth === 1 && c === ":") count++;
+  }
+  return count;
+}
+
+/** A JSON error object with unique top-level names, or null. */
 function errorFields(body: Uint8Array | null): { error: string | null; message: string | null } | null {
   if (body === null) return null;
   try {
-    const value: unknown = JSON.parse(strictUtf8.decode(body));
+    const json = strictUtf8.decode(body);
+    const value: unknown = JSON.parse(json);
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    if (Object.keys(value).length !== fieldCount(json)) return null;
     const record = value as Record<string, unknown>;
-    const text = (name: string): string | null => (typeof record[name] === "string" ? (record[name] as string) : null);
+    const text = (name: string): string | null => (Object.hasOwn(record, name) && typeof record[name] === "string" ? record[name] : null);
     return { error: text("error"), message: text("message") };
   } catch {
     return null;

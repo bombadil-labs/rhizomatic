@@ -86,7 +86,9 @@ aside only the first account's permanent Large file, at
 sequence follows. A fresh getRecord at the intended path finds the
 exact record, and one getBlob gets a complete HTTP 400
 `InvalidRequest` with message `Blob not found`, one of the two
-responses that offer a repair. At dispatch the publisher checks its
+responses that offer a repair. The other is a complete 400 with
+error `BlobNotFound`. Both require one JSON media type and unique
+top-level field names after decoding escapes. At dispatch the publisher checks its
 continuing permission for this exact delivery, the bound service and
 the first account's session. It uploads the identical Large once. The
 reply matches, but a matching upload alone is not a delivery: a

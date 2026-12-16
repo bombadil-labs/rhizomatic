@@ -357,6 +357,9 @@ describe("the first read decides the offer", () => {
   const offers: [string, Responder, "InvalidRequest" | "BlobNotFound" | null][] = [
     ["a complete 400 InvalidRequest with message exactly Blob not found", MISSING, "InvalidRequest"],
     ["a complete 400 BlobNotFound", BLOB_NOT_FOUND, "BlobNotFound"],
+    ["ambiguous error name", json("400 Bad Request", '{"error":"RepoNotFound","err\\u006fr":"BlobNotFound"}'), null],
+    ["ambiguous message", json("400 Bad Request", '{"error":"InvalidRequest","message":"other","message":"Blob not found"}'), null],
+    ["unambiguous fields with nested and escaped text", json("400 Bad Request", '{"info":[{"error":"x:y"}],"err\\u006fr":"BlobNotFound","message":"\\"}:"}'), "BlobNotFound"],
     ["a complete 400 BlobNotFound with another message", missing("BlobNotFound", "Could not find blob"), "BlobNotFound"],
     ["InvalidRequest with message Blob not found.", missing("InvalidRequest", "Blob not found."), null],
     ["InvalidRequest with message blob not found", missing("InvalidRequest", "blob not found"), null],
@@ -374,6 +377,7 @@ describe("the first read decides the offer", () => {
   for (const [name, answer, offer] of offers) {
     test(`${name} with continuing permission: ${offer === null ? "no upload" : "one exact upload"}`, async () => {
       const { attempt: a, seen } = await attempt({ records: [RECORD, RECORD], blobs: [answer, LARGE], uploads: [UPLOADED] });
+      assert.equal(uploads(seen), offer === null ? 0 : 1);
       assert.equal(a.offer, offer);
       if (offer === null) {
         assertRequests(seen, ["record", "blob"]);

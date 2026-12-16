@@ -1080,6 +1080,7 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
   );
   report.repair.push({ step: "intend", intended: { name: intended.name, did: intended.did, collection: intended.collection, key: intended.key, cid: intended.cid, rawCid: intended.rawCid, size: intended.size, sha256: intended.sha256 } });
 
+  if (!report.checks.every((c) => c.ok)) throw new Error("the repair fixture failed: no disk fault");
   // The disk fault: the harness, never the publisher or the reader, moves aside the one file.
   const holdCost: DiskCost = newCost();
   let held: Held | null = null;

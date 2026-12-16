@@ -28,7 +28,7 @@ the runs no trial process or run directory existed.
 | raised | 27, unchanged | 12, exactly the expected list | 2.6 s, 1.5 s; then 2.5 s, 1.5 s |
 
 **A first attempt failed in a 2.7 step.** The first `--runs 2` of
-the final code failed in run 1, default setting, before any 2.8 or
+the initial build failed in run 1, default setting, before any 2.8 or
 2.10 request. The service took 39.4 s to start, against about 1.5 s
 otherwise. The 8,388,608-octet Maximum upload then ended with
 `EPIPE` 3 ms after it started, before any response head: the
@@ -36,12 +36,12 @@ otherwise. The 8,388,608-octet Maximum upload then ended with
 failed closed at `refuse Maximum`: no create, no retry, no later
 request. The other three settings of that command passed and every
 run cleaned up. The load average was 4.2 just before the next attempt,
-which passed in full (the table above). Our reading is that the
-service answered the declared length and closed while the client was
-still writing. That race is the one 2.7 kept separate from a size
-refusal. It is the first real-service observation of an interrupted
-upload in this trial. We did not change any expectation. This needs
-Astra's decision.
+which passed in full (the table above). The service may have closed
+the connection during the write. The client saw no response head,
+so the cause and HTTP status are unknown. Astra kept this as the
+first observed interruption on the real service. That command failed.
+The default size check still requires a complete 413 and the expected
+error name. A later run cannot supply that missing evidence.
 
 ### The intent and the disk fault
 
@@ -65,9 +65,9 @@ else changed.
 ### The seven requests, as observed
 
 The same in both runs. Octets exclude headers. Each getBlob had a
-32,769-octet ceiling, every other response 1 MiB. No request carried
-a CID query. The one write was the upload, in the first account's
-session.
+32,769-octet ceiling, every other response 1 MiB. Each getRecord
+used the path without a CID query. Each getBlob used the DID and
+raw CID. The one write was the upload in the first account's session.
 
 | # | Request | Status | Sent / received | Decision |
 |---|---|---|---|---|
@@ -120,7 +120,7 @@ made 9 lstat and 5 realpath calls, opened two files, read and compared
 under 0.5 ms. The full JSON report holds every request, check, read,
 dispatch decision and recovery in order.
 
-### Controls
+### Controls on the initial build
 
 `npm test`: 30 host tests and 204 HTTP controls passed. The host tests
 are the 9 isolation tests and 21 disk tests. The HTTP controls are the
@@ -180,7 +180,7 @@ exact path and query, the dummy session label, body type, the exact
   that fails after the hold leaves nothing once the outer removal
   runs. The publisher and reader modules import no filesystem module.
 
-### Mutations
+### Mutations on the initial build
 
 `npm run mutations`: exit 0 in 38 s. The baseline copy passed all 204
 HTTP controls, every named control included. All 23 mutants failed
@@ -213,6 +213,27 @@ and run with an absolute `--prefix`:
 | v24.0.0 (npm 11.3.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, output SHA-256 prefix `1a248a8d94e08265` |
 | v24.14.0 (npm 11.9.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, byte-identical output |
 
+### Integration checks
+
+On `00d41d74`, Astra served a 400 with two meanings for the error
+name, one escaped, and separately a 400 with conflicting messages.
+Each caused an upload because JSON parsing kept the last value.
+The client now requires unique top-level names before interpreting
+an error. Both controls counted zero uploads after the fix. A third
+control with an escaped name, nested fields and punctuation in a
+string still produced one exact upload. The trial requires one
+JSON media type on either response that can lead to an upload.
+
+The trial typecheck, 30 host tests and 207 HTTP controls passed.
+All 23 mutations failed their named controls within the limits.
+Astra repeated both settings twice. All four passed and cleaned up.
+In each default run, an independent reconstruction matched the
+three record reply digests, both missing-file replies, the matching
+upload reply, the recovered body and the signed file. The earlier
+repair stayed unresolved. The harness now stops before the disk
+fault on a fixture mismatch and reuses the one digest it charges
+for checking the file before the move.
+
 ### What this does not show
 
 The loss of stored bytes was simulated: the harness moved one file
@@ -222,8 +243,8 @@ blob stores may differ, and no response here proves deletion or
 grants permission. Continuing permission, the intent's state and the
 removal premise are explicit inputs. The later successful read shows
 what the service returned after an operator restored the file, not
-that the upload restored it. The upload left a temporary file in the
-service's own store, which the trial does not inspect. The binding is
+that the upload restored it. The service code suggests the upload
+leaves a temporary file. The trial did not inspect that file. The binding is
 fixed, both accounts are on one host and inclusion stays unproven.
 The publisher and reader modules load the fixture module, which reads
 the shared vectors, but the repair path itself reads no file.

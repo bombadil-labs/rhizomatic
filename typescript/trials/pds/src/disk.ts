@@ -178,7 +178,8 @@ export function holdBlob(root: RunRoot, did: string, fixedRaw: string, expected:
   try {
     if (!DID_PLC.test(did)) refuse("the DID is not a did:plc identifier");
     cost.octetsHashed += expected.length;
-    const raw = rawCid(createHash("sha256").update(expected).digest("hex"));
+    const sha256 = createHash("sha256").update(expected).digest("hex");
+    const raw = rawCid(sha256);
     if (raw !== fixedRaw) refuse("the expected bytes do not have the fixed raw CID");
     if (!RAW_CID.test(raw)) refuse("the raw CID is not a single safe component");
     checkRoot(root, cost);
@@ -205,7 +206,7 @@ export function holdBlob(root: RunRoot, did: string, fixedRaw: string, expected:
     if (held === null || held.ino !== stats.ino || held.nlink !== 1) refuse("the held file is not the checked file");
     return Object.freeze({
       root, relative: Object.freeze([...relative]), source, holding, heldFile, ino: stats.ino, size: expected.length,
-      sha256: createHash("sha256").update(expected).digest("hex"),
+      sha256,
     });
   } finally {
     cost.ms += performance.now() - started;
