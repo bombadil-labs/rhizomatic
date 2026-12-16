@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { FRACTION_BUDGET } from "../src/restricted.ts";
+import { FRACTION_BUDGET, Work } from "../src/restricted.ts";
 import {
   decodeRequest,
   encodeRequest,
@@ -208,7 +208,7 @@ function empty(q: Request): { length: number; digest: string } {
 function agree(input: RequestInput, handHex: string, length: number, digest: string): Request {
   const expected = unhex(handHex);
   assert.equal(expected.length, length, "hand length");
-  assert.ok(sha(expected).startsWith(digest), `hand digest ${sha(expected)}`);
+  assert.equal(sha(expected), digest, "hand digest");
   const built = make(input);
   assert.equal(hex(encodeRequest(built)), hex(expected));
   const decoded = decode(expected);
@@ -556,11 +556,29 @@ describe("coverage §3 keys and one-byte coordinate changes", () => {
     }
   });
 
-  test("the threshold is no input of q: both rules ask the same 21 questions", () => {
+  test("the fork changes only the threshold and preserves every supplied withdrawal question", () => {
+    const fixture = (name: string) => readFileSync(new URL(`handoff/${name}.cbor`, vectors));
+    const first = fixture("one");
+    const second = fixture("two");
+    assert.equal(sha(first), "c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa");
+    assert.equal(sha(second), "61af292106c2bd28f6a5911703acb7680fa35efbb6b389e7286beb4d2e42a5c8");
+    assert.equal(first[3633], 1);
+    assert.equal(second[3633], 2);
+    first[3633] = 2;
+    assert.deepEqual(first, second);
+    // Check the transcription in the pinned file. No program, receipt or Replay validation here.
+    const withdrawal = fixture("withdrawal");
+    assert.equal(sha(withdrawal), "fe562eadc1a4b32e9bfafcfbf659a82b55a57e6f4c1823189f553760f156cd97");
     for (const row of ROWS) {
       const one = make({ ...rowInput(row), threshold: 1 } as RequestInput);
       const two = make({ ...rowInput(row), threshold: 2 } as RequestInput);
       assert.ok(sameRequest(one, two));
+      const q = encodeRequest(one);
+      const a = withdrawal.indexOf(q);
+      const b = withdrawal.indexOf(q, a + 1);
+      assert.ok(a > 0 && b > a);
+      assert.equal(withdrawal.indexOf(q, b + 1), -1);
+      assert.deepEqual([withdrawal[a - 1], withdrawal[b - 1]].sort(), [0x83, 0x84]);
     }
   });
 
@@ -660,6 +678,54 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.ok(sameRequest(decode(pooled), make(base())));
     const coordinate = Buffer.from([0x00, 0x53, 0x00]).subarray(1, 2);
     assert.ok(sameRequest(make(base({ source: coordinate })), make(base())));
+  });
+
+  test("meter access cannot change bytes between validation and retention", () => {
+    const input = unhex(Q1);
+    const meter = new RequestWork();
+    const values = meter.value;
+    const work = meter.work;
+    const interfere = () => { input[0] = 0; };
+    Object.defineProperty(meter, "value", { get() { interfere(); return values; } });
+    let reads = 0;
+    Object.defineProperty(meter, "work", { get() {
+      if (++reads > 1) interfere();
+      return work;
+    } });
+    Object.defineProperty(values, "work", { get() { interfere(); return work; } });
+    const q = decode(input, meter);
+    assert.equal(hex(encodeRequest(q)), clean(Q1));
+    assert.equal(work.copied, 121);
+    assert.equal(reads, 0);
+    assert.ok(sameRequest(q, make(inspectRequest(q), meter), meter));
+    assert.equal(hex(input), clean(Q1));
+  });
+
+  test("a forged meter is rejected before reading request fields", () => {
+    const input = new Proxy(base({ generation: 3 }), {
+      get() { throw new Error("unexpected input access"); },
+    });
+    assert.throws(() => makeRequest(input, Object.create(RequestWork.prototype)), TypeError);
+    assert.throws(() => new RequestWork(Object.create(ValueWork.prototype)), TypeError);
+    assert.throws(() => new RequestWork(new ValueWork(Object.create(Work.prototype))), TypeError);
+  });
+
+  test("an invalid cutoff count cannot produce a checked request", () => {
+    for (const length of [-1, 0.5, NaN, "0", null]) {
+      const cutoffs = new Proxy([], {
+        get(_, prop) {
+          if (prop === "length") return length;
+          throw new Error("unexpected cutoff access");
+        },
+      });
+      refuseMake(base({ cutoffs }), "invalid-request");
+    }
+  });
+
+  test("op zero has one spelling on inspection and on the wire", () => {
+    const q = make(base({ cutoffs: [[-0, 1n, true]] }));
+    assert.deepEqual(inspectRequest(q).cutoffs, [[0, 1n, true]]);
+    assert.deepEqual(inspectRequest(q).cutoffs, inspectRequest(decode(encodeRequest(q))).cutoffs);
   });
 
   test("each caller field is read once: the key first, then the binding and fields in wire order", () => {
@@ -951,7 +1017,7 @@ describe("limits and work", () => {
       return out;
     };
 
-    test("fits exactly on both paths; one more octet stops on both before copying or framing", () => {
+    test("fits exactly on both paths; one more octet stops before output assembly or input framing", () => {
       const bytes = wire(WIDE);
       assert.equal(bytes.length, MAX_REQUEST_OCTETS);
       const q = make(base({ revision: new Uint8Array(WIDE).fill(0x07) }));

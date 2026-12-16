@@ -118,6 +118,10 @@ export class Work {
   #verifications = 0;
   #retained = 0;
 
+  static isWork(value: unknown): value is Work {
+    return typeof value === "object" && value !== null && #fractions in value;
+  }
+
   /** Units spent before reduction, including pairs that prove unreduced. */
   get fractions() { return this.#fractions; }
   /** Octets and items examined by framing. */

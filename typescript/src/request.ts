@@ -94,13 +94,13 @@ export class RequestWork {
   #widths = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
-    if (!(value instanceof ValueWork)) throw new TypeError("a RequestWork needs a ValueWork");
+    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a RequestWork needs a valid Work budget");
     this.#value = value;
   }
 
   /** The key meter and the meter that holds framing, copies and the fraction budget. */
   get value() { return this.#value; }
-  get work() { return this.#value.work; }
+  get work() { return ValueWork.budget(this.#value); }
   /** Octets accepted for processing: a whole decoded input, or each supplied coordinate. */
   get supplied() { return this.#supplied; }
   /** Octets of request bytes produced: the construction output and each encoded copy. */
@@ -109,7 +109,7 @@ export class RequestWork {
   get entries() { return this.#entries; }
   /** Adjacent cutoff comparisons. */
   get comparisons() { return this.#comparisons; }
-  /** Magnitude octets of each cutoff time and effective time, measured once per appearance. */
+  /** Magnitude octets of the CBOR argument for each cutoff time and effective time. */
   get widths() { return this.#widths; }
 
   toJSON() {
@@ -120,10 +120,14 @@ export class RequestWork {
       comparisons: this.#comparisons,
       widths: this.#widths,
       value: this.#value.toJSON(),
-      work: this.#value.work.toJSON(),
+      work: ValueWork.budget(this.#value).toJSON(),
     };
   }
 
+  // Use private fields throughout validation. Public getters can be shadowed by caller code
+  // that changes the input between framing, checking the key and retaining the request.
+  static valueMeter(m: RequestWork): ValueWork { return m.#value; }
+  static budget(m: RequestWork): Work { return ValueWork.budget(m.#value); }
   static supply(m: RequestWork, n: number): void { m.#supplied += n; }
   static emit(m: RequestWork, n: number): void { m.#emitted += n; }
   static entry(m: RequestWork): void { m.#entries++; }
@@ -259,8 +263,8 @@ export class Request {
   }
 }
 
-function meterOf(meter: unknown): RequestWork {
-  if (!(meter instanceof RequestWork)) throw new TypeError("the meter must be a RequestWork");
+function meterOf(meter: RequestWork): RequestWork {
+  RequestWork.valueMeter(meter); // Check the private brand before reading caller fields.
   return meter;
 }
 
@@ -277,7 +281,7 @@ export function sameRequest(a: Request, b: Request, meter: RequestWork = new Req
   const x = open(a).bytes;
   const y = open(b).bytes;
   const m = meterOf(meter);
-  return x.length === y.length && compareBytes(x, y, m.work) === 0;
+  return x.length === y.length && compareBytes(x, y, RequestWork.budget(m)) === 0;
 }
 
 /** Fresh copies of every field. No returned array changes the request or a later inspection. */
@@ -421,7 +425,7 @@ function coordinate(m: RequestWork, size: Size, value: unknown): Uint8Array | nu
   RequestWork.supply(m, length);
   const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
   const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
-  Work.copy(m.work, length);
+  Work.copy(RequestWork.budget(m), length);
   return new Uint8Array(new Uint8Array(buffer, offset, length));
 }
 
@@ -452,6 +456,7 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   const cutoffs: unknown = input.cutoffs;
   if (!Array.isArray(cutoffs)) return INVALID;
   const count: number = cutoffs.length;
+  if (!Number.isInteger(count) || count < 0) return INVALID;
   if (count > MAX_CUTOFFS) throw new ExecutionLimit(`a request exceeds ${MAX_CUTOFFS} cutoffs`);
   size.add(headSize(count));
   const cuts: Cut[] = [];
@@ -465,7 +470,8 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
     if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return INVALID;
     if (typeof time !== "bigint" || typeof untimed !== "boolean") return INVALID;
     size.add(3 + integerSize(m, time));
-    const cut = Object.freeze({ op, time, untimed });
+    // Host −0 and 0 both denote op 0. Inspection must match decoding.
+    const cut = Object.freeze({ op: op === 0 ? 0 : op, time, untimed });
     if (i > 0 && compareCuts(m, cuts[i - 1]!, cut) >= 0) return INVALID;
     cuts.push(cut);
   }
@@ -478,9 +484,9 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   if (typeof index !== "string" || !INDEXES.has(index)) return INVALID;
   size.add(1 + index.length);
 
-  const schema = keySchema(m.value, index, key);
+  const schema = keySchema(RequestWork.valueMeter(m), index, key);
   if (schema === null) return INVALID;
-  const pair = encodeValuePair(key, m.value).bytes;
+  const pair = encodeValuePair(key, RequestWork.valueMeter(m)).bytes;
   size.add(pair.length);
 
   const out = new Out(size.total);
@@ -545,11 +551,11 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
   let input = new Uint8Array(buffer, offset, length);
   const shared = isSharedArrayBuffer(buffer);
   if (shared) {
-    Work.copy(m.work, length);
+    Work.copy(RequestWork.budget(m), length);
     input = new Uint8Array(input);
   }
 
-  if (!framed(input, m.work)) return NOT_ENCODED;
+  if (!framed(input, RequestWork.budget(m))) return NOT_ENCODED;
   const r = new Reader(input);
   const items = r.arrayHead();
   if (items === null || items === 0 || r.textOrNull() !== REQUEST_DOMAIN) return NOT_ENCODED;
@@ -597,12 +603,12 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
   const index = r.textOrNull();
   if (index === null || !INDEXES.has(index)) return INVALID;
 
-  const decoded = decodeValuePair(input.subarray(r.position), undefined, m.value);
+  const decoded = decodeValuePair(input.subarray(r.position), undefined, RequestWork.valueMeter(m));
   if (!decoded.ok) return INVALID;
-  const schema = keySchema(m.value, index, decoded.value);
+  const schema = keySchema(RequestWork.valueMeter(m), index, decoded.value);
   if (schema === null) return INVALID;
 
-  if (!shared) Work.copy(m.work, length);
+  if (!shared) Work.copy(RequestWork.budget(m), length);
   return {
     ok: true,
     request: construct(
