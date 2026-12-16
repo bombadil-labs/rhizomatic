@@ -18,13 +18,14 @@ A reader cannot reconstruct an unobserved interval from two endpoints.
 **Now on `alg2` · Unit 2 · Carry a signed claim over AT.**
 The [specification](spec/alg2/README.md) and [offline handoff](vectors/alg2/handoff.md)
 have passed [design review](docs/alg2/validation.md). The [local trial](typescript/trials/pds/REPORT.md)
-recovered the signed file inline and through a separate blob download.
-The same 8 MiB assertion reached a reader only after raising the
-server’s upload limit. A failed extra proof now blocks the selected
+recovered a 278-octet signed file from inline records and a separate
+32,970-octet signed file whose body required a blob download.
+An 8 MiB assertion reached the reader only after the server’s
+upload limit increased. A failed extra proof now blocks the selected
 export while leaving the verified signer visible. Next, hold size
 fixed. Can a server change the media type or remember a different
 one from an earlier upload?
-[2.8 · Media handling](docs/alg2/2-8-media.md) awaits design review.
+[2.8 · Media handling](docs/alg2/2-8-media.md) is the agreed build brief.
 
 ## Units and slices
 

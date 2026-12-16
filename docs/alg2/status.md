@@ -1279,3 +1279,18 @@ pending blob still has its first media type. Test both with the
 earlier successful Large delivery as a control. Keep retry separate.
 Include the download ceiling in the service request check and show
 the setting argument in the launch example, as Fable noted.
+
+## 2.8 · Media handling agreed
+
+Fable 5.2 reviewed `37685ef9` and agreed to the [media trial](2-8-media.md)
+and [record cases §7](../../vectors/alg2/at-records.md#7-media-type-at-a-fixed-length).
+Its roadmap agreement applies with the correction above the unit table.
+A and P gave the 278-octet file. Large and Proof gave a different
+32,970-octet file. Chapter 17 fixes the carrier form by member length.
+
+Fable independently derived all four members’ identifiers. With the
+locked blob store code offline it observed both DICM detections and
+a matching upload reply followed by a stored media type conflict.
+The next trial checks what reaches the client over HTTP. Keep the
+accounts separate and check the request type for each upload. Only
+the later conflict can show that earlier metadata affected the write.

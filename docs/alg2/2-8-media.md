@@ -1,6 +1,6 @@
 # 2.8 · Can this host carry these exact bytes?
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
 Hold the size fixed. Change four bytes in a Text, then separately
 change the history of an upload. Can a reader distinguish a changed
 descriptor from a failed write after a matching descriptor?
