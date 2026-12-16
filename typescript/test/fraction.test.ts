@@ -328,3 +328,53 @@ describe("every operation propagates the stop with no result", () => {
     });
   }
 });
+
+describe("observing work cannot change the checked bytes or the remaining budget", () => {
+  test("hashing cannot invoke a counter setter between decode and address calculation", () => {
+    const bytes = new Uint8Array(A);
+    const work = new Work();
+    Object.defineProperty(work, "hashed", { get: () => 0, set: () => bytes.fill(0) });
+    const result = decodeAssertion(bytes, h(A_REF), work);
+    assert.ok(result.ok);
+    assert.deepEqual(bytes, A);
+  });
+
+  test("verification returns the exact proof it checked even with a counter setter", () => {
+    const proof = new Uint8Array(P);
+    const work = new Work();
+    Object.defineProperty(work, "verifications", { get: () => 0, set: () => proof.fill(0) });
+    const result = verifyProof(A, proof, work);
+    assert.ok(result.ok);
+    assert.deepEqual(result.proof, P);
+    assert.ok(verifyProof(A, result.proof).ok);
+  });
+
+  test("invalid widths cannot reduce the charge or disable the limit", () => {
+    const work = new Work();
+    assert.ok(decodeAssertion(EXACT, undefined, work).ok);
+    for (const width of [-1, 0, NaN, 0.5]) {
+      assert.throws(() => Work.chargeFraction(work, width, 1), TypeError);
+      assert.throws(() => Work.chargeFraction(work, 1, width), TypeError);
+    }
+    assert.equal(work.fractions, 1_048_576);
+    limited(() => decodeAssertion(one("01", "01"), undefined, work));
+  });
+
+  test("signing and verifying share the supplied budget and charge each body once", () => {
+    const work = new Work();
+    const signed = signAssertion(HALF, "author", SEED_K, work);
+    assert.ok(signed.ok);
+    assert.equal(work.fractions, 524_288);
+    assert.ok(verifyProof(HALF, signed.proof, work).ok);
+    assert.equal(work.fractions, 1_048_576);
+    limited(() => verifyProof(HALF, signed.proof, work));
+    limited(() => signAssertion(HALF, "author", SEED_K, work));
+  });
+
+  test("shadowing the reported charge cannot refill a spent meter", () => {
+    const work = new Work();
+    assert.ok(decodeAssertion(EXACT, undefined, work).ok);
+    Object.defineProperty(work, "fractions", { value: 0, writable: true });
+    limited(() => decodeAssertion(one("01", "01"), undefined, work));
+  });
+});

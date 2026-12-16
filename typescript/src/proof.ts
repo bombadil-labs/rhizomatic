@@ -110,11 +110,11 @@ export function checkShape(
   work: Work = new Work(),
 ): VerifyResult {
   if (!equal(shape.ref, ref)) return { ok: false, reason: "address-mismatch" };
-  work.verifications += 1;
+  Work.verify(work);
   if (!ed25519Predicate(shape.signer, signingMessage(shape.signer, ref), shape.signature)) {
     return { ok: false, reason: "invalid-proof" };
   }
-  work.copied += proofBytes.length;
+  Work.copy(work, proofBytes.length);
   return {
     ok: true,
     ref: new Uint8Array(ref),

@@ -114,7 +114,7 @@ export function encodeFile(
   const stable = snapshotList(members, work);
   if (stable.some((member) => member.length === 0)) throw new TypeError("a member must not be empty");
   const bytes = writeSet(distinct(stable, work), work);
-  work.hashed += bytes.length;
+  Work.hash(work, bytes.length);
   return { bytes, digest: sha256(bytes) };
 }
 
@@ -134,7 +134,7 @@ function writeSet(sorted: readonly Uint8Array[], work: Work): Uint8Array {
   writer.head(4, 4).text(FILE_DOMAIN).head(0, GENERATION).text(PROFILE).head(4, sorted.length);
   for (const member of sorted) writer.stableBstr(member);
   const bytes = writer.finish();
-  work.copied += bytes.length;
+  Work.copy(work, bytes.length);
   return bytes;
 }
 
@@ -147,7 +147,7 @@ function snapshotList(items: readonly Uint8Array[], work: Work): Uint8Array[] {
     if (!(item instanceof Uint8Array)) throw new TypeError("each entry must be a Uint8Array");
     checkSize(item);
     copies.push(new Uint8Array(item));
-    work.copied += item.length;
+    Work.copy(work, item.length);
   }
   return copies;
 }
@@ -187,13 +187,13 @@ function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, w
     views.push(member);
   }
   // Step 4: the digest of the whole input, and the pin.
-  work.hashed += bytes.length;
+  Work.hash(work, bytes.length);
   const digest = sha256(bytes);
   if (expectedDigest !== undefined && !equal(digest, expectedDigest)) {
     return { ok: false, reason: "address-mismatch" };
   }
   const members = views.map((view) => {
-    work.copied += view.length;
+    Work.copy(work, view.length);
     return new Uint8Array(view);
   });
   return { ok: true, digest, members };
@@ -268,7 +268,7 @@ export function exportClaim(
   if (!(bodyBytes instanceof Uint8Array)) throw new TypeError("the body must be a Uint8Array");
   checkSize(bodyBytes);
   const body = new Uint8Array(bodyBytes);
-  work.copied += body.length;
+  Work.copy(work, body.length);
   const head = readHead(body, work);
   if (!head.ok || head.domain !== ASSERTION_DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
@@ -285,8 +285,8 @@ export function exportClaim(
   }
   if (!author) return { ok: false, reason: "unavailable" };
   const bytes = writeSet(distinct([body, ...selection], work), work);
-  work.hashed += bytes.length;
-  work.retained += bytes.length;
+  Work.hash(work, bytes.length);
+  Work.retain(work, bytes.length);
   return { ok: true, bytes, digest: sha256(bytes) };
 }
 
@@ -353,7 +353,7 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
         let named = proofs.get(key);
         if (named === undefined) proofs.set(key, (named = new Map()));
         // Keyed by the complete octets: exact equality, never a digest alone.
-        work.copied += member.length;
+        Work.copy(work, member.length);
         const identity = hex(member);
         if (!named.has(identity)) named.set(identity, { bytes: member, shape: shape! });
       }
@@ -366,7 +366,7 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
     compareBytes(a.bytes, b.bytes, work),
   );
   const keep = (bytes: Uint8Array): Uint8Array => {
-    work.retained += bytes.length;
+    Work.retain(work, bytes.length);
     return new Uint8Array(bytes);
   };
   if (found.kind === "absent") {

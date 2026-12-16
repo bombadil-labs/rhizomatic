@@ -97,29 +97,65 @@ export function stableBytes(bytes: Uint8Array): Uint8Array {
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
- * Work charged by the assertion, proof and file operations (02 §4, 16 §5). Each field only grows.
- * A caller passes a fresh meter to observe one call; the default meter is discarded. A meter
- * passed to several calls shares its remaining fraction budget among them.
+ * One meter per operation unless the caller shares a budget across calls.
+ * Use private fields for updates. Reading or writing a caller-defined property
+ * here could run code between checking bytes and hashing or retaining them.
  */
 export class Work {
-  /** Units charged to fraction reduction checks, cumulative. Never above FRACTION_BUDGET. */
-  fractions = 0;
-  /** Octets examined by framing, including every argument and string octet. */
-  framed = 0;
-  /** Items counted by framing. */
-  items = 0;
-  /** Member comparisons, and the octets they examined. */
-  comparisons = 0;
-  compared = 0;
-  /** Octets copied out of input or into output. */
-  copied = 0;
-  /** Octets hashed with SHA-256. */
-  hashed = 0;
-  /** Assertion bodies decoded, and proofs given to the Ed25519 predicate. */
-  bodies = 0;
-  verifications = 0;
-  /** Octets held by a returned result. */
-  retained = 0;
+  #fractions = 0;
+  #framed = 0;
+  #items = 0;
+  #comparisons = 0;
+  #compared = 0;
+  #copied = 0;
+  #hashed = 0;
+  #bodies = 0;
+  #verifications = 0;
+  #retained = 0;
+
+  /** Units spent before reduction, including pairs that prove unreduced. */
+  get fractions() { return this.#fractions; }
+  /** Octets and items examined by framing. */
+  get framed() { return this.#framed; }
+  get items() { return this.#items; }
+  /** Member comparisons and octets examined. */
+  get comparisons() { return this.#comparisons; }
+  get compared() { return this.#compared; }
+  /** Octets copied, hashed with SHA-256 or retained in a result. */
+  get copied() { return this.#copied; }
+  get hashed() { return this.#hashed; }
+  get retained() { return this.#retained; }
+  /** Assertion bodies decoded and proofs given to the Ed25519 predicate. */
+  get bodies() { return this.#bodies; }
+  get verifications() { return this.#verifications; }
+
+  /** Each width is positive. Bound both factors before multiplying. */
+  static chargeFraction(work: Work, a: number, b: number): void {
+    if (!Number.isSafeInteger(a) || a < 1 || !Number.isSafeInteger(b) || b < 1) {
+      throw new TypeError("fraction widths must be positive safe integers");
+    }
+    const remaining = FRACTION_BUDGET - work.#fractions;
+    if (a > remaining || b > remaining || a * b > remaining) {
+      throw new ExecutionLimit(`a fraction check exceeds the budget of ${FRACTION_BUDGET} units`);
+    }
+    work.#fractions += a * b;
+  }
+
+  static frame(work: Work, octets: number, items: number): void {
+    work.#framed += octets;
+    work.#items += items;
+  }
+
+  static compare(work: Work, octets: number): void {
+    work.#comparisons++;
+    work.#compared += octets;
+  }
+
+  static copy(work: Work, octets: number): void { work.#copied += octets; }
+  static hash(work: Work, octets: number): void { work.#hashed += octets; }
+  static retain(work: Work, octets: number): void { work.#retained += octets; }
+  static decodeBody(work: Work): void { work.#bodies++; }
+  static verify(work: Work): void { work.#verifications++; }
 }
 
 /**
@@ -134,6 +170,7 @@ export class Work {
  */
 export function framed(bytes: Uint8Array, work: Work = new Work()): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let items = 0;
   let outstanding = 1;
   let bignum = false; // the next item is the magnitude of a bignum tag
   let at = 0;
@@ -141,7 +178,7 @@ export function framed(bytes: Uint8Array, work: Work = new Work()): boolean {
     while (outstanding > 0) {
       if (at >= bytes.length) return false;
       outstanding -= 1;
-      work.items += 1;
+      items++;
       const major = bytes[at]! >> 5;
       const info = bytes[at]! & 0x1f;
       at += 1;
@@ -189,17 +226,16 @@ export function framed(bytes: Uint8Array, work: Work = new Work()): boolean {
     }
     return at === bytes.length;
   } finally {
-    work.framed += at;
+    Work.frame(work, at, items);
   }
 }
 
 /** Unsigned octet order, proper prefix first. Charges the octets examined. */
 export function compareBytes(a: Uint8Array, b: Uint8Array, work: Work = new Work()): number {
   const n = Math.min(a.length, b.length);
-  work.comparisons += 1;
   let i = 0;
   while (i < n && a[i] === b[i]) i += 1;
-  work.compared += i < n ? i + 1 : i;
+  Work.compare(work, i < n ? i + 1 : i);
   if (i < n) return a[i]! - b[i]!;
   return a.length - b.length;
 }

@@ -8,7 +8,6 @@ import { createHash } from "node:crypto";
 import {
   equal,
   ExecutionLimit,
-  FRACTION_BUDGET,
   framed,
   MAX_OCTETS,
   Reader,
@@ -253,7 +252,7 @@ function contextual(kind: Target["kind"]): boolean {
  */
 function reduced(n: bigint, d: bigint, work: Work): boolean {
   if (d <= 0n) return false;
-  charge(work, width(n), width(d));
+  Work.chargeFraction(work, width(n), width(d));
   let a = n < 0n ? -n : n;
   let b = d;
   while (b !== 0n) [a, b] = [b, a % b];
@@ -264,16 +263,7 @@ function reduced(n: bigint, d: bigint, work: Work): boolean {
 function width(z: bigint): number {
   // Hexadecimal conversion of a BigInt is linear in its size: no decimal, no repeated shifts.
   const digits = (z < 0n ? -z : z).toString(16).length;
-  return (digits + 1) >> 1;
-}
-
-/** Compares before accumulating, so a large product never reaches the counter. */
-function charge(work: Work, a: number, b: number): void {
-  const remaining = FRACTION_BUDGET - work.fractions;
-  if (a > remaining || b > remaining || a * b > remaining) {
-    throw new ExecutionLimit(`a fraction check exceeds the budget of ${FRACTION_BUDGET} units`);
-  }
-  work.fractions += a * b;
+  return Math.ceil(digits / 2);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -339,10 +329,10 @@ export function bound(r: Reader, count: number): boolean {
  * passed: the layout and values, then the Ref of the complete input. No expected Ref.
  */
 export function acceptBody(bytes: Uint8Array, r: Reader, count: number, work: Work = new Work()): DecodeResult {
-  work.bodies += 1;
+  Work.decodeBody(work);
   const body = count === 8 ? readBody(r, work) : null;
   if (body === null) return { ok: false, reason: "invalid-body" };
-  work.hashed += bytes.length;
+  Work.hash(work, bytes.length);
   return { ok: true, body, ref: sha256(bytes) };
 }
 
