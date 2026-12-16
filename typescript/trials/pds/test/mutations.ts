@@ -1,0 +1,130 @@
+// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge". Each runs in a
+// disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
+// checkout's witness by absolute URL, one exact text in the copy is replaced, and the controls run
+// under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
+// its sources are hashed before and after to show that. A baseline copy runs first and must pass.
+//
+//   node test/mutations.ts      exit 0 when the baseline passes and every mutant fails as named
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TRIAL = fileURLToPath(new URL("../", import.meta.url));
+const WITNESS = new URL("../../../", import.meta.url).href;
+const TIMEOUT_MS = 180_000;
+
+interface Mutation {
+  readonly name: string;
+  readonly file: string;
+  readonly from: string;
+  readonly to: string;
+  /** The control that must fail. */
+  readonly control: string;
+}
+
+const MUTATIONS: readonly Mutation[] = [
+  {
+    name: "accept an oversized chunked reply",
+    file: "src/http.ts",
+    from: 'if (received > MAX_BODY) return fail("body-overflow"); // MUTATION:oversized-chunked',
+    to: 'if (received > MAX_BODY && res.headers["content-length"] !== undefined) return fail("body-overflow");',
+    control: "one more octet chunked without a length stops without a delivery",
+  },
+  {
+    name: "ignore an acknowledgment CID",
+    file: "src/xrpc.ts",
+    from: 'if (cid !== member.cid) return unresolved("wrong-cid"); // MUTATION:ignore-ack-cid',
+    to: "",
+    control: "an acknowledgment with the wrong CID is an unresolved write, not retried",
+  },
+  {
+    name: "substitute the prepared A when its read fails",
+    file: "src/xrpc.ts",
+    from: "continue; // MUTATION:fill-gap",
+    to: "const fx = __fixture(); if (read.key === fx.A.key) members.push(fx.A.bytes); continue;",
+    control: "P alone while the required A read fails: P stays pending and nothing exports",
+  },
+  {
+    name: "reuse the previously read A after the repost read fails",
+    file: "src/xrpc.ts",
+    from: "continue; // MUTATION:fill-gap",
+    to: "const earlier = readLog.find((r) => r.ok && r.key === read.key); if (earlier?.ok) members.push(earlier.member); continue;",
+    control: "after a complete first recovery, a failed repost read leaves P + repost pending",
+  },
+];
+
+function sourceDigest(): string {
+  const hash = createHash("sha256");
+  for (const dir of ["src", "test"]) {
+    for (const name of readdirSync(join(TRIAL, dir)).sort()) {
+      hash.update(`${dir}/${name}\0`).update(readFileSync(join(TRIAL, dir, name)));
+    }
+  }
+  return hash.digest("hex");
+}
+
+/** A disposable copy with the witness path made absolute. */
+function copy(): string {
+  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-pds-mutant-"));
+  cpSync(join(TRIAL, "src"), join(dir, "src"), { recursive: true });
+  cpSync(join(TRIAL, "test"), join(dir, "test"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), '{"type":"module","private":true}\n');
+  const bridge = join(dir, "src/witness.ts");
+  const text = readFileSync(bridge, "utf8");
+  writeFileSync(bridge, text.replaceAll('"../../../', `"${WITNESS}`).replace("new URL(\"../../../\", import.meta.url)", `new URL("${WITNESS}")`));
+  return dir;
+}
+
+function apply(dir: string, m: Mutation): void {
+  const path = join(dir, m.file);
+  const text = readFileSync(path, "utf8");
+  if (text.split(m.from).length !== 2) throw new Error(`${m.name}: the target text is not present exactly once`);
+  const mutated = text.replace(m.from, m.to);
+  // A mutant that reads the prepared fixture needs its import.
+  writeFileSync(path, m.to.includes("__fixture") ? `import { checkFixture as __fixture } from "./fixture.ts";\n${mutated}` : mutated);
+}
+
+function controls(dir: string): { exit: number | null; failed: string[]; timedOut: boolean } {
+  const run = spawnSync(
+    process.execPath,
+    ["--max-old-space-size=512", "--test", "--test-concurrency=4", "--test-reporter=tap", "test/controls.test.ts"],
+    { cwd: dir, env: {}, encoding: "utf8", timeout: TIMEOUT_MS, maxBuffer: 16 * 1_048_576 },
+  );
+  const failed = [...run.stdout.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((m) => m[1]!.trim());
+  return { exit: run.status, failed, timedOut: run.error !== undefined };
+}
+
+const before = sourceDigest();
+let ok = true;
+const baseline = copy();
+try {
+  const result = controls(baseline);
+  const pass = result.exit === 0 && result.failed.length === 0;
+  ok &&= pass;
+  console.log(`baseline: ${pass ? "PASS" : "FAIL"} exit=${result.exit} failed=${JSON.stringify(result.failed)}`);
+} finally {
+  rmSync(baseline, { recursive: true, force: true });
+}
+for (const m of MUTATIONS) {
+  const dir = copy();
+  try {
+    apply(dir, m);
+    const result = controls(dir);
+    const named = result.exit !== 0 && result.failed.includes(m.control);
+    ok &&= named && !result.timedOut;
+    console.log(
+      `mutant "${m.name}": ${named ? "KILLED" : "SURVIVED"} exit=${result.exit} timedOut=${result.timedOut}\n` +
+        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|transport failures|reply and record|recovery keeps)/.test(f)).join(" | ")}`,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const after = sourceDigest();
+console.log(`checkout sources unchanged: ${before === after} (${before.slice(0, 16)})`);
+ok &&= before === after;
+process.exitCode = ok ? 0 : 1;

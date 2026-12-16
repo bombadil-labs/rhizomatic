@@ -1,0 +1,172 @@
+# Run report · trial 2.5
+
+Recorded on 2026-12-15 by Opus 5.5 on the owner's Linux machine (WSL2,
+kernel 6.18). The base is `alg2` at `88192cfb`. The report contains no
+token, password, private key or raw account response. The DIDs below
+belong to accounts that were destroyed with their runs.
+
+## Versions and install
+
+| Item | Value |
+|---|---|
+| Node for the trial and controls | v24.14.0 (npm 11.9.0) |
+| @atproto/pds | 0.7.1, unmodified |
+| better-sqlite3 | 12.11.1, built offline under `unshare -rn` with npm's node-gyp, `--nodedir` of v24.14.0, `-j 2` |
+| @did-plc/lib | 1.0.0 (also a dependency of the PDS) |
+| `npm ci --ignore-scripts` | exit 0, 404 packages |
+| `npm audit signatures` | exit 0: 404 packages have verified registry signatures, 164 have verified attestations |
+
+## Isolation
+
+Inside the namespace, every run passed the checks before any service
+started:
+
+- The only interface was `lo`, and `lo` was the only interface up.
+- There were 0 IPv4 routes and 0 IPv6 routes off loopback.
+- The connection to 192.0.2.1 failed with `ENETUNREACH`.
+- The run's process was PID 1.
+
+When `inner.ts` runs on the host, it exits 3 with the failure
+`network isolation check failed: no service started`. The reason is
+`an interface other than loopback exists` (the host has `eth0` and
+`lo`). The outside probe did not run.
+
+Forced timeout (`--hang --timeout-ms 15000`, then `20000` in `npm test`):
+the services became healthy and were held. At the deadline, 3 processes
+named the run directory. SIGTERM did not end unshare. The SIGKILL 5
+seconds later did. Then the directory was removed, and 0 processes
+remained. Exit 1, as the command requires for a timeout.
+
+## Two runs from empty state
+
+`npm run trial -- --runs 2`: exit 0. Both runs passed all 18 expected
+checks in order. Each run took about 2.2 s, and the service started in
+about 1.5 s (60 s allowed). Each run had fresh secrets, fresh accounts
+and a new directory. Each directory was removed, and no process was
+left.
+
+Run 1 used the first repository `did:plc:ikzsrdtl6f4wsypd5jtz4pnb` and
+the second repository `did:plc:ow5tcmzxijuasyx5usr5b7l4`. Run 2 used
+different DIDs. The service never answered with an unexpected
+status. Each acknowledgment counted only after the exact URI and CID
+matched.
+
+| Step | Repo | Member | Result | Octets sent / received |
+|---|---|---|---|---|
+| createRecord | first | P | acknowledged, CID `bafyreidojqf3…v7zku` | 448 / 335 |
+| getRecord | first | P | admitted proof, before A existed | 0 / 494 |
+| createRecord | first | A | acknowledged, CID `bafyreibkvuqt…6icuy` | 328 / 335 |
+| getRecord | first | A | admitted body | 0 / 375 |
+| createRecord | second | A | acknowledged, same CID | 328 / 335 |
+| getRecord | second | A | admitted body, same member and CID | 0 / 375 |
+
+These are the SHA-256 digests of the raw getRecord bodies from run 1.
+Each reply names its own DID, so the digests change between runs.
+The octet counts do not.
+
+| Read | Octets | SHA-256 |
+|---|---|---|
+| P at first | 494 | `1c2106c51d59bb0688bbe9c859fb3b9633193ec432bb6a6b1f01ee38cdfdb1df` |
+| A at first | 375 | `e40f8457f29d8ca51259e95f9bb66ef0c6738e11fe8aafecfebead6ec3315e8f` |
+| A at second | 375 | `b3d11f18183ff692d5a62c37a59bf8fa884743183cd619e91454f28d915c395d` |
+
+Recoveries in each run. Each uses only the admitted bytes of the
+named reads:
+
+| Selection | Sources | Result |
+|---|---|---|
+| P@first | first | No body, no signer, author null, 1 pending, no file |
+| P@first + A@first | first, first | K verified, author true, 278-octet file `29ee20fc…a2bfa` |
+| P@first + A@second | first, second | The same file and signer |
+| P@first + A@first + A@second | first, first, second | The same file and signer |
+| A@second alone | second | Body, no signer, author false, no file |
+| P@first, separate lookup | first | Pending. The union of the two separate lookups gives no signer. |
+
+The strict control was run after A's write succeeded in the second
+repository, in the same session. It requested `validate: true` for P
+at P's unused key. The result was HTTP 400 with error code
+`InvalidRequest` and the message
+`Unknown lexicon type: pub.rhizomatic.object2p1`. This is the expected
+message. The control says nothing about vacancy.
+
+Witness counters per run (`Work`, which excludes CID strings): framed
+5,510, copied 9,678, hashed 4,980, retained 3,002, bodies 9,
+verifications 6.
+
+## Observed service details (not format requirements)
+
+- The getRecord value dropped the final base64 padding of P's `$bytes`.
+  17 §2 accepts that spelling. A has no padding to drop.
+- Each acknowledgment returned `validationStatus: "unknown"` and a
+  commit revision. The revisions were kept apart, for example
+  `3n4qyyugols26` for P in run 1. No inclusion was checked. Each
+  delivery keeps `inclusion: "unproven"`.
+- Every reply of the service passed the media-type and identity-encoding
+  checks of the transport.
+- The PDS posted two genesis operations to the stand-in and read no
+  DID documents. Its SSRF-protected resolver does not reach plain-HTTP
+  loopback. In the service's code, account creation logs that failure
+  and continues.
+- With dev mode off, the service refuses to start with a `localhost`
+  hostname: `Resource URL must use the https scheme`. The trial uses the
+  hostname `pds.test`, and no request is sent to it. The service
+  reserves the handles `alpha` and `beta`, so the accounts are
+  `trialfirst` and `trialsecond`.
+
+## Controls and mutations
+
+`npm test` exit 0: 24 tests, 24 pass. 22 are the control table,
+through the trial's own client and a local control server on
+127.0.0.1. The other 2 are the host refusal and the forced timeout. The
+deadline cases wait for the real 10-second deadline.
+
+| Control | Observed |
+|---|---|
+| Acknowledgment with wrong URI, with wrong CID | `unresolved` with `wrong-uri` and with `wrong-cid`. 1 request each, no retry. |
+| Valid reply chunked without a length, padded to exactly 1,048,576 octets | The same A admitted |
+| One more octet: declared, oversized declared length, chunked, close-delimited | `declared-too-large` ×2, `body-overflow` ×2, no delivery |
+| Dripping body | `deadline` after about 10.0 s, 1 request |
+| Headers above 16 KiB | `header-overflow` |
+| Short body, no response, redirect, wrong media type, gzip, 203 with valid bytes | `incomplete`, `deadline`, `status`, `media-type`, `content-encoding`, `status`. 1 request each, no follow-up. |
+| Repeated `value`, wrong URI | Reply `unavailable` |
+| Duplicate `data` inside the record | `invalid-record` |
+| P alone while A's read fails | P pending, 1 gap, no file |
+| First recovery complete, then the repost read fails | P + repost: no body, no signer, author null, no file |
+
+`npm run mutations` exit 0. The baseline copy passed. The command
+killed each mutant, and the named control failed for each one. The
+copies were made outside the repository, run with
+`--max-old-space-size=512`, at most 4 workers and a 180-second
+timeout. The checkout's sources hashed the same before and after.
+
+| Mutation | Named control that failed |
+|---|---|
+| Accept an oversized chunked reply | One more octet chunked without a length (and the close-delimited case) |
+| Ignore an acknowledgment CID | Acknowledgment with the wrong CID |
+| Substitute the prepared A when its read fails | P alone while the required A read fails (and the repost case) |
+| Reuse the previously read A after the repost read fails | A failed repost read leaves P + repost pending (and the P-alone case) |
+
+`npm run typecheck` (the trial's TS 7.0.2 project, which includes the
+witness modules it imports): exit 0.
+
+## The ordinary witness
+
+These ran in `typescript/` under `taskset -c 0-3`:
+
+| Node | `npm ci` | `npm run check` | Claim runner on `claim.json` |
+|---|---|---|---|
+| v24.0.0 | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, output SHA-256 prefix `1a248a8d94e08265` |
+| v24.14.0 | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, the same output |
+
+## Limits
+
+- Both repositories are on one host and one service. This trial cannot
+  show recovery after an outage or any difference between hosts.
+- The identity directory is a stand-in. Nothing here supports a claim
+  about DID history, resolution or repository inclusion.
+- The namespace isolates the network only. The processes can read and
+  write the owner's files.
+- Blobs, upload limits, media detection, redirects to other hosts,
+  occupied keys and retry are out of scope.
+- The trial and its controls ran only on Node 24.14.0, as the brief
+  requires. The service does not support 24.0.0.
