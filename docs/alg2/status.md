@@ -1893,3 +1893,32 @@ row sizes to bound output before expanding it. This continues the
 [inventory](inventory.md) work on identity and query cost. Keep
 attach separate because it adds a refusal for ambiguous requested
 groups. The Unit 3 exit stays unchanged.
+
+## 3.7 · Proposed joins on supplied relations
+
+[The brief](3-7-join.md) turns each group from match into pairs
+usable by another rule. In [§13](../../vectors/alg2/relations.md#13-which-pairs-produced-the-same-answer)
+Astra worked in left order, then right order within each group.
+Each of e and e2 adds two pairs. The two singletons s and t
+supply the last two. Projecting left gives exactly the present
+match. Losing m changes the join and leaves this projection
+unchanged. The separate two-tool case uses the Text results of
+§9 and supplied local IDs. It checks the relational step only.
+Withdrawal by a correction and refusal on missing evidence
+remain part of the Unit 3 exit.
+
+An independent Python encoder first reproduced the 290 and 179
+octets and digests for the two §12 inputs. Encode the pair type
+with fields left and right around the two row types. A direct
+nested comparison gave the pair positions, then the five
+standalone joins took 483, 361, 239, 485 and 139 octets. The
+two projections to Text triples took 83 and 72 octets. Hash
+each complete item as in chapter 05.
+
+Size the group before allocating pairs. With two one-field
+Time schemas, the result costs seven nodes plus five per pair.
+With a List of f Bools opposite one Time, the base costs eight
+nodes and each pair costs 5 + f. The largest fitting f is
+65,523 for one pair or 32,759 for two pairs repeating that list.
+Count every appearance in either operand role. Preserve the
+early stop even for a join whose logical product is enormous.

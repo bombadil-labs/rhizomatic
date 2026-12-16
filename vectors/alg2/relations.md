@@ -466,3 +466,75 @@ Tool labels and matching groups do not enter the result bytes.
 | s, t | 126 | `65d176946a8dc8e09ae4f755b329ad91114b9ad4cd4fc56a2f2c7ca941f950e8` |
 | r, e, e2, u, b | 239 | `bd67a4b6e16b01715b96365cb9291dbe703a2574308d4ab9369cfb2121cf11cb` |
 | no tool rows | 75 | `1b2e817a81b6b99ace677a7e1fcc181d2c20afbcc4851a02d80b75b70129eb9f` |
+
+## 13. Which pairs produced the same answer?
+
+Join [the §12 relations](#12-which-mappings-still-support-a-match)
+on the same keys. Each result is the named record with left the
+whole tool row and right the whole mapping row. Order by left,
+then right. Tool labels below still stand for entire rows.
+
+| Output position | Tool | Mapping id | Input positions (left, right) |
+|---:|---|---|---|
+| 0 | e | m | (1,0) |
+| 1 | e | q | (1,3) |
+| 2 | e2 | m | (2,0) |
+| 3 | e2 | q | (2,3) |
+| 4 | s | n | (3,1) |
+| 5 | t | p | (4,2) |
+
+The three misses r, u and b have their distinct requested keys
+and empty groups. None contributes a pair. Project the join to
+row.left. The four rows e, e2, s and t have contributors [0,1],
+[2,3], [4] and [5] respectively. This gives the same 194 octets
+as the initial present match in §12. Projecting the join instead
+to row.right gives the original mappings, with contributors
+[0,2], [4], [5] and [1,3] for m, n, p and q.
+
+- Remove m. The pairs are (e,q), (e2,q), (s,n), (t,p), with
+  input positions (1,2), (2,2), (3,0), (4,1). Projecting left
+  still gives the same four rows. Trace e2 through contributor
+  [1] to tool position 2 and mapping position 2, now q alone.
+- Remove q as well. Only (s,n) and (t,p) remain. Projecting left
+  gives the 126 octets of §12.
+- Separately replace m by m2 as in §12. Every position in the
+  initial table stays fixed. Pairs 0 and 2 now contain m2.
+- Deliver the initial inputs in reverse order with e, m and q
+  repeated. The same six pairs and all their links return.
+  An empty input on either side gives the same typed empty join.
+
+Each digest covers the standalone [typed set](../../spec/alg2/05-typed-bytes.md#1-one-value)
+of joined rows before projection. The links stay outside the bytes.
+
+| Mapping ids with all seven tool rows | Octets | SHA-256 |
+|---|---:|---|
+| m, n, p, q | 483 | `cc4f9e6fcb2113e9a8cf4f98af386801ad91bd9723096d1cbba448110b84e813` |
+| n, p, q | 361 | `2cd3978543aa3aaa70191aa428a908cfb7b558ea9a9ddf1c31c16f4650683e21` |
+| n, p | 239 | `f555e29410f9a28ace00e6e7b5a06993cc9ed2d6bb9b9d9665d33d26d8e94018` |
+| m2, n, p, q | 485 | `a0d340464762ec2ec09d41088462c0e2520fd6345af12c6f15e7cf14f9c84ea9` |
+| none | 139 | `5d980b9faf868c23e04eaa3133f39d15d4fb3912ffdfe847fa421e6ba4371913` |
+
+### Two tools on supplied rows
+
+Isolate the matching step of [pressure test 1](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary).
+Start again with e, s and b from [§9](#9-build-a-mapping-key-from-a-different-schema).
+Here result is the tuple (Text, Text), so s says "block".
+Add a field source Text containing the label "e", "s" or "b".
+Supply only m and n from §12. These Text ids are local examples.
+The rows say nothing about authorship, corrections or coverage.
+
+Join on the same whole key. Then project each pair to a named
+record with three Text fields in this order.
+
+    mapping = row.right.id
+    source  = row.left.source
+    value   = row.left.result[1]
+
+| Mappings | Triples in order | Unmatched sources | Octets of triple set | SHA-256 |
+|---|---|---|---:|---|
+| m, n | (m,e,ship), (n,s,block) | b | 83 | `b48616359558b11b542b302c94387b4de3e2dea7ed1ebd5f476642da808ceb54` |
+| m | (m,e,ship) | s, b | 72 | `3f793ae8bfb36222ffc7a1e66d2d159fa1a0f5ba6e558d32df7817cbd64b692e` |
+
+Project the triples to {value = row.value}. The two results in
+order are first "block", "ship" and then "ship" alone. Only e
+supplies "ship". An extra match for b could hide in both displays.
