@@ -45,12 +45,17 @@ const SIGNATURE_HEAD = [0x58, 0x40];
  * when the seed's key differs from the claimed author. Mode "co-sign" permits either key.
  * The mode never enters the signed bytes.
  */
-export function signAssertion(bodyBytes: Uint8Array, mode: SignMode, seed: Uint8Array): SignResult {
+export function signAssertion(
+  bodyBytes: Uint8Array,
+  mode: SignMode,
+  seed: Uint8Array,
+  work: Work = new Work(),
+): SignResult {
   if (!(bodyBytes instanceof Uint8Array)) throw new TypeError("the body must be a Uint8Array");
   if (mode !== "author" && mode !== "co-sign") throw new TypeError('the mode must be "author" or "co-sign"');
   if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new TypeError("the seed must be 32 octets");
 
-  const body = decodeAssertion(bodyBytes);
+  const body = decodeAssertion(bodyBytes, undefined, work);
   if (!body.ok) return body.reason === "address-mismatch" ? unreachable() : { ok: false, reason: body.reason };
   const signer = ed25519Signer(seed);
   if (mode === "author" && !equal(signer.key, body.body.author)) return { ok: false, reason: "author-mismatch" };
@@ -68,20 +73,20 @@ export function signAssertion(bodyBytes: Uint8Array, mode: SignMode, seed: Uint8
     ...signature,
   ]);
   // Release only a proof that satisfies 03 §3 against this same accepted body.
-  const check = checkProof(body.ref, body.body.author, proof);
+  const check = checkProof(body.ref, body.body.author, proof, work);
   if (!check.ok || !equal(check.signer, signer.key)) throw new Error("a generated proof failed its own check");
   return { ok: true, message, proof };
 }
 
 /** Checks one proposed proof against body octets, in the order of 03 §3. */
-export function verifyProof(bodyBytes: Uint8Array, proofBytes: Uint8Array): VerifyResult {
+export function verifyProof(bodyBytes: Uint8Array, proofBytes: Uint8Array, work: Work = new Work()): VerifyResult {
   if (!(bodyBytes instanceof Uint8Array) || !(proofBytes instanceof Uint8Array)) {
     throw new TypeError("the body and the proof must be Uint8Arrays");
   }
   // Step 1: accept the body and recompute its Ref, without an expected Ref.
-  const body = decodeAssertion(bodyBytes);
+  const body = decodeAssertion(bodyBytes, undefined, work);
   if (!body.ok) return body;
-  return checkProof(body.ref, body.body.author, stableBytes(proofBytes));
+  return checkProof(body.ref, body.body.author, stableBytes(proofBytes), work);
 }
 
 /** Steps 2–4 of 03 §3 against an already accepted body, given by its Ref and claimed author. */
@@ -105,11 +110,11 @@ export function checkShape(
   work: Work = new Work(),
 ): VerifyResult {
   if (!equal(shape.ref, ref)) return { ok: false, reason: "address-mismatch" };
-  work.verifications += 1;
+  Work.verify(work);
   if (!ed25519Predicate(shape.signer, signingMessage(shape.signer, ref), shape.signature)) {
     return { ok: false, reason: "invalid-proof" };
   }
-  work.copied += proofBytes.length;
+  Work.copy(work, proofBytes.length);
   return {
     ok: true,
     ref: new Uint8Array(ref),

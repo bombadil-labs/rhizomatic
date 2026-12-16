@@ -5,9 +5,18 @@
 // returned reason. A host limit or a misuse of the API throws and has no semantic result.
 
 import { createHash } from "node:crypto";
-import { equal, ExecutionLimit, framed, MAX_OCTETS, Reader, stableBytes, Work, Writer } from "./restricted.ts";
+import {
+  equal,
+  ExecutionLimit,
+  framed,
+  MAX_OCTETS,
+  Reader,
+  stableBytes,
+  Work,
+  Writer,
+} from "./restricted.ts";
 
-export { ExecutionLimit } from "./restricted.ts";
+export { ExecutionLimit, FRACTION_BUDGET } from "./restricted.ts";
 
 /** The only supported generation and profile. */
 export const GENERATION = 2;
@@ -95,8 +104,11 @@ const TARGET_FIELDS: Readonly<Record<Target["kind"], readonly string[]>> = {
 /** Thrown inside the encoder for an invalid body; caught at the API boundary. */
 class Invalid {}
 
-/** Checks a body (01 §2, 02 §2) and yields its canonical bytes and Ref. Never repairs input. */
-export function encodeAssertion(body: AssertionBody): EncodeResult {
+/**
+ * Checks a body (01 §2, 02 §2) and yields its canonical bytes and Ref. Never repairs input.
+ * Fraction checks charge the meter and throw ExecutionLimit past its budget.
+ */
+export function encodeAssertion(body: AssertionBody, work: Work = new Work()): EncodeResult {
   const value: unknown = body;
   if (!isObject(value) || value.generation !== GENERATION || value.profile !== PROFILE) {
     return { ok: false, reason: "unsupported" };
@@ -118,7 +130,7 @@ export function encodeAssertion(body: AssertionBody): EncodeResult {
     const pointers = value.pointers;
     if (!Array.isArray(pointers) || pointers.length === 0) throw new Invalid();
     out.head(4, pointers.length);
-    for (let i = 0; i < pointers.length; i += 1) encodePointer(out, pointers[i]);
+    for (let i = 0; i < pointers.length; i += 1) encodePointer(out, pointers[i], work);
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-body" };
     throw error;
@@ -127,7 +139,7 @@ export function encodeAssertion(body: AssertionBody): EncodeResult {
   return { ok: true, bytes, ref: sha256(bytes) };
 }
 
-function encodePointer(out: Writer, pointer: unknown): void {
+function encodePointer(out: Writer, pointer: unknown, work: Work): void {
   if (!isObject(pointer)) throw new Invalid();
   fields(pointer, POINTER_FIELDS);
   const { role, target, context } = pointer;
@@ -147,7 +159,7 @@ function encodePointer(out: Writer, pointer: unknown): void {
     case "number": {
       const n = integer(t.numerator);
       const d = integer(t.denominator);
-      if (!reduced(n, d)) throw new Invalid();
+      if (!reduced(n, d, work)) throw new Invalid();
       out.head(4, 3).head(0, kind).integer(n).integer(d);
       break;
     }
@@ -231,13 +243,27 @@ function contextual(kind: Target["kind"]): boolean {
   return kind === "entity" || kind === "ref" || kind === "occurrence";
 }
 
-/** A positive denominator and gcd(|n|, d) = 1. Zero is therefore (0, 1). */
-function reduced(n: bigint, d: bigint): boolean {
+/**
+ * A positive denominator and gcd(|n|, d) = 1. Zero is therefore (0, 1).
+ *
+ * After the sign check and before the first remainder, charges width(n) × width(d) to the meter
+ * (docs/alg2/2-1-fractions.md). A charge beyond the remaining budget throws ExecutionLimit and
+ * spends nothing. An accepted charge stays spent whatever the reduction finds.
+ */
+function reduced(n: bigint, d: bigint, work: Work): boolean {
   if (d <= 0n) return false;
+  Work.chargeFraction(work, width(n), width(d));
   let a = n < 0n ? -n : n;
   let b = d;
   while (b !== 0n) [a, b] = [b, a % b];
   return a === 1n;
+}
+
+/** The shortest unsigned magnitude length of z in octets, ignoring sign. Zero is one octet. */
+function width(z: bigint): number {
+  // Hexadecimal conversion of a BigInt is linear in its size: no decimal, no repeated shifts.
+  const digits = (z < 0n ? -z : z).toString(16).length;
+  return Math.ceil(digits / 2);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -248,8 +274,9 @@ function reduced(n: bigint, d: bigint): boolean {
  *
  * The first failure decides: framing and domain, binding, layout and values, then the pin.
  * The decoded body shares no memory with the input. A pin must be exactly 32 octets.
+ * Fraction checks charge the meter and throw ExecutionLimit past its budget.
  */
-export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array): DecodeResult {
+export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array, work: Work = new Work()): DecodeResult {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("the input must be a Uint8Array");
   if (expectedRef !== undefined && (!(expectedRef instanceof Uint8Array) || expectedRef.length !== 32)) {
     throw new TypeError("an expected Ref must be 32 octets");
@@ -257,10 +284,10 @@ export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array): De
   checkSize(bytes);
   bytes = stableBytes(bytes);
   if (expectedRef !== undefined) expectedRef = stableBytes(expectedRef);
-  const head = readHead(bytes);
+  const head = readHead(bytes, work);
   if (!head.ok || head.domain !== DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
-  const result = acceptBody(bytes, head.reader, head.count);
+  const result = acceptBody(bytes, head.reader, head.count, work);
   if (result.ok && expectedRef !== undefined && !equal(result.ref, expectedRef)) {
     return { ok: false, reason: "address-mismatch" };
   }
@@ -302,15 +329,15 @@ export function bound(r: Reader, count: number): boolean {
  * passed: the layout and values, then the Ref of the complete input. No expected Ref.
  */
 export function acceptBody(bytes: Uint8Array, r: Reader, count: number, work: Work = new Work()): DecodeResult {
-  work.bodies += 1;
-  const body = count === 8 ? readBody(r) : null;
+  Work.decodeBody(work);
+  const body = count === 8 ? readBody(r, work) : null;
   if (body === null) return { ok: false, reason: "invalid-body" };
-  work.hashed += bytes.length;
+  Work.hash(work, bytes.length);
   return { ok: true, body, ref: sha256(bytes) };
 }
 
 /** The fields after the binding, or null on the first layout or value violation. */
-function readBody(r: Reader): AssertionBody | null {
+function readBody(r: Reader, work: Work): AssertionBody | null {
   const author = r.fixed();
   if (author === null) return null;
   const authored = r.optionalInteger();
@@ -322,18 +349,18 @@ function readBody(r: Reader): AssertionBody | null {
   if (count === null || count === 0) return null;
   const pointers: Pointer[] = [];
   for (let i = 0; i < count; i += 1) {
-    const pointer = readPointer(r);
+    const pointer = readPointer(r, work);
     if (pointer === null) return null;
     pointers.push(pointer);
   }
   return { generation: GENERATION, profile: PROFILE, author, authored, lower, upper, pointers };
 }
 
-function readPointer(r: Reader): Pointer | null {
+function readPointer(r: Reader, work: Work): Pointer | null {
   if (r.arrayHead() !== 3) return null;
   const role = r.textOrNull();
   if (role === null || role === "") return null;
-  const target = readTarget(r);
+  const target = readTarget(r, work);
   if (target === null) return null;
   if (r.peekNull()) return { role, target, context: null };
   const context = r.textOrNull();
@@ -341,7 +368,7 @@ function readPointer(r: Reader): Pointer | null {
   return { role, target, context };
 }
 
-function readTarget(r: Reader): Target | null {
+function readTarget(r: Reader, work: Work): Target | null {
   const length = r.arrayHead();
   if (length === null || length === 0) return null;
   const kind = KINDS[r.smallUint() ?? -1];
@@ -354,7 +381,7 @@ function readTarget(r: Reader): Target | null {
     case "number": {
       const numerator = r.integer();
       const denominator = r.integer();
-      if (numerator === null || denominator === null || !reduced(numerator, denominator)) return null;
+      if (numerator === null || denominator === null || !reduced(numerator, denominator, work)) return null;
       return { kind, numerator, denominator };
     }
     case "text": {
