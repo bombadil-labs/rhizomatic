@@ -1700,8 +1700,8 @@ export class ExpressionWork {
   get checked() { return this.#checked; }
   /** Expression occurrences evaluated. An unchosen arm and a skipped operand add nothing. */
   get executed() { return this.#executed; }
-  /** Name comparisons in sorting and searching declarations, record fields and bindings, and in
-   * scanning the active option binders for a binder or a local reference. */
+  /** Name comparisons for declarations, record fields, bindings and reducers, and in scanning
+   * the active option binders for a binder or a local reference. */
   get lookups() { return this.#lookups; }
   /** Expanded type nodes of the current record type or the declared row type of values, every
    * parameter type and each type supplied to `none`, per appearance: the nodes of the shared
@@ -1722,8 +1722,8 @@ export class ExpressionWork {
   /** Rows an expand has formed, each counted as it is built. An expand that stops, at its size
    * bound or anywhere else, forms none, since it sizes the whole result before forming a row. */
   get expansions() { return this.#expansions; }
-  /** Rows a summarize has placed in its result, one per requested key, each counted as it is placed.
-   * A summarize that stops places none, since it sizes the whole result before evaluating. */
+  /** Summary rows placed in final order, one per request. Sizing, evaluation and ordering
+   * must all finish before any row is counted. */
   get summaries() { return this.#summaries; }
 
   toJSON() {
@@ -2543,6 +2543,9 @@ const OTHER_INSTRUCTIONS = [
   "call",
 ] as const;
 
+/** Every instruction tag of 11 §3, including those handled by a separate checker. */
+const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", ...OTHER_INSTRUCTIONS];
+
 const checkedOperation = Symbol("checked operation");
 /** The right side of a match, join or attach: the mode of a match, the relation operand and its
  * key expression. Both keys have the type of root. */
@@ -3086,12 +3089,15 @@ function coalesce(
   return { output, contributors: Object.freeze(contributors.map((group) => Object.freeze(group))), total };
 }
 
-/** The keys and groups that match, join and attach share. */
-interface Keyed {
-  readonly leftKeys: readonly P[];
+/** Groups of equal keys for match, join, attach and summarize. */
+interface KeyGroups {
   readonly groupKeys: readonly P[];
   readonly sorted: readonly number[];
   readonly starts: readonly number[];
+}
+
+interface Keyed extends KeyGroups {
+  readonly leftKeys: readonly P[];
 }
 
 /**
@@ -3117,12 +3123,17 @@ function keyed(
   for (let j = 0; j < rightRows.length; j += 1) {
     rightKeys.push(evaluate(rowEnv(params, rightRows[j]!, xm, budget), right.root));
   }
-  // Stable, so each group lists its right positions in ascending order.
-  const sorted = mergeSort(rightKeys.map((_, j) => j), (i, j) => element(vm, keyTy, rightKeys[i]!, rightKeys[j]!, budget));
+  return { leftKeys: Object.freeze(leftKeys), ...groupPositions(vm, keyTy, rightKeys, budget) };
+}
+
+/** One index for keyed operations and summaries. Group g occupies sorted[starts[g]..starts[g+1]). */
+function groupPositions(vm: ValueWork, keyTy: Ty, keys: readonly P[], budget: RunBudget): KeyGroups {
+  // Stable, so each group lists its input positions in ascending order.
+  const sorted = mergeSort(keys.map((_, j) => j), (i, j) => element(vm, keyTy, keys[i]!, keys[j]!, budget));
   const groupKeys: P[] = [];
   const starts: number[] = [];
   for (let s = 0; s < sorted.length; s += 1) {
-    const k = rightKeys[sorted[s]!]!;
+    const k = keys[sorted[s]!]!;
     const last = groupKeys.length - 1;
     if (last >= 0 && element(vm, keyTy, groupKeys[last]!, k, budget) === 0) continue;
     groupKeys.push(k);
@@ -3130,7 +3141,6 @@ function keyed(
   }
   starts.push(sorted.length);
   return {
-    leftKeys: Object.freeze(leftKeys),
     groupKeys: Object.freeze(groupKeys),
     sorted: Object.freeze(sorted),
     starts: Object.freeze(starts),
@@ -3557,7 +3567,7 @@ export function checkValues(
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
     if (tag !== "values") {
-      if (typeof tag === "string" && (INSTRUCTIONS as readonly string[]).includes(tag)) {
+      if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
         throw new Unimplemented(`checkValues does not take ${tag}`);
       }
       throw new Invalid();
@@ -3587,9 +3597,6 @@ export function checkValues(
     throw error;
   }
 }
-
-/** Every instruction tag of 11 §3 other than values. */
-const INSTRUCTIONS = ["where", "project", "match", "join", "attach", "expand", ...OTHER_INSTRUCTIONS.filter((t) => t !== "values")] as const;
 
 const valuesRun = Symbol("values run");
 interface ValuesRan {
@@ -3826,7 +3833,7 @@ export function checkSummary(
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
     if (tag !== "summarize") {
-      if (typeof tag === "string" && (SUMMARY_OTHERS as readonly string[]).includes(tag)) {
+      if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
         throw new Unimplemented(`checkSummary does not take ${tag}`);
       }
       throw new Invalid();
@@ -3864,9 +3871,6 @@ export function checkSummary(
     throw error;
   }
 }
-
-/** Every instruction tag of 11 §3 other than summarize. */
-const SUMMARY_OTHERS = ["where", "project", "match", "join", "attach", "expand", ...OTHER_INSTRUCTIONS.filter((t) => t !== "summarize")] as const;
 
 /**
  * Read the reducer sequence: its length first, against the room left in the result type, then
@@ -4086,26 +4090,23 @@ export function runSummary(
   const keyTy = summ.key;
   const inputKeys: P[] = [];
   for (let i = 0; i < input.length; i += 1) inputKeys.push(evaluate(rowEnv(params, input[i]!, meter, budget), summ.root));
-  // Stable, so each group lists its A positions in ascending order.
-  const sorted = mergeSort(inputKeys.map((_, i) => i), (i, j) => element(vm, keyTy, inputKeys[i]!, inputKeys[j]!, budget));
-  const groupKeys: P[] = [];
-  const starts: number[] = [];
-  for (let s = 0; s < sorted.length; s += 1) {
-    const k = inputKeys[sorted[s]!]!;
-    const last = groupKeys.length - 1;
-    if (last >= 0 && element(vm, keyTy, groupKeys[last]!, k, budget) === 0) continue;
-    groupKeys.push(k);
-    starts.push(s);
-  }
-  starts.push(sorted.length);
+  const { sorted, starts, groupKeys } = groupPositions(vm, keyTy, inputKeys, budget);
   // K's rows are distinct records of one field, so their keys ascend strictly. Walk both orders.
   const requested: number[] = new Array(m);
   let g = 0;
   for (let i = 0; i < m; i += 1) {
     const k = (domain[i] as readonly P[])[0]!;
-    let c = -1;
-    while (g < groupKeys.length && (c = element(vm, keyTy, groupKeys[g]!, k, budget)) < 0) g += 1;
-    requested[i] = g < groupKeys.length && c === 0 ? g : -1;
+    requested[i] = -1;
+    while (g < groupKeys.length) {
+      const order = element(vm, keyTy, groupKeys[g]!, k, budget);
+      if (order > 0) break;
+      if (order === 0) {
+        requested[i] = g;
+        g += 1;
+        break;
+      }
+      g += 1;
+    }
   }
   // One row per request, in K order. No reducers: the K row itself.
   const rowTy = (summ.result as { of: Ty }).of;
@@ -4146,8 +4147,8 @@ export function runSummary(
       output: payload,
       resultNodes: total,
       inputKeys: Object.freeze(inputKeys),
-      sorted: Object.freeze(sorted),
-      starts: Object.freeze(starts),
+      sorted,
+      starts,
       requested: Object.freeze(requested),
       requests: Object.freeze(requests),
     })),

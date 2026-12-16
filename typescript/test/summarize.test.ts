@@ -29,12 +29,14 @@ import {
   ExpressionWork,
   inspectValue,
   makeValue,
+  MAX_CHECK_VISITS,
   MAX_NODES,
   MAX_OPERATION_COMPONENTS,
   MAX_OPERATION_STEPS,
   runExpression,
   runOperation,
   runSummary,
+  runValues,
   SummaryRun,
   summaryType,
   Value,
@@ -221,7 +223,6 @@ const X_IN = [["budget", Rf(B_HEX)], ["report", Rf(O_HEX)], ["use", U_IN]];
 const DOMAIN_TY = record(["key", X_TY]);
 const ACT_TY = record(["ref", ref]);
 const COUNTS_TY = record(["key", X_TY], ["total", num]);
-const DOMAIN = make(set(DOMAIN_TY), [[["key", X_IN]]]);
 const NO_DOMAIN = make(set(DOMAIN_TY), []);
 const acts = (...hs: string[]) => make(set(ACT_TY), hs.map((h) => [["ref", Rf(h)]]));
 
@@ -232,6 +233,12 @@ const COUNTS = summarize("domain", "acts", QUESTION, counts("total"));
 const VALUE_DECLS: ParameterDeclaration[] = [["budget", "value", ref], ["g", "value", G_TY], ["report", "value", ref]];
 const DECLS: ParameterDeclaration[] = [["acts", "relation", set(ACT_TY)], ["domain", "relation", set(DOMAIN_TY)], ...VALUE_DECLS];
 const VALUE_ARGS: Binding[] = [["report", O], ["budget", BUDGET], ["g", G]];
+// Use the output of instruction 26 directly as the domain of 27.
+const domainPlan = checkValues(["values", DOMAIN_TY, [rec(["key", QUESTION])]], VALUE_DECLS);
+assert.ok(domainPlan.ok);
+const domainRun = runValues(domainPlan.values, VALUE_ARGS);
+assert.ok(domainRun.ok);
+const DOMAIN = domainRun.run.result;
 const args = (domain: Value, a: Value): Binding[] => [["domain", domain], ["acts", a], ...VALUE_ARGS];
 // Instruction 28 keeps a summary whose total is at least the threshold: 1 in One, 2 in Two.
 const enough = (threshold: number) => ["where", ["counts"], bin("ge", field(row, "total"), lit(make(num, N(threshold))))];
@@ -251,10 +258,9 @@ const DIGEST = {
   projected: "64bb52700d17625e81ce73a363657f811f15615a3a4b0caab9c3af3a53ec620f",
 };
 
-// Standalone octets: the 29-octet prefix, the type and the payload. Domain type 73 with the key
-// pair 82 63 "key" and X at 3 + 4 + 64 … as derived in values.test.ts: Set({key X}) is 73 octets.
-// The result type adds the pair 82 65 "total" 01 (8) and keeps the record head 82 0e 8n at one
-// octet: 81. Payload 81, row 82, X 83 [Ref 34] [Ref 34] [U 36] = 105, count 82 0n 01 = 3:
+// The domain type takes 73 octets (5 for Set and record headers, 5 for the key field prefix,
+// 63 for X). The total field adds 8 octets, keeping the field array header at one octet.
+// Payload 81, row 82, X 83 [Ref 34] [Ref 34] [U 36] = 105, count 82 0n 01 = 3:
 // 1 + 1 + 105 + 3 = 110. 29 + 81 + 110 = 220 for any count up to 23. No request: 29 + 81 + 1 = 111.
 // Nodes: X is 8 type nodes (record, two Refs, U of 5), so K's type is 10 and the result's 11. K's
 // payload is 1 + (1 + 8) = 10. One request and r = 1: 11 + 10 + 1 = 22, the K value's combined
@@ -269,6 +275,7 @@ describe("relations.md §17: count the acts in the handoff", () => {
   ];
 
   test("the plan: six occurrences, key and total in that order, one reducer named total", (t) => {
+    expectDigest(DOMAIN, 209, "71937530375af65f0c9136bf6fe77b124da06f992182cc8ff84d32261bde090f");
     const cm = new ExpressionWork();
     const s = checked(COUNTS, DECLS, cm);
     assert.equal(cm.checked, 6);
@@ -349,6 +356,17 @@ describe("relations.md §17: count the acts in the handoff", () => {
     assert.throws(() => unasked.group(0), RangeError);
     // 29 + 81 + 1: the result type survives with no row.
     expectDigest(unasked.result, 111, DIGEST.noRequest, "no request");
+    for (const threshold of [1, 2]) {
+      const where = opRun(enough(threshold), [["counts", "relation", set(COUNTS_TY)]], [["counts", unasked.result]]);
+      const match = opRun(KEPT, [["acts", "relation", set(ACT_TY)], ["enough", "relation", set(COUNTS_TY)], ...VALUE_DECLS], [
+        ["acts", unasked.input], ["enough", where.result], ...VALUE_ARGS,
+      ]);
+      assert.equal(where.resultSize, 0);
+      same(match.result, acts());
+      const l = match.links();
+      assert.ok(l.kind === "match");
+      assert.deepEqual(l.groups, [null, null]);
+    }
     // Neither relation can be omitted.
     invalidBinding(s, [["acts", acts()], ...VALUE_ARGS], "no domain");
     invalidBinding(s, [["domain", DOMAIN], ...VALUE_ARGS], "no acts");
@@ -620,6 +638,9 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     invalidProgram(item(field(row, "key")), ITEM_DECLS, "key exists only in K");
     // Both sets can be empty: the types alone decide.
     invalidProgram(item(field(row, "rank")), ITEM_DECLS, "Number key for a Text domain");
+    invalidProgram(item(lit(make(set(num), []))), [
+      ["A", "relation", set(ITEM_TY)], ["K", "relation", set(record(["key", set(text)]))],
+    ], "an empty Set(Number) cannot group under Set(Text)");
     invalidProgram(item(ifThen(lit(TRUE), BY_ITEM, field(row, "missing"))), ITEM_DECLS, "a dead arm reads no field");
     invalidProgram(item(ifThen(lit(TRUE), BY_ITEM, field(row, "rank"))), ITEM_DECLS, "unlike arm types");
     invalidProgram(item(param("p")), ITEM_DECLS, "an undeclared parameter");
@@ -627,6 +648,22 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     invalidProgram(["summarize", ["K"], ["A"], BY_ITEM, [], []], ITEM_DECLS, "six items");
     invalidProgram(["summarize", ["missing"], ["A"], BY_ITEM, []], ITEM_DECLS, "an undeclared relation");
     invalidProgram("summarize", ITEM_DECLS, "not an item");
+  });
+
+  test("each supplied reducer slot is read once and retained independently", () => {
+    function once(a: unknown[]) {
+      const seen = new Set<PropertyKey>();
+      return new Proxy(a, { get(t, k) {
+        assert.ok(!seen.has(k), String(k));
+        seen.add(k);
+        return Reflect.get(t, k);
+      } });
+    }
+    const nameAndReducer = ["count", once(["count"])];
+    const s = checked(once(item(BY_ITEM, once([once(nameAndReducer)]))), ITEM_DECLS);
+    nameAndReducer[0] = "total";
+    assert.deepEqual(s.reducers(), ["count"]);
+    assert.deepEqual(ran(s, [["K", XYZ], ["A", ITEMS]]).links().requests, [2, 1, 0]);
   });
 
   test("malformed reducer entries, repeated names and \"key\"", () => {
@@ -853,6 +890,33 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
   const decls: ParameterDeclaration[] = [["A", "relation", set(ID)], ["K", "relation", set(KEY_BOOL)]];
   // 2^10 − 1 = 1,023 occurrences, all executed on true, and the negation: 1,024 per row.
   const E = not(doubled(lit(TRUE), 9));
+
+  test("the final key type comparison spends the same allowance as E", () => {
+    const wide = tuple(...Array<Ty>(1_023).fill(bool));
+    const params: ParameterDeclaration[] = [...decls, ["p", "value", wide], ["q", "value", wide]];
+    // Each equality visits the tuple and its 1,023 fields. Only the final Bool check exceeds it.
+    const expr = doubled(bin("eq", param("p"), param("q")), 10);
+    const m = new ExpressionWork();
+    assert.throws(() => checkSummary(summarize("K", "A", expr, []), params, m), ExecutionLimit);
+    assert.equal(m.values.typeChecks, MAX_CHECK_VISITS);
+    assert.equal(m.checked, 4_095);
+  });
+
+  test("output ordering shares the last comparison visits with grouping and lookup", () => {
+    const flags = (n: number) => lit(make(list(bool), Array.from({ length: n }, () => B(true))));
+    const eq = (n: number) => bin("eq", flags(n), flags(n));
+    const plan = (n: number) => checked(summarize("K", "A", bin("and", doubled(eq(1_022), 10), eq(n)), counts("count")), decls);
+    const keys = make(set(KEY_BOOL), [[["key", B(false)]], [["key", B(true)]]]);
+    const args: Binding[] = [["K", keys], ["A", ids(1)]];
+    // 1,024 × 1,023 + 1,020 in E, two lookups, then a record and a count to order the outputs.
+    const fit = new ExpressionWork();
+    assert.deepEqual(ran(plan(1_019), args, fit).links().groups, [[], [0]]);
+    assert.equal(fit.values.components, MAX_OPERATION_COMPONENTS);
+    const over = new ExpressionWork();
+    assert.throws(() => runSummary(plan(1_020), args, over), ExecutionLimit);
+    assert.equal(over.values.components, MAX_OPERATION_COMPONENTS);
+    assert.equal(over.summaries, 0);
+  });
 
   test("1,024 rows of 1,024 occurrences spend exactly 1,048,576; again on a shared meter; one more row stops", (t) => {
     const s = checked(summarize("K", "A", E, counts("n")), decls);
