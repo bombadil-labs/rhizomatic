@@ -3685,3 +3685,52 @@ and A's revision changes its earlier questions too.
 Keep position discovery next so we can exercise the same
 closure with a second way to generate a target before
 introducing correction rules.
+
+## 3.26 · Whole citations landed
+
+[PR #318](https://github.com/bombadil-labs/rhizomatic/pull/318)
+merged as `f1dc6ba2`. Tree `135ce728` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49929857195/job/153890252362)
+`46543869` against `e17bf9b9`. Starting at b, the reader
+now finds n, then m at Restore, and can account for
+the two final misses. At Withdraw, merely delivering m
+beside the archive's committed empty answer adds no edge.
+The passing test settles an ambiguity in the build report.
+
+- Opus 5.5 built whole discovery and reported catching the
+  eighteen named faults. Astra reproduced four gaps on
+  `bb5a73b5`. Forged operands must fail before the meter.
+  Check the exact incoming key schema and own entries
+  of the reached array. Even a directly called helper
+  must enforce the Value limit. A legal relation of
+  21,844 roles expanded to 65,537 key nodes. The usual
+  demand ceiling had hidden this. All four guards pass
+  after integration. A separate mutation now isolates
+  two otherwise equal positions in one body at one store.
+- Astra compared a Python fixed-point model and independent
+  byte encoder with the witness on 216 graphs, using the test
+  signer for evidence. All schedules across 2,937 demands and 140
+  successes agreed after correcting a generator that used
+  an empty role in a body. Empty Text is legal in a query.
+- Fable 5.2 alone reviewed the full change in a fresh
+  context and recommended merge. Fable independently checked
+  1,050 graphs and 11,181 demands per version including
+  328 symbolic conflicts. Thirteen of fourteen further
+  mutations were detected. The other removed a redundant
+  disagreement check. Astra and Fable separately passed
+  typecheck, 2,134 tests and the unchanged 101 claims
+  on Node 24.0.0 and 24.14.0.
+- Keep the reviewed head. Correct one comment with the
+  next discovery change. The marks counter counts visited-set
+  lookups for received rows. Seed insertions have their
+  own count. Neither counter affects the answer.
+
+**Order.** Keep citations of positions next. Whole discovery
+established that one valid response can open a path despite
+a missing reply elsewhere. Now a position returned by one
+store can cause a question at another. Reading the witness
+body to infer positions would bypass the first store's
+response and might expose a conflict outside the reachable
+graph. Keep the two sources of evidence distinguishable.
+Exercise that boundary before correction rules introduce
+a policy decision on every path. The Unit 3 exit stands.

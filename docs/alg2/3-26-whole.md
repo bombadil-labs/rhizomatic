@@ -1,6 +1,6 @@
 # 3.26 · Who cited this assertion?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #318](https://github.com/bombadil-labs/rhizomatic/pull/318) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Start at b with role negates.
 At Restore the reader has to discover n, then m, then ask
 both stores about m. Can another reader follow each citation
