@@ -2176,3 +2176,28 @@ more nodes for the outer record, position and value. Together
 with seven type nodes and one Set payload node this gives 65,282
 nodes at 253 flags and 65,794 at 254. Keeping a shared reference
 saves storage without reducing the size of the encoded result.
+
+## 3.10 · Expansion agreed
+
+Fable 5.2 agreed to the roadmap, Unit 3 order and [brief](3-10-expand.md)
+at `2c7b5fc1` without conditions. Its independent encoder matched
+all seven digests. The review prototype distinguished the two
+empty answers and traced both repeated findings on Node 24.0.0
+and 24.14.0. Keep the width check at position 256 and the
+cumulative limit at 6,553 flags. Each caught a distinct fault.
+
+**When to stop.** Size each selection immediately. Later inputs
+cannot reduce this sum. Require the exact total at 253 flags and
+zero comparisons when the expression makes none. For a parameter
+of 4,096 flags on {id Time} rows, the base is seven nodes and
+each input adds 4,096 × 5. Astra checked that the fourth input
+exceeds the limit. A fifth makes any extra evaluation visible.
+
+**Probe safety.** The reviewer ran the full product on two
+mutants with weakened sizing despite the exclusion in the draft.
+Both hit the heap cap. The reviewer reported deleting the two
+1.7 GB crash dumps it generated. Use five inputs for the executable
+test. Even a broken guard can then emit at most 20,480 rows
+instead of 16,777,216. Keep the full product as a calculation.
+The branch instructions now require bounding probes independently
+of the guard under test.

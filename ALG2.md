@@ -24,7 +24,7 @@ lookup now traces to a different expression.
 Next, open the optional measurements in the [lab handoff](vectors/alg2/handoff.md#2-run-each-rule).
 Keep an empty expansion visible. When a list repeats an element,
 keep each position.
-[3.10 · Expand collections and options](docs/alg2/3-10-expand.md) awaits design review.
+[3.10 · Expand collections and options](docs/alg2/3-10-expand.md) is agreed for implementation.
 
 ## Units and slices
 

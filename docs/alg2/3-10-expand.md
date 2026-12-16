@@ -1,6 +1,6 @@
 # 3.10 · What did the reader open?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. Open the two optional readings in
 [the handoff](../../vectors/alg2/handoff.md#2-run-each-rule).
 Then follow repeated findings through a projection that hides
@@ -28,8 +28,10 @@ links of [10 §2](../../spec/alg2/10-observations.md#2-what-the-basis-contains).
    before execution. Missing or mistyped arguments give
    invalid-binding. Check room for the result type and Set payload
    node. Evaluate E once per distinct input in chapter 01 order.
-   Retain each selected option or collection. Size the result
-   before forming any expanded row or allocating by output count.
+   Retain each selected option or collection. Add its contribution
+   to the result size immediately. Stop at the first excess before
+   evaluating the next input. Only after the whole result fits
+   may the run form expanded rows or allocate by output count.
    A host stop throws ExecutionLimit with no partial run or links.
 3. Open one level. Emit zero rows for None, one for Some(x),
    one per distinct Set element and one per List position. Keep
@@ -72,7 +74,7 @@ parts on every appearance. Use stored sizes. Do not traverse
 each selected element just to learn the total. Keep counts
 correct when reusing the result or one of its rows.
 
-For m inputs and p outputs, allow O(m) work to size after
+For m inputs and p outputs, allow O(m) work to size during
 selection and O(m+p) references, links and work to emit, beyond
 expression work. Expose the count of expanded rows actually
 formed, including on a stop. Report executions, comparisons,
@@ -115,13 +117,21 @@ work remains open.
    Reuse a smaller result and an individual row in constructors
    and compare their costs with equal rebuilt values.
 5. For one {flags List(Bool)} row, expand flags itself. With n
-   flags the total is 8 + n × (n + 5). At 253 flags it fits.
-   At 254 it stops before forming any row. Separately bind a
+   flags the total is 8 + n × (n + 5). Require exactly 65,282
+   nodes at 253 flags and zero comparisons. At 254 it stops
+   before forming any row. Separately bind a
    List(Bool) parameter of length n on two distinct {id Time}
    rows. The total is 7 + 10n. At 6,552 flags it fits. At 6,553
    the second input takes the total over the limit. Require zero
-   rows formed. Also bind one list of 4,096 flags across 4,096
-   distinct {id Time} rows. Stop without forming the product.
+   rows formed.
+
+   With E a direct parameter reference to 4,096 flags, use
+   five distinct {id Time} rows. Three inputs cost 61,447 nodes.
+   The fourth takes the total to 81,927. Require four executions,
+   zero comparisons and zero rows formed. This prefix also settles
+   the case of 4,096 inputs by calculation alone. Never run the
+   full product, even on unmodified code.
+
    Separately expand a parameter of 257 flags on one row.
    Check the position Numbers through 256 by encoding, decoding
    and comparing. Compare the width charges at 255 and 256
@@ -138,8 +148,8 @@ work remains open.
    continuing positions across inputs, losing the input link,
    charging left once per input and forming rows before the
    size check. Use bounded disposable probes with timeouts,
-   heap limits and at most four workers. Skip the large product
-   for any mutant that weakens sizing. Follow branch npm safeguards.
+   heap limits and at most four workers. Bound every probe by
+   its size with the tested guard removed. Follow branch npm safeguards.
    Run the private check and unchanged 101 claim cases on Node
    24.0.0 and 24.14.0.
 

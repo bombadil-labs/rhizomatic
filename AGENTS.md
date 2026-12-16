@@ -19,6 +19,10 @@ in the intended checkout or scratch export. Stop on a failed directory change or
 Run npm with an explicit absolute `--prefix` for that project. A bare install from a repository
 root or a missing scratch directory can replace dependencies in a parent directory.
 
+For probes, bound the input so that even a missing size check cannot exhaust the machine.
+Use the smallest prefix that crosses the limit and calculate larger products on paper.
+Keep time and memory limits too. A heap abort can write a large crash dump on the host.
+
 The older instructions below describe the archive. Their stewardship, sequencing, release and lockstep rules
 are superseded here. The historical source remains for inventory. CI now covers the provisional TypeScript witness.
 Do not claim that passing old checks proves alg 2 behavior.
