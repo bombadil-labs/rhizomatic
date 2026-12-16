@@ -1,6 +1,6 @@
 # 2.2 · Recover a signed claim from binary AT records
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
 A proof arrives from one account. A second account supplies the exact
 assertion, inline or by blob. A reader with permission to combine the
 two can recover the original signed file. A repost changes where the
@@ -93,7 +93,8 @@ and copies for each route. No new metering framework.
 - Run `npm ci`, `npm run check` and the original 101 cases on Node 24.0.0
   and local Node 24. Show named failures after separately bypassing
   record CID equality and accepting a substituted blob of the right
-  length. Use disposable copies, a timeout, a bounded Node heap and at
+  length. Require exactly `blob-mismatch` for the substitution.
+  Use disposable copies, a timeout, a bounded Node heap and at
   most four workers. Restore from saved copies. Report revision, commands,
   exits, gaps and costs. Return disagreements to Astra.
 

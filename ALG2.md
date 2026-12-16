@@ -21,7 +21,7 @@ have passed [design review](docs/alg2/validation.md). The private TypeScript
 witness can recover a signed file and limit the work of checking fractions.
 Next, send the body and proof as separate binary AT records. Recover the
 original file offline, including when a required member travels as a blob.
-[2.2 · Offline binary AT exchange](docs/alg2/2-2-at-binary.md) is in design review.
+[2.2 · Offline binary AT exchange](docs/alg2/2-2-at-binary.md) is the agreed build brief.
 
 ## Units and slices
 

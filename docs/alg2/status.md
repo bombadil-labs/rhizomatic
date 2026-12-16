@@ -949,3 +949,18 @@ the exact file, both identities and out-of-order delivery offline.
 Separate JSON intake because preserving duplicate field names and
 numeric spellings needs its own checks before conversion to binary.
 Keep the local server trial after both representations.
+
+## 2.2 · Binary AT exchange agreed
+
+Fable 5.2 agreed to the roadmap, unit split and [binary record brief](2-2-at-binary.md)
+at `07878ba8` without conditions. Before opening the new [cases](../../vectors/alg2/at-records.md#5-signed-assertions-at-the-size-boundaries)
+or fixtures, Fable independently rebuilt the assertions, proof, record
+keys and CIDs. Both binary records matched byte for byte, as did the
+size and digest of the recovered 32,970-octet file.
+
+Check for `blob-mismatch` on a same-length substitution. A later key
+check could otherwise hide a skipped blob check. Keep the filter and
+read file recoveries open until their member domains are implemented.
+Set whole-request limits before server intake, including memory for
+dense assertions with many small pointers. This agreement covers the
+offline design and examples only.
