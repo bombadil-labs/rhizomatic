@@ -2770,8 +2770,8 @@ interface Ran {
   readonly pairRight: readonly number[];
   /** expand: what the expression returned for each input position, None and empty included. */
   readonly selected: readonly P[];
-  /** expand: m + 1 ascending boundaries. Input position i produced the result positions from
-   * bounds[i] up to bounds[i + 1]. */
+  /** expand: m + 1 nondecreasing boundaries. Input position i produced the result positions from
+   * bounds[i] up to but excluding bounds[i + 1]. */
   readonly bounds: readonly number[];
   /** expand: the input position of each result position. */
   readonly origins: readonly number[];
@@ -2864,8 +2864,8 @@ export class OperationRun {
     const r = this.#expanded();
     return construct(r.op.root.ty, at(r.selected, position));
   }
-  /** The start and end of the result positions that one input position produced. Equal for None
-   * or an empty collection. Reads no other input's range. */
+  /** The half-open range [start, end) of result positions produced by this input. Empty for
+   * None or an empty collection. Reads no other input's range. */
   expansionRange(position: number): [start: number, end: number] {
     const r = this.#expanded();
     at(r.selected, position);
@@ -2889,13 +2889,6 @@ export class OperationRun {
     const r = this.#ran;
     if (r.op.kind === "where") return { kind: "where", decisions: [...r.decisions], kept: [...r.kept] };
     if (r.op.kind === "project") return { kind: "project", contributors: r.contributors.map((group) => [...group]) };
-    const groups = r.requests.map((g) => (g < 0 ? null : g));
-    if (r.op.kind === "join") {
-      return { kind: "join", groups, pairs: r.pairLeft.map((i, j) => [i, r.pairRight[j]!] as [number, number]) };
-    }
-    if (r.op.kind === "attach") {
-      return { kind: "attach", groups, attached: r.requests.map((g, j) => [j, attachedRight(r, g)]) };
-    }
     if (r.op.kind === "expand") {
       const list = r.op.root.ty.k === LIST;
       return {
@@ -2904,6 +2897,13 @@ export class OperationRun {
         ranges: r.selected.map((_, i) => [r.bounds[i]!, r.bounds[i + 1]!]),
         sources: r.origins.map((i, j) => [i, list ? j - r.bounds[i]! : null]),
       };
+    }
+    const groups = r.requests.map((g) => (g < 0 ? null : g));
+    if (r.op.kind === "join") {
+      return { kind: "join", groups, pairs: r.pairLeft.map((i, j) => [i, r.pairRight[j]!] as [number, number]) };
+    }
+    if (r.op.kind === "attach") {
+      return { kind: "attach", groups, attached: r.requests.map((g, j) => [j, attachedRight(r, g)]) };
     }
     return {
       kind: "match",

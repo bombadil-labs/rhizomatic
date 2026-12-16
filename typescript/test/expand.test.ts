@@ -360,7 +360,7 @@ describe("relations.md §16: findings by method", () => {
       rows: [[Nm, 0, Bf], [M, 0, Bf], [M, 1, O], [M, 2, Bf]],
       // Projected rows (m,O), (m,B), (n,B).
       contributors: [[2], [1, 3], [0]],
-      // Type 8 plus position, plus the Set node: 9. m: a = 6, 3 × (1 + 6 + 1) + 3 = 27. n: a = 4,
+      // Type 8 including position, plus the Set node: 9. m: a = 6, 3 × (1 + 6 + 1) + 3 = 27. n: a = 4,
       // 1 × 6 + 1 = 7. 9 + 27 + 7 = 43.
       nodes: 43,
       octets: 593,
@@ -381,7 +381,6 @@ describe("relations.md §16: findings by method", () => {
     },
   ] as const;
 
-  const runs = new Map<string, OperationRun>();
   for (const v of variants) {
     test(`${v.name}: rows, selections, the empty range at o, links and ${v.octets} octets`, (t) => {
       const isList = v.rowTy === LIST_ROW;
@@ -395,7 +394,6 @@ describe("relations.md §16: findings by method", () => {
       const input = make(set(v.rowTy), v.input);
       const m = new ExpressionWork();
       const r = ran(op, [["R", input]], m);
-      runs.set(v.name, r);
       assert.equal(m.executed, 2 * 3);
       assert.equal(m.expansions, v.rows.length);
       assert.equal(r.resultNodes, v.nodes);
@@ -430,9 +428,9 @@ describe("relations.md §16: findings by method", () => {
   }
 
   test("trace both copies of B for m through each list projection to its list positions", () => {
-    for (const [name, positions] of [["List", [0, 2]], ["Reordered list", [0, 1]]] as const) {
-      const r = runs.get(name);
-      assert.ok(r, `${name} ran first`);
+    const op = checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(LIST_ROW)]]);
+    for (const [input, positions] of [[LIST_IN, [0, 2]], [REORDERED_IN, [0, 1]]] as const) {
+      const r = ran(op, [["R", make(set(LIST_ROW), input)]]);
       // (m,B) is projected position 1 in both lists.
       const proj = ran(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(record(["left", LIST_ROW], ["position", num], ["value", ref]))]]), [["X", r.result]]);
       const pl = proj.links();
@@ -485,8 +483,8 @@ describe("relations.md §16: findings by method", () => {
   });
 
   test("individual lookups check their positions and their kind", () => {
-    const r = runs.get("Set");
-    assert.ok(r);
+    const op = checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(SET_ROW)]]);
+    const r = ran(op, [["R", make(set(SET_ROW), SET_IN)]]);
     for (const bad of [-1, 3, 1.5, Number.NaN, -0]) {
       assert.throws(() => r.selection(bad), RangeError);
       assert.throws(() => r.expansionRange(bad), RangeError);
@@ -590,6 +588,28 @@ describe("relations.md §2: options, targets and nested collections", () => {
     same(r.resultRow(0), make(record(["left", optRow(bool)], ["value", bool]), [["left", [["id", Tm(1)], ["o", some(B(false))]]], ["value", B(false)]]));
     const nothing = one(bool, none);
     assert.equal(nothing.resultSize, 0);
+  });
+
+  test("consecutive and trailing empty selections preserve local list positions", () => {
+    const rows = set(record(["id", time], ["show", bool]));
+    const input = [true, false, false, true, false].map((show, i) => [["id", Tm(i)], ["show", B(show)]]);
+    const full = make(list(bool), [B(false), B(true), B(false)]);
+    const empty = make(list(bool), []);
+    const select = ifThen(field(row, "show"), lit(full), lit(empty));
+    const op = checkedOp(expandOf("A", select), [["A", "relation", rows]]);
+    const m = new ExpressionWork();
+    const r = ran(op, [["A", make(rows, input)]], m);
+    const ranges = [[0, 3], [3, 3], [3, 3], [3, 6], [6, 6]];
+    const sources = [[0, 0], [0, 1], [0, 2], [3, 0], [3, 1], [3, 2]];
+    assert.deepEqual(r.links(), { kind: "expand", opens: "list", ranges, sources });
+    [full, empty, empty, full, empty].forEach((xs, i) => {
+      same(r.selection(i), xs);
+      assert.deepEqual(r.expansionRange(i), ranges[i]);
+    });
+    sources.forEach((source, j) => assert.deepEqual(r.expansionSource(j), source));
+    assert.equal(r.resultNodes, 8 + 6 * 6); // Seven type nodes, one Set node and six rows.
+    assert.equal(m.executed, 5 * 4);
+    assert.equal(m.values.comparisons, 0);
   });
 
   test("a list of sets [{1,2},{}] opened twice: two rows, then two rows both from position 0", () => {
@@ -702,7 +722,7 @@ describe("bindings and stops", () => {
     const y = 2n ** 8192n;
     const rowTy = record(["v", num]);
     const decls: ParameterDeclaration[] = [["A", "relation", set(rowTy)], ["q", "value", num], ["unused", "value", bool]];
-    const op = checkedOp(expandOf("A", ifThen(bin("lt", field(row, "v"), param("q")), someOf(field(row, "v")), noneOf(num))), decls);
+    const op = checkedOp(expandOf("A", ifThen(bin("gt", field(row, "v"), param("q")), someOf(field(row, "v")), noneOf(num))), decls);
     const input = make(set(rowTy), [[["v", N(1)]], [["v", N(y)]]]);
     const q = make(num, N(1n, y));
     const m = new ExpressionWork();
@@ -710,12 +730,12 @@ describe("bindings and stops", () => {
     invalidBinding(op, [["A", input], ["q", q]], "a missing unused value", m);
     invalidBinding(op, [["A", make(set(record(["w", num])), [])], ["q", q], ["unused", TRUE]], "an empty input with another schema", m);
     assert.equal(m.executed, 0);
-    // Row v = 1 first: 1 × y against 1 × 1 fits and gives None. Row v = y stops in its comparison.
+    // Row v = 1 first: 1 × y against 1 × 1 fits and gives Some(1). Row v = y stops in its comparison.
     const stop = new ExpressionWork();
     assert.throws(() => runOperation(op, [["A", input], ["q", q], ["unused", TRUE]], stop), ExecutionLimit);
     assert.equal(stop.expansions, 0);
-    // First row: if, lt, field, row, param, none. Second row: if, lt, field, row, param.
-    assert.equal(stop.executed, 6 + 5);
+    // First row runs if, gt, field, row, param, some, field, row. The second stops after param.
+    assert.equal(stop.executed, 8 + 5);
   });
 
   test("one read per supplied slot, caller errors propagated, API misuse a TypeError", () => {
