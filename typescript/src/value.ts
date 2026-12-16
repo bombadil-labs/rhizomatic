@@ -1636,7 +1636,7 @@ function readInt(b: Build, c: Cursor): Int {
 // extended by docs/alg2/3-4-target-options.md with Target variants, Options, option cases and
 // local references.
 //
-// checkExpression checks one expression of the 3.3 subset against an optional current record
+// checkExpression checks one expression of the supported subset against an optional current record
 // type and a sequence of parameter declarations, before any row exists. It compiles the caller's
 // arrays into private frozen nodes and returns a reusable checked expression or invalid-program.
 // runExpression binds checked Values by name, checks every binding, then evaluates. Nodes carry
@@ -1696,8 +1696,8 @@ export class ExpressionWork {
   /** Expanded type nodes of the current record type, every parameter type and each type
    * supplied to `none`, per appearance: the nodes of the shared allowance. */
   get declarationNodes() { return this.#declarationNodes; }
-  /** Expanded type nodes of the inferred type of each record, tuple, `none`, `some` and
-   * `extract` occurrence, the Option wrapper included, summed. */
+  /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some` and `extract`
+   * occurrences, including the Option wrapper where present. */
   get inferredNodes() { return this.#inferredNodes; }
   /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
    * injected Targets, Some and None. */

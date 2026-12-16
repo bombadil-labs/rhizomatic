@@ -674,6 +674,27 @@ describe("the visit allowance of one check", () => {
     assert.equal(shared.values.typeChecks, 4 * 1_048_576);
   });
 
+  test("structural equality stops before the first child beyond the visit limit", () => {
+    // 1,023 full comparisons of 1,025-node types leave one visit for the last root.
+    // Use distinct declarations so identity cannot skip the descendants.
+    for (const ty of [bools(1_024), record(["v", bools(1_023)]), option(bools(1_023)),
+                      list(bools(1_023)), set(bools(1_023))]) {
+      const m = new ExpressionWork();
+      const params: ParameterDeclaration[] = [["p", "value", ty], ["q", "value", ty]];
+      assert.throws(() => check(e10, undefined, params, m), ExecutionLimit, ty.kind);
+      assert.equal(m.values.typeChecks, 1_048_576, ty.kind);
+    }
+  });
+
+  test("membership and if arms use the same visit allowance as equality", () => {
+    const flags = lit(make(set(bool), []));
+    for (const extra of [bin("member", lit(FALSE), flags), iff(lit(TRUE), lit(FALSE), lit(TRUE))]) {
+      const m = new ExpressionWork();
+      assert.throws(() => check(bin("and", e10, extra), undefined, decls, m), ExecutionLimit);
+      assert.equal(m.values.typeChecks, 1_048_576);
+    }
+  });
+
   test("a nested check gets its own allowance", () => {
     for (const meters of ["shared", "separate"] as const) {
       const outer = new ExpressionWork();
