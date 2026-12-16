@@ -4745,6 +4745,20 @@ export function setSize(set: Value): number {
 }
 
 /**
+ * The element at position i of a checked Set in chapter 01 order, as an immutable checked Value of
+ * the Set's element type (docs/alg2/3-24-acquire.md). The type and contents are taken directly
+ * from the checked Set: no copy, encoding round trip, validation or fraction work. A position
+ * outside the Set throws RangeError, and anything but a checked Set throws TypeError.
+ */
+export function setElement(set: Value, position: number): Value {
+  const s = open(set);
+  if (s.type.k !== SET) throw new TypeError("expected a checked Set");
+  const items = s.payload as readonly P[];
+  if (!Number.isInteger(position) || position < 0 || position >= items.length) throw new RangeError("no such element");
+  return construct((s.type as { of: Ty }).of, items[position]!);
+}
+
+/**
  * Whether x has exactly the element type of the checked Set and equals its element at position i
  * in chapter 01 order: one type check, then one element comparison. A position outside the Set
  * throws RangeError.

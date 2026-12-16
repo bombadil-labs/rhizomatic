@@ -24,7 +24,8 @@
 import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
-import { runImplied, runJoint } from "./internal/decisions.ts";
+import { takeGathered, type Gathered } from "./internal/acquire.ts";
+import { runImplied, runJoint, runSnaps, type Joint } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 
 export { ImpliedWork } from "./internal/implied.ts";
@@ -80,7 +81,20 @@ export function isDemands(x: unknown): x is Demands {
  * individual demand or inventory disagreement.
  */
 export function compareDemands(demands: readonly Demand[], meter: DemandsWork = new DemandsWork()): DemandsResult {
-  const joint = runJoint(demands, meter);
+  return seal(runJoint(demands, meter));
+}
+
+/**
+ * The third pass of one acquisition (docs/alg2/3-24-acquire.md): the same joint comparison over
+ * the rosters and replies that ./internal/acquire.ts gathered and charged to the totals of that
+ * acquisition. Only a genuine, unused Gathered is accepted; anything else throws TypeError.
+ */
+export function compareGathered(gathered: Gathered): DemandsResult {
+  const { snaps, meter, totals } = takeGathered(gathered);
+  return seal(runSnaps(snaps, meter, totals, null, null));
+}
+
+function seal(joint: Joint): DemandsResult {
   if (joint.outcome !== "passed") return { ok: false, reason: joint.outcome };
   const entries = joint.positions.map((p): DemandEntry => {
     // A passed unlabelled comparison holds a sealed handle for every individual result.

@@ -23,6 +23,8 @@ import {
   type Value,
   ValueWork,
   type ValueType,
+  setElement,
+  setSize,
 } from "./value.ts";
 
 export const REQUEST_DOMAIN = "rhizomatic.request";
@@ -726,4 +728,261 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
       }),
     ),
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Questions for one fixed read or probe (docs/alg2/3-24-acquire.md)
+//
+// A column prefix is the canonical prefix of q through the common clock: the array head and the
+// fixed binding, then source, revision, boundary, the cutoff array and the clock. A key binding is
+// the index with the exact key schema of one checked key Set. Each q at one key and one column is
+// the prefix, the index and the key pair, built by the same writer as makeRequest. Both handles
+// are opaque: only these functions build them, after their checks.
+
+/** The local ceilings across the input columns of one acquisition, inclusive. Not a wire rule. */
+export const MAX_PREFIX_OCTETS = 16_777_216;
+export const MAX_PREFIX_CUTOFFS = 65_536;
+
+/** Running sizes across the columns of one acquisition. Fresh for every call. */
+export class PrefixBudget {
+  #octets = 0;
+  #cutoffs = 0;
+  /** Prefix octets charged so far, each column once. */
+  get octets() { return this.#octets; }
+  /** Cutoff triples charged so far, each column's count once, before its entries. */
+  get cutoffs() { return this.#cutoffs; }
+  static charge(b: PrefixBudget, running: number): void {
+    if (b.#octets + running > MAX_PREFIX_OCTETS) {
+      throw new ExecutionLimit(`the column prefixes exceed ${MAX_PREFIX_OCTETS} octets`);
+    }
+  }
+  static settle(b: PrefixBudget, octets: number): void { b.#octets += octets; }
+  static cutoffs(b: PrefixBudget, n: number): void {
+    if (b.#cutoffs + n > MAX_PREFIX_CUTOFFS) throw new ExecutionLimit(`the columns exceed ${MAX_PREFIX_CUTOFFS} cutoffs`);
+    b.#cutoffs += n;
+  }
+}
+
+interface PrefixState {
+  /** The canonical prefix through the clock, owned and never handed out. */
+  readonly bytes: Uint8Array;
+  readonly source: Span;
+  readonly revision: Span;
+  readonly boundary: Span;
+  readonly cutoffs: readonly Cut[];
+  readonly at: bigint | null;
+}
+
+const prefixToken = Symbol("column prefix");
+let constructPrefix: (state: PrefixState) => ColumnPrefix;
+let openPrefix: (prefix: unknown) => PrefixState;
+
+/** One checked column prefix. Immutable from outside this module. */
+export class ColumnPrefix {
+  readonly #state: PrefixState;
+  private constructor(token: typeof prefixToken, state: PrefixState) {
+    if (token !== prefixToken) throw new TypeError("use makePrefix to obtain a ColumnPrefix");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructPrefix = (state) => new ColumnPrefix(prefixToken, state);
+    openPrefix = (prefix) => {
+      if (typeof prefix !== "object" || prefix === null || !(#state in prefix)) throw new TypeError("expected a ColumnPrefix");
+      return (prefix as ColumnPrefix).#state;
+    };
+  }
+}
+
+/** The octet length of a checked column prefix. */
+export function prefixOctets(prefix: ColumnPrefix): number {
+  return openPrefix(prefix).bytes.length;
+}
+
+/**
+ * One nonempty coordinate from its real view extent. Its encoded size joins the running prefix
+ * and is checked against the remaining budget before the copy. A bad shape throws TypeError.
+ */
+function prefixCoordinate(m: RequestWork, b: PrefixBudget, size: { total: number }, value: unknown, what: string): Uint8Array {
+  if (!isUint8Array(value)) throw new TypeError(`the ${what} must be a Uint8Array`);
+  const length: number = Reflect.get(Uint8Array.prototype, "length", value);
+  if (length === 0) throw new TypeError(`the ${what} must be nonempty`);
+  size.total += headSize(length) + length;
+  PrefixBudget.charge(b, size.total);
+  RequestWork.supply(m, length);
+  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
+  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
+  Work.copy(RequestWork.budget(m), length);
+  return new Uint8Array(new Uint8Array(buffer, offset, length));
+}
+
+/**
+ * Checks one column's coordinates and cutoffs under the rules of makeRequest and builds its
+ * canonical prefix through the common clock (docs/alg2/3-24-acquire.md). Generation 2 and
+ * preview.1 are fixed. Reads column.source, column.revision, column.boundary and column.cutoffs
+ * once each, in that order, and each cutoff entry and its three items once. The running size
+ * includes the array head and fixed binding; each coordinate is charged before it is copied, the
+ * cutoff count before any entry and the clock last. A local limit throws ExecutionLimit and any
+ * invalid field throws TypeError. The clock was checked by the caller.
+ */
+export function makePrefix(column: Record<string, unknown>, at: bigint | null, budget: PrefixBudget, meter: RequestWork): ColumnPrefix {
+  const m = meterOf(meter);
+  if (!(budget instanceof PrefixBudget)) throw new TypeError("expected a PrefixBudget");
+  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
+  const size = { total: PREFIX.length };
+  PrefixBudget.charge(budget, size.total);
+  const source = prefixCoordinate(m, budget, size, column.source, "source");
+  const revision = prefixCoordinate(m, budget, size, column.revision, "revision");
+  const boundary = prefixCoordinate(m, budget, size, column.boundary, "boundary");
+
+  const cutoffs: unknown = column.cutoffs;
+  if (!Array.isArray(cutoffs)) throw new TypeError("the cutoffs must be an array");
+  const count: unknown = cutoffs.length;
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 0xffff_ffff) {
+    throw new TypeError("invalid array length");
+  }
+  PrefixBudget.cutoffs(budget, count);
+  if (count > MAX_CUTOFFS) throw new ExecutionLimit(`a request exceeds ${MAX_CUTOFFS} cutoffs`);
+  size.total += headSize(count);
+  PrefixBudget.charge(budget, size.total);
+  const cuts: Cut[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const entry: unknown = cutoffs[i];
+    RequestWork.entry(m);
+    if (!Array.isArray(entry) || entry.length !== 3) throw new TypeError("a cutoff is [op, time, includeUntimed]");
+    const op: unknown = entry[0];
+    const time: unknown = entry[1];
+    const untimed: unknown = entry[2];
+    if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) throw new TypeError("a cutoff op is 0 to 4");
+    if (typeof time !== "bigint" || typeof untimed !== "boolean") throw new TypeError("a cutoff is [op, bigint, boolean]");
+    size.total += 3 + integerSize(m, time);
+    PrefixBudget.charge(budget, size.total);
+    // Host −0 and 0 both denote op 0, as in makeRequest.
+    const cut = Object.freeze({ op: op === 0 ? 0 : op, time, untimed });
+    if (i > 0 && compareCuts(m, cuts[i - 1]!, cut) >= 0) throw new TypeError("cutoffs must be distinct and in order");
+    cuts.push(cut);
+  }
+  size.total += at === null ? 1 : integerSize(m, at);
+  PrefixBudget.charge(budget, size.total);
+
+  const out = new Out(size.total);
+  out.raw(PREFIX);
+  const spans = [out.bstr(source), out.bstr(revision), out.bstr(boundary)] as const;
+  out.head(4, count);
+  for (const c of cuts) {
+    out.head(4, 3);
+    out.head(0, c.op);
+    out.integer(c.time);
+    out.bytes[out.at++] = c.untimed ? 0xf5 : 0xf4;
+  }
+  if (at === null) out.bytes[out.at++] = 0xf6;
+  else out.integer(at);
+  if (out.at !== out.bytes.length) throw new Error("prefix size disagrees with its encoding");
+  PrefixBudget.settle(budget, out.bytes.length);
+  return constructPrefix(Object.freeze({
+    bytes: out.bytes, source: spans[0], revision: spans[1], boundary: spans[2], cutoffs: Object.freeze(cuts), at,
+  }));
+}
+
+interface BindingState {
+  readonly index: IndexName;
+  readonly keys: Value;
+  /** The private frozen key schema the element type matched. */
+  readonly schema: ValueType;
+  readonly row: Row;
+  /** The encoded key pair of each key, built once on first use. */
+  readonly pairs: (Uint8Array | undefined)[];
+}
+
+const bindingToken = Symbol("key binding");
+let constructBinding: (state: BindingState) => KeyBinding;
+let openBinding: (binding: unknown) => BindingState;
+
+/** The index and the exact key schema of one checked key Set. Immutable from outside this module. */
+export class KeyBinding {
+  readonly #state: BindingState;
+  private constructor(token: typeof bindingToken, state: BindingState) {
+    if (token !== bindingToken) throw new TypeError("use bindKeys to obtain a KeyBinding");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructBinding = (state) => new KeyBinding(bindingToken, state);
+    openBinding = (binding) => {
+      if (typeof binding !== "object" || binding === null || !(#state in binding)) throw new TypeError("expected a KeyBinding");
+      return (binding as KeyBinding).#state;
+    };
+  }
+}
+
+/**
+ * The index with the exact key schema of the checked key Set, found once, or null when the keys
+ * have no such type: the same checks as keySetResponseType. An unknown index throws TypeError.
+ */
+export function bindKeys(index: unknown, keys: Value, meter: ValueWork): KeyBinding | null {
+  if (typeof index !== "string" || !INDEXES.has(index)) throw new TypeError("expected one of the seven index names");
+  if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
+  const { keys: schemas, row } = INDEXES.get(index)!;
+  for (const schema of schemas) {
+    if (hasType(keys, { kind: "set", of: schema }, meter)) {
+      return constructBinding(Object.freeze({
+        index: index as IndexName, keys, schema, row, pairs: new Array<Uint8Array | undefined>(setSize(keys)),
+      }));
+    }
+  }
+  return null;
+}
+
+/** The encoded key pair of key i, taken directly from the checked Set and encoded once. */
+function pairOf(s: BindingState, i: number, m: RequestWork): Uint8Array {
+  let pair = s.pairs[i];
+  if (pair === undefined) {
+    pair = encodeValuePair(setElement(s.keys, i), RequestWork.valueMeter(m)).bytes;
+    s.pairs[i] = pair;
+  }
+  return pair;
+}
+
+/** The exact length of q for key i under a column prefix, before it is built. */
+export function questionOctets(prefix: ColumnPrefix, binding: KeyBinding, i: number, meter: RequestWork): number {
+  const p = openPrefix(prefix);
+  const s = openBinding(binding);
+  const m = meterOf(meter);
+  return p.bytes.length + 1 + s.index.length + pairOf(s, i, m).length;
+}
+
+/**
+ * The checked q for key i of the binding under a column prefix: the prefix, the index and the key
+ * pair, with the key taken from the Set itself. A whole q above MAX_REQUEST_OCTETS throws
+ * ExecutionLimit before it is built.
+ */
+export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: number, meter: RequestWork): Request {
+  const p = openPrefix(prefix);
+  const s = openBinding(binding);
+  const m = meterOf(meter);
+  const pair = pairOf(s, i, m);
+  const total = p.bytes.length + 1 + s.index.length + pair.length;
+  if (total > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+  const out = new Out(total);
+  out.raw(p.bytes);
+  const scope = out.at;
+  out.head(3, s.index.length);
+  for (let c = 0; c < s.index.length; c += 1) out.bytes[out.at++] = s.index.charCodeAt(c);
+  out.raw(pair);
+  if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
+  Work.copy(RequestWork.budget(m), p.bytes.length);
+  RequestWork.emit(m, out.bytes.length);
+  return construct(Object.freeze({
+    bytes: out.bytes,
+    source: p.source,
+    revision: p.revision,
+    boundary: p.boundary,
+    cutoffs: p.cutoffs,
+    at: p.at,
+    scope,
+    index: s.index,
+    key: setElement(s.keys, i),
+    schema: s.schema,
+    row: s.row,
+  }));
 }
