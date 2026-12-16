@@ -101,10 +101,10 @@ export function prepareJsonRecord(member: Uint8Array, work: Work = new Work()): 
 export function checkJsonCarrier(delivery: JsonDelivery, work: Work = new Work()): CarrierResult {
   const input = takeDelivery(delivery);
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
-  if (input.record.length > MAX_JSON) {
+  const view = boundedView(input.record, 0, MAX_JSON);
+  if (!view) {
     throw new ExecutionLimit(`an AT JSON record above the local ceiling of ${MAX_JSON} octets`);
   }
-  const view = boundedView(input.record, 0, MAX_JSON)!;
   const json = stableBytes(view);
   if (json !== view) Work.copy(work, json.length);
   const record = recordFromJson(json, work);
@@ -142,8 +142,11 @@ function recordFromJson(json: Uint8Array, work: Work): Uint8Array | null {
   let text: string;
   try {
     text = strictUtf8.decode(json);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof TypeError && "code" in error && error.code === "ERR_ENCODING_INVALID_ENCODED_DATA") {
+      return null;
+    }
+    throw error;
   }
   Work.copy(work, json.length);
   const reader = new JsonReader(text);
@@ -437,4 +440,3 @@ function rawLink(text: string): Uint8Array {
   if (out[0] !== 0x01 || out[1] !== 0x55 || out[2] !== 0x12 || out[3] !== 0x20) throw INVALID;
   return out.subarray(4);
 }
-

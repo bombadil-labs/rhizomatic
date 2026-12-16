@@ -281,11 +281,6 @@ export function blobRecord(digest: Uint8Array, size: number): Uint8Array {
   return writer.text("$type").text(COLLECTION).finish();
 }
 
-/** The raw CID in Text for a member digest. */
-export function rawCidText(digest: Uint8Array): string {
-  return cidText(RAW_CID_PREFIX, digest);
-}
-
 /** A successful preparation and the owned member bytes it describes. */
 export type Prepared = Extract<PrepareResult, { ok: true }>;
 
@@ -310,7 +305,7 @@ export function prepareOwned(
     record = dataRecord(bytes);
   } else {
     record = blobRecord(digest, bytes.length);
-    blob = { bytes, cid: rawCidText(digest) };
+    blob = { bytes, cid: cidText(RAW_CID_PREFIX, digest) };
     Work.retain(work, bytes.length);
   }
   Work.copy(work, record.length);

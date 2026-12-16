@@ -750,6 +750,28 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     assert.throws(() => checkJsonCarrier(deliver(record, A_KEY, A_CID)), ExecutionLimit);
   });
 
+  test("growth after the size check cannot change the JSON extent", () => {
+    const buffer = new SharedArrayBuffer(MAX_JSON, { maxByteLength: MAX_JSON + 1 });
+    const record = new Uint8Array(buffer).fill(0x20);
+    record.set(A_JSON);
+    // Simulate a second worker growing the buffer just after the first length read.
+    Object.defineProperty(record, "length", { get() {
+      const length = buffer.byteLength;
+      if (length === MAX_JSON) buffer.grow(MAX_JSON + 1);
+      return length;
+    } });
+    const checked = checkJsonCarrier(deliver(record, A_KEY, A_CID));
+    assert.ok(checked.ok);
+    assert.deepEqual(checked.candidate, A);
+    assert.equal(buffer.byteLength, MAX_JSON + 1);
+  });
+
+  test("an unrelated decoder failure escapes without a record refusal", (t) => {
+    const limit = new RangeError("simulated host limit");
+    t.mock.method(TextDecoder.prototype, "decode", () => { throw limit; });
+    assert.throws(() => inspectJsonDelivery(deliver(A_JSON, A_KEY, A_CID)), (error) => error === limit);
+  });
+
   test("deeply nested invalid input below the ceiling is invalid-record without recursion", () => {
     const depth = 200_000;
     for (const text of [
