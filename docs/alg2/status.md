@@ -2865,3 +2865,44 @@ When assembling probe rows and indexed reads, compare
 encountered bodies across questions even when a decision
 fails. Keep those comparisons internal. This slice returns
 no partial evidence on refusal.
+
+## 3.18 · One pinned coverage decision landed
+
+[PR #310](https://github.com/bombadil-labs/rhizomatic/pull/310)
+merged at `46a10682`. Tree `46f3e8b9` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49857802224/job/153634127580)
+`99cd36cc` against `0b44f8fb`. Opus 5.5 built the decision.
+Astra integrated it. Fable 5.2 recommended merge without
+amendments in a fresh context. Opus and Fable share a model family.
+
+- Typecheck, 1,564 tests and the unchanged 101 claims passed
+  on Node 24.0.0 and 24.14.0. Opus caught the eleven named
+  faults. Astra compared 484 combinations per version with
+  a separate model, correcting the model to count one lookup
+  when two issuers listed the same address.
+- Fable checked 2,304 combinations and 6,000 seeded cases,
+  including 345 symbolic conflicts. All 17 mutations failed
+  their tests. The 21 Withdraw decisions took 42 lookups and
+  42 verifications. Withholding the proof on P lost exactly
+  one decision even with Z still authenticated.
+- **Lessons.** A callback invoked as a method received the
+  traversal as its receiver. Pass only a copy of the address.
+  Validate array lengths before adding counts. Count hashes at
+  the hash operation so malformed input adds none. Keep the
+  diagnostic format of the existing meter. The collision tests
+  exercise the internal traversal without granting the ability
+  to seal a decision.
+
+**Order.** Keep the next step to one supplied response under
+a successful coverage decision. Indexed proofs carry their
+whole bytes, unlike the author proofs used to establish
+coverage. Check them against the body in this component.
+A missing response still fails even if the digest commits
+to zero rows. Preserve the distinction in
+[coverage §4](../../vectors/alg2/coverage.md#4-an-answer-changing-under-inspection)
+between an individually valid response and the consistency
+check, even for a single request. Recursive discovery needs
+the former before the latter can reject an instruction.
+Assemble probe rows, compare encountered identities even
+on failed requests and check implied rows with indexed reads.
+Keep the Unit 3 exit unchanged.

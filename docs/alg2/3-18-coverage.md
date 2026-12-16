@@ -1,6 +1,6 @@
 # 3.18 · Who agreed that the archive answered?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #310](https://github.com/bombadil-labs/rhizomatic/pull/310) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Decide coverage for one already
 authorized question from independently pinned evidence. Can
 a second reader distinguish a retry, a second authentication,
