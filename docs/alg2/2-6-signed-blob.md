@@ -19,9 +19,11 @@ Keep cleanup working when the output reader goes away. Fable observed
 a closed stdout after the first summary leaving the next run’s private
 directory behind. Treat a write failure as cancellation. Stop services,
 remove the directory, start no further runs after detecting the error
-and exit nonzero. Test a broken pipe with a private temporary parent,
-check for leftover processes and directories and bound the test even
-on failure. Run the outer Node process directly for this test. Keep
+and exit nonzero. Wait for each summary write to complete before
+starting another run or choosing the exit code. Test a pipe broken
+before a later run and one broken at the final summary. Use a private
+temporary parent, check for leftover processes and directories and
+bound each test even on failure. Run the outer Node process directly. Keep
 the distinction between signalling npm and signalling the process
 group in the instructions.
 
@@ -64,10 +66,12 @@ literal bytes, SHA-256 and base32. Proof followed by Large gives
    account and cid equal to the raw CID of the selected member. The
    key fixes this CID under §2. Send no credentials. Recheck the original
    extracted record with only the returned bytes through member inspection.
-   Keep the DID, key and record CID, inclusion unproven. Recover from
-   these two admitted reads alone. Require only K, verified authorship
-   and the exact expected file. Reordering and repeating these reads
-   must preserve it. Never fill a gap from the upload, prepared data,
+   Keep the queried DID and raw CID with the download and the DID,
+   key and record CID with the record. Inclusion stays unproven.
+   Recover from these two admitted reads alone. Require only K,
+   verified authorship and the exact expected file. Reorder and repeat
+   the admitted results without a second request. Expect the same file.
+   Never fill a gap from the upload, prepared data,
    a previous download or the expected file.
 
 ## Transfer limits and controls
@@ -88,18 +92,30 @@ account replies.
 Use the isolated control server through the same client paths. Assert
 request order, method, target, authorization presence and exact upload
 bytes. For every failed read keep the earlier Proof pending with no
-signer, null author and no file. Include a failed download after a
-successful recovery.
+signer, null author and no file. Include a failed download and, separately,
+a completed Marked body, each after a successful recovery.
 
 | Case | Required observation |
 |---|---|
 | Correct upload descriptor with reordered fields | One create for Large |
-| Upload fails, or change the link, size, mimeType or $type separately, omit a field, duplicate size or write 32769.0 | No create for Large |
-| Wrong getRecord URI, invalid descriptor, wrong advertised CID or valid record for a different member under Large’s key | No blob request |
+| Upload fails, or change the link, size, mimeType or $type separately, omit a field, add a field beside blob or inside it, duplicate size or write 32769.0 | No create for Large |
+| Wrong getRecord URI, invalid descriptor, wrong advertised CID, valid record for a different member under Large’s key, or a self-consistent descriptor with size 32770 and its own recomputed CID | No blob request |
 | Exact blob sent in chunks without a length | Same verified file |
-| HTTP 307, missing blob response (404), JSON media type, compressed response or interrupted stream | Transport failure, no follow-up |
+| HTTP 307, missing blob response (HTTP 400 `BlobNotFound`, as this server sends, and 404), JSON media type, compressed response or interrupted stream | Transport failure, no follow-up |
 | One byte over, declared and separately chunked | Stop without a delivery |
 | Complete 32,768-octet prefix or Marked in place of Large at the same length | `blob-mismatch` |
+
+For the self-consistent descriptor, change only Large’s size from
+`19 8001` to `19 8002`. Astra checked the new CID independently by
+hashing the resulting 138 octets and applying chapter 17 §2. It is
+`bafyreicgnudr2fsdwxnwowhhopyp5xs5gqjdy3vzk743rqkzq3y5m4hgee`.
+The carrier reports `blob-unavailable` without a blob for either
+descriptor. Only the selected record CID permits this download.
+
+If the upload check uses the JSON carrier reader, exercise a correct
+reply padded with 600,000 spaces. It fits the HTTP limit but exceeds
+[the reader’s limit](2-3-at-json.md#bounds). Keep the upload unresolved
+on this host stop. Send no create and report no record refusal.
 
 ## Evidence for merge
 
@@ -107,8 +123,8 @@ Run the trial twice from empty state on Node 24.14.0. Fail it on any
 missing operation, skipped check or unexpected server result. Report
 settings, versions, actual response metadata, costs and cleanup as
 in 2.5. Confirm the original inline checks still pass. Show named
-failures on separate disposable mutations that ignore the upload
-media type, fetch before checking the advertised CID, or reuse a
+failures on separate disposable mutations that ignore `mimeType` in the
+upload reply, fetch before checking the advertised CID, or reuse a
 previous download on failure. Keep the four original mutations.
 Limit each mutation to 180 seconds, a 512 MiB Node heap and four
 workers. On Node 24.14.0 run the trial typecheck and tests. On Node
