@@ -1,0 +1,634 @@
+// Exact standalone requests: spec/alg2/06-receipts.md §§1 and 4 with the index schemas of
+// spec/alg2/04-coverage.md §2, under the local policy of docs/alg2/3-16-requests.md.
+//
+// makeRequest checks explicit fields and a checked key Value and builds the canonical ten-item
+// array once. decodeRequest checks standalone bytes in the order of 06 §4 and keeps them. Both
+// give the same kind of immutable checked Request. Its identity is its canonical bytes: compare
+// two with sameRequest. inspectRequest returns fresh copies of every field. responseType derives
+// the full typed result Set of {key, value} from the index and the exact key schema alone, with
+// or without any response. Nothing here reads, authorizes, checks receipts or validates rows.
+//
+// A semantic refusal is a returned reason. A forged handle or meter is a TypeError. A local limit
+// throws ExecutionLimit with no partial result. Unrelated host errors propagate.
+
+import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
+import { width } from "./assertion.ts";
+import { compareBytes, ExecutionLimit, framed, Reader, Work } from "./restricted.ts";
+import {
+  decodeValuePair,
+  encodeValuePair,
+  hasType,
+  isValue,
+  MAX_ITEM_OCTETS,
+  type Value,
+  ValueWork,
+  type ValueType,
+} from "./value.ts";
+
+export const REQUEST_DOMAIN = "rhizomatic.request";
+
+/**
+ * The local ceiling on one whole request q, inclusive, on input and on construction. It includes
+ * every header and the embedded key pair. A private execution policy, not a wire rule.
+ */
+export const MAX_REQUEST_OCTETS = MAX_ITEM_OCTETS;
+
+/** The local ceiling on the cutoff count of one request, inclusive. Not a wire rule. */
+export const MAX_CUTOFFS = 65_536;
+
+const GENERATION = 2;
+const PROFILE = "preview.1";
+const TWO_64 = 1n << 64n;
+
+/** The seven index names of 04 §2, exactly as they appear on the wire. */
+export type IndexName = "body" | "pointers" | "incoming" | "location" | "author" | "proof" | "all";
+
+/** [op, time, includeUntimed]: op 0 <, 1 ≤, 2 =, 3 ≥, 4 >; time in microseconds. */
+export type Cutoff = readonly [op: number, time: bigint, includeUntimed: boolean];
+
+/** The explicit fields of one request. The generation and op are small integer numbers. */
+export interface RequestInput {
+  readonly generation: number;
+  readonly profile: string;
+  readonly source: Uint8Array;
+  readonly revision: Uint8Array;
+  readonly boundary: Uint8Array;
+  readonly cutoffs: readonly Cutoff[];
+  /** null for history, or the effective time of a validity read. */
+  readonly at: bigint | null;
+  readonly index: IndexName;
+  readonly key: Value;
+}
+
+/** A fresh copy of the fields of one checked request. The key is an immutable checked Value. */
+export interface RequestFields {
+  readonly generation: 2;
+  readonly profile: "preview.1";
+  readonly source: Uint8Array;
+  readonly revision: Uint8Array;
+  readonly boundary: Uint8Array;
+  readonly cutoffs: Cutoff[];
+  readonly at: bigint | null;
+  readonly index: IndexName;
+  readonly key: Value;
+}
+
+export type MakeRequestResult =
+  | { readonly ok: true; readonly request: Request }
+  | { readonly ok: false; readonly reason: "unsupported" | "invalid-request" };
+export type DecodeRequestResult =
+  | { readonly ok: true; readonly request: Request }
+  | { readonly ok: false; readonly reason: "invalid-encoding" | "unsupported" | "invalid-request" };
+
+/**
+ * Counts for requests. Framing, copying, comparison of whole requests and the fraction budget stay
+ * on Work, and key construction, schema checks and key decoding on ValueWork. Pass one meter to
+ * share a budget across operations.
+ */
+export class RequestWork {
+  readonly #value: ValueWork;
+  #supplied = 0;
+  #emitted = 0;
+  #entries = 0;
+  #comparisons = 0;
+  #widths = 0;
+
+  constructor(value: ValueWork = new ValueWork()) {
+    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a RequestWork needs a valid Work budget");
+    this.#value = value;
+  }
+
+  /** The key meter and the meter that holds framing, copies and the fraction budget. */
+  get value() { return this.#value; }
+  get work() { return ValueWork.budget(this.#value); }
+  /** Octets accepted for processing: a whole decoded input, or each supplied coordinate. */
+  get supplied() { return this.#supplied; }
+  /** Octets of request bytes produced: the construction output and each encoded copy. */
+  get emitted() { return this.#emitted; }
+  /** Cutoff entries visited. */
+  get entries() { return this.#entries; }
+  /** Adjacent cutoff comparisons. */
+  get comparisons() { return this.#comparisons; }
+  /** Magnitude octets of the CBOR argument for each cutoff time and effective time. */
+  get widths() { return this.#widths; }
+
+  toJSON() {
+    return {
+      supplied: this.#supplied,
+      emitted: this.#emitted,
+      entries: this.#entries,
+      comparisons: this.#comparisons,
+      widths: this.#widths,
+      value: this.#value.toJSON(),
+      work: ValueWork.budget(this.#value).toJSON(),
+    };
+  }
+
+  // Use private fields throughout validation. Public getters can be shadowed by caller code
+  // that changes the input between framing, checking the key and retaining the request.
+  static valueMeter(m: RequestWork): ValueWork { return m.#value; }
+  static budget(m: RequestWork): Work { return ValueWork.budget(m.#value); }
+  static supply(m: RequestWork, n: number): void { m.#supplied += n; }
+  static emit(m: RequestWork, n: number): void { m.#emitted += n; }
+  static entry(m: RequestWork): void { m.#entries++; }
+  static comparison(m: RequestWork): void { m.#comparisons++; }
+  static widths(m: RequestWork, n: number): void { m.#widths += n; }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Schemas (04 §2). Kept private and frozen; responseType hands out fresh copies.
+
+type Row = "header" | "pointer" | "proof";
+
+function freeze<T>(x: T): T {
+  if (typeof x === "object" && x !== null) {
+    for (const v of Object.values(x)) freeze(v);
+    Object.freeze(x);
+  }
+  return x;
+}
+
+const REF: ValueType = { kind: "ref" };
+const KEY: ValueType = { kind: "key" };
+const TEXT: ValueType = { kind: "text" };
+const NUMBER: ValueType = { kind: "number" };
+const TARGET: ValueType = { kind: "target" };
+const OPTION_TIME: ValueType = { kind: "option", of: { kind: "time" } };
+const OPTION_TEXT: ValueType = { kind: "option", of: TEXT };
+const record = (...fields: [string, ValueType][]): ValueType => freeze({ kind: "record", fields });
+
+const ROWS: ReadonlyMap<Row, ValueType> = new Map<Row, ValueType>([
+  [
+    "header",
+    record(
+      ["author", KEY],
+      ["authored", OPTION_TIME],
+      ["generation", NUMBER],
+      ["lower", OPTION_TIME],
+      ["profile", TEXT],
+      ["ref", REF],
+      ["upper", OPTION_TIME],
+    ),
+  ],
+  ["pointer", record(["context", OPTION_TEXT], ["position", NUMBER], ["ref", REF], ["role", TEXT], ["target", TARGET])],
+  ["proof", record(["proof", { kind: "bytes" }], ["ref", REF], ["signer", KEY])],
+]);
+
+const REF_KEY = record(["ref", REF]);
+
+/** For each index, the accepted key schemas and the value row type. */
+const INDEXES: ReadonlyMap<string, { readonly keys: readonly ValueType[]; readonly row: Row }> = new Map([
+  ["body", { keys: [REF_KEY], row: "header" as Row }],
+  ["pointers", { keys: [REF_KEY], row: "pointer" as Row }],
+  [
+    "incoming",
+    {
+      // Role and context are independently optional. Target is the tagged Target type.
+      keys: [
+        record(["target", TARGET]),
+        record(["role", TEXT], ["target", TARGET]),
+        record(["context", OPTION_TEXT], ["target", TARGET]),
+        record(["context", OPTION_TEXT], ["role", TEXT], ["target", TARGET]),
+      ],
+      row: "pointer" as Row,
+    },
+  ],
+  ["location", { keys: [record(["locator", TEXT], ["scheme", TEXT])], row: "pointer" as Row }],
+  ["author", { keys: [record(["author", KEY])], row: "header" as Row }],
+  ["proof", { keys: [REF_KEY], row: "proof" as Row }],
+  ["all", { keys: [record()], row: "header" as Row }],
+]);
+
+/** The key schema the checked key has exactly, or null. Stops at the first match. */
+function keySchema(vw: ValueWork, index: string, key: Value): ValueType | null {
+  for (const schema of INDEXES.get(index)!.keys) if (hasType(key, schema, vw)) return schema;
+  return null;
+}
+
+function copyType(t: ValueType): ValueType {
+  switch (t.kind) {
+    case "option":
+    case "list":
+    case "set":
+      return { kind: t.kind, of: copyType(t.of) };
+    case "record":
+      return { kind: "record", fields: t.fields.map(([name, type]) => [name, copyType(type)] as const) };
+    case "tuple":
+      return { kind: "tuple", items: t.items.map(copyType) };
+    default:
+      return { kind: t.kind };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The checked request
+
+interface Span { readonly start: number; readonly end: number }
+interface Cut { readonly op: number; readonly time: bigint; readonly untimed: boolean }
+interface State {
+  /** The canonical bytes, owned and never handed out. */
+  readonly bytes: Uint8Array;
+  readonly source: Span;
+  readonly revision: Span;
+  readonly boundary: Span;
+  readonly cutoffs: readonly Cut[];
+  readonly at: bigint | null;
+  readonly index: IndexName;
+  readonly key: Value;
+  /** The private frozen key schema it matched. */
+  readonly schema: ValueType;
+  readonly row: Row;
+}
+
+const checked = Symbol("checked request");
+let construct: (state: State) => Request;
+let open: (request: unknown) => State;
+
+/** One checked request q. Immutable from outside this module. */
+export class Request {
+  readonly #state: State;
+  private constructor(token: typeof checked, state: State) {
+    if (token !== checked) throw new TypeError("use makeRequest or decodeRequest to obtain a Request");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    construct = (state) => new Request(checked, state);
+    open = (request) => {
+      if (typeof request !== "object" || request === null || !(#state in request)) {
+        throw new TypeError("expected a checked Request");
+      }
+      return (request as Request).#state;
+    };
+  }
+}
+
+function meterOf(meter: RequestWork): RequestWork {
+  RequestWork.valueMeter(meter); // Check the private brand before reading caller fields.
+  return meter;
+}
+
+/** A fresh copy of the canonical bytes of q. */
+export function encodeRequest(request: Request, meter: RequestWork = new RequestWork()): Uint8Array {
+  const s = open(request);
+  const m = meterOf(meter);
+  RequestWork.emit(m, s.bytes.length);
+  return new Uint8Array(s.bytes);
+}
+
+/** Request identity: equality of the entire canonical bytes. Charges the octets compared. */
+export function sameRequest(a: Request, b: Request, meter: RequestWork = new RequestWork()): boolean {
+  const x = open(a).bytes;
+  const y = open(b).bytes;
+  const m = meterOf(meter);
+  return x.length === y.length && compareBytes(x, y, RequestWork.budget(m)) === 0;
+}
+
+/** Fresh copies of every field. No returned array changes the request or a later inspection. */
+export function inspectRequest(request: Request): RequestFields {
+  const s = open(request);
+  const slice = (span: Span) => s.bytes.slice(span.start, span.end);
+  return {
+    generation: GENERATION,
+    profile: PROFILE,
+    source: slice(s.source),
+    revision: slice(s.revision),
+    boundary: slice(s.boundary),
+    cutoffs: s.cutoffs.map((c) => [c.op, c.time, c.untimed] as const),
+    at: s.at,
+    index: s.index,
+    key: s.key,
+  };
+}
+
+/**
+ * The full result type of q: Set of the record {key, value} with the exact key schema and the
+ * Header, Pointer or Proof row of the index. A fresh type on each call. It describes a possible
+ * response; it never stands for one.
+ */
+export function responseType(request: Request): ValueType {
+  const s = open(request);
+  return {
+    kind: "set",
+    of: {
+      kind: "record",
+      fields: [
+        ["key", copyType(s.schema)],
+        ["value", copyType(ROWS.get(s.row)!)],
+      ],
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sizes and writing
+
+/** ["rhizomatic.request", 2, "preview.1": the array head and three fixed items. */
+const PREFIX: Uint8Array = (() => {
+  const utf8 = new TextEncoder();
+  const domain = utf8.encode(REQUEST_DOMAIN);
+  const profile = utf8.encode(PROFILE);
+  return Uint8Array.of(0x8a, 0x60 | domain.length, ...domain, GENERATION, 0x60 | profile.length, ...profile);
+})();
+
+function headSize(argument: number | bigint): number {
+  return argument < 24 ? 1 : argument < 0x100 ? 2 : argument < 0x10000 ? 3 : argument < 0x100000000 ? 5 : 9;
+}
+
+/** The CBOR argument of an integer: z itself, or −1−z for a negative z. */
+function argumentOf(z: bigint): bigint {
+  return z < 0n ? -1n - z : z;
+}
+
+/** The encoded size of one integer, measuring the magnitude of its argument once. */
+function integerSize(m: RequestWork, z: bigint): number {
+  const a = argumentOf(z);
+  const w = width(a);
+  RequestWork.widths(m, w);
+  return a < TWO_64 ? headSize(a) : 1 + headSize(w) + w;
+}
+
+/** A running total that stops as soon as the request would exceed the local ceiling. */
+class Size {
+  total = PREFIX.length;
+  add(octets: number): void {
+    this.total += octets;
+    if (this.total > MAX_REQUEST_OCTETS) {
+      throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+    }
+  }
+}
+
+/** Writes into storage of the exact measured size. */
+class Out {
+  at = 0;
+  readonly bytes: Uint8Array;
+  constructor(size: number) {
+    this.bytes = new Uint8Array(size);
+  }
+  raw(b: Uint8Array): void {
+    this.bytes.set(b, this.at);
+    this.at += b.length;
+  }
+  head(major: number, argument: number | bigint): void {
+    const top = major << 5;
+    if (argument < 24) {
+      this.bytes[this.at++] = top | Number(argument);
+      return;
+    }
+    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : argument < 0x100000000 ? 4 : 8;
+    this.bytes[this.at++] = top | (24 + Math.log2(w));
+    let a = BigInt(argument);
+    for (let i = w - 1; i >= 0; i -= 1, a >>= 8n) this.bytes[this.at + i] = Number(a & 0xffn);
+    this.at += w;
+  }
+  bstr(b: Uint8Array): Span {
+    this.head(2, b.length);
+    const start = this.at;
+    this.raw(b);
+    return { start, end: this.at };
+  }
+  integer(z: bigint): void {
+    const a = argumentOf(z);
+    if (a < TWO_64) return this.head(z < 0n ? 1 : 0, a);
+    this.bytes[this.at++] = z < 0n ? 0xc3 : 0xc2;
+    let hex = a.toString(16);
+    if (hex.length % 2 === 1) hex = `0${hex}`;
+    this.head(2, hex.length / 2);
+    this.at += Buffer.from(this.bytes.buffer, this.bytes.byteOffset + this.at, hex.length / 2).write(hex, "hex");
+  }
+}
+
+/** Strict order of distinct triples: op, then time, then false before true. */
+function compareCuts(m: RequestWork, a: Cut, b: Cut): number {
+  RequestWork.comparison(m);
+  if (a.op !== b.op) return a.op - b.op;
+  if (a.time !== b.time) return a.time < b.time ? -1 : 1;
+  return Number(a.untimed) - Number(b.untimed);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Construction
+
+const INVALID = Object.freeze({ ok: false, reason: "invalid-request" } as const);
+const UNSUPPORTED = Object.freeze({ ok: false, reason: "unsupported" } as const);
+
+/**
+ * A private copy of one nonempty coordinate, taken from the real view extent. Its size is added
+ * before it is copied, so an oversized coordinate stops without a copy. null for a bad shape.
+ */
+function coordinate(m: RequestWork, size: Size, value: unknown): Uint8Array | null {
+  if (!isUint8Array(value)) return null;
+  const length: number = Reflect.get(Uint8Array.prototype, "length", value);
+  if (length === 0) return null;
+  size.add(headSize(length) + length);
+  RequestWork.supply(m, length);
+  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
+  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
+  Work.copy(RequestWork.budget(m), length);
+  return new Uint8Array(new Uint8Array(buffer, offset, length));
+}
+
+/**
+ * Checks explicit fields and builds q (docs/alg2/3-16-requests.md). Each caller field is read
+ * once. A forged meter or key throws TypeError before anything else is read. Then the binding
+ * (unsupported) and each remaining field in wire order (invalid-request). For each cutoff: its
+ * shape, then its size, then its order against the previous one. The count limit applies before
+ * any entry is read. The running size stops at the local ceiling before the next field expands.
+ */
+export function makeRequest(input: RequestInput, meter: RequestWork = new RequestWork()): MakeRequestResult {
+  const m = meterOf(meter);
+  if (typeof input !== "object" || input === null) throw new TypeError("makeRequest needs an object of fields");
+  const key: unknown = input.key;
+  if (!isValue(key)) throw new TypeError("the key must be a checked Value from makeValue");
+
+  if (input.generation !== GENERATION) return UNSUPPORTED;
+  if (input.profile !== PROFILE) return UNSUPPORTED;
+
+  const size = new Size();
+  const source = coordinate(m, size, input.source);
+  if (source === null) return INVALID;
+  const revision = coordinate(m, size, input.revision);
+  if (revision === null) return INVALID;
+  const boundary = coordinate(m, size, input.boundary);
+  if (boundary === null) return INVALID;
+
+  const cutoffs: unknown = input.cutoffs;
+  if (!Array.isArray(cutoffs)) return INVALID;
+  const count: number = cutoffs.length;
+  if (!Number.isInteger(count) || count < 0) return INVALID;
+  if (count > MAX_CUTOFFS) throw new ExecutionLimit(`a request exceeds ${MAX_CUTOFFS} cutoffs`);
+  size.add(headSize(count));
+  const cuts: Cut[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const entry: unknown = cutoffs[i];
+    RequestWork.entry(m);
+    if (!Array.isArray(entry) || entry.length !== 3) return INVALID;
+    const op: unknown = entry[0];
+    const time: unknown = entry[1];
+    const untimed: unknown = entry[2];
+    if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return INVALID;
+    if (typeof time !== "bigint" || typeof untimed !== "boolean") return INVALID;
+    size.add(3 + integerSize(m, time));
+    // Host −0 and 0 both denote op 0. Inspection must match decoding.
+    const cut = Object.freeze({ op: op === 0 ? 0 : op, time, untimed });
+    if (i > 0 && compareCuts(m, cuts[i - 1]!, cut) >= 0) return INVALID;
+    cuts.push(cut);
+  }
+
+  const at: unknown = input.at;
+  if (at !== null && typeof at !== "bigint") return INVALID;
+  size.add(at === null ? 1 : integerSize(m, at));
+
+  const index: unknown = input.index;
+  if (typeof index !== "string" || !INDEXES.has(index)) return INVALID;
+  size.add(1 + index.length);
+
+  const schema = keySchema(RequestWork.valueMeter(m), index, key);
+  if (schema === null) return INVALID;
+  const pair = encodeValuePair(key, RequestWork.valueMeter(m)).bytes;
+  size.add(pair.length);
+
+  const out = new Out(size.total);
+  out.raw(PREFIX);
+  const spans = [out.bstr(source), out.bstr(revision), out.bstr(boundary)] as const;
+  out.head(4, count);
+  for (const c of cuts) {
+    out.head(4, 3);
+    out.head(0, c.op);
+    out.integer(c.time);
+    out.bytes[out.at++] = c.untimed ? 0xf5 : 0xf4;
+  }
+  if (at === null) out.bytes[out.at++] = 0xf6;
+  else out.integer(at);
+  out.head(3, index.length);
+  for (let i = 0; i < index.length; i += 1) out.bytes[out.at++] = index.charCodeAt(i);
+  out.raw(pair);
+  if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
+  RequestWork.emit(m, out.bytes.length);
+
+  return {
+    ok: true,
+    request: construct(
+      Object.freeze({
+        bytes: out.bytes,
+        source: spans[0],
+        revision: spans[1],
+        boundary: spans[2],
+        cutoffs: Object.freeze(cuts),
+        at,
+        index: index as IndexName,
+        key,
+        schema,
+        row: INDEXES.get(index)!.row,
+      }),
+    ),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Decoding
+
+const NOT_ENCODED = Object.freeze({ ok: false, reason: "invalid-encoding" } as const);
+
+/**
+ * Decodes one standalone request in the order of 06 §4. The real input extent is bounded first,
+ * and shared storage is copied once. Then one complete restricted item with the literal domain
+ * first (invalid-encoding), the generation and profile (unsupported), the arity and each field in
+ * wire order (invalid-request). The cutoff count is checked after framing and before any entry is
+ * read. The key is the last item, so it spans the rest of the input; it is decoded as an isolated
+ * pair with a second framing pass, then checked against the index schemas. On success the request
+ * keeps a private copy of the input, which is already canonical.
+ */
+export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new RequestWork()): DecodeRequestResult {
+  const m = meterOf(meter);
+  if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
+  const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
+  if (length > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+  RequestWork.supply(m, length);
+  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
+  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
+  let input = new Uint8Array(buffer, offset, length);
+  const shared = isSharedArrayBuffer(buffer);
+  if (shared) {
+    Work.copy(RequestWork.budget(m), length);
+    input = new Uint8Array(input);
+  }
+
+  if (!framed(input, RequestWork.budget(m))) return NOT_ENCODED;
+  const r = new Reader(input);
+  const items = r.arrayHead();
+  if (items === null || items === 0 || r.textOrNull() !== REQUEST_DOMAIN) return NOT_ENCODED;
+  if (items < 3 || r.smallUint() !== GENERATION || r.textOrNull() !== PROFILE) return UNSUPPORTED;
+  if (items !== 10) return INVALID;
+
+  const span = (): Span | null => {
+    const view = r.bstrView();
+    if (view === null || view.length === 0) return null;
+    return { start: r.position - view.length, end: r.position };
+  };
+  const source = span();
+  if (source === null) return INVALID;
+  const revision = span();
+  if (revision === null) return INVALID;
+  const boundary = span();
+  if (boundary === null) return INVALID;
+
+  const count = r.arrayHead();
+  if (count === null) return INVALID;
+  if (count > MAX_CUTOFFS) throw new ExecutionLimit(`a request exceeds ${MAX_CUTOFFS} cutoffs`);
+  const cuts: Cut[] = [];
+  for (let i = 0; i < count; i += 1) {
+    RequestWork.entry(m);
+    if (r.arrayHead() !== 3) return INVALID;
+    const op = r.smallUint();
+    if (op === null || op > 4) return INVALID;
+    const time = r.integer();
+    if (time === null) return INVALID;
+    const untimed = r.bool();
+    if (untimed === null) return INVALID;
+    RequestWork.widths(m, width(argumentOf(time)));
+    const cut = Object.freeze({ op, time, untimed });
+    if (i > 0 && compareCuts(m, cuts[i - 1]!, cut) >= 0) return INVALID;
+    cuts.push(cut);
+  }
+
+  let at: bigint | null = null;
+  if (!r.peekNull()) {
+    at = r.integer();
+    if (at === null) return INVALID;
+    RequestWork.widths(m, width(argumentOf(at)));
+  }
+
+  const index = r.textOrNull();
+  if (index === null || !INDEXES.has(index)) return INVALID;
+
+  // The key codec can run caller code through a meter prototype check. Decode the key
+  // from the same private snapshot we retain, even when the supplied bytes are unshared.
+  if (!shared) {
+    Work.copy(RequestWork.budget(m), length);
+    input = new Uint8Array(input);
+  }
+  const decoded = decodeValuePair(input.subarray(r.position), undefined, RequestWork.valueMeter(m));
+  if (!decoded.ok) return INVALID;
+  const schema = keySchema(RequestWork.valueMeter(m), index, decoded.value);
+  if (schema === null) return INVALID;
+
+  return {
+    ok: true,
+    request: construct(
+      Object.freeze({
+        bytes: input,
+        source,
+        revision,
+        boundary,
+        cutoffs: Object.freeze(cuts),
+        at,
+        index: index as IndexName,
+        key: decoded.value,
+        schema,
+        row: INDEXES.get(index)!.row,
+      }),
+    ),
+  };
+}
