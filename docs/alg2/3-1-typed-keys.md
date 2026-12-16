@@ -1,6 +1,6 @@
 # 3.1 · Does this whole key belong to the set?
 
-**Agreed for [unit 3](../../ALG2.md#unit-3).** One private TypeScript PR.
+**Landed in [PR #293](https://github.com/bombadil-labs/rhizomatic/pull/293) · historical brief** of [unit 3](../../ALG2.md#unit-3). One private TypeScript PR.
 Can a reader distinguish a build status and a desk verdict from
 a build verdict? Use supplied values only. The three fields must
 agree on one mapping. The same equality must later work for rows,

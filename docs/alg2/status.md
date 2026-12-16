@@ -1449,3 +1449,39 @@ separate mapping and archive components. Check restoration after
 a correction to a correction and the exact refusal site when the
 archive response is withheld. These are unit goals. Only 3.1 is
 ready to build.
+
+## 3.1 · A match needs the whole key
+
+[PR #293](https://github.com/bombadil-labs/rhizomatic/pull/293)
+merged as `07fb77a0`. The TypeScript witness checks typed values,
+canonicalizes sets and probes them by binary search. All 24 orders
+of the four supplied inputs give p, m, n. The build verdict b,
+reviewer r and empty context t all miss. A different schema gives
+`ill-typed` even on an empty set.
+
+Opus 5.5 built the slice. Astra corrected runtime construction,
+byte snapshots and local limits. Fable 5.2 requested revision at
+`f6ea8f82`. Long distinct strings of equal length caused quadratic
+work hidden by string-keyed tables. We now retain immutable text,
+charge each appearance, compare Unicode scalars and search sorted
+field names. No encoded copy is kept per appearance. The private
+counters still impose no total byte or comparison ceiling.
+
+A fresh Fable 5.2 review gave MERGE at `bb41cf68` after comparing
+40,000 text pairs and checking 1,500 random schemas. All 712 tests
+and 101 claim cases passed on Node 24.0.0 and 24.14.0.
+[CI passed on that head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49752505577/job/153267116366).
+Keep tests of charges for equal text, a proper prefix and astral
+characters when touching the comparator again. Counters alone
+cannot expose a cache that charges full work but still hashes by
+content. Check for that by reading the code.
+
+**What changes next.** Carry the same keys into chapter 05.
+Measure expanded output before repeated inputs can amplify a
+small checked value into a large allocation. Check received order
+before any normalization. Keep the value codec and response digests
+together because the standalone encoding is exactly what gets
+hashed. Defer enabling new member domains in files and AT to
+Unit 4’s export work. The claim runner has its own narrow vocabulary
+and several existing tests explicitly require a capability stop.
+Revisit those tests and the typed AT boundary cases together.
