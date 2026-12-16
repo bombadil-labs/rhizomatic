@@ -1,11 +1,196 @@
-# Run report · trial 2.5
+# Run report · trials 2.5 and 2.6
+
+## 2.6 · Signed claim with a blob
+
+Opus 5.5 recorded these runs on 2026-12-15 on Linux (WSL2, kernel
+6.18). The base is `alg2` at `12f603e9`. The report holds no token,
+password, private key or raw account response. The DIDs belong to
+accounts that were destroyed with their runs. The service version,
+default upload limit, disk storage, settings, namespace and identity
+checks, deadlines and secrets policy are those of 2.5, unchanged.
+
+### Versions and install
+
+The versions are those of 2.5: Node v24.14.0 (npm 11.9.0),
+@atproto/pds 0.7.1 unmodified, better-sqlite3 12.11.1 and
+@did-plc/lib 1.0.0. `npm ci --ignore-scripts` exited 0 with 404
+packages. better-sqlite3 was built offline as the README says
+(`unshare -rn`, npm's node-gyp, `--nodedir` of v24.14.0, `-j 2`),
+exit 0. `npm audit signatures` exited 0: 404 packages have verified
+registry signatures and 164 have verified attestations. No new
+dependency.
+
+### A broken output pipe
+
+This was fixed before any service run of this slice. Before the fix,
+a write error on stdout was an unhandled event. The outer process
+crashed after it had started the next run. The run's unshare kept
+running and its directory stayed on disk. Now a failed write cancels
+like a signal: the outer process kills the live unshare, removes its
+directory, starts no further run and exits 1. Each summary write
+finishes or fails before the next run starts and before the exit code
+is chosen.
+
+Two tests run the outer Node process directly, in its own process
+group, with a private TMPDIR parent. Each test is bounded by a
+120-second limit, and its finally block kills the group. Each test
+checks that the parent is empty and that no process names it.
+
+| Test | Fixed code | Red evidence in a disposable copy |
+|---|---|---|
+| Close the reader after the first summary of `--hang --runs 3` | Exit 1. Run 2 was cancelled at its first write. The report lists 2 runs, both cleaned up. No directory or process remained. | The code before the fix left `rhizomatic-pds-trial-3wI48Z` behind and wrote no report. A mutant that ignores write errors started a third run. |
+| Close the reader before the final summary of a passing `--runs 1` | Exit 1. The report shows that the run itself passed and cleaned up. | A mutant that ignores write errors exited 0. |
+
+The code before the fix also exited nonzero in the second case,
+because the unhandled error crashed it. The mutant shows that the
+test catches a late success.
+
+### Two runs from empty state
+
+`npm run trial -- --runs 2`: exit 0. Both runs passed all 30
+expected checks in order: the 18 checks of 2.5 and the 12 checks
+below. Each run took about 2.0 to 2.3 s, and the service started in
+about 1.3 to 1.5 s. Run 1 used `did:plc:axeyclherjuxuo4x3duhfarl` for
+the first repository. Run 2 used other DIDs. Each directory was
+removed, and no process remained.
+
+| Check | What passed |
+|---|---|
+| blob fixture | Large built from A, Marked from Large, Proof from its inline record. Keys, record CIDs, raw CIDs, both binary records, K, and the 32,970-octet expected file `efefd01f…2d583` |
+| create Proof, read Proof | Acknowledged at the exact URI and CID. The read admitted the 167-octet proof. |
+| recover Proof alone | No body, no signer, author null, 1 pending, no file |
+| upload Large | One upload of the 32,769 octets. The reply descriptor matched the prepared record. |
+| create Large | One create, after the match. Acknowledged with CID `bafyreihp3lnh…g4ali`. |
+| describe Large | `blob-unavailable` at the selected record CID. No download yet. |
+| recover Proof + described Large | Proof still pending: no signer, author null, no file |
+| download Large | One getBlob with the first DID and raw CID `bafkreifb43c7…tjryy`. The recheck admitted Large. Inclusion is `unproven`. |
+| recover Proof + Large | K verified, author true, the expected file. Sources: Proof at the first DID, and Large at the first DID with the download's DID and raw CID. |
+| reorder and repeat | Large then Proof, and Proof, Large, Large, Proof: the same file, no further request |
+| blob requests | 1 upload and 1 download in the run |
+
+Requests of the blob selection in run 1. Run 2 had the same counts.
+Transfer counts exclude HTTP headers and chunk framing.
+
+| Request | Result | Octets sent / received | Response metadata |
+|---|---|---|---|
+| createRecord Proof | acknowledged | 448 / 335 | |
+| getRecord Proof | admitted proof | 0 / 494 | |
+| uploadBlob Large (session, `application/octet-stream`) | matched | 32,769 / 154 | `application/json; charset=utf-8`, Content-Length 154 |
+| createRecord Large | acknowledged | 356 / 335 | |
+| getRecord Large | `blob-unavailable` | 0 / 403 | |
+| getBlob Large (no credentials) | admitted after the recheck | 0 / 32,769 | `application/octet-stream`, Content-Length 32,769, not chunked |
+
+Witness counters per run (`Work`, without CID strings), for 2.5 and
+2.6 together: framed 337,900, copied 607,795, hashed 598,211, retained
+267,324, compared 66,060, bodies 16, verifications 12.
+
+### Observed service details (not format requirements)
+
+- The upload reply was 154 octets with the same SHA-256 in both runs,
+  `9d14ad7c…b36c1`. It equals the SHA-256 of
+  `{"blob":{"$type":"blob","ref":{"$link":"<raw CID>"},"mimeType":"application/octet-stream","size":32769}}`.
+  The report identifies the reply by this digest and does not print it.
+- The service kept `application/octet-stream` for Large. Its media
+  detection found no other type for these bytes.
+- getBlob answered with exactly `application/octet-stream`, no
+  parameter, and a declared length. The body was the 32,769 octets.
+- The getRecord value of Proof dropped the final base64 padding, as
+  for P in 2.5. 17 §2 accepts that spelling.
+- In the source of the pinned service, getBlob answers a blob with no
+  record with HTTP 400 and `BlobNotFound`. A configured download URL
+  gives HTTP 307. The trial's disk store gives no URL. The controls
+  cover both answers and a 404.
+
+### Controls and mutations
+
+`npm test` exited 0. The isolation file passed 8 tests: both host
+refusals, the forced timeout, three signals and the two broken pipe
+tests. The control files passed 71 tests in a fresh network namespace:
+the 33 controls of 2.5 and 38 new ones. The blob controls use the
+trial's own upload, record, download and recovery paths. They assert
+request order, method, target and the presence of authorization. The
+upload control also asserts the exact uploaded octets.
+
+| Control | Observed |
+|---|---|
+| Correct descriptor with reordered fields | `matched`, then one create. Upload with authorization and `application/octet-stream`, then createRecord with authorization. |
+| Upload fails (500) | `unresolved` transport, no create |
+| Link changed to Marked's raw CID, size 32770 | `record-mismatch`, no create |
+| mimeType `image/png`, descriptor $type `blub`, each of the four fields omitted, a field beside blob, a field inside blob, size duplicated, size `32769.0`, an empty reply object | `invalid-record`, no create |
+| Correct reply padded with 600,000 spaces | `unresolved` host limit (above the 524,288-octet JSON reader limit), no create, no record refusal |
+| Carrier check without bytes of Large's descriptor and of the size 32770 descriptor with `bafyreicgnudr…m4hgee` | `blob-unavailable` for both |
+| Wrong getRecord URI | Reply `unavailable`, no blob request |
+| Invalid descriptor, wrong advertised CID, Marked's valid record under Large's key | `invalid-record`, `record-mismatch`, `member-mismatch`. No blob request. |
+| Self-consistent size 32770 descriptor with its own CID | `not-selected`, no blob request |
+| Exact blob chunked in 4 KiB pieces without a length | The same verified file. Reordered and repeated: the same file. |
+| 307, 400 `BlobNotFound`, 404, JSON media type, a media type parameter, two Content-Type fields, gzip, interrupted stream | Transport failure (`status` ×3, `media-type` ×3, `content-encoding`, `incomplete`), 1 blob request, no follow-up |
+| One octet over, declared and separately chunked | `declared-too-large`, `body-overflow`. No delivery. |
+| Complete 32,768-octet prefix, Marked in place of Large | `blob-mismatch` |
+| After a successful recovery: a failed download (400), a completed Marked body | Proof pending in the new selection. 2 blob requests in all. |
+
+In every failed read above, Proof with that read stays pending: no
+body, no signer, author null and no file.
+
+`npm run mutations`: exit 0 in 170 s. The baseline copy passed, and the
+command killed all seven mutants. The named control failed for each
+one. Each copy ran outside the repository with
+`--max-old-space-size=512`, at most 4 workers and a 180-second
+timeout. The checkout's sources hashed the same before and after.
+
+| Mutation | Named control that failed |
+|---|---|
+| Accept an oversized chunked reply | One more octet chunked without a length. Also the close-delimited case and the blob chunked case. |
+| Ignore an acknowledgment CID | Acknowledgment with the wrong CID |
+| Substitute the prepared A when its read fails | P alone while the required A read fails |
+| Reuse the previously read A after the repost read fails | A failed repost read leaves P + repost pending. Also the failed download and `blob-mismatch` controls. |
+| Ignore mimeType in the upload reply | The mimeType is changed: no create for Large |
+| Fetch the blob before checking the advertised record CID against the selection | Self-consistent size 32770 descriptor: no blob request |
+| Reuse a previous download when a download fails | A failed download leaves Proof pending. Also the 10 transport failure controls. |
+
+`npm run typecheck`: exit 0.
+
+### The ordinary witness
+
+These ran in `typescript/` under `taskset -c 0-3`, after the trial
+work, with no witness edit:
+
+| Node | `npm ci` | `npm run check` | Claim runner on `claim.json` |
+|---|---|---|---|
+| v24.0.0 (npm 11.3.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, output SHA-256 prefix `1a248a8d94e08265` |
+| v24.14.0 (npm 11.9.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, the same output |
+
+### Costs
+
+A service run took about 2.2 s and moved about 33 KiB more than 2.5
+for the blob: 32,769 octets up and 32,769 down. `npm test` took about
+77 s, mostly the two 10-second deadline controls, the forced timeout
+and the first broken pipe test, which waits for a 15-second hang.
+`npm run mutations` took 170 s. The blob client keeps at most 32,769
+body octets per download and 1 MiB per JSON reply.
+
+### Limits and gaps
+
+- The trial does not vary the upload limit, media detection or the
+  media type of a pending upload. It does not test a re-upload, an
+  occupied key, a retry or reconciliation.
+- Marked is only a substitution by the control server. The service
+  never stored it.
+- The service never answered 307, 400 or 404 for getBlob in these
+  runs. Those answers are tested only against the control server.
+- The outer process sees a closed pipe only when it writes. A run that
+  started before that write runs to its end or its deadline, and is
+  then cleaned up. SIGKILL of the outer process can still prevent
+  teardown.
+- Inclusion stays `unproven`. Both repositories are on one host.
+
+## 2.5 · Inline claim through a local PDS
 
 Opus 5.5 recorded the two service runs on 2026-12-15 on Linux (WSL2,
 kernel 6.18). Astra repeated the trial and extended the controls. The base is `alg2` at `88192cfb`. The report contains no
 token, password, private key or raw account response. The DIDs below
 belong to accounts that were destroyed with their runs.
 
-## Versions and install
+### Versions and install
 
 | Item | Value |
 |---|---|
@@ -16,7 +201,7 @@ belong to accounts that were destroyed with their runs.
 | `npm ci --ignore-scripts` | exit 0, 404 packages |
 | `npm audit signatures` | exit 0: 404 packages have verified registry signatures, 164 have verified attestations |
 
-## Isolation
+### Isolation
 
 Inside the namespace, every run passed the checks before any service
 started:
@@ -42,7 +227,7 @@ requested runs after both services started. The command exited 1,
 removed the directory and reported zero remaining processes. It
 never started the second run.
 
-## Two runs from empty state
+### Two runs from empty state
 
 `npm run trial -- --runs 2`: exit 0. Both runs passed all 18 expected
 checks in order. Each run took about 2.2 s, and the service started in
@@ -104,7 +289,7 @@ Witness counters per run (`Work`, which excludes CID strings): framed
 5,510, copied 9,678, hashed 4,980, retained 3,002, bodies 9,
 verifications 6.
 
-## Observed service details (not format requirements)
+### Observed service details (not format requirements)
 
 - The getRecord value dropped the final base64 padding of P's `$bytes`.
   17 §2 accepts that spelling. A has no padding to drop.
@@ -124,7 +309,7 @@ verifications 6.
   reserves the handles `alpha` and `beta`, so the accounts are
   `trialfirst` and `trialsecond`.
 
-## Controls and mutations
+### Controls and mutations
 
 All 39 tests passed with exit 0. The 33 HTTP controls use the trial
 client and an isolated loopback server. Six tests cover both direct
@@ -180,7 +365,7 @@ timeout. The checkout's sources hashed the same before and after.
 `npm run typecheck` (the trial's TS 7.0.2 project, which includes the
 witness modules it imports): exit 0.
 
-## The ordinary witness
+### The ordinary witness
 
 These ran in `typescript/` under `taskset -c 0-3`:
 
@@ -189,7 +374,7 @@ These ran in `typescript/` under `taskset -c 0-3`:
 | v24.0.0 | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, output SHA-256 prefix `1a248a8d94e08265` |
 | v24.14.0 | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, the same output |
 
-## Limits
+### Limits
 
 - Both repositories are on one host and one service. This trial cannot
   show recovery after an outage or any difference between hosts.

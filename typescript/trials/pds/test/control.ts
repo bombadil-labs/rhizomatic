@@ -9,6 +9,9 @@ export interface Seen {
   readonly method: string;
   readonly path: string;
   readonly body: Buffer;
+  /** An Authorization field was present. Its value is never kept. */
+  readonly authorization: boolean;
+  readonly contentType: string | null;
 }
 
 /** Writes the response to the socket. May keep it open, drip, or close early. */
@@ -40,7 +43,17 @@ export function startControl(respond: Responder): Promise<Control> {
       const length = lengthLine === undefined ? 0 : Number(lengthLine.split(":")[1]);
       if (buffered.length < end + 4 + length) return;
       handled = true;
-      const entry = { method, path, body: buffered.subarray(end + 4, end + 4 + length) };
+      const field = (name: string): string | null => {
+        const line = head.find((l) => l.toLowerCase().startsWith(`${name}:`));
+        return line === undefined ? null : line.slice(name.length + 1).trim();
+      };
+      const entry = {
+        method,
+        path,
+        body: buffered.subarray(end + 4, end + 4 + length),
+        authorization: field("authorization") !== null,
+        contentType: field("content-type"),
+      };
       seen.push(entry);
       respond(entry, socket);
     });

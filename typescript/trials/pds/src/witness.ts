@@ -7,11 +7,11 @@ import { readFileSync } from "node:fs";
 export const WITNESS_ROOT = new URL("../../../", import.meta.url);
 
 export { COLLECTION, type Delivery } from "../../../src/at.ts";
-export { inspectJsonDelivery, prepareJsonRecord } from "../../../src/at-json.ts";
+export { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../../../src/at-json.ts";
 export { MAX_REPLY, readRecordReply } from "../../../src/at-reply.ts";
 export { encodeFile, exportClaim, readFile, receiveClaim, Work } from "../../../src/file.ts";
 export { verifyProof } from "../../../src/proof.ts";
-export { sha256 } from "../../../src/assertion.ts";
+export { ExecutionLimit, sha256 } from "../../../src/assertion.ts";
 
 /** Octets of a shared vector file, by its path under vectors/alg2/. */
 export function vector(path: string): Uint8Array {

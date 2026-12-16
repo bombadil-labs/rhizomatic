@@ -1,4 +1,5 @@
-// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge". Each runs in a
+// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", and the three of
+// docs/alg2/2-6-signed-blob.md, "Evidence for merge". Each runs in a
 // disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
 // checkout's witness by absolute URL, one exact text in the copy is replaced, and the controls run
 // under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
@@ -30,8 +31,8 @@ const MUTATIONS: readonly Mutation[] = [
   {
     name: "accept an oversized chunked reply",
     file: "src/http.ts",
-    from: 'if (received > MAX_BODY) return fail("body-overflow"); // MUTATION:oversized-chunked',
-    to: 'if (received > MAX_BODY && res.headers["content-length"] !== undefined) return fail("body-overflow");',
+    from: 'if (count > maxBody) return fail("body-overflow"); // MUTATION:oversized-chunked',
+    to: 'if (count > maxBody && res.headers["content-length"] !== undefined) return fail("body-overflow");',
     control: "one more octet chunked without a length stops without a delivery",
   },
   {
@@ -54,6 +55,27 @@ const MUTATIONS: readonly Mutation[] = [
     from: "continue; // MUTATION:fill-gap",
     to: "const earlier = readLog.find((r) => r.ok && r.key === read.key); if (earlier?.ok) members.push(earlier.member); continue;",
     control: "after a complete first recovery, a failed repost read leaves P + repost pending",
+  },
+  {
+    name: "ignore mimeType in the upload reply",
+    file: "src/xrpc.ts",
+    from: "const candidate = asRecord(result.body); // MUTATION:upload-mime",
+    to: 'const candidate = asRecord(Buffer.from(Buffer.from(result.body).toString("utf8").replace(/"mimeType":"[^"]*"/, \'"mimeType":"application/octet-stream"\')));',
+    control: "the mimeType is changed: no create for Large",
+  },
+  {
+    name: "fetch the blob before checking the advertised record CID against the selection",
+    file: "src/xrpc.ts",
+    from: 'if (reply.delivery.cid !== selected) return failed("selection", "not-selected", body.length); // MUTATION:fetch-before-cid',
+    to: "",
+    control: "a self-consistent descriptor with size 32770 and its own CID: no blob request",
+  },
+  {
+    name: "reuse a previous download when a download fails",
+    file: "src/xrpc.ts",
+    from: "const bytes = download.ok ? download.bytes : null; // MUTATION:reuse-download",
+    to: "const bytes = download.ok ? download.bytes : ((downloadLog.find((d) => d.ok && d.cid === download.cid) as { bytes?: Uint8Array } | undefined)?.bytes ?? null);",
+    control: "a failed download leaves Proof pending",
   },
 ];
 
@@ -119,7 +141,7 @@ for (const m of MUTATIONS) {
     ok &&= named && !result.timedOut;
     console.log(
       `mutant "${m.name}": ${named ? "KILLED" : "SURVIVED"} exit=${result.exit} timedOut=${result.timedOut}\n` +
-        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|transport failures|reply and record|recovery keeps)/.test(f)).join(" | ")}`,
+        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery)/.test(f)).join(" | ")}`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
