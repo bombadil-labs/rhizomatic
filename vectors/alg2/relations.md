@@ -538,3 +538,64 @@ record with three Text fields in this order.
 Project the triples to {value = row.value}. The two results in
 order are first "block", "ship" and then "ship" alone. Only e
 supplies "ship". An extra match for b could hide in both displays.
+
+## 14. Is the mapping unique?
+
+Take the [§12 tools and mappings](#12-which-mappings-still-support-a-match)
+and the same whole keys. Attach mappings to tools. Each result
+has fields left (the tool row) and right (an Option of the whole
+mapping row). The result order follows the left input. Below,
+a letter in the right column means Some of that **row**. A dash
+means None. Labels of tool rows stay outside the data.
+
+With all seven tools and all four mappings the instruction refuses
+`ambiguous`. Both e and e2 request a group with m and q. The
+first row r misses, but even that row has no result. Asking with
+just e or just e2 still refuses. Removing both of them leaves the
+same two right rows in an unrequested group. The lookup succeeds.
+
+| Tools in order | Mapping ids in order | Right answers in order | Right input positions |
+|---|---|---|---|
+| r, e, e2, s, t, u, b | n, p, q | – q q n p – – | – 2 2 0 1 – – |
+| r, e, e2, s, t, u, b | m, n, p | – m m n p – – | – 0 0 1 2 – – |
+| r, e, e2, s, t, u, b | none | – – – – – – – | – – – – – – – |
+| none | m, n, p, q | no rows | no positions |
+| r, s, t, u, b | m, n, p, q | – n p – – | – 1 2 – – |
+
+The two rows e and e2 may use the same singleton. Deliver q
+twice in the first case and reverse both inputs. All rows and
+links stay the same. Deliver m as well and the refusal returns.
+In the last case t receives Some(p) even though its context is
+None. The group of u is empty because Some("") differs from
+None. The misses r, u and b keep three different requested keys.
+
+### Ask for a unique key instead
+
+Start again with all four mappings. Project to row.mapping,
+dropping id. This gives the [three key rows](typed-bytes.md#7-whole-mapping-keys)
+in order p, m, n. Their contributors in the original right
+relation are [2], [0,3] and [1]. Here m names the key common to
+m and q. Use this projection as the right relation and its whole
+row as the right key. Now right has type Option of the key record.
+
+Attach all seven tools. Right positions in order are – 1 1 2 0 – –.
+Trace either e or e2 through position 1 to **both** m and q.
+There is one key and there are two original mapping rows.
+Project the attached rows to row.left and recover all seven tools,
+including the three misses. Each has one contributor.
+
+### Standalone results
+
+Use [chapter 05](../../spec/alg2/05-typed-bytes.md#1-one-value)
+for the complete result Set. None has payload `[]`. Some of a
+row has payload `[row]` even when the row itself is empty.
+No result bytes exist for the ambiguous case.
+
+| Tools | Right input | Octets | SHA-256 |
+|---|---|---:|---|
+| all | n, p, q | 469 | `b51e6942084d8c453a598e45c75af2a02843d63dba28dd39959dc0f76e47cb39` |
+| all | m, n, p | 469 | `ad57ddbe76ab5350d1b23cf91a276a1fd9f8f231a090d70eb4779c02a31125f1` |
+| all | empty mappings | 370 | `e6f3eec7b99a1f75200077dcda5d683fea7c5fe58d89cb4e5da15e93976fb555` |
+| none | m, n, p, q | 141 | `e09f5b79cccdec563ee5b9b33e1e577d7783a73e00c14657d4c12a4c17507121` |
+| r, s, t, u, b | m, n, p, q | 345 | `700dfcc3057e5bd4d48c41da0def983bd7ab928e8cf378e349f998771b6dadb2` |
+| all | projected keys | 440 | `a9a2048bb4c6694923a36569bbb4c6bdf6402b2a8422fc8588f2514b03a055bf` |

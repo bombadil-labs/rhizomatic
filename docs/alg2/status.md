@@ -1978,3 +1978,32 @@ and test which groups can cause that refusal before adding other
 relations. This preserves the [inventory](inventory.md) questions
 about identity, absence and bounded query cost. The unit exit
 and later units stay unchanged.
+
+## 3.8 · Proposed attachment of a unique match
+
+[The brief](3-8-attach.md) tests the first execution refusal in
+the private relation interface. [§14](../../vectors/alg2/relations.md#14-is-the-mapping-unique)
+uses the same whole keys twice. Asking for one mapping fails
+because m and q differ in id. Projecting to the key first
+coalesces those rows. The projection keeps [0,3], so another
+reader can still trace the attached key to both mappings.
+
+**Derivation.** Astra used a separate Python encoder for the
+chapter 05 arrays, Text, small integers and false. It first
+reproduced the two §12 inputs, the six-pair §13 join and the
+127-octet key set with their published digests. For each tool
+row select the right positions by comparing the three fields
+together. Encode the selected list of zero or one row directly
+as the Option payload. This gives the six lengths 469, 469,
+370, 141, 345 and 440 and their §14 hashes. With n, p, q,
+the seven left payloads cost 55 nodes. The four hits add
+7 + 7 + 7 + 6. The Set and seven record and Option wrappers
+add 15, for 97 payload nodes. The type costs 18.
+
+**Limits.** An id and a flags row give eight type nodes and one
+Set node. Each hit adds six plus the flag count. Two left rows
+can repeat the same large right payload. Test ambiguity before
+sizing those rows so the local evaluator never builds a partial
+result to discover a later refusal. This ordering is a private
+implementation choice. Program sites and precedence between
+instructions remain for the program work.
