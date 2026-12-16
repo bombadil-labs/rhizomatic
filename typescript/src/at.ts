@@ -190,6 +190,14 @@ function matches(bytes: Uint8Array, at: number, constant: Uint8Array): boolean {
   return true;
 }
 
+// Fix the extent before any copy, even on a growable shared buffer. Use a plain
+// view so no caller-supplied subarray method can substitute bytes after hashing.
+function boundedView(bytes: Uint8Array, min: number, max: number): Uint8Array | null {
+  const length = bytes.length;
+  if (length < min || length > max) return null;
+  return new Uint8Array(bytes.buffer, bytes.byteOffset, length);
+}
+
 /** A layout read of the record: where M lies, or the blob digest and size. Null is invalid-record. */
 type Layout =
   | { readonly carriage: "data"; readonly start: number; readonly length: number }
@@ -200,7 +208,6 @@ type Layout =
  * against the input before any payload is touched. The payload itself is not read here.
  */
 function readLayout(record: Uint8Array, work: Work): Layout | null {
-  if (record.length > MAX_RECORD) return null;
   if (matches(record, 0, DATA_PREFIX)) {
     let at = DATA_PREFIX.length;
     const initial = record[at];
@@ -262,9 +269,10 @@ function readLayout(record: Uint8Array, work: Work): Layout | null {
  */
 export function prepareRecord(member: Uint8Array, work: Work = new Work()): PrepareResult {
   if (!(member instanceof Uint8Array)) throw new TypeError("the member must be a Uint8Array");
-  if (member.length === 0 || member.length > MAX_BLOB) return { ok: false, reason: "unavailable" };
+  const view = boundedView(member, 1, MAX_BLOB);
+  if (!view) return { ok: false, reason: "unavailable" };
   // One owned copy: inspection, hashing and the outputs all see these octets.
-  const bytes = new Uint8Array(member);
+  const bytes = new Uint8Array(view);
   Work.copy(work, bytes.length);
   const outcome = inspectMember(bytes, work);
   if (outcome.kind === "refused") return { ok: false, reason: outcome.reason };
@@ -331,7 +339,10 @@ export function checkCarrier(delivery: Delivery, work: Work = new Work()): Carri
   // Step 1: the location, before the record is parsed.
   if (input.collection !== COLLECTION || !validKey(input.key)) return { ok: false, reason: "invalid-location" };
   // Step 2: the exact layout. Lengths first; no payload is copied.
-  const record = stableBytes(input.record);
+  const view = boundedView(input.record, 1, MAX_RECORD);
+  if (!view) return { ok: false, reason: "invalid-record" };
+  const record = stableBytes(view);
+  if (record !== view) Work.copy(work, record.length);
   const layout = readLayout(record, work);
   if (layout === null) return { ok: false, reason: "invalid-record" };
   // Step 3: the advertised CID, compared in its exact spelling.
@@ -345,10 +356,10 @@ export function checkCarrier(delivery: Delivery, work: Work = new Work()): Carri
     // Step 4: the descriptor names this key, then the supplied blob matches the descriptor.
     if (!keyDigest.equals(layout.digest)) return { ok: false, reason: "member-mismatch" };
     if (input.blob === undefined) return { ok: false, reason: "blob-unavailable" };
-    if (input.blob.length !== layout.size) return { ok: false, reason: "blob-mismatch" };
-    candidate = new Uint8Array(input.blob);
+    const blob = boundedView(input.blob, layout.size, layout.size);
+    if (!blob) return { ok: false, reason: "blob-mismatch" };
+    candidate = new Uint8Array(blob);
     Work.copy(work, candidate.length);
-    if (candidate.length !== layout.size) return { ok: false, reason: "blob-mismatch" };
     Work.hash(work, candidate.length);
     digest = sha256(candidate);
     if (!Buffer.from(digest).equals(layout.digest)) return { ok: false, reason: "blob-mismatch" };

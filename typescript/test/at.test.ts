@@ -491,6 +491,25 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
     assert.deepEqual(prepared.record, P_RECORD);
   });
 
+  test("the payload and descriptor digest come from the exact view hashed for the CID", () => {
+    const record = cat("00", A_RECORD, "ff").subarray(1, 1 + A_RECORD.length);
+    Object.defineProperty(record, "subarray", { value: () => P });
+    assert.equal(reason(checkCarrier(deliver(record, P_KEY, A_CID))), "member-mismatch");
+    const checked = checkCarrier(deliver(record, A_KEY, A_CID));
+    assert.ok(checked.ok);
+    assert.deepEqual(checked.candidate, A);
+
+    const descriptor = new Uint8Array(B_RECORD);
+    Object.defineProperty(descriptor, "subarray", { value: () => h(I_KEY) });
+    assert.equal(reason(checkCarrier(deliver(descriptor, I_KEY, B_CID))), "member-mismatch");
+  });
+
+  test("reject an oversized shared record before taking a snapshot", () => {
+    const record = new Uint8Array(new SharedArrayBuffer(32_810));
+    Object.defineProperty(record, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
+    assert.equal(reason(checkCarrier(deliver(record, A_KEY, A_CID))), "invalid-record");
+  });
+
   test("shared storage: a record and blob in a SharedArrayBuffer give owned results", () => {
     const shared = (bytes: Uint8Array): Uint8Array => {
       const view = new Uint8Array(new SharedArrayBuffer(bytes.length));
@@ -499,8 +518,10 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
     };
     const record = shared(B_RECORD);
     const blob = shared(B);
-    const checked = checkCarrier(deliver(record, B_KEY, B_CID, { blob }));
+    const work = new Work();
+    const checked = checkCarrier(deliver(record, B_KEY, B_CID, { blob }), work);
     assert.ok(checked.ok);
+    assert.equal(work.copied, record.length + blob.length);
     blob.fill(0);
     record.fill(0);
     assert.ok(!(checked.candidate.buffer instanceof SharedArrayBuffer));
@@ -669,8 +690,13 @@ describe("signed assertions at the size boundaries (at-records.md §5)", () => {
 
     const body = inspectDelivery(deliver(LARGE_RECORD, LARGE_KEY, LARGE_CID, { blob: Large }));
     assert.ok(body.ok);
+    const repost = inspectDelivery(deliver(LARGE_RECORD, LARGE_KEY, LARGE_CID, { did: DID2, blob: Large }));
+    assert.ok(repost.ok);
+    assert.notEqual(repost.carrier.did, proofDelivery.carrier.did);
+    assert.equal(repost.carrier.cid, body.carrier.cid);
     for (const order of [
       [proof, body.member],
+      [repost.member, proof],
       [body.member, proof, proof, body.member],
     ]) {
       const file = encodeFile(order).bytes;
