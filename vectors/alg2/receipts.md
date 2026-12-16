@@ -341,3 +341,128 @@ qualification 3, an empty observation token or a 31-octet
 member. Adding context "c" to the Bytes pointer violates
 the assertion rules themselves and gives
 `invalid-body`. Truncating the outer body gives `invalid-encoding`.
+
+## 6. Who agreed that the archive answered?
+
+Keep A's question q, the empty response digest D and the
+bodies in [§5](#5-did-the-archive-report-zero-rows). Use **no
+response rows**. The reader already knows which issuers to
+accept and which observation Ref and observer to trust for
+each. These choices come from outside the evidence.
+
+First accept K, observed by J. Then also accept J, observed
+by K. The same test keys play opposite roles for the second
+issuer. Here are the additional bodies. Each row uses its
+own claimed author's detached proof as in §5. Tokens are
+one octet in hex. Zero32 means 32 zero octets.
+
+| Body | Claimed author | Inner array | Octets | Ref |
+|---|---|---|---:|---|
+| ZJ | J | [q, 1, D] | 263 | `aee88d0b732186cde245ebf42e209728b09322a8f5dca66d9b3196b734eeaa7e` |
+| WJ | J | [q, 1, null] | 230 | `c052df11a2be267bf9b48234afc1ca551e9229c86b7150d10e93b0fd9cd2cae7` |
+| QJ | J | [q, 2, D] | 263 | `d1a07270efd291b8a6238508a908d344c9f6e66672dbb9e3c86d83226eb54b74` |
+| DJ | J | [q, 1, Zero32] | 263 | `38373bac57f5c593fbb2d308e1cefb6ad0efbefec27b8395646189addf0441bb` |
+| SJ | K | [q, J, 11, []] | 268 | `ed82b9b76d454eba08db087026baca9793bd903fcf1fcd55a3291b1213d060aa` |
+| PJ | K | [q, J, 12, [ZJ]] | 302 | `abcf4b41b2908a41b562ebbf49f6429b47cd59360bfb7d6a93c37bc87ec40e16` |
+| TJ | K | [q, J, 13, [WJ]] | 302 | `c73f294804b93d1490ad5d7a7415cbd43d898aae6b0bc66d3385144816bebea2` |
+| UJ | K | [q, J, 14, [QJ]] | 302 | `f5f879384b8b5051cddc99c1ae88430e0aee8173f2601a9f29a3ad7952e77230` |
+| VJ | K | [q, J, 15, [DJ]] | 302 | `de28cc27b7e902b8eb64e3335d276633aa068d9e7ccdace653b258fb413921cf` |
+
+In each row below pin exactly the named observations. A dash
+excludes that issuer from the binding. A missing pin leaves
+the issuer in the binding. Deliver all required bodies and
+author proofs unless varied. On success the qualification
+is 1 (none-observed). Complete commits to D. Unavailable
+has no digest. List issuers in Key order, J before K.
+A silent issuer stays in the evidence.
+
+| K pin | J pin | Decision | Who spoke | Who was silent | Distinct receipts | Distinct author proofs including observations |
+|---|---|---|---|---|---:|---:|
+| P | — | complete | K | — | 1 | 2 |
+| P | SJ | complete | K | J | 1 | 3 |
+| P | PJ | complete | J,K | — | 2 | 4 |
+| S2 | PJ | complete | J | K | 1 | 3 |
+| T | SJ | unavailable | K | J | 1 | 3 |
+| T | TJ | unavailable | J,K | — | 2 | 4 |
+| S2 | SJ | incomplete | | | | |
+| P | missing | incomplete | | | | |
+| P | TJ | incomplete | | | | |
+| P | UJ | incomplete | | | | |
+| P | VJ | incomplete | | | | |
+| Both | PJ | incomplete | | | | |
+
+With P and SJ, add PJ, ZJ, TJ and WJ to the delivery.
+Nothing changes. Withhold SJ and the result is incomplete
+even though P and Z still verify. Pin PJ instead to see
+agreement, or TJ to see disagreement. Neither change
+requires a different source revision. With no accepted
+issuer there is no receipt and the result is incomplete.
+
+With P and PJ, offer only J's co-signature on Z. The
+result is incomplete. Adding K's author proof restores
+agreement. An invalid extra signature neither supplies nor
+removes support. Under the original choice of J as observer
+of K, substituting Self and its Ref for P and its Ref
+fails even with K's author proof on Self. A reader who
+independently pins K as observer and Self as its observation
+can use it.
+
+### Two proofs of one receipt
+
+Take the deterministic author proof of Z in §5. Keep the
+first five fields and replace the signature with these
+64 octets. This is an additional verification input under
+[03 §3](../../spec/alg2/03-proofs.md#3-checking-one-proof-against-a-body).
+The deterministic signing example stays unchanged.
+
+```text
+75d4482b07d0e57f3e3aa2727a8e1be995ab0947b0f6033a55d566316db1e876
+1ef994856e4648a75f7b36971172c69aa320039257bad3d8ea8de3f8db39c60f
+```
+
+The 167-octet proof has SHA-256
+`7818b5607623a329bbabbea5a1c53f67bad74aeb2ba5a762a9661c4ebb19a848`
+for transcription. It verifies under K and sorts before the
+original proof. Either alone authenticates Z. With P alone
+pinned and both proofs of Z, keep one receipt and three
+author proofs in all. Repeating any delivery changes none
+of those counts.
+
+### How far did the reader have to look?
+
+Use [§3's symbolic collisions](#3-offline-decisions).
+A collision means two unequal accepted bodies at the
+same address. Supplying unrelated bytes with a false
+address label does not create a collision.
+
+- Pin Both. Withhold W and put a collision at Z. The
+  failure at W does not hide the conflict at Z. The result
+  is identity-conflict.
+- Withhold J's author proof on Both. Neither member is
+  reached through it. The result is incomplete.
+- Pin the edited observation in [§5](#a-member-that-answers-another-question).
+  Following its member exposes M's receipt for the wrong
+  question. The result is incomplete. If instead the
+  observation itself names M's question, a reader asking
+  about A never follows that list.
+- Pin SJ and P. Omit SJ's proof and put a collision at Z.
+  The result is identity-conflict. A collision at P itself
+  also gives identity-conflict and prevents following P.
+
+### All 21 questions at Withdraw
+
+Use the reader T and the independently stipulated observations
+in [handoff §4](handoff.md#4-what-must-travel). For a check
+on transcription, take the 21 observation Refs in the order
+of the **first table in §4 above**, one per question. The
+672 raw octets concatenated in that order have SHA-256
+`dc40ac056310fb3baee6956cbb9f7b1cbdb5785fed0ba13e8d7eaee8c237b164`.
+This check fixes the order for the example only. The file
+cannot choose the reader's pins.
+
+Supply one copy each of the 21 observations, 21 receipts
+and 42 detached author proofs. Together they take 18,339
+octets. All 21 decisions are complete with qualification 1.
+Eight answers commit to the typed empty sets in §4. Withhold
+only P's author proof. Only A's question at n about incoming
+negates becomes incomplete. Its receipt still verifies.

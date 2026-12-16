@@ -2820,3 +2820,32 @@ inventory claims and implied rows when introducing indexed
 reads. This preserves the [inventory](inventory.md) cases
 for empty and incomplete answers without expanding a
 single question into a store scan. The Unit 3 exit stands.
+
+## 3.18 · Proposed for design review
+
+[Coverage for one pinned question](3-18-coverage.md) asks
+what each accepted issuer contributed. Keep the difference
+between reported silence and a missing observation visible
+even when one verified receipt would suffice for agreement.
+Follow every authenticated list to find conflicts. A list
+behind a failed pin confers no reason to visit its members.
+
+Astra derived [receipts §6](../../vectors/alg2/receipts.md#6-who-agreed-that-the-archive-answered)
+with a separate Python encoder. The second issuer uses the
+same q. Nine new bodies change the authors, answers and
+observations. For the additional verification example only,
+use the public test 1 seed. Insert ASCII `3.18` between the
+nonce prefix and the signing message when deriving the
+nonce. Edwards arithmetic reproduced the original signature
+without that insertion. Both signatures verified under K.
+This changes no signing rule.
+
+A separate reading of the pinned Withdraw evaluation matched
+all 21 questions to §4 by their exact request digests.
+Rebuilding the bodies around those questions and the stated
+commitments reproduced all pins and all 42 deterministic
+proofs. The 2,103 request octets appear twice, with 150
+additional octets per receipt, 189 per observation and
+334 for both proofs. That gives 18,339 octets before any
+rows. The pin checksum uses §4 table order, independent of
+the order in which a reader receives the evidence.
