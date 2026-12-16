@@ -1,6 +1,6 @@
 # 2.5 · Recover an inline claim from a disposable PDS
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Landed in [PR #287](https://github.com/bombadil-labs/rhizomatic/pull/287) · historical brief** of [unit 2](atproto.md#unit-2). One private trial PR.
 Can a reader fetch P first, verify it when A arrives and recover the
 same file when another repository supplies A? Exercise the actual
 repository service over HTTP. An in-memory imitation of its record

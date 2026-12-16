@@ -103,6 +103,12 @@ reading HTTP responses. Check status and media type before passing the
 original bytes to the reader. Test blob behavior separately once the
 inline path works.
 
+The [inline trial](../../typescript/trials/pds/REPORT.md) recovered
+the signed file from both locations. Try the first signed blob next.
+Check the record before fetching bytes and bound the second transfer
+separately. Keep the default service settings for this test. Then
+vary upload limits and media handling before testing retries.
+
 - Try a server without the Lexicon installed. Leave the optional validate
   flag unset, then compare with validation explicitly requested.
 - Try upload limits below and at or above 8 MiB. Send application/octet-stream.

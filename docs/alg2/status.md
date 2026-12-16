@@ -1123,3 +1123,44 @@ not restrict access to the owner's files.
 The trial has two repositories on one host. It cannot demonstrate
 recovery after a host outage. Leave upload limits, media detection,
 redirects and occupied keys to later work.
+
+## 2.5 · Inline claim through a local PDS landed
+
+[PR #287](https://github.com/bombadil-labs/rhizomatic/pull/287) merged
+at `762e8e94`. Opus 5.5 built the [private trial](../../typescript/trials/pds/README.md).
+On @atproto/pds 0.7.1, omitting the validate flag let both repositories
+serve A. Requesting strict validation of P returned HTTP 400 naming
+the unknown Lexicon. The service removed P’s base64 padding. The
+reader still recovered all 278 octets and verified K with either
+copy of A. After a successful recovery, withholding the requested
+repost left P pending in that selection. This preserves the partial
+transfer distinction in the [inventory](inventory.md).
+
+Astra corrected HTTP parsing, startup and cleanup. Fable 5.2 requested
+changes at `7577f3cb`. Node’s header limit ignored some wire bytes,
+and interruption could leave services or start another run. The client
+now counts from the status line through the terminating blank line.
+The outer process cancels every remaining run. Fable gave MERGE on
+`c75b07ea` after 73 hand-built responses, 3,000 mutations, interruption
+probes and a repeat of both service runs. The [report](../../typescript/trials/pds/REPORT.md)
+records 39 tests and four mutation controls. Both witness runtimes
+passed 626 tests and agreed on all 101 portable cases.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49712156624/job/153135053516).
+
+Signal the outer process or group. Signalling only npm can leave the
+trial running. Closing stdout can interrupt cleanup and leave disposable
+secrets on disk. Fable observed a launch race when killing unshare
+directly, never through the command. SIGKILL of the outer process
+remains outside the cleanup guarantee. Chunk framing has no raw byte
+limit. Two repositories on one host establish neither host failover
+nor repository inclusion.
+
+**What changes next.** Protect cleanup on a broken output pipe before
+extending the trial. Start with Large and its detached proof on the same
+server settings. This isolates a new question. When can the reader
+trust the bytes fetched through a record’s blob link? Vary size and
+media limits separately. The pinned server defaults to 5 MiB and
+can infer media type from bytes. Its upload reply can also differ from
+metadata retained for an earlier pending upload. These are observations
+from the package source to test, not format rules. Leave reconciliation,
+re-upload and occupied paths to a later slice.

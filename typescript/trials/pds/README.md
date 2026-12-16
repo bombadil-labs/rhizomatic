@@ -93,6 +93,11 @@ for cleanup and exits with failure without starting another run. It
 cannot catch SIGKILL. Killing the outer process that way can leave
 services and a private directory containing disposable secrets behind.
 
+For scripted interruption use `node --max-old-space-size=512 src/outer.ts --runs 2`
+and signal that process or its group. A signal sent only to npm can
+leave the runs active until their deadlines. Keep stdout open until
+exit. A closed pipe during a later run can leave its directory behind.
+
 Before `src/inner.ts` starts any service, `src/isolation.ts` checks
 the network namespace of its own process. Every condition below must
 hold:

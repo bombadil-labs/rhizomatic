@@ -144,7 +144,9 @@ still missed an oversized head after two blank lines. The revised
 client counts from the start of the status line and rejects a blank
 preamble. Fable also found that SIGHUP could leave the service running
 and SIGINT or SIGTERM could start a second run. The interruption
-tests exercise the full command.
+tests signal the outer Node process directly. Fable found that sending
+the signal only to npm can leave the trial running. Closing stdout
+after the first summary could strand the next run’s directory.
 
 | Control | Observed |
 |---|---|
