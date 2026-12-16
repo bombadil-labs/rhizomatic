@@ -11,7 +11,7 @@ import { describe, test } from "node:test";
 import { checkIsolation } from "../src/isolation.ts";
 import { checkBlobFixture, checkFixture, K, rawCid, SIZE_32770_CID, type Member } from "../src/fixture.ts";
 import { MAX_BLOB_BODY } from "../src/http.ts";
-import { deliverBlob, readBlobRecord, readRecord, recover, type Read, type Session } from "../src/xrpc.ts";
+import { createRecord, deliverBlob, readBlobRecord, readRecord, recover, type Read, type Session } from "../src/xrpc.ts";
 import { checkJsonCarrier, COLLECTION } from "../src/witness.ts";
 import { chunk, chunkedHead, JSON_HEADERS, LAST_CHUNK, startControl, whole, type Responder, type Seen } from "./control.ts";
 
@@ -115,6 +115,21 @@ function failedAt(read: Read, stage: string, reason: string): void {
 }
 
 // ---------------------------------------------------------------------------------------------
+
+test("failed record writes and reads keep the measured error body length", async () => {
+  const body = '{"error":"NotFound"}';
+  await withControl(json("404 Not Found", body), async (port, seen) => {
+    const ack = await createRecord(port, session, bx.Proof);
+    const proof = await readRecord(port, FIRST, bx.Proof.key);
+    const large = await readBlobRecord(port, FIRST, bx.Large.key, bx.Large.cid);
+    assert.equal(ack.status, "unresolved");
+    failedAt(proof, "transport", "status");
+    failedAt(large, "transport", "status");
+    assert.deepEqual([ack.received, proof.replyOctets, large.replyOctets], [20, 20, 20]);
+    assert.equal(seen.length, 3);
+    assert.equal(blobRequests(seen).length, 0);
+  });
+});
 
 describe("upload descriptor", () => {
   test("a correct descriptor with reordered fields allows one create for Large", async () => {
@@ -220,14 +235,13 @@ describe("download", () => {
       // Reordered and repeated admitted results give the same file, with no further request.
       assert.deepEqual(recover([large, proof, large], bx.Large.key).file, bx.file);
       assert.deepEqual(
-        seen.map((s) => [s.method, s.path.split("?")[0], s.authorization]),
+        seen.map((s) => [s.method, s.path, s.authorization]),
         [
-          ["GET", "/xrpc/com.atproto.repo.getRecord", false],
-          ["GET", "/xrpc/com.atproto.repo.getRecord", false],
-          ["GET", "/xrpc/com.atproto.sync.getBlob", false],
+          ["GET", `/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(FIRST)}&collection=${COLLECTION}&rkey=${bx.Proof.key}`, false],
+          ["GET", `/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(FIRST)}&collection=${COLLECTION}&rkey=${bx.Large.key}`, false],
+          ["GET", GET_BLOB, false],
         ],
       );
-      assert.equal(blobRequests(seen)[0]!.path, GET_BLOB);
     });
   });
 

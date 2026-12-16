@@ -31,10 +31,13 @@ directory, starts no further run and exits 1. Each summary write
 finishes or fails before the next run starts and before the exit code
 is chosen.
 
-Two tests run the outer Node process directly, in its own process
+Three tests run the outer Node process directly, in its own process
 group, with a private TMPDIR parent. Each test is bounded by a
 120-second limit, and its finally block kills the group. Each test
 checks that the parent is empty and that no process names it.
+Astra also closed the reader before the first summary of two ordinary
+runs. The first run passed, the command exited 1 and the report showed
+no second run.
 
 | Test | Fixed code | Red evidence in a disposable copy |
 |---|---|---|
@@ -90,6 +93,11 @@ Witness counters per run (`Work`, without CID strings), for 2.5 and
   `9d14ad7c…b36c1`. It equals the SHA-256 of
   `{"blob":{"$type":"blob","ref":{"$link":"<raw CID>"},"mimeType":"application/octet-stream","size":32769}}`.
   The report identifies the reply by this digest and does not print it.
+  In both of Astra’s repeat runs getRecord returned the nested fields
+  in the order ref, size, $type, mimeType. Astra reconstructed the raw
+  reply digests from the fixtures and disposable DIDs and verified
+  both signatures with Python cryptography. The different field order
+  left the record CID unchanged.
 - The service kept `application/octet-stream` for Large. Its media
   detection found no other type for these bytes.
 - getBlob answered with exactly `application/octet-stream`, no
@@ -103,10 +111,10 @@ Witness counters per run (`Work`, without CID strings), for 2.5 and
 
 ### Controls and mutations
 
-`npm test` exited 0. The isolation file passed 8 tests: both host
-refusals, the forced timeout, three signals and the two broken pipe
-tests. The control files passed 71 tests in a fresh network namespace:
-the 33 controls of 2.5 and 38 new ones. The blob controls use the
+Astra reran `npm test` after the changes below. It exited 0.
+Nine isolation tests cover both host refusals, a forced timeout,
+three signals and three broken pipes. The 72 HTTP tests include
+the 33 controls of 2.5 and 39 new ones. The blob controls use the
 trial's own upload, record, download and recovery paths. They assert
 request order, method, target and the presence of authorization. The
 upload control also asserts the exact uploaded octets.
@@ -128,8 +136,16 @@ upload control also asserts the exact uploaded octets.
 | Complete 32,768-octet prefix, Marked in place of Large | `blob-mismatch` |
 | After a successful recovery: a failed download (400), a completed Marked body | Proof pending in the new selection. 2 blob requests in all. |
 
-In every failed read above, Proof with that read stays pending: no
-body, no signer, author null and no file.
+In every failed read above, Proof with that read stays pending. The
+reader has no body, no signer, null author and no file. After a good
+download Astra tried 64 separate one-bit changes across Large. All
+gave `blob-mismatch` and left Proof pending.
+
+Astra found a reporting gap on a 20-octet HTTP 404 reply. A failed
+create and both record readers discarded the measured length. The
+regression failed at `7383dd44` and now reports 20 for all three.
+The control for a successful read also checks the complete query for
+each record.
 
 `npm run mutations`: exit 0 in 170 s. The baseline copy passed, and the
 command killed all seven mutants. The named control failed for each
@@ -161,9 +177,11 @@ work, with no witness edit:
 
 ### Costs
 
-A service run took about 2.2 s and moved about 33 KiB more than 2.5
-for the blob: 32,769 octets up and 32,769 down. `npm test` took about
-77 s, mostly the two 10-second deadline controls, the forced timeout
+A service run took about 2.2 s. The six extra requests sent 33,573
+body octets and received 34,490. The blob itself accounted for 32,769
+octets each way. The second carrier check used the original record
+reply and made no request. Opus’s test run took about 77 s, mostly
+the two 10-second deadline controls, the forced timeout
 and the first broken pipe test, which waits for a 15-second hang.
 `npm run mutations` took 170 s. The blob client keeps at most 32,769
 body octets per download and 1 MiB per JSON reply.

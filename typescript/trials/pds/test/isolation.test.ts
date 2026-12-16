@@ -173,3 +173,13 @@ test("a pipe broken at the final summary of a passing run exits 1", { timeout: 1
   assert.equal(r.results[0]!.ok, true, "the run itself passed");
   assert.deepEqual(r.results[0]!.cleanup, { removed: true, leftoverProcesses: 0 });
 });
+
+test("a broken first summary prevents a second service run", { timeout: 120_000 }, async () => {
+  const r = await brokenPipe(["--runs", "2"], () => true);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.parent, []);
+  assert.deepEqual(r.processes, []);
+  assert.equal(r.results.length, 1);
+  assert.equal(r.results[0]!.ok, true);
+  assert.deepEqual(r.results[0]!.cleanup, { removed: true, leftoverProcesses: 0 });
+});

@@ -109,6 +109,7 @@ export type Ack =
       readonly httpStatus: number | null;
       readonly error: string | null;
       readonly sent: number;
+      readonly received: number | null;
     };
 
 /** The request body of createRecord: the prepared JSON record value is inserted verbatim. */
@@ -138,7 +139,8 @@ export async function createRecord(port: number, session: Session, member: Membe
       failure: result.failure,
       httpStatus: result.status,
       error: xrpcError(result.body).error,
-      sent: body.length,
+      sent: result.sent,
+      received: result.received,
     };
   }
   const parsed = parseObject(result.body);
@@ -150,7 +152,8 @@ export async function createRecord(port: number, session: Session, member: Membe
     failure: null,
     httpStatus: 200,
     error: null,
-    sent: body.length,
+    sent: result.sent,
+    received: result.body.length,
   });
   if (typeof uri !== "string" || typeof cid !== "string") return unresolved("malformed");
   if (uri !== `at://${session.did}/${COLLECTION}/${member.key}`) return unresolved("wrong-uri");
@@ -182,7 +185,7 @@ export async function strictCreate(
     body: createBody(session.did, member, true),
     bearer: session.token,
   });
-  const counts = { sent: result.sent, received: result.body?.length ?? null };
+  const counts = { sent: result.sent, received: result.ok ? result.body.length : result.received };
   if (result.ok) return { ...counts, httpStatus: 200, failure: null, error: null, message: null };
   return { ...counts, httpStatus: result.status, failure: result.failure, ...xrpcError(result.body) };
 }
@@ -247,7 +250,7 @@ export async function readRecord(port: number, did: string, key: string, work: W
     return read;
   };
   if (!result.ok) {
-    return log({ ok: false, did, key, stage: "transport", reason: result.failure, replyOctets: null });
+    return log({ ok: false, did, key, stage: "transport", reason: result.failure, replyOctets: result.received });
   }
   const body = result.body;
   const reply = readRecordReply(did, key, body, work);
@@ -495,7 +498,7 @@ export async function describeBlob(port: number, did: string, key: string, selec
     readLog.push(read);
     return { ok: false, read };
   };
-  if (!result.ok) return failed("transport", result.failure, null);
+  if (!result.ok) return failed("transport", result.failure, result.received);
   const body = result.body;
   const reply = readRecordReply(did, key, body, work);
   if (!reply.ok) return failed("reply", reply.reason, body.length);

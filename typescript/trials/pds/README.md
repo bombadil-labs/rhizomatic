@@ -145,10 +145,10 @@ The client counts the raw response from the first byte of the HTTP
 status line through the blank line that ends the headers. The limit
 is 16,384 octets including whitespace and line endings. It rejects a
 blank preamble, interim responses and protocol upgrades. It reads
-all fields so late encoding headers cannot disappear. Success requires
-a single JSON content type.
+all fields so late encoding headers cannot disappear. All successful
+responses except getBlob require a single JSON content type.
 
-The only transfer coding allowed is chunked. The 1 MiB body limit
+The only transfer coding allowed is chunked. The 1 MiB JSON response limit
 counts payload octets after dechunking. The client rejects a trailer
 declaration immediately and any received trailer fields at completion.
 Chunk framing and trailers lie outside the head and payload counters.
