@@ -148,7 +148,6 @@ class Keys {
     this.#keys = entries.map((e) => e[0]);
     this.#values = entries.map((e) => e[1]);
   }
-  get size() { return this.#keys.length; }
   find(key: string): number {
     let lo = 0;
     let hi = this.#keys.length;
@@ -242,7 +241,7 @@ function scope(uses: readonly Use[], m: ImpliedWork): boolean {
     }
     ImpliedWork.question(m);
     const q = inspectRequest(uses[i]!.state.request);
-    const key = inspectValue(q.key).value as unknown as Fields;
+    const key = inspectValue(q.key).value as Fields;
     const id = questions.length;
     let at = "";
     switch (q.index) {
@@ -258,7 +257,7 @@ function scope(uses: readonly Use[], m: ImpliedWork): boolean {
       case "all":
         break;
       case "incoming": {
-        const tk = targetKey(named(key, "target") as unknown as Target);
+        const tk = targetKey(named(key, "target") as Target);
         const role = named(key, "role");
         const context = named(key, "context") as { readonly kind: "none" } | { readonly kind: "some"; readonly value: ValueInput } | undefined;
         const ck = context === undefined ? null : contextKey(context.kind === "none" ? null : textOf(context.value));

@@ -9,13 +9,12 @@
 // derived by hand from 04 §§2–4 before running the witness; the reasoning is beside each case.
 
 import assert from "node:assert/strict";
-import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
 import { Coverage, decideCoverage, type RosterEntry } from "../src/coverage.ts";
 import { runResponse as check } from "../src/internal/decisions.ts";
-import { decodeRequest, type Request, responseType } from "../src/request.ts";
+import { type Request, responseType } from "../src/request.ts";
 import {
   checkResponse,
   IndividualResponse,
@@ -28,159 +27,14 @@ import {
 } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
 import { checkOperation, inspectValue, MAX_NODES, runOperation, ValueWork } from "../src/value.ts";
+import {
+  A, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, A_HEX, A_SPEC, B, B_HEX, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T,
+  INCOMING_T, J, K, L, LOCATION_KEY_T, M, MA, MA_SPEC, MB, MB_SPEC, N, NULL, N_SPEC, O1, O1_PROOF, O1_SPEC,
+  OBSERVATION, P, P2, POINTER_T, PROOF_T, Q, REF_KEY_T, SEED_J, VECTORS, a, ar, author, authorKey, b, bodyHex, bs,
+  clean, e, file, header, hex, incomingKey, int, lab, locationKey, m, ma, mb, n, o1, observation, pointer,
+  proofRow, qHex, receipt, refKey, request, response, row, sha, signBy, tg, tx, type BodySpec, unhex, wrap,
+} from "./hand.ts";
 
-// ---------------------------------------------------------------------------------------------
-// A hand encoder (02 §1, 05 §1). Hex strings in, hex strings out.
-
-const clean = (s: string) => s.replace(/\s+/g, "");
-const unhex = (s: string): Uint8Array => {
-  const c = clean(s);
-  assert.ok(/^([0-9a-f]{2})*$/.test(c), `bad hex: ${c.slice(0, 40)}`);
-  return Uint8Array.from(Buffer.from(c, "hex"));
-};
-const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-const sha = (b: Uint8Array | string): string =>
-  createHash("sha256").update(typeof b === "string" ? unhex(b) : b).digest("hex");
-
-function hd(major: number, n: number | bigint): string {
-  const v = BigInt(n);
-  const top = major << 5;
-  const w = v < 24n ? 0 : v < 0x100n ? 1 : v < 0x10000n ? 2 : v < 0x100000000n ? 4 : 8;
-  const first = (top | (w === 0 ? Number(v) : 24 + Math.log2(w))).toString(16).padStart(2, "0");
-  return w === 0 ? first : first + v.toString(16).padStart(2 * w, "0");
-}
-const tx = (s: string) => {
-  const b = Buffer.from(s, "utf8");
-  return hd(3, b.length) + b.toString("hex");
-};
-const bs = (h: string) => hd(2, clean(h).length / 2) + clean(h);
-const ar = (...items: string[]) => hd(4, items.length) + items.map(clean).join("");
-function int(z: bigint | number): string {
-  const n = BigInt(z);
-  const a = n < 0n ? -1n - n : n;
-  if (a < 1n << 64n) return hd(n < 0n ? 1 : 0, a);
-  let m = a.toString(16);
-  if (m.length % 2) m = `0${m}`;
-  return (n < 0n ? "c3" : "c2") + bs(m);
-}
-const NULL = "f6";
-const CBOR = "application/cbor";
-const COVERAGE = "rhizomatic.coverage";
-const OBSERVATION = "rhizomatic.observation";
-
-// Targets: one [variant, components...] array, the same in a body (02) and a typed payload (05).
-const tg = {
-  bool: (b: boolean) => ar("00", b ? "f5" : "f4"),
-  num: (n: bigint | number, d: bigint | number) => ar("01", int(n), int(d)),
-  text: (s: string) => ar("02", tx(s)),
-  bytes: (media: string, h: string) => ar("03", tx(media), bs(h)),
-  time: (t: bigint | number) => ar("04", int(t)),
-  entity: (h: string) => ar("05", bs(h)),
-  ref: (h: string) => ar("06", bs(h)),
-  key: (h: string) => ar("07", bs(h)),
-  ext: (s: string, l: string, v: string) => ar("08", tx(s), tx(l), tx(v)),
-  occ: (h: string, p: bigint | number) => ar("09", bs(h), int(p)),
-};
-
-type Ptr = readonly [role: string, target: string, context: string | null];
-interface BodySpec {
-  author?: string;
-  authored?: bigint | null;
-  lower?: bigint | null;
-  upper?: bigint | null;
-  pointers: readonly Ptr[];
-}
-const time = (t: bigint | null | undefined) => (t === null || t === undefined ? NULL : int(t));
-/** 02 §1: [domain, 2, profile, author, authored, lower, upper, pointers]. */
-const bodyHex = (s: BodySpec) =>
-  ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(s.author ?? K), time(s.authored), time(s.lower), time(s.upper),
-    ar(...s.pointers.map(([role, target, context]) => ar(tx(role), target, context === null ? NULL : tx(context)))));
-
-// 05 §§1–3 types and payloads of the three row records and the index keys.
-const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
-const opt = (t: string) => ar("0b", t);
-const HEADER_T = rec(["author", "07"], ["authored", opt("04")], ["generation", "01"], ["lower", opt("04")],
-  ["profile", "02"], ["ref", "06"], ["upper", opt("04")]);
-const POINTER_T = rec(["context", opt("02")], ["position", "01"], ["ref", "06"], ["role", "02"], ["target", "0a"]);
-const PROOF_T = rec(["proof", "03"], ["ref", "06"], ["signer", "07"]);
-const REF_KEY_T = rec(["ref", "06"]);
-const AUTHOR_KEY_T = rec(["author", "07"]);
-const ALL_KEY_T = rec();
-const LOCATION_KEY_T = rec(["locator", "02"], ["scheme", "02"]);
-const INCOMING_T = {
-  t: rec(["target", "0a"]),
-  rt: rec(["role", "02"], ["target", "0a"]),
-  ct: rec(["context", opt("02")], ["target", "0a"]),
-  crt: rec(["context", opt("02")], ["role", "02"], ["target", "0a"]),
-};
-const optP = (x: string | null) => (x === null ? "80" : ar(x));
-const ctxP = (c: string | null) => optP(c === null ? null : tx(c));
-const timeP = (t: bigint | null | undefined) => optP(t === null || t === undefined ? null : int(t));
-const refKey = (h: string) => ar(bs(h));
-const authorKey = (k: string) => ar(bs(k));
-const ALL_KEY = "80";
-const locationKey = (locator: string, scheme: string) => ar(tx(locator), tx(scheme));
-/** An incoming key payload: present fields in name order context, role, target. */
-const incomingKey = (k: { context?: string | null; role?: string; target: string }) =>
-  ar(...(k.context === undefined ? [] : [ctxP(k.context)]), ...(k.role === undefined ? [] : [tx(k.role)]), k.target);
-
-/** A Header value from the body's own fields. Generation is Number(2) = [2, 1]. */
-const header = (ref: string, s: BodySpec, over: Partial<{ generation: string; profile: string; author: string }> = {}) =>
-  ar(bs(over.author ?? s.author ?? K), timeP(s.authored), over.generation ?? ar("02", "01"), timeP(s.lower),
-    tx(over.profile ?? "preview.1"), bs(ref), timeP(s.upper));
-const pointer = (context: string | null, position: bigint | number | string, ref: string, role: string, target: string) =>
-  ar(ctxP(context), typeof position === "string" ? position : ar(int(position), "01"), bs(ref), tx(role), target);
-const proofRow = (proof: string, ref: string, signer: string, media = CBOR) => ar(ar(tx(media), bs(proof)), bs(ref), bs(signer));
-const row = (key: string, value: string) => ar(key, value);
-/** One standalone typed Set of {key, value} records (05 §3). */
-const response = (keyT: string, valueT: string, rows: string[]) =>
-  "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + ar("0d", rec(["key", keyT], ["value", valueT])) + ar(...rows);
-
-/** A request (06 §1) with explicit cutoffs [op, time, includeUntimed]. */
-const qHex = (source: string, revision: string, boundary: string, at: bigint | null, index: string, keyT: string,
-  key: string, cutoffs: readonly (readonly [number, bigint | number, boolean])[] = []) =>
-  ar(tx("rhizomatic.request"), "02", tx("preview.1"), bs(source), bs(revision), bs(boundary),
-    ar(...cutoffs.map(([op, t, inc]) => ar(hd(0, op), int(t), inc ? "f5" : "f4"))), at === null ? NULL : int(at), tx(index),
-    ar(keyT, key));
-/** source 53, revision 01, boundary 50 and history unless varied. */
-const lab = (index: string, keyT: string, key: string, at: bigint | null = null,
-  cutoffs: readonly (readonly [number, bigint | number, boolean])[] = []) => qHex("53", "01", "50", at, index, keyT, key, cutoffs);
-
-// ---------------------------------------------------------------------------------------------
-// A hand signer (02 §3, 03 §§1–2) over node:crypto Ed25519 with the RFC 8032 §7.1 test seeds.
-
-const SEED_K = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
-const SEED_J = "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb";
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
-const privateKey = (seed: string) =>
-  createPrivateKey({ key: Buffer.from(`302e020100300506032b657004220420${seed}`, "hex"), format: "der", type: "pkcs8" });
-const message = (key: string, ref: string) => unhex(ar(tx("rhizomatic.proof"), "02", tx("preview.1"), bs(key), bs(ref)));
-const proofOf = (key: string, ref: string, signature: string) =>
-  ar(tx("rhizomatic.signature"), "02", tx("preview.1"), bs(key), bs(ref), bs(signature));
-function signBy(seed: string, body: Uint8Array): string {
-  const key = seed === SEED_K ? K : J;
-  const ref = sha(body);
-  return proofOf(key, ref, hex(sign(null, message(key, ref), privateKey(seed))));
-}
-const ownerOf = (body: Uint8Array) => hex(body.subarray(35, 67));
-const author = (body: Uint8Array) => unhex(signBy(ownerOf(body) === K ? SEED_K : SEED_J, body));
-
-/** 06 §2: an assertion around one Bytes pointer of media application/cbor. */
-const wrap = (by: string, role: string, inner: string) =>
-  unhex(bodyHex({ author: by, pointers: [[role, tg.bytes(CBOR, inner), null]] }));
-const receipt = (q: string, qual: string, answer: string | null) => ar(q, qual, answer === null ? NULL : bs(answer));
-const observation = (q: string, k: string, token: string, members: string[]) =>
-  ar(q, bs(k), bs(token), ar(...members.map(bs)));
-
-// ---------------------------------------------------------------------------------------------
-// Coverage from the landed 3.18 decision
-
-const request = (h: string): Request => {
-  const r = decodeRequest(unhex(h));
-  assert.ok(r.ok, "fixture request");
-  return r.request;
-};
 const entry = (issuer: string, observer: string, observation: Uint8Array): RosterEntry =>
   ({ issuer: unhex(issuer), pin: { observer: unhex(observer), observation: unhex(sha(observation)) } });
 
@@ -226,58 +80,6 @@ function symbolic(q: string, cov: Coverage, resp: string | null, candidates: Uin
   const out = check(request(q), cov, resp === null ? null : unhex(resp), candidates, new ResponseWork(), (ref) => unhex(label(hex(ref))));
   return out.kind === "checked" ? "ok" : out.kind;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Fixtures from assertion-bytes, proofs, at-references and the handoff
-
-const A_HEX = `88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
-  5820 d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a f6 f6 f6 81 83 6178 82 00 f5 f6`;
-const B_HEX = `88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
-  5820 d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a 20 00 0a 82 83 6178 83 01 22 05 f6
-  83 62746f 82 05 4141 6163`;
-const A_SPEC: BodySpec = { pointers: [["x", tg.bool(true), null]] };
-const B_SPEC: BodySpec = { authored: -1n, lower: 0n, upper: 10n, pointers: [["x", tg.num(-3, 5), null], ["to", tg.entity("41"), "c"]] };
-const A = unhex(bodyHex(A_SPEC));
-const B = unhex(bodyHex(B_SPEC));
-const a = sha(A);
-const b = sha(B);
-const PROOF_HEAD = "86 74 7268697a6f6d617469632e7369676e6174757265 02 69 707265766965772e31";
-const P = clean(`${PROOF_HEAD} 5820 ${K} 5820 ${a}
-  5840 7b64af536257beea0c20c1382d49bf6dd4201562d04e8fba8e7968c9ccd9f8a4 bc8029eb5174c2d417777f82cdfdbaf134e3602e933c2e4e28eb3c68e959c206`);
-const Q = clean(`${PROOF_HEAD} 5820 ${K} 5820 ${b}
-  5840 8e05a96ba2c1ea74353b48af4af690eefbf840e70e708c1877bedbb1199c7de0 ece15344be83dfba9ce272eafb1d8b791b572622514517be666816c6ca30be04`);
-const C = clean(`${PROOF_HEAD} 5820 ${J} 5820 ${a}
-  5840 aff3b3f9c1570c06e4351f63409ca66f4c0729f17d1a5a588f92a5e0ba5a36f3 61985db3d4e2e17acc8855c5a7157fb1ea9a7008d82c61216704158ac2538409`);
-const P2 = clean(`${PROOF_HEAD} 5820 ${K} 5820 ${a}
-  5840 ef4f62f8479733ad879cfaced3c89a9c39dd4fc795ef2efa1c3eafe4d729a081 ac5de3f1fcd441aca0106c4012275d1ccaa6f2187592b146be659b52587d900f`);
-
-const L = "at://did:web:lab.example.com/org.example.run/Run-1";
-const C1 = "bafyreibrrinou563wmcwy3rrrcoumvz47duhzjo2hrldvlnk2umipc6e24";
-const C2 = "bafyreiayclge5hydkx2ww6erepqs64c25i63xmes5s3vr2wmlmy7e5lwkm";
-const O1_SPEC: BodySpec = { pointers: [["observed", tg.ext("at", L, C1), null], ["elapsedMs", tg.num(1000, 1), null]] };
-const O1 = unhex(bodyHex(O1_SPEC));
-const o1 = sha(O1);
-const O1_PROOF = clean(`${PROOF_HEAD} 5820 ${K} 5820 ${o1}
-  5840 817dddba4ce134fe4a17179a858024e36154ea0425495f932c32bd908a93ea30 3b2e6e04c0dcfaf9c6e16d80b63f36ecc897c85d0c18502055e85be46a6c7906`);
-
-const VECTORS = new URL("../../vectors/alg2/", import.meta.url);
-const file = (name: string) => new Uint8Array(readFileSync(new URL(`handoff/${name}`, VECTORS)));
-const E_SPEC: BodySpec = { author: J, pointers: [["limitSeconds", tg.num(4, 5), null]] };
-const E = unhex(bodyHex(E_SPEC));
-const e = sha(E);
-const mapping = (basis: string): BodySpec => ({ author: J, pointers: [["measurement", tg.ref(o1), null], ["budget", tg.ref(e), null], ["basis", tg.entity(basis), null]] });
-const MA_SPEC = mapping("01");
-const MB_SPEC = mapping("02");
-const MA = unhex(bodyHex(MA_SPEC));
-const MB = unhex(bodyHex(MB_SPEC));
-const ma = sha(MA);
-const mb = sha(MB);
-const N_SPEC: BodySpec = { author: J, pointers: [["negates", tg.ref(mb), null]] };
-const N = unhex(bodyHex(N_SPEC));
-const n = sha(N);
-const M_SPEC: BodySpec = { author: J, pointers: [["negates", tg.ref(n), null]] };
-const M = unhex(bodyHex(M_SPEC));
-const m = sha(M);
 
 describe("hand bytes agree with the published fixtures", () => {
   test("A, B, O1, E, a, b, n and m: octets and Refs as published", () => {

@@ -1,8 +1,7 @@
-// The hand encoder and signer of the 3.19 tests (test/response.test.ts), shared by the 3.21 tests.
-// Copied unchanged except for exports. Every body, request, typed response, receipt and
-// observation is assembled from 02 §1, 05 §§1–3 and 06 §§1–2, and every proof is signed from
-// 02 §3 and 03 §§1–2 over node:crypto. Nothing here imports the witness except decodeRequest,
-// which turns hand bytes into a checked Request handle.
+// Shared fixtures for individual responses (3.19) and implied rows (3.21).
+// Assemble bodies, requests, typed responses, receipts and observations from chapters 02, 05
+// and 06. Sign proofs from 02 §3 and 03 §§1–2 over node:crypto. The only witness call turns
+// hand bytes into a checked Request handle.
 
 import assert from "node:assert/strict";
 import { createHash, createPrivateKey, sign } from "node:crypto";
@@ -150,7 +149,6 @@ export const wrap = (by: string, role: string, inner: string) =>
 export const receipt = (q: string, qual: string, answer: string | null) => ar(q, qual, answer === null ? NULL : bs(answer));
 export const observation = (q: string, k: string, token: string, members: string[]) =>
   ar(q, bs(k), bs(token), ar(...members.map(bs)));
-
 
 // Fixtures from assertion-bytes, proofs, at-references and the handoff
 

@@ -17,12 +17,14 @@ import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import {
   checkImplied, compareDemands, type Demand, demandAt, demandCount, Demands, DemandsWork, ImpliedWork,
 } from "../src/demands.ts";
+import { runImplied } from "../src/internal/decisions.ts";
+import { inspectRequest, makeRequest, requestScope } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  A, A_SPEC, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, B, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, E_SPEC, HEADER_T, INCOMING_T,
+  A, A_SPEC, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, B, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T, INCOMING_T,
   J, K, L, LOCATION_KEY_T, M, MA, MA_SPEC, MB, MB_SPEC, M_SPEC, N, N_SPEC, NULL, O1, O1_PROOF, O1_SPEC, OBSERVATION, P, P2, POINTER_T,
-  PROOF_T, REF_KEY_T, a, ar, author, authorKey, b, bodyHex, bs, clean, ctxP, e, hd, header, hex, incomingKey, int,
+  PROOF_T, REF_KEY_T, a, ar, author, authorKey, b, bodyHex, bs, clean, ctxP, e, header, hex, incomingKey,
   lab, locationKey, m, ma, mb, n, o1, observation, pointer, proofRow, qHex, receipt, refKey, request, response,
   row, sha, tg, tx, unhex, wrap, type BodySpec,
 } from "./hand.ts";
@@ -753,6 +755,35 @@ describe("all ten Target variants in incoming, one field at a time", () => {
 });
 
 describe("ownership, handles and repeated use", () => {
+  test("opening a response never passes private state to a caller's array methods", () => {
+    const good = passed([nine("body")]);
+    const entry = demandAt(good, 0);
+    assert.ok(entry.mode === "strict");
+    const positions = [entry];
+    // A caller's map could keep the callback result, including the decoded body.
+    Object.defineProperty(positions, "map", { get() { assert.fail("used caller's map"); } });
+    assert.equal(runImplied(positions, new ImpliedWork()), true);
+    const other = nine("rxn").request;
+    assert.throws(() => runImplied([{ ...entry, request: other }], new ImpliedWork()), TypeError);
+    assert.equal(checkImplied(good).ok, true);
+  });
+
+  test("the scope ends after the complete time item on both request paths", () => {
+    // Compare the split directly. An evaluation has only one clock.
+    const suffix = tx("body") + ar(REF_KEY_T, refKey(b));
+    for (const at of [null, 0n, 10n, -(1n << 70n)]) {
+      const q = lab("body", REF_KEY_T, refKey(b), at, [[3, 0, true]]);
+      const decoded = request(q);
+      const made = makeRequest(inspectRequest(decoded));
+      assert.ok(made.ok);
+      for (const handle of [decoded, made.request]) {
+        const { scope, question } = requestScope(handle);
+        assert.equal(hex(Buffer.from(scope, "latin1")), q.slice(0, -suffix.length));
+        assert.equal(hex(Buffer.from(question, "latin1")), suffix);
+      }
+    }
+  });
+
   test("changed inspection copies and inputs, repeated calls and a reused meter leave each decision unchanged", () => {
     const tCopy = new Uint8Array(T);
     const demands = NAMES.map((k) => nine(k, NINE[k].resp, k === "ryc" ? [] : [tCopy]));

@@ -407,13 +407,14 @@ export function runImplied(
   positions: readonly { readonly request: Request; readonly response: IndividualResponse | null }[],
   meter: ImpliedWork,
 ): boolean {
-  const answers: Answer[] = positions.map((p) => {
-    if (!isRequest(p.request)) throw new TypeError("expected a checked Request");
-    if (p.response === null) return { request: p.request, state: null };
-    const state = openResponse(p.response);
-    // The sealed state names its own request; a position never borrows another's.
-    if (state.request !== p.request) throw new TypeError("a response belongs to another request");
-    return { request: p.request, state };
-  });
+  // Keep opened states in our own array. An input array can override map or choose
+  // its result constructor and thereby retain the callback results.
+  const answers: Answer[] = [];
+  for (const { request, response } of positions) {
+    if (!isRequest(request)) throw new TypeError("expected a checked Request");
+    const state = response === null ? null : openResponse(response);
+    if (state !== null && state.request !== request) throw new TypeError("a response belongs to another request");
+    answers.push({ request, state });
+  }
   return implied(answers, meter);
 }
