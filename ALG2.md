@@ -30,6 +30,7 @@ neither mapping, even though each word appears somewhere. Start
 with equality of the whole key. Then show which mappings apply,
 what changes on withdrawal and when a missing response prevents
 an answer.
+[3.1 · Typed keys and sets](docs/alg2/3-1-typed-keys.md) awaits design review.
 
 ## Units and slices
 

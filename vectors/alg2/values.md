@@ -43,6 +43,59 @@ compares a first. The nested case compares the sorted sets {1,3} and {1,4} first
 Separately, division of 1 by 0 yields None, division of 0 by 1 yields Some(0), and extracting
 Ref from Target(Entity(X)) yields None. None of these three operations refuses.
 
+## Whole mapping keys
+
+Take the three mapping keys from [the two vocabularies](relations.md#3-connect-two-vocabularies).
+Use a named record with filing Text, context Option(Text) and role
+Text. The letters below label the input positions only. Write
+present contexts as their Text and use None for an absent context.
+
+| Label | filing | context | role |
+|---|---|---|---|
+| m | subject | build | status |
+| n | subject | desk | verdict |
+| p | subject | None | verdict |
+| b | subject | build | verdict |
+| r | reviewer | build | status |
+| t | subject | Some("") | verdict |
+
+Construct a set from n, m, p, m, with the second m supplying its
+fields in reverse order. Expect three keys in order p, m, n.
+Membership for m, n, p, b, r, t is true, true, true, false, false,
+false. With all six keys the order is p, t, r, m, b, n. Compare
+context first, then filing, then role. None precedes Some. Here t
+is an ordinary record, outside assertion pointer validation.
+Changing context to plain Text changes the type even on an empty
+set. Comparing or testing membership at that other type is ill-typed.
+
+## More comparison cases
+
+Use the comparison notation above. The octet string X here is 32
+zero octets. Empty containers always carry the indicated type.
+
+| Left | Right | Expected |
+|---|---|---|
+| Number(9007199254740992/9007199254740993) | Number(9007199254740993/9007199254740994) | less |
+| Text("aa") | Text("z") | less |
+| Bytes("a/b",00) | Bytes("a/b",0000) | less |
+| External("a","z","z") | External("b","","") | less |
+| External("a","b","z") | External("a","c","") | less |
+| Target(Time(0)) | Time(0) | ill-typed |
+| Target(Key(X)) | Target(External("","","")) | less |
+| None of Option(Option(Text)) | Some(None of Option(Text)) | less |
+| List(Bool) [false] | List(Bool) [false,false] | less |
+| Set(Number) {1,3} | Set(Number) {1,2,4} | greater |
+| Empty Set(Ref) | Empty Set(Key) | ill-typed |
+| Empty tuple | Empty named record | equal |
+| Tuple ⟨true⟩ | Named record with Text name "0" and value true | ill-typed |
+| Set of empty records with zero rows | Same type with one empty row | less |
+| Set of empty records with two empty rows supplied | Same type with one empty row | equal |
+
+For the fractions put a = 2⁵³. The right cross product (a+1)²
+exceeds a(a+2) by one. For the two sets of numbers, the second
+element decides before length can decide. For the empty record
+rows compare the [two distinct envelopes](typed-bytes.md#2-two-relations-of-the-empty-record-type).
+
 ## Authored bodies
 
 Let B have generation 2, profile preview.1, claimed Key(K), no authored time and validity [0,10)
