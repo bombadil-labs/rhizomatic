@@ -1,6 +1,7 @@
 // Only these entry points convert private traversal results into trusted handles. A caller
 // cannot supply decoded state, a candidate index or a constructor. The standalone and joint
 // checks share the same lower-level rules. Symbolic experiments never return handles.
+import { prepare, type Acquisition } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
 import { isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
 import { ValueWork, type Value } from "../value.ts";
@@ -332,11 +333,17 @@ export function runJoint(
   return runSnaps(snaps, meter, totals, label, traversal);
 }
 
+/** Only this module supplies snapshots to runSnaps. Preparation owns the inputs and the totals. */
+export function runAcquisition(input: Acquisition, meter: DemandsWork) {
+  const { names, snaps, totals } = prepare(input, meter);
+  return { names, joint: runSnaps(snaps, meter, totals, null, null) };
+}
+
 /**
  * The joint step over snapshots already taken and charged to the totals of this call: by
  * snapshot above, or by the acquisition passes of 3.24 (./acquire.ts). Each position in order.
  */
-export function runSnaps(
+function runSnaps(
   snaps: readonly Snap[],
   meter: DemandsWork,
   totals: Totals,

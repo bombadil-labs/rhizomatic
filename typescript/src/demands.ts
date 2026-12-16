@@ -24,8 +24,8 @@
 import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
-import { takeGathered, type Gathered } from "./internal/acquire.ts";
-import { runImplied, runJoint, runSnaps, type Joint } from "./internal/decisions.ts";
+import type { Acquisition } from "./internal/acquire.ts";
+import { runAcquisition, runImplied, runJoint, type Joint } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 
 export { ImpliedWork } from "./internal/implied.ts";
@@ -84,14 +84,11 @@ export function compareDemands(demands: readonly Demand[], meter: DemandsWork = 
   return seal(runJoint(demands, meter));
 }
 
-/**
- * The third pass of one acquisition (docs/alg2/3-24-acquire.md): the same joint comparison over
- * the rosters and replies that ./internal/acquire.ts gathered and charged to the totals of that
- * acquisition. Only a genuine, unused Gathered is accepted; anything else throws TypeError.
- */
-export function compareGathered(gathered: Gathered): DemandsResult {
-  const { snaps, meter, totals } = takeGathered(gathered);
-  return seal(runSnaps(snaps, meter, totals, null, null));
+/** Acquire and compare under one set of limits. Only a successful comparison keeps names. */
+export function compareAcquisition(input: Acquisition, meter: DemandsWork) {
+  const { names, joint } = runAcquisition(input, meter);
+  const result = seal(joint);
+  return result.ok ? { ...result, names } : result;
 }
 
 function seal(joint: Joint): DemandsResult {

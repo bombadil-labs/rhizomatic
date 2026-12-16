@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { acquire, type Column, MAX_COLUMNS, MAX_POSITIONS, type StrictAnswer } from "../src/acquire.ts";
 import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
-import { demandAt, DemandsWork } from "../src/demands.ts";
+import { compareAcquisition, demandAt, DemandsWork } from "../src/demands.ts";
 import { inspectReports, type ProbeReports, reportAt, reportsValue } from "../src/probe.ts";
 import { encodeRequest, isRequest, type IndexName, type Request } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
@@ -799,6 +799,28 @@ describe("checks before any call out, host shapes and ownership", () => {
     assert.throws(() => acquire("strict", "body", KD(), "indexed", null, [{ ...quiet("x"), answer: undefined } as unknown as Column]), TypeError);
   });
 
+  test("a later field cannot change a coordinate or cutoff already read, even with empty and non-ASCII names", () => {
+    const source = unhex("53");
+    const first: [number, bigint, boolean] = [0, -1n, false];
+    const seen: string[] = [];
+    const col = {
+      ...quiet(""), source,
+      get revision() { source.fill(0); return unhex("01"); },
+      cutoffs: [first, [1, 0n, true]] as const,
+      get pins() {
+        first[1] = 17n;
+        return (q: Request) => { seen.push(hex(encodeRequest(q))); return []; };
+      },
+    };
+    const second = { ...quiet("é"), pins: (q: Request) => { seen.push(hex(encodeRequest(q))); return []; } };
+    const third = { ...second, name: "e\u0301" };
+    const r = acquire("probe", "body", KD(), "indexed", null, [col, second, third]);
+    assert.deepEqual(r, { ok: false, reason: "incomplete" });
+    const expected = lab("body", REF_KEY_T, refKey(a), null, [[0, -1, false], [1, 0, true]]);
+    const plain = lab("body", REF_KEY_T, refKey(a));
+    assert.deepEqual(seen, [expected, plain, plain]);
+  });
+
   test("operation shapes: K and meter, mode, access, index, key schema and clock, each a TypeError", () => {
     const slot = [quiet("x")];
     const bad: unknown[][] = [
@@ -942,6 +964,26 @@ describe("ceilings at the limit and one step over", () => {
     return slot;
   }
   const refs = (count: number) => keys(SCHEMA.ref, Array.from({ length: count }, (_, i) => refK(sha(Uint8Array.of(i >> 8, i & 255)))));
+
+  test("the comparison itself checks the product and charges every question before the first pin", () => {
+    const meter = new DemandsWork();
+    let calls = 0;
+    const input = {
+      mode: "probe", index: "body", keys: KD(), access: "indexed", at: null,
+      slot: ["a", "b"].map(name => ({
+        ...empty(name),
+        pins: () => {
+          calls += 1;
+          assert.deepEqual([meter.demands, meter.octets], [2, 2 * 89]);
+          return [];
+        },
+      })),
+    } as const;
+    assert.throws(() => compareAcquisition({ ...input, keys: refs(513) }, meter), ExecutionLimit);
+    assert.equal(calls, 0);
+    assert.deepEqual(compareAcquisition(input, meter), { ok: false, reason: "incomplete" });
+    assert.equal(calls, 2);
+  });
 
   test("c at 1,024 on empty K fits; 1,025 stops before any entry", () => {
     assert.equal(MAX_COLUMNS, 1_024);
