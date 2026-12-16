@@ -78,6 +78,19 @@ export function isCoverage(x: unknown): x is Coverage {
   }
 }
 
+/**
+ * The checked q, disposition and qualification of a decided probe, read without copying any
+ * evidence (docs/alg2/3-22-probe.md). A forged handle throws TypeError.
+ */
+export function coverageReport(coverage: Coverage): {
+  readonly request: Request;
+  readonly disposition: Disposition;
+  readonly qualification: Qualification;
+} {
+  const s = openCoverage(coverage);
+  return { request: s.request, disposition: s.disposition, qualification: s.qualification };
+}
+
 /** Fresh copies of every field. No returned array changes the result or a later inspection. */
 export function inspectCoverage(coverage: Coverage): CoverageFields {
   const s = openCoverage(coverage);

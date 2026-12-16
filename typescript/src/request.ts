@@ -330,6 +330,37 @@ export function requestScope(request: Request, meter: RequestWork = new RequestW
   return { scope: text(0, s.scope), question: text(s.scope, s.bytes.length) };
 }
 
+/**
+ * The index and the checked key of q, read without copying any coordinate (docs/alg2/3-22-probe.md).
+ * The key is an immutable checked Value.
+ */
+export function requestQuestion(request: Request): { readonly index: IndexName; readonly key: Value } {
+  const s = open(request);
+  return { index: s.index, key: s.key };
+}
+
+/**
+ * Whether a and b have the same scope: equal canonical prefixes through the effective time, as in
+ * requestScope, compared in place with no copy. Charges the octets compared.
+ */
+export function sameScope(a: Request, b: Request, meter: RequestWork = new RequestWork()): boolean {
+  const x = open(a);
+  const y = open(b);
+  const m = meterOf(meter);
+  return x.scope === y.scope
+    && compareBytes(x.bytes.subarray(0, x.scope), y.bytes.subarray(0, y.scope), RequestWork.budget(m)) === 0;
+}
+
+/**
+ * Whether the checked keys have type Set(R) for an exact key schema R of the index, with or
+ * without any key. An unknown index throws TypeError. A Set of bare Refs is not a Set of body keys.
+ */
+export function hasKeySetType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): boolean {
+  if (typeof index !== "string" || !INDEXES.has(index)) throw new TypeError("expected one of the seven index names");
+  for (const schema of INDEXES.get(index)!.keys) if (hasType(keys, { kind: "set", of: schema }, meter)) return true;
+  return false;
+}
+
 /** Fresh copies of every field. No returned array changes the request or a later inspection. */
 export function inspectRequest(request: Request): RequestFields {
   const s = open(request);
