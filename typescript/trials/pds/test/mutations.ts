@@ -1,6 +1,6 @@
 // The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", the three of
-// docs/alg2/2-6-signed-blob.md, the six of docs/alg2/2-7-server-size.md and the two of
-// docs/alg2/2-8-media.md. Each runs in a
+// docs/alg2/2-6-signed-blob.md, the six of docs/alg2/2-7-server-size.md, the two of
+// docs/alg2/2-8-media.md and the four of docs/alg2/2-9-inline-retry.md. Each runs in a
 // disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
 // checkout's witness by absolute URL, one exact text in the copy is replaced, and its named control runs
 // under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
@@ -134,6 +134,34 @@ const MUTATIONS: readonly Mutation[] = [
     to: "return true;",
     control: "a generic 400 is not the observed conflict",
   },
+  {
+    name: "take an occupied key as success without a read",
+    file: "src/reconcile.ts",
+    from: "const settlement = await reconcile(resolve, intended, work); // MUTATION:occupied-is-success",
+    to: 'const settlement = attempt.view.status === "uncertain" && attempt.view.httpStatus === 500 ? { outcome: "satisfied", did: intended.did, collection: intended.collection, key: intended.key, requested: false, stage: "exact", reason: "duplicate key", httpStatus: 500, error: attempt.view.error, cid: intended.cid, later: null, replyOctets: null, replySha256: null, read: { ok: false, did: intended.did, key: intended.key, stage: "transport", reason: "status", replyOctets: null } } : await reconcile(resolve, intended, work);',
+    control: "an occupied-key error is not success: one fresh read follows and RecordNotFound leaves it unresolved",
+  },
+  {
+    name: "treat RecordNotFound as vacancy",
+    file: "src/reconcile.ts",
+    from: "const vacancy = premises.vacancy; // MUTATION:notfound-vacancy",
+    to: 'const vacancy = premises.vacancy ?? (settlement.error === "RecordNotFound" ? { did: path.did, collection: path.collection, key: path.key, at: Number.MAX_SAFE_INTEGER } : null);',
+    control: "RecordNotFound after an uncertain create establishes no vacancy: zero writes",
+  },
+  {
+    name: "reuse the earlier A",
+    file: "src/reconcile.ts",
+    from: "return settle(decide(intended, observation, work)); // MUTATION:reuse-earlier-a",
+    to: 'const decided = decide(intended, observation, work); const earlier = readLog.find((r) => r.ok && r.did === intended.did && r.key === intended.key); return settle(decided.outcome === "satisfied" || earlier === undefined ? decided : { ...decided, outcome: "satisfied", read: earlier });',
+    control: "only exact A gives a file: RecordNotFound, a failed read and another occupant give none",
+  },
+  {
+    name: "skip the byte comparison",
+    file: "src/reconcile.ts",
+    from: 'if (!same(inspected.member, intended.bytes)) return conflict("bytes", "unequal-bytes", null); // MUTATION:skip-byte-compare',
+    to: "",
+    control: "unequal member bytes at the intended record CID conflict through the same decision",
+  },
 ];
 
 function sourceDigest(): string {
@@ -203,7 +231,7 @@ for (const m of MUTATIONS) {
     ok &&= named && !result.timedOut;
     console.log(
       `mutant "${m.name}": ${named ? "KILLED" : "SURVIVED"} exit=${result.exit} timedOut=${result.timedOut}\n` +
-        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads|upload replies|first account|second account)/.test(f)).join(" | ")}`,
+        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads|upload replies|first account|second account|the second account's report|an uncertain create of A|a withheld acknowledgment|the retry gate|one decision for every read)/.test(f)).join(" | ")}`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

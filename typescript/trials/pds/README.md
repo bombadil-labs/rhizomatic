@@ -1,9 +1,10 @@
-# Trials 2.5 to 2.8 · Recover signed claims through a disposable local PDS
+# Trials 2.5 to 2.9 · Recover signed claims through a disposable local PDS
 
 The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md),
 [docs/alg2/2-6-signed-blob.md](../../../docs/alg2/2-6-signed-blob.md),
-[docs/alg2/2-7-server-size.md](../../../docs/alg2/2-7-server-size.md) and
-[docs/alg2/2-8-media.md](../../../docs/alg2/2-8-media.md).
+[docs/alg2/2-7-server-size.md](../../../docs/alg2/2-7-server-size.md),
+[docs/alg2/2-8-media.md](../../../docs/alg2/2-8-media.md) and
+[docs/alg2/2-9-inline-retry.md](../../../docs/alg2/2-9-inline-retry.md).
 This private package runs separately from the witness and its CI.
 It imports the witness from `../../src`. The witness does not import it.
 
@@ -49,8 +50,29 @@ sends its one create. The service answers HTTP 400 `InvalidMimeType`
 and names the stored `application/pdf` and the supplied
 `application/octet-stream`. The write stays unresolved: no read,
 alternate descriptor, retry or metadata repair follows. A matched
-upload is not a delivered member. The raised setting is unchanged.
-The [run report](REPORT.md) holds the evidence.
+upload is not a delivered member.
+
+Slice 2.9 appends six requests to the raised setting, whose
+repository holds neither A nor P after the size checks. The default
+setting is unchanged. Before any new request the run checks A and P
+against §1 again and authorizes the exact selection. A second
+publisher's attempt for A then passes the retry gate on two fixture
+premises, an earlier unresolved dispatch and a vacancy established
+after it, before the first publisher creates A. Its create waits.
+The run creates and reads P. It creates A and keeps the service's
+matching acknowledgment in its own log, but withholds it from the
+publisher at the client boundary, a simulated loss. The publisher
+sees an uncertain write and settles it with one fresh getRecord.
+The second publisher checks the retry conditions again at dispatch.
+Only the original unresolved attempt and its own read can use this
+retry, once. A known removal ends the old permission. The second
+publisher sends the identical create body in the same session at
+the now occupied key. The service answers a complete
+HTTP 500 `InternalServerError`, and that publisher settles its own
+attempt with its own fresh read. Each A read, combined separately
+with P, gives K alone, a true author and the 278 octets of
+`claim.cbor`. The failed create stays in the report beside the read
+that settled it. The [run report](REPORT.md) holds the evidence.
 
 ## What this shows and what it does not
 
@@ -67,9 +89,19 @@ after a host outage or access by a live lab. Both repositories are on
 one host. The identity directory is a local stand-in. Inclusion stays
 `unproven` in every delivery. The trial varies only the service's
 upload limit and, in 2.8, the media type of one pending upload at a
-fixed length. It does not test recovery of an unresolved write, an
-occupied key, reconciliation or a retry. B and B-marked are standalone
-typed values that this witness cannot inspect yet.
+fixed length. B and B-marked are standalone typed values that this
+witness cannot inspect yet.
+
+Reconciliation in 2.9 reads one record at the selected DID,
+collection and key. It shows what that service returned at that
+moment, not repository inclusion. The publisher's loss of the
+acknowledgment is simulated at the client boundary: the service did
+answer. Both attempts write through one session. The vacancy premise
+and the earlier dispatch of the second publisher are stipulated, not
+observed. The trial reconciles only inline members. Blob repair,
+DID resolution and service discovery are not part of it. The
+controls stand in a second service for the same DID with a fixed
+binding.
 
 ## Prerequisites
 
@@ -79,24 +111,45 @@ typed values that this witness cannot inspect yet.
   service requires `^22.22.3 || ^24.11.1 || >=25.1.0`.
 - To build better-sqlite3: `python3`, `make`, `g++`, and the headers
   of the Node 24.14.0 installation (`<prefix>/include/node`).
-- The witness installed: `cd typescript && npm ci`.
+- The witness installed. Use the same checked install as below, with
+  the project directory `<checkout>/typescript` and the package name
+  `rhizomatic-alg2`.
 
 ## Install, separately from execution
+
+First verify the target. The project directory must be an absolute
+path inside the intended checkout, must exist, and must hold
+`package.json` and `package-lock.json` that both name
+`rhizomatic-alg2-pds-trial`. Stop on any failed check or failed
+directory change. Then run npm only with `--prefix` set to that
+verified absolute directory. Never install from a parent directory
+and never run a bare `npm ci`: npm can otherwise resolve a different
+project and replace its dependencies.
 
 Install with scripts disabled. Then build the one native module
 offline with npm's bundled node-gyp, the local headers and two jobs.
 `unshare -rn` removes the network for the build.
 
 ```sh
-cd typescript/trials/pds
-npm ci --ignore-scripts
+set -eu
+CHECKOUT=/absolute/path/to/your/checkout          # the intended checkout, absolute
+P="$(realpath -e "$CHECKOUT/typescript/trials/pds")"
+case "$P" in "$(realpath -e "$CHECKOUT")"/*) ;; *) echo "outside the checkout"; exit 1 ;; esac
+cd "$P"
+test -f "$P/package.json" && test -f "$P/package-lock.json"
+test "$(node -p 'require(process.argv[1]).name' "$P/package.json")" = rhizomatic-alg2-pds-trial
+test "$(node -p 'require(process.argv[1]).name' "$P/package-lock.json")" = rhizomatic-alg2-pds-trial
+npm --prefix "$P" ci --ignore-scripts
 N="$(dirname "$(dirname "$(command -v node)")")"   # the Node 24.14.0 prefix
 B="$(mktemp -d)"
-(cd node_modules/better-sqlite3 && unshare -rn env -i PATH="$N/bin:/usr/bin:/bin" HOME="$B" \
+(cd "$P/node_modules/better-sqlite3" && unshare -rn env -i PATH="$N/bin:/usr/bin:/bin" HOME="$B" \
   node "$N/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js" rebuild --release --nodedir="$N" -j 2)
 rm -r "$B"
-npm audit signatures
+npm --prefix "$P" audit signatures
 ```
+
+Run the commands below the same way, for example
+`npm --prefix "$P" run trial -- --runs 2`.
 
 The install has two install scripts, and neither runs. better-sqlite3
 12.11.1 (`prebuild-install || node-gyp rebuild`) is built by the command
@@ -108,9 +161,9 @@ above, without the prebuild download. The protobufjs 7.6.6
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | The trial-specific typecheck: `src/`, `test/` and the witness modules they import |
-| `npm test` | The control tables of 2.5 to 2.8 on isolated loopback, both host refusals, and cleanup after timeouts, signals and a broken output pipe |
+| `npm test` | The control tables of 2.5 to 2.9 on isolated loopback, both host refusals, and cleanup after timeouts, signals and a broken output pipe |
 | `npm run trial -- --runs 2` | Two independent runs, each with the default and then the raised setting, every setting from empty state. Add `--report <file>` for the full JSON |
-| `npm run mutations` | All HTTP controls on a clean copy, then one named test for each of fifteen disposable mutants |
+| `npm run mutations` | All HTTP controls on a clean copy, then one named test for each of nineteen disposable mutants |
 
 `npm run trial` exits 0 only when both settings ran in every run, every
 expected check of each setting ran and passed, the requests after
@@ -278,11 +331,13 @@ logged and ignored by the service.
 | `src/http.ts` | The bounded transport of the HTTP boundary |
 | `src/xrpc.ts` | createAccount, createRecord, getRecord, uploadBlob, getBlob, describeServer, the selection writer and explicit recovery |
 | `src/fixture.ts` | Checks the claim file, both prepared records, Large, Proof, Marked, the expected 2.6 file, Inline, Maximum and Over, and B and B-marked before any write |
-| `src/media.ts` | The 2.8 requests: the probes, the pending upload, the writer's deliveries, the independent reply check and the observed conflict |
+| `src/media.ts` | The 2.8 requests: the probes, the pending upload, the writer's deliveries, the independent reply check, the observed conflict and the report row of the second account's create |
+| `src/reconcile.ts` | The 2.9 publisher: the intended snapshot, one dispatch and the withheld-reply boundary, the reconciliation read and its one decision, and the retry gate |
 | `src/witness.ts` | The only module that names the witness or the vectors by path |
 | `test/controls.test.ts`, `test/control.ts` | The 2.5 control table and the local server |
 | `test/blob.test.ts` | The 2.6 control table: upload descriptors, records before download, downloads, and failures after a recovery |
 | `test/size.test.ts` | The 2.7 control table: exact export, the selection writer, upload outcomes and Maximum downloads |
-| `test/media.test.ts` | The 2.8 controls: upload replies, the first account's probes and Marked, the second account's pending upload and conflict |
+| `test/media.test.ts` | The 2.8 controls: upload replies, the first account's probes and Marked, the second account's pending upload and conflict, and its report row |
+| `test/retry.test.ts` | The 2.9 controls: an uncertain create read at a second service, every row of the retry table, a withheld acknowledgment, reads after a successful recovery, the retry gate and the byte comparison |
 | `test/isolation.test.ts` | Host refusals and cleanup after timeouts, signals or a broken output pipe |
-| `test/mutations.ts` | The fifteen named mutations |
+| `test/mutations.ts` | The nineteen named mutations |
