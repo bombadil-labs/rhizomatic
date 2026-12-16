@@ -6,7 +6,6 @@
 // the witness. The two seeds are the published RFC 8032 §7.1 test seeds. SEED_X is disposable.
 
 import assert from "node:assert/strict";
-import { createPublicKey, verify } from "node:crypto";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
@@ -326,6 +325,20 @@ describe("verification", () => {
     assert.equal(hx(result.signer), K);
   });
 
+  test("a write to shared storage during the point check cannot replace the verified proof", (t) => {
+    const input = new Uint8Array(new SharedArrayBuffer(P.length));
+    input.set(P);
+    const fromBytes = Point.fromBytes;
+    t.mock.method(Point, "fromBytes", (bytes: Uint8Array, zip215?: boolean) => {
+      input[0] = 0;
+      return fromBytes.call(Point, bytes, zip215);
+    });
+    const result = verifyProof(A, input);
+    assert.ok(result.ok);
+    assert.equal(input[0], 0);
+    assert.deepEqual(result.proof, P);
+  });
+
   test("a bad body decides before an independently malformed proof", () => {
     assert.equal(verified(A.subarray(0, 77), h("ff")), "invalid-encoding");
     assert.equal(verified(cat(A.subarray(0, 22), "03", A.subarray(23)), cat(P, "00")), "unsupported");
@@ -354,10 +367,13 @@ describe("verification", () => {
 
   test("an error that only resembles a known decoding failure escapes too", (t) => {
     class Lookalike extends Error {}
-    const failure = new Lookalike("bad point: y not sqrt");
+    class RangeLookalike extends RangeError {}
+    let failure: Error = new Lookalike("bad point: y not sqrt");
     t.mock.method(Point, "fromBytes", () => {
       throw failure;
     });
+    assert.throws(() => verifyProof(A, P), (error) => error === failure);
+    failure = new RangeLookalike("bad number: out of range");
     assert.throws(() => verifyProof(A, P), (error) => error === failure);
   });
 });
@@ -443,19 +459,12 @@ describe("point and scalar checks at their predicates", () => {
     }
   });
 
-  test("the three equation-valid point failures pass Node alone and fail verification", () => {
+  test("verification rejects the three equation-valid point failures", () => {
     for (const [name, candidate] of [
       ["identity key", IDENTITY_KEY],
       ["identity R", IDENTITY_R],
       ["mixed-order key", MIXED_KEY],
     ] as const) {
-      const key = createPublicKey({
-        key: Buffer.concat([h("302a300506032b6570032100"), candidate.subarray(35, 67)]),
-        format: "der",
-        type: "spki",
-      });
-      const signerKey = hx(candidate.subarray(35, 67));
-      assert.ok(verify(null, message(signerKey, A_REF), key, candidate.subarray(103)), `${name}: the equation holds`);
       assert.equal(verified(A, candidate), "invalid-proof", name);
     }
   });

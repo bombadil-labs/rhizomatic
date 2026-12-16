@@ -7,7 +7,7 @@
 
 import { decodeAssertion, GENERATION, PROFILE, type DecodeRefusal } from "./assertion.ts";
 import { ed25519Predicate, ed25519Signer } from "./ed25519.ts";
-import { equal, framed, Reader } from "./restricted.ts";
+import { equal, framed, Reader, stableBytes } from "./restricted.ts";
 
 export type SignMode = "author" | "co-sign";
 
@@ -81,7 +81,7 @@ export function verifyProof(bodyBytes: Uint8Array, proofBytes: Uint8Array): Veri
   // Step 1: accept the body and recompute its Ref, without an expected Ref.
   const body = decodeAssertion(bodyBytes);
   if (!body.ok) return body;
-  return checkProof(body.ref, body.body.author, proofBytes);
+  return checkProof(body.ref, body.body.author, stableBytes(proofBytes));
 }
 
 /** Steps 2–4 of 03 §3 against an already accepted body, given by its Ref and claimed author. */

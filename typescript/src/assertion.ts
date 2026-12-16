@@ -5,7 +5,7 @@
 // returned reason. A host limit or a misuse of the API throws and has no semantic result.
 
 import { createHash } from "node:crypto";
-import { equal, framed, Reader } from "./restricted.ts";
+import { equal, framed, Reader, stableBytes } from "./restricted.ts";
 
 /** The only supported generation and profile. */
 export const GENERATION = 2;
@@ -323,6 +323,8 @@ export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array): De
     throw new TypeError("an expected Ref must be 32 octets");
   }
   if (bytes.length >= MAX_OCTETS) throw new ExecutionLimit("the input reaches 2^61 octets");
+  bytes = stableBytes(bytes);
+  if (expectedRef !== undefined) expectedRef = stableBytes(expectedRef);
   if (!framed(bytes)) return { ok: false, reason: "invalid-encoding" };
 
   // The input is one well-framed item, so the reader below never runs past it.

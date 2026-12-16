@@ -4,6 +4,13 @@
 // reads a framed item by a fixed layout. Neither builds a general value tree.
 
 import { isUtf8 } from "node:buffer";
+import { isSharedArrayBuffer } from "node:util/types";
+
+/** Check and retain the same bytes even if another worker writes during verification.
+ * Callers still need synchronization for an atomic handoff from a writer. */
+export function stableBytes(bytes: Uint8Array): Uint8Array {
+  return isSharedArrayBuffer(bytes.buffer) ? new Uint8Array(bytes) : bytes;
+}
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 

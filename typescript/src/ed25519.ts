@@ -1,9 +1,8 @@
 // The exact Ed25519 verification predicate of spec/alg2/03-proofs.md §3, and signing for §2.
 //
 // Node crypto (OpenSSL) derives keys, signs and checks the group equation over the complete
-// message: pure Ed25519, no prehash and no context. Node does not refuse noncanonical, identity
-// or small-order points, so @noble/ed25519 supplies only those public point checks. This file
-// does no curve arithmetic of its own.
+// message: pure Ed25519, no prehash and no context. Require the profile's public point checks
+// independently of which inputs the provider rejects. Only those checks use @noble/ed25519.
 
 import { createPrivateKey, createPublicKey, sign, verify, type KeyObject } from "node:crypto";
 import { Point } from "@noble/ed25519";
@@ -60,10 +59,11 @@ export function decodePoint(bytes: Uint8Array): Point | null {
  * Any other error, even of the same class, is a host or library failure and must escape.
  */
 function knownDecodingFailure(error: unknown): boolean {
-  if (error instanceof RangeError) return error.message === "bad number: out of range";
+  if (!(error instanceof Error)) return false;
+  const prototype = Object.getPrototypeOf(error);
+  if (prototype === RangeError.prototype) return error.message === "bad number: out of range";
   return (
-    error instanceof Error &&
-    Object.getPrototypeOf(error) === Error.prototype &&
+    prototype === Error.prototype &&
     (error.message === "bad point: y not sqrt" || error.message === "bad point: x==0, isLastByteOdd")
   );
 }

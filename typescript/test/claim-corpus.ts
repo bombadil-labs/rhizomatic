@@ -52,4 +52,3 @@ assert.deepEqual(inventoryFailures(raw), [], "check the distributed inventory be
 export const corpusRows = (JSON.parse(Buffer.from(raw).toString("utf8")) as [string, Row[]])[1];
 /** A claim-1 suite of the given rows, as the distributed file spells it. */
 export const suite = (rows: readonly Row[]): string => `${JSON.stringify(["claim-1", rows])}\n`;
-
