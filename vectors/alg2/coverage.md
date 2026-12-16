@@ -651,3 +651,129 @@ They agree. Only m is needed to support both rows.
 
 Passing these checks cannot expose a consistent omission
 when none of the answers supplies the missing evidence.
+
+## 9. Which component reported availability?
+
+Use [04 §4](../../spec/alg2/04-coverage.md#probe).
+Each report is a record. Its fields in order are component
+Text, disposition Text, key with its exact input record type,
+and qualification Text. Use the words in chapters 04 and
+[06](../../spec/alg2/06-receipts.md#2-two-ordinary-assertions).
+The digest of a complete answer stays in the evidence.
+The probe consumes no index response.
+
+### Six questions, three keys
+
+At [Withdraw](receipts.md#4-which-question-did-the-archive-answer)
+take the slot in order M, A and the three incoming keys from
+[§6](#6-what-backs-each-response-at-withdraw) questions 12–17.
+Each has role Text "negates" and target Target holding a Ref.
+Omit context. Here a and b name the mapping acts. By Ref the
+keys sort b, a, n. Use the same signed statements as in the
+[withdrawal file](handoff/withdrawal.cbor). All six say
+complete and none-observed. Five commitments agree on the
+empty response. Question 13 has a different commitment.
+
+For tracing, number the demands from zero, taking each key in
+order and then each component in slot order. These numbers
+refer to the following sequence, not to the order in §6.
+
+| Demand | Key | Component | §6 question |
+|---:|---|---|---:|
+| 0 | b | M | 13 |
+| 1 | b | A | 16 |
+| 2 | a | M | 12 |
+| 3 | a | A | 15 |
+| 4 | n | M | 14 |
+| 5 | n | A | 17 |
+
+The answer sorts A before M. In result order its demands
+are **1,3,5,0,2,4**. The inverse, 3,0,4,1,5,2, would credit
+the first report to a question about a. Project each row
+to its key. The three groups of contributing report positions
+are [0,3], [1,4], [2,5]. The last leads to 17 and 14 in §6.
+The two identical commitments there belong to different q.
+
+Repeat each change in a separate evaluation.
+
+- Reverse the slot and rearrange the demands accordingly.
+  The answer bytes stay fixed. The links now give 0,2,4,1,3,5.
+- Replace just 17's evidence by T listing W from
+  [receipts §5](receipts.md#5-did-the-archive-report-zero-rows).
+  A reports unavailable at n. The key projection stays fixed.
+  Withhold T's author proof instead of supplying a valid
+  observation and the comparison refuses incomplete. No
+  report relation, even for the other five.
+- Start again from Withdraw. At questions 16 and 12 take
+  K's receipts [q, 1, null] observed by J with fresh tokens
+  41 and 42 hex respectively. Sign each body as its author.
+  Keep all other reports. The answer is now A complete at
+  a,n then unavailable at b, followed by M complete at b,n
+  then unavailable at a. Result positions lead to demands
+  **3,5,1,0,4,2**. The projection groups in key order are
+  [2,3], [0,5], [1,4]. The first group now leads to 16 and
+  13. Disposition sorts before key.
+- Ask only A at n. Compare P alone, P with SJ, and P with
+  PJ in [receipts §6](receipts.md#6-who-agreed-that-the-archive-answered).
+  Each gives one identical complete report. Resolve its
+  evidence to see J excluded, silent and agreeing with K,
+  respectively. T alone gives one unavailable report.
+  S2 alone cannot establish a report.
+
+### One question, two names
+
+Use the [body key of A](receipts.md#1-question). Here a
+names the Ref of the small body in the assertion examples.
+Take the probe U in [Basis §2](basis.md#2-a-strict-read-and-a-probe)
+with component L. Use revision 01 hex and the other
+coordinates of q. In T, K reports unavailable. In V, K
+reports complete with the digest of E. J is established
+silent in both. Qualification is unknown. Projecting each
+report to the empty record gives the same singleton of
+[36 octets](typed-bytes.md#2-two-relations-of-the-empty-record-type).
+Changing the commitment in V to that of H also leaves
+the report intact. A strict read still needs the response.
+
+Next use two bindings in slot order Mirror, L at this same
+q as in [§7](#one-inventory-two-questions). Give Mirror Yx
+listing Ux and L the observation O listing C. Each accepts
+K observed by J with its own trust choice. L sorts first,
+complete, followed by Mirror, unavailable. Both qualifications
+are unknown. Keep both pins. Replacing Mirror's report with
+the same complete evidence as L still gives two rows.
+
+For a different pair use Review and Archive from §2, now
+asking for body at a. Use source octets 52 and 41 respectively,
+revision 01 and boundary 50 in hex, history and no cutoffs.
+Both commit to E. Give Review qualification 1 and Archive 0,
+K observed by J with fresh observations. Archive sorts first
+with other-profiles-observed, Review second with none-observed.
+
+For the batch examples use L alone, batch authorized.
+Take the [two key relations](typed-bytes.md#2-two-relations-of-the-empty-record-type)
+for all. The empty relation needs no coverage. The singleton
+needs one decision. Use a complete commitment to the empty
+all response with qualification unknown. The probe returns
+one report even though the committed response has zero rows.
+
+### Standalone relations
+
+These are [chapter 05](../../spec/alg2/05-typed-bytes.md)
+values for comparison. A digest of a report relation is
+never the commitment carried by one of its receipts.
+
+| Relation | Octets | SHA-256 |
+|---|---:|---|
+| Three keys, also each key projection | 186 | `35b909a17fe9482fbfb36e3ace2b1836ea6f82728b4b7657f57474f4ba3a827d` |
+| Withdraw | 527 | `5a734771b34589d369461abcbb85c2c01738fd84a97857ab2fd79109d4fc4aae` |
+| 17 unavailable | 530 | `09015060853e7ab8358df625e2b6f63044223253ac2b251f5f25427761b69b7e` |
+| 16 and 12 unavailable | 533 | `882855231e7c1a895e84bb7c637da815045d5e04ad83e310612cf7be200fd1d4` |
+| No incoming keys, same schema | 101 | `34a1b5996a82432397adb797c588c7ca524317a454c4f7ce79abe334e31aa99d` |
+| A alone at n, complete | 172 | `1886caf1bf54925502b6fa26f1b4c61acd987cb2654672fa4618a47198231b3a` |
+| A alone at n, unavailable | 175 | `03f04fe77e098808a0995dbafe52fa3dfc5da0f9e202fa0ba40e95d1c833b353` |
+| L unavailable | 149 | `fb4a75af32ef7d200c1be85bfb8e4ad5e0629fb25d2ca3526eeeb20665de99e0` |
+| L complete | 146 | `a3434f26943cdf9825d23f43ad1c441177ba50fe1a87aa818c03c981bf4861e2` |
+| Mirror and L, different dispositions | 209 | `1361d02bda45b322190e6545f6e36ae7184056052814b7e8d47d1ca1378ad9ed` |
+| Review and Archive, different qualifications | 234 | `91a080b8184e0a46f346c1517be17e6f2c1a7282daf69a108eaaa14fd617ec6f` |
+| No batch key | 85 | `e940e8b0fb3634dd4bd3be8ead2cc952a17cdf7ac016f1c3c2c7fea4ff586a4d` |
+| One batch key | 106 | `b360d74a5a5cea73f8f8f8cca4d46483de7754aec81fbd618f1312344510eaa0` |

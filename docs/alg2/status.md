@@ -3197,3 +3197,35 @@ implied-row check. Keep them next, then discovery. Preserve
 the Unit 3 exit, the joint reason on refusal and all individual
 outcomes needed for exploration. Full binding, program order
 and Replay remain later work.
+
+## 3.22 · Proposed for review
+
+[Probe reports](3-22-probe.md) use only a passed comparison
+of probe demands. The caller still owns the correspondence
+between a component name and its column of questions. No
+name travels in q. Asking two components the same question
+can produce different reports and requires both links.
+
+Astra derived [coverage §9](../../vectors/alg2/coverage.md#9-which-component-reported-availability)
+with a separate chapter 05 encoder. For the six reports at
+Withdraw, the prefix takes 29 octets, the type 71 and the
+payload 427. Each row takes 71 octets including the
+45-octet key. Unavailable adds three octets. The 13 lengths
+and hashes include the key projection, the reports behind
+Basis T and V and both empty-record key relations as inputs
+to all. The key type contributes three nodes for incoming
+negates. Six rows give 3 + 6 + 6 × (4 + 3) = 51 nodes.
+
+Astra rebuilt each request and response commitment for
+questions 12–17 from the handoff inputs. Signing with the
+stipulated test keys reproduced all 24 bodies and proofs,
+each once in the withdrawal file. The six demands cost
+6 × (113 + 263 + 302 + 2 × 167) = 6,072 octets. No response
+bytes enter this comparison.
+
+Of 128 combinations of the two slot orders and the six
+binary dispositions, 122 distinguish the demand permutation
+from its inverse. In the original order, changing 16 and 12
+to unavailable moves the contributors for b from [0,3] to
+[2,3]. Both lead to 16 and 13. This is why the cases ask
+the reader to resolve the positions in each run.
