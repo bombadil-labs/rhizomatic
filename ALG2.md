@@ -23,6 +23,7 @@ whose body needed a separate download. Only the checked body and
 proof together established authorship. Next, check whether the same
 member can travel under different server upload limits. Keep a verified
 signer visible even when the exact selection cannot be exported.
+[2.7 · Server size limits](docs/alg2/2-7-server-size.md) awaits design review.
 
 ## Units and slices
 
