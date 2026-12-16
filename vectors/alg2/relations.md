@@ -399,3 +399,64 @@ enters those bytes.
 Reverse the supplied order and repeat e and b. Every decision
 and contributor stays the same. The supplied set has seven
 distinct rows. It carries no evidence of earlier duplicates.
+
+## 12. Which mappings still support a match?
+
+Use [the seven tool rows](#11-same-display-different-contributors)
+as the left relation. Supply a second relation called mappings.
+Each right row contains two fields, id Text and mapping of the
+[whole key type](typed-bytes.md#7-whole-mapping-keys). Here id
+is part of the data. The two rows with m’s key are distinct.
+
+| id | mapping.context | mapping.filing | mapping.role |
+|---|---|---|---|
+| m | Some("build") | subject | status |
+| n | Some("desk") | subject | verdict |
+| p | None | subject | verdict |
+| q | Some("build") | subject | status |
+
+On the left construct the [§9 record](#9-build-a-mapping-key-from-a-different-schema)
+from ticket.area, ticket.kind and result[0]. On the right take
+row.mapping. Match on the whole record in each mode. The table
+gives every requested group, including for rows the mode drops.
+
+| Tool | Matching ids | Kept by |
+|---|---|---|
+| r | ∅ | absent |
+| e | m, q | present |
+| e2 | m, q | present |
+| s | n | present |
+| t | p | present |
+| u | ∅ | absent |
+| b | ∅ | absent |
+
+The misses have different keys. r says reviewer. u has Some("")
+where p has None. b would need build and verdict in one row.
+For t the two None values match. The two modes partition tools.
+
+1. Remove m. Each of e and e2 now has q alone. The results of
+   both modes are byte-identical to their earlier results. The
+   group changed from right positions [0,3] to [2]. Positions
+   refer to the retained input of that run.
+2. Remove q as well. Now e and e2 move to the absent result.
+3. With no mappings, present returns the typed empty relation
+   and absent returns all tools. With no tools, both results are
+   empty. An omitted argument never supplies an empty relation.
+
+Reverse both inputs and repeat e, m and q in the initial case.
+The groups and results stay the same. Each delivered copy of m
+names the same row. m and q remain two witnesses. This example
+makes no claim about their independence.
+
+The following digests cover complete standalone [typed sets](../../spec/alg2/05-typed-bytes.md#1-one-value).
+Tool labels and matching groups do not enter the result bytes.
+
+| Set in row order | Octets | SHA-256 |
+|---|---:|---|
+| mappings with m, n, p, q | 179 | `ed593eaad3faa5ee377e8cb3cbc45d8b51c13dc79a6400a8aeec40c1d8dd665d` |
+| r, e, e2, s, t, u, b | 290 | `1a8c2ee8911d315d439962c321e67f3f6d519f313df25282c25d66a2901fd4d8` |
+| e, e2, s, t | 194 | `3c780b0b685430ba5d200d0b7828213f284af5b80ace67e49a8e2bceb9f786ea` |
+| r, u, b | 171 | `def8b77acd1a107a05e37a8b2efcab94e84037a3e4321bcb6c69072d873ea770` |
+| s, t | 126 | `65d176946a8dc8e09ae4f755b329ad91114b9ad4cd4fc56a2f2c7ca941f950e8` |
+| r, e, e2, u, b | 239 | `bd67a4b6e16b01715b96365cb9291dbe703a2574308d4ab9369cfb2121cf11cb` |
+| no tool rows | 75 | `1b2e817a81b6b99ace677a7e1fcc181d2c20afbcc4851a02d80b75b70129eb9f` |

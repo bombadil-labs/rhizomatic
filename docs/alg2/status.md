@@ -1810,3 +1810,29 @@ Seventeen of Fable’s twenty mutations failed. Carry checks for
 nested Option comparison costs, cached sizes of reused results
 and copies of both filter link arrays into the next operation
 work. Correct the comment that counts four nodes as three.
+
+## 3.6 · Proposed matching of supplied relations
+
+[The brief](3-6-match.md) gives both modes the same whole-key
+groups. For [§12](../../vectors/alg2/relations.md#12-which-mappings-still-support-a-match)
+Astra took the §11 rows in result then ticket order and compared
+the three fields against each mapping. e and e2 request one key
+with two witnesses. Removing m leaves q. Only after losing both
+does either tool row move to the absent answer.
+
+A separate Python encoder for the short CBOR items first
+reproduced the 73-octet display and 127-octet mapping key set.
+For each tool row supply the result tuple with a tagged Target
+then the ticket with area and kind. The typed empty tools Set
+uses 75 octets including the empty array. The two partitions
+therefore check by length too. Both 194 + 171 and 126 + 239
+equal 290 + 75. The left key uses one record and three chains
+of three occurrences each. The right selector uses two, for
+7 × 10 + 4 × 2 = 78 visits.
+
+Keep one group of right positions available to all left rows
+that request its key. With 4,096 rows on each side one constant
+key already describes 16,777,216 pairs. A reader can inspect
+the whole group without writing or copying that many links.
+Test the comparison budget across grouping and both expressions.
+Keep the wider Unit 3 route provisional.
