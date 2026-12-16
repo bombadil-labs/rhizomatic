@@ -2708,7 +2708,7 @@ interface Ran {
   readonly sorted: readonly number[];
   readonly starts: readonly number[];
   /** match, join and attach: the group each left position requested, or -1 for a miss. For
-   * attach each requested group holds exactly one right position. */
+   * a successful attach each hit names a group with exactly one right position. */
   readonly requests: readonly number[];
   /** join: the left and right input positions of each result position. */
   readonly pairLeft: readonly number[];
@@ -2792,7 +2792,7 @@ export class OperationRun {
     const r = this.#ran;
     if (r.op.kind !== "attach") throw new TypeError("not an attach run");
     at(r.output, position);
-    return [position, attachedRight(r, position)];
+    return [position, attachedRight(r, r.requests[position]!)];
   }
   /** Counts of the retained match, join or attach storage. */
   storage(): MatchStorage {
@@ -2810,7 +2810,7 @@ export class OperationRun {
       return { kind: "join", groups, pairs: r.pairLeft.map((i, j) => [i, r.pairRight[j]!] as [number, number]) };
     }
     if (r.op.kind === "attach") {
-      return { kind: "attach", groups, attached: r.output.map((_, j) => [j, attachedRight(r, j)] as [number, number | null]) };
+      return { kind: "attach", groups, attached: r.requests.map((g, j) => [j, attachedRight(r, g)]) };
     }
     return {
       kind: "match",
@@ -2825,11 +2825,9 @@ export class OperationRun {
     return this.#ran;
   }
 }
-/** The right input position attached at result position j of an attach run, or null for a miss:
- * the single position of the group that left position j requested. */
-function attachedRight(r: Ran, j: number): number | null {
-  const g = r.requests[j]!;
-  return g < 0 ? null : r.sorted[r.starts[g]!]!;
+/** Resolve a checked singleton group to its original right position, or a miss to null. */
+function attachedRight(index: Keyed, group: number): number | null {
+  return group < 0 ? null : index.sorted[index.starts[group]!]!;
 }
 function at<T>(rows: readonly T[], position: unknown): T {
   if (!isPosition(position) || position >= rows.length) throw new RangeError("no row at that position");
@@ -2874,16 +2872,17 @@ export function runOperation(
   // The Set itself needs a payload node, even when there are no rows to add.
   resultLimit(typeNodes(op.result) + 1);
   const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
-  const ran = op.right !== undefined
-    ? op.kind === "join"
-      ? join(op, op.right, params, input, params[op.right.at] as readonly P[], meter, budget)
-      : op.kind === "attach"
-        ? attach(op, op.right, params, input, params[op.right.at] as readonly P[], meter, budget)
-        : match(op, op.right, params, input, params[op.right.at] as readonly P[], meter, budget)
-    : op.kind === "where"
-      ? where(op, params, input, meter, budget)
-      : project(op, params, input, meter, budget);
-  if ("reason" in ran) return ran;
+  let ran: Produced;
+  if (op.right !== undefined) {
+    const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
+    const right = params[op.right.at] as readonly P[];
+    const result = execute(op, op.right, params, input, right, meter, budget);
+    if (result === AMBIGUOUS) return { ok: false, reason: "ambiguous" };
+    ran = result;
+  } else {
+    const execute = op.kind === "where" ? where : project;
+    ran = execute(op, params, input, meter, budget);
+  }
   return {
     ok: true,
     run: makeRun(Object.freeze({ ...ran, op, operation, values: Object.freeze(values), input })),
@@ -2963,7 +2962,7 @@ function project(op: Op, params: readonly P[], input: readonly P[], xm: Expressi
   });
 }
 
-/** The keys and groups that match and join share. */
+/** The keys and groups that match, join and attach share. */
 interface Keyed {
   readonly leftKeys: readonly P[];
   readonly groupKeys: readonly P[];
@@ -3133,7 +3132,7 @@ function join(
   });
 }
 
-const AMBIGUOUS = Object.freeze({ ok: false, reason: "ambiguous" } as const);
+const AMBIGUOUS = Symbol("ambiguous");
 
 /**
  * docs/alg2/3-8-attach.md, "Decide uniqueness, then form rows". Keys and groups as for match.
@@ -3169,18 +3168,19 @@ function attach(
   const rightTy = (right.input as { of: Ty }).of;
   let total = typeNodes(op.result) + 1;
   for (let i = 0; i < left.length; i += 1) {
-    const g = requests[i]!;
-    total += 2 + payloadNodes(leftTy, left[i]!) + (g < 0 ? 0 : payloadNodes(rightTy, rightRows[k.sorted[k.starts[g]!]!]!));
+    const position = attachedRight(k, requests[i]!);
+    total += 2 + payloadNodes(leftTy, left[i]!);
+    if (position !== null) total += payloadNodes(rightTy, rightRows[position]!);
     resultLimit(total);
   }
   const output: P[] = new Array(left.length);
   for (let i = 0; i < left.length; i += 1) {
-    const g = requests[i]!;
+    const position = attachedRight(k, requests[i]!);
     const a = payloadNodes(leftTy, left[i]!);
     let attached: P = NONE;
     let size = 2 + a;
-    if (g >= 0) {
-      const b = rightRows[k.sorted[k.starts[g]!]!]!;
+    if (position !== null) {
+      const b = rightRows[position]!;
       const some: Some = Object.freeze({ some: b });
       const optionSize = 1 + payloadNodes(rightTy, b);
       payloadCounts.set(some, optionSize);

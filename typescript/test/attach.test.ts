@@ -20,6 +20,7 @@ import {
   ExpressionWork,
   inspectValue,
   makeValue,
+  MAX_OPERATION_COMPONENTS,
   MAX_OPERATION_STEPS,
   OperationRun,
   operationType,
@@ -722,6 +723,24 @@ const flagRows = (...counts: number[]) => make(set(flagRow), counts.map((n) => [
 const II: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];
 
 describe("evaluation order and shared allowances", () => {
+  test("an inherited reason cannot return the internal rows in place of a successful run", () => {
+    const id = field(row, "id");
+    const op = checkedOp(attachOf("A", "B", id, id), II);
+    const args: Binding[] = [["A", ids(2)], ["B", ids(1)]];
+    const prior = Object.getOwnPropertyDescriptor(Object.prototype, "reason");
+    let result;
+    try {
+      Object.defineProperty(Object.prototype, "reason", { configurable: true, value: "ambiguous" });
+      result = runOperation(op, args);
+    } finally {
+      if (prior) Object.defineProperty(Object.prototype, "reason", prior);
+      else Reflect.deleteProperty(Object.prototype, "reason");
+    }
+    assert.deepEqual(Object.keys(result).sort(), ["ok", "run"]);
+    assert.ok(result.ok);
+    assert.deepEqual(rights(result.run), [0, null]);
+  });
+
   test("every left key runs before any right key; a bad binding wins with zero executions", () => {
     // y/1 against 1/y for y = 2^8192: the comparison exceeds the Number guard.
     const y = 1n << 8192n;
@@ -780,6 +799,20 @@ describe("evaluation order and shared allowances", () => {
     const join = new ExpressionWork();
     assert.throws(() => runOperation(checkedOp(joinOf("A", "B", param("k"), param("k")), decls), args, join), ExecutionLimit);
     assert.equal(join.pairs, 0);
+  });
+
+  test("grouping can stop before any lookup, even when no left row requests a key", () => {
+    const decls: ParameterDeclaration[] = [...II, ["k", "value", list(bool)]];
+    const op = checkedOp(attachOf("A", "B", param("k"), param("k")), decls);
+    const k = make(list(bool), flagList(32_767));
+    const m = new ExpressionWork();
+    // Sorting 16 equal keys costs 8 comparisons per level for four levels.
+    // At 32,768 components each, comparison 33 stops as grouping begins.
+    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", k]], m), ExecutionLimit);
+    assert.equal(m.executed, 16);
+    assert.equal(m.values.comparisons, 33);
+    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    assert.equal(m.attachments, 0);
   });
 
   test("a limit reached during the lookup that would be ambiguous still stops", (t) => {
