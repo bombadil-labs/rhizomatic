@@ -347,3 +347,153 @@ the witness c beside each missing response. No valid row
 now reaches c or d. The result is incomplete. Neither c
 nor d receives a request. Supply c as an additional seed
 and the conflict is reachable again.
+
+## 9. Which store exposed the position and which found its citation?
+
+Use [whole-and-parts discovery](../../spec/alg2/08-discovery.md#2-discovers-k-roles-mode).
+The reader starts at f and asks who uses it. L holds a.
+R holds a citation of one inference inside a, without having
+a itself. How did the reader know to ask R about that position?
+
+Use [§1](#1-a-citation-changes-shape-twice) with one change.
+The pointer at position 0 of a has context Some("c").
+Build all five bodies anew, each by K with absent times.
+Use the new addresses throughout.
+
+| Body | Pointers in authored order, absent context unless shown |
+|---|---|
+| f | (finding, Text "result") |
+| a | (uses, Ref(f), "c"), (inference, Text "narrow") |
+| g | (uses, Occurrence(a,1)) |
+| h | (uses, Ref(g)) |
+| j | (uses, Occurrence(a,9)) |
+
+| Body | Octets | Ref |
+|---|---:|---|
+| f | 90 | `21062aaee092a24b81ec054a41d2819704810201e0ed72af0cd34f602555cbe5` |
+| a | 136 | `12de615a2367389cc09556008c2857587b32307c30263e449696b654c7455dde` |
+| g | 115 | `04172bbba60cfa9893d696a62cd08f8b2d9893a5d430665657ac4014d7d169cd` |
+| h | 114 | `9655220119a147398c0ee4310b344d0d8135674286308239df7d97c42f524201` |
+| j | 115 | `7bd01ab3a1a82591a072d9fed5410c23eef7bd312280d5928fd62c5eb4283ffa` |
+
+L holds f,a,h. R holds g,j. Sources are ASCII L and R,
+revision and boundary each 01 hex. Use the history, evidence
+and delivery conventions of [§8](#8-which-whole-assertions-did-the-reader-have-to-ask-about).
+Seed f. Use the single role uses. Number demands in visit order
+from zero. First ask pointers at this Ref in L then R. Next
+ask incoming at the whole Ref, then at each distinct position
+returned by either component, in increasing position order.
+At each target take roles in Text order and components in slot
+order. As in §8 this schedule fixes local links for the example.
+
+| Visit | pointers | Whole | Position 0 | Position 1 | Nonempty demands |
+|---|---|---|---|---|---|
+| f | 0,1 | 2,3 | 4,5 | | 0,2 |
+| a | 6,7 | 8,9 | 10,11 | 12,13 | 6,13 |
+| g | 14,15 | 16,17 | 18,19 | | 15,16 |
+| h | 20,21 | 22,23 | 24,25 | | 20 |
+
+The other nineteen responses are completed misses. A pair
+below gives (demand, local row). Keep the five rows that
+justify asking about positions separately from the three
+citations that answer the reader.
+
+| Target | Position supplied by | Incoming result at that target |
+|---|---|---|
+| Ref(f) | whole | a at 0 from (2,0) |
+| Occurrence(f,0) | (0,0) | empty |
+| Ref(a) | whole | empty |
+| Occurrence(a,0) | (6,1) | empty |
+| Occurrence(a,1) | (6,0) | g at 0 from (13,0) |
+| Ref(g) | whole | h at 0 from (16,0) |
+| Occurrence(g,0) | (15,0) | empty |
+| Ref(h) | whole | empty |
+| Occurrence(h,0) | (20,0) | empty |
+
+Demand 6 puts position 1 first because its context is None.
+Its role is inference. It still exposes position 1 to a
+reader asking about uses. Demand 7 misses. The citation
+comes from **R** at demand 13. A reader can go from g at
+result row 0 to that response and then back to L's row 0
+at demand 6. No discovery request mentions position 9.
+An independent exact incoming request there in R finds j.
+
+Reached in value order is g,a,f,h. The result in Pointer order
+is g at 0, h at 0, a at 0. Only a has a context. Concatenate
+complete questions, pinned observation Refs and standalone
+responses separately in demand order. Reversed means R,L.
+This exchanges adjacent demand numbers throughout, including
+in the links, and preserves the reached and result bytes.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Questions | 2734 | `c31c5f934aa414a3ab527d5bca7e305fc0e4fb66dff42685391d4b834626ed71` |
+| Pins | 832 | `9f942c08dbcb08bccc82dd55ed3da7eaaca344a2697d44b1f2922fd1afb473e8` |
+| Responses | 3794 | `ca073c3a5f8b251c52512e42dfeb899cc151d84223da7ff3938c886f0651ea3e` |
+| Reached | 181 | `6d786bae1fa5d14ebf56dfd56120bb453e4b12c17e6b7531c3f97d877e13cff5` |
+| Result | 323 | `a5ce00a495c48a23bf6e61296140ec65d2126af8bdde34017dcec30a6c24ba80` |
+| q6 | 93 | `ad7c9026876c5fac2c32b95c7def610b31034ae4f83f0c64778b1585ffa509d3` |
+| response6 | 316 | `dc960254ff87afd0b528133a40f67081862974e3c4a8960de431868b27d3a500` |
+| q13 | 111 | `f26a7ee740ab197a8190102de2916cdea2dcdb34eab1b3b12392b4d06c7df4d2` |
+| response13 | 239 | `050c9ce43ad03b1690dd9e6aaac3f17e4f59d97601936456cfa5f952fd65e99c` |
+| Reversed Questions | 2734 | `d45dc4b8c06336305774381bdb9919ba1bd7b29167bcdc825ab2b8c2a933ea87` |
+| Reversed Pins | 832 | `25218c5ac805886ce46191c0506cbd26e79101dc8f88c1acd8dc0f87e8215a8a` |
+| Reversed Responses | 3794 | `4df6024de7f42e9a595086f2be778b10e307260b12c7e8ebd40dbad664253bb4` |
+
+### When a position disappears
+
+Use fresh evidence for changed answers, with a fresh
+observation token if the same question has a different report.
+Run each variation separately.
+
+- **Copy.** Set both revisions to 02 hex and also give R
+  a. The two new hits are 3 and 7. Position 1 of a has (6,0)
+  and (7,0). Position 0 has (6,1) and (7,1). Ask at each
+  position just once per component. The citation by a has
+  (2,0) and (3,0). The same result has four contributions.
+- **Absent seed body.** Set both revisions to 03 hex and
+  remove f from L. Both pointers responses at f miss. Ask
+  about Ref(f) in both components. Skip Occurrence(f,0).
+  The same result now has (11,0), (14,0), (2,0) in that order.
+- **Second role.** On the original bindings use inference
+  and uses. Both components receive both roles at all nine
+  targets. The position of a's inference is still exposed
+  only once. No inference pointer has a matching tagged
+  target. The three citations have (23,0), (28,0), (4,0).
+
+| Variant | Demands | SHA-256 of questions | SHA-256 of responses |
+|---|---:|---|---|
+| Copy | 26 | `d77896138904646fd86871a8c8183430bc8ece4857d9c75aa0bb0998abd5861a` | `a846d45ff3c8f692a94643b33e6ad4a051d0a932056354e4cce4b4c576de9bc2` |
+| Absent seed body | 24 | `b3a1c37486028e007330b11bd712d49490f452d4a417a558f5b2709785067e7d` | `3d84a1989202698c59c3935a983f85ea5c94cdab1d95df5d0e122c8cc099e526` |
+| Second role | 44 | `70680c9fe5ca9d35e39112c72b84c5a0b9702c857ff0d91c0ac52d82483dc636` | `a3176323cf24c667d29f6b2c732fd7f469a22fb6130b06180904ba17fd11d1d6` |
+
+### Can the reader still reach a conflict at g?
+
+Start from the original slot again. Put the two unused
+notes of [§8](#a-conflict-behind-an-omission) only at L's
+incoming request for uses of Ref(g). Compare their addresses
+symbolically as in §8. Use real addresses for the control.
+Keep the whole answer at f that supplies a. Keep R's
+pointers(a) miss except in Copy.
+
+| Change | Positions asked about at a | Real addresses | Symbolic conflict |
+|---|---|---|---|
+| None | 0,1 | success | identity-conflict |
+| Withhold L's pointers(a) response, deliver a alongside | none | incomplete | incomplete |
+| Commit to and deliver an empty response there | none | incomplete | incomplete |
+| Commit to and deliver just position 0 there | 0 | incomplete | incomplete |
+| Commit to and deliver just position 1 there | 1 | incomplete | identity-conflict |
+| Withhold R's incoming response at Occurrence(a,1), deliver g alongside | 0,1 | incomplete | incomplete |
+| Withhold both pointers responses at g | 0,1 | incomplete | identity-conflict |
+| Copy, withhold L's pointers(a) | 0,1 | incomplete | identity-conflict |
+| Copy, commit to and deliver a miss for L's pointers(a) | 0,1 | incomplete | identity-conflict |
+
+In the one-row cases the response passes individually.
+Only its returned position can generate a question. Checking
+implied rows later exposes the omission. With a committed
+miss in L, the earlier incoming answer at f supplies a and
+proves the contradiction across indexes. It cannot supply
+the missing position for exploration. With both pointers
+responses at g missing, still ask about Ref(g) and follow
+h under real addresses. Withhold just L's pointers(h)
+instead and the otherwise complete run refuses incomplete.

@@ -3709,8 +3709,8 @@ The passing test settles an ambiguity in the build report.
   two otherwise equal positions in one body at one store.
 - Astra compared a Python fixed-point model and independent
   byte encoder with the witness on 216 graphs, using the test
-  signer for evidence. All schedules across 2,937 demands and 140
-  successes agreed after correcting a generator that used
+  signer for evidence. Schedules for 2,937 demands and the results of
+  140 successful runs agreed after correcting a generator that used
   an empty role in a body. Empty Text is legal in a query.
 - Fable 5.2 alone reviewed the full change in a fresh
   context and recommended merge. Fable independently checked
@@ -3734,3 +3734,55 @@ response and might expose a conflict outside the reachable
 graph. Keep the two sources of evidence distinguishable.
 Exercise that boundary before correction rules introduce
 a policy decision on every path. The Unit 3 exit stands.
+
+## 3.27 · Design for review
+
+[Position discovery](3-27-parts.md) asks who cited an
+inference. In [discovery §9](../../vectors/alg2/discovery.md#9-which-store-exposed-the-position-and-which-found-its-citation)
+L supplies position 1 in row 0. Context sorts before
+position. R has no copy of that inference, yet R supplies
+the citation. Look back from output row 0 through demand
+13 to the position supplied by demand 6. Another copy of
+a adds support both for exposing the position and for a's
+citation of f. Neither the targets nor the result change.
+
+Astra built a separate Python encoder from chapters 02,
+05 and 06. There are eight pointers questions at 93 octets,
+eight whole questions at 110 and ten position questions
+at 111. The 2,734 question octets plus 14,282 for coverage
+bodies, 52 × 167 for proofs, 3,794 for responses and
+90 + 2 × (136 + 115 + 114) for witnesses give 30,314.
+Copy adds 125 and 212 response octets and delivers a twice
+more. The revisions change the question bytes. The demand
+count stays fixed. Removing the seed body
+removes two incoming questions. With two roles, only the
+incoming count doubles.
+
+Astra passed the independently encoded demands with the
+fixture signer through the landed individual, joint and
+implied-row checks in a disposable export. Both slot orders,
+Copy, the absent seed body and the second role passed at
+30,314 / 30,314 / 30,923 / 27,892 / 50,720 delivered octets.
+Four more cases passed the joint check and failed the row
+check. Supply just position 0, just 1 or neither at L for a,
+or give L's committed miss beside R's copy. These require
+12, 24, 10 and 26 demands respectively with the actual
+rows determining exploration. The mixed runner is still
+to be built.
+
+Separately a queue and iteration to a fixed point agreed
+on Refs and targets for 16 seed subsets of f,a,g,h,
+32 subsets of the five exposed positions and eight subsets
+of the three incoming rows. Of the 256 cases starting
+only at f, 32 reach g. They need a's citation of f, its
+position 1 and g's citation of that position. Availability
+of the five other rows cannot change that reach. This
+model checks reachability alone.
+
+Reserve pointers and whole demands on entering the queue.
+Only a returned position can incur its incoming demands.
+With one role in a single component, 1,022 positions fit
+the demand ceiling. A signed full run at 1,024 demands
+would already use all 4,096 candidates for coverage
+before the first row witness. Use missing pins for the
+incoming requests to isolate the demand ceiling.
