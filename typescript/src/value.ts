@@ -625,9 +625,9 @@ function typeLevels(ty: Ty): number {
 // ---------------------------------------------------------------------------------------------
 // The one order
 
-function element(m: ValueWork, ty: Ty, a: P, b: P): number {
+function element(m: ValueWork, ty: Ty, a: P, b: P, budget?: RunBudget): number {
   ValueWork.comparison(m);
-  return order(m, ty, a, b);
+  return order(m, ty, a, b, budget);
 }
 
 function sign(x: number | bigint): number {
@@ -635,7 +635,13 @@ function sign(x: number | bigint): number {
 }
 
 /** -1, 0 or 1 for two payloads of one type. Records compare in name order, tuples by position. */
-function order(m: ValueWork, ty: Ty, a: P, b: P): number {
+function order(m: ValueWork, ty: Ty, a: P, b: P, budget?: RunBudget): number {
+  if (budget !== undefined) {
+    if (budget.components === 0) {
+      throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
+    }
+    budget.components--;
+  }
   ValueWork.component(m);
   const k = ty.k;
   if (k < TARGET) return scalarOrder(m, k, a, b);
@@ -648,7 +654,7 @@ function order(m: ValueWork, ty: Ty, a: P, b: P): number {
     }
     case OPTION: {
       if (a === NONE || b === NONE) return a === b ? 0 : a === NONE ? -1 : 1;
-      return order(m, (ty as { of: Ty }).of, (a as Some).some, (b as Some).some);
+      return order(m, (ty as { of: Ty }).of, (a as Some).some, (b as Some).some, budget);
     }
     case LIST:
     case SET: {
@@ -657,7 +663,7 @@ function order(m: ValueWork, ty: Ty, a: P, b: P): number {
       const y = b as readonly P[];
       const n = Math.min(x.length, y.length);
       for (let i = 0; i < n; i += 1) {
-        const c = order(m, of, x[i]!, y[i]!);
+        const c = order(m, of, x[i]!, y[i]!, budget);
         if (c !== 0) return c;
       }
       return sign(x.length - y.length);
@@ -668,7 +674,7 @@ function order(m: ValueWork, ty: Ty, a: P, b: P): number {
       const x = a as readonly P[];
       const y = b as readonly P[];
       for (let i = 0; i < types.length; i += 1) {
-        const c = order(m, types[i]!, x[i]!, y[i]!);
+        const c = order(m, types[i]!, x[i]!, y[i]!, budget);
         if (c !== 0) return c;
       }
       return 0;
@@ -843,12 +849,12 @@ export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork())
 }
 
 /** The argument and the set elements already have the same checked type. */
-function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[]): boolean {
+function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[], budget?: RunBudget): boolean {
   let lo = 0;
   let hi = items.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
-    const c = element(meter, of, needle, items[mid]!);
+    const c = element(meter, of, needle, items[mid]!, budget);
     if (c === 0) return true;
     if (c < 0) hi = mid;
     else lo = mid + 1;
@@ -2208,13 +2214,31 @@ export function runExpression(
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const vm = ExpressionWork.valueMeter(meter);
   const current = row === undefined ? undefined : open(row);
+  const refused = { ok: false, reason: "invalid-binding" } as const;
+  const supplied = readBindings(bindings, decls);
+  if (supplied === undefined) return refused;
+  if ((rowTy === undefined) !== (current === undefined)) return refused;
+  if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
+  const params = placeBindings(vm, meter, decls, supplied);
+  if (params === undefined) return refused;
+  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined };
+  return { ok: true, value: construct(root.ty, evaluate(env, root)) };
+}
+
+/** One supplied binding, opened: its name, the caller's immutable Value, its type and payload. */
+interface Supplied { readonly name: string; readonly value: Value; readonly type: Ty; readonly payload: P }
+
+/**
+ * Read each binding entry once. More entries than declarations always holds an extra or a
+ * duplicate binding, so that count refuses before any entry is read. A forged Value throws
+ * TypeError. A malformed entry refuses once every entry has been read.
+ */
+function readBindings(bindings: unknown, decls: Declarations): readonly Supplied[] | undefined {
   if (!Array.isArray(bindings)) throw new TypeError("bindings must be a sequence of [name, Value]");
   const count: number = bindings.length;
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  // More entries than declarations always holds an extra or a duplicate binding.
-  if (!Number.isSafeInteger(count) || count < 0 || count > decls.names.length) return refused;
+  if (!Number.isSafeInteger(count) || count < 0 || count > decls.names.length) return undefined;
   let malformed = false;
-  const supplied: { name: string; type: Ty; payload: P }[] = [];
+  const supplied: Supplied[] = [];
   for (let i = 0; i < count; i += 1) {
     const entry: unknown = bindings[i];
     if (!Array.isArray(entry) || entry.length !== 2) {
@@ -2222,23 +2246,39 @@ export function runExpression(
       continue;
     }
     const name: unknown = entry[0];
-    const opened = open(entry[1]);
+    const value: unknown = entry[1];
+    const opened = open(value);
     if (typeof name !== "string") malformed = true;
-    else supplied.push({ name, ...opened });
+    else supplied.push({ name, value: value as Value, ...opened });
   }
-  if (malformed) return refused;
-  if ((rowTy === undefined) !== (current === undefined)) return refused;
-  if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
+  return malformed ? undefined : supplied;
+}
+
+/** Each supplied binding by declaration position, every one checked against its whole declared
+ * type, or undefined for an unknown, duplicate, mistyped or missing binding. */
+function placeBindings(
+  vm: ValueWork,
+  xm: ExpressionWork,
+  decls: Declarations,
+  supplied: readonly Supplied[],
+  values?: Value[],
+): readonly P[] | undefined {
   const params: (P | undefined)[] = new Array(decls.names.length).fill(undefined);
   for (const s of supplied) {
-    const at = findName(vm, decls.names, s.name, meter);
-    if (at < 0 || params[at] !== undefined) return refused;
-    if (!typeEqual(vm, decls.types[at]!, s.type)) return refused;
+    const at = findName(vm, decls.names, s.name, xm);
+    if (at < 0 || params[at] !== undefined) return undefined;
+    if (!typeEqual(vm, decls.types[at]!, s.type)) return undefined;
     params[at] = s.payload;
+    if (values !== undefined) values[at] = s.value;
   }
-  if (supplied.length !== decls.names.length) return refused;
-  const env: Env = { row: current?.payload, params: params as readonly P[], locals: [], xm: meter };
-  return { ok: true, value: construct(root.ty, evaluate(env, root)) };
+  if (supplied.length !== decls.names.length) return undefined;
+  return params as readonly P[];
+}
+
+/** Shared by every row and comparison of one operation. Meters only accumulate work. */
+interface RunBudget {
+  steps: number;
+  components: number;
 }
 
 interface Env {
@@ -2247,6 +2287,7 @@ interface Env {
   /** Payloads bound by the enclosing Some arms of this run, outermost first. */
   readonly locals: P[];
   readonly xm: ExpressionWork;
+  readonly budget: RunBudget | undefined;
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
@@ -2258,6 +2299,11 @@ function wrapped(env: Env, n: Node, operand: number): number {
 }
 
 function evaluate(env: Env, n: Node): P {
+  const budget = env.budget;
+  if (budget !== undefined) {
+    if (budget.steps === 0) throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_STEPS} executed occurrences`);
+    budget.steps--;
+  }
   ExpressionWork.executed(env.xm);
   switch (n.op) {
     case X_LITERAL:
@@ -2288,7 +2334,7 @@ function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const a = evaluate(env, left);
       const b = evaluate(env, right);
-      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b);
+      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b, budget);
       switch (n.at) {
         case 0: return c === 0;
         case 1: return c !== 0;
@@ -2302,7 +2348,7 @@ function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const x = evaluate(env, left);
       const items = evaluate(env, right) as readonly P[];
-      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items);
+      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items, budget);
     }
     case X_NOT:
       return !evaluate(env, n.kids[0]!);
@@ -2356,4 +2402,353 @@ function evaluate(env: Env, n: Node): P {
     default:
       throw new Error("unreachable expression code");
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Filter and project a supplied relation: spec/alg2/07-relations.md §§1–2 and 6, 09 §§1–2 and
+// 11 §§1–3 under docs/alg2/3-5-filter-project.md.
+//
+// checkOperation checks one `where` or `project` operation item against parameter declarations,
+// before any argument exists. Its relation operand names a relation parameter of type Set(R).
+// The expression is checked once with current row R, borrowed from that declaration.
+// runOperation binds every parameter once, then evaluates the expression once per distinct input
+// row in the value order. The run keeps the checked operation, the bound inputs, the result and
+// the immediate row links together: each where decision, true or false, and every project
+// contributor grouped by result row. Positions are zero-based in the retained ordered sets.
+
+/** Executed expression occurrences across all rows of one operation run, inclusive. */
+export const MAX_OPERATION_STEPS = 1_048_576;
+/** Value components visited in comparisons across one operation run, inclusive. */
+export const MAX_OPERATION_COMPONENTS = 1_048_576;
+
+export type OperationKind = "where" | "project";
+
+export type CheckOperationResult =
+  | { readonly ok: true; readonly operation: CheckedOperation }
+  | { readonly ok: false; readonly reason: "invalid-program" };
+export type RunOperationResult =
+  | { readonly ok: true; readonly run: OperationRun }
+  | { readonly ok: false; readonly reason: "invalid-binding" };
+
+/**
+ * The immediate row links of one run, fresh on every call. For where, `decisions[i]` is the
+ * outcome at input position i and `kept[j]` the input position of result position j. For
+ * project, `contributors[j]` lists the input positions that produced result position j in
+ * ascending order.
+ */
+export type OperationLinks =
+  | { readonly kind: "where"; readonly decisions: boolean[]; readonly kept: number[] }
+  | { readonly kind: "project"; readonly contributors: number[][] };
+
+/** Other instruction tags of 11 §3. Their checks are outside this interface. */
+const OTHER_INSTRUCTIONS = [
+  "values",
+  "expand",
+  "union",
+  "match",
+  "join",
+  "attach",
+  "summarize",
+  "walk",
+  "read",
+  "probe",
+  "discover",
+  "correct",
+  "call",
+] as const;
+
+const checkedOperation = Symbol("checked operation");
+interface Op {
+  readonly kind: OperationKind;
+  /** Declaration position of the relation operand. */
+  readonly at: number;
+  readonly input: Ty;
+  readonly root: Node;
+  readonly decls: Declarations;
+  readonly result: Ty;
+}
+let makeOperation: (op: Op) => CheckedOperation;
+let openOperation: (value: unknown) => Op;
+
+/** One checked where or project operation with its declarations. Immutable. */
+export class CheckedOperation {
+  readonly #op: Op;
+  private constructor(token: typeof checkedOperation, op: Op) {
+    if (token !== checkedOperation) throw new TypeError("use checkOperation to construct a CheckedOperation");
+    this.#op = op;
+    Object.freeze(this);
+  }
+  static {
+    makeOperation = (op) => new CheckedOperation(checkedOperation, op);
+    openOperation = (value) => {
+      if (typeof value !== "object" || value === null || !(#op in value)) {
+        throw new TypeError("expected a CheckedOperation from checkOperation");
+      }
+      return (value as CheckedOperation).#op;
+    };
+  }
+  get kind(): OperationKind { return this.#op.kind; }
+  /** The relation parameter the operation reads. */
+  get operand(): string { return this.#op.decls.names[this.#op.at]!; }
+}
+
+/** A fresh copy of the inferred result type: the input Set type for where, Set(S) for project. */
+export function operationType(operation: CheckedOperation): ValueType {
+  return showType(openOperation(operation).result);
+}
+
+/**
+ * Checks `["where", [name], E]` or `["project", [name], E]` (docs/alg2/3-5-filter-project.md,
+ * "Check and run one operation"). Every declaration is checked first, under the shared
+ * allowance of expanded type nodes, each counted once. Then the item: its tag, its exact arity,
+ * the relation operand and E with current row R. where requires Bool and keeps the input Set
+ * type. project requires a record or tuple S and infers Set(S), checked against 128 levels and
+ * 65,536 type nodes even when no row will ever exist. A fault gives invalid-program with no plan.
+ * Another instruction tag, an earlier-instruction operand or a deferred expression form throws
+ * Unimplemented. Local limits throw ExecutionLimit. Host errors propagate.
+ */
+export function checkOperation(
+  item: unknown,
+  parameters: readonly ParameterDeclaration[],
+  meter: ExpressionWork = new ExpressionWork(),
+): CheckOperationResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const b = new Build(ExpressionWork.valueMeter(meter));
+  try {
+    const decls = declarations(b, meter, parameters);
+    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
+    if (!Array.isArray(item)) throw new Invalid();
+    const length: number = item.length;
+    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+    const tag: unknown = item[0];
+    if (tag !== "where" && tag !== "project") {
+      if (typeof tag === "string" && (OTHER_INSTRUCTIONS as readonly string[]).includes(tag)) {
+        throw new Unimplemented(`the ${tag} instruction is not implemented`);
+      }
+      throw new Invalid();
+    }
+    if (length !== 3) throw new Invalid();
+    const at = relationOperand(b, meter, decls, item[1]);
+    const input = decls.types[at]!;
+    const rowTy = (input as { of: Ty }).of;
+    const root = compile(new Compile(b, meter, rowTy, decls), item[2], 1);
+    let result: Ty;
+    if (tag === "where") {
+      if (root.ty.k !== BOOL.k) throw new Invalid();
+      result = input;
+    } else {
+      if (!isRowType(root.ty)) throw new Invalid();
+      result = Object.freeze({ k: SET, of: root.ty });
+    }
+    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
+    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+    return { ok: true, operation: makeOperation(Object.freeze({ kind: tag, at, input, root, decls, result })) };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    throw error;
+  }
+}
+
+/** `[parameterName]` naming a relation parameter. `[instructionName, resultLabel]` is deferred. */
+function relationOperand(b: Build, xm: ExpressionWork, decls: Declarations, operand: unknown): number {
+  if (!Array.isArray(operand)) throw new Invalid();
+  const length: number = operand.length;
+  if (length === 2) {
+    if (b.text(operand[0]) === "" || b.text(operand[1]) === "") throw new Invalid();
+    throw new Unimplemented("an earlier-instruction operand is not implemented");
+  }
+  if (length !== 1) throw new Invalid();
+  const name = b.text(operand[0]);
+  if (name === "") throw new Invalid();
+  const at = findName(b.m, decls.names, name, xm);
+  // A value parameter never supplies a relation operand, even when its type is Set(R).
+  if (at < 0 || decls.kinds[at] !== "relation") throw new Invalid();
+  return at;
+}
+
+const operationRun = Symbol("operation run");
+let makeRun: (ran: Ran) => OperationRun;
+interface Ran {
+  readonly op: Op;
+  readonly operation: CheckedOperation;
+  /** The caller's immutable Values in name order. */
+  readonly values: readonly Value[];
+  readonly input: readonly P[];
+  readonly result: Value;
+  readonly output: readonly P[];
+  /** where: one outcome per input position. */
+  readonly decisions: readonly boolean[];
+  /** where: the input position of each result position. */
+  readonly kept: readonly number[];
+  /** project: the ascending input positions behind each result position. */
+  readonly contributors: readonly (readonly number[])[];
+  readonly resultNodes: number;
+}
+
+/** One successful run: the checked operation, its bound inputs, its result and its row links. */
+export class OperationRun {
+  readonly #ran: Ran;
+  private constructor(token: typeof operationRun, ran: Ran) {
+    if (token !== operationRun) throw new TypeError("use runOperation to construct an OperationRun");
+    this.#ran = ran;
+    Object.freeze(this);
+  }
+  static {
+    makeRun = (ran) => new OperationRun(operationRun, ran);
+  }
+  get operation(): CheckedOperation { return this.#ran.operation; }
+  get kind(): OperationKind { return this.#ran.op.kind; }
+  /** The checked result Set, usable unchanged as a relation argument of another run. */
+  get result(): Value { return this.#ran.result; }
+  /** The bound relation operand. */
+  get input(): Value { return this.#ran.values[this.#ran.op.at]!; }
+  get inputSize(): number { return this.#ran.input.length; }
+  get resultSize(): number { return this.#ran.output.length; }
+  /** Expanded type and payload nodes of the result Set, each distinct row's contents per appearance. */
+  get resultNodes(): number { return this.#ran.resultNodes; }
+  /** Every bound argument in name order, in a fresh array. */
+  bindings(): [string, Value][] {
+    const { op, values } = this.#ran;
+    return values.map((v, i) => [op.decls.names[i]!, v]);
+  }
+  /** The input row at a zero-based position of the bound operand. */
+  inputRow(position: number): Value {
+    const { op, input } = this.#ran;
+    return construct((op.input as { of: Ty }).of, at(input, position));
+  }
+  /** The result row at a zero-based position of the result. */
+  resultRow(position: number): Value {
+    const { op, output } = this.#ran;
+    return construct((op.result as { of: Ty }).of, at(output, position));
+  }
+  links(): OperationLinks {
+    const r = this.#ran;
+    if (r.op.kind === "where") return { kind: "where", decisions: [...r.decisions], kept: [...r.kept] };
+    return { kind: "project", contributors: r.contributors.map((group) => [...group]) };
+  }
+}
+function at(rows: readonly P[], position: unknown): P {
+  if (!isPosition(position) || position >= rows.length) throw new RangeError("no row at that position");
+  return rows[position]!;
+}
+
+/**
+ * Runs a checked operation (docs/alg2/3-5-filter-project.md). Every binding is read once and
+ * checked against its whole declared type before any row is evaluated, exactly as for
+ * runExpression with no current row: a fault gives invalid-binding. The expression runs once
+ * per distinct input row in the value order. where keeps each true row. project orders the
+ * results by the entire record with a stable merge sort and coalesces equal rows, keeping every
+ * contributor. The run has two fresh allowances, MAX_OPERATION_STEPS executed occurrences and
+ * MAX_OPERATION_COMPONENTS comparison components, whatever the meter has already counted. Each
+ * constructed row and the result Set keep the combined 65,536-node limit. A stop throws
+ * ExecutionLimit with no partial answer or links. Host errors propagate.
+ */
+export function runOperation(
+  operation: CheckedOperation,
+  bindings: readonly Binding[],
+  meter: ExpressionWork = new ExpressionWork(),
+): RunOperationResult {
+  const op = openOperation(operation);
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const vm = ExpressionWork.valueMeter(meter);
+  const refused = { ok: false, reason: "invalid-binding" } as const;
+  const supplied = readBindings(bindings, op.decls);
+  if (supplied === undefined) return refused;
+  const values: Value[] = new Array(op.decls.names.length);
+  const params = placeBindings(vm, meter, op.decls, supplied, values);
+  if (params === undefined) return refused;
+  const input = params[op.at] as readonly P[];
+  // The Set itself needs a payload node, even when there are no rows to add.
+  resultLimit(typeNodes(op.result) + 1);
+  const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
+  const ran = op.kind === "where" ? where(op, params, input, meter, budget) : project(op, params, input, meter, budget);
+  return {
+    ok: true,
+    run: makeRun(Object.freeze({ ...ran, op, operation, values: Object.freeze(values), input })),
+  };
+}
+
+type Produced = Pick<Ran, "result" | "output" | "decisions" | "kept" | "contributors" | "resultNodes">;
+
+function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
+  return { row, params, locals: [], xm, budget };
+}
+
+function resultLimit(total: number): void {
+  if (total > MAX_NODES) throw new ExecutionLimit(`a result set exceeds ${MAX_NODES} expanded nodes`);
+}
+
+function where(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
+  const rowTy = (op.input as { of: Ty }).of;
+  const decisions: boolean[] = [];
+  const kept: number[] = [];
+  const output: P[] = [];
+  let total = typeNodes(op.result) + 1;
+  for (let i = 0; i < input.length; i += 1) {
+    const keep = evaluate(rowEnv(params, input[i]!, xm, budget), op.root) === true;
+    decisions.push(keep);
+    if (!keep) continue;
+    total += payloadNodes(rowTy, input[i]!);
+    resultLimit(total);
+    kept.push(i);
+    output.push(input[i]!);
+  }
+  return finish(op, output, total, { decisions: Object.freeze(decisions), kept: Object.freeze(kept), contributors: [] });
+}
+
+function project(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
+  const rowTy = op.root.ty;
+  const vm = ExpressionWork.valueMeter(xm);
+  const rows: P[] = [];
+  for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, budget), op.root));
+  const order = mergeSort(rows.map((_, i) => i), (i, j) => element(vm, rowTy, rows[i]!, rows[j]!, budget));
+  const output: P[] = [];
+  const contributors: number[][] = [];
+  let total = typeNodes(op.result) + 1;
+  for (const i of order) {
+    const last = output.length - 1;
+    if (last >= 0 && element(vm, rowTy, output[last]!, rows[i]!, budget) === 0) {
+      contributors[last]!.push(i);
+      continue;
+    }
+    total += payloadNodes(rowTy, rows[i]!);
+    resultLimit(total);
+    output.push(rows[i]!);
+    contributors.push([i]);
+  }
+  return finish(op, output, total, {
+    decisions: [],
+    kept: [],
+    contributors: Object.freeze(contributors.map((group) => Object.freeze(group))),
+  });
+}
+
+function finish(op: Op, output: P[], total: number, links: Pick<Ran, "decisions" | "kept" | "contributors">): Produced {
+  const payload = Object.freeze(output);
+  payloadCounts.set(payload, total - typeNodes(op.result));
+  return { ...links, output: payload, result: construct(op.result, payload), resultNodes: total };
+}
+
+/**
+ * A stable top-down merge sort of positions: at most n⌈log2 n⌉ − 2^⌈log2 n⌉ + 1 comparisons.
+ * Equal elements keep their input order, so each coalesced group lists its contributors in
+ * ascending input position.
+ */
+function mergeSort(items: number[], compare: (a: number, b: number) => number): number[] {
+  const scratch = new Array<number>(items.length);
+  const sort = (lo: number, hi: number): void => {
+    if (hi - lo < 2) return;
+    const mid = lo + ((hi - lo) >> 1);
+    sort(lo, mid);
+    sort(mid, hi);
+    let i = lo;
+    let j = mid;
+    let k = lo;
+    while (i < mid && j < hi) scratch[k++] = compare(items[i]!, items[j]!) <= 0 ? items[i++]! : items[j++]!;
+    while (i < mid) scratch[k++] = items[i++]!;
+    while (j < hi) scratch[k++] = items[j++]!;
+    for (k = lo; k < hi; k += 1) items[k] = scratch[k]!;
+  };
+  sort(0, items.length);
+  return items;
 }
