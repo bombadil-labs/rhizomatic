@@ -1701,8 +1701,9 @@ export class ExpressionWork {
   /** Name comparisons in sorting and searching declarations, record fields and bindings, and in
    * scanning the active option binders for a binder or a local reference. */
   get lookups() { return this.#lookups; }
-  /** Expanded type nodes of the current record type, every parameter type and each type
-   * supplied to `none`, per appearance: the nodes of the shared allowance. */
+  /** Expanded type nodes of the current record type or the declared row type of values, every
+   * parameter type and each type supplied to `none`, per appearance: the nodes of the shared
+   * allowance. */
   get declarationNodes() { return this.#declarationNodes; }
   /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some` and `extract`
    * occurrences, including the Option wrapper where present. */
@@ -2609,6 +2610,7 @@ export function checkOperation(
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
     if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach") {
+      if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
       if (typeof tag === "string" && (OTHER_INSTRUCTIONS as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} instruction is not implemented`);
       }
@@ -2935,14 +2937,31 @@ function where(op: Op, params: readonly P[], input: readonly P[], xm: Expression
 }
 
 function project(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
-  const rowTy = op.root.ty;
-  const vm = ExpressionWork.valueMeter(xm);
   const rows: P[] = [];
   for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, budget), op.root));
+  const { output, contributors, total } = coalesce(op.root.ty, op.result, rows, xm, budget);
+  return finish(op, output, total, { ...NO_MATCH, decisions: [], kept: [], contributors });
+}
+
+/**
+ * Order evaluated rows by the whole row with a stable merge sort and coalesce equal rows, keeping
+ * every contributing position in ascending order: at most m⌈log2 m⌉ comparisons to sort and
+ * m − 1 to coalesce. The result total counts the result type, one Set node and each distinct row
+ * once per appearance in the Set. A row equal to an earlier one adds a contributor and no nodes.
+ * project and values share it.
+ */
+function coalesce(
+  rowTy: Ty,
+  result: Ty,
+  rows: readonly P[],
+  xm: ExpressionWork,
+  budget: RunBudget,
+): { output: P[]; contributors: readonly (readonly number[])[]; total: number } {
+  const vm = ExpressionWork.valueMeter(xm);
   const order = mergeSort(rows.map((_, i) => i), (i, j) => element(vm, rowTy, rows[i]!, rows[j]!, budget));
   const output: P[] = [];
   const contributors: number[][] = [];
-  let total = typeNodes(op.result) + 1;
+  let total = typeNodes(result) + 1;
   for (const i of order) {
     const last = output.length - 1;
     if (last >= 0 && element(vm, rowTy, output[last]!, rows[i]!, budget) === 0) {
@@ -2954,12 +2973,7 @@ function project(op: Op, params: readonly P[], input: readonly P[], xm: Expressi
     output.push(rows[i]!);
     contributors.push([i]);
   }
-  return finish(op, output, total, {
-    ...NO_MATCH,
-    decisions: [],
-    kept: [],
-    contributors: Object.freeze(contributors.map((group) => Object.freeze(group))),
-  });
+  return { output, contributors: Object.freeze(contributors.map((group) => Object.freeze(group))), total };
 }
 
 /** The keys and groups that match, join and attach share. */
@@ -3218,9 +3232,15 @@ function findGroup(m: ValueWork, of: Ty, keys: readonly P[], needle: P, budget: 
 }
 
 function finish(op: Op, output: P[], total: number, links: Links): Produced {
+  const { payload, result } = resultSet(op.result, output, total);
+  return { ...links, output: payload, result, resultNodes: total };
+}
+
+/** The checked result Set. Its payload count is the counted total less the result type. */
+function resultSet(ty: Ty, output: P[], total: number): { payload: readonly P[]; result: Value } {
   const payload = Object.freeze(output);
-  payloadCounts.set(payload, total - typeNodes(op.result));
-  return { ...links, output: payload, result: construct(op.result, payload), resultNodes: total };
+  payloadCounts.set(payload, total - typeNodes(ty));
+  return { payload, result: construct(ty, payload) };
 }
 
 /**
@@ -3245,4 +3265,242 @@ function mergeSort(items: number[], compare: (a: number, b: number) => number): 
   };
   sort(0, items.length);
   return items;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Construct a relation from row expressions: spec/alg2/07-relations.md §§1–2 and 6, 01 §1, 09
+// §§1–2 and 4 and 11 §§1–3 under docs/alg2/3-9-values.md.
+//
+// checkValues checks one `["values", R, rows]` item against parameter declarations, before any
+// argument exists. R is a named record or tuple type, the empty record included. Each row
+// expression is checked with no current row and must have type R exactly. runValues binds every
+// parameter once, evaluates each expression once in sequence order, orders the results by the
+// whole row and coalesces equal rows. The run keeps the checked item, the bound arguments, the
+// result, the expression count and, for each result row, every contributing zero-based position
+// in the expression sequence. A position names an expression of this item. There is no input
+// relation, operand or input row, so the handle and the run are separate from CheckedOperation
+// and OperationRun.
+
+const checkedValues = Symbol("checked values");
+
+interface Vals {
+  readonly decls: Declarations;
+  /** The declared row type R. */
+  readonly row: Ty;
+  /** Set(R). */
+  readonly result: Ty;
+  /** The checked row expressions in sequence order. A repeated syntax array is checked, and
+   * later evaluated, once per position. */
+  readonly roots: readonly Node[];
+}
+let makeValues: (vals: Vals) => CheckedValues;
+let openValues: (value: unknown) => Vals;
+
+export type CheckValuesResult =
+  | { readonly ok: true; readonly values: CheckedValues }
+  | { readonly ok: false; readonly reason: "invalid-program" };
+export type RunValuesResult =
+  | { readonly ok: true; readonly run: ValuesRun }
+  | { readonly ok: false; readonly reason: "invalid-binding" };
+
+/**
+ * The links of one values run, fresh on every call. `contributors[j]` lists, in ascending order,
+ * the zero-based expression positions whose results equal result row j. Every position from 0 to
+ * `expressions − 1` appears in exactly one group.
+ */
+export interface ValuesLinks {
+  readonly kind: "values";
+  readonly expressions: number;
+  readonly contributors: number[][];
+}
+
+/** One checked values item with its declarations. Immutable and reusable across runs. */
+export class CheckedValues {
+  readonly #vals: Vals;
+  private constructor(token: typeof checkedValues, vals: Vals) {
+    if (token !== checkedValues) throw new TypeError("use checkValues to construct a CheckedValues");
+    this.#vals = vals;
+    Object.freeze(this);
+  }
+  static {
+    makeValues = (vals) => new CheckedValues(checkedValues, vals);
+    openValues = (value) => {
+      if (typeof value !== "object" || value === null || !(#vals in value)) {
+        throw new TypeError("expected a CheckedValues from checkValues");
+      }
+      return (value as CheckedValues).#vals;
+    };
+  }
+  get kind(): "values" { return "values"; }
+  /** The number of row expressions, repeated syntax counted per position. */
+  get expressions(): number { return this.#vals.roots.length; }
+}
+
+/** A fresh copy of the inferred result type Set(R), even with no expressions. */
+export function valuesType(values: CheckedValues): ValueType {
+  return showType(openValues(values).result);
+}
+
+/**
+ * Checks `["values", R, rows]` (docs/alg2/3-9-values.md, "Check, bind and run"). Every
+ * declaration is checked first, then the tag and exact arity, then R, all under one shared
+ * allowance of MAX_DECLARATION_NODES expanded type nodes that each type supplied to `none` in any
+ * row also draws on. R counts once. R must be a named record or a tuple, the empty record
+ * included. Set(R) is checked against MAX_TYPE_LEVELS and MAX_NODES before any row expression is
+ * read. Then the row count is checked against the occurrences left, before any entry is read,
+ * and each expression in sequence order with no current row: occurrences and structural type
+ * visits are shared across all expressions, and each comparison of an expression type with R
+ * draws on the same visits. A binder ends with its own Some arm, so no binder reaches another
+ * expression. A fault gives invalid-program with no plan. Another instruction tag throws
+ * Unimplemented, as do deferred expression forms. Local limits throw ExecutionLimit. Host errors
+ * propagate.
+ */
+export function checkValues(
+  item: unknown,
+  parameters: readonly ParameterDeclaration[],
+  meter: ExpressionWork = new ExpressionWork(),
+): CheckValuesResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const b = new Build(ExpressionWork.valueMeter(meter));
+  try {
+    const decls = declarations(b, meter, parameters);
+    if (!Array.isArray(item)) throw new Invalid();
+    const length: number = item.length;
+    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+    const tag: unknown = item[0];
+    if (tag !== "values") {
+      if (typeof tag === "string" && (INSTRUCTIONS as readonly string[]).includes(tag)) {
+        throw new Unimplemented(`checkValues does not take ${tag}`);
+      }
+      throw new Invalid();
+    }
+    if (length !== 3) throw new Invalid();
+    const row = checkType(b, item[1], 1);
+    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
+    if (!isRowType(row)) throw new Invalid();
+    const result: Ty = Object.freeze({ k: SET, of: row });
+    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
+    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+    const rows: unknown = item[2];
+    if (!Array.isArray(rows)) throw new Invalid();
+    const count: number = rows.length;
+    // One allowance of occurrences, visits and supplied type nodes for the whole sequence.
+    const c = new Compile(b, meter, undefined, decls);
+    c.requireOccurrences(count);
+    const roots: Node[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const root = compile(c, rows[i], 1);
+      if (!typeEqual(b.m, row, root.ty, c.visits)) throw new Invalid();
+      roots.push(root);
+    }
+    return { ok: true, values: makeValues(Object.freeze({ decls, row, result, roots: Object.freeze(roots) })) };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    throw error;
+  }
+}
+
+/** Every instruction tag of 11 §3 other than values. */
+const INSTRUCTIONS = ["where", "project", "match", "join", "attach", ...OTHER_INSTRUCTIONS.filter((t) => t !== "values")] as const;
+
+const valuesRun = Symbol("values run");
+interface ValuesRan {
+  readonly vals: Vals;
+  readonly values: CheckedValues;
+  /** The caller's immutable Values in name order. */
+  readonly bound: readonly Value[];
+  readonly result: Value;
+  readonly output: readonly P[];
+  /** The ascending expression positions behind each result position. */
+  readonly contributors: readonly (readonly number[])[];
+  readonly resultNodes: number;
+}
+let makeValuesRun: (ran: ValuesRan) => ValuesRun;
+
+/** One successful values run: the checked item, its bound arguments, its result and, for each
+ * result row, the expression positions that produced it. */
+export class ValuesRun {
+  readonly #ran: ValuesRan;
+  private constructor(token: typeof valuesRun, ran: ValuesRan) {
+    if (token !== valuesRun) throw new TypeError("use runValues to construct a ValuesRun");
+    this.#ran = ran;
+    Object.freeze(this);
+  }
+  static {
+    makeValuesRun = (ran) => new ValuesRun(valuesRun, ran);
+  }
+  get operation(): CheckedValues { return this.#ran.values; }
+  get kind(): "values" { return "values"; }
+  /** The checked result Set, usable unchanged as a relation argument of another run. */
+  get result(): Value { return this.#ran.result; }
+  /** The number of row expressions evaluated: one per position of the sequence. */
+  get expressions(): number { return this.#ran.vals.roots.length; }
+  get resultSize(): number { return this.#ran.output.length; }
+  /** Expanded type and payload nodes of the result Set, each distinct row's contents per appearance. */
+  get resultNodes(): number { return this.#ran.resultNodes; }
+  /** Every bound argument in name order, in a fresh array. */
+  bindings(): [string, Value][] {
+    const { vals, bound } = this.#ran;
+    return bound.map((v, i) => [vals.decls.names[i]!, v]);
+  }
+  /** The result row at a zero-based position of the result. */
+  resultRow(position: number): Value {
+    const { vals, output } = this.#ran;
+    return construct(vals.row, at(output, position));
+  }
+  /** The ascending expression positions behind one result row, in a fresh array. */
+  contributors(position: number): number[] {
+    return [...at(this.#ran.contributors, position)];
+  }
+  links(): ValuesLinks {
+    const r = this.#ran;
+    return { kind: "values", expressions: r.vals.roots.length, contributors: r.contributors.map((group) => [...group]) };
+  }
+}
+
+/**
+ * Runs a checked values item (docs/alg2/3-9-values.md, "Check, bind and run"). Every binding is
+ * read once and checked against its whole declared type, unused relations included, before any
+ * expression runs: a fault gives invalid-binding. Then room for the result type and the Set
+ * payload node is checked. Each expression runs once, in sequence order, with no current row,
+ * under two fresh run allowances shared by every expression and by ordering and coalescing:
+ * MAX_OPERATION_STEPS executed occurrences and MAX_OPERATION_COMPONENTS comparison components.
+ * Each constructed value keeps the combined MAX_NODES limit, and so does the Set of distinct
+ * results, which counts each distinct row once. A stop throws ExecutionLimit with no partial
+ * answer or links. Host errors propagate.
+ */
+export function runValues(
+  values: CheckedValues,
+  bindings: readonly Binding[],
+  meter: ExpressionWork = new ExpressionWork(),
+): RunValuesResult {
+  const vals = openValues(values);
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const vm = ExpressionWork.valueMeter(meter);
+  const refused = { ok: false, reason: "invalid-binding" } as const;
+  const supplied = readBindings(bindings, vals.decls);
+  if (supplied === undefined) return refused;
+  const bound: Value[] = new Array(vals.decls.names.length);
+  const params = placeBindings(vm, meter, vals.decls, supplied, bound);
+  if (params === undefined) return refused;
+  resultLimit(typeNodes(vals.result) + 1);
+  const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
+  // No current row. Each Some arm pops its own binding, so one environment serves every expression.
+  const env: Env = { row: undefined, params, locals: [], xm: meter, budget };
+  const rows: P[] = [];
+  for (const root of vals.roots) rows.push(evaluate(env, root));
+  const { output, contributors, total } = coalesce(vals.row, vals.result, rows, meter, budget);
+  const { payload, result } = resultSet(vals.result, output, total);
+  return {
+    ok: true,
+    run: makeValuesRun(Object.freeze({
+      vals,
+      values,
+      bound: Object.freeze(bound),
+      result,
+      output: payload,
+      contributors,
+      resultNodes: total,
+    })),
+  };
 }
