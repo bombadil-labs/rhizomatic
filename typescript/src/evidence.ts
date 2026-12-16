@@ -280,8 +280,8 @@ function finish(m: EvidenceWork, size: Size, author: Uint8Array, role: string, i
 
 /**
  * Builds the receipt [q, qualification, answer] claimed by issuer K (06 §2). Each caller field is
- * read once. A forged meter or request throws TypeError before any field is read. Then the
- * author, qualification and answer, each refused `invalid-fields`. Even 32 zero octets claim a
+ * read once. A forged meter or request throws TypeError before the author is read.
+ * Invalid author, qualification or answer fields give `invalid-fields`. Even 32 zero octets claim a
  * complete response; null reports unavailability. No receipt encodes silence.
  */
 export function makeReceipt(input: ReceiptInput, meter: EvidenceWork = new EvidenceWork()): MakeEvidenceResult {
@@ -335,7 +335,8 @@ export function makeObservation(input: ObservationInput, meter: EvidenceWork = n
   const suppliedToken: unknown = fields.token;
   const tokenLength = extent(suppliedToken);
   if (tokenLength === null || tokenLength === 0) return INVALID;
-  size.add(headSize(tokenLength) + tokenLength);
+  // Even an empty list needs a one-octet array head. Reserve it before copying the token.
+  size.add(headSize(tokenLength) + tokenLength + 1);
   const token = own(m, suppliedToken as Uint8Array, tokenLength);
 
   const members: unknown = fields.members;
@@ -343,7 +344,7 @@ export function makeObservation(input: ObservationInput, meter: EvidenceWork = n
   const count: number = members.length;
   if (!Number.isSafeInteger(count) || count < 0) return INVALID;
   if (count > MAX_MEMBERS) throw new ExecutionLimit(`an observation exceeds ${MAX_MEMBERS} members`);
-  size.add(headSize(count) + 34 * count);
+  size.add(headSize(count) - 1 + 34 * count);
 
   const out = new Out(size.inner);
   out.head(4, 4);

@@ -35,7 +35,7 @@ import {
   responseType,
   sameRequest,
 } from "../src/request.ts";
-import { FRACTION_BUDGET, Work } from "../src/restricted.ts";
+import { FRACTION_BUDGET, itemEnd, Work } from "../src/restricted.ts";
 import { encodeValue, makeValue, ValueWork } from "../src/value.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -373,6 +373,44 @@ describe("receipts §5 did the archive report zero rows", () => {
     assert.deepEqual(o.observation.members.map(hex), [sha(ZM)]);
   });
 
+  test("Withdraw carries 21 receipts and 21 observations with their exact proofs inside the evaluation", () => {
+    // handoff §4. Pin the evaluation bytes. Its last field (15 §2) is an ordered array
+    // of 42 byte strings, each a 167-octet proof. No evaluation decoder is needed here.
+    const file = readFile(readFileSync(new URL("../../vectors/alg2/handoff/withdrawal.cbor", import.meta.url)));
+    assert.ok(file.ok);
+    const evaluation = file.members.find(b => sha(b) === "983c7d2c339083616bbf5cca0985ceec2ca83e5697f81313bf1911ac7218e492");
+    assert.ok(evaluation);
+    assert.equal(evaluation.length, 11_856);
+    const receipts = new Map<string, string>();
+    const observations = new Map<string, string>();
+    const proofs: string[] = [];
+    for (const bytes of file.members) {
+      const result = decodeEvidence(bytes);
+      if (!result.ok || result.kind === "assertion") continue;
+      assert.deepEqual(rebuild(result), bytes);
+      if (result.kind === "receipt") {
+        const r = result.receipt;
+        assert.equal(r.qualification, 1);
+        assert.ok(r.answer);
+        receipts.set(hex(encodeRequest(r.request)), hex(result.ref));
+      } else {
+        const o = result.observation;
+        assert.equal(hex(o.issuer), K);
+        assert.equal(hex(o.token), "01");
+        assert.equal(o.members.length, 1);
+        observations.set(hex(encodeRequest(o.request)), hex(o.members[0]!));
+      }
+      const signed = signAssertion(bytes, "author", result.kind === "receipt" ? SEED_K : SEED_J);
+      assert.ok(signed.ok);
+      proofs.push(hex(signed.proof));
+    }
+    assert.equal(receipts.size, 21);
+    assert.deepEqual(observations, receipts);
+    assert.equal(proofs.length, 42);
+    const field = unhex(ar(...proofs.sort().map(bs)));
+    assert.deepEqual(evaluation.subarray(-field.length), field);
+  });
+
   test("Z and P signed by K and J: proof lengths and hashes, authorship and the withdrawal file", () => {
     const zp = signAssertion(Z, "author", SEED_K);
     const pp = signAssertion(P, "author", SEED_J);
@@ -507,6 +545,16 @@ describe("ordinary assertions and refusals", () => {
     refused(wrap(K, COVERAGE, zInner, { context: "c" }), "invalid-body", unhex(z));
     refused(Z, "address-mismatch", unhex(w));
     decoded(Z, "receipt", undefined, unhex(z));
+  });
+
+  test("item boundaries are offsets into the view and charge only the scanned item", () => {
+    const bytes = unhex("ff 82 01 62 6162 f6 ff").subarray(1, 7);
+    const work = new Work();
+    for (const at of [-1, 0.5, NaN, Infinity, bytes.length]) assert.equal(itemEnd(bytes, at, work), null);
+    assert.deepEqual([work.framed, work.items], [0, 0]);
+    assert.equal(itemEnd(bytes, 0, work), 5);
+    assert.equal(itemEnd(bytes, 5, work), 6);
+    assert.deepEqual([work.framed, work.items], [6, 4]);
   });
 
   test("32,768 nested one-item arrays around null as q: ordinary, with no deep recursion", () => {
@@ -829,14 +877,16 @@ describe("limits and work", () => {
       const r = decoded(bytes, "observation");
       assert.ok(r.kind === "observation");
       assert.equal(r.observation.token.length, N);
-      // On construction one more token octet still fits with the token, so the stop comes at
-      // the member list, before any output is assembled. Two more stop before the token is copied.
+      // Even an empty member list needs a head. One extra token octet must stop before
+      // copying the token or reading the list.
       const o = new EvidenceWork();
-      assert.throws(() => makeObservation(observationInput({ token: new Uint8Array(N + 1).fill(1), members: [] }), o), ExecutionLimit);
-      assert.deepEqual([o.supplied, o.work.copied, o.emitted], [32 + 32 + N + 1, 32 + 113 + 32 + N + 1, 0]);
-      const t = new EvidenceWork();
-      assert.throws(() => makeObservation(observationInput({ token: new Uint8Array(N + 2).fill(1), members: [] }), t), ExecutionLimit);
-      assert.deepEqual([t.supplied, t.work.copied, t.emitted], [32 + 32, 32 + 113 + 32, 0]);
+      const tooLong = {
+        ...observationInput(),
+        token: new Uint8Array(N + 1).fill(1),
+        get members(): Uint8Array[] { return assert.fail("the token already exceeds the limit"); },
+      };
+      assert.throws(() => makeObservation(tooLong, o), ExecutionLimit);
+      assert.deepEqual([o.supplied, o.work.copied, o.emitted], [32 + 32, 32 + 113 + 32, 0]);
       // On decode the stop comes before any copy or framing.
       const over = wire(N + 1);
       assert.equal(over.length, MAX_EVIDENCE_OCTETS + 1);

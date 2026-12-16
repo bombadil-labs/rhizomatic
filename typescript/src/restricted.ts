@@ -204,6 +204,7 @@ export function framed(bytes: Uint8Array, work: Work = new Work()): boolean {
  * octets and items it examined.
  */
 export function itemEnd(bytes: Uint8Array, start: number, work: Work = new Work()): number | null {
+  if (!Number.isSafeInteger(start) || start < 0 || start >= bytes.length) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let items = 0;
   let outstanding = 1;
@@ -344,8 +345,9 @@ export class Reader {
   }
 
   fixed(): Uint8Array | null {
-    const value = this.bstr();
-    return value === null || value.length !== 32 ? null : value;
+    // A malformed Ref or Key can fill almost the entire item. Check before copying.
+    const view = this.bstrView();
+    return view?.length === 32 ? new Uint8Array(view) : null;
   }
 
   /** A nonnegative integer below 2^64 in major type 0, as a number when it is small. */
