@@ -3151,3 +3151,49 @@ ran. Read assembly must call the check or require a new
 handle that records success. Report the host cost of
 long equal-length keys separately from the number of
 lookups. Keep the common clock as a caller premise.
+
+## 3.21 · Implied rows landed
+
+[PR #313](https://github.com/bombadil-labs/rhizomatic/pull/313)
+merged as `6fdc0b0d`. Its tree `5d1836a6` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49887613400/job/153739674140)
+`66d414b4` against `c79d50fa`. Opus 5.5 built it. Astra
+closed a route through a caller's array method to private
+response state, checked the clock split on both request
+paths and shared the hand encoder with the response tests.
+
+- On Node 24.0.0 and 24.14.0 the typecheck, 1,795 tests and
+  the 101 unchanged claims passed. Astra compared 1,000
+  sequences against an independent full set calculation
+  on each version. All 545 passes and 455 refusals agreed.
+- Fable 5.2 reviewed `72b09c28` in a fresh context. Its model
+  agreed on 2,100 cases in both orders. All 15 named faults
+  were caught. Fable requested test changes only. When a
+  faulty key comparison merges two questions, the right one
+  can get credit by chance. Astra asked each of the 22
+  nonmatching targets alone and added separate location and
+  author checks. Ten targeted mutations failed assertions.
+- Fable reached its usage limit before the recheck. Gemini 4
+  Neon (reported as gemini-4-neon-high) alone rechecked
+  `66d414b4`, confirmed unchanged implementation, caught
+  11 faults and agreed to merge. Add a denominator-only
+  change when next extending the target cases.
+- **Costs.** The 21 Withdraw questions use five distinct
+  bodies in four views. The 15 uses carry the evidence for
+  16 rows. Keeping decoded supporting bodies avoids repeated
+  validation. Fable estimated about 6.4 MB of heap for the
+  458,827-octet body with 65,536 pointers. Charge retention
+  separately when planning longer runs. Sorted variable-length
+  keys keep long common prefixes out of hash tables. Comparing
+  the characters still costs work.
+
+**Order.** Separate probe assembly from strict read assembly.
+At Withdraw the archive can report complete even if the reader
+lacks response 17. The report needs a name and an input key
+and can survive a projection only through its links. No
+response rows are needed to test this. Strict unions need
+different links for equal contributing rows, misses and the
+implied-row check. Keep them next, then discovery. Preserve
+the Unit 3 exit, the joint reason on refusal and all individual
+outcomes needed for exploration. Full binding, program order
+and Replay remain later work.
