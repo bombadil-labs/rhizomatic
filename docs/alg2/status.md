@@ -1398,3 +1398,38 @@ literal chapter 17 headers and the §5 member recipe. All three
 reproduced the file and checked the locked server source. The
 prediction that a matching upload leaves the permanent file
 missing still needs a service run.
+
+## 2.10 · A re-upload can leave the blob missing
+
+[PR #292](https://github.com/bombadil-labs/rhizomatic/pull/292)
+merged as `dac1bd34`. Opus 5.5 extended the [local trial](../../typescript/trials/pds/REPORT.md).
+A missing permanent file produced the same complete 400 InvalidRequest
+before and after the matching 200 upload. Both reads left Proof
+pending. After a separate restoration, a fresh download yielded
+the 32,970-octet file and K. The repair stayed unresolved.
+
+Astra found two ambiguous error replies that triggered an upload.
+Both now produce zero writes. Fable 5.2 gave MERGE at `4b315e56`.
+It checked 20,000 error bodies, three simulated disk and cleanup
+failures, and both settings twice with 32 and 12 requests. All
+30 host tests, 207 HTTP controls and 23 named mutations passed.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49745532035/job/153244138343).
+One earlier command failed before the repair when the size trial
+saw EPIPE. The cause is unknown. Keep the complete 413 requirement.
+
+**Unit 2 closes locally.** The first account’s proof and either
+account’s copy of A gave the same signed claim. The separate blob
+case exposed a host limit and a recovery limit. The service binding
+was fixed. Fable showed a missing download at X could precede a
+write to Y if the binding changes. Carry this into [unit 5](atproto.md#local-carrier-trial).
+The trial accepts a complete close-delimited error body and assumes
+no competing process under the same user. Repository inclusion, live
+accounts and a general retry client remain outside this result.
+
+**What changes next.** Return to the [inventory](inventory.md)
+questions on typed identity, aliases, exact coverage and cost.
+Start with whole keys on supplied rows before adding reads. A
+mapping must match every field together. A missing delivery must
+remain distinct from a checked empty set. The [first challenge](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary)
+exercises both distinctions and gives Unit 3 a concrete exit test.
+Keep the earlier signed claim and AT checks as regressions.

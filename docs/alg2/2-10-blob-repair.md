@@ -1,6 +1,6 @@
 # 2.10 · Can a reader fetch the blob again?
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Landed in [PR #292](https://github.com/bombadil-labs/rhizomatic/pull/292) · historical brief** of [unit 2](atproto.md#unit-2). One private trial PR.
 A record still names Large. The download that worked earlier now
 fails. Can an authorized publisher restore access by uploading
 the identical bytes once? What can a new reader verify afterwards?

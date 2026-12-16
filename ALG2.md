@@ -15,24 +15,21 @@ in support observable even when the answer stays fixed. State what counts
 as support. Two mappings can share a single author and measurement.
 A reader cannot reconstruct an unobserved interval from two endpoints.
 
-**Now on `alg2` · Unit 2 · Carry a signed claim over AT.**
+**Now on `alg2` · Unit 3 · Answer a bounded question.**
 The [specification](spec/alg2/README.md) and [offline handoff](vectors/alg2/handoff.md)
-have passed [design review](docs/alg2/validation.md). The [local trial](typescript/trials/pds/REPORT.md)
-recovered a 278-octet signed file from inline records and a separate
-32,970-octet signed file whose body required a blob download.
-An 8 MiB assertion reached the reader only after the server’s
-upload limit increased. A failed extra proof now blocks the selected
-export while leaving the verified signer visible. The server can
-change the type during upload or reject the record because an
-earlier upload used a different type. A matching upload alone
-cannot tell the publisher whether a record exists.
+passed [design review](docs/alg2/validation.md). The [local AT trial](typescript/trials/pds/REPORT.md)
+recovered two signed files, one entirely inline and one with a
+separate blob. A matching re-upload left a missing blob unavailable
+until a separate restoration. Keep a delivery gap visible to the
+reader all the way through a judgment.
 
-After a simulated lost response and a second create that returned
-HTTP 500, each publisher recovered the inline claim from its own
-fresh read. Next, what can a reader recover when the record still
-matches but the service has lost its copy of the blob? Check
-whether an authorized re-upload restores access.
-[2.10 · Blob repair](docs/alg2/2-10-blob-repair.md) is the agreed build brief.
+Next, [connect two vocabularies](spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary).
+A build system calls a field status. A desk calls it verdict.
+Both can contribute to a release decision. A build verdict matches
+neither mapping, even though each word appears somewhere. Start
+with equality of the whole key. Then show which mappings apply,
+what changes on withdrawal and when a missing response prevents
+an answer.
 
 ## Units and slices
 
@@ -46,12 +43,35 @@ and [decision record](docs/alg2/status.md) separate from this plan.
 | 0 · Decide meaning · reviewed | 0A Lab comparison → 0B corrections → whole algebra and counterexamples → chapters 01–21 → combined handoff | Derive two readers' judgments and identify the missing input that prevents either from deciding. |
 | 1A · Prove the workflow · landed | Private TypeScript package and CI → [finite corrections](docs/alg2/02-first-witness.md) | Run the provisional subproblem against shared examples. Recheck it in unit 3. |
 | 1B · Exchange a signed claim · landed | [1B.1 Assertion bytes and Ref](docs/alg2/1b-1-assertion.md) → [1B.2 Signatures and authorship](docs/alg2/1b-2-proofs.md) → [1B.3 File exchange and evidence union](docs/alg2/1b-3-files.md) | Recover an exact signed claim after out-of-order delivery. Distinguish a co-signer, a missing body and a bad proof. |
-| [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → [2.3 AT JSON](docs/alg2/2-3-at-json.md) landed → [2.4 Bounded reply](docs/alg2/2-4-at-reply.md) landed → [2.5 Inline PDS trial](docs/alg2/2-5-local-pds.md) landed → [2.6 Signed claim with a blob](docs/alg2/2-6-signed-blob.md) landed → [2.7 Server size limits](docs/alg2/2-7-server-size.md) landed → [2.8 Media handling](docs/alg2/2-8-media.md) landed → [2.9 Inline reconciliation](docs/alg2/2-9-inline-retry.md) landed → **2.10 Blob repair** | Recover the same file and signer evidence. Learn actual carrier limits early. |
-| 3 · Answer a bounded question | Typed values and relations → indexed evidence and coverage → discovery and corrections → pinned programs and calls → compose the lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
+| [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) · landed locally | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → [2.3 AT JSON](docs/alg2/2-3-at-json.md) landed → [2.4 Bounded reply](docs/alg2/2-4-at-reply.md) landed → [2.5 Inline PDS trial](docs/alg2/2-5-local-pds.md) landed → [2.6 Signed claim with a blob](docs/alg2/2-6-signed-blob.md) landed → [2.7 Server size limits](docs/alg2/2-7-server-size.md) landed → [2.8 Media handling](docs/alg2/2-8-media.md) landed → [2.9 Inline reconciliation](docs/alg2/2-9-inline-retry.md) landed → [2.10 Blob repair](docs/alg2/2-10-blob-repair.md) landed | Recover the same file and signer evidence. Learn actual carrier limits early. |
+| 3 · Answer a bounded question | **3.1 Typed keys and sets** → value bytes → expressions and relations → indexed reads and coverage → discovery and corrections → pinned programs and calls → lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
 | 4 · Explain, compare and replay | Observations and support changes → invocation and Basis → exact offline export → recipient's policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
 | 5 · Give each lab a store | Native references and path proofs → head selection and recovery → scoped lab authority → three-account pilot | Rebuild each lab's view and distinguish a correction, deletion, replacement and outage. |
 | 6 · Hand it to a stranger | Clean install and public guide → unaided trial → resolve failures → release decision | An independent reader meets the preview test below. |
 | 7 · Independent Rust witness | Isolated export → reproduce vectors → reconcile disagreements | Obtain byte agreement from the public contract alone. Then choose further work from observed demand. |
+
+### Unit 3
+
+- First work with supplied rows. Agree on typed equality, preserve
+  the schema of an empty answer and reproduce the [response digests](vectors/alg2/typed-bytes.md).
+  Use the [relation cases](vectors/alg2/relations.md) to get the first
+  cross-schema match and expose the unmatched build verdict.
+- Then obtain those rows from named inputs. Distinguish an answered
+  miss from an unanswered question. Follow incoming corrections
+  across components, including corrections to corrections. Recheck
+  the provisional standing calculation in this setting.
+- Run the rules from pinned bytes. Check the [lab policy](vectors/alg2/lab-authority.md)
+  and evaluate the two [handoff programs](vectors/alg2/handoff.md) on the
+  stipulated snapshots. Keep enough evidence for Unit 4 to reconstruct
+  how a row survived, disappeared or lost a contributor.
+
+**Unit exit.** With the two vocabularies above, return both ship and
+block, then only ship after the desk mapping is withdrawn. Withhold
+the required correction response and refuse incomplete. Require
+the same judgments under input permutation. Show the requests
+and work for each run. Adding unreachable holdings must not add
+a scan. Explicit batch work pays for its supplied inputs. Keep
+explanation comparison and offline Replay in Unit 4.
 
 **Archive work follows the behavior it informs.** For each unit consult the
 [inventory](docs/alg2/inventory.md) and record what survives, changes or

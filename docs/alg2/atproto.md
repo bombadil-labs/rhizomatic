@@ -126,13 +126,19 @@ Another create at the same key returned 500. Each publisher needed
 its own exact read. A RecordNotFound response cannot authorize
 another write. A changed occupant blocks a retry.
 
-For an intact record with an unavailable blob, check continuing
-authority and repeat only the upload of the identical member.
-Require a fresh record and download to show recovery. Separate a
-successful upload from restored access and keep past deliveries
-available for historical questions.
-The disk-backed service did not redirect. Keep the isolated
-redirect control from 2.6.
+With the record intact and its permanent blob moved aside, PDS
+0.7.1 acknowledged an authorized re-upload. The next download
+still failed. Only a separate restoration and fresh read recovered
+the file. The earlier attempt stayed unresolved. The disk-backed
+service did not redirect. Keep the isolated redirect control from 2.6.
+
+This closes the local trial with a fixed service. Before using a
+changing DID binding in unit 5, bind the observation to the service
+actually read. On a change, stop or read the new service afresh
+before offering repair. A missing blob on the old service cannot
+justify uploading to the new one. Revisit the inline retry limits
+in the [decision record](status.md#29--two-attempts-two-independent-reads)
+before adding later observations to an attempt.
 
 ## Pilot acceptance
 
