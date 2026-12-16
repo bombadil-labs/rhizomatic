@@ -1646,3 +1646,22 @@ can act on a match without coercing values. This continues the
 [inventory’s](inventory.md) typed reference checks. Keep arithmetic
 and collection expansion separate. They introduce different
 costs. The Unit 3 exit stays unchanged.
+
+## 3.4 · Proposed Target variants and options
+
+The [next brief](3-4-target-options.md) keeps the result typed
+before choosing a display. Astra derived the five [§10 pairs](../../vectors/alg2/relations.md#10-did-the-row-match-and-was-the-result-text)
+with a small independent Python encoder for short arrays, unsigned
+codes and Text. The type is [11,[11,2]]. Each present layer adds
+a one-element array. The standalone lengths in table order are
+35, 36, 41, 37 and 45 octets. Counting the trees gives M, E and
+D sizes of 12, 19 and 25.
+
+One equality of independent tuples with 1,023 scalar children
+visits 1,024 type nodes. Doubling ten times spends 2^20 visits.
+On the merged evaluator that check and one extra Bool equality
+gave 1,048,576 and 1,048,577 visits respectively. Take the
+first as a local inclusive limit. This allows sixteen complete
+65,536-node comparisons per check. Revisit it with real programs.
+Keep supplied types under one shared bound even when embedded
+in expressions. No new wire rule or change to the Unit 3 exit.

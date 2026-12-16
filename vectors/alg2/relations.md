@@ -256,3 +256,72 @@ Each independent edit below gives invalid-program even with no rows.
   row.result[2]. Separately replace it by row.ticket.area.
 - Use the whole key as the condition, or select ticket without
   a current row.
+
+## 10. Did the row match, and was the result Text?
+
+Keep §9’s keys, ticket, role and whole membership test M.
+Change the result tuple to (Text, Target). The tool can now
+return a Bool or another kind of value at position 1.
+The reader wants to keep every Text, even "" or a word
+the display uses for a missing mapping.
+
+Use the following two expressions. E has type Option(Option(Text)).
+D displays it as Text. Quoted arm results denote Text literals.
+The names answer and message bind only in their Some arms.
+
+    E = if(M, some(extract(2, row.result[1])), none(Option(Text)))
+    D = case(E, "unmapped", "answer",
+             case(local("answer"), "non-text", "message", local("message")))
+
+| Row | result[1] | E with p, m, n | D |
+|---|---|---|---|
+| e | Text("ship") | Some(Some("ship")) | "ship" |
+| s | Bool(false) | Some(None) | "non-text" |
+| b | Text("ship") | None | "unmapped" |
+| t | Text("") | Some(Some("")) | "" |
+| r | Text("ship") | None | "unmapped" |
+| u | Text("review") | None | "unmapped" |
+| e again | Text("unmapped") | Some(Some("unmapped")) | "unmapped" |
+
+Only the second result component changes in the last row. With
+{m} alone, keep both e answers and return None for every other
+row. With the typed empty set every row returns None. Where E
+returns None, D gives "unmapped". No visit depends on the last.
+
+These [chapter 05 pairs](../../spec/alg2/05-typed-bytes.md#2-schema-and-payload)
+keep the distinction even when the display loses it.
+
+| E | Hex pair |
+|---|---|
+| None | `82820b820b0280` |
+| Some(None) | `82820b820b028180` |
+| Some(Some("ship")) | `82820b820b0281816473686970` |
+| Some(Some("")) | `82820b820b02818160` |
+| Some(Some("unmapped")) | `82820b820b02818168756e6d6170706564` |
+
+**Which binding?** With no row, evaluate
+
+    case(some(false), (true,true), "x",
+         case(some(true), (local("x"),false), "y",
+              (local("x"),local("y"))))
+
+The tuple is (false,true). Replace only some(true) by none(Bool)
+to get (false,false). Two sibling cases may each bind "x".
+A case in the outer None arm can also bind "x" because the
+outer payload is out of scope there.
+
+Each independent edit gives invalid-program before any run.
+
+- In E, replace row.result[1] by row.result[0] or, separately,
+  by inject(2,false). In another edit drop the outer some
+  and leave the other arm unchanged.
+- In D, use local("answer") in place of E, or local("message")
+  as the inner None arm. Replace local("message") by
+  param("message") without declaring a parameter.
+- Rename message and its use to answer, or declare an unused
+  parameter called answer. Move the inner case into the outer
+  None arm while keeping its reference to the outer payload.
+- In the tuple example, replace the inner None arm by a Text
+  literal. Separately replace that arm by
+  `case(some(true),(true,true),"x",(true,false))`. The outer
+  "x" is still in scope there.
