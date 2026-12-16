@@ -1,6 +1,6 @@
 # 1B.2 · Sign and check one assertion
 
-**Agreed build slice** of [unit 1B](03-signed-claim.md). One PR to
+**Landed in [PR #281](https://github.com/bombadil-labs/rhizomatic/pull/281) · historical brief** of [unit 1B](03-signed-claim.md). One PR to
 `alg2` after agreement. Given just the body of A and a detached proof,
 a reader must be able to establish that J signed A while K remains its
 claimed author. Changing the signer changes the message and proof.

@@ -789,3 +789,42 @@ three equation-valid negative examples. This supports the one pinned
 dependency for public points. No library audit or implementation
 approval follows from that probe. Keep the new proof variations with
 the 1B.1 boundary cases for the neutral export.
+
+## 1B.2 · Signatures and authorship landed
+
+[PR #281](https://github.com/bombadil-labs/rhizomatic/pull/281) merged at
+`4d260c37` with the tree of reviewed head `23e8abf0`. Opus 5.5 built
+explicit author and co-signing modes and single-proof verification.
+Astra fixed a race between reading shared bytes and retaining or hashing
+them, and narrowed the recognition of point errors. A reader now checks
+one private copy of shared input. Writers still coordinate an atomic handoff.
+
+All 181 tests passed on Linux x64, Node 24.0.0 and 24.14.0.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49685640269/job/153046097386).
+Astra reproduced 32 additional signing examples with Python cryptography.
+Fable 5.2 independently cleared the head using separate CBOR and curve
+arithmetic on 2,987 proof cases. It also saw unchanged assertion outcomes
+on 141,000 mutations. The command passes 70 of 101 distributed rows.
+
+Keep the extra point checks. Bypassing the point and scalar checks gave
+170 wrong answers on Fable's torsion cases. The provider also enforces
+the scalar bound, so the scalar call site could be removed without a
+test failure. Recheck it on provider changes. Thrown provider errors
+escape. A provider that silently returns false on internal failure would
+be indistinguishable from a bad signature. No such failure was observed.
+Neither the provider nor its dependencies have been audited here.
+
+**What changes next.** Keep file inspection, export and receipt in one
+slice. They share one exact member set, and the critical case spans all
+three operations. The landed proof reader already separates shape from
+verification against a decoded body. Reuse those steps and index the
+batch once. Check retained member bytes against later mutation. Keep
+source coverage and Replay outside the signed claim subset.
+
+Fable saw high memory use on deep nesting. Definite-length framing
+only needs to know how many items remain across all open arrays.
+Use that count in the shared scanner, keeping the check on bignum
+contents. This avoids a stack per nesting level and preserves the
+distinction between malformed bytes and a local resource ceiling.
+No new limit on the wire. File intake still costs at least the supplied
+bytes. Revisit application budgets before exposing a live adapter.
