@@ -777,3 +777,134 @@ never the commitment carried by one of its receipts.
 | Review and Archive, different qualifications | 234 | `91a080b8184e0a46f346c1517be17e6f2c1a7282daf69a108eaaa14fd617ec6f` |
 | No batch key | 85 | `e940e8b0fb3634dd4bd3be8ead2cc952a17cdf7ac016f1c3c2c7fea4ff586a4d` |
 | One batch key | 106 | `b360d74a5a5cea73f8f8f8cca4d46483de7754aec81fbd618f1312344510eaa0` |
+
+## 10. Who supplied the same row?
+
+Take one [strict read](../../spec/alg2/04-coverage.md#strict-read)
+at a time. Supply each component's own complete commitment,
+typed response and row evidence, even for equal responses.
+A miss has an explicit typed empty response. For new cases
+use history, no cutoffs, boundary 01 hex, revision 01 hex
+unless specified, and distinct sources given by the UTF-8
+bytes of the component names. Use K as issuer, J as observer,
+qualification 1 and fresh pinned observations with author
+proofs as in [receipts §5](receipts.md#5-did-the-archive-report-zero-rows).
+Treat changes as separate evaluations.
+
+Number keys in value order and components in slot order
+from zero. As in [§9](#9-which-component-reported-availability),
+take the demands for one key together, then the next key.
+Write (d,r) for the contribution of row r **within demand d's
+response**. These numbers describe links in this exercise.
+The union itself contains just the distinct (key, value) rows.
+
+### One withdrawal, two copies
+
+Use the [handoff](handoff.md#2-run-each-rule) coordinates
+and the same three incoming keys and slot M, A as §9.
+Keep the key set fixed even when a body is absent. The
+demands are M and A at b, then at a, then at n. Write N
+for the row at b from n's pointer 0, and D for the row
+at n from m's pointer 0.
+
+| Snapshot | Union in order | Contributions in that order | Completed misses by demand |
+|---|---|---|---|
+| Start | empty | none | 0,1,2,3,4,5 |
+| Withdraw | N | (0,0) | 1,2,3,4,5 |
+| Restore | N, D | (0,0) then (5,0) | 1,2,3,4 |
+| Copy | N, D | (0,0) and (1,0) for N, then (5,0) for D | 2,3,4 |
+
+At Withdraw use the six responses and the file evidence
+from [§6](#6-what-backs-each-response-at-withdraw). Omit
+just the response at demand 5, question 17. The strict
+read gives `incomplete`. The probe of §9 still succeeds.
+Omitting demand 1's empty response likewise refuses even
+though M supplies N. An unused m at demand 5 with the
+committed empty answer changes nothing.
+
+At Restore use A revision 02 for all three archive questions.
+For Copy start at Restore and give A revision 03 with
+both n and m. M is unchanged. This is a separate exercise.
+Copy has the same answer as Restore. Project to the keys.
+The first key b has one contributing union row in either
+run. Follow it to n once at Restore and twice at Copy.
+Both copies lead to the same act. Reverse the slot at Copy.
+N still has (0,0) and (1,0), now A then M. D now has (4,0).
+
+### Two signatures by one key
+
+Switch to [bodies A and B](assertion-bytes.md) and the
+[proofs](proofs.md) P, P2, Q and C. Ask the proof index
+at both Refs. B sorts before A. Use the slot Zed, Alpha,
+Mirror in that order. Each entry shows one entire response
+in row order. Supply the corresponding body wherever a
+proof is returned.
+
+| Key | Zed | Alpha | Mirror |
+|---|---|---|---|
+| Ref of B | empty | Q | empty |
+| Ref of A | P, P2 | C, P | C, P2 |
+
+| Union row | Proof | Contributions |
+|---:|---|---|
+| 0 | Q | (1,0) |
+| 1 | C | (4,0), (5,0) |
+| 2 | P | (3,0), (4,1) |
+| 3 | P2 | (3,1), (5,1) |
+
+Proof bytes sort C before P before P2 for A. A projection
+to the key has groups [0] and [1,2,3]. The latter leads
+to six distinct positions across three responses. Project
+instead to (key, signer). P and P2 share K and still lead
+to four positions. Now remove P from Zed's snapshot at a
+new revision. The union stays fixed. P loses (3,0) and P2
+now uses (3,0) for its Zed copy. Resolve the proof at each
+position before comparing support.
+
+Using the original table, give Mirror exactly Zed's
+coordinates and clock instead, with independently pinned
+reports. Both responses at A pass individually. Together
+they give `incomplete` because each lacks a proof the other
+establishes. Giving both names Zed's original responses
+instead passes. Keep both names behind P and P2, including
+both misses at B. Alpha still supplies C.
+
+### A union can hide a missing pointer
+
+Use T from [§8](#two-positions-with-the-same-pointer).
+Ask incoming with target alone at Entity N and Ref R in
+that order. Take components Left, Right. Both have T.
+Each answers with position 4 at N and positions 0,2,3,1,5
+at R. The union has those six rows in order. The row at
+position 3 of T has contributors (2,2) and (3,2).
+The identical pointer at 0 gives its own row.
+
+- Remove just the response row at position 3 from Left
+  at R and update its commitment. Right still supplies
+  every row. Left's own witness implies the missing row.
+  The read gives `incomplete`.
+- Instead let Left answer empty at R and keep its row at N.
+  The latter establishes T. Again require `incomplete`.
+- Let Left answer empty at both keys, with T supplied unused.
+  The read passes with the same six rows, each from Right
+  alone. The two Left requests are completed misses.
+
+### Standalone sets
+
+Use [chapter 05](../../spec/alg2/05-typed-bytes.md).
+These digests identify values for comparison. Each receipt
+still commits to its own component's response at one key.
+
+| Set | Octets | SHA-256 |
+|---|---:|---|
+| Start, also no keys of that type | 114 | `a102b480c0a226f29e03a4350af35a8be3ff1ed988e098a9b9ea3b3f3082b768` |
+| Withdraw | 243 | `984097a433563a670343d3af7ca6464cb57f799a11dfd603603cbd82bba4bd07` |
+| Restore and Copy | 372 | `2db2063f2b822a2f0c56b920e43085f218e9a300c8efcd2b26257ce971024e18` |
+| Keys projected at Restore and Copy | 141 | `34b1811e652341464b5672fc0c75104594db41467da5d466bf46f21cbbdbc5ac` |
+| Q at B | 374 | `27b2e99db09b8cf809ba72152c084f5654719224ce8a8028dbde34340aaaddbd` |
+| P, P2 at A | 666 | `214cdf183ba2c8b7b34946b913297c8c3871c509308cd7d81d56086d8ddecba2` |
+| C, P at A | 666 | `79d9bbcf90aba56b5562b5d5d165629c06e6a85c97fd7601315ef74d5301e6e7` |
+| C, P2 at A | 666 | `3c093df58f5b7c27d3f78c2a7cf26ffa6a0ec963975207ac3685401093f486e9` |
+| Q, C, P, P2 union | 1,250 | `115cf21b5fd919f4cbdea83f3d5491dcac55304191f55453c291de5a3b5fcf91` |
+| Keys projected from the four proofs | 111 | `183e2a1920047d36dbfc3ed0195d2b077de3b554a40899a9f9559bb8a59bc866` |
+| Incoming at N and R from T | 801 | `9fbe25fd961fd066ed6c686c54f4d104054b5b17eb7a2bc846e00de2bdcbaa07` |

@@ -3286,3 +3286,34 @@ discovery a testable account of one read. Acquisition,
 recursive exploration through individual successes and
 comparison with earlier instructions remain separate.
 The Unit 3 exit is unchanged.
+
+## 3.23 · Proposed for review
+
+[Strict assembly](3-23-strict.md) takes the same positional
+inputs as probes. A component's answer is already ordered.
+For one key, merge adjacent groups of components and keep
+the ties in slot order. Different keys form disjoint ranges.
+A refusal in the implied-row check ends this attempt before
+a union can hide a contradiction. Keep acquisition next.
+The fixed comparison still supplies all its own demands.
+
+Astra derived the eleven [coverage §10](../../vectors/alg2/coverage.md#10-who-supplied-the-same-row)
+lengths and hashes with a separate encoder from chapters
+02 and 05. At Withdraw add five empty sets of 114 octets,
+one response of 243 and n's 117 to the 6,072 probe octets
+for 7,002. At Restore the union takes 114 + 2 × 129 = 372
+octets. Copy adds a third contribution, with identical
+bytes. The four-proof union takes 82 + 4 × 292 = 1,250.
+Changing Zed's evidence moves P2 to the old position of P.
+For the three components at A, a balanced merge and a
+direct enumeration gave the same rows and contributors
+for all 512 ways to distribute subsets of C, P and P2.
+
+For incoming with target alone, the type takes 11 nodes
+and the Set payload starts at one. A row with context None
+adds nine. Two bodies with 3,640 occurrences each give
+12 + 7,280 × 9 + 4 = 65,536 with four present contexts.
+Astra encoded the two responses independently at 185,473
+octets each. A fifth present context adds one node while
+each component still fits. Count sizes after coalescing
+equal rows. Every local row still needs a link.
