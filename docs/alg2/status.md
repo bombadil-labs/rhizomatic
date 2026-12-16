@@ -2587,3 +2587,23 @@ and each distinct element after grouping within that field.
 A result row can hold equal sets in two fields. Each costs
 its full expanded size. Take the new order test from the
 3.14 review here, before adding explicit order expressions.
+
+## 3.15 · Collect sets agreed
+
+Fable 5.2 reviewed `b56b2c5a` against `c4b6c72b`. It agreed
+to the roadmap and Unit 3 order and reproduced all seven §21
+digests. Its agreement to [the brief](3-15-collect.md)
+required one more lookup case and the corresponding mutation.
+Astra adopted both. A position among collect reducers alone
+can point at the wrong field when count precedes them.
+
+With count first on Add, Astra checked the three result rows
+in order o, m, n. For m, the second source is e3 from [1].
+The second finding is f2 from [1,2]. The summary uses eight
+type nodes, 25 payload nodes and 32 executed occurrences.
+The brief also pins when to check depth and how to validate
+lookup positions. Report boundary storage alongside positions.
+
+After this slice, revisit whether explicit orders still belong
+ahead of indexed reads. The handoff needs those reads and
+does not use list or first.

@@ -25,7 +25,7 @@ Next, keep the observations behind each element when a rule
 collects a set. A change in support for one element can leave
 the entire set unchanged. Defer ordered lists and winners
 until we can test their tie-breaking rules separately.
-[3.15 · Collect sets](docs/alg2/3-15-collect.md) awaits design review.
+[3.15 · Collect sets](docs/alg2/3-15-collect.md) is the agreed build brief.
 
 ## Units and slices
 

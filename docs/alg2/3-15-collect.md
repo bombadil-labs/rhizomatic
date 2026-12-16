@@ -1,6 +1,6 @@
 # 3.15 · Which acts support each collected finding?
 
-**Proposed [Unit 3](../../ALG2.md#unit-3) brief · awaits design review.**
+**Agreed build brief for [Unit 3](../../ALG2.md#unit-3) · reviewed by Fable 5.2.**
 One private TypeScript PR. A reader opens a collected set
 twice, once directly and once after projection merges two
 copies. The output bytes stay fixed through a replacement
@@ -33,7 +33,8 @@ charge for sum and mean. For collect the reserved node is
 the Set. Check V after arity, then charge the full type of
 V per appearance before the next entry. Enforce 65,536 type
 nodes and 128 levels on the inferred result including the
-outer Set and record. Use stored type sizes and depths.
+outer Set and record. Check both limits before reading the
+next entry. Use stored type sizes and depths.
 
 ## Run and follow each element
 
@@ -63,7 +64,9 @@ outer Set and record. Use stored type sizes and depths.
    look up one element without listing other groups, scanning
    the group or rerunning V. Return fresh arrays. Reject bad
    positions with RangeError and a non-collect reducer with
-   TypeError. Keep the complete group separately.
+   TypeError. Check the result position first, then the
+   reducer position and tag, then the element position.
+   Keep the complete group separately.
 4. Follow exact copies through the retained calls in §21.
    For a direct [expansion](3-10-expand.md) the offset in
    the input row's range gives the element position. After
@@ -87,6 +90,9 @@ outer Set and record. Use stored type sizes and depths.
   and s participating rows this costs c×s positions, bounded
   by executed occurrences, even if few elements survive.
   Expose this count without changing storage()'s old shape.
+  Account separately for group boundaries and the index
+  into each field. The result size bounds the number of
+  collection fields and distinct elements across rows.
   Use at most linear scratch in g for the current field
   beyond evaluated values. Avoid arrays sized by the product
   of all rows and reducers before work is charged.
@@ -106,6 +112,11 @@ outer Set and record. Use stored type sizes and depths.
    22. Both results have 19 nodes. Both collections on Add
    run 32 occurrences and cost 29 nodes. Retain ten producer
    positions in that last run.
+   Repeat both collections on Add with a count named n
+   declared first. Reducer 1 is still sources and reducer 2
+   findings. In m's row their element 1 comes from [1] and
+   [1,2] respectively. Looking up reducer 0 throws TypeError.
+   This run has 33 nodes and 32 occurrences.
 2. Complete [§1](../../vectors/alg2/relations.md#1-use-a-published-result-as-input)
    step 4 from the supplied headers. Check §5 with count,
    collect, sum and mean together, and §8 with whole roster
@@ -156,8 +167,9 @@ outer Set and record. Use stored type sizes and depths.
    entire arithmetic allowance spent.
 7. Show named failures for losing a duplicate producer,
    assigning the entire group to one element, mixing up
-   declaration and field order, using request positions as
-   result positions, charging equal elements twice, counting
+   declaration and field order, numbering only the collect
+   reducers in a lookup, using request positions as result
+   positions, charging equal elements twice, counting
    a repeated set only once across requests and resetting
    component visits before element ordering. Use disposable
    copies, one small named test per mutant after passing it
