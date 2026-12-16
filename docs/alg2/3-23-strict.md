@@ -1,6 +1,6 @@
 # 3.23 · Who supplied each row of a strict read?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #315](https://github.com/bombadil-labs/rhizomatic/pull/315) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A second store acquires a copy of
 a withdrawal. The read result stays fixed. Can a reader
 identify both contributions, find every completed miss and

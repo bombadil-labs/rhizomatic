@@ -3339,3 +3339,53 @@ point checks. Require the landed proof checker in the build.
 Keep the reversed Copy misses explicit. Preserve order at
 range boundaries even on direct construction. Later
 instructions can still expose contradictions.
+
+## 3.23 · Strict reads landed
+
+[PR #315](https://github.com/bombadil-labs/rhizomatic/pull/315)
+merged as `f4f392e8`. Tree `15b42ee6` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49904322681/job/153799794044)
+`2bce6357` against `8f6409fd`. Restore and Copy both return
+372 octets. Copy gives a second path to the same act. A
+completed miss stays visible even when another component
+answers. If the first answer omits a provable row, the
+read refuses before the merge.
+
+- Opus 5.5 built the read and caught all 13 named mutations.
+  Astra reproduced two gaps on direct construction. A sorted
+  range could credit another key, and a caller could repeat a
+  Set beyond the joint input bound. Check both endpoints and
+  allow for at least 34 octets per row for its Ref before
+  allocating contributor storage. The endpoint comparisons
+  charge the value meter. A separate counter now confirms
+  six typed response decodes at Withdraw, none on a probe
+  or during assembly.
+- Typecheck, 1,918 tests and 101 unchanged claims passed on
+  Node 24.0.0 and 24.14.0. Astra's Python model and encoder
+  agreed on 320 cases using the fixture signer. Of 2,545
+  demands across those cases, successful reads retained
+  3,986 contributions. There were 245 passes and 75
+  provable omissions.
+- Fable 5.2 alone reviewed the whole head in a fresh context
+  and agreed to merge. Fable reproduced the eleven lengths
+  and digests, checked 1,500 generated unions per version,
+  and tried all six component orders of the proof example.
+  Nineteen of twenty mutations failed, including all thirteen
+  required ones. The endpoint checks still reject swapped
+  responses without the earlier order refusal.
+- The fitting response with Entity 41 is 192,753 octets,
+  up from 185,473 in the discarded Bool fixture. The
+  65,536-node union keeps 10,920 contributions when a
+  third name repeats the first answer.
+
+**Order.** The two assembly helpers take a comparison that
+someone else put in slot order. At equal coordinates even
+a single swapped pair of inputs can pass. Next derive each
+question from one fixed key relation and an already bound
+slot. Keep each name attached to its own routes and trust
+choice from the start. Then address reuse and consistency
+across instructions before recursive discovery. Reuse must
+preserve individual successes on a failed branch, earlier
+observations and every logical use. A loop of whole strict
+reads would lose those distinctions. The Unit 3 exit stays
+fixed.
