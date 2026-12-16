@@ -3503,3 +3503,45 @@ additional problem of generating requests from returned
 rows. Then tackle discovery, where a failed branch cannot
 hide a conflict reached through another. Keep the Unit 3
 exit and the separate ordered reducers on the route.
+
+## 3.25 · Proposed for review
+
+[Reuse across fixed operations](3-25-reuse.md) keeps
+one decision per name and exact q. An earlier probe
+can pay for coverage. The first strict use still has to
+obtain the response and its own witnesses. Once a new
+answer establishes a body, an earlier miss can become
+provably wrong. Follow [coverage §12](../../vectors/alg2/coverage.md#12-when-does-a-repeated-question-need-another-answer)
+through to the first step that can tell. Keep the checked
+demands per step so existing assemblers can address
+positions locally.
+
+Astra used a separate Python encoder from chapters 02,
+05 and 06. The six reconstructed observations and six
+receipts each occur once in the withdrawal file. The
+fifteen q occupy 1,695 octets. The six first uses and
+six first strict uses each occupy 678, in different
+orders. A report row costs 71 octets over a fixed 101.
+Steps 0 and 3 give 385 and 243 octets. The latter length
+also fits the strict hit, with different bytes. The four
+new Refs for the small example follow from the empty
+body and pointers sets of 130 and 104 octets.
+
+Each first use costs 113 + 302 + 263 + 334 = 1,012
+delivered octets. Step 0 pays four times that. Step 1
+adds two such charges, three misses of 114 and a hit of
+243 plus 117 for n. Step 2 adds two more misses. This
+gives 4,048 then 6,774 then 7,002. A small model checked
+all 120 step orders with everything supplied and with
+each of six observation proofs or six responses withheld
+alone. In 1,560 cases the first failure and callback
+counts agreed with counting first uses and first strict
+uses over the reached steps.
+
+The sixteen-step ceiling is a local choice. It bounds
+repeated checks against earlier strict answers while
+we learn how much work sharing the evidence saves.
+At most sixteen applications of 3.21 can each walk
+the witnesses from one joint delivery budget. Count
+that work even when a caller requests just the verdict.
+Do not carry this repeated scan into recursive discovery.

@@ -1014,3 +1014,131 @@ strict gives `incomplete`. Alternatively keep both replies
 and omit O on Mirror's evidence route. Both operations
 give `incomplete` even though L can supply that exact Ref.
 No reply can choose a replacement pin.
+
+## 12. When does a repeated question need another answer?
+
+Use [04 §§3–5](../../spec/alg2/04-coverage.md),
+[06 §3](../../spec/alg2/06-receipts.md#3-what-the-recipient-must-know)
+and [the request table](../../spec/alg2/14-basis.md#2-the-request-table).
+The caller authorizes every use in advance. Give each
+component name one fixed binding throughout a run. Each
+step stands for one demanded operation, in execution order.
+Stop at the first refusal. Number steps and positions from
+zero. These are local labels for the example.
+
+### Ask about the withdrawal again
+
+At Withdraw use the columns, incoming keys and signed
+evidence of [§11](#ask-the-two-stores). Change the key
+set and slot between operations. In the table, each
+question number refers to [§6](#6-what-backs-each-response-at-withdraw).
+Give each new (name, q) the next number starting at zero.
+Keep that entry number beside every use. This order is
+for following the example. Chapter 14 orders the portable
+table separately.
+
+| Step | Operation | Slot | Keys in value order | Questions | Entries |
+|---:|---|---|---|---|---|
+| 0 | probe | M,A | b,n | 13,16,14,17 | 0,1,2,3 |
+| 1 | strict | A,M | b,a | 16,13,15,12 | 1,0,4,5 |
+| 2 | strict | M,A | b,n | 13,16,14,17 | 0,1,2,3 |
+| 3 | probe | A | a,n | 15,17 | 4,3 |
+| 4 | strict | A | n | 17 | 3 |
+
+- Step 0 reports A at b and n, then M at b and n.
+  The four local demand positions are 1,3,0,2. All
+  reports here and at step 3 say complete, none-observed.
+- Steps 1 and 2 each yield N of [§10](#one-withdrawal-two-copies).
+  Its contributor moves from (1,0) to (0,0). Both lead
+  to entry 0, M's answer at b, backed by n at pointer 0.
+  The completed misses are 0,2,3 then 1,2,3.
+- Step 3 reports A at a and n. Follow the first report
+  to step 1's completed miss at demand 2. The second
+  leads to entry 3. For that entry retain probes (0,3)
+  and (3,1) and strict misses (2,3) and (4,0), here
+  written as (step, demand). Step 4 yields the empty
+  incoming set. Neither probe consumes the empty response.
+
+There are fifteen uses and six entries. Their first uses
+ask 13,16,14,17,15,12. Their first strict uses ask
+16,13,15,12,14,17. Concatenate the complete request bytes
+without separators for the three checks below. The last
+two checks are standalone typed relations.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Every use | 1,695 | `e61cb6d62f7d7d917e52ee361941c62fdad2026b05b2e53b4b75e2083f54972c` |
+| First uses | 678 | `af4a655593a45c0c1849b105331971779909aa17cdf472a1cbdbeb92aab554de` |
+| First strict uses | 678 | `c5d0f8fba78eff41eb9be1213b447cadf16446997fb938d430428bda36852423` |
+| Step 0 | 385 | `cae7c8dc71370fbd14667272b72936c957ee6326948449985bb53d106da71c54` |
+| Step 3 | 243 | `7108ed22a0a16426d2e9cb73bb6f11709103aca794e41a91f7894ef36d10aa96` |
+
+Withhold the empty response at 17. The probe at step 0
+still has its commitment. Refuse `incomplete` at step 2.
+Withhold the observation proof there instead and refuse at
+step 0. Neither run exposes even the earlier relations.
+Run just step 0 and retain four commitments without any
+response. In a separate evaluation use Restore with fresh
+pins. The response at 17 now gives D from m. Step 2 has N
+and D, step 4 only D. Step 0's reports are unchanged.
+
+### An omission revealed later
+
+Return to the small body A and its Ref a in [§7](#one-inventory-two-questions).
+L holds D of §7, the complete body answer H. Mirror has
+identical coordinates, its own binding and a complete
+commitment to the empty body response E under token 32.
+For L's pointers(a) use a complete commitment to the
+empty pointers response under token 33. Use K observed
+by J, qualification 2, tokens in hex and the author
+proofs as before. Give each row below a fresh run.
+
+| Item | Octets | Ref |
+|---|---:|---|
+| Mirror receipt | 239 | `29dc7025fb74957fbf39f564aa37cb4e78d2c83db287900542ff1e9bb48125a4` |
+| Mirror observation | 278 | `6d91e2a6cf30e921b093ec7a682b112b0d0103d67da1347e4c4e2a9ca70860e0` |
+| L pointers receipt | 243 | `527802e490d188eb6139213dd0bffb725b8d7c6f8bb91f9fc4f87f3911c16425` |
+| L pointers observation | 282 | `92c056017c338bad962965b44484f9efc2187249c2459d73f78becc526b349c7` |
+
+Write H, E and P for the corresponding strict operations.
+A probe in front of a letter asks just for its report.
+
+| Steps, in order | First refusal or result |
+|---|---|
+| Probe E, H, probe E | Pass. Both probes retain the digest of E and supply no rows. |
+| Probe E, H, E | `incomplete` at 2. The earlier report now needs the actual empty response. |
+| E, E, probe H, H | `incomplete` at 3. A now implies a Header at both names. |
+| H, probe H, P | `incomplete` at 2. A implies its pointer. |
+| P, P, H | `incomplete` at 2. The earlier omission is now provable. |
+| P, P, H with just H's response withheld | `incomplete` at 2 from missing evidence. |
+| P, P, probe H with A supplied only as an unused candidate beside the first P | Pass. No strict row establishes A. |
+
+In the last case P's first response includes the extra
+candidate. Repeat the E and H cases with Mirror narrowed
+to a different boundary excluding A and fresh evidence.
+All pass. Changing only the name never narrows a boundary.
+
+In separate runs replace P by [V under Y2 or Y1](#one-inventory-two-questions),
+an unavailable probe on L. H followed by V under Y2 passes.
+Under Y1 the qualification disagrees and step 1 refuses
+`incomplete`, in either order. A second probe of Y2 remains
+unavailable. A strict use of its question refuses even
+with rows supplied.
+
+### Which conflict wins?
+
+Use the symbolic identification of two Refs in the
+[joint comparison](#how-far-does-a-conflict-travel) only.
+Take P with unused B as candidate at step 0. At step 1 ask
+for body(a) in slot L, Mirror. Withhold L's response and
+pin but supply A as candidate. Mirror returns E with its
+usual evidence. Compare A and B at one address. Neither
+step has a conflict alone. Together they refuse
+`identity-conflict` at step 1. Reach Mirror's evidence too.
+Reversing the slot gives the same refusal. With no such
+identification the reason is `incomplete`.
+
+Now put a separate failing operation between those two
+steps. Ask for body(a) under a third name with no pin,
+no response and no candidates. Refuse `incomplete` there.
+The later conflict lies outside the executed steps.
