@@ -1874,8 +1874,11 @@ function isRowType(ty: Ty): boolean {
 }
 
 /**
- * Checks one expression of the 3.3 subset and the seven 3.4 forms (docs/alg2/3-3-row-keys.md,
- * "Check, then run", and docs/alg2/3-4-target-options.md). The current record type and the
+ * Checks one expression of the 3.3 subset, the seven 3.4 forms and the arithmetic of 3.12 and 3.13
+ * (docs/alg2/3-3-row-keys.md, "Check, then run", docs/alg2/3-4-target-options.md,
+ * docs/alg2/3-12-product.md and docs/alg2/3-13-sensors.md). The sum and mean reducers of
+ * docs/alg2/3-14-means.md are not expressions: checkSummary checks their operands with this same
+ * compiler, each as its own root. The current record type and the
  * declarations are checked first, in order, under one shared allowance of expanded type nodes
  * that each type supplied to `none` also draws on. Then the tree is checked depth first, left
  * to right, each node after its operands. A case requires an Option operand before its arms are
@@ -3903,23 +3906,28 @@ export function runValues(
 
 // ---------------------------------------------------------------------------------------------
 // Count requested groups: spec/alg2/07-relations.md §§1, 4 and 6, 01 §1, 09 §§1–2 and 4 and
-// 11 §§1–3 under docs/alg2/3-11-count.md.
+// 11 §§1–3 under docs/alg2/3-11-count.md. Sum and mean their numeric terms: the same sections,
+// 05 §2, 10 §2 and 11 §§2–3 under docs/alg2/3-14-means.md.
 //
-// checkSummary checks one `["summarize", [K], [A], E, reducers]` item whose reducers are all
-// `count`, against parameter declarations, before any argument exists. K names a relation
+// checkSummary checks one `["summarize", [K], [A], E, reducers]` item whose reducers are `count`,
+// `["sum", V]` or `["mean", V]`, against parameter declarations, before any argument exists. K names a relation
 // parameter of named records with exactly one field, key, of type T. A names a relation parameter,
 // possibly K itself. E is checked once with A's row as the current row and must have type T. K
 // supplies no current row. runSummary binds every parameter once, evaluates E once per distinct
 // row of A in input order, groups A by the whole typed key and emits one row per requested key,
-// with every count field set to the number of distinct A rows in its group, zero included, in the
-// order of the whole output row. The run keeps the checked item, the bound arguments, K, A, the
+// with every count field set to the number of distinct A rows in its group, zero included, every
+// sum field to Some of the exact sum of V over the group and every mean field to Some of that sum
+// divided by the group size, None for an empty group, in the order of the whole output row. The run keeps the checked item, the bound arguments, K, A, the
 // result and, for each result row, the position of its request in K and its complete group of A
 // positions, an empty group included. A position names a row of the set and role it belongs to.
 
 const checkedSummary = Symbol("checked summary");
 
 /** The other reducer tags of 11 §3. Their checks are outside this slice. */
-const OTHER_REDUCERS = ["collect", "list", "first", "sum", "mean"] as const;
+const OTHER_REDUCERS = ["collect", "list", "first"] as const;
+
+/** The reducer tags a summary checks and runs. */
+export type ReducerTag = "count" | "sum" | "mean";
 
 interface Summ {
   readonly decls: Declarations;
@@ -3930,11 +3938,20 @@ interface Summ {
   readonly key: Ty;
   /** The grouping expression, with A's row as the current row. */
   readonly root: Node;
-  /** Reducer names in declaration order. Each reducer is count. */
+  /** Reducer names in declaration order. */
   readonly reducers: readonly string[];
+  /** Reducer tags in declaration order. */
+  readonly tags: readonly ReducerTag[];
+  /** The checked V of each sum or mean in declaration order, A's row current. Undefined for count. */
+  readonly terms: readonly (Node | undefined)[];
+  /** The payload position in the result row of each reducer in declaration order. */
+  readonly slots: readonly number[];
+  /** The number q of sum and mean reducers. */
+  readonly numeric: number;
   /** The payload position of key in the result row: the number of reducer names before "key". */
   readonly keyAt: number;
-  /** Set of the result row: key T and one Number per reducer, fields in name order. */
+  /** Set of the result row: key T, a Number per count and an Option(Number) per sum or mean,
+   * fields in name order. */
   readonly result: Ty;
 }
 let makeSummary: (summ: Summ) => CheckedSummary;
@@ -3996,9 +4013,12 @@ export class CheckedSummary {
   get operand(): string { return this.#summ.decls.names[this.#summ.inputAt]!; }
   /** The reducer names in declaration order, in a fresh array. Field order is in summaryType. */
   reducers(): string[] { return [...this.#summ.reducers]; }
+  /** The reducer tags in declaration order, in a fresh array: one per name of reducers(). */
+  reducerTags(): ReducerTag[] { return [...this.#summ.tags]; }
 }
 
-/** A fresh copy of the inferred result type: Set of key T and one Number per reducer, in name order. */
+/** A fresh copy of the inferred result type: Set of key T, a Number per count and an Option(Number)
+ * per sum or mean, fields in name order. */
 export function summaryType(summary: CheckedSummary): ValueType {
   return showType(openSummary(summary).result);
 }
@@ -4011,12 +4031,17 @@ export function summaryType(summary: CheckedSummary): ValueType {
  * declared row, under the allowances of checkOperation, and its type is compared with T under the
  * same structural visits. Then the reducer count r: the result type costs K's type plus r nodes,
  * checked against MAX_NODES before any entry is read or any array of that length exists. Each
- * entry is `[name, ["count"]]`, name any Text, empty included, read in declaration order. The
+ * entry is `[name, ["count"]]`, `[name, ["sum", V]]` or `[name, ["mean", V]]`, name any Text,
+ * empty included, read in declaration order: its shape, name, tag and arity first, then for sum or
+ * mean one more type node for the Option, checked against MAX_NODES, and only then V, checked with
+ * A's row current under the same compiler, so the occurrences, supplied type nodes and structural
+ * visits of E and every V share one allowance each (docs/alg2/3-14-means.md, "Extend the checked
+ * summary"). V must have type Number: its tag alone decides, with no structural visit. The
  * names are then sorted with a stable merge sort of charged Text comparisons, at most
  * r⌈log2 r⌉, a repeat is found among r − 1 neighbours and "key" by binary search, so
  * O(r log(r + 1)) comparisons, never a hash of caller Text. A fault gives invalid-program with no
  * plan. Another instruction tag, an earlier-instruction operand, a deferred expression form or one
- * of the other five reducer tags throws Unimplemented, at the first one read. Local limits throw
+ * of the other three reducer tags throws Unimplemented, at the first one read. Local limits throw
  * ExecutionLimit. Host errors propagate.
  */
 export function checkSummary(
@@ -4053,10 +4078,11 @@ export function checkSummary(
     const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls);
     const root = compile(c, item[3], 1);
     if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
-    const reducers = reducerNames(c, typeNodes(decls.types[domainAt]!), item[4]);
-    const { names, keyAt } = resultNames(c, reducers);
-    const types: Ty[] = new Array(names.length).fill(NUMBER);
+    const { names: reducers, tags, terms, numeric } = reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4]);
+    const { names, keyAt, slots } = resultNames(c, reducers);
+    const types: Ty[] = new Array(names.length);
     types[keyAt] = key;
+    for (let i = 0; i < tags.length; i += 1) types[slots[i]!] = tags[i] === "count" ? NUMBER : OPTION_NUMBER;
     const result: Ty = Object.freeze({
       k: SET,
       of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }),
@@ -4065,7 +4091,9 @@ export function checkSummary(
     if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
     return {
       ok: true,
-      summary: makeSummary(Object.freeze({ decls, domainAt, inputAt, key, root, reducers, keyAt, result })),
+      summary: makeSummary(Object.freeze({
+        decls, domainAt, inputAt, key, root, reducers, tags, terms, slots, numeric, keyAt, result,
+      })),
     };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
@@ -4073,17 +4101,33 @@ export function checkSummary(
   }
 }
 
+/** The type of a sum or mean field. */
+const OPTION_NUMBER: Ty = optionOf(NUMBER);
+
 /**
  * Read the reducer sequence: its length first, against the room left in the result type, then
- * each entry once in declaration order. Returns the names in declaration order.
+ * each entry once in declaration order (docs/alg2/3-14-means.md, "Execution and local cost"). The
+ * result type costs K's type plus r + q nodes: one per reducer and one more for the Option of each
+ * sum or mean. Room for r is checked before any entry is read. Each entry's shape, name, tag and
+ * arity come first; for sum or mean the Option node is then added and checked against MAX_NODES
+ * before V is read. V gets a fresh local scope: no binder of E or of an earlier V is active.
+ * Returns the names, tags and checked terms in declaration order and the count q.
  */
-function reducerNames(c: Compile, domainNodes: number, input: unknown): readonly string[] {
+function reducerEntries(
+  c: Compile,
+  domainNodes: number,
+  input: unknown,
+): { names: readonly string[]; tags: readonly ReducerTag[]; terms: readonly (Node | undefined)[]; numeric: number } {
   if (!Array.isArray(input)) throw new Invalid();
   const count: number = input.length;
   if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
-  // The result type is K's type with one Number node per reducer.
-  if (domainNodes + count > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+  // The result type is K's type with at least one node per reducer.
+  let nodes = domainNodes + count;
+  if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
   const names: string[] = new Array(count);
+  const tags: ReducerTag[] = new Array(count);
+  const terms: (Node | undefined)[] = new Array(count);
+  let numeric = 0;
   for (let i = 0; i < count; i += 1) {
     const entry: unknown = input[i];
     if (!Array.isArray(entry) || entry.length !== 2) throw new Invalid();
@@ -4095,19 +4139,34 @@ function reducerNames(c: Compile, domainNodes: number, input: unknown): readonly
     const tag: unknown = reducer[0];
     if (tag === "count") {
       if (length !== 1) throw new Invalid();
+      terms[i] = undefined;
+    } else if (tag === "sum" || tag === "mean") {
+      if (length !== 2) throw new Invalid();
+      // The Option around the Number, before V is read.
+      nodes += 1;
+      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      // A fresh local scope: every binder pushed by E or an earlier V has been popped.
+      c.binders.length = 0;
+      c.binderTypes.length = 0;
+      const term = compile(c, reducer[1], 1);
+      if (term.ty.k !== NUMBER.k) throw new Invalid();
+      terms[i] = term;
+      numeric += 1;
     } else if (typeof tag === "string" && (OTHER_REDUCERS as readonly string[]).includes(tag)) {
       throw new Unimplemented(`the ${tag} reducer is not implemented`);
     } else {
       throw new Invalid();
     }
     names[i] = name;
+    tags[i] = tag;
   }
-  return Object.freeze(names);
+  return { names: Object.freeze(names), tags: Object.freeze(tags), terms: Object.freeze(terms), numeric };
 }
 
-/** The result field names in name order, "key" included, and the position of "key" among them.
- * A repeated name or a reducer called "key" is invalid. */
-function resultNames(c: Compile, reducers: readonly string[]): { names: string[]; keyAt: number } {
+/** The result field names in name order, "key" included, the position of "key" among them and the
+ * payload position of each reducer in declaration order. A repeated name or a reducer called "key"
+ * is invalid. */
+function resultNames(c: Compile, reducers: readonly string[]): { names: string[]; keyAt: number; slots: readonly number[] } {
   const compare = (x: string, y: string): number => {
     ExpressionWork.lookup(c.xm);
     return compareText(c.b.m, x, y);
@@ -4127,10 +4186,14 @@ function resultNames(c: Compile, reducers: readonly string[]): { names: string[]
     else lo = mid + 1;
   }
   const names: string[] = new Array(order.length + 1);
-  for (let s = 0; s < lo; s += 1) names[s] = reducers[order[s]!]!;
+  const slots: number[] = new Array(order.length);
+  for (let s = 0; s < order.length; s += 1) {
+    const at = s < lo ? s : s + 1;
+    names[at] = reducers[order[s]!]!;
+    slots[order[s]!] = at;
+  }
   names[lo] = "key";
-  for (let s = lo; s < order.length; s += 1) names[s + 1] = reducers[order[s]!]!;
-  return { names, keyAt: lo };
+  return { names, keyAt: lo, slots: Object.freeze(slots) };
 }
 
 const summaryRun = Symbol("summary run");
@@ -4181,7 +4244,8 @@ export class SummaryRun {
   get domainSize(): number { return this.#ran.domain.length; }
   get inputSize(): number { return this.#ran.input.length; }
   get resultSize(): number { return this.#ran.output.length; }
-  /** Expanded type and payload nodes of the result Set, each count field per appearance. */
+  /** Expanded type and payload nodes of the result Set, each count field per appearance and each
+   * Some with its Number. */
   get resultNodes(): number { return this.#ran.resultNodes; }
   /** Every bound argument in name order, in a fresh array. */
   bindings(): [string, Value][] {
@@ -4190,6 +4254,8 @@ export class SummaryRun {
   }
   /** The reducer names in declaration order, in a fresh array. */
   reducers(): string[] { return [...this.#ran.summ.reducers]; }
+  /** The reducer tags in declaration order, in a fresh array: one per name of reducers(). */
+  reducerTags(): ReducerTag[] { return [...this.#ran.summ.tags]; }
   /** The result row at a zero-based position of the result. */
   resultRow(position: number): Value {
     const { summ, output } = this.#ran;
@@ -4248,23 +4314,30 @@ function groupOf(r: SummRan, g: number): number[] {
 }
 
 /**
- * Runs a checked summarize item (docs/alg2/3-11-count.md, "Run and follow the links"). Every
- * binding is read once and checked against its whole declared type, unused ones included, before
- * any work: a fault gives invalid-binding. Then the size of the whole result, from stored sizes
- * only: for m requests and r reducers, the combined size of K plus (m + 1) × r, each count field
- * charged on every appearance though one Number serves a row. It stops above MAX_NODES before E
- * runs. E then runs once per row of A, in input order, even for an empty K or no reducers, under
- * three fresh run allowances shared by every evaluation, the grouping sort, the lookup and the
- * output order: MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison
- * components and MAX_ARITHMETIC_UNITS arithmetic units. A stable merge sort orders the A
- * positions by key in at most n⌈log2 n⌉ comparisons. At most n − 1 more find the groups.
- * K's rows ascend by key, so one merge walk finds every request's group in at most m + g
- * comparisons. Each result row reuses its K key and holds one exact Number,
- * the group size with denominator one, in every count field. With no reducers each result row is
- * its K row. The rows are then ordered by the whole output row: unchanged when key is the first
+ * Runs a checked summarize item (docs/alg2/3-11-count.md, "Run and follow the links", and
+ * docs/alg2/3-14-means.md, "Execution and local cost"). Every binding is read once and checked
+ * against its whole declared type, unused ones included, before any work: a fault gives
+ * invalid-binding. Then the minimum size of the result, from stored sizes only: for m requests, r
+ * reducers of which q are sum or mean, the combined size of K plus r + q type nodes and m × r
+ * payload nodes, each count field charged on every appearance though one Number serves a row. It
+ * stops above MAX_NODES before E runs. E then runs once per row of A, in input order, even for an
+ * empty K or no reducers, under three fresh run allowances shared by every evaluation of E and V,
+ * the grouping sort, the lookup, the implicit additions and divisions and the output order:
+ * MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison components and
+ * MAX_ARITHMETIC_UNITS arithmetic units. A stable merge sort orders the A positions by key in at
+ * most n⌈log2 n⌉ comparisons. At most n − 1 more find the groups. K's rows ascend by key, so one
+ * merge walk finds every request's group in at most m + g comparisons. With h nonempty requests the
+ * exact size adds h × q, the Number inside each Some, and is checked before any V runs. Then the
+ * requests in K order, and for each its reducers in declaration order. A count is the group size,
+ * an exact Number with denominator one. A sum or mean of an empty group is None, with no V and no
+ * arithmetic. Otherwise V runs once per group row in ascending A position: the first Number is the
+ * running sum and each later term is added at once, reduced. A mean then divides the sum by the
+ * group size, even for one row. Each reducer pays its own V and arithmetic, even when two share an
+ * expression. No V runs on a row outside every requested group. With no reducers each result row
+ * is its K row. The rows are then ordered by the whole output row: unchanged when key is the first
  * field, since K's keys are distinct, and otherwise by a stable merge sort of at most m⌈log2 m⌉
  * comparisons, carrying each row's request along. A stop throws ExecutionLimit with no partial
- * answer or links. Host errors propagate.
+ * answer or links; charges already made stay on the meter. Host errors propagate.
  */
 export function runSummary(
   summary: CheckedSummary,
@@ -4284,9 +4357,10 @@ export function runSummary(
   const domain = params[summ.domainAt] as readonly P[];
   const input = params[summ.inputAt] as readonly P[];
   const r = summ.reducers.length;
+  const q = summ.numeric;
   const m = domain.length;
-  // K's stored size, plus r type nodes and r payload nodes per row. Before E runs.
-  const total = typeNodes(summ.result) + payloadNodes(domainTy, domain) + m * r;
+  // K's stored size, r + q type nodes (in the result type) and r payload nodes per row. Before E runs.
+  let total = typeNodes(summ.result) + payloadNodes(domainTy, domain) + m * r;
   resultLimit(total);
   const budget = freshBudget();
   const keyTy = summ.key;
@@ -4295,6 +4369,7 @@ export function runSummary(
   const { sorted, starts, groupKeys } = groupPositions(vm, keyTy, inputKeys, budget);
   // K's rows are distinct records of one field, so their keys ascend strictly. Walk both orders.
   const requested: number[] = new Array(m);
+  let nonempty = 0;
   let g = 0;
   for (let i = 0; i < m; i += 1) {
     const k = (domain[i] as readonly P[])[0]!;
@@ -4304,14 +4379,18 @@ export function runSummary(
       if (order > 0) break;
       if (order === 0) {
         requested[i] = g;
+        nonempty += 1;
         g += 1;
         break;
       }
       g += 1;
     }
   }
-  // One row per request, in K order. No reducers: the K row itself.
-  const rowTy = (summ.result as { of: Ty }).of;
+  // Every sum and mean of a nonempty request is a Some holding one Number. Before any V runs.
+  total += nonempty * q;
+  resultLimit(total);
+  // One row per request, requests in K order and reducers in declaration order. No reducers: the
+  // K row itself.
   const rows: P[] = new Array(m);
   for (let i = 0; i < m; i += 1) {
     if (r === 0) {
@@ -4320,14 +4399,43 @@ export function runSummary(
     }
     const k = (domain[i] as readonly P[])[0]!;
     const h = requested[i]!;
-    const size = BigInt(h < 0 ? 0 : starts[h + 1]! - starts[h]!);
-    const count: P = Object.freeze({ n: size, d: 1n, wn: width(size), wd: 1 });
-    const row: P[] = new Array(r + 1).fill(count);
+    const from = h < 0 ? 0 : starts[h]!;
+    const to = h < 0 ? 0 : starts[h + 1]!;
+    const size = BigInt(to - from);
+    const count: Num = Object.freeze({ n: size, d: 1n, wn: width(size), wd: 1 });
+    const row: P[] = new Array(r + 1);
     row[summ.keyAt] = k;
+    let nodes = 1 + payloadNodes(keyTy, k);
+    for (let d = 0; d < r; d += 1) {
+      const term = summ.terms[d];
+      if (term === undefined) {
+        row[summ.slots[d]!] = count;
+        nodes += 1;
+        continue;
+      }
+      if (h < 0) {
+        row[summ.slots[d]!] = NONE;
+        nodes += 1;
+        continue;
+      }
+      // The first term is the running sum; each later term is added at once.
+      const env = rowEnv(params, input[sorted[from]!]!, meter, budget);
+      let acc = evaluate(env, term) as Num;
+      for (let s = from + 1; s < to; s += 1) {
+        const next = evaluate(rowEnv(params, input[sorted[s]!]!, meter, budget), term) as Num;
+        acc = sum(env, acc, next, false);
+      }
+      if (summ.tags[d] === "mean") acc = quotient(env, acc, count)!;
+      const some: Some = Object.freeze({ some: acc });
+      payloadCounts.set(some, 2);
+      row[summ.slots[d]!] = some;
+      nodes += 2;
+    }
     Object.freeze(row);
-    payloadCounts.set(row, 1 + payloadNodes(keyTy, k) + r);
+    payloadCounts.set(row, nodes);
     rows[i] = row;
   }
+  const rowTy = (summ.result as { of: Ty }).of;
   const requests = summ.keyAt === 0
     ? rows.map((_, i) => i)
     : mergeSort(rows.map((_, i) => i), (i, j) => element(vm, rowTy, rows[i]!, rows[j]!, budget));
