@@ -1,6 +1,6 @@
 # 3.8 · Is the mapping unique?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #300](https://github.com/bombadil-labs/rhizomatic/pull/300) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader asks for at most one mapping
 per tool row. Preserve every tool row on success. Show why a
 lookup for a unique key can succeed where a lookup for a unique

@@ -2038,3 +2038,43 @@ Each uses five values, two expand and one summarize. Neither
 uses union or walk. Favor those three operations after attachment
 when revisiting the route. Keep the next decision open until the
 attachment result lands.
+
+## 3.8 · A reader can require a unique match
+
+[PR #300](https://github.com/bombadil-labs/rhizomatic/pull/300)
+merged as `67a746c6` with the tree reviewed at `087b5a37`.
+Opus 5.5 implemented attachment. Astra found that an inherited
+`reason` field could let internal rows escape on success. A private
+symbol now identifies ambiguity. A regression covers that field
+and another covers a stop while grouping with no left rows.
+The implementation still assumes normal built-ins. Fable showed
+that a setter on Array.prototype can observe internal rows in
+both join and attach. Keep that boundary explicit.
+
+**Evidence.** [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49785786427/job/153380342822).
+Astra and fresh reviewer Fable 5.2 each passed 1,045 tests on Node
+24.0.0 and 24.14.0. All 101 claim cases agreed with the base.
+Astra compared 16,384 pairs of subsets on each version. Fable
+compared 3,000 random cases, recovered the keys of every miss
+after projection and recommended merge. Of 21 mutations, only
+two that recomputed the correct sizes survived. The first
+ambiguous lookup stopped at 3,072 component visits in the long
+key example. Aggregate Text, byte and integer costs remain open.
+
+**What changes next.** The trace through projection works in
+both directions. Dropping a mapping id before attachment can
+turn two rows into one key. Projecting to right afterwards can
+merge three misses into one None. Keep the positions behind a
+coalesced result when its inputs are expressions too. This takes
+up the [inventory](inventory.md) questions about identity, order
+and query cost.
+
+Move values, expand and summarize ahead of union and walk.
+In [both handoff programs](../../vectors/alg2/handoff.md#2-run-each-rule),
+instructions 0 and 6 construct the report and budget rows, 12
+builds incoming keys, 23 names the correction role and 26 gives
+the question to count even when no act survives. Each uses values.
+Instructions 4 and 9 open extracted Numbers and 27 counts the
+surviving acts. Keep this order provisional. The Unit 3 exit
+still requires the pinned programs, corrections and incomplete
+evidence across stores.
