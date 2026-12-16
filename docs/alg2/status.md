@@ -2400,3 +2400,31 @@ questions about cost, absence and typed values. Use the findings
 to revisit numeric reducers before collection and order. The
 Unit 3 exit stays unchanged. Total costs beyond arithmetic,
 including Text, byte strings and comparison widths, stay open.
+
+## 3.13 · Proposed · Compare two sensors at the tolerance boundary
+
+[The brief](3-13-sensors.md) takes the difference and ratio
+part of [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error).
+It leaves means, ordering and ties for the reducers. In the
+[new cases](../../vectors/alg2/relations.md#19-are-the-sensors-within-tolerance)
+a and c sit at opposite boundaries. Moving either reading out
+by 2^−60 changes the inclusive decision. Binary64 loses both
+changes. Expanding the ratio keeps a measured zero and drops
+the two undefined ratios. The ratio 1/50 has two contributors,
+c and h, even though c was delivered twice.
+
+Astra derived all eleven standalone lengths and digests with
+Python fractions and a separate chapter 05 encoder. The controls
+were −2/15 and the set containing one empty record. The projected
+rows sort as e,a,b,f,c,d,h,g. Their encoding uses 29 octets of
+prefix, 40 of type and 183 of payload. The inclusive test keeps
+a,b,c,h and the strict one keeps b.
+
+The proposal shares one allowance across arithmetic forms.
+Each projected row evaluates the conversion four times, the
+margin product once, the difference twice and the division
+once. The eight inputs cost 1,408 units, including 432 for
+multiplication. With numerator widths 1,023 and 252 and
+denominator widths 256, adding or subtracting costs exactly
+1,048,576. Widening the second numerator by one costs 256 more.
+These are local work estimates. They give no time guarantee.

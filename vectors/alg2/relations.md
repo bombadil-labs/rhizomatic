@@ -935,3 +935,110 @@ odd and differ by two.
 | Number 0 | 33 | `e974494b034f83ca5d951796d37ba0f2a759a41926b7345455b74e7fe300b348` |
 | Number −2/15 | 33 | `f53613cefc02a6795f7b339eff5d70e79498cb6fa3743773ee669a7806a9c405` |
 | Number (A+1)/(A−1) | 49 | `b59c0e339a37091df33d83d4d920b4fdf6a6b379608ec0c4d0b54353fa4438b2` |
+
+## 19. Are the sensors within tolerance?
+
+Use [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error)
+with supplied observations. One sensor reports milliseconds and
+another reports seconds. A mapping supplies the exact conversion
+factor 1/1000. Ask whether the second reading differs from the
+converted first by at most 2% of that positive baseline. Ask
+again with a strict bound. Both questions exclude a zero baseline.
+
+### Readings and differences
+
+Use named records with id Text, ms Number and seconds Number.
+Put u = 1/50 and ε = 1/2^60. Supply the eight rows below in
+any order and repeat c. The distinct inputs sort by id.
+
+| id | ms | seconds |
+|---|---:|---:|
+| a | 1000 | 49/50 |
+| b | 1000 | 1 |
+| c | 1000 | 51/50 |
+| d | 1000 | 51/50 + ε |
+| e | 1000 | 49/50 − ε |
+| f | 0 | 0 |
+| g | 0 | 1 |
+| h | 2000 | 51/25 |
+
+Project to the following named fields. Use B for the expression
+mul(row.ms, 1/1000) and Δ for sub(row.seconds, B). Substitute
+each expression wherever it occurs.
+
+    delta     = Δ
+    id        = row.id
+    margin    = mul(B, u)
+    relative  = div(Δ, B)
+
+The fields delta and margin are Number, id is Text and relative
+is Option(Number). Rows appear below in whole-row order. Each
+input position counts from zero in the distinct input set.
+
+| delta | id | margin | relative | Input |
+|---:|---|---:|---|---:|
+| −u−ε | e | u | Some(−u−ε) | 4 |
+| −u | a | u | Some(−u) | 0 |
+| 0 | b | u | Some(0) | 1 |
+| 0 | f | 0 | None | 5 |
+| u | c | u | Some(u) | 2 |
+| u+ε | d | u | Some(u+ε) | 3 |
+| 2u | h | 2u | Some(u) | 7 |
+| 1 | g | 0 | None | 6 |
+
+Here u+ε is 576460752303423513/28823037615171174400.
+The denominator exceeds 2^64. Rounding the supplied seconds
+to binary64 makes d coincide with c and e with a on that field.
+
+Filter these rows with the following conditions in order.
+
+- Inclusive requires margin > 0, add(delta,margin) ≥ 0 and
+  delta ≤ margin. Keep positions [1,2,4,6], giving a,b,c,h.
+- Strict requires margin > 0, add(delta,margin) > 0 and
+  delta < margin. Keep position [2], giving b.
+
+Thus the exact upper boundary at c passes only the inclusive
+test. The lower boundary at a does too. Neither d nor e passes
+either test. The positive margin check matters at f.
+
+### A present zero and two absent ratios
+
+Expand relative on the entire projection before either filter.
+Get e,a,b,c,d,h in that order. The selections at f and g are
+None, each with an empty range. The selection at b gives a row
+with value zero. Project those six rows to {ratio = row.value}.
+The five ratios in order are −u−ε, −u, 0, u, u+ε. Their groups
+of expanded positions are [0], [1], [2], [3,5], [4]. Follow
+[3,5] through the expansion to projected positions 4,6 and
+then input positions 2,7. The repeated delivery of c has no
+extra position. The different reading h does.
+
+An empty input gives the same declared projection type with
+zero rows and no selections. An omitted relation fails binding.
+
+### Signed and optional results
+
+Use the [value cases](values.md#comparison) and [§2](#2-options-targets-and-empty-rows).
+Divide 0 by 0 or 1 by 0 to get None of Number. Divide 0 by
+−2 to get Some(0). Dividing 1 by −2 gives Some(−1/2).
+Multiplying −1 by 1/2 gives the same rational without the
+Option. Its numerator is −1 and denominator 2. Subtracting
+Time(−1) from Time(2^64) gives Number(2^64+1) microseconds.
+Subtracting a Number from a Time is invalid-program, as is
+using a division result directly as a Number.
+
+### Standalone results
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Input | 185 | `5e5740013fe26a100a03cf5e82b9fd820503dd3f2ab3cdd50a523834dda6d1da` |
+| Differences | 252 | `4a49fd02c557d746bdc543329dc9e7800deac3d498feee56926b52b7f26e1240` |
+| Inclusive | 132 | `2c4e628b47b544f0cc60dc4578f60a021aa79a33ccbe7f3b19aff7db8df8ccb1` |
+| Strict | 84 | `9e2e982950ed7d3d6910a3d3c7b6866cb35c810e9739b665cecadcf6a02b46fa` |
+| Empty differences | 70 | `f630468a0c30f374f675bbd45af83ae455835cc8a385c19403589ae2f1bebab4` |
+| Expanded relative | 312 | `48c580961b66f18dfb9d87b430ac2cd211c911fd51dbc4f5ccb46d1ebb9094c1` |
+| Distinct ratios | 101 | `8909018ff1d1c588bc4272124d5511d3b9dad23dd227df102456d700582891f3` |
+| None of Number | 33 | `a6062d06700ebb1b2d6c69a7e1f72f1ed1ab175874f5970ab0b9f55a7670d46d` |
+| Some(0) | 36 | `4617f51ca98cac6f41682c54a3a932797b0c0c4b858a8da80c93c1389be51a72` |
+| Some(−1/2) | 36 | `d4ff9cfd902eccdca62911520775f0ec34e4b881463384926a423d86640c81c2` |
+| Time difference 2^64+1 | 43 | `2ccdf5aa36098a07ed9d78f04aefb91031c8187dd22c52347fd473aa27b4f7f4` |
