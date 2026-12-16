@@ -1,6 +1,6 @@
 # 3.13 · Are the sensors within tolerance?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed build brief for [Unit 3](../../ALG2.md#unit-3) · reviewed by Fable 5.2.**
 One private TypeScript PR. Answer [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error)
 through the tolerance and ratio cases. Show why a boundary passes,
 why a ratio can be absent and which readings share a result.
@@ -100,24 +100,29 @@ Aggregate Text, byte and comparison costs remain open.
    X(1023)/(X(256)+1) and X(252)/(X(256)+1). Even with equal
    denominators, W = 1,280 and the cost is exactly 1,048,576.
    Replacing 252 by 253 adds 256 units and stops with zero
-   charged. Repeat a fit on the same meter. For division use
+   charged. Repeat the fit and the stop for both tags with the
+   two operands exchanged. The costs are the same.
+   Repeat a fit on the same meter. For division use
    L(32) divided by the reciprocal of R(32) from 3.12 for
    the exact fit and widen R's numerator by one octet for
    the stop. Also divide the exact fitting product from 3.12
    by zero. Its mul charge remains and the division must stop.
 4. X(254) + 1 costs 1,024 units. Project it over 1,024
    distinct rows, coalescing equal answers. One extra row
-   must stop. Repeat with Time(X(1023)) minus itself. In a
-   match use L(1) × R(1) for each left key and L(1) divided
-   by the reciprocal of R(1) for each right key, opening the
-   result by case. With 512 rows on each side all match and
-   the call spends 524,288 mul units and 1,048,576 total.
+   must stop. Repeat with Time(X(1023)) minus itself.
+   Also require exactly 1,024 units for Time(0) − Time(X(1023))
+   and for the exchange. In a match use L(1) × R(1) for each
+   left key and L(1) divided by the reciprocal of R(1) for
+   each right key, opening the result by case. With 512 rows
+   on each side all match and the call spends 524,288 mul
+   units and 1,048,576 total.
    One extra right row must stop. Verify a nested public run
    during binding cannot pool its charges with the outer call.
 5. Demonstrate named failures for rounding near a boundary,
    reversing subtraction, accepting a mixed Time and Number,
    using a signed gcd for −1 × 1/2, confusing Some(0) with
-   None, omitting the carry in W, charging only after cancellation
+   None, omitting the carry in W, taking W or the Time width
+   from the left operand alone, charging only after cancellation
    and resetting the allowance between tags. Run one named test
    per mutation after passing it alone on unchanged source.
    Use disposable copies and saved originals, time and heap

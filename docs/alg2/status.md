@@ -2428,3 +2428,21 @@ multiplication. With numerator widths 1,023 and 252 and
 denominator widths 256, adding or subtracting costs exactly
 1,048,576. Widening the second numerator by one costs 256 more.
 These are local work estimates. They give no time guarantee.
+
+## 3.13 · Sensor differences and ratios agreed
+
+Fable 5.2 reviewed `098afb97` against `b4deb233` and agreed
+to the roadmap and Unit 3 order. Agreement on the [brief](3-13-sensors.md)
+required checking both operand orders. Astra adopted that
+amendment in evidence items 3–5. Fable reproduced the eleven
+digests independently and checked the links and the mixed
+arithmetic allowance with a disposable prototype. The [shared
+cases](../../vectors/alg2/relations.md#19-are-the-sensors-within-tolerance)
+now list both decision sequences and all three boundary readings.
+
+Astra confirmed that taking W from the left cross product alone
+would charge 653,053 units for the reversed fit. The correct
+charge is 1,048,576 in both orders. Using only the left Time
+width would charge two units to subtract a 1,023-octet Time
+from zero. Both orders cost 1,024. Require both faulty rules
+to fail named tests. The charge table and scope are unchanged.

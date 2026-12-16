@@ -24,7 +24,7 @@ The retained runs show where the paths diverge.
 
 Next, compare two sensors at the [exact tolerance boundary](spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error).
 Keep a zero difference distinct from an undefined ratio.
-[3.13 · Sensor differences and ratios](docs/alg2/3-13-sensors.md) awaits design review.
+[3.13 · Sensor differences and ratios](docs/alg2/3-13-sensors.md) is the agreed build brief.
 
 ## Units and slices
 

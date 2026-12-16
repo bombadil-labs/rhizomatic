@@ -997,9 +997,12 @@ Filter these rows with the following conditions in order.
 - Strict requires margin > 0, add(delta,margin) > 0 and
   delta < margin. Keep position [2], giving b.
 
-Thus the exact upper boundary at c passes only the inclusive
-test. The lower boundary at a does too. Neither d nor e passes
-either test. The positive margin check matters at f.
+In projected order the inclusive decisions are [F,T,T,F,T,F,T,F]
+and the strict decisions are [F,F,T,F,F,F,F,F]. A reading is
+exactly at tolerance when only the inclusive test keeps it.
+That puts a on the lower boundary and c and h on the upper
+boundary. Neither d nor e passes either test. The positive
+margin check matters at f.
 
 ### A present zero and two absent ratios
 
