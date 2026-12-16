@@ -187,7 +187,7 @@ const mapSet = (labels: readonly string[]) => make(mappings, labels.map((l) => m
 const keyValue = (context: unknown, filing: string, role: string) =>
   make(mappingKey, [["context", context], ["filing", T(filing)], ["role", T(role)]]);
 
-// Left: the §9 record. Ten occurrences: record, three fields of two selections each, and row.
+// Left: the §9 record. Ten occurrences: one record and three paths of two selections and a row each.
 const E = rec(
   ["context", field(field(row, "ticket"), "area")],
   ["filing", field(field(row, "ticket"), "kind")],
@@ -231,10 +231,11 @@ function expectMatch(
   assert.equal(l.mode, mode);
   assert.equal(r.inputSize, toolOrder.length);
   assert.equal(r.rightSize, mapOrder.length);
+  const groups = groupsOf(r);
   toolOrder.forEach((label, i) => {
     same(r.inputRow(i), toolRow(label), `left position ${i} is ${label}`);
     const ids = witnesses[label] ?? [];
-    const group = groupsOf(r)[i]!;
+    const group = groups[i]!;
     assert.deepEqual(at(mapOrder, group), ids, `the group of ${label}`);
     // Resolve each stored position to the row this run retained.
     group.forEach((j, k) => same(r.rightRow(j), mapRow(mapOrder[j]!, ids[k]), `${label} → ${ids[k]}`));
@@ -244,6 +245,7 @@ function expectMatch(
   });
   const kept = toolOrder.filter((label) => ((witnesses[label] ?? []).length > 0) === (mode === "present"));
   assert.deepEqual(at(toolOrder, l.kept), kept);
+  kept.forEach((label, j) => same(r.resultRow(j), toolRow(label)));
   same(r.result, toolSet(kept));
   assert.deepEqual(inspectValue(r.result).type, tools, "the schema survives");
 }
@@ -481,7 +483,7 @@ describe("relations.md §12: which mappings still support a match", () => {
     same(r.inputRow(1), toolRow("e2"));
     // Kept position 1 of the match is left position 2: e2 again.
     assert.equal(links(p).kept[1], 2);
-    // A where over the match result, and a match over a where result.
+    // A match over a where result.
     const w = ran(checkedOp(where("tools", bin("eq", field(field(row, "result"), 0), lit(make(text, T("status"))))), [["tools", "relation", tools]]), [["tools", SEVEN]]);
     const again = ran(PRESENT, [["tools", w.result], ["mappings", MNPQ]]);
     expectMatch(again, ordered(["r", "e", "e2"]), MAP_ORDER, INITIAL);
@@ -587,7 +589,7 @@ describe("relations.md §§3 and 4: present and absent partitions", () => {
     ]);
     const decls: ParameterDeclaration[] = [["A", "relation", set(aRow)], ["B", "relation", set(bRow)]];
     const run = field(row, "run");
-    // A is ordered by review: a, b, c. B by use: d, e, f, g, h.
+    // A is ordered by review: a, b, c. B by run and then use: d, e, f, g, h.
     const m = new ExpressionWork();
     const p = ran(checkedOp(matchOf("A", "B", run, run, "present"), decls), [["A", A], ["B", Bset]], m);
     const a = ran(checkedOp(matchOf("A", "B", run, run, "absent"), decls), [["A", A], ["B", Bset]]);
@@ -928,6 +930,30 @@ describe("work and local limits", () => {
     assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()], shared), ExecutionLimit);
     assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()], shared), ExecutionLimit);
     assert.equal(shared.values.components, 2 * MAX_OPERATION_COMPONENTS);
+  });
+
+  test("right sorting and grouping share the component allowance even with no left rows", () => {
+    const decls: ParameterDeclaration[] = [...AB, ["k", "value", list(bool)]];
+    const op = checkedOp(matchOf("A", "B", param("k"), param("k"), "absent"), decls);
+    const m = new ExpressionWork();
+    // Sixteen equal keys take eight comparisons per merge level over four levels.
+    // Each visits 1 + 32,767 components. Grouping needs one more comparison.
+    const args: Binding[] = [["A", ids(0)], ["B", ids(16)], ["k", flags(32_767)]];
+    assert.throws(() => runOperation(op, args, m), ExecutionLimit);
+    assert.equal(m.executed, 16);
+    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    assert.equal(m.values.comparisons, 33);
+  });
+
+  test("both none types and the two relation declarations share one allowance", () => {
+    // Two Set({id Time}) declarations and two tuples of 32,764 Bools cost
+    // 2 × 3 + 2 × 32,765 nodes. The shared syntax is counted on each side.
+    const k = noneOf(bools(32_764));
+    const item = matchOf("A", "B", k, k, "present");
+    const m = new ExpressionWork();
+    checkedOp(item, AB, m);
+    assert.equal(m.declarationNodes, 65_536);
+    assert.throws(() => checkOperation(item, [...AB, ["extra", "value", bool]]), ExecutionLimit);
   });
 
   test("the two key checks share 1,048,576 structural visits; the Bool key comparison stops", (t) => {
