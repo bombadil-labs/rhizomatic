@@ -7,7 +7,7 @@
 // compareValues and memberOf work on checked values only. A semantic refusal is a returned
 // reason. A local limit throws ExecutionLimit with no value or answer. Host errors propagate.
 //
-// encodeValue and decodeValue handle the standalone five-item item and its SHA-256.
+// encodeValue and decodeValue handle the standalone five-item array and its SHA-256.
 // encodeValuePair and decodeValuePair handle the embedded [type, payload] pair under an assumed
 // preview.1 binding, with no digest. The decoders never sort or collapse a received
 // representation: they check received order and build the checked value directly. The codec
@@ -929,7 +929,7 @@ export function encodeValue(value: Value, meter: ValueWork = new ValueWork()): E
   const { type, payload } = open(value);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const bytes = emit(meter, PREFIX, type, payload);
-  Work.hash(meter.work, bytes.length);
+  Work.hash(ValueWork.budget(meter), bytes.length);
   return { bytes, digest: sha256(bytes) };
 }
 
@@ -1233,7 +1233,7 @@ export function decodeValue(bytes: Uint8Array, expected?: ValueType, meter: Valu
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const want = expectedType(meter, expected);
   const input = snapshot(meter, bytes);
-  if (!framed(input, meter.work)) return { ok: false, reason: "invalid-encoding" };
+  if (!framed(input, ValueWork.budget(meter))) return { ok: false, reason: "invalid-encoding" };
   const c = new Cursor(input);
   const count = c.array();
   if (count === null || count === 0 || c.text() !== VALUE_DOMAIN) return { ok: false, reason: "invalid-encoding" };
@@ -1243,7 +1243,7 @@ export function decodeValue(bytes: Uint8Array, expected?: ValueType, meter: Valu
   if (count !== 5) return { ok: false, reason: "invalid-value" };
   const decoded = typedItem(meter, c, want);
   if (!decoded.ok) return decoded;
-  Work.hash(meter.work, input.length);
+  Work.hash(ValueWork.budget(meter), input.length);
   return { ok: true, value: decoded.value, digest: sha256(input) };
 }
 
@@ -1256,7 +1256,7 @@ export function decodeValuePair(bytes: Uint8Array, expected?: ValueType, meter: 
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const want = expectedType(meter, expected);
   const input = snapshot(meter, bytes);
-  if (!framed(input, meter.work)) return { ok: false, reason: "invalid-encoding" };
+  if (!framed(input, ValueWork.budget(meter))) return { ok: false, reason: "invalid-encoding" };
   const c = new Cursor(input);
   if (c.array() !== 2) return { ok: false, reason: "invalid-value" };
   return typedItem(meter, c, want);
@@ -1282,7 +1282,7 @@ function snapshot(m: ValueWork, bytes: unknown): Uint8Array {
   const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
   const view = new Uint8Array(buffer, offset, length);
   if (!isSharedArrayBuffer(buffer)) return view;
-  Work.copy(m.work, length);
+  Work.copy(ValueWork.budget(m), length);
   return new Uint8Array(view);
 }
 
@@ -1486,13 +1486,9 @@ function readScalar(b: Build, c: Cursor, v: number): P {
       return value;
     }
     case "number": {
-      const n = c.integer();
-      if (n === null) throw new Invalid();
-      const d = c.integer();
-      if (d === null || d <= 0n) throw new Invalid();
-      const wn = width(n);
-      const wd = width(d);
-      ValueWork.widths(b.m, wn + wd);
+      const { z: n, w: wn } = readInt(b, c);
+      const { z: d, w: wd } = readInt(b, c);
+      if (d <= 0n) throw new Invalid();
       if (!reducedWithWidths(n, d, wn, wd, ValueWork.budget(b.m))) throw new Invalid();
       return Object.freeze({ n, d, wn, wd });
     }
@@ -1541,7 +1537,7 @@ function readBytes(b: Build, c: Cursor): Uint8Array {
   const value = c.bstr();
   if (value === null) throw new Invalid();
   ValueWork.octets(b.m, value.length);
-  Work.copy(b.m.work, value.length);
+  Work.copy(ValueWork.budget(b.m), value.length);
   return value;
 }
 

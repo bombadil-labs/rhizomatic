@@ -924,6 +924,41 @@ describe("byte ownership", () => {
     assert.equal(hex(encodeValue(result.value).bytes), hex(item));
   });
 
+  test("a meter accessor cannot change the input between decoding and hashing", () => {
+    const input = cat(PREFIX, "00 f4");
+    const digest = sha(input);
+    const meter = new ValueWork();
+    const work = meter.work;
+    let reads = 0;
+    Object.defineProperty(meter, "work", {
+      get() {
+        if (++reads === 2) input[input.length - 1] = 0xf5;
+        return work;
+      },
+    });
+    const result = decoded(input, bool, meter);
+    assert.deepEqual(inspectValue(result.value).value, B(false));
+    assert.equal(hex(result.digest), digest);
+    assert.equal(hex(encodeValue(result.value, meter).digest), digest);
+    assert.equal(work.hashed, 2 * input.length);
+    assert.equal(reads, 0);
+  });
+
+  test("pair framing, shared snapshots and byte copies use the private meter", () => {
+    const bytes = unhex("82 05 41 01");
+    const shared = new Uint8Array(new SharedArrayBuffer(bytes.length));
+    shared.set(bytes);
+    const meter = new ValueWork();
+    const work = meter.work;
+    Object.defineProperty(meter, "work", { get() { throw new Error("caller accessor"); } });
+    const result = decodeValuePair(shared, undefined, meter);
+    assert.ok(result.ok);
+    assert.equal(work.copied, bytes.length + 1);
+    assert.equal(work.framed, bytes.length);
+    assert.equal(work.hashed, 0);
+    assert.deepEqual(encodeValuePair(result.value, meter).bytes, bytes);
+  });
+
   test("a forged value is a TypeError", () => {
     for (const forged of [{}, Object.create(Value.prototype), null, undefined]) {
       assert.throws(() => encodeValue(forged as Value), TypeError);
@@ -937,6 +972,17 @@ describe("byte ownership", () => {
 });
 
 describe("costs", () => {
+  test("a refused denominator preserves the widths of integers already read", () => {
+    // 2^64 has nine magnitude octets. Only an integer denominator adds its width.
+    for (const [suffix, units] of [["f4", 9], ["00", 10], ["20", 10]] as const) {
+      const meter = new ValueWork();
+      const bytes = cat("82 01 82 c2 49 01" + "00".repeat(8), suffix);
+      assert.equal(pairReason(bytes, num, meter), "invalid-value");
+      assert.equal(meter.widths, units);
+      assert.equal(meter.work.fractions, 0);
+    }
+  });
+
   test("refusal and success costs are recorded", (t) => {
     const report = (name: string, run: (m: ValueWork) => unknown) => {
       const m = new ValueWork();
