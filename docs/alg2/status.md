@@ -1294,3 +1294,37 @@ a matching upload reply followed by a stored media type conflict.
 The next trial checks what reaches the client over HTTP. Keep the
 accounts separate and check the request type for each upload. Only
 the later conflict can show that earlier metadata affected the write.
+
+## 2.8 · What the service remembered
+
+[PR #290](https://github.com/bombadil-labs/rhizomatic/pull/290)
+merged as `5a3d2309`. Opus 5.5 extended the [local trial](../../typescript/trials/pds/REPORT.md).
+With size fixed at 32,769 octets, DICM at offset 128 caused the
+server to return application/dicom for B-marked and Marked. The
+writer sent no create for Marked. In the second account a pending
+PDF upload affected a later create for Large. Its upload matched
+but the create returned 400 InvalidMimeType. Proof alone stayed
+pending. The first account’s reads still gave K and all 32,970 octets.
+
+Astra reproduced two changes of request bytes when a caller reused
+its buffers. Copying the four inputs before their respective sequences
+costs 131,076 octets. Both controls now pass. The two settings ran twice
+each with 25 and 6 requests after startup. Fable 5.2 independently
+reproduced the identifiers and observed replies, repeated the service
+runs and gave MERGE at `5d28d067`. All 9 isolation tests, 107 HTTP
+controls and 15 named mutations passed. Both witness runtimes passed
+626 tests and agreed on all 101 portable rows.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49733360289/job/153204480721).
+
+**What changes next.** The [inventory](inventory.md) asks what a
+recipient can verify after interrupted delivery. Reconcile an inline
+create from one fresh point read first. Keep blob repair separate
+because it adds an upload authorization decision and a second source
+of missing evidence. A failed run can currently print HTTP 200 for
+an unsent create, describe an acknowledgment as unresolved or label
+a local stop as a status error. Fable found these gaps in the summary.
+Fix them when adding the next delivery outcomes.
+
+An install during review reached a parent project outside the export.
+The branch instructions now require verifying the target and using
+an absolute npm prefix before installing dependencies.

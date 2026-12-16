@@ -14,6 +14,11 @@ Rust implementers must never read the TypeScript witness. Record independent der
 Preserve spec and vector discipline, independent review, safety, machine limits and the product boundary.
 ADLC remains suspended. No new contributions to alg 1. Do not publish packages or write to live lab accounts.
 
+For npm installs, first verify the absolute project directory, local package name and lockfile
+in the intended checkout or scratch export. Stop on a failed directory change or missing file.
+Run npm with an explicit absolute `--prefix` for that project. A bare install from a repository
+root or a missing scratch directory can replace dependencies in a parent directory.
+
 The older instructions below describe the archive. Their stewardship, sequencing, release and lockstep rules
 are superseded here. The historical source remains for inventory. CI now covers the provisional TypeScript witness.
 Do not claim that passing old checks proves alg 2 behavior.

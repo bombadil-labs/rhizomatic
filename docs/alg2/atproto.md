@@ -114,20 +114,22 @@ it with zero requests. Maximum met a 413 at the 5 MiB default and
 round-tripped at the 8 MiB limit. A failed extra proof prevented
 an exact signed export while leaving the verified author visible.
 
-Keep the size and service settings fixed for the media trial. Compare
-a changed upload response with a matching response followed by a failed
-write. Keep a separate outcome for each delivery. Then test recovery
-after interrupted delivery.
+At 32,769 octets the pinned server returned application/dicom
+for both marked members. In another account the client saw a
+matching descriptor for Large and then a rejected create. The
+earlier pending upload had used application/pdf. Keep both
+outcomes as controls. Retain the observed type separately from
+the writer’s decision.
 
-- Send application/octet-stream for every carrier upload.
-  In a copy of B, replace octets 128 through 131 (zero based) with ASCII DICM.
-  Repeat with Large and Marked from §5 for an assertion.
-  Recompute the identifiers. This is still valid Text. Check whether content
-  detection changes the media type. Also test an earlier pending upload with
-  different metadata. Never publish a mismatched descriptor.
-- Exercise a blob redirect and an unavailable blob with an intact record.
-  Check recovery by authorized re-upload and a fresh read. Check that a
-  RecordNotFound report alone never authorizes a retry at an occupied path.
+First exercise uncertain creates and occupied keys with A and P.
+An exact read can settle a delivery even if the writer never saw
+the acknowledgment. A RecordNotFound response cannot authorize
+another write. Keep a changed occupant separate from a failed read.
+
+Then exercise an unavailable blob with an intact record. Check
+continuing authority, an authorized re-upload and a fresh read.
+The disk-backed service did not redirect. Keep the isolated
+redirect control from 2.6.
 
 ## Pilot acceptance
 
