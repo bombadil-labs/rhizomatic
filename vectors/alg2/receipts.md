@@ -250,3 +250,79 @@ Swap either pair of adjacent unequal times within op 1,
 swap false and true at −1, or duplicate any triple. Each
 gives invalid-request. Replacing −D−1 by a negative bignum
 with a leading zero gives invalid-encoding.
+
+## 5. Did the archive report zero rows?
+
+Take q from the [hex block in §4](#4-which-question-did-the-archive-answer).
+It asks A about incoming negates at n at Withdraw. Let D be the
+digest `a102b480…` of the 114-octet empty response in that section.
+K and J are the [public test keys](proofs.md) used in §2.
+
+Read the two bodies together. **Z** says the response to q is
+complete and commits to D. **P** says K issued just Z for q at
+observation 01. Compare D with the digest of the empty set at
+q's response type to see the claim of zero rows. Qualification
+1 concerns other profiles in the inventory. It says nothing
+about the number of corrections.
+
+Use the [two assertion forms](../../spec/alg2/06-receipts.md#2-two-ordinary-assertions)
+throughout. Embed all 113 octets of q as the first array item.
+Z and P have inner lengths 149 and 185. Each body and its
+detached author proof occurs once in the [withdrawal file](handoff/withdrawal.cbor).
+The other cases below are alternatives. Tokens are one octet
+in hex and imply no order. In a member list a letter stands
+for the raw Ref payload of that body.
+
+| Body | Claimed author | Inner array | Body octets | Ref |
+|---|---|---|---:|---|
+| Z | K | [q, 1, D] | 263 | `f6b38162f16131bab3d44b5cf77a2a2805e5070e434cb47e1f493dc67aaba96f` |
+| P | J | [q, K, 01, [Z]] | 302 | `af3f0549e28d73d1d8e59f0837a2f53e964de880fcafce18e3269b3f1be5ced5` |
+| W | K | [q, 1, null] | 230 | `c4663110a9d8172796456701b11d3ec69b28cbff1435b7c17fb7f96eb8b2e78f` |
+| T | J | [q, K, 02, [W]] | 302 | `1569668c3e05e58e733850ab1ac03835991a0ae56ffad43e08c8e668f9a09f6d` |
+| S2 | J | [q, K, 03, []] | 268 | `30fc3e350e000f7fd2ed03feb409477dd440463df197d4bfe2f778a212739ae8` |
+| Both | J | [q, K, 04, [W,Z]] | 336 | `7570c7691d6ccf863e32c594701aca5e5351d11d8445dab98c354f53f005251c` |
+| Self | K | [q, K, 05, [Z]] | 302 | `d2d5509a3f08cad9def7c01a978e05fdd846919aa4331a3e93dbabdd6dda36f9` |
+
+For transcription, sign Z with test 1 and P with test 2 as
+in [chapter 03](../../spec/alg2/03-proofs.md). Each proof is
+167 octets. SHA-256 of the complete proof is
+`dbe0ded37b788da9882ca037df2fdea02c48fc17449eaa5e33115e4ca07db2b1`
+for Z and
+`1baefb6309ac322199b13285daa57ad95de737e67a0e3d77f5151eef75933224`
+for P. A co-signature by J on Z preserves Z's Ref and
+cannot establish K's authorship.
+
+W reports unavailability. T lists one receipt. S2 reports
+silence and lists none. Losing P in transit gives the reader
+no such report. Both keeps the contradiction in Ref order.
+Self reports K's own set. A reader decides separately which
+observer to trust and which observation to pin.
+
+Change just the indicated part of Z. All three are receipts
+with a claimed complete answer. The last digest differs from
+D and does not commit to this empty response.
+
+| Change | Octets | Ref |
+|---|---:|---|
+| Qualification 0 | 263 | `c1c0dac12ca7a873854d80da6ccdb2b44752029b78fbd99d5d79fde78a9246d2` |
+| Qualification 2 | 263 | `0d5f60c0e6b7a5fb967ce3012ce3ccb70da2c345375ac83c739a988868af2bb6` |
+| Answer of 32 zero octets | 263 | `49df1da641fafd6d8a6519a589841209187e9a67e4eaffc5b3786dfecc9035f5` |
+
+### When only the assertion survives
+
+Rebuild the enclosing byte string and body after each edit.
+These are ordinary assertions. None qualifies as either form
+of evidence, even with a valid author proof.
+
+| Edit | Octets | Ref |
+|---|---:|---|
+| Z with q inside a byte string | 265 | `d220cb7f13afcf4bfd01c9a6fa4d7f895ad0b3015f4ca11be1febaa437b02a67` |
+| J observes [q, K, 06, [Z,Z]] | 336 | `fd3adb65498a98c225ed41692d806cc13b837b876dbd3c60435b4233a11f1226` |
+| J observes [q, K, 06, [Z,W]] | 336 | `97ce894b9cbf71dc4950bc588ebd1e9b181817ce1e508bff81492eece13338e8` |
+
+The same distinction holds for a second pointer, a present
+authored time, media "application/octet-stream", an incomplete
+inner array, qualification 3, an empty observation token or a
+31-octet member. By contrast, adding context "c" to the Bytes
+pointer violates the assertion rules themselves and gives
+`invalid-body`. Truncating the outer body gives `invalid-encoding`.

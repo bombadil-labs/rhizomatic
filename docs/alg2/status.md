@@ -2730,3 +2730,33 @@ the [inventory](inventory.md) in view as we move from one
 request to components. The Unit 3 exit and later units
 stay fixed. No authority or completeness follows from
 request identity.
+
+## 3.17 · Proposed receipt and observation bodies
+
+[The brief](3-17-evidence.md) asks what a reader can recover
+from one body. [The worked cases](../../vectors/alg2/receipts.md#5-did-the-archive-report-zero-rows)
+start with the archive question whose missing observation
+prevents both handoff rules from deciding. The digest alone
+does not say which question was asked. An observation can
+list two contradictory receipts. Keep both until the reader
+applies the coverage rule.
+
+Astra used a separate Python encoder for chapters 02 and
+06 and the public Ed25519 fixtures. The §2 control caught
+an extra trailing context null in the transcription of H's
+digest. After correction C, O and S matched byte for byte.
+At Withdraw, 113 octets of q give 149 inside Z and 185
+inside P. With the assertions these become 263 and 302.
+Each body and each 167-octet proof appeared once in the
+41,847-octet file. The alternatives are constructed cases.
+
+For 65,536 members, each 32-octet Ref takes 34 octets.
+The array and contents each grow from one and two header
+octets respectively to five. The body takes
+268 + 4 + 3 + 34 × 65,536 = 2,228,499 octets.
+With no members and a long token, both byte string headers
+take five octets, leaving 274 fixed octets. These are
+checks on local limits. No bulk signing or resolution is
+needed. Carry forward the [inventory](inventory.md) cases for
+empty versus incomplete answers and the distinction between
+a claim, a signature and authority.
