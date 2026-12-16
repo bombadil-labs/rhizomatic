@@ -7,7 +7,7 @@
 // host error. A malformed suite or a host error emits no rows.
 
 import { readFileSync } from "node:fs";
-import { decodeAssertion, type AssertionBody, type Target } from "../src/assertion.ts";
+import { decodeAssertion, encodeAssertion, type AssertionBody, type Target } from "../src/assertion.ts";
 
 type Json = null | boolean | string | readonly Json[];
 
@@ -28,7 +28,7 @@ interface BodyCase {
 }
 
 /** Reads and checks a complete suite independently of the system under test. */
-export function readSuite(raw: Uint8Array): BodyCase[] {
+function readSuite(raw: Uint8Array): BodyCase[] {
   let parsed: unknown;
   try {
     // Strict UTF-8. A byte order mark is kept, so JSON.parse refuses it.
@@ -60,9 +60,14 @@ export function readSuite(raw: Uint8Array): BodyCase[] {
 }
 
 /** Runs one case on its inputs alone. */
-export function runCase(bytes: Uint8Array, pin: Uint8Array | null): Json {
+function runCase(bytes: Uint8Array, pin: Uint8Array | null): { actual: Json; roundTrip: boolean } {
   const result = decodeAssertion(bytes, pin ?? undefined);
-  return result.ok ? ["ok", body(result.body), toHex(result.ref)] : result.reason;
+  if (!result.ok) return { actual: result.reason, roundTrip: true };
+  const again = encodeAssertion(result.body);
+  return {
+    actual: ["ok", body(result.body), toHex(result.ref)],
+    roundTrip: again.ok && Buffer.compare(again.bytes, bytes) === 0 && Buffer.compare(again.ref, result.ref) === 0,
+  };
 }
 
 function body(value: AssertionBody): Json {
@@ -195,15 +200,15 @@ function main(argv: readonly string[]): number {
   const rows: Json[] = [];
   const mismatched: string[] = [];
   for (const { id, bytes, pin, expected } of cases) {
-    let actual: Json;
     try {
-      actual = runCase(bytes, pin);
+      const { actual, roundTrip } = runCase(bytes, pin);
+      rows.push([id, actual]);
+      if (!roundTrip) process.stderr.write(`round trip failed: ${id}\n`);
+      if (!roundTrip || JSON.stringify(actual) !== JSON.stringify(expected)) mismatched.push(id);
     } catch (error) {
       process.stderr.write(`host error in ${id}: ${(error as Error).message}\n`);
       return 2;
     }
-    rows.push([id, actual]);
-    if (JSON.stringify(actual) !== JSON.stringify(expected)) mismatched.push(id);
   }
   process.stdout.write(`${JSON.stringify(rows)}\n`);
   if (mismatched.length > 0) {

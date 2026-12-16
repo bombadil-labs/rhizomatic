@@ -4,6 +4,7 @@
 // checks bytes in the order of 02 §4 and yields the typed body and Ref. A semantic refusal is a
 // returned reason. A host limit or a misuse of the API throws and has no semantic result.
 
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 
 /** The only supported generation and profile. */
@@ -479,7 +480,7 @@ function framed(bytes: Uint8Array): boolean {
     if (major === 2 || major === 3) {
       if (argument > remaining) return false;
       const end = at + Number(argument);
-      if (major === 3 && !wellFormedUtf8(bytes.subarray(at, end))) return false;
+      if (major === 3 && !isUtf8(bytes.subarray(at, end))) return false;
       // A bignum magnitude is at least 2^64: nine or more octets with no leading zero.
       if (bignum && (end - at < 9 || bytes[at] === 0)) return false;
       bignum = false;
@@ -499,15 +500,6 @@ function framed(bytes: Uint8Array): boolean {
     }
   }
   return at === bytes.length;
-}
-
-function wellFormedUtf8(bytes: Uint8Array): boolean {
-  try {
-    strictUtf8.decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**

@@ -103,15 +103,12 @@ const runner = (...args: string[]) => {
 };
 
 const raw = new Uint8Array(readFileSync(CORPUS));
+assert.deepEqual(inventoryFailures(raw), [], "check the distributed inventory before projection");
 const corpusRows = (JSON.parse(Buffer.from(raw).toString("utf8")) as [string, Row[]])[1];
 const bodyRows = corpusRows.filter(([, operation]) => operation === "body");
 const bodySuite = (rows: readonly Row[]): string => `${JSON.stringify(["claim-1", rows])}\n`;
 
 describe("the distributed corpus, body rows only", () => {
-  test("the raw corpus matches the reviewed inventory before projection", () => {
-    assert.deepEqual(inventoryFailures(raw), []);
-  });
-
   test("47 body cases out of 101 agree through the command; this is not full suite success", () => {
     assert.equal(bodyRows.length, 47);
     const run = runner(write("body.json", bodySuite(bodyRows)));
@@ -401,6 +398,12 @@ describe("refusal order and bounded work", () => {
     assert.equal(outcome(h("9bffffffffffffffff")), "invalid-encoding");
     assert.equal(outcome(h("817bffffffffffffffff")), "invalid-encoding");
     assert.ok(process.memoryUsage().arrayBuffers - before < 1 << 20);
+  });
+
+  test("a host failure while reading valid Text leaves no semantic result", (t) => {
+    const limit = new RangeError("simulated host string limit");
+    t.mock.method(TextDecoder.prototype, "decode", () => { throw limit; });
+    assert.throws(() => decodeAssertion(A), (error) => error === limit);
   });
 
   test("a pin that is not 32 octets is a misuse, not a refusal", () => {
