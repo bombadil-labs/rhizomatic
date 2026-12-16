@@ -139,6 +139,9 @@ interface Fields {
  * payload string, and the rebuilt record.
  */
 function recordFromJson(json: Uint8Array, work: Work): Uint8Array | null {
+  // The supplied octets are charged once, before decoding, so malformed UTF-8 is charged too
+  // (docs/alg2/2-4-at-reply.md, "Work and expansion"). Items are added after the scan.
+  Work.frame(work, json.length, 0);
   let text: string;
   try {
     text = strictUtf8.decode(json);
@@ -157,7 +160,7 @@ function recordFromJson(json: Uint8Array, work: Work): Uint8Array | null {
     if (error === INVALID) return null;
     throw error;
   } finally {
-    Work.frame(work, json.length, reader.items);
+    Work.frame(work, 0, reader.items);
   }
   const record = fields.data !== null ? dataRecord(fields.data) : blobRecord(fields.blob!.digest, fields.blob!.size);
   Work.copy(work, record.length);

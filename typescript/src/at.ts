@@ -176,7 +176,7 @@ function hex(bytes: Uint8Array): string {
 }
 
 /** 17 §1: exactly 64 lowercase hex digits. */
-function validKey(key: string): boolean {
+export function validKey(key: string): boolean {
   if (key.length !== 64) return false;
   for (let i = 0; i < 64; i += 1) {
     const c = key.charCodeAt(i);
