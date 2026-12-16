@@ -25,7 +25,7 @@ import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
 import type { Acquisition } from "./internal/acquire.ts";
-import { runAcquisition, runImplied, runJoint, runSequence, type Joint } from "./internal/decisions.ts";
+import { runAcquisition, runDiscover, runImplied, runJoint, runSequence, type Joint } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
@@ -137,6 +137,49 @@ export function compareSequence(at: bigint | null, columns: unknown, steps: unkn
     });
   };
   return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(sealStep)) };
+}
+
+/** A passed whole discovery: its operands, names, visit order and Demands in visit order. */
+export interface SealedDiscovery {
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly names: readonly string[];
+  /** The Refs reached beyond the seeds, in order of first encounter. */
+  readonly found: readonly Uint8Array[];
+  /** The visited Refs in visit order. */
+  readonly visits: readonly Uint8Array[];
+  /** Demand (i × r + j) × c + k belongs to visit i, role j and component k. */
+  readonly demands: Demands;
+}
+
+export type DiscoveryComparison =
+  | { readonly ok: true; readonly discovery: SealedDiscovery }
+  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
+
+/**
+ * Acquire and compare one whole discovery under one set of limits (docs/alg2/3-26-whole.md).
+ * Only a passed closure becomes a genuine Demands, every position a strict demand.
+ */
+export function compareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork): DiscoveryComparison {
+  const run = runDiscover(seeds, roles, at, slot, meter);
+  if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
+  if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
+  const entries: DemandEntry[] = [];
+  for (const v of run.visits) {
+    for (const p of v.positions) {
+      if (!p.coverage.ok || p.coverage.coverage === null || p.response === null || !p.response.ok) {
+        throw new Error("a passed closure holds sealed coverage and checked responses");
+      }
+      entries.push(Object.freeze({ mode: "strict", request: p.request, coverage: p.coverage.coverage, response: p.response.response }));
+    }
+  }
+  return {
+    ok: true,
+    discovery: Object.freeze({
+      seeds: run.seeds, roles: run.roles, names: run.names, found: run.found,
+      visits: Object.freeze(run.visits.map((v) => v.ref)), demands: construct(Object.freeze(entries)),
+    }),
+  };
 }
 
 function seal(joint: Joint): DemandsResult {
