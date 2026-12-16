@@ -25,6 +25,15 @@
 // withheld from the publisher, then its fresh read; the second publisher's delayed create of A at
 // the occupied key, then its own fresh read. The default order is unchanged.
 //
+// Slice 2.10 (docs/alg2/2-10-blob-repair.md) appends seven requests to the default order after
+// 2.8, all for the first account's Large. The harness moves aside the one permanent Large file of
+// this run's own disk store into a private directory inside the run (src/disk.ts). One repair
+// sequence (src/repair.ts) then reads the record and gets the missing-blob response, uploads the
+// identical Large once with continuing permission, and reads again: still missing, unresolved.
+// Only after that outcome is recorded does a separate operator intervention restore the held
+// file without overwriting anything. A new read with no upload permission then recovers Large,
+// and the earlier repair attempt stays unresolved. The raised order is unchanged.
+//
 // Each run prints one line `REPORT <json>` with no secret in it and exits 0 only when every
 // expected check of its setting ran and passed and the logged requests after startup are exactly
 // the expected ones.
@@ -32,6 +41,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { claimRunRoot, holdBlob, newCost, restoreBlob, type DiskCost, type Held, type RunRoot } from "./disk.ts";
+import { intendBlob, readBlobOnce, repairBlob, uploadReplies, BLOB_NOT_FOUND, type BlobRead, type IntentState, type RepairAttempt, type RepairPermission } from "./repair.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -41,6 +52,8 @@ import {
   checkSizeFixture,
   DEFAULT_UPLOAD_LIMIT,
   K,
+  LARGE_FILE_OCTETS,
+  LARGE_FILE_SHA256,
   RAISED_UPLOAD_LIMIT,
   rawCid,
   type BlobFixture,
@@ -49,7 +62,7 @@ import {
   type SizeFixture,
 } from "./fixture.ts";
 import { MAX_BODY, OCTET_STREAM, request, requestLog, STAGED_PDF, type Logged } from "./http.ts";
-import { asPredicted, createRow, DICOM, mediaFirst, mediaSecond, mimeConflict, type UploadObservation } from "./media.ts";
+import { asPredicted, createRow, DICOM, expectedUploadReply, mediaFirst, mediaSecond, mimeConflict, type UploadObservation } from "./media.ts";
 import { checkIsolation } from "./isolation.ts";
 import { Clock, gate, intend, publish, retry, stipulate, type Attempt, type Binding, type Settlement } from "./reconcile.ts";
 import { startDirectory, type Directory } from "./plc.ts";
@@ -132,6 +145,21 @@ export const DEFAULT_CHECKS = [
   "create Large second",
   "Proof without a second body",
   "first selection unchanged",
+  // Slice 2.10 (docs/alg2/2-10-blob-repair.md): seven more requests for the first account's Large.
+  "repair fixture",
+  "hold Large",
+  "missing Large",
+  "recover Proof + missing Large",
+  "upload Large again",
+  "still missing Large",
+  "recover Proof + second read",
+  "repair unresolved",
+  "restore Large",
+  "later read Large",
+  "recover Proof + later Large",
+  "repair still unresolved",
+  "earlier selection unchanged",
+  "repair requests",
   "requests",
 ] as const;
 
@@ -192,6 +220,10 @@ const report: {
   media: unknown[];
   /** The 2.9 attempts, reads and gate decisions, apart from the checks. */
   retry: unknown[];
+  /** The 2.10 intent, disk fault, repair attempt, operator restoration and later read, apart from the checks. */
+  repair: unknown[];
+  /** The run root claimed at the start, without its path. */
+  runRoot: unknown;
   /** Every request after startup, as the transport logged it. */
   requests: Logged[];
   work: unknown;
@@ -213,6 +245,8 @@ const report: {
   outcomes: [],
   media: [],
   retry: [],
+  repair: [],
+  runRoot: null,
   requests: [],
   work: null,
   failure: null,
@@ -531,6 +565,15 @@ export const DEFAULT_REQUESTS: readonly Expected[] = [
   req("POST", `${REPO}uploadBlob`, "Large", "second", true, { type: STAGED_PDF }),
   req("POST", `${REPO}uploadBlob`, "Large", "second", true, { type: OCTET_STREAM }),
   req("POST", `${REPO}createRecord`, "Large", "second", true, { status: 400, outcome: "status" }),
+  // 2.10: the first account's Large after its permanent file was moved aside. A read, one upload of
+  // the identical bytes, a read that still fails, then after the operator's restoration a new read.
+  req("GET", `${REPO}getRecord`, "Large", null, false),
+  req("GET", "com.atproto.sync.getBlob", "Large", null, false, { ceiling: 32_769, status: 400, outcome: "status" }),
+  req("POST", `${REPO}uploadBlob`, "Large", "first", true, { type: OCTET_STREAM }),
+  req("GET", `${REPO}getRecord`, "Large", null, false),
+  req("GET", "com.atproto.sync.getBlob", "Large", null, false, { ceiling: 32_769, status: 400, outcome: "status" }),
+  req("GET", `${REPO}getRecord`, "Large", null, false),
+  req("GET", "com.atproto.sync.getBlob", "Large", null, false, { ceiling: 32_769 }),
 ];
 
 /** The exact requests of a raised run after startup, in order. */
@@ -970,6 +1013,177 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
   );
 }
 
+// ---------------------------------------------------------------------------------------------
+// Slice 2.10 (docs/alg2/2-10-blob-repair.md)
+
+/** A fresh read for the report: no member octets. */
+function blobReadReport(read: BlobRead): Record<string, unknown> {
+  const { read: admitted, ...rest } = read;
+  return {
+    ...rest,
+    read: admitted.ok
+      ? { ok: true, did: admitted.did, key: admitted.key, cid: admitted.cid, kind: admitted.kind, inclusion: admitted.inclusion, octets: admitted.member.length, blob: admitted.blob }
+      : { ...admitted },
+  };
+}
+
+/** The attempt for the report: no member octets. A pure function of the frozen attempt. */
+function repairReport(attempt: RepairAttempt): Record<string, unknown> {
+  return {
+    intended: attempt.intended,
+    first: blobReadReport(attempt.first),
+    offer: attempt.offer,
+    dispatch: attempt.dispatch,
+    upload: attempt.upload,
+    second: attempt.second === null ? null : blobReadReport(attempt.second),
+    outcome: attempt.outcome,
+    stage: attempt.stage,
+    reason: attempt.reason,
+    inclusion: attempt.inclusion,
+  };
+}
+
+const exactMissing = (read: BlobRead | null): boolean =>
+  read !== null && read.outcome === "unresolved" && read.stage === "download" && read.reason === "status" && read.missing === "InvalidRequest" &&
+  read.download !== null && read.download.httpStatus === 400 && read.download.error === "InvalidRequest" && read.download.message === BLOB_NOT_FOUND &&
+  read.download.ceiling === 32_769;
+
+/**
+ * Seven requests for the first account's Large, after 2.8. The disk fault, the repair attempt, the
+ * operator's restoration and a new read, in that order. A discrepancy stops the run.
+ */
+async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read }, alpha: Session, root: RunRoot, work: Work): Promise<void> {
+  if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.10 request");
+  const before = requestLog.length;
+  const resolve: Binding = (did) => (did === alpha.did ? PDS_PORT : null);
+  const exact = (r: Recovery): boolean =>
+    same(r.file, bx.file) && r.file?.length === LARGE_FILE_OCTETS && sha256(r.file) === LARGE_FILE_SHA256 &&
+    r.signers.length === 1 && r.signers[0] === K && r.author === true && r.exportStatus === "exact";
+  const pending = (r: Recovery): boolean =>
+    !r.body && r.signers.length === 0 && r.author === null && r.pending === 1 && r.file === null && r.gaps === 1;
+  const phase = (): { work: Record<string, number>; requests: number } => ({ work: snapshotWork(work), requests: requestLog.length });
+  const since = (mark: { work: Record<string, number>; requests: number }) => ({
+    work: workDelta(mark.work, snapshotWork(work)),
+    requests: requestLog.slice(mark.requests).map((l) => ({ operation: l.operation, status: l.status, outcome: l.outcome, sent: l.sent, received: l.received, ceiling: l.ceiling, ms: l.ms })),
+  });
+
+  // Freeze the intended delivery and check it against §5 before anything else.
+  const intended = intendBlob(alpha.did, bx.Large, work);
+  const earlier = recoveryReport("2.10 Proof@first + Large@first, the 2.6 selection", recover([reads.proof, reads.large], bx.Large.key, work));
+  check(
+    "repair fixture",
+    intended.did === alpha.did && intended.key === "a1e6c5f6f0f8e83957e911af38f5e7bee4e6e677c3d76e1d9be09d375ccd31c6" &&
+      intended.cid === "bafyreihp3lnhu23eald5cvoxdngjr3qyl5ayxp4hlfxqcwquhwgwlg4ali" &&
+      intended.rawCid === "bafkreifb43c7n4hy5a4vp2irv44plz564ttom56d25xb3g7atu3vztjryy" && intended.rawCid === rawCid(intended.key) &&
+      intended.size === 32_769 && intended.sha256 === intended.key && same(intended.bytes, bx.Large.bytes) && same(intended.record, bx.Large.record) &&
+      exact(earlier) && requestLog.length === before,
+  );
+  report.repair.push({ step: "intend", intended: { name: intended.name, did: intended.did, collection: intended.collection, key: intended.key, cid: intended.cid, rawCid: intended.rawCid, size: intended.size, sha256: intended.sha256 } });
+
+  if (!report.checks.every((c) => c.ok)) throw new Error("the repair fixture failed: no disk fault");
+  // The disk fault: the harness, never the publisher or the reader, moves aside the one file.
+  const holdCost: DiskCost = newCost();
+  let held: Held | null = null;
+  try {
+    held = holdBlob(root, alpha.did, intended.rawCid, bx.Large.bytes, holdCost);
+  } catch (error) {
+    report.repair.push({ step: "harness: hold Large", refused: error instanceof Error ? error.message : "unknown", cost: holdCost });
+  }
+  if (held !== null) {
+    report.repair.push({ step: "harness: hold Large", source: ["<run>", ...held.relative].join("/"), holding: `<run>/${held.holding.slice(root.path.length + 1)}`, size: held.size, sha256: held.sha256, cost: holdCost });
+  }
+  check("hold Large", held !== null && held.sha256 === intended.sha256 && requestLog.length === before, held === null ? "refused" : undefined);
+  if (held === null) throw new Error("the disk fault was refused: no 2.10 request");
+
+  // The repair: one sequence with continuing permission for this exact delivery, service and session.
+  let intent: IntentState = { permission: "continuing", removal: "none" };
+  const permission: RepairPermission = {
+    did: intended.did, collection: intended.collection, key: intended.key, cid: intended.cid, rawCid: intended.rawCid, sha256: intended.sha256,
+    service: PDS_PORT, account: alpha.account, state: () => intent,
+  };
+  let mark = phase();
+  const attempt = await repairBlob(resolve, alpha, intended, permission, work);
+  // The intent ends with the sequence. Nothing below may upload.
+  intent = { permission: "ended", removal: "none" };
+  const repairCost = since(mark);
+  const recorded = JSON.stringify(repairReport(attempt));
+  report.repair.push({ step: "repair attempt", attempt: JSON.parse(recorded) as unknown, ...repairCost });
+
+  check("missing Large", attempt.first.cid === intended.cid && attempt.first.record.httpStatus === 200 && exactMissing(attempt.first) && attempt.offer === "InvalidRequest", `${attempt.first.stage} ${attempt.first.reason} ${attempt.first.download?.httpStatus ?? "-"} ${attempt.first.download?.error ?? "-"} ${JSON.stringify(attempt.first.download?.message ?? null)}`);
+  mark = phase();
+  const withFirst = recoveryReport("2.10 Proof@first + first read of Large", recover([reads.proof, attempt.first.read], bx.Large.key, work));
+  check("recover Proof + missing Large", pending(withFirst) && requestLog.length === mark.requests);
+  const reply = uploadReplies.get(attempt) ?? null;
+  check(
+    "upload Large again",
+    attempt.dispatch?.allowed === true && attempt.upload !== null && attempt.upload.status === "matched" && attempt.upload.sent === 32_769 &&
+      same(reply, expectedUploadReply(intended.rawCid, OCTET_STREAM, 32_769)),
+    attempt.upload === null ? `no upload: ${JSON.stringify(attempt.dispatch)}` : `${attempt.upload.status}`,
+  );
+  check("still missing Large", attempt.second !== null && attempt.second.cid === intended.cid && exactMissing(attempt.second), attempt.second === null ? "no second read" : `${attempt.second.stage} ${attempt.second.reason}`);
+  const withSecond = recoveryReport("2.10 Proof@first + second read of Large", recover(attempt.second === null ? [reads.proof] : [reads.proof, attempt.second.read], bx.Large.key, work));
+  check("recover Proof + second read", pending(withSecond));
+  check(
+    "repair unresolved",
+    attempt.outcome === "unresolved" && attempt.stage === "second-read" && attempt.inclusion === "unproven" && Object.isFrozen(attempt) &&
+      Object.isFrozen(attempt.first) && attempt.second !== null && Object.isFrozen(attempt.second) && !attempt.read.ok &&
+      requestLog.length - before === 5,
+    `${attempt.outcome} ${attempt.stage} ${attempt.reason}`,
+  );
+  if (!report.checks.every((c) => c.ok)) throw new Error("the repair did not go as predicted: no restoration");
+
+  // The separate operator intervention, only after the unresolved outcome is recorded.
+  const restoreCost: DiskCost = newCost();
+  let restored = false;
+  let refusal: string | null = null;
+  try {
+    restoreBlob(held, bx.Large.bytes, restoreCost);
+    restored = true;
+  } catch (error) {
+    refusal = error instanceof Error ? error.message : "unknown";
+  }
+  report.repair.push({ step: "operator: restore Large", intervention: "separate operator intervention, not part of the repair attempt", restored, refusal, cost: restoreCost });
+  check("restore Large", restored && requestLog.length - before === 5, refusal ?? undefined);
+  if (!restored) throw new Error("the restoration was refused: no later read");
+
+  // A new read, with no upload permission: requests 6 and 7.
+  mark = phase();
+  const later = await readBlobOnce(resolve, intended, work);
+  report.repair.push({ step: "later read, no permission", read: blobReadReport(later), ...since(mark) });
+  check(
+    "later read Large",
+    later.outcome === "satisfied" && later.cid === intended.cid && later.read.ok && later.read.kind === "body" && same(later.read.member, intended.bytes) &&
+      later.read.blob !== null && later.read.blob.octets === 32_769 && later.read.blob.cid === intended.rawCid && later.read.inclusion === "unproven" &&
+      later.download?.octets === 32_769 && later.download.sha256 === intended.sha256,
+    `${later.outcome} ${later.stage} ${later.reason}`,
+  );
+  mark = phase();
+  const withLater = recoveryReport("2.10 Proof@first + later read of Large", recover([reads.proof, later.read], bx.Large.key, work));
+  report.repair.push({ step: "recover Proof + the later read", ...since(mark) });
+  check("recover Proof + later Large", exact(withLater) && withLater.sources.length === 2 && withLater.sources[1]?.blob?.cid === intended.rawCid && withLater.sources.every((x) => x.did === alpha.did));
+
+  // The earlier attempt is untouched by the later read: still unresolved, the same record.
+  check(
+    "repair still unresolved",
+    attempt.outcome === "unresolved" && JSON.stringify(repairReport(attempt)) === recorded && Object.isFrozen(attempt) && !attempt.read.ok &&
+      attempt.second !== null && !attempt.second.read.ok,
+    `${attempt.outcome} ${attempt.stage} ${attempt.reason}`,
+  );
+  report.repair.push({ step: "repair attempt after the later read", outcome: attempt.outcome, stage: attempt.stage, reason: attempt.reason, unchanged: JSON.stringify(repairReport(attempt)) === recorded });
+  const again = recoveryReport("2.10 Proof@first + Large@first, the 2.6 selection again", recover([reads.proof, reads.large], bx.Large.key, work));
+  check("earlier selection unchanged", exact(again) && reads.large.ok && reads.large.blob?.did === alpha.did);
+
+  const logged = requestLog.slice(before);
+  check(
+    "repair requests",
+    logged.length === 7 && logged.filter((l) => l.method === "POST").length === 1 && logged.every((l) => l.member === "Large") &&
+      logged.filter((l) => l.method === "POST").every((l) => l.account === "first" && l.authenticated && l.operation === `${REPO}uploadBlob`) &&
+      logged.filter((l) => l.method === "GET").every((l) => !l.authenticated && l.account === null) &&
+      logged.every((l) => l.operation !== `${REPO}createRecord`),
+    `${logged.length} requests: ${logged.map((l) => `${l.operation.split(".").pop()} ${l.status}`).join(", ")}`,
+  );
+}
+
 async function main(): Promise<number> {
   const [dir, mode] = process.argv.slice(2);
   const setting: Setting = mode === "raised" ? "raised" : "default";
@@ -998,6 +1212,10 @@ async function main(): Promise<number> {
   let child: ChildProcess | null = null;
   let directory: Directory | null = null;
   try {
+    // Slice 2.10: claim the fresh private run root before anything is written into it.
+    const rootCost = newCost();
+    const root = claimRunRoot(dir, rootCost);
+    report.runRoot = { claimed: true, mode: "0700", fresh: true, cost: rootCost };
     const fx = checkFixture();
     check("fixture", true);
     const bx = checkBlobFixture(fx);
@@ -1047,6 +1265,7 @@ async function main(): Promise<number> {
       check("directory", directory.counts.accepted === 2 && directory.counts.refused === 0);
       await sizeDefault(fx, sx, { ...inline, ...blob }, alpha, limit, work);
       await mediaDefault(bx, mx!, blob, alpha, beta, work);
+      await repairDefault(bx, blob, alpha, root, work);
     }
     // Every request after startup, exactly and in order.
     const actual = requestLog.slice(startup).map(asExpected);

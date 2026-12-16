@@ -1,10 +1,11 @@
-# Trials 2.5 to 2.9 · Recover signed claims through a disposable local PDS
+# Trials 2.5 to 2.10 · Recover signed claims through a disposable local PDS
 
 The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md),
 [docs/alg2/2-6-signed-blob.md](../../../docs/alg2/2-6-signed-blob.md),
 [docs/alg2/2-7-server-size.md](../../../docs/alg2/2-7-server-size.md),
-[docs/alg2/2-8-media.md](../../../docs/alg2/2-8-media.md) and
-[docs/alg2/2-9-inline-retry.md](../../../docs/alg2/2-9-inline-retry.md).
+[docs/alg2/2-8-media.md](../../../docs/alg2/2-8-media.md),
+[docs/alg2/2-9-inline-retry.md](../../../docs/alg2/2-9-inline-retry.md) and
+[docs/alg2/2-10-blob-repair.md](../../../docs/alg2/2-10-blob-repair.md).
 This private package runs separately from the witness and its CI.
 It imports the witness from `../../src`. The witness does not import it.
 
@@ -72,7 +73,35 @@ HTTP 500 `InternalServerError`, and that publisher settles its own
 attempt with its own fresh read. Each A read, combined separately
 with P, gives K alone, a true author and the 278 octets of
 `claim.cbor`. The failed create stays in the report beside the read
-that settled it. The [run report](REPORT.md) holds the evidence.
+that settled it.
+
+Slice 2.10 appends seven requests to the default setting, after 2.8,
+all for the first account's Large. The raised setting is unchanged.
+The publisher first fixes the intended delivery: DID, collection,
+key, record CID, raw CID and an owned copy of the 32,769 octets,
+checked against §5. Then the harness simulates disk loss. It moves
+aside only the first account's permanent Large file, at
+`<run>/pds/blobs/<first DID>/<raw CID>`, into a new private directory
+`<run>/held-<random>` (see "The disk fault" below). One repair
+sequence follows. A fresh getRecord at the intended path finds the
+exact record, and one getBlob gets a complete HTTP 400
+`InvalidRequest` with message `Blob not found`, one of the two
+responses that offer a repair. The other is a complete 400 with
+error `BlobNotFound`. Both require one JSON media type and unique
+top-level field names after decoding escapes. At dispatch the publisher checks its
+continuing permission for this exact delivery, the bound service and
+the first account's session. It uploads the identical Large once. The
+reply matches, but a matching upload alone is not a delivery: a
+second fresh getRecord and getBlob still get the same 400, so the
+repair stays unresolved. The locked service keeps the stored blob's
+row and promotes an upload only while a row is pending, so the
+permanent file stays missing. Only after that outcome is recorded
+does a separate operator step put the held file back, without
+overwriting anything. A new read, with no upload permission, then
+recovers Large. With the earlier Proof it gives K alone, author true
+and the exact 32,970-octet file. The repair attempt stays unresolved
+in the report beside it. The [run report](REPORT.md) holds the
+evidence.
 
 ## What this shows and what it does not
 
@@ -98,10 +127,22 @@ moment, not repository inclusion. The publisher's loss of the
 acknowledgment is simulated at the client boundary: the service did
 answer. Both attempts write through one session. The vacancy premise
 and the earlier dispatch of the second publisher are stipulated, not
-observed. The trial reconciles only inline members. Blob repair,
-DID resolution and service discovery are not part of it. The
+observed. The 2.9 reconciliation covers only inline members. Blob
+repair is 2.10's subject, below. DID resolution and service discovery
+are part of neither. The
 controls stand in a second service for the same DID with a fixed
 binding.
+
+Blob repair in 2.10 tests one service build with one simulated loss of
+stored bytes: a file moved aside by the harness, not a disk fault, a
+deletion or a takedown. It shows what that build answered: the same
+400 before and after a matching re-upload. It does not show how other
+servers or other blob stores behave, and no service response is
+treated as proof of deletion or as permission. The later successful
+read follows an operator's restoration. It does not show that the
+upload restored anything. Permission and the intent's state are
+explicit inputs, not observed facts. The upload leaves a temporary
+file in the service's own store, which the trial does not inspect.
 
 ## Prerequisites
 
@@ -161,9 +202,9 @@ above, without the prebuild download. The protobufjs 7.6.6
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | The trial-specific typecheck: `src/`, `test/` and the witness modules they import |
-| `npm test` | The control tables of 2.5 to 2.9 on isolated loopback, both host refusals, and cleanup after timeouts, signals and a broken output pipe |
+| `npm test` | The control tables of 2.5 to 2.10 on isolated loopback, both host refusals, cleanup after timeouts, signals and a broken output pipe, and the 2.10 disk guard in disposable directories |
 | `npm run trial -- --runs 2` | Two independent runs, each with the default and then the raised setting, every setting from empty state. Add `--report <file>` for the full JSON |
-| `npm run mutations` | All HTTP controls on a clean copy, then one named test for each of nineteen disposable mutants |
+| `npm run mutations` | All HTTP controls on a clean copy, then one named test for each of twenty-three disposable mutants |
 
 `npm run trial` exits 0 only when both settings ran in every run, every
 expected check of each setting ran and passed, the requests after
@@ -277,6 +318,34 @@ startup with the exact expected list of its setting.
 The namespace isolates the network only. The processes can still
 read and write the owner's files.
 
+## The disk fault (2.10)
+
+`src/disk.ts` is the only code that changes a file the service wrote,
+and only `src/inner.ts` and the disk tests import it. The publisher
+and the reader (`src/repair.ts`, `src/xrpc.ts`) never touch the
+filesystem, and a test checks their imports. When a run starts,
+`inner.ts` claims its run directory: an absolute path with no
+symlink in it, named by the outer command's prefix, a real directory
+of mode 0700 owned by this user, and empty. Its device and inode are
+kept. The fault takes no path option. It derives the one source from
+that root, `pds/blobs`, the run's fresh first DID (a `did:plc`
+identifier) and the raw CID that Large's bytes fix, which must equal
+the fixed raw CID. Before moving anything it requires each directory
+to be real (no symlink), on the root's device and at its own real
+path, and the file to be regular, with one link, 32,769 octets and
+the exact bytes, read through `O_NOFOLLOW` from the same inode. Any
+mismatch stops the run with nothing moved. The hold is a new directory
+of mode 0700 at the root of the run, outside the blob store. The move
+is an exclusive hard link into it, then the removal of the original
+name. No store scan, database edit or service change.
+
+The restoration is a separate operator step. It checks the same
+conditions, refuses if the original path has reappeared, links the
+held file back exclusively (never overwriting) and only then removes
+the held name and the holding directory. Both paths stay inside the
+run directory, so the outer cleanup removes them whether or not the
+run passes. The report keeps the disk work apart from the reader's.
+
 ## Settings and the one stand-in
 
 The PDS gets its configuration from `envToCfg` and `envToSecrets`. The
@@ -333,11 +402,16 @@ logged and ignored by the service.
 | `src/fixture.ts` | Checks the claim file, both prepared records, Large, Proof, Marked, the expected 2.6 file, Inline, Maximum and Over, and B and B-marked before any write |
 | `src/media.ts` | The 2.8 requests: the probes, the pending upload, the writer's deliveries, the independent reply check, the observed conflict and the report row of the second account's create |
 | `src/reconcile.ts` | The 2.9 publisher: the intended snapshot, one dispatch and the withheld-reply boundary, the reconciliation read and its one decision, and the retry gate |
+| `src/repair.ts` | The 2.10 publisher and reader: the intended blob delivery, one fresh read and its decision, the two exact missing-blob responses, the dispatch check and one repair sequence. No filesystem access |
+| `src/disk.ts` | The 2.10 harness: the run-root claim, the simulated disk loss of one file and the operator's restoration |
+| `src/rundir.ts` | Creates and removes a run directory, for the outer command and the disk tests |
 | `src/witness.ts` | The only module that names the witness or the vectors by path |
 | `test/controls.test.ts`, `test/control.ts` | The 2.5 control table and the local server |
 | `test/blob.test.ts` | The 2.6 control table: upload descriptors, records before download, downloads, and failures after a recovery |
 | `test/size.test.ts` | The 2.7 control table: exact export, the selection writer, upload outcomes and Maximum downloads |
 | `test/media.test.ts` | The 2.8 controls: upload replies, the first account's probes and Marked, the second account's pending upload and conflict, and its report row |
 | `test/retry.test.ts` | The 2.9 controls: an uncertain create read at a second service, every row of the retry table, a withheld acknowledgment, reads after a successful recovery, the retry gate and the byte comparison |
+| `test/repair.test.ts` | The 2.10 controls: the repair cases, each missing-blob response and refusal, both conflicts before and after the upload, the dispatch check, caller buffer reuse and a later restoration by another party |
+| `test/disk.test.ts` | The 2.10 disk guard in disposable directories: symlinks, changed bytes, extra links, unsafe components, the run-root claim, an occupied restore path and cleanup after a failed run |
 | `test/isolation.test.ts` | Host refusals and cleanup after timeouts, signals or a broken output pipe |
-| `test/mutations.ts` | The nineteen named mutations |
+| `test/mutations.ts` | The twenty-three named mutations |

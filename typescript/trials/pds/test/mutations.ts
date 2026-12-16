@@ -1,6 +1,7 @@
 // The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", the three of
 // docs/alg2/2-6-signed-blob.md, the six of docs/alg2/2-7-server-size.md, the two of
-// docs/alg2/2-8-media.md and the four of docs/alg2/2-9-inline-retry.md. Each runs in a
+// docs/alg2/2-8-media.md, the four of docs/alg2/2-9-inline-retry.md and the four of
+// docs/alg2/2-10-blob-repair.md. Each runs in a
 // disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
 // checkout's witness by absolute URL, one exact text in the copy is replaced, and its named control runs
 // under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
@@ -162,6 +163,34 @@ const MUTATIONS: readonly Mutation[] = [
     to: "",
     control: "unequal member bytes at the intended record CID conflict through the same decision",
   },
+  {
+    name: "upload after a known removal",
+    file: "src/repair.ts",
+    from: 'if (state.removal !== "none") return { allowed: false, reason: "removed" }; // MUTATION:upload-after-removal',
+    to: "",
+    control: "a known removal at dispatch: zero uploads",
+  },
+  {
+    name: "claim success from a matching upload alone",
+    file: "src/repair.ts",
+    from: "  // MUTATION:upload-is-success",
+    to: '  return finish("satisfied", "upload", "matching upload", { dispatch, upload });',
+    control: "a matching upload, the same verified record, the download still unavailable: unresolved, Proof pending",
+  },
+  {
+    name: "use the old descriptor after the upload",
+    file: "src/repair.ts",
+    from: "const second = await observe(resolve, intended, work); // MUTATION:old-descriptor",
+    to: "const second = { settled: judgeDownload(intended, first.fetched!.delivery, first.fetched!.evidence, await observeDownload(resolve(intended.did)!, intended), work) };",
+    control: "after a matching upload, Marked's record at Large's key: conflict, member-mismatch kept, no blob request",
+  },
+  {
+    name: "upload again after the second failed download",
+    file: "src/repair.ts",
+    from: "return decided; // MUTATION:repair-again",
+    to: 'if (decided.second?.missing !== null) { const again = await uploadBlob(dispatch.port, session, asMember(intended), work); const third = await observe(resolve, intended, work); return finish(third.settled.outcome, "second-read", third.settled.reason, { dispatch, upload: again, second: third.settled, read: third.settled.read }); } return decided;',
+    control: "a second missing blob permits no second upload: one upload, two reads",
+  },
 ];
 
 function sourceDigest(): string {
@@ -231,7 +260,7 @@ for (const m of MUTATIONS) {
     ok &&= named && !result.timedOut;
     console.log(
       `mutant "${m.name}": ${named ? "KILLED" : "SURVIVED"} exit=${result.exit} timedOut=${result.timedOut}\n` +
-        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads|upload replies|first account|second account|the second account's report|an uncertain create of A|a withheld acknowledgment|the retry gate|one decision for every read)/.test(f)).join(" | ")}`,
+        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads|upload replies|first account|second account|the second account's report|an uncertain create of A|a withheld acknowledgment|the retry gate|one decision for every read|repair cases|the first read decides the offer|the dispatch check|one decision for every blob read)/.test(f)).join(" | ")}`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

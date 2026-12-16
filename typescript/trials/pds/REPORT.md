@@ -1,4 +1,260 @@
-# Run report · trials 2.5 to 2.9
+# Run report · trials 2.5 to 2.10
+
+## 2.10 · Blob repair
+
+Opus 5.5 recorded these runs on 2026-12-16 on Linux (WSL2, kernel
+6.18). The base is `alg2` at `fe8c6968`. Versions, install, disk
+storage, namespace, identity stand-in, deadlines and secrets policy
+are those of 2.9. Before each install the project directory was
+verified as an absolute path inside this worktree, with its own
+`package.json` and `package-lock.json` naming the expected package.
+npm ran only with `--prefix` set to that directory. The trial install
+used `npm ci --ignore-scripts`, exit 0. better-sqlite3 was built
+offline as the README says, exit 0. `npm audit signatures`: 404
+verified registry signatures and 164 verified attestations. No new
+dependency, no witness change and no shared vector change. The report
+holds no token, password, private key or raw account response. The
+DIDs belong to accounts destroyed with their runs.
+
+### Two settings, two runs each, from clean state
+
+`npm run trial -- --runs 2`: exit 0 in 11 s. All four settings passed
+and cleaned up: directory removed, no process left. Before and after
+the runs no trial process or run directory existed.
+
+| Setting | Checks | Requests after startup | Elapsed, service start |
+|---|---|---|---|
+| default | 61: the 47 of 2.9 and the 14 below | 32, exactly the expected list | 2.6 s, 1.5 s; then 2.9 s, 1.8 s |
+| raised | 27, unchanged | 12, exactly the expected list | 2.6 s, 1.5 s; then 2.5 s, 1.5 s |
+
+**A first attempt failed in a 2.7 step.** The first `--runs 2` of
+the initial build failed in run 1, default setting, before any 2.8 or
+2.10 request. The service took 39.4 s to start, against about 1.5 s
+otherwise. The 8,388,608-octet Maximum upload then ended with
+`EPIPE` 3 ms after it started, before any response head: the
+`interrupted` outcome, not the predicted complete HTTP 413. The run
+failed closed at `refuse Maximum`: no create, no retry, no later
+request. The other three settings of that command passed and every
+run cleaned up. The load average was 4.2 just before the next attempt,
+which passed in full (the table above). The service may have closed
+the connection during the write. The client saw no response head,
+so the cause and HTTP status are unknown. Astra kept this as the
+first observed interruption on the real service. That command failed.
+The default size check still requires a complete 413 and the expected
+error name. A later run cannot supply that missing evidence.
+
+### The intent and the disk fault
+
+Before any 2.10 request the publisher fixed the intended delivery for
+the first account's DID: collection `pub.rhizomatic.object2p1`, key
+`a1e6c5f6…31c6`, record CID `bafyreihp3lnh…g4ali`, raw CID
+`bafkreifb43c7…tjryy`, 32,769 octets, and an owned copy of the bytes.
+These equal the §5 literals. The 2.6 selection Proof + Large still
+gave the 32,970-octet file with no request.
+
+When the run started, `inner.ts` claimed its run directory: absolute,
+no symlink, a real directory of mode 0700 owned by the run's user,
+named by the outer prefix, and empty. After 2.8 the harness moved
+aside `<run>/pds/blobs/<first DID>/<raw CID>` into
+`<run>/held-<16 hex>`. Every directory on the path was real, on the
+root's device and at its own real path. The file was regular, with
+one link and the exact 32,769 octets. The move was an exclusive hard
+link into the hold, then the removal of the original name. Nothing
+else changed.
+
+### The seven requests, as observed
+
+The same in both runs. Octets exclude headers. Each getBlob had a
+32,769-octet ceiling, every other response 1 MiB. Each getRecord
+used the path without a CID query. Each getBlob used the DID and
+raw CID. The one write was the upload in the first account's session.
+
+| # | Request | Status | Sent / received | Decision |
+|---|---|---|---|---|
+| 1 | getRecord Large | 200 | 0 / 403 | The exact record at the intended CID: `blob-unavailable` without bytes, so one getBlob. |
+| 2 | getBlob Large | **400** | 0 / 53 | Complete, `application/json; charset=utf-8`, `InvalidRequest`, message `Blob not found` (14 characters). Repair offered. Proof stays pending. |
+| 3 | uploadBlob Large | 200 | 32,769 / 154 | Dispatch admitted: continuing permission, the exact delivery, the bound service and the first account's session. The reply equals the 2.6 bytes, `application/octet-stream`, size 32,769. Still no delivery. |
+| 4 | getRecord Large | 200 | 0 / 403 | Same record, same SHA-256 as request 1. |
+| 5 | getBlob Large | **400** | 0 / 53 | The same 53 octets (SHA-256 `f5d50b3c…dad5`). The repair is **unresolved** at `second-read`. Proof stays pending. |
+| | *operator* | | | The held file is linked back exclusively, then the hold is removed. A separate intervention, recorded after the unresolved outcome. |
+| 6 | getRecord Large | 200 | 0 / 403 | Same record. A new read with no upload permission. |
+| 7 | getBlob Large | 200 | 0 / 32,769 | `application/octet-stream`, SHA-256 equal to the key. Satisfied. |
+
+The locked service behaved as its source predicted. The disk store's
+reader turned the missing file into a generic `InvalidRequest`. The
+upload found the blob's existing row with no temporary key, so it
+neither recorded the new temporary key nor promoted it, and the
+permanent file stayed missing. The matching descriptor said nothing
+about delivery. Only the operator's restoration made the bytes
+available again.
+
+Proof with the first or second read gave no body, no signer, author
+null, one pending proof, one gap and no file. Proof with read 6–7 gave
+K alone, author true, export status `exact` and the 32,970 octets with
+SHA-256 `efefd01f…2d583`. Its sources are Proof and Large at the first
+DID, with the download's DID and raw CID. Inclusion stays
+`unproven`. After requests 6–7 the repair attempt was still
+`unresolved` at `second-read`, deeply frozen, and its serialized
+report was byte-equal to the one recorded before the restoration. The
+2.6 selection still gave the same file.
+
+### Calls, timings and work
+
+The seven requests sent 32,769 octets and received 34,238. Each took
+3 to 7 ms. The repair sequence, requests 1–5 and the copies of the
+snapshot at dispatch, framed 1,787 octets and 93 items, copied
+67,618, hashed 33,183 and retained 33,147. It compared and verified
+nothing, because no read admitted a member. The later read framed
+33,826 octets and 73 items, copied 66,578, hashed 65,814, decoded one
+body and made one 32,769-octet byte comparison. Recovering Proof with
+that read verified the proof twice (receive and export) and decoded
+two bodies. Work stays linear in the transferred octets plus the
+fixed member and proof checks.
+
+The disk work is kept apart. The claim made one lstat, one realpath
+and one directory read. The hold made 9 lstat and 5 realpath calls,
+opened the file once, read, hashed and compared 32,769 octets, made
+one directory, one link and one unlink, in about 1 ms. The restoration
+made 9 lstat and 5 realpath calls, opened two files, read and compared
+65,538 octets, made one link, one unlink and one directory removal, in
+under 0.5 ms. The full JSON report holds every request, check, read,
+dispatch decision and recovery in order.
+
+### Controls on the initial build
+
+`npm test`: 30 host tests and 204 HTTP controls passed. The host tests
+are the 9 isolation tests and 21 disk tests. The HTTP controls are the
+151 of the merged 2.9 head and 53 in `test/repair.test.ts`. The largest
+process used 346 MB. Each control script answers at most a fixed
+number of requests and then drops every connection, so a faulty
+repair cannot loop. Each test checks the actual requests: method,
+exact path and query, the dummy session label, body type, the exact
+32,769 upload octets and order.
+
+- Repair cases with no harness intervention. A healthy first download
+  is used with no upload. After `InvalidRequest` with `Blob not found`,
+  and after `BlobNotFound`, one exact upload and one read recover Large
+  and the file. A matching upload with the download still missing is
+  unresolved, and a second missing blob gives no second upload. Upload
+  replies with another media type, size or raw CID, a complete 400
+  refusal and a lost upload response each end the attempt with no
+  further request. After a matching upload, RecordNotFound, no
+  response, an invalid record and a local record limit are unresolved
+  with no getBlob. The size 32770 descriptor and Marked's record are
+  conflicts with `blob-unavailable` and `member-mismatch` kept, and no
+  getBlob. Marked in the download gives `blob-mismatch` and no retry.
+  Access restored by another party lets a later read with no
+  permission supply Large while the attempt stays unresolved and
+  frozen.
+- The first read decides the offer. Both conflicting records give
+  conflict with no getBlob or upload. A failed record read and a local
+  record limit give no upload. With continuing permission, only a
+  complete 400 `InvalidRequest` with message exactly `Blob not found`
+  or a complete 400 `BlobNotFound` permits the one upload. No upload
+  follows `Blob not found.`, `blob not found`, a missing message, an
+  unrelated `InvalidRequest`, an unrelated 400, a 404, a 400 that is
+  not JSON, a redirect, a reset, a truncated 400, Marked, or one extra
+  octet. Message evidence is cut to 200 characters with its full length
+  kept.
+- The dispatch check. A missing binding sends nothing at all. Zero
+  uploads follow a binding that disappears or names another service at
+  dispatch, a session for another DID or account, ended permission, a
+  known removal, permission for another DID or member, and permission
+  withdrawn or a removal learned while the first download is
+  outstanding. Overwriting the caller's buffer, and the copy the
+  snapshot hands out, during the download leaves the uploaded octets
+  exact. A refused sequence leaves nothing that permits a later send:
+  a new sequence reads again first.
+- Unequal member bytes at Large's record CID conflict through the same
+  decision as a real read.
+- The disk guard, in disposable directories under a fresh private
+  parent. Hold then restore moves only the one file and brings back
+  the same inode. No other file changes: path, inode, links, size,
+  time and digest are checked. Nothing moves for a symlinked file,
+  account directory or blob store, changed bytes, one extra octet, a
+  second hard link, a missing file, six unsafe DIDs, bytes without the
+  fixed raw CID, or a run root that is opened up or replaced. The claim
+  refuses a relative, foreign, used, open, symlinked or missing root.
+  Restoration refuses an occupied original path, including a symlink,
+  and a changed held file, and overwrites nothing. A child process
+  that fails after the hold leaves nothing once the outer removal
+  runs. The publisher and reader modules import no filesystem module.
+
+### Mutations on the initial build
+
+`npm run mutations`: exit 0 in 38 s. The baseline copy passed all 204
+HTTP controls, every named control included. All 23 mutants failed
+their named control. None timed out. Each ran outside the repository
+with `--max-old-space-size=512`, at most 4 workers and a 180-second
+timeout. The largest process used 268 MB resident. The checkout's
+sources hashed the same before and after.
+
+| Mutation | Named control that failed |
+|---|---|
+| The 19 of 2.5 to 2.9 | Their named controls, as before |
+| Upload after a known removal | A known removal at dispatch: zero uploads |
+| Claim success from a matching upload alone | A matching upload, the same verified record, the download still unavailable: unresolved, Proof pending |
+| Use the old descriptor after the upload | After a matching upload, Marked's record at Large's key: conflict, member-mismatch kept, no blob request |
+| Upload again after the second failed download | A second missing blob permits no second upload: one upload, two reads |
+
+A separate end-to-end red check ran in a disposable copy outside the
+repository. It restored the held file before the repair. The real
+service then served Large at the first read, the attempt was satisfied
+with no upload, and the run failed at `missing Large` and five later
+checks. The run directory was removed and no process was left.
+
+### The ordinary witness
+
+Under `taskset -c 0-3`, with no witness edit, each install verified
+and run with an absolute `--prefix`:
+
+| Node | `npm ci --ignore-scripts` | `npm run check` | Claim runner on `claim.json` |
+|---|---|---|---|
+| v24.0.0 (npm 11.3.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, output SHA-256 prefix `1a248a8d94e08265` |
+| v24.14.0 (npm 11.9.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, byte-identical output |
+
+### Integration checks
+
+On `00d41d74`, Astra served a 400 with two meanings for the error
+name, one escaped, and separately a 400 with conflicting messages.
+Each caused an upload because JSON parsing kept the last value.
+The client now requires unique top-level names before interpreting
+an error. Both controls counted zero uploads after the fix. A third
+control with an escaped name, nested fields and punctuation in a
+string still produced one exact upload. The trial requires one
+JSON media type on either response that can lead to an upload.
+
+The trial typecheck, 30 host tests and 207 HTTP controls passed.
+All 23 mutations failed their named controls within the limits.
+Astra repeated both settings twice. All four passed and cleaned up.
+In each default run, an independent reconstruction matched the
+three record reply digests, both missing-file replies, the matching
+upload reply, the recovered body and the signed file. The earlier
+repair stayed unresolved. The harness now stops before the disk
+fault on a fixture mismatch and reuses the one digest it charges
+for checking the file before the move.
+
+### What this does not show
+
+The loss of stored bytes was simulated: the harness moved one file
+aside inside this run. It was not a disk fault, a deletion, a
+takedown or an outage. One service build answered. Other servers and
+blob stores may differ, and no response here proves deletion or
+grants permission. Continuing permission, the intent's state and the
+removal premise are explicit inputs. The later successful read shows
+what the service returned after an operator restored the file, not
+that the upload restored it. The service code suggests the upload
+leaves a temporary file. The trial did not inspect that file. The binding is
+fixed, both accounts are on one host and inclusion stays unproven.
+The publisher and reader modules load the fixture module, which reads
+the shared vectors, but the repair path itself reads no file.
+
+### Cleanup
+
+Each run removed its directory and left no process. The mutation
+copies, the red-check copy, the disk-test directories and the scratch
+files of these runs were deleted. The trial `node_modules` and the
+native build stay in the worktree for review.
 
 ## 2.9 · Inline reconciliation
 
@@ -93,8 +349,9 @@ attempt, settlement and recovery in order.
 
 ### Controls
 
-`npm test`: 9 isolation tests and 145 HTTP controls passed, 38 more
-than 2.8. The largest process used 348 MB. The new controls run in
+`npm test` on the first build: 9 isolation tests and 145 HTTP
+controls passed, 38 more than 2.8. The merged head passed 151 (see
+Integration checks). The largest process used 348 MB. The new controls run in
 `test/retry.test.ts` and `test/media.test.ts` through the trial's own
 publisher, reconciliation read, retry gate and report row. A write
 control server and a read control server stand for two services. The
@@ -143,8 +400,9 @@ and exact body.
 
 ### Mutations
 
-`npm run mutations`: exit 0 in 30 s. The baseline copy passed all 145
-HTTP controls, every named control included. All 19 mutants failed their named control. None timed
+`npm run mutations` on the first build: exit 0 in 30 s. The baseline
+copy passed all 145 HTTP controls of that build, every named control
+included. The merged head passed 151. All 19 mutants failed their named control. None timed
 out. Each ran outside the repository with `--max-old-space-size=512`,
 at most 4 workers and a 180-second timeout. The largest process used
 243 MB resident. The checkout's sources hashed the same before and
