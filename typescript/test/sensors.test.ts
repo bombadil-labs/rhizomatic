@@ -578,7 +578,7 @@ describe("signed and optional results", () => {
     const r = new ExpressionWork();
     evaluate(mul(add(lit(Num(1, 6)), lit(Num(1, 3))), lit(Num(1))), r);
     assert.equal(r.productUnits, widthCharge(1, 1));
-    // 256/255 − 1/255 = 1: the raw 255/255 reduces to one octet over one.
+    // 256/255 − 1/255 = 1. The cross products give 65,025/65,025 before reduction.
     const s = new ExpressionWork();
     evaluate(mul(sub(lit(Num(256, 255)), lit(Num(1, 255))), lit(Num(1))), s);
     assert.equal(s.productUnits, widthCharge(1, 1));
@@ -782,8 +782,8 @@ describe("one arithmetic allowance for all four tags", () => {
         assert.equal(m.arithmeticUnits, 1_048_576, name);
         assert.equal(m.productUnits, 0, name);
         const sign = tag === "add" ? 1n : -1n;
-        // Over the common denominator X(256)+1. The numerator need not be coprime to it:
-        // 256^771 ± 1 and 256^255 + 1 share 256^3 + 1, since gcd(771, 255) = 3. Reduce here.
+        // Factor X(252) out of the numerator over the common denominator 256^255 + 1.
+        // The sum shares the factor 256^3 + 1 with this denominator. The difference is coprime.
         const expected = name === "F, G" ? ratio(X(1023) + sign * X(252), X(256) + 1n) : ratio(X(252) + sign * X(1023), X(256) + 1n);
         same(v, expected, name);
         report(t, `${tag} ${name}`, m, ` ${ms.toFixed(2)} ms unmetered`);
@@ -831,6 +831,31 @@ describe("one arithmetic allowance for all four tags", () => {
     assert.equal(m.arithmeticUnits, 1_048_576);
     // div, mul, two literals and the zero literal.
     assert.equal(m.executed, 5);
+  });
+
+  test("division by zero needs one remaining unit before it can construct None", () => {
+    // Reducing R's numerator width from 704 to 703 saves 256 + 768 units.
+    const numerator = mul(lit(L(32)), lit(Num(X(703), X(512) + 1n)));
+    const quotient = (w: number) => {
+      const t = lit(Time(X(w)));
+      return div(numerator, sub(t, t));
+    };
+    const m = new ExpressionWork();
+    const plan = checked(quotient(1022), undefined, [], m);
+    assert.equal(m.inferredNodes, 2);
+    same(run(plan, undefined, [], m), make(option(num), none));
+    assert.equal(m.productUnits, 1_047_552);
+    assert.equal(m.arithmeticUnits, 1_047_552 + 1023 + 1);
+    assert.equal(m.constructedNodes, 3);
+
+    const spent = new ExpressionWork();
+    stops(quotient(1023), spent);
+    assert.equal(spent.arithmeticUnits, 1_047_552 + 1024);
+    assert.equal(spent.constructedNodes, 0);
+
+    const present = new ExpressionWork();
+    same(evaluate(div(lit(Num(0)), lit(Num(1))), present), make(option(num), someN(0)));
+    assert.equal(present.constructedNodes, 4);
   });
 
   test("a left stop never runs the right operand; a right stop follows the left", () => {

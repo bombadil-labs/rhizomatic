@@ -1713,7 +1713,7 @@ export class ExpressionWork {
    * occurrences, including the Option wrapper where present. */
   get inferredNodes() { return this.#inferredNodes; }
   /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
-   * injected Targets, Some and None, including a quotient's. */
+   * injected Targets, Some and None. This includes Options returned by division. */
   get constructedNodes() { return this.#constructedNodes; }
   /** Pairs a join has formed, each counted as it is built, including in a run that then stops.
    * A join that stops at its size bound forms none. */
@@ -2223,21 +2223,11 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       result = node(X_LOCAL, c.binderTypes[at]!, [], at);
       break;
     }
-    case "mul": {
-      // docs/alg2/3-12-product.md: both operands Number, the result Number. No arithmetic here.
-      arity(3);
-      const left = compile(c, syntax[1], level + 1);
-      const right = compile(c, syntax[2], level + 1);
-      if (left.ty.k !== NUMBER.k || right.ty.k !== NUMBER.k) throw new Invalid();
-      result = node(X_MUL, NUMBER, [left, right]);
-      break;
-    }
+    case "mul":
     case "add":
     case "sub":
     case "div": {
-      // docs/alg2/3-13-sensors.md: two Numbers give Number for add and sub and Option(Number) for
-      // div. Only sub also takes two Times and gives Number. No mixed operands, no conversion and
-      // no arithmetic here.
+      // Only subtraction accepts two Times. Division wraps the result in Option(Number).
       arity(3);
       const left = compile(c, syntax[1], level + 1);
       const right = compile(c, syntax[2], level + 1);
@@ -2247,9 +2237,12 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       }
       if (left.ty.k !== NUMBER.k || right.ty.k !== NUMBER.k) throw new Invalid();
       // The Option result is a constructed value, counted as `some` and `extract` count theirs.
-      result = tag === "div"
-        ? constructed(c, optionOf(NUMBER), [left, right], X_DIV)
-        : node(tag === "add" ? X_ADD : X_SUB, NUMBER, [left, right]);
+      if (tag === "div") {
+        result = constructed(c, optionOf(NUMBER), [left, right], X_DIV);
+      } else {
+        const op = tag === "add" ? X_ADD : tag === "sub" ? X_SUB : X_MUL;
+        result = node(op, NUMBER, [left, right]);
+      }
       break;
     }
     default:
@@ -2298,7 +2291,7 @@ export function runExpression(
   const params = placeBindings(vm, meter, decls, supplied);
   if (params === undefined) return refused;
   // A standalone expression has no step or component allowance, only its own arithmetic allowance.
-  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, products: freshProducts() };
+  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic() };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
 
@@ -2364,16 +2357,16 @@ export const MAX_ARITHMETIC_UNITS = 1_048_576;
 export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
 /** The remaining arithmetic units of one public run. */
-interface Products {
+interface ArithmeticBudget {
   units: number;
 }
 
-function freshProducts(): Products {
+function freshArithmetic(): ArithmeticBudget {
   return { units: MAX_ARITHMETIC_UNITS };
 }
 
 /** Shared by every row and comparison of one operation. Meters only accumulate work. */
-interface RunBudget extends Products {
+interface RunBudget extends ArithmeticBudget {
   steps: number;
   components: number;
 }
@@ -2390,7 +2383,7 @@ interface Env {
   readonly xm: ExpressionWork;
   readonly budget: RunBudget | undefined;
   /** The arithmetic allowance of this public run: the operation budget itself when there is one. */
-  readonly products: Products;
+  readonly arithmetic: ArithmeticBudget;
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
@@ -2547,7 +2540,7 @@ function evaluate(env: Env, n: Node): P {
  * come from a true charge above 2^53, far above the allowance, so the comparison is exact.
  */
 function reserve(env: Env, charge: number): void {
-  const allowance = env.products;
+  const allowance = env.arithmetic;
   if (!Number.isSafeInteger(charge) || charge > allowance.units) {
     throw new ExecutionLimit(`a run exceeds ${MAX_ARITHMETIC_UNITS} arithmetic units`);
   }
@@ -2606,8 +2599,8 @@ function sum(env: Env, x: Num, y: Num, subtract: boolean): Num {
 /**
  * The exact quotient (n/m)/(p/q), or undefined for None exactly when p is zero
  * (docs/alg2/3-13-sensors.md). A zero divisor reserves one unit. Otherwise reserve
- * a·d + b·c + (a + d)·(b + c) from the widths of n·q and m·p, the reciprocal's widths before sign
- * normalization, then form n·q over m·p, move the sign to the numerator and reduce.
+ * a·d + b·c + (a + d)·(b + c) using the input widths before cancellation.
+ * Then form n·q over m·p, move the sign to the numerator and reduce.
  */
 function quotient(env: Env, x: Num, y: Num): Num | undefined {
   if (y.n === 0n) {
@@ -3225,7 +3218,7 @@ const NO_PAIRS = Object.freeze({ pairLeft: Object.freeze([]), pairRight: Object.
 const NO_EXPANSION = Object.freeze({ selected: Object.freeze([]), bounds: Object.freeze([]), origins: Object.freeze([]) });
 
 function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
-  return { row, params, locals: [], xm, budget, products: budget };
+  return { row, params, locals: [], xm, budget, arithmetic: budget };
 }
 
 function resultLimit(total: number): void {
@@ -3889,7 +3882,7 @@ export function runValues(
   resultLimit(typeNodes(vals.result) + 1);
   const budget = freshBudget();
   // No current row. Each Some arm pops its own binding, so one environment serves every expression.
-  const env: Env = { row: undefined, params, locals: [], xm: meter, budget, products: budget };
+  const env: Env = { row: undefined, params, locals: [], xm: meter, budget, arithmetic: budget };
   const rows: P[] = [];
   for (const root of vals.roots) rows.push(evaluate(env, root));
   const { output, contributors, total } = coalesce(vals.row, vals.result, rows, meter, budget);
