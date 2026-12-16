@@ -12,7 +12,6 @@ import {
   ASSERTION_DOMAIN,
   bound,
   checkSize,
-  ExecutionLimit,
   GENERATION,
   PROFILE,
   readHead,
@@ -21,14 +20,14 @@ import {
   type DecodeRefusal,
 } from "./assertion.ts";
 import { checkProof, checkShape, proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "./proof.ts";
-import { compareBytes, equal, stableBytes, Work } from "./restricted.ts";
+import { compareBytes, equal, stableBytes, Work, Writer } from "./restricted.ts";
 
 export { Work } from "./restricted.ts";
 
 export const FILE_DOMAIN = "rhizomatic.file";
 
 /** The domains of 16 §2 whose standalone checks belong to later chapters. */
-export const UNIMPLEMENTED_DOMAINS: readonly string[] = [
+const UNIMPLEMENTED_DOMAINS: readonly string[] = [
   "rhizomatic.value",
   "rhizomatic.request",
   "rhizomatic.program",
@@ -99,12 +98,6 @@ export type ReceiveResult =
     }
   | { readonly ok: false; readonly reason: "identity-conflict"; readonly file: null; readonly member: null };
 
-const ascii = (text: string): number[] => [...Buffer.from(text, "ascii")];
-/** 02 §4: an encoding of 2^61 octets or more is out of the SHA-256 message domain. */
-const MAX_OCTETS = 2 ** 61;
-/** The fixed head of every file: four fields, the domain, generation 2 and the profile. */
-const FILE_HEAD = Uint8Array.from([0x84, 0x6f, ...ascii(FILE_DOMAIN), GENERATION, 0x69, ...ascii(PROFILE)]);
-
 // ---------------------------------------------------------------------------------------------
 // 16 §1: the envelope
 
@@ -118,11 +111,8 @@ export function encodeFile(
   work: Work = new Work(),
 ): { readonly bytes: Uint8Array; readonly digest: Uint8Array } {
   if (!Array.isArray(members)) throw new TypeError("the members must be an array");
-  const stable = members.map((member: unknown) => {
-    if (!(member instanceof Uint8Array)) throw new TypeError("each member must be a Uint8Array");
-    if (member.length === 0) throw new TypeError("a member must not be empty");
-    return stableBytes(member);
-  });
+  const stable = snapshotList(members, work);
+  if (stable.some((member) => member.length === 0)) throw new TypeError("a member must not be empty");
   const bytes = writeSet(distinct(stable, work), work);
   work.hashed += bytes.length;
   return { bytes, digest: sha256(bytes) };
@@ -140,37 +130,26 @@ function distinct(items: readonly Uint8Array[], work: Work): Uint8Array[] {
 
 /** The envelope of members already sorted and distinct, written into one buffer. */
 function writeSet(sorted: readonly Uint8Array[], work: Work): Uint8Array {
-  let size = FILE_HEAD.length + headSize(sorted.length);
-  for (const member of sorted) {
-    size += headSize(member.length) + member.length;
-    if (size >= MAX_OCTETS) throw new ExecutionLimit("the encoding reaches 2^61 octets");
-  }
-  const out = new Uint8Array(size);
-  out.set(FILE_HEAD);
-  let at = writeHead(out, FILE_HEAD.length, 4, sorted.length);
-  for (const member of sorted) {
-    at = writeHead(out, at, 2, member.length);
-    out.set(member, at);
-    at += member.length;
-  }
-  work.copied += size;
-  return out;
+  const writer = new Writer();
+  writer.head(4, 4).text(FILE_DOMAIN).head(0, GENERATION).text(PROFILE).head(4, sorted.length);
+  for (const member of sorted) writer.stableBstr(member);
+  const bytes = writer.finish();
+  work.copied += bytes.length;
+  return bytes;
 }
 
-function headSize(n: number): number {
-  return n < 24 ? 1 : n < 0x100 ? 2 : n < 0x10000 ? 3 : n < 0x100000000 ? 5 : 9;
-}
-
-function writeHead(out: Uint8Array, at: number, major: number, n: number): number {
-  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
-  const top = major << 5;
-  const size = headSize(n);
-  if (size === 1) out[at] = top | n;
-  else if (size === 2) (out[at] = top | 24), view.setUint8(at + 1, n);
-  else if (size === 3) (out[at] = top | 25), view.setUint16(at + 1, n);
-  else if (size === 5) (out[at] = top | 26), view.setUint32(at + 1, n);
-  else (out[at] = top | 27), view.setBigUint64(at + 1, BigInt(n));
-  return at + size;
+// Reading a later array entry can run caller code. Take ownership of each value as it arrives.
+function snapshotList(items: readonly Uint8Array[], work: Work): Uint8Array[] {
+  const copies: Uint8Array[] = [];
+  const count = items.length;
+  for (let i = 0; i < count; i++) {
+    const item = items[i];
+    if (!(item instanceof Uint8Array)) throw new TypeError("each entry must be a Uint8Array");
+    checkSize(item);
+    copies.push(new Uint8Array(item));
+    work.copied += item.length;
+  }
+  return copies;
 }
 
 /**
@@ -287,18 +266,17 @@ export function exportClaim(
   work: Work = new Work(),
 ): ExportResult {
   if (!(bodyBytes instanceof Uint8Array)) throw new TypeError("the body must be a Uint8Array");
-  if (!Array.isArray(proofs) || !proofs.every((proof: unknown) => proof instanceof Uint8Array)) {
-    throw new TypeError("the proofs must be an array of Uint8Arrays");
-  }
   checkSize(bodyBytes);
-  const body = stableBytes(bodyBytes);
+  const body = new Uint8Array(bodyBytes);
+  work.copied += body.length;
   const head = readHead(body, work);
   if (!head.ok || head.domain !== ASSERTION_DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
   const accepted = acceptBody(body, head.reader, head.count, work);
   if (!accepted.ok) return { ok: false, reason: "invalid-body" };
 
-  const selection = distinct(proofs.map(stableBytes), work);
+  if (!Array.isArray(proofs)) throw new TypeError("the proofs must be an array");
+  const selection = distinct(snapshotList(proofs, work), work);
   let author = false;
   for (const proof of selection) {
     const check = checkProof(accepted.ref, accepted.body.author, proof, work);
@@ -353,17 +331,14 @@ export class BodyIndex {
  * each distinct proof once, against the body found there. The caller keeps the deliveries.
  */
 export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work: Work = new Work()): ReceiveResult {
-  if (!Array.isArray(files) || !files.every((file: unknown) => file instanceof Uint8Array)) {
-    throw new TypeError("the files must be an array of Uint8Arrays");
-  }
   if (!(ref instanceof Uint8Array) || ref.length !== 32) throw new TypeError("the requested Ref must be 32 octets");
   const wanted = new Uint8Array(ref);
-  for (const file of files) checkSize(file);
+  if (!Array.isArray(files)) throw new TypeError("the files must be an array");
 
   const bodies = new BodyIndex(work);
   const proofs = new Map<string, Map<string, { bytes: Uint8Array; shape: ProofShapeOk }>>();
   for (let i = 0; i < files.length; i += 1) {
-    const file = readStable(stableBytes(files[i]!), undefined, work);
+    const file = readFile(files[i]!, undefined, work);
     if (!file.ok) {
       return { ok: false, reason: file.reason as Exclude<FileRefusal, "address-mismatch">, file: i, member: null };
     }

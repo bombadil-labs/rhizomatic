@@ -20,7 +20,6 @@ import {
   readFile,
   receiveClaim,
   Unimplemented,
-  UNIMPLEMENTED_DOMAINS,
   Work,
   type ReceiveResult,
 } from "../src/file.ts";
@@ -385,7 +384,6 @@ describe("members under 16 §2", () => {
     h(`83 ${hx(Uint8Array.of(0x60 + domain.length))} ${text(domain)} ${generation} 69 707265766965772e31`);
 
   test("all ten recognized but unimplemented domains: a capability error, or unsupported with a wrong binding", () => {
-    assert.equal(UNIMPLEMENTED_DOMAINS.length, 10);
     for (const domain of [
       "rhizomatic.value",
       "rhizomatic.request",
@@ -547,6 +545,27 @@ describe("export of one signed claim under 16 §3", () => {
     assert.equal(exported(P, [P]), "invalid-encoding");
   });
 
+  test("a refused body never reads the selection", () => {
+    const proofs = [P];
+    Object.defineProperty(proofs, 0, { get: () => assert.fail("read after body refusal") });
+    assert.equal(exported(h("00"), proofs), "invalid-encoding");
+  });
+
+  test("export writes the body it checked even if reading the selection changes the input", () => {
+    const body = new Uint8Array(A);
+    const proofs = [P];
+    let reads = 0;
+    Object.defineProperty(proofs, 0, {
+      get() {
+        reads++;
+        body[0] = 0;
+        return P;
+      },
+    });
+    assert.equal(exported(body, proofs), hx(CLAIM));
+    assert.equal(reads, 1);
+  });
+
   test("an export is reproducible from a receipt: the body and verified proofs suffice", () => {
     const result = received([ALL_THREE]);
     assert.ok(result.ok && result.body !== null);
@@ -683,6 +702,14 @@ describe("receive and resolve one Ref", () => {
     assert.deepEqual(portable(received([PROOF_ONLY, fileOf(genP3(), A)])), ["unsupported", 1, 0]);
     assert.deepEqual(portable(received([fileOf(P, A.subarray(0, 77))])), ["invalid-encoding", 0, 1]);
     assert.deepEqual(portable(received([fileOf(cat("87", hx(P).slice(2), "f6"))])), ["invalid-proof", 0, 0]);
+  });
+
+  test("a refused delivery never reads a later file", () => {
+    for (const first of [h("00"), fileOf(h("00"))]) {
+      const files = [first, CLAIM];
+      Object.defineProperty(files, 1, { get: () => assert.fail("read after delivery refusal") });
+      assert.deepEqual(portable(received(files)), ["invalid-encoding", 0, first.length === 1 ? null : 0]);
+    }
   });
 
   test("misuse throws", () => {

@@ -5,7 +5,9 @@
 // returned reason. A host limit or a misuse of the API throws and has no semantic result.
 
 import { createHash } from "node:crypto";
-import { equal, framed, Reader, stableBytes, Work } from "./restricted.ts";
+import { equal, ExecutionLimit, framed, MAX_OCTETS, Reader, stableBytes, Work, Writer } from "./restricted.ts";
+
+export { ExecutionLimit } from "./restricted.ts";
 
 /** The only supported generation and profile. */
 export const GENERATION = 2;
@@ -59,15 +61,7 @@ export type DecodeResult =
   | { readonly ok: true; readonly body: AssertionBody; readonly ref: Uint8Array }
   | { readonly ok: false; readonly reason: DecodeRefusal };
 
-/** Execution stopped at a host limit. This is not a semantic outcome. */
-export class ExecutionLimit extends Error {
-  override name = "ExecutionLimit";
-}
-
 const DOMAIN = "rhizomatic.assertion";
-/** 02 §4: an encoding of at least 2^61 octets lies outside the SHA-256 message domain. */
-const MAX_OCTETS = 2 ** 61;
-const TWO_64 = 1n << 64n;
 const KINDS = [
   "bool",
   "number",
@@ -94,7 +88,6 @@ const TARGET_FIELDS: Readonly<Record<Target["kind"], readonly string[]>> = {
   external: ["kind", "locator", "scheme", "version"],
   occurrence: ["address", "kind", "position"],
 };
-const utf8 = new TextEncoder();
 
 // ---------------------------------------------------------------------------------------------
 // Encoding
@@ -245,67 +238,6 @@ function reduced(n: bigint, d: bigint): boolean {
   let b = d;
   while (b !== 0n) [a, b] = [b, a % b];
   return a === 1n;
-}
-
-/** Collects output chunks and copies them once. Every chunk is a fresh copy of its source. */
-class Writer {
-  private readonly chunks: Uint8Array[] = [];
-  private size = 0;
-
-  private push(chunk: Uint8Array): this {
-    this.chunks.push(chunk);
-    this.size += chunk.length;
-    if (this.size >= MAX_OCTETS) throw new ExecutionLimit("the encoding reaches 2^61 octets");
-    return this;
-  }
-
-  /** A head with the shortest argument. */
-  head(major: number, argument: number | bigint): this {
-    const m = BigInt(argument);
-    const top = major << 5;
-    if (m < 24n) return this.push(Uint8Array.of(top | Number(m)));
-    const width = m < 0x100n ? 1 : m < 0x10000n ? 2 : m < 0x100000000n ? 4 : 8;
-    const chunk = new Uint8Array(1 + width);
-    chunk[0] = top | (24 + Math.log2(width));
-    for (let i = 0, v = m; i < width; i += 1, v >>= 8n) chunk[width - i] = Number(v & 0xffn);
-    return this.push(chunk);
-  }
-
-  simple(octet: number): this {
-    return this.push(Uint8Array.of(octet));
-  }
-
-  text(value: string): this {
-    const bytes = utf8.encode(value);
-    return this.head(3, bytes.length).push(bytes);
-  }
-
-  bstr(value: Uint8Array): this {
-    return this.head(2, value.length).push(new Uint8Array(value));
-  }
-
-  integer(z: bigint): this {
-    const negative = z < 0n;
-    const m = negative ? -1n - z : z;
-    if (m < TWO_64) return this.head(negative ? 1 : 0, m);
-    let hex = m.toString(16);
-    if (hex.length % 2 === 1) hex = `0${hex}`;
-    return this.push(Uint8Array.of(negative ? 0xc3 : 0xc2)).bstr(Buffer.from(hex, "hex"));
-  }
-
-  optionalInteger(z: bigint | null): this {
-    return z === null ? this.simple(0xf6) : this.integer(z);
-  }
-
-  finish(): Uint8Array {
-    const bytes = new Uint8Array(this.size);
-    let at = 0;
-    for (const chunk of this.chunks) {
-      bytes.set(chunk, at);
-      at += chunk.length;
-    }
-    return bytes;
-  }
 }
 
 // ---------------------------------------------------------------------------------------------
