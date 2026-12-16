@@ -1,0 +1,810 @@
+// Typed values, one order and set membership: spec/alg2/01-values.md §1 under the local policy of
+// docs/alg2/3-1-typed-keys.md. Abstract values only. No codec: spec/alg2/05-typed-bytes.md §2
+// fixes the type distinctions, and a later decoder must check received order and uniqueness.
+//
+// makeValue checks a fully expanded type and one input of it, then builds an immutable checked
+// value. Sets are sorted once by the value order and keep one of each equal group. sameType,
+// compareValues and memberOf work on checked values only. A semantic refusal is a returned
+// reason. A local limit throws ExecutionLimit with no value or answer. Host errors propagate.
+
+import { reducedWithWidths, width, type Target } from "./assertion.ts";
+import { ExecutionLimit, Work } from "./restricted.ts";
+
+/** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
+export const MAX_TYPE_LEVELS = 128;
+export const MAX_NODES = 65_536;
+/** Each numerator by opposite denominator width product of one Number comparison. */
+export const MAX_COMPARISON_WIDTH = 1_048_576;
+
+/** The ten scalar types take the Target tags, in ascending variant order. */
+export type ScalarKind = Target["kind"];
+
+/** A fully expanded type. Named fields and tuple items are sequences, so duplicates can be seen. */
+export type ValueType =
+  | { readonly kind: ScalarKind }
+  | { readonly kind: "target" }
+  | { readonly kind: "option"; readonly of: ValueType }
+  | { readonly kind: "list"; readonly of: ValueType }
+  | { readonly kind: "set"; readonly of: ValueType }
+  | { readonly kind: "record"; readonly fields: readonly (readonly [string, ValueType])[] }
+  | { readonly kind: "tuple"; readonly items: readonly ValueType[] };
+
+/**
+ * One input of a type. A scalar takes its own Target shape and Target takes any of the ten.
+ * An Option takes None or Some. A list, a set and a tuple take sequences. A named record takes a
+ * sequence of name/value pairs in any order.
+ */
+export type ValueInput =
+  | Target
+  | { readonly kind: "none" }
+  | { readonly kind: "some"; readonly value: ValueInput }
+  | readonly ValueInput[]
+  | readonly (readonly [string, ValueInput])[];
+
+export type Ordering = "less" | "equal" | "greater";
+
+export type MakeResult =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly reason: "invalid-value" };
+export type CompareResult =
+  | { readonly ok: true; readonly order: Ordering }
+  | { readonly ok: false; readonly reason: "ill-typed" };
+export type MemberResult =
+  | { readonly ok: true; readonly member: boolean }
+  | { readonly ok: false; readonly reason: "ill-typed" };
+
+/**
+ * Counts for typed values, kept apart from the ten counters of Work. The fraction budget of a
+ * construction stays on Work: pass the same Work to share one budget across operations.
+ */
+export class ValueWork {
+  readonly #work: Work;
+  #typeNodes = 0;
+  #valueNodes = 0;
+  #typeChecks = 0;
+  #comparisons = 0;
+  #components = 0;
+  #octets = 0;
+  #widths = 0;
+
+  constructor(work: Work = new Work()) {
+    if (!(work instanceof Work)) throw new TypeError("a ValueWork needs a Work");
+    this.#work = work;
+  }
+
+  /** The meter that holds the fraction budget. */
+  get work() { return this.#work; }
+  /** Type and input value occurrences visited by construction, each shared input per appearance. */
+  get typeNodes() { return this.#typeNodes; }
+  get valueNodes() { return this.#valueNodes; }
+  /** Type nodes examined to check that two checked values have the same type. */
+  get typeChecks() { return this.#typeChecks; }
+  /** Element comparisons: one per sort, deduplication or probe step, or compareValues call. */
+  get comparisons() { return this.#comparisons; }
+  /** Value components visited inside those comparisons, the compared elements included. */
+  get components() { return this.#components; }
+  /** Text and byte octets examined, encoded or copied. A buffer or string repeated within one
+   * construction is checked and copied once; its appearances are charged as nodes. */
+  get octets() { return this.#octets; }
+  /** Integer magnitude octets measured at construction and width products of Number comparisons. */
+  get widths() { return this.#widths; }
+
+  toJSON() {
+    return {
+      typeNodes: this.#typeNodes,
+      valueNodes: this.#valueNodes,
+      typeChecks: this.#typeChecks,
+      comparisons: this.#comparisons,
+      components: this.#components,
+      octets: this.#octets,
+      widths: this.#widths,
+      fractions: this.#work.fractions,
+    };
+  }
+
+  static nodes(m: ValueWork, type: number, value: number): void {
+    const total = m.#typeNodes + m.#valueNodes + type + value;
+    if (total > MAX_NODES) throw new ExecutionLimit(`a construction exceeds ${MAX_NODES} expanded nodes`);
+    m.#typeNodes += type;
+    m.#valueNodes += value;
+  }
+  /** Whether n more nodes would still fit, without spending them. */
+  static fits(m: ValueWork, n: number): boolean {
+    return n <= MAX_NODES - m.#typeNodes - m.#valueNodes;
+  }
+  static typeCheck(m: ValueWork): void { m.#typeChecks++; }
+  static comparison(m: ValueWork): void { m.#comparisons++; }
+  static component(m: ValueWork): void { m.#components++; }
+  static octets(m: ValueWork, n: number): void { m.#octets += n; }
+  static widths(m: ValueWork, n: number): void { m.#widths += n; }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The checked representation. Private to this module and never handed out.
+
+const KINDS = [
+  "bool",
+  "number",
+  "text",
+  "bytes",
+  "time",
+  "entity",
+  "ref",
+  "key",
+  "external",
+  "occurrence",
+] as const satisfies readonly ScalarKind[];
+const TARGET = 10;
+const OPTION = 11;
+const LIST = 12;
+const SET = 13;
+const RECORD = 14;
+const TUPLE = 15;
+
+type Ty =
+  | { readonly k: number } // 0–9 scalars, 10 Target
+  | { readonly k: typeof OPTION | typeof LIST | typeof SET; readonly of: Ty }
+  | {
+      readonly k: typeof RECORD;
+      /** Names in ascending unsigned UTF-8 order, their octets and their types. */
+      readonly names: readonly string[];
+      readonly utf8: readonly Uint8Array[];
+      readonly types: readonly Ty[];
+      readonly index: ReadonlyMap<string, number>;
+    }
+  | { readonly k: typeof TUPLE; readonly types: readonly Ty[] };
+
+interface Txt { readonly s: string; readonly u: Uint8Array }
+interface Num { readonly n: bigint; readonly d: bigint; readonly wn: number; readonly wd: number }
+interface Int { readonly z: bigint; readonly w: number }
+interface Byt { readonly media: Txt; readonly contents: Uint8Array }
+interface Occ { readonly address: Uint8Array; readonly position: Int }
+interface Tgt { readonly v: number; readonly p: P }
+interface Some { readonly some: P }
+const NONE: unique symbol = Symbol("None");
+type P = boolean | Num | Txt | Byt | Int | Uint8Array | readonly Txt[] | Occ | Tgt | typeof NONE | Some | readonly P[];
+
+const SCALARS: readonly Ty[] = Array.from({ length: 11 }, (_, k) => Object.freeze({ k }));
+
+let construct: (type: Ty, payload: P) => Value;
+let open: (value: unknown) => { type: Ty; payload: P };
+
+/** One checked value: its full type and canonical contents. Immutable from outside this module. */
+export class Value {
+  readonly #type: Ty;
+  readonly #payload: P;
+  private constructor(type: Ty, payload: P) {
+    this.#type = type;
+    this.#payload = payload;
+    Object.freeze(this);
+  }
+  static {
+    construct = (type, payload) => new Value(type, payload);
+    open = (value) => {
+      if (typeof value !== "object" || value === null || !(#payload in value)) {
+        throw new TypeError("expected a checked Value from makeValue");
+      }
+      const v = value as Value;
+      return { type: v.#type, payload: v.#payload };
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Construction
+
+/** An invalid type or input, thrown inside construction and caught at the boundary. */
+class Invalid {}
+
+const utf8 = new TextEncoder();
+
+/** State of one construction: the meter, the path of open inputs and the per-call copies. */
+class Build {
+  readonly path = new Set<object>();
+  readonly texts = new Map<string, Txt>();
+  readonly buffers = new Map<Uint8Array, Uint8Array>();
+  readonly m: ValueWork;
+  constructor(m: ValueWork) {
+    this.m = m;
+  }
+
+  enter(input: object): void {
+    if (this.path.has(input)) throw new Invalid(); // a cycle
+    this.path.add(input);
+  }
+  leave(input: object): void {
+    this.path.delete(input);
+  }
+
+  /** Well-formed text, encoded once per distinct string in this construction. */
+  text(value: unknown): Txt {
+    if (typeof value !== "string") throw new Invalid();
+    const seen = this.texts.get(value);
+    if (seen !== undefined) return seen;
+    ValueWork.octets(this.m, value.length);
+    if (!value.isWellFormed()) throw new Invalid();
+    const u = utf8.encode(value);
+    ValueWork.octets(this.m, u.length);
+    const t = Object.freeze({ s: value, u });
+    this.texts.set(value, t);
+    return t;
+  }
+
+  /** A private copy, taken once per buffer object in this construction. */
+  bytes(value: unknown): Uint8Array {
+    if (!(value instanceof Uint8Array)) throw new Invalid();
+    const seen = this.buffers.get(value);
+    if (seen !== undefined) return seen;
+    const copy = new Uint8Array(value);
+    ValueWork.octets(this.m, copy.length);
+    this.buffers.set(value, copy);
+    return copy;
+  }
+
+  int(value: unknown): Int {
+    if (typeof value !== "bigint") throw new Invalid();
+    const w = width(value);
+    ValueWork.widths(this.m, w);
+    return { z: value, w };
+  }
+}
+
+/**
+ * Checks a fully expanded type and constructs one value of it (docs/alg2/3-1-typed-keys.md).
+ * The whole type is checked first, then the input in its own order. The first violation or local
+ * limit reached decides. A container checks its supplied count against the remaining nodes before
+ * it visits or allocates any child, so a later invalid child can be preempted by a limit.
+ * Fraction checks share the budget of `meter.work` across the construction, duplicates included.
+ */
+export function makeValue(type: unknown, input: unknown, meter: ValueWork = new ValueWork()): MakeResult {
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const b = new Build(meter);
+  try {
+    const ty = checkType(b, type, 1);
+    const payload = checkValue(b, ty, input);
+    return { ok: true, value: construct(ty, payload) };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-value" };
+    throw error;
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Exactly these own enumerable names, read once. */
+function shape(value: unknown, expected: readonly string[]): Record<string, unknown> {
+  if (!isObject(value)) throw new Invalid();
+  const keys = Object.keys(value).sort();
+  if (keys.length !== expected.length || keys.some((key, i) => key !== expected[i])) throw new Invalid();
+  const out: Record<string, unknown> = Object.create(null);
+  for (const key of expected) out[key] = value[key];
+  return out;
+}
+
+/** A sequence whose count is read once and fits the remaining nodes before any child is visited. */
+function sequence(b: Build, value: unknown): { items: readonly unknown[]; count: number } {
+  if (!Array.isArray(value)) throw new Invalid();
+  const count = value.length;
+  if (!ValueWork.fits(b.m, count)) {
+    throw new ExecutionLimit(`a construction exceeds ${MAX_NODES} expanded nodes`);
+  }
+  return { items: value, count };
+}
+
+function checkType(b: Build, input: unknown, level: number): Ty {
+  if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
+  if (!isObject(input)) throw new Invalid();
+  b.enter(input);
+  ValueWork.nodes(b.m, 1, 0);
+  const keys = Object.keys(input);
+  const kind = keys.includes("kind") ? input.kind : undefined;
+  let ty: Ty;
+  if (kind === "target") {
+    shape(input, ["kind"]);
+    ty = SCALARS[TARGET]!;
+  } else if (kind === "option" || kind === "list" || kind === "set") {
+    const { of } = shape(input, ["kind", "of"]);
+    const k = kind === "option" ? OPTION : kind === "list" ? LIST : SET;
+    ty = Object.freeze({ k, of: checkType(b, of, level + 1) });
+  } else if (kind === "tuple") {
+    const { items } = shape(input, ["items", "kind"]);
+    const { items: list, count } = sequence(b, items);
+    if (count === 0) {
+      ty = emptyRecord();
+    } else {
+      b.enter(list);
+      const types: Ty[] = [];
+      for (let i = 0; i < count; i += 1) types.push(checkType(b, list[i], level + 1));
+      b.leave(list);
+      ty = Object.freeze({ k: TUPLE, types: Object.freeze(types) });
+    }
+  } else if (kind === "record") {
+    const { fields } = shape(input, ["fields", "kind"]);
+    ty = checkRecordType(b, fields, level);
+  } else {
+    const k = KINDS.indexOf(kind as ScalarKind);
+    if (k < 0) throw new Invalid();
+    shape(input, ["kind"]);
+    ty = SCALARS[k]!;
+  }
+  b.leave(input);
+  return ty;
+}
+
+function emptyRecord(): Ty {
+  return Object.freeze({ k: RECORD, names: [], utf8: [], types: [], index: new Map() });
+}
+
+function checkRecordType(b: Build, fields: unknown, level: number): Ty {
+  const { items, count } = sequence(b, fields);
+  b.enter(items);
+  const entries: { name: Txt; type: Ty }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const pair = items[i];
+    if (!Array.isArray(pair)) throw new Invalid();
+    b.enter(pair);
+    if (pair.length !== 2) throw new Invalid();
+    const name = b.text(pair[0]);
+    const type = checkType(b, pair[1], level + 1);
+    b.leave(pair);
+    entries.push({ name, type });
+  }
+  b.leave(items);
+  entries.sort((x, y) => compareOctets(b.m, x.name.u, y.name.u));
+  const index = new Map<string, number>();
+  for (let i = 0; i < entries.length; i += 1) {
+    if (i > 0 && compareOctets(b.m, entries[i - 1]!.name.u, entries[i]!.name.u) === 0) throw new Invalid();
+    index.set(entries[i]!.name.s, i);
+  }
+  return Object.freeze({
+    k: RECORD,
+    names: Object.freeze(entries.map((e) => e.name.s)),
+    utf8: Object.freeze(entries.map((e) => e.name.u)),
+    types: Object.freeze(entries.map((e) => e.type)),
+    index,
+  });
+}
+
+function checkValue(b: Build, ty: Ty, input: unknown): P {
+  const k = ty.k;
+  if (k < TARGET) {
+    ValueWork.nodes(b.m, 0, 1);
+    if (!isObject(input) || (input as { kind?: unknown }).kind !== KINDS[k]) throw new Invalid();
+    return scalar(b, k, input);
+  }
+  if (k === TARGET) {
+    ValueWork.nodes(b.m, 0, 1);
+    if (!isObject(input)) throw new Invalid();
+    const v = KINDS.indexOf((input as { kind?: unknown }).kind as ScalarKind);
+    if (v < 0) throw new Invalid();
+    return Object.freeze({ v, p: scalar(b, v, input) });
+  }
+  if (typeof input !== "object" || input === null) throw new Invalid();
+  b.enter(input);
+  ValueWork.nodes(b.m, 0, 1);
+  let payload: P;
+  switch (k) {
+    case OPTION: {
+      const of = (ty as { of: Ty }).of;
+      const kind = isObject(input) ? input.kind : undefined;
+      if (kind === "none") {
+        shape(input, ["kind"]);
+        payload = NONE;
+      } else if (kind === "some") {
+        const { value } = shape(input, ["kind", "value"]);
+        payload = Object.freeze({ some: checkValue(b, of, value) });
+      } else {
+        throw new Invalid();
+      }
+      break;
+    }
+    case LIST:
+    case SET: {
+      const of = (ty as { of: Ty }).of;
+      const { items, count } = sequence(b, input);
+      const out: P[] = [];
+      for (let i = 0; i < count; i += 1) out.push(checkValue(b, of, items[i]));
+      payload = Object.freeze(k === SET ? canonicalSet(b.m, of, out) : out);
+      break;
+    }
+    case TUPLE: {
+      const types = (ty as { types: readonly Ty[] }).types;
+      const { items, count } = sequence(b, input);
+      if (count !== types.length) throw new Invalid();
+      const out: P[] = [];
+      for (let i = 0; i < count; i += 1) out.push(checkValue(b, types[i]!, items[i]));
+      payload = Object.freeze(out);
+      break;
+    }
+    case RECORD: {
+      const r = ty as Extract<Ty, { k: typeof RECORD }>;
+      const { items, count } = sequence(b, input);
+      if (count !== r.types.length) throw new Invalid();
+      const out: (P | undefined)[] = new Array(count).fill(undefined);
+      const seen = new Uint8Array(count);
+      for (let i = 0; i < count; i += 1) {
+        const pair = items[i];
+        if (!Array.isArray(pair)) throw new Invalid();
+        b.enter(pair);
+        if (pair.length !== 2) throw new Invalid();
+        const name = pair[0];
+        // A name equal to a declared one is well-formed; any other name is refused.
+        const at = typeof name === "string" ? r.index.get(name) : undefined;
+        if (at === undefined || seen[at] === 1) throw new Invalid();
+        seen[at] = 1;
+        out[at] = checkValue(b, r.types[at]!, pair[1]);
+        b.leave(pair);
+      }
+      payload = Object.freeze(out as P[]);
+      break;
+    }
+    default:
+      throw new Error("unreachable type code");
+  }
+  b.leave(input);
+  return payload;
+}
+
+const SCALAR_FIELDS: Readonly<Record<ScalarKind, readonly string[]>> = {
+  bool: ["kind", "value"],
+  number: ["denominator", "kind", "numerator"],
+  text: ["kind", "value"],
+  bytes: ["contents", "kind", "media"],
+  time: ["kind", "microseconds"],
+  entity: ["kind", "name"],
+  ref: ["address", "kind"],
+  key: ["key", "kind"],
+  external: ["kind", "locator", "scheme", "version"],
+  occurrence: ["address", "kind", "position"],
+};
+
+/** The payload checks of 02 §2 for one Target shape. */
+function scalar(b: Build, k: number, input: unknown): P {
+  const f = shape(input, SCALAR_FIELDS[KINDS[k]!]);
+  switch (KINDS[k]) {
+    case "bool":
+      if (typeof f.value !== "boolean") throw new Invalid();
+      return f.value;
+    case "number": {
+      if (typeof f.numerator !== "bigint" || typeof f.denominator !== "bigint") throw new Invalid();
+      const n = f.numerator;
+      const d = f.denominator;
+      if (d <= 0n) throw new Invalid();
+      const wn = width(n);
+      const wd = width(d);
+      ValueWork.widths(b.m, wn + wd);
+      if (!reducedWithWidths(n, d, wn, wd, b.m.work)) throw new Invalid();
+      return Object.freeze({ n, d, wn, wd });
+    }
+    case "text":
+      return b.text(f.value);
+    case "bytes": {
+      const media = b.text(f.media);
+      if (media.s === "") throw new Invalid();
+      return Object.freeze({ media, contents: b.bytes(f.contents) });
+    }
+    case "time":
+      return Object.freeze(b.int(f.microseconds));
+    case "entity": {
+      const name = b.bytes(f.name);
+      if (name.length === 0) throw new Invalid();
+      return name;
+    }
+    case "ref":
+      return fixed(b, f.address);
+    case "key":
+      return fixed(b, f.key);
+    case "external":
+      return Object.freeze([b.text(f.scheme), b.text(f.locator), b.text(f.version)]);
+    case "occurrence": {
+      const address = fixed(b, f.address);
+      const position = b.int(f.position);
+      if (position.z < 0n) throw new Invalid();
+      return Object.freeze({ address, position: Object.freeze(position) });
+    }
+    default:
+      throw new Error("unreachable scalar code");
+  }
+}
+
+function fixed(b: Build, value: unknown): Uint8Array {
+  // Check the length before copying, so a large wrong buffer costs nothing.
+  if (!(value instanceof Uint8Array) || value.length !== 32) throw new Invalid();
+  return b.bytes(value);
+}
+
+/** Sort a fresh array by the value order and keep one of each equal group. */
+function canonicalSet(m: ValueWork, of: Ty, elements: P[]): P[] {
+  elements.sort((x, y) => element(m, of, x, y));
+  const out: P[] = [];
+  for (const e of elements) {
+    if (out.length === 0 || element(m, of, out[out.length - 1]!, e) !== 0) out.push(e);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The one order
+
+function element(m: ValueWork, ty: Ty, a: P, b: P): number {
+  ValueWork.comparison(m);
+  return order(m, ty, a, b);
+}
+
+function sign(x: number | bigint): number {
+  return x < 0 ? -1 : x > 0 ? 1 : 0;
+}
+
+/** -1, 0 or 1 for two payloads of one type. Records compare in name order, tuples by position. */
+function order(m: ValueWork, ty: Ty, a: P, b: P): number {
+  ValueWork.component(m);
+  const k = ty.k;
+  if (k < TARGET) return scalarOrder(m, k, a, b);
+  switch (k) {
+    case TARGET: {
+      const x = a as Tgt;
+      const y = b as Tgt;
+      if (x.v !== y.v) return sign(x.v - y.v);
+      return scalarOrder(m, x.v, x.p, y.p);
+    }
+    case OPTION: {
+      if (a === NONE || b === NONE) return a === b ? 0 : a === NONE ? -1 : 1;
+      return order(m, (ty as { of: Ty }).of, (a as Some).some, (b as Some).some);
+    }
+    case LIST:
+    case SET: {
+      const of = (ty as { of: Ty }).of;
+      const x = a as readonly P[];
+      const y = b as readonly P[];
+      const n = Math.min(x.length, y.length);
+      for (let i = 0; i < n; i += 1) {
+        const c = order(m, of, x[i]!, y[i]!);
+        if (c !== 0) return c;
+      }
+      return sign(x.length - y.length);
+    }
+    case RECORD:
+    case TUPLE: {
+      const types = (ty as { types: readonly Ty[] }).types;
+      const x = a as readonly P[];
+      const y = b as readonly P[];
+      for (let i = 0; i < types.length; i += 1) {
+        const c = order(m, types[i]!, x[i]!, y[i]!);
+        if (c !== 0) return c;
+      }
+      return 0;
+    }
+    default:
+      throw new Error("unreachable type code");
+  }
+}
+
+function scalarOrder(m: ValueWork, k: number, a: P, b: P): number {
+  switch (KINDS[k]) {
+    case "bool":
+      return a === b ? 0 : a === false ? -1 : 1;
+    case "number":
+      return numberOrder(m, a as Num, b as Num);
+    case "text":
+      return compareOctets(m, (a as Txt).u, (b as Txt).u);
+    case "bytes": {
+      const x = a as Byt;
+      const y = b as Byt;
+      return compareOctets(m, x.media.u, y.media.u) || compareOctets(m, x.contents, y.contents);
+    }
+    case "time":
+      return intOrder(m, a as Int, b as Int);
+    case "entity":
+    case "ref":
+    case "key":
+      return compareOctets(m, a as Uint8Array, b as Uint8Array);
+    case "external": {
+      const x = a as readonly Txt[];
+      const y = b as readonly Txt[];
+      for (let i = 0; i < 3; i += 1) {
+        const c = compareOctets(m, x[i]!.u, y[i]!.u);
+        if (c !== 0) return c;
+      }
+      return 0;
+    }
+    case "occurrence": {
+      const x = a as Occ;
+      const y = b as Occ;
+      return compareOctets(m, x.address, y.address) || intOrder(m, x.position, y.position);
+    }
+    default:
+      throw new Error("unreachable scalar code");
+  }
+}
+
+function intOrder(m: ValueWork, a: Int, b: Int): number {
+  ValueWork.widths(m, Math.max(a.w, b.w));
+  return a.z < b.z ? -1 : a.z > b.z ? 1 : 0;
+}
+
+/** Bounded per comparison before either cross product. Denominators are positive. */
+function numberOrder(m: ValueWork, a: Num, b: Num): number {
+  const left = crossWidth(a.wn, b.wd);
+  const right = crossWidth(b.wn, a.wd);
+  ValueWork.widths(m, left + right);
+  const x = a.n * b.d;
+  const y = b.n * a.d;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+function crossWidth(p: number, q: number): number {
+  if (p > MAX_COMPARISON_WIDTH || q > MAX_COMPARISON_WIDTH || p * q > MAX_COMPARISON_WIDTH) {
+    throw new ExecutionLimit(`a Number comparison exceeds ${MAX_COMPARISON_WIDTH} width units`);
+  }
+  return p * q;
+}
+
+/** Unsigned octet order, proper prefix first: also the scalar order of UTF-8 Text. */
+function compareOctets(m: ValueWork, a: Uint8Array, b: Uint8Array): number {
+  const n = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < n && a[i] === b[i]) i += 1;
+  ValueWork.octets(m, i < n ? i + 1 : i);
+  if (i < n) return a[i]! < b[i]! ? -1 : 1;
+  return sign(a.length - b.length);
+}
+
+function typeEqual(m: ValueWork, a: Ty, b: Ty): boolean {
+  ValueWork.typeCheck(m);
+  if (a === b) return true;
+  if (a.k !== b.k) return false;
+  switch (a.k) {
+    case OPTION:
+    case LIST:
+    case SET:
+      return typeEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of);
+    case RECORD: {
+      const x = a as Extract<Ty, { k: typeof RECORD }>;
+      const y = b as Extract<Ty, { k: typeof RECORD }>;
+      if (x.names.length !== y.names.length) return false;
+      for (let i = 0; i < x.names.length; i += 1) {
+        if (compareOctets(m, x.utf8[i]!, y.utf8[i]!) !== 0) return false;
+        if (!typeEqual(m, x.types[i]!, y.types[i]!)) return false;
+      }
+      return true;
+    }
+    case TUPLE: {
+      const x = (a as { types: readonly Ty[] }).types;
+      const y = (b as { types: readonly Ty[] }).types;
+      if (x.length !== y.length) return false;
+      for (let i = 0; i < x.length; i += 1) if (!typeEqual(m, x[i]!, y[i]!)) return false;
+      return true;
+    }
+    default:
+      return true; // equal scalar or Target codes
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Operations on checked values
+
+const ORDER: readonly Ordering[] = ["less", "equal", "greater"];
+
+/** Exact type equality, inspecting the full types even of empty sets and None. */
+export function sameType(a: Value, b: Value, meter: ValueWork = new ValueWork()): boolean {
+  return typeEqual(meter, open(a).type, open(b).type);
+}
+
+/** One element comparison at a shared type. Different types are ill-typed. */
+export function compareValues(a: Value, b: Value, meter: ValueWork = new ValueWork()): CompareResult {
+  const x = open(a);
+  const y = open(b);
+  if (!typeEqual(meter, x.type, y.type)) return { ok: false, reason: "ill-typed" };
+  return { ok: true, order: ORDER[element(meter, x.type, x.payload, y.payload) + 1]! };
+}
+
+/**
+ * Whether x of T belongs to s of Set(T): one type check, then a binary search of the checked set
+ * in at most ⌈log2(n+1)⌉ element comparisons. Any other type combination is ill-typed.
+ */
+export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork()): MemberResult {
+  const e = open(x);
+  const set = open(s);
+  if (set.type.k !== SET) return { ok: false, reason: "ill-typed" };
+  const of = (set.type as { of: Ty }).of;
+  if (!typeEqual(meter, e.type, of)) return { ok: false, reason: "ill-typed" };
+  const items = set.payload as readonly P[];
+  let lo = 0;
+  let hi = items.length;
+  while (lo < hi) {
+    const mid = lo + ((hi - lo) >> 1);
+    const c = element(meter, of, e.payload, items[mid]!);
+    if (c === 0) return { ok: true, member: true };
+    if (c < 0) hi = mid;
+    else lo = mid + 1;
+  }
+  return { ok: true, member: false };
+}
+
+/**
+ * A fresh copy of the full checked type and its contents in input shape: record fields in name
+ * order, set elements in value order, every octet sequence copied. Mutating it changes nothing.
+ */
+export function inspectValue(value: Value): { readonly type: ValueType; readonly value: ValueInput } {
+  const { type, payload } = open(value);
+  return { type: showType(type), value: show(type, payload) };
+}
+
+function showType(ty: Ty): ValueType {
+  const k = ty.k;
+  if (k < TARGET) return { kind: KINDS[k]! };
+  switch (k) {
+    case TARGET:
+      return { kind: "target" };
+    case OPTION:
+    case LIST:
+    case SET:
+      return {
+        kind: k === OPTION ? "option" : k === LIST ? "list" : "set",
+        of: showType((ty as { of: Ty }).of),
+      };
+    case RECORD: {
+      const r = ty as Extract<Ty, { k: typeof RECORD }>;
+      return { kind: "record", fields: r.names.map((name, i) => [name, showType(r.types[i]!)] as const) };
+    }
+    default:
+      return { kind: "tuple", items: (ty as { types: readonly Ty[] }).types.map(showType) };
+  }
+}
+
+function show(ty: Ty, p: P): ValueInput {
+  const k = ty.k;
+  if (k < TARGET) return showScalar(k, p);
+  switch (k) {
+    case TARGET:
+      return showScalar((p as Tgt).v, (p as Tgt).p);
+    case OPTION:
+      return p === NONE ? { kind: "none" } : { kind: "some", value: show((ty as { of: Ty }).of, (p as Some).some) };
+    case LIST:
+    case SET:
+      return (p as readonly P[]).map((e) => show((ty as { of: Ty }).of, e));
+    case RECORD: {
+      const r = ty as Extract<Ty, { k: typeof RECORD }>;
+      return (p as readonly P[]).map((e, i) => [r.names[i]!, show(r.types[i]!, e)] as const);
+    }
+    default: {
+      const types = (ty as { types: readonly Ty[] }).types;
+      return (p as readonly P[]).map((e, i) => show(types[i]!, e));
+    }
+  }
+}
+
+function showScalar(k: number, p: P): Target {
+  switch (KINDS[k]) {
+    case "bool":
+      return { kind: "bool", value: p as boolean };
+    case "number":
+      return { kind: "number", numerator: (p as Num).n, denominator: (p as Num).d };
+    case "text":
+      return { kind: "text", value: (p as Txt).s };
+    case "bytes":
+      return { kind: "bytes", media: (p as Byt).media.s, contents: new Uint8Array((p as Byt).contents) };
+    case "time":
+      return { kind: "time", microseconds: (p as Int).z };
+    case "entity":
+      return { kind: "entity", name: new Uint8Array(p as Uint8Array) };
+    case "ref":
+      return { kind: "ref", address: new Uint8Array(p as Uint8Array) };
+    case "key":
+      return { kind: "key", key: new Uint8Array(p as Uint8Array) };
+    case "external": {
+      const [scheme, locator, version] = p as readonly Txt[];
+      return { kind: "external", scheme: scheme!.s, locator: locator!.s, version: version!.s };
+    }
+    case "occurrence":
+      return {
+        kind: "occurrence",
+        address: new Uint8Array((p as Occ).address),
+        position: (p as Occ).position.z,
+      };
+    default:
+      throw new Error("unreachable scalar code");
+  }
+}
