@@ -1,15 +1,21 @@
 // Typed values, one order and set membership: spec/alg2/01-values.md §1 under the local policy of
-// docs/alg2/3-1-typed-keys.md. Abstract values only. No codec: spec/alg2/05-typed-bytes.md §2
-// fixes the type distinctions, and a later decoder must check received order and uniqueness.
+// docs/alg2/3-1-typed-keys.md. Canonical typed bytes and response digests:
+// spec/alg2/05-typed-bytes.md under the local policy of docs/alg2/3-2-typed-bytes.md.
 //
 // makeValue checks a fully expanded type and one input of it, then builds an immutable checked
 // value. Sets are sorted once by the value order and keep one of each equal group. sameType,
 // compareValues and memberOf work on checked values only. A semantic refusal is a returned
 // reason. A local limit throws ExecutionLimit with no value or answer. Host errors propagate.
+//
+// encodeValue and decodeValue handle the standalone five-item array and its SHA-256.
+// encodeValuePair and decodeValuePair handle the embedded [type, payload] pair under an assumed
+// preview.1 binding, with no digest. The decoders never sort or collapse a received
+// representation: they check received order and build the checked value directly. The codec
+// lives in this module because it reads and builds the private checked representation.
 
-import { isUint8Array } from "node:util/types";
-import { reducedWithWidths, width, type Target } from "./assertion.ts";
-import { ExecutionLimit, Work } from "./restricted.ts";
+import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
+import { reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
+import { ExecutionLimit, framed, Work } from "./restricted.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export const MAX_TYPE_LEVELS = 128;
@@ -865,4 +871,680 @@ function showScalar(k: number, p: P, copy: CopyBytes): Target {
     default:
       throw new Error("unreachable scalar code");
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Canonical typed bytes (spec/alg2/05-typed-bytes.md, docs/alg2/3-2-typed-bytes.md)
+
+/**
+ * The local ceiling on one input or output item, standalone or pair, inclusive. A private
+ * execution policy of this witness, not a wire rule. Above it the operation throws ExecutionLimit.
+ */
+export const MAX_ITEM_OCTETS = 16_777_216;
+
+export type ValueDecodeRefusal = "invalid-encoding" | "unsupported" | "invalid-value" | "type-mismatch";
+export type PairDecodeRefusal = "invalid-encoding" | "invalid-value" | "type-mismatch";
+
+/** A standalone encoding and the SHA-256 of exactly those octets. */
+export interface EncodedValue {
+  readonly bytes: Uint8Array;
+  readonly digest: Uint8Array;
+}
+export interface EncodedPair {
+  readonly bytes: Uint8Array;
+}
+export type DecodeValueResult =
+  | { readonly ok: true; readonly value: Value; readonly digest: Uint8Array }
+  | { readonly ok: false; readonly reason: ValueDecodeRefusal };
+export type DecodePairResult =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly reason: PairDecodeRefusal };
+
+const VALUE_DOMAIN = "rhizomatic.value";
+const VALUE_GENERATION = 2n;
+const VALUE_PROFILE = "preview.1";
+const utf8 = new TextEncoder();
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** ["rhizomatic.value", 2, "preview.1", followed by the type and payload: 29 octets. */
+const PREFIX: Uint8Array = (() => {
+  const domain = utf8.encode(VALUE_DOMAIN);
+  const profile = utf8.encode(VALUE_PROFILE);
+  return Uint8Array.of(0x85, 0x60 | domain.length, ...domain, 0x02, 0x60 | profile.length, ...profile);
+})();
+const PAIR_HEAD = 0x82;
+
+/** Scalar components on the wire, by variant. One component is written bare, more as an array. */
+const FIELD_COUNT = [1, 2, 1, 2, 1, 1, 1, 1, 3, 2] as const;
+const TWO_64 = 1n << 64n;
+
+// ---- Encoding ------------------------------------------------------------------------------
+
+/**
+ * Canonical bytes of a checked value. The encoding follows the checked type and contents alone:
+ * sets and record fields are already in canonical order, so nothing is sorted, merged or reduced.
+ * The exact size is bounded before any output is allocated. A forged value throws TypeError.
+ */
+export function encodeValue(value: Value, meter: ValueWork = new ValueWork()): EncodedValue {
+  const { type, payload } = open(value);
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const bytes = emit(meter, PREFIX, type, payload);
+  Work.hash(ValueWork.budget(meter), bytes.length);
+  return { bytes, digest: sha256(bytes) };
+}
+
+/** The embedded [type, payload] pair of 05 §1, under the preview.1 binding the caller assumes. */
+export function encodeValuePair(value: Value, meter: ValueWork = new ValueWork()): EncodedPair {
+  const { type, payload } = open(value);
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  return { bytes: emit(meter, Uint8Array.of(PAIR_HEAD), type, payload) };
+}
+
+function emit(m: ValueWork, prefix: Uint8Array, ty: Ty, p: P): Uint8Array {
+  const sizer = new Sizer(prefix.length);
+  sizer.type(ty);
+  sizer.payload(ty, p);
+  const out = new Out(m, new Uint8Array(sizer.total));
+  out.raw(prefix);
+  out.type(ty);
+  out.payload(ty, p);
+  if (out.at !== out.bytes.length) throw new Error("typed value size disagrees with its encoding");
+  return out.bytes;
+}
+
+function headSize(argument: number | bigint): number {
+  return argument < 24 ? 1 : argument < 0x100 ? 2 : argument < 0x10000 ? 3 : argument < 0x100000000 ? 5 : 9;
+}
+
+/** The CBOR argument of an integer: z itself, or −1−z for a negative z. */
+function argumentOf(z: bigint): bigint {
+  return z < 0n ? -1n - z : z;
+}
+
+/** Octets of the shortest big-endian magnitude, for a bignum argument of at least 2^64. */
+function magnitudeLength(a: bigint): number {
+  return Math.ceil(a.toString(16).length / 2);
+}
+
+/**
+ * Adds the exact encoded size without writing, and stops as soon as the item would exceed the
+ * local ceiling. Repeated appearances of one string or byte array are counted per appearance.
+ */
+class Sizer {
+  total: number;
+  constructor(start: number) {
+    this.total = start;
+  }
+
+  add(octets: number): void {
+    this.total += octets;
+    if (this.total > MAX_ITEM_OCTETS) {
+      throw new ExecutionLimit(`a typed value item exceeds ${MAX_ITEM_OCTETS} octets`);
+    }
+  }
+  head(argument: number | bigint): void { this.add(headSize(argument)); }
+  text(s: string): void {
+    const n = Buffer.byteLength(s, "utf8");
+    this.head(n);
+    this.add(n);
+  }
+  bstr(b: Uint8Array): void {
+    this.head(b.length);
+    this.add(b.length);
+  }
+  integer(z: bigint): void {
+    const a = argumentOf(z);
+    if (a < TWO_64) return this.head(a);
+    const n = magnitudeLength(a);
+    this.add(1);
+    this.head(n);
+    this.add(n);
+  }
+
+  type(ty: Ty): void {
+    const k = ty.k;
+    if (k <= TARGET) return this.head(k);
+    this.add(2); // a two-item array head and the constructor code, both below 24
+    if (k === OPTION || k === LIST || k === SET) return this.type((ty as { of: Ty }).of);
+    const types = (ty as { types: readonly Ty[] }).types;
+    this.head(types.length);
+    if (k === RECORD) {
+      const names = (ty as { names: readonly string[] }).names;
+      for (let i = 0; i < types.length; i += 1) {
+        this.add(1);
+        this.text(names[i]!);
+        this.type(types[i]!);
+      }
+    } else {
+      for (const t of types) this.type(t);
+    }
+  }
+
+  payload(ty: Ty, p: P): void {
+    const k = ty.k;
+    if (k < TARGET) return this.scalar(k, p, false);
+    switch (k) {
+      case TARGET:
+        return this.scalar((p as Tgt).v, (p as Tgt).p, true);
+      case OPTION:
+        this.add(1);
+        if (p !== NONE) this.payload((ty as { of: Ty }).of, (p as Some).some);
+        return;
+      case LIST:
+      case SET: {
+        const of = (ty as { of: Ty }).of;
+        const items = p as readonly P[];
+        this.head(items.length);
+        for (const e of items) this.payload(of, e);
+        return;
+      }
+      default: {
+        const types = (ty as { types: readonly Ty[] }).types;
+        const items = p as readonly P[];
+        this.head(items.length);
+        for (let i = 0; i < types.length; i += 1) this.payload(types[i]!, items[i]!);
+      }
+    }
+  }
+
+  /** Under Target the array also holds the variant code. */
+  scalar(v: number, p: P, tagged: boolean): void {
+    const fields = FIELD_COUNT[v]!;
+    if (tagged) this.add(2); // array head of at most four items and a code below 24
+    else if (fields > 1) this.add(1);
+    switch (KINDS[v]) {
+      case "bool":
+        return this.add(1);
+      case "number":
+        this.integer((p as Num).n);
+        return this.integer((p as Num).d);
+      case "text":
+        return this.text(p as string);
+      case "bytes":
+        this.text((p as Byt).media);
+        return this.bstr((p as Byt).contents);
+      case "time":
+        return this.integer((p as Int).z);
+      case "entity":
+      case "ref":
+      case "key":
+        return this.bstr(p as Uint8Array);
+      case "external":
+        for (const s of p as readonly string[]) this.text(s);
+        return;
+      case "occurrence":
+        this.bstr((p as Occ).address);
+        return this.integer((p as Occ).position.z);
+      default:
+        throw new Error("unreachable scalar code");
+    }
+  }
+}
+
+/** Writes into storage of the exact size the Sizer measured. */
+class Out {
+  at = 0;
+  readonly m: ValueWork;
+  readonly bytes: Uint8Array;
+  constructor(m: ValueWork, bytes: Uint8Array) {
+    this.m = m;
+    this.bytes = bytes;
+  }
+
+  raw(b: Uint8Array): void {
+    this.bytes.set(b, this.at);
+    this.at += b.length;
+  }
+  head(major: number, argument: number | bigint): void {
+    const top = major << 5;
+    if (argument < 24) {
+      this.bytes[this.at++] = top | Number(argument);
+      return;
+    }
+    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : argument < 0x100000000 ? 4 : 8;
+    this.bytes[this.at++] = top | (24 + Math.log2(w));
+    let a = BigInt(argument);
+    for (let i = w - 1; i >= 0; i -= 1, a >>= 8n) this.bytes[this.at + i] = Number(a & 0xffn);
+    this.at += w;
+  }
+  text(s: string): void {
+    const n = Buffer.byteLength(s, "utf8");
+    this.head(3, n);
+    const { written } = utf8.encodeInto(s, this.bytes.subarray(this.at, this.at + n));
+    if (written !== n) throw new Error("text encoding disagrees with its measured size");
+    this.at += n;
+    ValueWork.octets(this.m, n);
+  }
+  bstr(b: Uint8Array): void {
+    this.head(2, b.length);
+    this.raw(b);
+    ValueWork.octets(this.m, b.length);
+  }
+  integer(z: bigint, w: number): void {
+    ValueWork.widths(this.m, w);
+    const a = argumentOf(z);
+    if (a < TWO_64) return this.head(z < 0n ? 1 : 0, a);
+    this.bytes[this.at++] = z < 0n ? 0xc3 : 0xc2;
+    let hex = a.toString(16);
+    if (hex.length % 2 === 1) hex = `0${hex}`;
+    this.head(2, hex.length / 2);
+    this.at += Buffer.from(this.bytes.buffer, this.bytes.byteOffset + this.at, hex.length / 2).write(hex, "hex");
+  }
+
+  type(ty: Ty): void {
+    ValueWork.nodes(this.m, 1, 0);
+    const k = ty.k;
+    if (k <= TARGET) return this.head(0, k);
+    this.head(4, 2);
+    this.head(0, k);
+    if (k === OPTION || k === LIST || k === SET) return this.type((ty as { of: Ty }).of);
+    const types = (ty as { types: readonly Ty[] }).types;
+    this.head(4, types.length);
+    if (k === RECORD) {
+      const names = (ty as { names: readonly string[] }).names;
+      for (let i = 0; i < types.length; i += 1) {
+        this.head(4, 2);
+        this.text(names[i]!);
+        this.type(types[i]!);
+      }
+    } else {
+      for (const t of types) this.type(t);
+    }
+  }
+
+  payload(ty: Ty, p: P): void {
+    ValueWork.nodes(this.m, 0, 1);
+    const k = ty.k;
+    if (k < TARGET) return this.scalar(k, p, false);
+    switch (k) {
+      case TARGET:
+        return this.scalar((p as Tgt).v, (p as Tgt).p, true);
+      case OPTION:
+        if (p === NONE) return this.head(4, 0);
+        this.head(4, 1);
+        return this.payload((ty as { of: Ty }).of, (p as Some).some);
+      case LIST:
+      case SET: {
+        const of = (ty as { of: Ty }).of;
+        const items = p as readonly P[];
+        this.head(4, items.length);
+        for (const e of items) this.payload(of, e);
+        return;
+      }
+      default: {
+        const types = (ty as { types: readonly Ty[] }).types;
+        const items = p as readonly P[];
+        this.head(4, items.length);
+        for (let i = 0; i < types.length; i += 1) this.payload(types[i]!, items[i]!);
+      }
+    }
+  }
+
+  scalar(v: number, p: P, tagged: boolean): void {
+    const fields = FIELD_COUNT[v]!;
+    if (tagged) {
+      this.head(4, 1 + fields);
+      this.head(0, v);
+    } else if (fields > 1) {
+      this.head(4, fields);
+    }
+    switch (KINDS[v]) {
+      case "bool":
+        this.bytes[this.at++] = p === true ? 0xf5 : 0xf4;
+        return;
+      case "number":
+        this.integer((p as Num).n, (p as Num).wn);
+        return this.integer((p as Num).d, (p as Num).wd);
+      case "text":
+        return this.text(p as string);
+      case "bytes":
+        this.text((p as Byt).media);
+        return this.bstr((p as Byt).contents);
+      case "time":
+        return this.integer((p as Int).z, (p as Int).w);
+      case "entity":
+      case "ref":
+      case "key":
+        return this.bstr(p as Uint8Array);
+      case "external":
+        for (const s of p as readonly string[]) this.text(s);
+        return;
+      case "occurrence":
+        this.bstr((p as Occ).address);
+        return this.integer((p as Occ).position.z, (p as Occ).position.w);
+      default:
+        throw new Error("unreachable scalar code");
+    }
+  }
+}
+
+// ---- Decoding ------------------------------------------------------------------------------
+
+/**
+ * Decodes one standalone item (05 §4) to a checked value and the SHA-256 of the supplied octets.
+ *
+ * An expected type is checked and copied first, before the input is read: an invalid one throws
+ * TypeError and one past the local limits throws ExecutionLimit. Then the input's real extent is
+ * bounded by MAX_ITEM_OCTETS and shared storage is copied once. The checks follow 05 §4: framing
+ * and domain (invalid-encoding), binding (unsupported), arity, schema and payload
+ * (invalid-value), then the expected type (type-mismatch). The input is hashed once, on success.
+ */
+export function decodeValue(bytes: Uint8Array, expected?: ValueType, meter: ValueWork = new ValueWork()): DecodeValueResult {
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const want = expectedType(meter, expected);
+  const input = snapshot(meter, bytes);
+  if (!framed(input, ValueWork.budget(meter))) return { ok: false, reason: "invalid-encoding" };
+  const c = new Cursor(input);
+  const count = c.array();
+  if (count === null || count === 0 || c.text() !== VALUE_DOMAIN) return { ok: false, reason: "invalid-encoding" };
+  if (count < 3 || c.uint() !== VALUE_GENERATION || c.text() !== VALUE_PROFILE) {
+    return { ok: false, reason: "unsupported" };
+  }
+  if (count !== 5) return { ok: false, reason: "invalid-value" };
+  const decoded = typedItem(meter, c, want);
+  if (!decoded.ok) return decoded;
+  Work.hash(ValueWork.budget(meter), input.length);
+  return { ok: true, value: decoded.value, digest: sha256(input) };
+}
+
+/**
+ * Decodes exactly one embedded [type, payload] pair under the preview.1 binding the caller
+ * assumes (05 §1). One complete restricted item (invalid-encoding), then the two-item array and
+ * its contents (invalid-value), then the expected type (type-mismatch). No digest.
+ */
+export function decodeValuePair(bytes: Uint8Array, expected?: ValueType, meter: ValueWork = new ValueWork()): DecodePairResult {
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const want = expectedType(meter, expected);
+  const input = snapshot(meter, bytes);
+  if (!framed(input, ValueWork.budget(meter))) return { ok: false, reason: "invalid-encoding" };
+  const c = new Cursor(input);
+  if (c.array() !== 2) return { ok: false, reason: "invalid-value" };
+  return typedItem(meter, c, want);
+}
+
+/** A checked private copy of the expected type, or undefined when none was given. */
+function expectedType(m: ValueWork, expected: unknown): Ty | undefined {
+  if (expected === undefined) return undefined;
+  try {
+    return checkType(new Build(m), expected, 1);
+  } catch (error) {
+    if (error instanceof Invalid) throw new TypeError("the expected type is not a valid ValueType");
+    throw error;
+  }
+}
+
+/** The real extent of a Uint8Array or Buffer, bounded first. Shared storage is copied once. */
+function snapshot(m: ValueWork, bytes: unknown): Uint8Array {
+  if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
+  const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
+  if (length > MAX_ITEM_OCTETS) throw new ExecutionLimit(`a typed value item exceeds ${MAX_ITEM_OCTETS} octets`);
+  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
+  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
+  const view = new Uint8Array(buffer, offset, length);
+  if (!isSharedArrayBuffer(buffer)) return view;
+  Work.copy(ValueWork.budget(m), length);
+  return new Uint8Array(view);
+}
+
+/** The type and payload items, then the expected type. The cursor is framed and positioned. */
+function typedItem(m: ValueWork, c: Cursor, want: Ty | undefined): DecodePairResult {
+  const b = new Build(m);
+  let value: Value;
+  try {
+    const ty = readType(b, c, 1);
+    value = construct(ty, readPayload(b, c, ty));
+    if (c.at !== c.bytes.length) throw new Error("a framed typed item was not fully consumed");
+    if (want !== undefined && !typeEqual(m, ty, want)) return { ok: false, reason: "type-mismatch" };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-value" };
+    throw error;
+  }
+  return { ok: true, value };
+}
+
+/**
+ * Reads items from input that framed() accepted. Each read consumes exactly one item when it
+ * returns a value, and consumes nothing when it returns null. Byte strings are fresh copies.
+ */
+class Cursor {
+  at = 0;
+  readonly bytes: Uint8Array;
+  constructor(bytes: Uint8Array) {
+    this.bytes = bytes;
+  }
+
+  private major(): number {
+    return this.at < this.bytes.length ? this.bytes[this.at]! >> 5 : -1;
+  }
+  /** Consume one head and return its argument. */
+  private argument(): bigint {
+    const info = this.bytes[this.at++]! & 0x1f;
+    if (info < 24) return BigInt(info);
+    const w = 1 << (info - 24);
+    let a = 0n;
+    for (let i = 0; i < w; i += 1) a = (a << 8n) | BigInt(this.bytes[this.at++]!);
+    return a;
+  }
+  private take(major: number): bigint | null {
+    return this.major() === major ? this.argument() : null;
+  }
+
+  uint(): bigint | null { return this.take(0); }
+  isUint(): boolean { return this.major() === 0; }
+  array(): number | null {
+    const n = this.take(4);
+    return n === null ? null : Number(n);
+  }
+  /** The UTF-8 length of the last text read. */
+  textOctets = 0;
+  text(): string | null {
+    const n = this.take(3);
+    if (n === null) return null;
+    const start = this.at;
+    this.at += Number(n);
+    this.textOctets = Number(n);
+    return strictUtf8.decode(this.bytes.subarray(start, this.at));
+  }
+  bstr(): Uint8Array | null {
+    const n = this.take(2);
+    if (n === null) return null;
+    const start = this.at;
+    this.at += Number(n);
+    return this.bytes.slice(start, this.at);
+  }
+  integer(): bigint | null {
+    const major = this.major();
+    if (major === 0) return this.argument();
+    if (major === 1) return -1n - this.argument();
+    if (major !== 6) return null;
+    const tag = this.argument(); // framing admitted only bignum tags 2 and 3 on a byte string
+    const n = Number(this.take(2)!);
+    const start = this.at;
+    this.at += n;
+    const m = BigInt(`0x${Buffer.from(this.bytes.buffer, this.bytes.byteOffset + start, n).toString("hex")}`);
+    return tag === 2n ? m : -1n - m;
+  }
+  bool(): boolean | null {
+    const octet = this.bytes[this.at];
+    if (octet !== 0xf4 && octet !== 0xf5) return null;
+    this.at += 1;
+    return octet === 0xf5;
+  }
+}
+
+/**
+ * One schema item. Each type occurrence is one node and one level as in makeValue. A declared
+ * count is checked against the remaining nodes before any child is read. Record names must be
+ * strictly increasing as received, each checked against its predecessor once.
+ */
+function readType(b: Build, c: Cursor, level: number): Ty {
+  if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
+  b.node("type");
+  if (c.isUint()) {
+    const code = c.uint()!;
+    if (code > BigInt(TARGET)) throw new Invalid();
+    return SCALARS[Number(code)]!;
+  }
+  if (c.array() !== 2) throw new Invalid();
+  const code = c.uint();
+  if (code === null) throw new Invalid();
+  switch (code) {
+    case BigInt(OPTION):
+    case BigInt(LIST):
+    case BigInt(SET): {
+      const k = Number(code) as typeof OPTION | typeof LIST | typeof SET;
+      return Object.freeze({ k, of: readType(b, c, level + 1) });
+    }
+    case BigInt(RECORD): {
+      const count = c.array();
+      if (count === null) throw new Invalid();
+      b.requireNodes(count);
+      const names: string[] = [];
+      const types: Ty[] = [];
+      for (let i = 0; i < count; i += 1) {
+        if (c.array() !== 2) throw new Invalid();
+        const name = c.text();
+        if (name === null) throw new Invalid();
+        ValueWork.octets(b.m, c.textOctets);
+        if (i > 0 && compareText(b.m, names[i - 1]!, name) >= 0) throw new Invalid();
+        names.push(name);
+        types.push(readType(b, c, level + 1));
+      }
+      return Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) });
+    }
+    case BigInt(TUPLE): {
+      const count = c.array();
+      if (count === null || count === 0) throw new Invalid();
+      b.requireNodes(count);
+      const types: Ty[] = [];
+      for (let i = 0; i < count; i += 1) types.push(readType(b, c, level + 1));
+      return Object.freeze({ k: TUPLE, types: Object.freeze(types) });
+    }
+    default:
+      throw new Invalid();
+  }
+}
+
+/**
+ * One payload item under its declared type. Each value occurrence is one node. Set elements are
+ * compared with their predecessor once as they arrive: an equal or descending pair refuses at
+ * once. Lists keep order and repeats. Records and tuples need exactly one payload per field.
+ */
+function readPayload(b: Build, c: Cursor, ty: Ty): P {
+  b.node("value");
+  const k = ty.k;
+  if (k < TARGET) {
+    const fields = FIELD_COUNT[k]!;
+    if (fields > 1 && c.array() !== fields) throw new Invalid();
+    return readScalar(b, c, k);
+  }
+  switch (k) {
+    case TARGET: {
+      const count = c.array();
+      if (count === null || count === 0) throw new Invalid();
+      const v = c.uint();
+      if (v === null || v >= BigInt(TARGET) || count !== 1 + FIELD_COUNT[Number(v)]!) throw new Invalid();
+      return Object.freeze({ v: Number(v), p: readScalar(b, c, Number(v)) });
+    }
+    case OPTION: {
+      const count = c.array();
+      if (count === 0) return NONE;
+      if (count !== 1) throw new Invalid();
+      return Object.freeze({ some: readPayload(b, c, (ty as { of: Ty }).of) });
+    }
+    case LIST:
+    case SET: {
+      const of = (ty as { of: Ty }).of;
+      const count = c.array();
+      if (count === null) throw new Invalid();
+      b.requireNodes(count);
+      const out: P[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const e = readPayload(b, c, of);
+        if (k === SET && i > 0 && element(b.m, of, out[i - 1]!, e) >= 0) throw new Invalid();
+        out.push(e);
+      }
+      return Object.freeze(out);
+    }
+    default: {
+      const types = (ty as { types: readonly Ty[] }).types;
+      if (c.array() !== types.length) throw new Invalid();
+      b.requireNodes(types.length);
+      const out: P[] = [];
+      for (let i = 0; i < types.length; i += 1) out.push(readPayload(b, c, types[i]!));
+      return Object.freeze(out);
+    }
+  }
+}
+
+/** The components of one scalar after any enclosing array head, with the 02 §2 constraints. */
+function readScalar(b: Build, c: Cursor, v: number): P {
+  switch (KINDS[v]) {
+    case "bool": {
+      const value = c.bool();
+      if (value === null) throw new Invalid();
+      return value;
+    }
+    case "number": {
+      const { z: n, w: wn } = readInt(b, c);
+      const { z: d, w: wd } = readInt(b, c);
+      if (d <= 0n) throw new Invalid();
+      if (!reducedWithWidths(n, d, wn, wd, ValueWork.budget(b.m))) throw new Invalid();
+      return Object.freeze({ n, d, wn, wd });
+    }
+    case "text":
+      return readText(b, c);
+    case "bytes": {
+      const media = readText(b, c);
+      if (media === "") throw new Invalid();
+      return Object.freeze({ media, contents: readBytes(b, c) });
+    }
+    case "time":
+      return readInt(b, c);
+    case "entity": {
+      const name = readBytes(b, c);
+      if (name.length === 0) throw new Invalid();
+      return name;
+    }
+    case "ref":
+    case "key": {
+      const value = readBytes(b, c);
+      if (value.length !== 32) throw new Invalid();
+      return value;
+    }
+    case "external":
+      return Object.freeze([readText(b, c), readText(b, c), readText(b, c)]);
+    case "occurrence": {
+      const address = readBytes(b, c);
+      if (address.length !== 32) throw new Invalid();
+      const position = readInt(b, c);
+      if (position.z < 0n) throw new Invalid();
+      return Object.freeze({ address, position });
+    }
+    default:
+      throw new Error("unreachable scalar code");
+  }
+}
+
+function readText(b: Build, c: Cursor): string {
+  const s = c.text();
+  if (s === null) throw new Invalid();
+  ValueWork.octets(b.m, c.textOctets);
+  return s;
+}
+
+function readBytes(b: Build, c: Cursor): Uint8Array {
+  const value = c.bstr();
+  if (value === null) throw new Invalid();
+  ValueWork.octets(b.m, value.length);
+  Work.copy(ValueWork.budget(b.m), value.length);
+  return value;
+}
+
+function readInt(b: Build, c: Cursor): Int {
+  const z = c.integer();
+  if (z === null) throw new Invalid();
+  const w = width(z);
+  ValueWork.widths(b.m, w);
+  return Object.freeze({ z, w });
 }
