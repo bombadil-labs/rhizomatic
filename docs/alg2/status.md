@@ -3313,7 +3313,29 @@ For incoming with target alone, the type takes 11 nodes
 and the Set payload starts at one. A row with context None
 adds nine. Two bodies with 3,640 occurrences each give
 12 + 7,280 × 9 + 4 = 65,536 with four present contexts.
-Astra encoded the two responses independently at 185,473
+Astra encoded the two responses independently at 192,753
 octets each. A fifth present context adds one node while
 each component still fits. Count sizes after coalescing
 equal rows. Every local row still needs a link.
+
+**Design review.** Fable 5.2 alone reviewed `e707e83f`
+against `c2888636` in a fresh context. Fable agreed to the
+route and conditioned agreement to the brief on one fixture
+correction. Adopted as requested. Astra had encoded context
+on a Bool pointer. [Chapter 01 §2](../../spec/alg2/01-values.md#2-authored-bodies)
+allows it only on Entity, Ref or Occurrence. Use Entity 41
+hex. The extra octet in both the key and the pointer adds
+7,280 octets to each fitting response. Node counts stay fixed.
+On Node 24.0.0 and 24.14.0 Astra reproduced invalid-body
+for the original, decoded the new bodies and responses,
+and checked the two standalone unions at 65,536 and 65,537
+nodes. The latter stopped.
+
+Fable reproduced all eleven hashes and lengths, tried the
+contributor and omission cases in a disposable prototype
+and checked the repaired boundary. The prototype used
+Node signature verification with a substitute for the
+point checks. Require the landed proof checker in the build.
+Keep the reversed Copy misses explicit. Preserve order at
+range boundaries even on direct construction. Later
+instructions can still expose contradictions.

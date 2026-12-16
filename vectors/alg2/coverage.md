@@ -830,6 +830,7 @@ The first key b has one contributing union row in either
 run. Follow it to n once at Restore and twice at Copy.
 Both copies lead to the same act. Reverse the slot at Copy.
 N still has (0,0) and (1,0), now A then M. D now has (4,0).
+The completed misses are now demands 2, 3 and 5.
 
 ### Two signatures by one key
 

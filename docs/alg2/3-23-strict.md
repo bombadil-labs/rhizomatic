@@ -1,6 +1,6 @@
 # 3.23 · Who supplied each row of a strict read?
 
-**Proposed · awaiting design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A second store acquires a copy of
 a withdrawal. The read result stays fixed. Can a reader
 identify both contributions, find every completed miss and
@@ -9,7 +9,7 @@ tell when an apparently complete union must refuse?
 Assemble one [strict read](../../spec/alg2/04-coverage.md#strict-read)
 from the compared demands for that operation. Read
 [04 §§1–5](../../spec/alg2/04-coverage.md),
-[01 §1](../../spec/alg2/01-values.md#1-types-and-comparison),
+[01 §§1–2](../../spec/alg2/01-values.md),
 [02](../../spec/alg2/02-assertion-bytes.md),
 [03 §§1 and 4](../../spec/alg2/03-proofs.md),
 [05](../../spec/alg2/05-typed-bytes.md),
@@ -91,7 +91,10 @@ and [handoff §§1–2](../../vectors/alg2/handoff.md).
   directly. Avoid copying a complete response per row.
   A lower-level exported constructor must independently
   preserve Value invariants and limits, even on direct
-  calls. No private states or unchecked constructor access.
+  calls. Ensure strict order between nonempty key ranges
+  as well as within each range. Count any extra boundary
+  comparisons separately from the merge. No private states
+  or unchecked constructor access.
 - Each response is already ordered and unique. Across
   different keys the order is known. Within one key merge
   its sorted sequences, retaining ties in slot order. A
@@ -104,11 +107,11 @@ and [handoff §§1–2](../../vectors/alg2/handoff.md).
   distinct result rows. Beyond the shared 3.22 checks and
   3.21 work, allow O(k × c + s log(c+1)) work in whole
   rows and O(k × c + s) scratch positions. Retain O(c +
-  k × c + s + u) positions in addition to the handles. No scan of all
-  components per output row, repeated linear search for
-  links or growing copies of a long tie group. Charge the
-  underlying comparisons. Account separately for variable
-  size fields. The 3.20 octet limit already bounds s.
+  k × c + s + u) positions in addition to the handles.
+  No scan of all components per output row, repeated linear
+  search for links or growing copies of a long tie group.
+  Charge the underlying comparisons. Account separately
+  for variable size fields. The 3.20 octet limit already bounds s.
 - Keep the 65,536 combined node limit. Charge the exact
   result type once, one Set payload node and the expanded
   size of each distinct row once. Charge shared keys per
@@ -153,8 +156,8 @@ and [handoff §§1–2](../../vectors/alg2/handoff.md).
    Check that refusal does no merge work. Also use the
    single partial pointers response for B in §6. Test all
    seven indexes and all incoming shapes with empty and
-   nonempty keys. Include both versions
-   at the location of §8 across sources. Split the §6
+   nonempty keys. Include both versions at the location
+   of §8 across sources. Split the §6
    author and all answers between sources in reverse
    result order. Keep both attached keys in a body
    read at B and A. Use both zero keys and one empty
@@ -171,7 +174,7 @@ and [handoff §§1–2](../../vectors/alg2/handoff.md).
    the [3.19](3-19-response.md) body read with widths
    1,023 and 1,025. Assembly still succeeds on the meter
    whose fraction allowance the body and Header spent.
-5. Ask incoming at Target(Bool true) alone. Give each
+5. Ask incoming at Target(Entity 41 hex) alone. Give each
    of two sources one body by K with absent times and
    3,640 pointers to that target. Use role x throughout
    one and y throughout the other. In each, positions
@@ -213,5 +216,7 @@ hand fixtures. No new dependency, service, archive, other
 witness or live account. Defer acquisition, slot binding,
 program checks and sites, recursive closure, cross-instruction
 comparison, Basis and Replay. This is one fixed read.
-Discovery must still explore individual successes on other
-branches even when a whole read would refuse.
+Document that a later instruction can still expose a
+contradiction under chapter 04 §4. Discovery must still
+explore individual successes on other branches even
+when a whole read would refuse.
