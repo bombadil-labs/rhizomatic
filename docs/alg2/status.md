@@ -2529,3 +2529,35 @@ review. Implementation and independent PR review follow.
 The tests also distinguish checking order from execution
 order, reuse each cached size and check that a failed addition
 prevents evaluation of the next term.
+
+## 3.14 · Sums and means landed
+
+[PR #306](https://github.com/bombadil-labs/rhizomatic/pull/306)
+merged at `c4b6c72b`. The tree `3c2a84e5` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49828080923/job/153528361015)
+`72f99778` against `69b51cf7`. Opus 5.5 built the slice.
+Astra tested request order and shared type limits and removed
+redundant binder resets. Fable 5.2 independently recommended
+merge on that head. Opus and Fable share a model family.
+
+- Typecheck, 1,296 tests and 101 unchanged claim cases passed
+  on Node 24.0.0 and 24.14.0. Astra checked 3,500 seeded
+  summaries against a Python fractions model and encoder on
+  each version. Of those, 1,212 reordered requests and 2,420
+  included an empty group. All comparisons agreed.
+- Fable reproduced all seven [§20](../../vectors/alg2/relations.md#20-which-readings-did-the-mean-count)
+  digests and checked another 1,500 summaries on each version.
+  It caught 21 of 22 mutations in targeted tests. Putting
+  reducers outside requests survived the five tests tried.
+  The code has the intended order. Carry a two-request,
+  two-reducer stop into the next summary tests.
+
+**Lesson and order.** A group explains every term of a sum.
+In a set of distinct errors, the group alone cannot tell
+which element came from both c and h. Take collect next.
+Keep each element's producing rows and follow those positions
+through expansion and projection. This also completes the
+author set in [§1](../../vectors/alg2/relations.md#1-use-a-published-result-as-input).
+Then take list and first together for explicit orders and
+whole-row ties. The Unit 3 exit stays fixed. Full Basis,
+aggregate Text, byte and comparison costs remain open.

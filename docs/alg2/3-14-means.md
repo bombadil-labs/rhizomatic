@@ -1,6 +1,6 @@
 # 3.14 · Which readings did the mean count?
 
-**Agreed build brief for [Unit 3](../../ALG2.md#unit-3) · reviewed by Gemini 4 Neon.**
+**Landed in [PR #306](https://github.com/bombadil-labs/rhizomatic/pull/306) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Answer the mean question in
 [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error).
 Let a reader follow a mean back through a projection that
