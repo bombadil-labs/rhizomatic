@@ -198,8 +198,8 @@ Node crypto check verified Proof and reproduced the file digest.
 
 Use §3's setup. Supply the **raw bytes** of one record value. Each row
 starts afresh. For equivalent forms keep the original key and advertised
-CID. A change to a descriptor is a change to the record even if its blob
-is withheld.
+CID. For JSON faults at step 2 advertise the original CID. A change to
+a descriptor changes the record even if its blob is withheld.
 
 | Change | First result |
 |---|---|
@@ -207,12 +207,13 @@ is withheld.
 | Keep data and also add `"d\u0061ta"` with an identical value | invalid-record |
 | Duplicate `$bytes` in P, `size` in B or `$link` in B, spelling the second name with a Unicode escape | invalid-record |
 | Reverse B's fields at every level, spelling size as `"s\u0069ze"` | Same B and CID |
+| In B's JSON change the descriptor's `mimeType` to `image/png` or its `$type` to `blub`, or omit either field. Keep B's original CID and supply its blob | invalid-record |
 | Replace B's size token by `32769.0`, `32769e0`, `32769.000000000001`, `032769` or `"32769"` | invalid-record |
 | Use size 32770, B's original record CID and no blob | record-mismatch |
 | Change the final q of B's raw CID to r, or append = | invalid-record |
-| In P use `wgY\u003d` for the last four base64 characters | Same P and CID |
+| In P use `wgY\u003d` or `wgY\u003D` for the last four base64 characters | Same P and CID |
 | In P end with wgZ, wgY== or wgY followed by a space | invalid-record |
-| Prefix A with hex ef bb bf or append a second object, a NUL or a comment | invalid-record |
+| Prefix A with hex `ef bb bf`, `0b` or `c2 a0`, or append a second object, a NUL or a comment | invalid-record |
 | In A replace one x in the base64 string by octets c0 af or by the JSON escape `\ud800` | invalid-record |
 | In A or B change only the last 1 of the collection literal to 2, in either representation | invalid-record |
 | In B change only the descriptor key size to sizf, in either representation | invalid-record |

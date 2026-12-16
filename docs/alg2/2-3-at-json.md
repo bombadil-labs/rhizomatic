@@ -69,11 +69,12 @@ and any unmetered work. Defer limits on a server response as a whole.
   first, repost, reversal and a mixed binary and JSON delivery. Check K.
 - Cover all applicable §3 JSON decisions and §6, including the four
   binary regressions. Check duplicate decoded names with *different*
-  values as well, correct value last. Include extra fields, invalid
-  escapes, a trailing comma, a wrong raw link codec and an oversized
-  inline payload. Pin precedence from bad location through malformed
-  JSON, wrong CID, wrong key, absent or substituted blob and inner
-  refusal. A correct B with no blob gives `blob-unavailable`.
+  values as well, correct value last. Include extra fields. For every
+  permitted field at every object level, test its omission and a repeated
+  name separately. Include invalid escapes, a trailing comma, a wrong
+  raw link codec and an oversized inline payload. Pin precedence from
+  bad location through malformed JSON, wrong CID, wrong key, absent
+  or substituted blob and inner refusal. A correct B with no blob gives `blob-unavailable`.
 - Test an exact-budget fraction and a host stop through JSON. Check
   a valid A padded with spaces to the exact local ceiling, then one
   more space. A bad location still wins. Include deeply nested invalid
@@ -81,9 +82,10 @@ and any unmetered work. Defer limits on a server response as a whole.
   after return and check retained evidence.
 - Run `npm ci`, `npm run check` and the 101 portable claim cases on
   Node 24.0.0 and local Node 24. Show named failures when separately
-  allowing duplicate names, accepting nonzero base64 pad bits and
-  accepting 32769.0 for size. Use disposable copies with a timeout,
-  bounded Node heap and at most four workers. Restore saved copies.
+  allowing duplicate names, accepting nonzero base64 pad bits,
+  accepting 32769.0 for size and ignoring the descriptor's `mimeType`.
+  Use disposable copies with a timeout, bounded Node heap and at most
+  four workers. Restore saved copies.
   Report revision, commands, exits and gaps. Return disagreements to Astra.
 
 Edit only `typescript/src/` and `typescript/test/`. No new dependency,
