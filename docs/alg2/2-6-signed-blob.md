@@ -1,6 +1,6 @@
 # 2.6 · Recover a signed claim whose body travels as a blob
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
 A reader has the proof and a matching record. Can they show that
 the body came from the blob response and keep the proof pending
 when that response is missing or wrong?

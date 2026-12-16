@@ -1164,3 +1164,21 @@ can infer media type from bytes. Its upload reply can also differ from
 metadata retained for an earlier pending upload. These are observations
 from the package source to test, not format rules. Leave reconciliation,
 re-upload and occupied paths to a later slice.
+
+## 2.6 · Signed claim with a blob agreed
+
+Fable 5.2 agreed to the roadmap and unit 2 split at `6ce4e98f`.
+Its conditional agreement on the [blob brief](2-6-signed-blob.md)
+applies with all four amendments in `18cbe97f`.
+
+A different size can give a valid descriptor at the same key. Astra
+independently confirmed Fable’s alternate record CID. Check the selected
+CID before fetching. After a successful recovery test both a failed
+transfer and a complete wrong body. Neither can reuse earlier evidence.
+Include HTTP 400 with `BlobNotFound` from the pinned server’s source
+alongside the 404 control. Wait for summary writes and test a broken
+pipe both between runs and at the final summary. A late error could
+otherwise leave a successful exit code.
+
+This is design agreement. Blob behavior on the running server remains
+to be measured. Keep the settings fixed for this slice.
