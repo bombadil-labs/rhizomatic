@@ -1106,7 +1106,7 @@ A probe in front of a letter asks just for its report.
 | Steps, in order | First refusal or result |
 |---|---|
 | Probe E, H, probe E | Pass. Both probes retain the digest of E and supply no rows. |
-| Probe E, H, E | `incomplete` at 2. The earlier report now needs the actual empty response. |
+| Probe E, H, E | `incomplete` at 2. Even with its empty response supplied, A from H implies a Header there. |
 | E, E, probe H, H | `incomplete` at 3. A now implies a Header at both names. |
 | H, probe H, P | `incomplete` at 2. A implies its pointer. |
 | P, P, H | `incomplete` at 2. The earlier omission is now provable. |
@@ -1142,3 +1142,10 @@ Now put a separate failing operation between those two
 steps. Ask for body(a) under a third name with no pin,
 no response and no candidates. Refuse `incomplete` there.
 The later conflict lies outside the executed steps.
+
+Finally take strict H at step 0, then strict P with unused
+B at step 1. Both responses pass individually. At step 1
+A implies a pointer missing from P. Comparing A and B at
+one symbolic address also reveals an identity conflict
+there. Require `identity-conflict` at 1. With their real
+Refs require `incomplete` at 1.

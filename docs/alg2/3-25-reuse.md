@@ -1,6 +1,6 @@
 # 3.25 · When can a reader reuse an answer?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. At Withdraw there are fifteen
 uses of six questions. Can a reader follow both uses of
 one withdrawal and both misses at the archive, even when
@@ -151,6 +151,8 @@ and [Basis §§2–3](../../vectors/alg2/basis.md#3-reuse-without-losing-depende
   comparison. A bounded repeat of 3.21 over the strict
   entries is acceptable here, at most once per step
   that adds one or more. Report its cost explicitly.
+  Report separately the local row check that assembleStrict
+  runs each time the caller assembles a strict step.
   This allowance does not extend to rechecking a whole
   graph at every recursive visit. State the costs of
   temporary copies, retained results and failures.
@@ -165,7 +167,10 @@ and [Basis §§2–3](../../vectors/alg2/basis.md#3-reuse-without-losing-depende
    are 4,048, 6,774, 7,002, 7,002, 7,002. In total
    require 15 uses, six entries, twelve lookups, twelve
    verifications, six typed response decodes and one
-   strict candidate decode. Check every entry number,
+   strict candidate decode. The cumulative row checks
+   cover four then six strict entries. Assembling the
+   three strict steps checks four, four and one locally.
+   Check every entry number,
    both assemblers' bytes and links and all paths to
    n and the misses. Use independently built equal keys.
    Repeat with lost inputs, only the first step, and
@@ -175,6 +180,9 @@ and [Basis §§2–3](../../vectors/alg2/basis.md#3-reuse-without-losing-depende
    failing step. Through a symbolic comparison ensure
    that a reached coverage body from an earlier probe
    can conflict with a later strict candidate too.
+   Check H then P with unused B, with and without the
+   symbolic conflict, so both problems first appear
+   at the same step.
    Test both orders of [§4](../../vectors/alg2/coverage.md#4-an-answer-changing-under-inspection)
    where specified, including equal coordinates under
    two names. Compare qualifications across a changed
@@ -188,6 +196,9 @@ and [Basis §§2–3](../../vectors/alg2/basis.md#3-reuse-without-losing-depende
    context from explicit None on the same Target.
    Check a reused batch all and reject it with indexed
    access even on an apparent hit. Keep empty steps.
+   Count comparisons for several long equal-length keys
+   sharing a prefix, including repeated uses. Check
+   the count against the bound for the chosen index.
 4. Pin preflight, ownership, nested calls and errors.
    Include a slot with an inherited entry and an answer
    whose candidates getter clears its response. Use

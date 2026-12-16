@@ -3545,3 +3545,20 @@ At most sixteen applications of 3.21 can each walk
 the witnesses from one joint delivery budget. Count
 that work even when a caller requests just the verdict.
 Do not carry this repeated scan into recursive discovery.
+
+**Design review.** Fable 5.2 alone reviewed `8b4918a6`
+against `f9e4757b` in a fresh context and agreed without
+conditions to the roadmap, Unit 3 order and 3.25. Fable
+independently reproduced the five transcriptions, four
+new Refs, callback counts and delivery totals. A model
+using the landed checks matched the §12 outcomes. It
+reran checks over distinct entries and did not test the
+new sharing mechanism.
+
+Take all four suggestions. Mirror's supplied empty answer
+can still contradict H. With H followed by P carrying unused
+B, an omission and a symbolic identity conflict first arise
+at the same step. The conflict wins. Count comparisons on
+long keys sharing a prefix. At Withdraw separate the two
+cumulative row checks from the three checks the caller
+pays for when assembling strict results.
