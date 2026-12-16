@@ -1,6 +1,6 @@
 # 2.9 · Did the inline write reach the repository?
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
 A publisher loses a create response. Another attempt finds the key
 occupied. Can each recover the exact signed claim without replacing a
 record or borrowing evidence from the other attempt?
@@ -26,27 +26,33 @@ for that DID is an independent input. No service binding means no
 request and an unresolved attempt.
 
 Use the existing bounded reply, JSON carrier and member checks.
-Preserve the stage and reason of any failure.
+Preserve the stage and reason of any failure. On every failed read
+retain and report the HTTP status and bounded XRPC error name when
+available. Leave missing fields null. Neither field decides vacancy.
 
 - **Satisfied** requires the selected location, the exact canonical
   record CID and an admitted member byte-equal to the intended one.
   Pass only that read to recovery. Compare bytes even after digest
-  equality. A symbolic test can exercise unequal bytes at one digest
-  through the same comparison used for the real read.
-- **Conflict** means the reply reports another occupant at that path
-  or the bytes disagree under a shared digest. In this trial P with
-  its own CID at A’s URI reaches `member-mismatch` after its record
-  shape and CID have checked. Report that conflict without admitting P
-  there. A claimed different CID alone cannot establish a conflict.
+  equality. Test unequal bytes at one symbolic digest through the
+  same comparison used for the real read.
+- **Conflict** applies when the record passes chapter 17 §3 steps 1–3
+  and its CID differs from the intended CID, whatever a later step
+  reports. Preserve that later result too. P at A’s URI can give
+  `member-mismatch`. The descriptor in the retry table gives
+  `blob-unavailable`. Both report another occupant. Send no blob
+  request. Unequal member bytes at a shared digest also conflict.
 - **Unresolved** includes transport and wrapper failures, invalid
-  records, unverified CIDs and missing evidence. A local limit stops
-  that check unfinished. No failed or stopped attempt admits evidence,
-  proves vacancy or authorizes another write. Keep inclusion unproven.
+  records, unverified CIDs and otherwise missing evidence. A local
+  limit leaves the read unfinished and the attempt unresolved.
+  No failed or stopped attempt admits evidence, proves vacancy or
+  authorizes another write. Keep inclusion unproven.
 
 The reconciliation read itself never writes. A caller may separately
-authorize **one** create-only retry for the identical bytes with an
-independently established vacancy at the same path and continuing
-permission. Use explicit test premises. Never derive either premise
+authorize **one** create-only retry for the identical bytes. Require
+an unresolved attempt, continuing permission and a vacancy at that
+same path established after that attempt’s last dispatch. A satisfied
+or conflicting read ends the retry even if a vacancy premise is
+supplied. Use explicit test premises. Never derive either premise
 from a server error. A known removal ends the old authorization.
 Use the existing writer and recheck after a race. Stop after one
 read of that retry’s result. No overwrite, delete or retry loop.
@@ -55,9 +61,11 @@ read of that retry’s result. No overwrite, delete or retry loop.
 
 Before any new request verify A and P from [§1](../../vectors/alg2/at-records.md#1-publish-the-signed-claim).
 Authorize the exact selection. Arrange two attempts for A while the
-path is still vacant. The second models a publisher already cleared
-to retry from that earlier vacancy. Stipulate that premise in the
-fixture. Dispatch it late to make the race repeatable.
+path is still vacant. For the second publisher stipulate an earlier
+unresolved dispatch, then a vacancy established after that dispatch,
+before the first publisher creates A. These are fixture premises.
+Send the second publisher through the same retry gate. Delay its
+create to make the race repeatable.
 
 1. Create P and read P. Require a matching acknowledgment. The admitted
    proof alone stays pending with a null author, no signer and no file.
@@ -66,14 +74,16 @@ fixture. Dispatch it late to make the race repeatable.
    boundary. Report this simulated loss explicitly. The publisher
    sees an uncertain write. Read A to settle it.
 3. Send the other attempt’s create of A at the same occupied key.
-   Require a failed create and record its actual status and XRPC error.
-   Read A again to settle this attempt independently. Keep the failed
-   create visible even when the read succeeds.
+   Require the same request body octets in the same session as the
+   first A create. Require a complete HTTP error response. Pin 500
+   `InternalServerError` in the expected list. Read A again to settle
+   this attempt independently. Keep the failed create visible even
+   when the read succeeds.
 
 The locked repository code throws a plain error at an occupied key.
-The create handler has no special translation for it. Expect a generic
-500 InternalServerError. Report any different response to Astra.
-The status alone decides neither occupancy nor delivery.
+The create handler has no special translation for it. Any other
+result fails the run and goes to Astra with the evidence. The 500
+alone proves neither occupancy nor delivery.
 
 For each A read separately combine it with P. Require K alone, true
 author and [claim.cbor](../../vectors/alg2/files/claim.cbor) byte
@@ -97,15 +107,21 @@ actual method, credentials by dummy label, path, query, body and order.
   wrapper value and a local record limit. Keep a complete status
   failure distinct from a dropped connection. Show that caller buffer
   reuse cannot change the intended bytes.
+- Withhold a matching acknowledgment at the same boundary as in
+  step 2. Follow with a failed read. Require an unresolved attempt
+  supplying no A.
 - After a successful recovery, repeat with an occupied-key error
   followed separately by RecordNotFound, a failed read, a conflicting
   occupant and exact A. Only the last gives a file. Keep P pending
   and its independent evidence available on each failure.
 - Count zero writes without the vacancy premise, with vacancy for
   another path or DID, with changed bytes, without continuing
-  authorization and after known removal. With both premises send
-  one exact create. If it loses the race, require one fresh read,
-  with no further write even on failure.
+  authorization and after known removal. Also require zero writes
+  for a vacancy predating the uncertain create, a satisfied read
+  with both premises and a conflicting read with both premises.
+  For an unresolved attempt with both premises send one exact
+  create. If it loses the race, require one fresh read, with no
+  further write even on failure.
 - Fix the [2.8](2-8-media.md) failure report. Exercise the actual summary
   with a changed second descriptor, an acknowledged create and a local
   upload-reply limit. An unsent create has no HTTP status or request type.

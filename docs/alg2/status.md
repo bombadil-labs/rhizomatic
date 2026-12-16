@@ -1328,3 +1328,21 @@ Fix them when adding the next delivery outcomes.
 An install during review reached a parent project outside the export.
 The branch instructions now require verifying the target and using
 an absolute npm prefix before installing dependencies.
+
+## 2.9 · Inline reconciliation agreed
+
+Fable 5.2 reviewed `57f995a5` and agreed to the roadmap, the unit
+split and the install safeguard. Its agreement to the
+[brief](2-9-inline-retry.md) and [retry cases](../../vectors/alg2/at-records.md#an-uncertain-create-at-as-key)
+applies with four amendments, now incorporated.
+
+A different record with a checked CID can settle a conflict before
+any blob download. Astra rebuilt the 138-octet example from the
+record grammar and by changing only the link digest in B. The two
+records matched. A retry requires a vacancy established after that
+attempt’s last dispatch and still requires an unresolved attempt.
+The trial checks the identical create requests, the withheld reply
+boundary and a complete 500 InternalServerError. That response is
+a prediction from the locked source. The experiment must report a
+difference. Keep the HTTP status and XRPC error on failed reads
+without inferring vacancy from either.

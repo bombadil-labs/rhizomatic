@@ -146,6 +146,7 @@ DID, collection and key. The observations below are independent.
 |---|---|
 | A with its own CID, including a different permitted JSON spelling | Satisfied. P verifies K. Export the exact 278 octets. |
 | P’s record and P’s CID returned at A’s URI | The record passes the CID check but gives `member-mismatch`. Conflicting occupant reported. |
+| A’s URI and key, descriptor below with its own record CID, no blob | `blob-unavailable` after the CID check. Conflicting occupant reported. No download. |
 | P’s record advertised with A’s CID, or A advertised with P’s CID | `record-mismatch`. Unresolved. |
 | A and its CID at a repost’s URI | Wrong location for this attempt. Unresolved. |
 | RecordNotFound, no response, or a duplicate-key error alone | Unresolved. No established vacancy. |
@@ -153,10 +154,23 @@ DID, collection and key. The observations below are independent.
 In every row except the first, this attempt supplies no A. P stays
 pending and gives no signer or export for the selection. Earlier
 read bytes may support a separate historical selection. Never
-substitute them here. An independently established vacancy and
-continuing permission allow a create-only retry. If another writer
-wins the race, apply the same cases to the next observation.
-A known deliberate removal ends that permission.
+substitute them here.
+
+For the descriptor case, take B’s 138-octet record in §2. Keep size
+32,769 and replace only the digest of B in the raw link with the
+32 octets of A’s key. Astra also built this record directly from
+chapter 17 §2 and checked byte equality. The raw CID is
+`bafkreihdoiecqdgaflnrwsvfxod63al6vdqllsqyul26r5bmrf6dmubgku`.
+The record CID is
+`bafyreienwjtrng4ullf5deubzehxpsv7qprsy6vo54ej24ha7qoua4joee`.
+The checked record already differs from the selected inline record.
+
+For an unresolved attempt, require continuing permission and a
+vacancy independently established after its last dispatch before
+retrying the identical create. An older vacancy, a satisfied read
+or a conflicting read permits no retry. If another writer wins the
+race, apply the same cases to the next observation. A known
+deliberate removal ends the old permission.
 
 ## 5. Signed assertions at the size boundaries
 

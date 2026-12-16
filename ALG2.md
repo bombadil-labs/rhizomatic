@@ -31,7 +31,7 @@ Next, can the publisher recover from a lost create response or
 an occupied key without overwriting a record? Start with the
 inline claim. Blob repair also needs continuing authorization
 and a fresh download, so it follows separately.
-[2.9 · Inline reconciliation](docs/alg2/2-9-inline-retry.md) awaits design review.
+[2.9 · Inline reconciliation](docs/alg2/2-9-inline-retry.md) is the agreed build brief.
 
 ## Units and slices
 
