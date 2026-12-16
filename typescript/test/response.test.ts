@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
 import { Coverage, decideCoverage, type RosterEntry } from "../src/coverage.ts";
-import { run as check } from "../src/internal/response.ts";
+import { runResponse as check } from "../src/internal/decisions.ts";
 import { decodeRequest, type Request, responseType } from "../src/request.ts";
 import {
   checkResponse,

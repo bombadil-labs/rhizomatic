@@ -1,11 +1,13 @@
-// Internal check for 3.19. Only ../response.ts can seal an individually valid response.
+// Internal check for 3.19. Only ./decisions.ts can seal an individually valid response.
 import { isUint8Array } from "node:util/types";
 import { decodeAssertion, GENERATION, PROFILE, type AssertionBody, type Target } from "../assertion.ts";
-import { inspectCoverage, isCoverage, type Coverage } from "../coverage.ts";
+import type { Coverage, CoverageFields } from "./decisions.ts";
 import { checkProof } from "../proof.ts";
-import { inspectRequest, isRequest, RequestWork, responseType, sameRequest, type Request } from "../request.ts";
-import { compareBytes, equal, ExecutionLimit, Work } from "../restricted.ts";
+import { inspectRequest, RequestWork, responseType, sameRequest, type Request } from "../request.ts";
+import { equal, ExecutionLimit, Work } from "../restricted.ts";
 import { decodeValue, inspectValue, MAX_ITEM_OCTETS, ValueWork, type Value, type ValueInput } from "../value.ts";
+import { Encounters } from "./identity.ts";
+import type { Totals } from "./totals.ts";
 
 /** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_RESPONSE_CANDIDATES = 4_096;
@@ -73,7 +75,11 @@ export class ResponseWork {
   get proofs() { return this.#proofs; }
   /** Distinct supporting bodies kept in individually valid results. */
   get retained() { return this.#retained; }
-  /** Octets kept in those results: body Refs and bytes, response bytes and digests. */
+  /**
+   * Octets kept in those results: body Refs and bytes, response bytes and digests. Excludes the
+   * copy of the proof contents kept for each Proof row: at most one per row, each no longer than
+   * the response bytes that already hold it.
+   */
   get octetsRetained() { return this.#octetsRetained; }
   /** Assertion bodies accepted on the shared Work, by any operation that shares it. */
   get accepted() { return ValueWork.budget(this.#value).bodies; }
@@ -299,7 +305,7 @@ function sameOption(x: ValueInput, body: bigint | string | null): boolean {
 // ---------------------------------------------------------------------------------------------
 // The check
 
-type Outcome =
+export type Outcome =
   | { readonly kind: "checked"; readonly state: State; readonly retained: number }
   | { readonly kind: "identity-conflict" }
   | { readonly kind: "incomplete" };
@@ -307,36 +313,39 @@ type Outcome =
 const INCOMPLETE = Object.freeze({ kind: "incomplete" } as const);
 const CONFLICT = Object.freeze({ kind: "identity-conflict" } as const);
 
-/** Internal check. Only the collision tests supply a label function. */
-export function run(
-  request: Request,
-  coverage: Coverage,
-  response: Uint8Array | null,
-  candidates: readonly Uint8Array[],
-  meter: ResponseWork,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
-): Outcome {
-  // Handles first: the private brands, before any caller field is read.
-  const vw = ResponseWork.valueMeter(meter);
-  const work = ValueWork.budget(vw);
-  if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
-  if (!isCoverage(coverage)) throw new TypeError("the coverage must be a Coverage from decideCoverage");
+/** One strict demand's private copies: the response or null, then every candidate as read. */
+export interface Supplied {
+  readonly input: Uint8Array | null;
+  readonly copies: readonly Uint8Array[];
+}
 
-  // The response: its size, then one private copy, before any candidate is read.
+/**
+ * The response size and one private copy before any candidate is read; then the candidate count
+ * before any entry, and one stable copy of each entry as read. A comparison over several demands
+ * also charges its joint totals.
+ */
+export function snapshotResponse(
+  work: Work,
+  response: unknown,
+  readCandidates: () => unknown,
+  meter: ResponseWork,
+  totals: Totals | null,
+): Supplied {
   let input: Uint8Array | null = null;
   if (response !== null) {
     const length = extent(response);
     if (length === null) throw new TypeError("the response must be a Uint8Array or an explicit null");
     if (length > MAX_RESPONSE_OCTETS) throw new ExecutionLimit(`a response exceeds ${MAX_RESPONSE_OCTETS} octets`);
-    input = own(work, response, length);
+    totals?.octets(length);
+    input = own(work, response as Uint8Array, length);
   }
-
-  // The candidates: the count before any entry, then one stable copy of each entry as read.
+  const candidates = readCandidates();
   if (!Array.isArray(candidates)) throw new TypeError("the candidates must be an array");
   const count = arrayLength(candidates);
   if (count > MAX_RESPONSE_CANDIDATES) {
     throw new ExecutionLimit(`a response check reads more than ${MAX_RESPONSE_CANDIDATES} candidates`);
   }
+  totals?.candidates(count);
   const copies: Uint8Array[] = [];
   let octets = 0;
   for (let i = 0; i < count; i += 1) {
@@ -347,26 +356,24 @@ export function run(
     if (octets > MAX_RESPONSE_CANDIDATE_OCTETS) {
       throw new ExecutionLimit(`a response check reads more than ${MAX_RESPONSE_CANDIDATE_OCTETS} candidate octets`);
     }
+    totals?.octets(length);
     ResponseWork.candidate(meter, length);
     copies.push(own(work, entry as Uint8Array, length));
   }
+  return { input, copies };
+}
 
-  // Encountered identity: every accepted candidate and every pinned coverage body, one
-  // representative per address. Symbolic labels file bodies for this comparison only.
-  const representatives = new Map<string, Uint8Array>();
-  const held = new Map<string, Held>();
-  let conflict = false;
-  const encounter = (ref: Uint8Array, bytes: Uint8Array): "new" | "repeat" | "conflict" => {
-    const address = latin1(label === null ? ref : label(ref));
-    const first = representatives.get(address);
-    if (first === undefined) {
-      representatives.set(address, bytes);
-      return "new";
-    }
-    if (first.length === bytes.length && compareBytes(first, bytes, work) === 0) return "repeat";
-    conflict = true;
-    return "conflict";
-  };
+/** One candidate accepted under chapter 02 at its recomputed Ref. */
+export interface Accepted {
+  readonly ref: Uint8Array;
+  readonly bytes: Uint8Array;
+  readonly body: AssertionBody;
+}
+
+/** Each copy decoded once under chapter 02. A refused candidate supplies nothing. */
+export function decodeCandidates(copies: readonly Uint8Array[], meter: ResponseWork): Accepted[] {
+  const work = ValueWork.budget(ResponseWork.valueMeter(meter));
+  const accepted: Accepted[] = [];
   for (const copy of copies) {
     ResponseWork.decode(meter);
     const decoded = decodeAssertion(copy, undefined, work);
@@ -374,23 +381,47 @@ export function run(
       ResponseWork.refuse(meter);
       continue;
     }
-    const seen = encounter(decoded.ref, copy);
-    if (seen === "repeat") ResponseWork.repeat(meter);
+    accepted.push({ ref: decoded.ref, bytes: copy, body: decoded.body });
+  }
+  return accepted;
+}
+
+/**
+ * The individual check over already decoded candidates: encountered identity, coverage agreement,
+ * the typed response and its digest, then every row.
+ */
+export function check(
+  request: Request,
+  coverage: Coverage,
+  fields: CoverageFields,
+  input: Uint8Array | null,
+  accepted: readonly Accepted[],
+  meter: ResponseWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+): Outcome {
+  const vw = ResponseWork.valueMeter(meter);
+  const work = ValueWork.budget(vw);
+
+  // Encountered identity: every accepted candidate and every pinned coverage body, one
+  // representative per address. Symbolic labels file bodies for this comparison only.
+  const identity = new Encounters(work, label);
+  const held = new Map<string, Held>();
+  for (const a of accepted) {
+    if (identity.encounter(a.ref, a.bytes) === "repeat") ResponseWork.repeat(meter);
     // Support is filed only at the real recomputed Ref, never at a label.
-    const k = latin1(decoded.ref);
+    const k = latin1(a.ref);
     if (!held.has(k)) {
       ResponseWork.address(meter);
-      held.set(k, { ref: decoded.ref, bytes: copy, body: decoded.body, admitted: undefined, slot: -1 });
+      held.set(k, { ref: a.ref, bytes: a.bytes, body: a.body, admitted: undefined, slot: -1 });
     }
   }
-  const fields = inspectCoverage(coverage);
   for (const issuer of fields.issuers) {
     for (const kept of issuer.receipt === null ? [issuer.observation] : [issuer.observation, issuer.receipt]) {
       ResponseWork.encounter(meter);
-      encounter(kept.ref, kept.bytes); // compared, never filed as component membership
+      identity.encounter(kept.ref, kept.bytes); // compared, never filed as component membership
     }
   }
-  if (conflict) return CONFLICT;
+  if (identity.conflict) return CONFLICT;
 
   // Coverage for the entire expected q, a complete disposition and an explicit response.
   if (!sameRequest(request, fields.request, new RequestWork(vw))) return INCOMPLETE;
@@ -495,19 +526,16 @@ export function run(
 
   let retained = input.length + decoded.digest.length;
   for (const b of bodies) retained += b.ref.length + b.bytes.length;
-  return {
-    kind: "checked",
-    retained,
-    state: {
-      coverage,
-      request,
-      value: decoded.value,
-      bytes: input,
-      digest: decoded.digest,
-      bodies,
-      rows: kept,
-    },
+  const state: State = {
+    coverage,
+    request,
+    value: decoded.value,
+    bytes: input,
+    digest: decoded.digest,
+    bodies,
+    rows: kept,
   };
+  return { kind: "checked", retained, state };
 }
 
 /** Every Header field reconstructed from the accepted body. The row's ref was already matched. */
