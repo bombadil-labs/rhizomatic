@@ -2115,3 +2115,39 @@ a reference outside its scope.
 
 Both pinned handoffs also use `mul` once in the threshold at
 instruction 11. Revisit arithmetic after expand and summarize.
+
+## 3.9 · Trace the expressions behind each question
+
+[PR #301](https://github.com/bombadil-labs/rhizomatic/pull/301)
+merged as `56322072` with the tree reviewed at `3daaf353`.
+Opus 5.5 gave values its own checked handle because it takes
+no input relation. It shares row ordering and coalescing with
+projection. Astra corrected the byte annotations and checked
+empty bindings, single reads and the size of a reused result.
+
+**Evidence.** [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49789959740/job/153394695508).
+Astra and fresh reviewer Fable 5.2 each passed 1,079 tests on
+Node 24.0.0 and 24.14.0. All 101 claim cases agreed with the base.
+On each version Astra tried all 6,561 bindings of eight arguments
+to three Time values. Seven sets covered all the answers. Following
+a projection through 18,915 intermediate rows recovered every
+expression position. Fable decoded both pinned programs, confirmed
+the five hand translations, matched 11 examples and 3,000 random
+items against an independent model and compared 2,100 earlier
+operations with the base. Only an equivalent mutation survived
+out of 23. Fable recommended merge.
+
+**What changes next.** The [inventory](inventory.md) asks when
+identity and order matter to a reader. Coalescing equal rows can
+hide different contributing expressions. Opening a list must
+preserve repeated elements by position before any projection.
+Opening an option can instead yield no row. Keep expand next.
+Both handoff programs use it to open Numbers before comparing
+the report with the budget. Summarize still follows provisionally.
+
+**Carry forward.** When the declared row type fails checking,
+`declarationNodes` can omit declarations already visited. The
+underlying type meter and limit still apply. Revisit reporting
+across checkers together. Aggregate Text, byte and integer costs
+remain open. Recheck the five items from their pinned bytes when
+program decoding lands. Today's handoff inputs are stipulated.

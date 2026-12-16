@@ -1,6 +1,6 @@
 # 3.9 · Which expressions supplied the question?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #301](https://github.com/bombadil-labs/rhizomatic/pull/301) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Construct the five relations that
 [the handoff](../../vectors/alg2/handoff.md#2-run-each-rule)
 builds from arguments and constants. Let a reader follow the
