@@ -2780,3 +2780,43 @@ Keep the next coverage decision to one q. When components
 bring several requests together, compare qualifications
 across the same authorized inventory before time restrictions
 as required by [04 §4](../../spec/alg2/04-coverage.md#4-deciding-a-request).
+
+## 3.17 · Receipt and observation bodies landed
+
+[PR #309](https://github.com/bombadil-labs/rhizomatic/pull/309)
+merged at `b83bc009`. Tree `8f60687c` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49849554759/job/153604760367)
+`e8adcea2` against `e7fab1ba`. Opus 5.5 built the codec.
+Astra integrated it. Fable 5.2 recommended merge in a
+fresh context. Opus and Fable share a model family.
+
+- Typecheck, all 1,471 tests and the unchanged 101 claims
+  passed on Node 24.0.0 and 24.14.0. All eight named
+  mutations failed their tests on the builder commit.
+  Astra checked 4,096 valid bodies, as many ordinary edits
+  and their mismatched addresses on each version.
+- Fable reproduced 18 bodies and compared 27,477 edits
+  using the existing assertion and request decoders.
+  Of 25 mutants, 23 failed the selected tests. Negative
+  zero already encodes as zero. The meter trap catches
+  the other fault. At the next edit also compare the
+  returned bytes with P after clearing the caller's input
+  in the observation ownership test.
+- **Lessons.** Even an empty member list costs a header.
+  Reserving it before copying the token saved an avoidable
+  copy of nearly 16 MiB on refusal. The 21 pairs of bodies
+  are file members, but their 42 author proofs travel
+  inside the evaluation. Their ordered bytes matched
+  its last field. Looking only for loose proofs would
+  lose all 42.
+
+**Order.** Keep the decision for one q separate from
+strict response evidence. The same response digest can
+belong to two questions, and recognition alone accepts
+the wrong member. Check the caller's pins and follow the
+authenticated observations first. Then check rows against
+each answer. Bring together requests and compare their
+inventory claims and implied rows when introducing indexed
+reads. This preserves the [inventory](inventory.md) cases
+for empty and incomplete answers without expanding a
+single question into a store scan. The Unit 3 exit stands.

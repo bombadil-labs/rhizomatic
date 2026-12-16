@@ -1,6 +1,6 @@
 # 3.17 · Did the archive report zero rows?
 
-**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #309](https://github.com/bombadil-labs/rhizomatic/pull/309) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Recover what the issuer and
 observer each claimed about the same question at Withdraw.
 Can a second reader distinguish a commitment to zero rows,
