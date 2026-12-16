@@ -5105,14 +5105,18 @@ export function incomingRefKeys(roles: Value, address: Uint8Array, meter: ValueW
   if (!isUint8Array(address) || Reflect.get(Uint8Array.prototype, "length", address) !== 32) {
     throw new TypeError("a Ref address is 32 octets");
   }
+  const input = s.payload as readonly (readonly P[])[];
+  // A direct call can exceed the Set limit even though discovery reserves at most 1,024 demands.
+  const total = typeNodes(KEYS_TY) + 1 + 3 * input.length;
+  resultLimit(total);
   const target = Object.freeze({ v: REF_VARIANT, p: new Uint8Array(address) });
-  const rows = (s.payload as readonly (readonly P[])[]).map((row) => Object.freeze<P[]>([row[0]!, target]));
-  return construct(KEYS_TY, Object.freeze(rows));
+  const rows = input.map((row) => Object.freeze<P[]>([row[0]!, target]));
+  return resultSet(KEYS_TY, rows, total).result;
 }
 
 /**
  * Fresh copies of the citing Ref (Pointer.ref) of each row of a checked incoming response, a
- * Set of {key, value Pointer}, in row order. Nothing else in a row is read.
+ * Set of {key {role Text, target Target}, value Pointer}, in row order. Nothing else in a row is read.
  */
 export function citingRefs(response: Value, meter: ValueWork): Uint8Array[] {
   const s = open(response);
@@ -5126,7 +5130,8 @@ function isIncomingResponse(m: ValueWork, ty: Ty): boolean {
   const row = (ty as { of: Ty }).of;
   if (row.k !== RECORD) return false;
   const r = row as { readonly names: readonly string[]; readonly types: readonly Ty[] };
-  return r.names.length === 2 && r.names[0] === "key" && r.names[1] === "value" && typeEqual(m, r.types[1]!, POINTER_TY);
+  return r.names.length === 2 && r.names[0] === "key" && r.names[1] === "value"
+    && typeEqual(m, r.types[0]!, INCOMING_REF_KEY_TY) && typeEqual(m, r.types[1]!, POINTER_TY);
 }
 
 /** The expanded nodes of Set({ref Ref}) with n elements: three type nodes, the Set and two per element. */
@@ -5143,12 +5148,14 @@ export function reachedRefs(seeds: Value, found: readonly Uint8Array[], meter: V
   DiscoverWork.check(work);
   if (!setOf(meter, s, SEED_TY)) throw new TypeError("the seeds must be a Set({ref Ref})");
   if (!Array.isArray(found)) throw new TypeError("the further Refs must be an array");
-  const n = found.length;
+  const n: unknown = found.length;
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 0) throw new TypeError("invalid array length");
   const old = s.payload as readonly (readonly P[])[];
   resultLimit(reachedNodes(old.length + n));
   if (n === 0) return seeds;
   const refs: Uint8Array[] = [];
   for (let i = 0; i < n; i += 1) {
+    if (!Object.hasOwn(found, i)) throw new TypeError("a reached Ref is missing");
     const x: unknown = found[i];
     if (!isUint8Array(x) || Reflect.get(Uint8Array.prototype, "length", x) !== 32) throw new TypeError("a Ref address is 32 octets");
     refs.push(new Uint8Array(x));
@@ -5173,7 +5180,7 @@ export function reachedRefs(seeds: Value, found: readonly Uint8Array[], meter: V
     push(Object.freeze<P[]>([ref]));
   }
   while (i < old.length) push(old[i++]!);
-  return construct(s.type, Object.freeze(rows));
+  return resultSet(s.type, rows, reachedNodes(rows.length)).result;
 }
 
 /** The checked union of the incoming responses of one discovery and its links. Fresh arrays. */
@@ -5194,7 +5201,7 @@ export interface BuiltPointers {
 /**
  * The Set(Pointer) of the value fields of checked incoming responses, ordered and distinct by the
  * five Pointer fields, with no attached key. `empty` is a checked empty Set(Pointer). Each
- * response must be a checked Set of {key, value Pointer} holding one key throughout (one key
+ * response must be a checked Set of {key {role Text, target Target}, value Pointer} holding one key throughout (one key
  * comparison per further row), so its value fields are already in Pointer order. A balanced merge
  * of adjacent runs in response order compares whole Pointers and links equal ones, so each group
  * lists its contributors in ascending response position. The result is sized before each

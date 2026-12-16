@@ -693,7 +693,6 @@ export function runDiscover(
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: Limits = LIMITS,
 ): DiscoveryRun | { readonly outcome: "passed" } {
-  DemandsWork.discoverMeter(meter); // the private brand before reading caller fields
   const bounds = { ...LIMITS };
   for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
     const n = limits[k];

@@ -136,4 +136,3 @@ export function walkLinks(seeds: readonly string[], links: (name: string) => rea
   }
   return { visits, occurrences };
 }
-

@@ -21,6 +21,7 @@ import {
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
 import {
+  buildPointerUnion, citingRefs, decodeValue, incomingRefKeys, reachedRefs, setSize,
   checkExpression, checkOperation, encodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation, type Value,
   ValueWork, type ValueInput, type ValueType,
 } from "../src/value.ts";
@@ -905,6 +906,42 @@ describe("checks before any call out, host shapes and ownership", () => {
   const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
   const isType = (f: () => unknown, label: string) => assert.throws(f, (e) => e instanceof TypeError && e !== boom, label);
 
+  test("forged operands take precedence over a forged meter", () => {
+    const meter = {} as DemandsWork;
+    assert.throws(() => discover({} as Value, {} as Value, null, [], meter), /seeds must be a checked Value/);
+    assert.throws(() => discover(seedsOf(), {} as Value, null, [], meter), /roles must be a checked Value/);
+  });
+
+  test("direct discovery helpers reject a different key schema even on an empty response", () => {
+    const m = new ValueWork();
+    const dw = new DemandsWork().discover;
+    const empty = decodeValue(unhex(pointerSet([])));
+    const other = decodeValue(unhex(response(INCOMING_T.t, POINTER_T, [])));
+    assert.ok(empty.ok && other.ok);
+    assert.throws(() => citingRefs(other.value, m), TypeError);
+    assert.throws(() => buildPointerUnion(empty.value, [other.value], m, dw), TypeError);
+  });
+
+  test("reached Refs reject a false length and inherited entries", () => {
+    const m = new ValueWork();
+    const dw = new DemandsWork().discover;
+    const seeds = seedsOf(f);
+    const bad = new Proxy([], { get: () => -1 });
+    assert.throws(() => reachedRefs(seeds, bad, m, dw), TypeError);
+    const hole = new Array<Uint8Array>(1);
+    Object.setPrototypeOf(hole, [unhex(a)]);
+    assert.throws(() => reachedRefs(seeds, hole, m, dw), TypeError);
+  });
+
+  test("direct incoming key construction checks the expanded size before mapping roles", () => {
+    // Four type nodes, one Set payload and three nodes for each {role, target}.
+    // 5 + 3 × 21,843 = 65,534. One more role gives 65,537.
+    const names = Array.from({ length: 21_844 }, (_, i) => String(i).padStart(5, "0"));
+    const m = new ValueWork();
+    assert.equal(setSize(incomingRefKeys(rolesOf(...names.slice(1)), unhex(f), m)), 21_843);
+    assert.throws(() => incomingRefKeys(rolesOf(...names), unhex(f), m), ExecutionLimit);
+  });
+
   test("handles, meter and exact schemas fail before the slot is touched; the clock before the slot", () => {
     const slot = untouchable() as unknown as Column[];
     isType(() => discover({} as Value, rolesOf("uses"), null, slot), "forged seeds");
@@ -1240,6 +1277,18 @@ describe("named faults", () => {
   });
 
   test("fault: collapse repeated positions", () => {
+    // One store, one body, two occurrences differing only in their position.
+    const L = store();
+    offerFresh(L, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
+    offerFresh(L, qLR("L", "uses", a), NEG_EMPTY);
+    const run = ok(discover(seedsOf(f), rolesOf("uses"), null, [column("L", coords("4c", "01"), L, [])]));
+    const result = summary(run);
+    assert.deepEqual(result.groups, [[[0, 0]], [[0, 1]]]);
+    assert.equal(result.bytes, pointerSet([pointer(null, 0, a, "uses", tg.ref(f)), pointer(null, 1, a, "uses", tg.ref(f))]));
+    assert.deepEqual(result.visits, [f, a]);
+  });
+
+  test("fault: collapse equal questions at two names", () => {
     const log: Call[] = [];
     const X = store();
     const Y = store();
