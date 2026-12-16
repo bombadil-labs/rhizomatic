@@ -1,6 +1,6 @@
 # 3.14 · Which readings did the mean count?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed build brief for [Unit 3](../../ALG2.md#unit-3) · reviewed by Gemini 4 Neon.**
 One private TypeScript PR. Answer the mean question in
 [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error).
 Let a reader follow a mean back through a projection that
@@ -35,8 +35,9 @@ and [§20](../../vectors/alg2/relations.md#20-which-readings-did-the-mean-count)
    visit. Borrow A's row type. Preserve the 128-level limits.
 3. Bind all arguments before any work on groups. A fault gives
    invalid-binding. Keep the operation, bindings, K, A, result,
-   typed keys and links of 3.11. Keep reducers() returning names
-   and expose each corresponding tag in declaration order.
+   typed keys and links of 3.11. Keep SummaryLinks and reducers()
+   unchanged, and expose each corresponding tag in declaration
+   order as a fresh array on both CheckedSummary and SummaryRun.
    Preserve the result-to-request permutation through whole-row
    sorting. For each result row its one complete group explains
    all its numeric fields. Return fresh inspection arrays.
@@ -49,7 +50,9 @@ witness. They determine where a host limit can stop the run.
 - Let m and n be the sizes of K and A. Of r reducers, q are
   sum or mean. The result type costs K's type plus r+q nodes.
   Check room for at least r before allocating by the length or
-  reading entries. Charge the extra Option types as discovered.
+  reading entries. For each entry in declaration order, check
+  its shape, Text name, tag and arity first. For sum or mean,
+  add one node for Option and stop above 65,536 before checking V.
 - After binding, check the minimum result size before E runs.
   It is K's combined size plus r+q type nodes and m×r payload
   nodes. Evaluate E once per A row in whole-row order even
@@ -95,15 +98,20 @@ witness. They determine where a host limit can stop the run.
    and runs 30. Require 2,046 arithmetic units. For five
    ratios run 25 and spend 2,022. Repeat and reverse deliveries.
    Change bindings and inspected copies and recheck old runs.
-   Reuse a result row and set against equal rebuilt values.
+   Wrap a nonempty result row, a Some field and the result
+   Set in Some. Compare constructedNodes with the counts for
+   independently rebuilt values. Check both tag arrays.
 2. Cover [§§5 and 8](../../vectors/alg2/relations.md#5-preserve-an-empty-group-and-resolve-ties)
    in scope. Refuse sum of Text, mean of Time or an unopened
    quotient, a bad dead arm, a leaked binder, duplicate names
    across tags and attempts to read a sibling field. Show that
    an over-budget term only on an unrequested row never runs.
-   Show that the first failing reducer in declaration order
-   wins even when its name sorts last. Test missing arguments
-   first. One literal grouping key and a sum expression made
+   At check time put an invalid reducer before a deferred one,
+   then reverse them. At run time give two reducers different
+   stopping costs. In each case the first failure in declaration
+   order wins even when its name sorts last. Check that omitting
+   either K or A fails binding before execution.
+   One literal grouping key and a sum expression made
    by doubling a Number literal 15 times with add use 65,536
    checked occurrences. A further mean of a literal must stop
    during checking. Do not run the doubled expression.
@@ -115,7 +123,10 @@ witness. They determine where a host limit can stop the run.
    row.key with count, sum and mean of constants. A tuple key
    of 65,528 Bools gives a 65,536-node result type. It checks
    and stops on the Set payload. One fewer Bool runs and
-   one more stops at check time.
+   one more stops at check time. With 65,531 Bools and two
+   entries, ["sum"] as the first reducer gives invalid-program.
+   A two-item sum there stops on the Option node with zero
+   reads of V or the second entry.
 4. Take F and G as the two fitting add operands in
    [3.13 evidence 3](3-13-sensors.md#evidence-for-merge).
    Assign ascending IDs ahead of the Number field in A.
@@ -124,7 +135,14 @@ witness. They determine where a host limit can stop the run.
    [G,−G,F] sums to F and costs 721,662. Check both orders of
    delivery. Use a grouping expression spending one or more
    units to make the formerly fitting sum stop. Repeat the
-   fit on the same meter.
+   fit on the same meter. Check a one-row group with mean(0)
+   spending six units, and a one-row mean stopping on division
+   when E leaves too few units.
+   Run two sum reducers on [G,−G,F] and one sum across two
+   requested [G,−G,F] groups. Both must stop on the second
+   sum with 721,662 retained. Finally widen G's numerator
+   from 252 to 253 octets to get G′. For [F,G′,−G] stop on
+   the first addition before evaluating V on the last row.
 5. For E double true nine times with and. With one requested
    true key and sum of a literal, 1,024 distinct A rows spend
    exactly 1,048,576 executed occurrences. One extra row stops.
@@ -138,7 +156,9 @@ witness. They determine where a host limit can stop the run.
    Some(0) on empty, dividing by the whole input size, swapping
    two reducer expressions, using field order for execution,
    ignoring the Some payload in sizing, running unrequested
-   terms and resetting the allowance before the final division.
+   terms, skipping division on a one-row mean, and resetting
+   the allowance before the final division, between reducers
+   or between requests.
    Use disposable copies and saved originals, one small named
    test per mutation after passing it alone on unchanged source.
    Keep inputs safe without guards. Use time and heap limits,

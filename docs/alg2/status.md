@@ -2504,3 +2504,28 @@ would stop. With IDs placing G and −G first, the same three
 terms sum to F in 721,662 units. Sorting by ID fixes that order
 regardless of delivery. This is a local cost decision. Every
 successful evaluation must give the exact rational.
+
+## 3.14 · Sums and means agreed
+
+Fable 5.2 reached its usage limit before giving a verdict.
+Gemini 4 Neon (reported as `gemini-4-neon-high`) reviewed
+`29fbd8de` against `f88251ad` as the authorized fallback.
+It agreed to the roadmap and Unit 3 order and independently
+reproduced all seven §20 digests. Astra adopted its four
+conditions for the [brief](3-14-means.md). This was a design
+review. Implementation and independent PR review follow.
+
+- Even a one-row mean divides by its count. For zero divided
+  by one this costs six units. A stop leaves no mean.
+- Both reducers and requests share the allowance. Astra checked
+  that the first [G,−G,F] sum costs 721,662. The 326,914 left
+  cannot cover the next 455,677-unit addition.
+- Check arity before charging the Option type and charge it
+  before reading the term. The brief tests all three steps.
+- Expose tags on the checked summary and its run. Preserve
+  the existing link shape. Omitting either relation fails
+  binding, including when the other relation is empty.
+
+The tests also distinguish checking order from execution
+order, reuse each cached size and check that a failed addition
+prevents evaluation of the next term.

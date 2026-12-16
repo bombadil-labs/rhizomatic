@@ -1087,7 +1087,7 @@ The positive and negative terms cancel exactly.
 Trace position 3 of the five ratios through [§19](#a-present-zero-and-two-absent-ratios)
 to expanded positions 3 and 5 and then to c and h. Both
 observations explain this one term. Another delivery of c
-changes neither mean. Omitting A fails binding.
+changes neither mean. Omitting K or A fails binding.
 
 ### A sum of zero and an empty group
 

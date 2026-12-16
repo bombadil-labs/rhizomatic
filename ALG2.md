@@ -24,7 +24,7 @@ error. Their links survive a projection to distinct ratios.
 Next, ask how much the mean changes when each reading counts
 once or each distinct ratio counts once. Keep the groups behind
 both answers, including the requested group with no readings.
-[3.14 · Sums and means](docs/alg2/3-14-means.md) awaits design review.
+[3.14 · Sums and means](docs/alg2/3-14-means.md) is the agreed build brief.
 
 ## Units and slices
 
