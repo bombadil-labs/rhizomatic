@@ -1222,3 +1222,22 @@ same bytes with two server settings while retaining the tight bound
 for each requested member. Later vary the content and pending upload
 history at a fixed size. This separates a host limit from a changed
 descriptor and leaves retry decisions for their own test.
+
+## 2.7 · Server size limits agreed
+
+Fable 5.2 agreed to the roadmap and unit 2 update at `b1633d85`.
+Its conditional agreement to the [size trial](2-7-server-size.md)
+applies with all three amendments in `0d77ec08`. Fable independently
+rebuilt the size fixtures and reproduced the exact export gap.
+
+An early refusal can be lost while the client is still sending bytes.
+In Fable’s loopback control, nine of 100 immediate refusals for Maximum
+appeared as connection failures. Only a complete 413 with the expected
+error and the effective server limit establishes the cause in this
+trial. A reset leaves the upload unresolved. Test both separately.
+
+Use the same writer for the oversized selection and a successful pair.
+Count calls at the control server and log each request in the transport
+so a skipped upload or second download cannot pass unnoticed. Check the
+two settings separately and require both. The actual service behavior
+at the size boundary remains to be measured.
