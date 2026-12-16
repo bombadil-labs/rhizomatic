@@ -1922,3 +1922,21 @@ nodes and each pair costs 5 + f. The largest fitting f is
 65,523 for one pair or 32,759 for two pairs repeating that list.
 Count every appearance in either operand role. Preserve the
 early stop even for a join whose logical product is enormous.
+
+## 3.7 · Joins on supplied relations agreed
+
+Fable 5.2 agreed on the roadmap, Unit 3 order and [brief](3-7-join.md)
+at `974277bb` without conditions. Its independent model reproduced
+all seven §13 digests. Its prototype on both Node versions stopped
+before forming any pair in the oversized cases.
+
+**Test the whole group.** Fable substituted the first right row’s
+size for every row in its group. All earlier size examples still
+passed. Add a constant-key group with an empty list and a list
+of f flags. Astra counted the expanded records independently.
+The type and Set payload cost eight nodes. The two pairs cost
+five and five plus f. At 65,518 flags the result fits exactly.
+One more exceeds the limit, even though the input fits. Require
+this mutation to fail. In [§4](../../vectors/alg2/relations.md#4-membership-unique-lookup-and-pairs)
+six pairs of seven payload nodes each give 51 nodes with the
+schema and Set. The unrequested group adds none.

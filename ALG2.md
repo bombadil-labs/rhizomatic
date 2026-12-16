@@ -24,7 +24,7 @@ Next, let another rule use the pairs themselves. When two rows
 each match two mappings, keep all four pairs and trace a later
 projection back to the two inputs. Bound the cost before building
 a large result.
-[3.7 · Join supplied relations](docs/alg2/3-7-join.md) awaits design review.
+[3.7 · Join supplied relations](docs/alg2/3-7-join.md) is agreed for implementation.
 
 ## Units and slices
 

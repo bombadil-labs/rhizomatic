@@ -1,6 +1,6 @@
 # 3.7 · Which pairs produced the same answer?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. Give the reader every pair behind a
 whole-key match as a relation. Let them project it and trace each
 contribution to both original rows. Check how large the result
@@ -81,10 +81,12 @@ and byte strings. Aggregate octet and integer work remains open.
    the original runs.
 2. Exercise [§§3 and 4](../../vectors/alg2/relations.md#3-connect-two-vocabularies)
    in scope, including the six pairs, three projection groups and
-   fifteen constant-key pairs. Cover a self join on different
-   fields, whole tuple keys, exact rational near misses, malformed
-   arity, a value operand, incompatible keys, crossed row scopes,
-   and a wrong or missing argument with the other input empty.
+   fifteen constant-key pairs. In §4 the join on run has 8 type
+   and 43 payload nodes. The group on w adds no output nodes.
+   Cover a self join on different fields, whole tuple keys,
+   exact rational near misses, malformed arity, a value operand,
+   incompatible keys, crossed row scopes and a wrong or missing
+   argument with the other input empty.
 3. Join one {flags List(Bool)} row to one {id Time} row on a
    constant. With 65,523 flags the result fits at 65,536 nodes.
    One more stops with zero pairs formed. With two distinct id
@@ -92,6 +94,11 @@ and byte strings. Aggregate octet and integer work remains open.
    sides and repeat. On success wrap the result in Some and check
    the resulting size stop. Also check reuse of a smaller result
    against a rebuilt equal set.
+   Join one id row on the left to two flags rows on the
+   right with the same constant key. Use an empty list and a
+   list of 65,518 flags. The two pairs fit at 65,536 nodes.
+   With 65,519 flags stop before forming either pair. A group
+   sized from its first row alone would give 18 in both cases.
 4. With 4,096 distinct {id Time} rows per side, join on id.
    Verify all 4,096 links, 20,487 result nodes and at most
    262,144 whole-key comparisons. With a common constant key
@@ -113,7 +120,8 @@ and byte strings. Aggregate octet and integer work remains open.
    run allowance across both key expressions and grouping.
 7. Show named failures for dropping a second pair, swapping source
    positions in a link, losing a missed key, charging a repeated
-   row only once and evaluating right keys first. Use small cases
+   row only once, using the first right row’s size for every row
+   in the group and evaluating right keys first. Use small cases
    for size mutations. Use disposable copies, timeouts, bounded
    heaps and at most four workers. Follow branch npm safeguards.
    Run the private check and unchanged 101 claim cases on Node
