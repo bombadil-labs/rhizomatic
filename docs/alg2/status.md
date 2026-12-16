@@ -3455,3 +3455,51 @@ empty byte strings plus the four evidence items fit exactly.
 Adding one empty string left 4,095 candidates charged after
 the observation. The receipt lookup ran but neither array
 entry was read. Require the same result through acquisition.
+
+## 3.24 · Fixed acquisition landed
+
+[PR #316](https://github.com/bombadil-labs/rhizomatic/pull/316)
+merged as `f9e4757b`. Tree `a0c6aaaa` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49912685640/job/153829878351)
+`ad1c5122` against `f23063d0`. At Withdraw the reader
+builds six questions and takes all six pins before asking
+either store for rows. Withhold the archive response at n
+and the probe still reports complete. The strict read refuses.
+The other store's empty answer cannot repair it.
+
+- Opus 5.5 built acquisition and caught all fifteen named
+  faults. Astra called an internal helper directly with
+  1,025 requests. It called pins 1,025 times and counted
+  zero demands. The public call checked the product.
+  The comparison now prepares its own inputs and owns
+  its limits. Keep raw snapshot comparison private.
+  Both request paths share the scope codec. Only the
+  current key needs an encoding kept across columns.
+- Astra's separate Python model and encoder agreed on
+  280 body-index operations using the fixture signer,
+  with 165 passes and 115 refusals on each Node version.
+  Six additional mutations were caught. Typecheck, 1,991
+  tests and 101 unchanged claims passed on Node 24.0.0
+  and 24.14.0.
+- Fable 5.2 alone reviewed the head in a fresh context
+  and agreed to merge. Fable reproduced the thirteen
+  lengths and hashes, checked 2,302 generated questions
+  against standalone construction and caught all fifteen
+  named faults plus twelve of fourteen additional ones.
+  Two direct probes passed where the closest tests could
+  miss a regression. Let a candidates getter clear the
+  response and let a slot inherit a column through its
+  prototype. Carry both into the next tests.
+
+**Order.** A single acquisition keeps separate answers
+for two names at identical coordinates. Across acquisitions
+we also need the converse. A probe and two reads of the
+same question under one binding need just one set of
+pinned observations and one response, with three uses.
+Compare against earlier evidence even when the current
+operation reuses an answer. Start with fixed operations
+in order so we can locate the first refusal without the
+additional problem of generating requests from returned
+rows. Then tackle discovery, where a failed branch cannot
+hide a conflict reached through another. Keep the Unit 3
+exit and the separate ordered reducers on the route.

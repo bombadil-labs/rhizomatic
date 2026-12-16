@@ -1,6 +1,6 @@
 # 3.24 · Which questions leave the reader?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #316](https://github.com/bombadil-labs/rhizomatic/pull/316) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Give the reader the incoming
 keys and the bound columns M and A. Can it ask each store
 only its own questions, keep the caller's choice of pins
