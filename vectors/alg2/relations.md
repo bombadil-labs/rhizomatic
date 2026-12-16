@@ -372,7 +372,8 @@ Change only the keys and start again from all seven rows.
 
 - With {m}, only e and e2 pass. In the first projection on all
   rows, r, s, t, u and b give None. In the second, those five
-  and e2 give "unmapped". Only e gives "ship".
+  and e2 give "unmapped". Only e gives "ship". After filtering,
+  the two display rows remain and only e2 gives "unmapped".
 - With the typed empty key set, all seven fail. On all rows the
   projections still give one row apiece, None and "unmapped"
   respectively, each with all seven contributors. On the kept
@@ -388,7 +389,9 @@ enters those bytes.
 | Projection and input | Octets | Digest |
 |---|---:|---|
 | answer, all rows and all keys | 77 | `9e588366296673e5fa2c097d37056bf900d2469aa8af589ac705259517269d13` |
+| answer, kept rows and all keys | 75 | `c9ca97cdb81449b25d6ed091f4500e72608233a0f1df4fc3cb9e12a5e3d46da5` |
 | display, all or kept rows and all keys | 73 | `7ece29af750bd86b778abde72339f6d5f5ae92e6b6d574b1662e31ac9ca86ac8` |
+| display, all or kept rows and {m} | 61 | `d9fb861ae11df1b6b7f3900e8b5a13b158087d59161debeb6952ddc0be6a52b0` |
 | answer, all rows and no keys | 50 | `624f23de59ab11fd0a4086bf5f7dc42d0cf9afbd98ff0b8d5f3050252dcc0a3e` |
 | answer, no rows | 48 | `ec04e007ca2bd5dc93024852b84a851ae24694c22d6d7e1b75d90b9b1c908d6c` |
 | display, no rows | 45 | `cde3ca85563a03e342d0a082366d6bde140b810be869c10c6e47c05bb595a5c1` |

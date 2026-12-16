@@ -1749,3 +1749,21 @@ it over thousands of rows multiplies that work. A short equality
 can also visit thousands of components per row. Propose separate
 local allowances for execution and comparisons. Neither is a wire
 rule or a bound on total octets. Revisit both with larger queries.
+
+## 3.5 · Filtering and projection agreed
+
+Fable 5.2 agreed on the roadmap, the Unit 3 order and the
+[brief](3-5-filter-project.md) at `76e5bfae` without conditions.
+Its independent model reproduced all five digests, the row order,
+groups and counts. A disposable prototype reached the two exact
+run limits and stopped one visit later.
+
+Include Fable’s four suggested checks. With all keys, e2 moves
+from position 2 to position 1. Follow the row across the two
+retained sets. A large empty input catches a second charge for
+the row type. Astra independently encoded the kept typed answers
+and the two display strings under {m} from chapter 05. The 75
+and 61 octets and their digests agree with Fable’s derivation
+and now appear in [§11](../../vectors/alg2/relations.md#11-same-display-different-contributors).
+A contributor link names an immediate input. A reader still needs
+the bound keys to see what changed between runs.

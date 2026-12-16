@@ -24,7 +24,7 @@ with the literal Text "unmapped" remain different typed values.
 Next, apply the rule to a supplied relation. Can a reader show
 which rows contributed when filtering changes the evidence but
 leaves every display value in place?
-[3.5 · Filter and project supplied rows](docs/alg2/3-5-filter-project.md) awaits design review.
+[3.5 · Filter and project supplied rows](docs/alg2/3-5-filter-project.md) is agreed for implementation.
 
 ## Units and slices
 

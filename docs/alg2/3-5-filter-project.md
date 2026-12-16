@@ -1,6 +1,6 @@
 # 3.5 · Which rows still contribute?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. Apply a checked expression to a supplied
 relation. In the [seven-row example](../../vectors/alg2/relations.md#11-same-display-different-contributors)
 filtering removes three contributors to "unmapped". A fourth
@@ -94,7 +94,9 @@ to the later work on programs and Basis.
    With all keys, M runs 84 occurrences over seven rows. Each project
    adds one record constructor per row to E or D, giving 121 or 143
    occurrences respectively. D in its record runs 92 over the four
-   kept rows. No new checking on a run. Show input permutation,
+   kept rows. Trace "unmapped" from kept position 1 to e2 at
+   original position 2. Original position 1 is e.
+   No new checking on a run. Show input permutation,
    repeated deliveries and changes to inspected copies leave links intact.
 2. Cover the [§8 roster filter and static errors](../../vectors/alg2/relations.md#8-static-refusals)
    in scope, including a Text predicate, scalar projection, empty
@@ -109,6 +111,10 @@ to the later work on programs and Basis.
    and at most 65,536 whole-row comparisons. Filter the same input
    by a constant. Compare binding work on empty and full input.
    Check oversized binding counts before reading entries.
+   Filter an empty relation of tuples of 65,533 Bools by literal
+   true. Its one declaration costs 65,535 type nodes. Borrowing
+   the row type costs no extra declaration nodes. The empty Set
+   fits exactly at 65,536 combined nodes.
 4. Project a single field holding a List(Bool) parameter from two
    different rows. With 65,529 flags the coalesced Set has 4 type
    nodes and 65,532 payload nodes. One more flag stops the run.
