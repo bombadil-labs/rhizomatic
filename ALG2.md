@@ -25,6 +25,7 @@ as a single None, the reader can recover each question.
 Next, build the rows that a reader wants to ask about. Both
 [lab handoff programs](vectors/alg2/handoff.md#2-run-each-rule)
 use a report and a budget to construct their lookup keys.
+[3.9 · Build rows from expressions](docs/alg2/3-9-values.md) awaits design review.
 
 ## Units and slices
 

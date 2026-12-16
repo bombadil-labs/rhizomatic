@@ -2078,3 +2078,20 @@ Instructions 4 and 9 open extracted Numbers and 27 counts the
 surviving acts. Keep this order provisional. The Unit 3 exit
 still requires the pinned programs, corrections and incomplete
 evidence across stores.
+
+## 3.9 · Proposed · Build the question from expressions
+
+[The proposal](3-9-values.md) takes the five values instructions
+from the pinned programs in isolation. Astra decoded both programs
+and derived the [§15 examples](../../vectors/alg2/relations.md#15-which-expressions-supplied-the-question)
+with a separate Python encoder using chapters 01 and 05. It
+reproduced the 35 and 36 octet empty-record examples before
+encoding the new rows. Hashing the literal O1 body and the
+budget file gives the two Ref arguments. The five relations
+occupy 76, 76, 158, 51 and 209 octets.
+
+Swapping the arguments in a separate three-expression example
+leaves all 111 result octets and the attachment position fixed.
+The expression positions supporting that lookup change from
+[0,2] to [1]. Keep those links through coalescing. Program
+decoding, lab authority and source coverage remain open.

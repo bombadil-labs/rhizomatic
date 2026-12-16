@@ -620,3 +620,77 @@ No result bytes exist for the ambiguous case.
 | none | m, n, p, q | 141 | `e09f5b79cccdec563ee5b9b33e1e577d7783a73e00c14657d4c12a4c17507121` |
 | r, s, t, u, b | m, n, p, q | 345 | `700dfcc3057e5bd4d48c41da0def983bd7ab928e8cf378e349f998771b6dadb2` |
 | all | projected keys | 440 | `a9a2048bb4c6694923a36569bbb4c6bdf6402b2a8422fc8588f2514b03a055bf` |
+
+## 15. Which expressions supplied the question?
+
+Use [values](../../spec/alg2/07-relations.md#2-construct-select-and-change-rows)
+to construct a relation without an input row. The caller declares
+the row type even for zero expressions. Positions below start at
+zero in the expression sequence. Each contributor list belongs
+to one distinct result row in chapter 01 order.
+
+### Build the handoff rows
+
+Take the five values instructions in [One and Two](handoff.md#2-run-each-rule)
+in isolation. Supply report = Ref of [O1](at-references.md#1-source-and-observer),
+budget = Ref of [E](handoff.md#1-what-to-trust-for-this-exercise), and
+g of [type G](../../spec/alg2/21-lab-authority.md#3-the-portable-rule)
+with the [edition 01 roster](lab-authority.md#1-fixed-inputs) and
+its revision. Use these as stipulated value arguments. U below
+is g.roster.use. This exercise constructs rows only. It establishes
+no authority or coverage and makes no read.
+
+| Instruction | Declared named row type | Row expressions in program order | Contributors in result order |
+|---|---|---|---|
+| 0 obs | ref Ref | {ref = report} | [0] |
+| 6 limit | ref Ref | {ref = budget} | [0] |
+| 12 keys | context Option(Text), role Text, target Target | {None, "measurement", inject(6, report)}, {None, "budget", inject(6, budget)} | [1], [0] |
+| 23 roles | role Text | {role = "negates"} | [0] |
+| 26 domain | key {budget Ref, report Ref, use U} | {key = {budget = budget, report = report, use = g.roster.use}} | [0] |
+
+For keys use None of Text. Both contexts are equal and "budget"
+precedes "measurement". Tag 6 carries a Ref. For domain the
+outer field key encloses the whole question. That one row can
+later be used to ask for a count even if no act survives.
+
+| Relation | Standalone octets | SHA-256 |
+|---|---:|---|
+| obs | 76 | `c26a41e1ac98cd3d711705b13818f9710ac7e347f6b2667318c050bdb3ce5bb0` |
+| limit | 76 | `c61752e98865222d4e38d856928b07d8e78ccd169f6120418f9092fe3a0cbf92` |
+| keys | 158 | `57905d7cd27cc48b4db935e28fe6bba068eabb2a81449b4be6113576e89e3577` |
+| roles | 51 | `9a1448080595a7778fde99e5415b90519bf535ed6166585a8404d7a26883d370` |
+| domain | 209 | `71937530375af65f0c9136bf6fe77b124da06f992182cc8ff84d32261bde090f` |
+
+### Same rows, different contributors
+
+Use the obs row type. Supply the three expressions {ref = report},
+{ref = budget}, {ref = report}. For the first and last positions
+one may reuse a single expression. Let O stand for the Ref of O1
+and B for the Ref of E. O begins with 74 hex and B with e8 hex.
+
+| report | budget | Result ordered by ref | Contributors per result row |
+|---|---|---|---|
+| O | B | O, B | [0,2], [1] |
+| B | O | O, B | [1], [0,2] |
+| O | O | O | [0,1,2] |
+
+The first two results have the same 111 octets and SHA-256
+`f9c8e291bf5db6f28d697d3213ca167a6d99bb385876c74416317d4ec24fcfd0`.
+The third equals obs. Omitting budget gives invalid-binding.
+Attach the original obs on the left to each of the first two
+results on the right, using ref on each side. Each lookup finds
+one O at right position 0. Follow that position to [0,2] in
+the first construction and [1] in the second.
+
+### Empty and repeated rows
+
+Use the empty record type. Zero expressions give no rows and
+no contributor groups. Two empty record expressions give one
+empty row with contributors [0,1]. The complete encodings are
+the [two empty-record cases](typed-bytes.md#2-two-relations-of-the-empty-record-type).
+For [§2](#2-options-targets-and-empty-rows) with v Number and
+the three expressions for 1, 1 and 2, the contributor groups
+are [0,1] and [2]. The result occupies 47 octets with SHA-256
+`b7fe77533ba6e5a04171deb4eeb7ca73c1a86d3e42fa3098162e81db5d1c021f`.
+Project to the empty record and follow [0,1] back to all three
+expression positions.
