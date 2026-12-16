@@ -2907,7 +2907,7 @@ Assemble probe rows, compare encountered identities even
 on failed requests and check implied rows with indexed reads.
 Keep the Unit 3 exit unchanged.
 
-## 3.19 · Agreed for implementation
+## 3.19 · Design and agreement
 
 [Individual response evidence](3-19-response.md) checks
 one supplied typed set against an established decision
@@ -2954,3 +2954,48 @@ The brief also fixes when to copy the response and asks
 for the verification bound and repeated fraction costs.
 An unused body beside a committed empty answer can expose
 an identity conflict but implies no rows on its own.
+
+## 3.19 · Individual response evidence landed
+
+[PR #311](https://github.com/bombadil-labs/rhizomatic/pull/311)
+merged at `6ae2c67b`. Tree `80161961` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49866421710/job/153664729273)
+`1a6edb8e` against `3a4b6d40`. Opus 5.5 built the check.
+Astra integrated it. Fable 5.2 recommended merge in a fresh
+context without required changes. Opus and Fable share a
+model family.
+
+- On Node 24.0.0 and 24.14.0 the typecheck, 1,654 tests
+  and 101 unchanged claim cases passed. Opus caught all 14
+  named mutations. Astra caught four more, including a check
+  of the attached key on the first row alone.
+- Astra compared 3,780 cases per version after correcting
+  the generator. A Bool pointer cannot carry context. The
+  refused body is now a regression case. Fable independently
+  checked 9,043 cases per version and recovered the evidence
+  for all 16 Withdraw rows and the Restore row.
+- **Lesson.** A complete claim about an empty answer can
+  survive loss of that answer. A body delivered alongside
+  an empty answer supplies no row on its own. Conversely
+  B's one returned pointer makes B a witness, so its omitted
+  second pointer matters. Keep individual success available
+  for discovery until the consistency check runs.
+- **Carry forward.** With a correct attached key, test a
+  matching witness for the wrong author, pointers body,
+  locator or proof subject. Fable found the guards correct
+  but the nearest tests insensitive. Account for the extra
+  copy of proof contents kept per row separately from the
+  response bytes and body evidence.
+
+**Order.** Before assembling probe and strict rows, combine
+the two individual checks over a fixed set of demands. A
+failed check returns no evidence publicly. Internally its
+encountered bodies must still take part in identity checks.
+An inventory qualification can also disagree across keys
+and scopes before time restrictions. Both comparisons are
+needed even for probes. Keep the separate implied-row test
+for the following step. It needs successful strict witnesses
+and actual key matching. Revisit acquisition and assembly
+after that. This preserves the empty versus incomplete and
+snapshot questions from the [inventory](inventory.md) and
+keeps the Unit 3 exit unchanged.

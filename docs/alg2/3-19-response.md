@@ -1,6 +1,6 @@
 # 3.19 · What backs each row?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #311](https://github.com/bombadil-labs/rhizomatic/pull/311) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. At Withdraw the archive reports
 zero incoming corrections to n. Does the reader actually
 have that answer? At Restore which assertion supports the
