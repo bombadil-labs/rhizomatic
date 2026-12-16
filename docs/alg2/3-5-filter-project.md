@@ -1,6 +1,6 @@
 # 3.5 · Which rows still contribute?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #297](https://github.com/bombadil-labs/rhizomatic/pull/297) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Apply a checked expression to a supplied
 relation. In the [seven-row example](../../vectors/alg2/relations.md#11-same-display-different-contributors)
 filtering removes three contributors to "unmapped". A fourth

@@ -1767,3 +1767,46 @@ and 61 octets and their digests agree with Fable’s derivation
 and now appear in [§11](../../vectors/alg2/relations.md#11-same-display-different-contributors).
 A contributor link names an immediate input. A reader still needs
 the bound keys to see what changed between runs.
+
+## 3.5 · Filtering and projection landed
+
+[PR #297](https://github.com/bombadil-labs/rhizomatic/pull/297)
+merged at `5cb48cce` with the same tree `b7da92bf` as the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49772265914/job/153333761618)
+`a0386317`. Opus 5.5 built the first revision. Astra checked
+and revised it. Fable 5.2 recommended merge in a fresh context.
+The builder and independent reviewer were from the same model family.
+
+All 938 tests passed on Node 24.0.0 and 24.14.0. The 101 claim
+outputs agreed. Astra checked 12,288 runs on each version across
+all subsets of twelve rows. Fable separately derived all seven
+digests and compared 5,600 random runs with per-row expression
+execution and grouping by encoded bytes. All agreed.
+
+**What changed.** An empty result still needs one payload node.
+The first build let a projection return 65,537 nodes if the
+schema alone filled the allowance. Check the empty Set after
+binding. Require both names in an earlier-instruction reference
+to be valid and nonempty before deferring it. Each run owns its
+allowances even when several runs share a meter. Aggregate Text,
+byte and integer costs remain open.
+
+**What a reader can see.** In [§11](../../vectors/alg2/relations.md#11-same-display-different-contributors)
+the same 73 display octets hide the loss of three contributors.
+Kept position 1 leads to original position 2, e2. Original
+position 1 would credit e. Each position needs its operand and
+ordered set. Filtering keeps the false decisions too.
+
+**What changes next.** Membership in a supplied set of keys loses
+the identity of distinct mappings with the same key. Take two
+supplied relations next and keep each complete matching group.
+This answers the [inventory](inventory.md) question about identity
+and query cost for a second operand. The [two-tool case](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary)
+needs whole keys. Test the evidence for a match before a join can
+multiply the output or attach can refuse an ambiguous group.
+The Unit 3 exit stays unchanged.
+
+Seventeen of Fable’s twenty mutations failed. Carry checks for
+nested Option comparison costs, cached sizes of reused results
+and copies of both filter link arrays into the next operation
+work. Correct the comment that counts four nodes as three.
