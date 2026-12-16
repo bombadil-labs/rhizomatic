@@ -205,6 +205,19 @@ describe("keep the selection intact", () => {
 // ---------------------------------------------------------------------------------------------
 
 describe("one selection writer", () => {
+  test("the transport counts a request as soon as it starts", async () => {
+    await withControl(routes({}), async (port) => {
+      const before = requestLog.length;
+      const writing = writeSelection(port, session, [sx.Inline]);
+      const started = requestLog.length - before;
+      const result = await writing;
+      assert.equal(result.status, "written");
+      assert.equal(started, 1);
+      assert.equal(requestLog.length - before, 1);
+      assert.equal(requestLog[before]?.outcome, "ok");
+    });
+  });
+
   test("[Inline, Maximum, Over] is unavailable before any request", async () => {
     await withControl(routes({}), async (_port, seen) => {
       const before = requestLog.length;
@@ -221,7 +234,13 @@ describe("one selection writer", () => {
 
   test("[Inline, Maximum] sends exactly create, upload, create", async () => {
     await withControl(routes({}), async (port, seen) => {
-      const result = await writeSelection(port, session, [sx.Inline, sx.Maximum]);
+      // Preparation finishes before the first acknowledgment. Change the caller's
+      // buffer while Inline is in flight. Only the planned blob may leave the client.
+      const bytes = sx.Maximum.bytes.slice();
+      const writing = writeSelection(port, session, [sx.Inline, { name: "Maximum", bytes }]);
+      bytes[128]! ^= 1;
+      const result = await writing;
+      assert.ok(seen[1]?.body.equals(sx.Maximum.bytes), "upload must use the prepared bytes");
       assert.equal(result.status, "written");
       assert.deepEqual(
         seen.map((s) => [s.method, s.path, s.authorization, s.contentType]),
@@ -232,7 +251,6 @@ describe("one selection writer", () => {
         ],
       );
       assert.ok(seen[0]!.body.toString("utf8").endsWith(`"record":${text(sx.Inline.json)}}`));
-      assert.ok(seen[1]!.body.equals(sx.Maximum.bytes));
       assert.equal(seen[1]!.read.octets, 8_388_608);
       assert.ok(seen[2]!.body.toString("utf8").endsWith(`"record":${text(sx.Maximum.json)}}`));
     });
@@ -333,7 +351,7 @@ describe("Maximum downloads", () => {
       const before = requestLog.length;
       const read = await readBlobRecord(port, FIRST, sx.Maximum.key, selectBlob(sx.Maximum));
       assert.ok(read.ok && read.kind === "body");
-      assert.deepEqual(read.member, MAX);
+      assert.ok(Buffer.from(read.member).equals(MAX), "Maximum differs from the selected bytes");
       assert.deepEqual(read.blob && [read.blob.did, read.blob.cid, read.blob.octets], [FIRST, MAXIMUM_RAW, 8_388_608]);
       assert.deepEqual(
         seen.map((s) => [s.method, s.path]),
@@ -399,4 +417,3 @@ describe("Maximum downloads", () => {
     });
   });
 });
-

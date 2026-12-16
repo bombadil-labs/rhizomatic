@@ -43,7 +43,9 @@ export function startControl(respond: Responder, options: ControlOptions = {}): 
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => undefined);
-    let buffered = Buffer.alloc(0);
+    const pieces: Buffer[] = [];
+    let total = 0;
+    let required = 0;
     let handled = false;
     let counter: { octets: number } | null = null;
     socket.on("data", (chunk: Buffer) => {
@@ -51,7 +53,11 @@ export function startControl(respond: Responder, options: ControlOptions = {}): 
         if (counter !== null) counter.octets += chunk.length;
         return;
       }
-      buffered = Buffer.concat([buffered, chunk]);
+      // Parse the head once it arrives. Avoid copying the growing body on every chunk.
+      pieces.push(chunk);
+      total += chunk.length;
+      if (total < required) return;
+      const buffered = Buffer.concat(pieces, total);
       const end = buffered.indexOf("\r\n\r\n");
       if (end < 0) return;
       const head = buffered.subarray(0, end).toString("latin1").split("\r\n");
@@ -59,7 +65,9 @@ export function startControl(respond: Responder, options: ControlOptions = {}): 
       const lengthLine = head.find((line) => /^content-length:/i.test(line));
       const length = lengthLine === undefined ? 0 : Number(lengthLine.split(":")[1]);
       const early = options.early?.(method, path) ?? false;
-      if (!early && buffered.length < end + 4 + length) return;
+      required = end + 4 + length;
+      if (!early && total < required) return;
+      pieces.length = 0;
       handled = true;
       counter = { octets: Math.min(buffered.length - end - 4, length) };
       const field = (name: string): string | null => {

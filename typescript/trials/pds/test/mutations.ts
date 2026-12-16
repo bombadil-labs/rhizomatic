@@ -1,9 +1,9 @@
 // The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", the three of
 // docs/alg2/2-6-signed-blob.md and the six of docs/alg2/2-7-server-size.md. Each runs in a
 // disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
-// checkout's witness by absolute URL, one exact text in the copy is replaced, and the controls run
+// checkout's witness by absolute URL, one exact text in the copy is replaced, and its named control runs
 // under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
-// its sources are hashed before and after to show that. A baseline copy runs first and must pass.
+// its sources are hashed before and after to show that. A baseline copy runs all controls first and must pass.
 //
 //   node test/mutations.ts      exit 0 when the baseline passes and every mutant fails as named
 
@@ -152,15 +152,20 @@ function apply(dir: string, m: Mutation): void {
   writeFileSync(path, m.to.includes("__fixture") ? `import { checkFixture as __fixture } from "./fixture.ts";\n${mutated}` : mutated);
 }
 
-function controls(dir: string): { exit: number | null; failed: string[]; timedOut: boolean } {
+function controls(dir: string, target?: string) {
+  // A broad mutation can cause many unrelated failures with large binary diagnostics.
+  // Require a green full baseline, then exercise the designated counterexample in isolation.
+  const args = ["test/controls.sh"];
+  if (target !== undefined) args.push("--test-name-pattern=" + target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const run = spawnSync(
     "/bin/sh",
-    ["test/controls.sh"],
+    args,
     { cwd: dir, env: { PATH: process.env.PATH }, encoding: "utf8", timeout: TIMEOUT_MS,
       killSignal: "SIGKILL", maxBuffer: 16 * 1_048_576 },
   );
   const failed = [...run.stdout.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((m) => m[1]!.trim());
-  return { exit: run.status, failed, timedOut: run.error !== undefined };
+  const passed = [...run.stdout.matchAll(/^\s*ok \d+ - (.+)$/gm)].map((m) => m[1]!.trim());
+  return { exit: run.status, failed, passed, timedOut: run.error !== undefined };
 }
 
 const before = sourceDigest();
@@ -168,7 +173,7 @@ let ok = true;
 const baseline = copy();
 try {
   const result = controls(baseline);
-  const pass = result.exit === 0 && result.failed.length === 0;
+  const pass = result.exit === 0 && result.failed.length === 0 && MUTATIONS.every((m) => result.passed.includes(m.control));
   ok &&= pass;
   console.log(`baseline: ${pass ? "PASS" : "FAIL"} exit=${result.exit} failed=${JSON.stringify(result.failed)}`);
 } finally {
@@ -178,7 +183,7 @@ for (const m of MUTATIONS) {
   const dir = copy();
   try {
     apply(dir, m);
-    const result = controls(dir);
+    const result = controls(dir, m.control);
     const named = result.exit !== 0 && result.failed.includes(m.control);
     ok &&= named && !result.timedOut;
     console.log(

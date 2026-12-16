@@ -24,7 +24,7 @@
 // response head is a connection failure: no status, no body. `sent` is the request body length
 // this client offered. It is not evidence of how many octets a server read: a server that refuses
 // at the head can stop reading at any point, and this client cannot observe that. `received`
-// counts response body octets only, from the response head on; it is null when no head arrived.
+// counts response body octets only. It stays null if the head is absent or rejected.
 
 import http from "node:http";
 
@@ -84,7 +84,7 @@ export type Transport =
       /** A complete bounded body for a non-200 response, else null. */
       readonly body: Uint8Array | null;
       readonly sent: number;
-      /** Body octets received before the failure, when a response head arrived. */
+      /** Body octets received before failure, or null if body counting never started. */
       readonly received: number | null;
       readonly meta: Meta | null;
       /** The socket error code for a connection failure (for example ECONNRESET or EPIPE), else null. */
@@ -134,10 +134,10 @@ export interface Logged {
   /** The HTTP status of the response head, when one arrived. */
   readonly status: number | null;
   /** ok, or the transport failure. */
-  readonly outcome: "ok" | TransportFailure;
+  readonly outcome: "pending" | "ok" | TransportFailure;
   /** Request body length offered by this client. */
   readonly sent: number;
-  /** Response body octets received, when a response head arrived. */
+  /** Response body octets received, or null if body counting never started. */
   readonly received: number | null;
   /** The inclusive response body ceiling of this request. */
   readonly ceiling: number;
@@ -179,23 +179,32 @@ export function request(req: Request): Promise<Transport> {
       settled = true;
       clearTimeout(timer);
       outgoing.destroy();
-      requestLog.push({
-        method: req.method,
-        operation: req.path.slice("/xrpc/".length).split("?")[0]!,
-        member: req.member ?? null,
-        authenticated: req.bearer !== undefined,
+      requestLog[index] = {
+        ...entry,
         status: result.ok ? 200 : result.status,
         outcome: result.ok ? "ok" : result.failure,
-        sent,
         received: result.ok ? result.body.length : result.received,
-        ceiling: maxBody,
         ms: Math.round(performance.now() - started),
-      });
+      };
       resolve(result);
     };
     const fail = (failure: TransportFailure, body: Uint8Array | null = null): void =>
       finish({ ok: false, failure, status, body, sent, received, meta, code });
 
+    // Keep issue order, including any request still in flight at the final check.
+    const entry: Logged = {
+      method: req.method,
+      operation: req.path.slice("/xrpc/".length).split("?")[0]!,
+      member: req.member ?? null,
+      authenticated: req.bearer !== undefined,
+      status: null,
+      outcome: "pending",
+      sent,
+      received: null,
+      ceiling: maxBody,
+      ms: 0,
+    };
+    const index = requestLog.push(entry) - 1;
     const outgoing = http.request({
       host: LOOPBACK,
       port: req.port,

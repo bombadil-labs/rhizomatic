@@ -75,10 +75,14 @@ Outcomes of the default setting, kept apart:
   service refuses at the declared length; how many octets it read is
   unknown to the client.
 - **Upload interrupted:** not observed in either run.
-- **Maximum has no carrier record:** 0 creates, 0 reads. Over has
-  none either: the writer sent nothing for [Inline, Maximum, Over].
-- **No exact signed export.** Inline alone: body, no signer, author
-  false, gaps 0, `no-author`. Maximum: no read.
+- **Over has no carrier record.** The writer sent nothing for
+  [Inline, Maximum, Over]. Maximum fits the carrier. The default
+  service refused its upload in the separate pair, so the client
+  made zero creates and zero reads for Maximum.
+- **Exact signed export unavailable.** Selecting A, P and Proof
+  for Large left K verified for A with zero gaps. The smaller file
+  would omit Proof. Inline on its own gave a body with no signer,
+  false author and zero gaps.
 
 Raised: the recheck admitted Maximum from that one download, SHA-256
 `91cd7ed0…ce7b6d`. The recovery reports the source DID, key, record
@@ -93,10 +97,25 @@ copied 67,220,267, hashed 92,373,835, retained 42,020,451, bodies 5.
 These are linear in the 8 MiB members: the size fixture builds and
 checks Maximum and Over in every run.
 
+### Checks during review
+
+Astra changed the caller’s copy of Maximum while the Inline write
+was in flight. The server received the changed bytes. The writer now
+sends the owned snapshot it checked. A second test showed the
+transport recorded only completed requests. It now reserves an entry
+at dispatch so the final count includes pending requests. Both tests
+failed before the fixes and passed afterwards.
+
+Astra repeated both settings twice, independently reconstructed
+the Inline and Maximum record CIDs and matched all four getRecord
+reply hashes, the upload descriptor and the downloaded body digest.
+The report now distinguishes Over from a server refusal of Maximum
+and shows the export decision for the actual selected reads.
+
 ### Controls, mutations and gates
 
-`npm run check` (Node 24.14.0) exited 0: typecheck, 9 isolation
-tests and 91 HTTP tests in a fresh namespace. The 19 new controls of
+During review `npm run check` on Node 24.14.0 passed the typecheck,
+9 isolation tests and 92 HTTP tests. The 20 new controls of
 `test/size.test.ts` run through the trial's own client paths.
 
 | Control | Observed |
@@ -114,9 +133,15 @@ tests and 91 HTTP tests in a fresh namespace. The 19 new controls of
 | Maximum one octet short; one changed octet | `blob-mismatch`. No body, no follow-up. |
 | Large | Ceiling 32,769 octets; the 2.6 overflow controls pass unchanged |
 
-`npm run mutations`: exit 0 in 5 min 19 s. The baseline passed and
-all 13 mutants were killed by their named controls, none timed out,
-and the checkout was unchanged. The six new ones:
+Opus ran all controls on each mutant in 5 min 19 s. On a repeat
+during review a worker reached about 5.5 GiB resident during the
+second-download mutation, despite the 512 MiB JavaScript heap limit.
+The runner now checks all controls on the baseline and requires each
+named test to pass there. Each disposable mutant then runs its own
+named test. Astra ran `npm run mutations` again. All 13 failed as
+expected, none timed out and the checkout was unchanged.
+
+Six mutations cover this slice.
 
 | Mutation | Named control that failed |
 |---|---|
@@ -136,7 +161,7 @@ all 101 rows with exit 0 on both, byte-identical output (SHA-256
 
 - Fable's loopback probe lost 9 of 100 immediate refusals to a
   connection failure. This machine showed none in 20, and the service
-  sent a complete 413 in all four default runs. The race still
+  sent a complete 413 in both default runs. The race still
   exists. The run fails rather than retries if a reset replaces the
   413.
 - A reset can arrive after a complete 413. The client keeps the

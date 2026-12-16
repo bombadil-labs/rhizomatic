@@ -488,7 +488,9 @@ async function planOver(sx: SizeFixture, alpha: Session, work: Work): Promise<vo
     plan.status === "unavailable" && plan.member === "Over" && plan.reason === "unavailable" && plan.writes.length === 0 && requestLog.length === before,
     `${plan.status}, ${requestLog.length - before} requests`,
   );
-  report.outcomes.push({ member: "Over", outcome: "no carrier record", reason: "the carrier cannot prepare 8,388,609 octets", requests: requestLog.length - before });
+  if (plan.status === "unavailable" && plan.member === "Over") {
+    report.outcomes.push({ member: "Over", outcome: "no carrier record", reason: plan.reason, requests: requestLog.length - before });
+  }
 }
 
 /**
@@ -517,6 +519,13 @@ async function sizeDefault(
     extra(withProof) && extra(withLarge) && same(repost.file, fx.claim) && repost.exportStatus === "exact" &&
       repost.sources.length === 3 && repost.members === 2 && requestLog.length === before,
   );
+
+  report.outcomes.push({
+    selection: "A@first + P@first + Proof@first",
+    outcome: withProof.file === null ? "exact signed export unavailable" : "exported",
+    gaps: withProof.gaps,
+    evidence: { body: withProof.body, signers: withProof.signers, author: withProof.author, exportStatus: withProof.exportStatus },
+  });
 
   await planOver(sx, alpha, work);
 
@@ -549,17 +558,9 @@ async function sizeDefault(
       octetsReadByServer: "unknown: the service refuses at the declared length and this client cannot observe what it read",
     });
   }
-  report.outcomes.push({
-    member: "Maximum",
-    outcome: upload?.status === "interrupted" ? "upload interrupted" : "upload interrupted: not observed",
-    ...(upload?.status === "interrupted" ? { failure: upload.failure, code: upload.code, httpStatus: upload.httpStatus } : {}),
-  });
-  report.outcomes.push({
-    member: "Maximum",
-    outcome: "no carrier record",
-    creates: requestLog.filter((l) => l.member === "Maximum" && l.operation.endsWith("createRecord")).length,
-    reads: requestLog.filter((l) => l.member === "Maximum" && l.method === "GET").length,
-  });
+  if (upload?.status === "interrupted") {
+    report.outcomes.push({ member: "Maximum", outcome: "upload interrupted", failure: upload.failure, code: upload.code, httpStatus: upload.httpStatus });
+  }
 
   // Inline: one unauthenticated getRecord, the bytes from the reply, no blob operation.
   const inline = readReport("first", "Inline", await readRecord(PDS_PORT, alpha.did, sx.Inline.key, work, "Inline"));
@@ -569,13 +570,6 @@ async function sizeDefault(
     inline.ok && inline.kind === "body" && inline.cid === sx.Inline.cid && inline.blob === null && same(inline.member, sx.Inline.bytes) &&
       alone.body && alone.signers.length === 0 && alone.author === false && alone.file === null && alone.exportStatus === "no-author",
   );
-  report.outcomes.push({
-    selection: "Inline, Maximum",
-    outcome: "an exact signed export is unavailable",
-    reads: { Inline: inline.ok ? "admitted" : "failed", Maximum: "none: no carrier record" },
-    gaps: alone.gaps,
-    evidence: { body: alone.body, signers: alone.signers, author: alone.author, exportStatus: alone.exportStatus },
-  });
 }
 
 /** The raised setting: [Maximum] through the same writer, its record, then one download. */

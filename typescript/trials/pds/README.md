@@ -6,8 +6,8 @@ The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-p
 This private package runs separately from the witness and its CI.
 It imports the witness from `../../src`. The witness does not import it.
 
-One run writes P, then A, to a first repository, and A again to a
-second repository. Both repositories are on one unmodified
+Each run starts with the default upload limit. It writes P, then A,
+to a first repository, and A again to a second repository. Both repositories are on one unmodified
 @atproto/pds 0.7.1 on isolated loopback. The trial reads each record
 back with unauthenticated getRecord and recovers the 278-octet
 `claim.cbor` only from admitted reply bytes.
@@ -20,10 +20,10 @@ record. It reads the record without bytes (`blob-unavailable`), makes
 one unauthenticated getBlob for the raw CID that the key fixes and
 recovers the 32,970-octet file from the two admitted reads alone.
 
-Slice 2.7 runs each run twice, from clean state: once with the
-service's default upload limit and once with only `blobUploadLimit`
-raised to 8,388,608. Both settings must pass. One selection writer
-prepares every member before any request: [Inline, Maximum, Over] is
+Slice 2.7 adds a second setting to each run. It starts a fresh
+service with only `blobUploadLimit` raised to 8,388,608 and uses one
+account for Maximum. Both settings must pass. One selection writer
+prepares every member before any request. [Inline, Maximum, Over] is
 unavailable with zero requests, because the carrier cannot prepare the
 8,388,609 octets of Over. Under the default setting the writer sends
 [Inline, Maximum] as create, upload, and the service answers the
@@ -91,7 +91,7 @@ above, without the prebuild download. The protobufjs 7.6.6
 | `npm run typecheck` | The trial-specific typecheck: `src/`, `test/` and the witness modules they import |
 | `npm test` | Both control tables on isolated loopback, both host refusals, and cleanup after timeouts, signals and a broken output pipe |
 | `npm run trial -- --runs 2` | Two independent runs, each with the default and then the raised setting, every setting from empty state. Add `--report <file>` for the full JSON |
-| `npm run mutations` | The thirteen named mutations, each in a disposable copy outside the repository |
+| `npm run mutations` | All HTTP controls on a clean copy, then one named test for each of thirteen disposable mutants |
 
 `npm run trial` exits 0 only when both settings ran in every run, every
 expected check of each setting ran and passed, the requests after
@@ -108,8 +108,8 @@ temporary directory (mode 0700) and starts:
 unshare -Urn --fork --pid --kill-child -- /bin/sh -c '<ip> link set lo up && exec <node> inner.ts <dir>'
 ```
 
-The command has an empty environment. The limit of five minutes is
-enforced outside the namespace. At the limit the outer process sends
+The command has an empty environment. The limit of five minutes per setting
+is enforced outside the namespace. At the limit the outer process sends
 SIGTERM to unshare, then SIGKILL 5 seconds later. When unshare dies,
 `--kill-child` kills the first process of the namespace. The kernel
 then kills every other process in the PID namespace. After unshare
@@ -191,10 +191,11 @@ interrupted upload, never a size refusal. Neither is retried and
 neither allows a create. The request body length is what the client
 offered: it is not evidence of what a server that refuses early read.
 
-The transport records every request once, in order: method, XRPC
-operation, member, whether it carried a session, status, outcome,
-octets sent and received, the body ceiling and the time. It records no
-query, token, password or body. A run compares the requests after
+The transport logs each request when it starts and updates that entry
+when it finishes. It keeps the method, XRPC operation, member, whether
+it carried a session, status, outcome, octets offered and received,
+body ceiling and time. A refused head leaves the received body count
+unknown. The log excludes queries, tokens, passwords and bodies. A run compares the requests after
 startup with the exact expected list of its setting.
 
 The namespace isolates the network only. The processes can still

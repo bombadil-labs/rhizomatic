@@ -724,7 +724,9 @@ export async function writeSelection(
       break;
     }
     const member: Member = { name, bytes, key: prepared.key, cid: prepared.cid, record: prepared.record, json: prepared.json };
-    planned.push(prepared.blob === null ? member : { ...member, rawCid: prepared.blob.cid });
+    // The caller can change its buffer while a previous create is in flight.
+    // Inline uses the owned JSON. For a blob send the exact snapshot we checked.
+    planned.push(prepared.blob === null ? member : { ...member, bytes: prepared.blob.bytes, rawCid: prepared.blob.cid });
   }
   if (refused !== null) return { status: "unavailable", ...refused, writes: [] }; // MUTATION:write-before-check
   const writes: Written[] = [];
