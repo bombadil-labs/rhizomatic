@@ -325,3 +325,135 @@ D′ is the response digest. The member of P′ is the Ref of Z′.
 | Response D′ | 254 | `4e800dd129fa3a7c8a018f44d86a44b8a1b062c6f7ed50ca28c532585626717d` |
 | Z′ | 244 | `b7b031534eff8b73918839db08451066a0db590cbaeb56e2708bea49d46e0a0b` |
 | P′ | 283 | `3fe97630138ec4f6c85d96816249fbad7abce3b4f3c50ebd3fce7f4e2b2b9256` |
+
+## 7. What can a failed request still reveal?
+
+Compare the evidence of several already demanded questions.
+Use [04 §4](../../spec/alg2/04-coverage.md#4-deciding-a-request)
+and [06 §4](../../spec/alg2/06-receipts.md#4-checking-portable-evidence).
+These are checks on the evidence at hand. No new question
+follows from this comparison. In particular, the
+[implied-row test](#4-an-answer-changing-under-inspection)
+remains separate.
+
+### One inventory, two questions
+
+Take the [body request and evidence C and O](receipts.md#1-question)
+with [H](typed-bytes.md#3-the-body-index) and A. Call this
+strict demand **D**. Its qualification is unknown. Use a
+second demand **V**, a probe. Change just the index to
+pointers in the same question, obtaining v. Accept K,
+observed by J. U2 is K's receipt [v, 2, null]. Y2 is J's
+observation [v, K, 10, [U2]]. U1 and Y1 replace 2 by 1
+and token 10 by 11. Tokens are hex. Members are raw Refs.
+Use independent pins and each body's author proof.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| v | 93 | `4adaea22376c9a283625e2bae1dbab385d42f2f9081df3cb2549f9eaa41f9cf7` |
+| U2 | 210 | `5a7393e654a1ecb5dabd0e31755798caf87856787a0405f939bee0bc21e76cce` |
+| Y2 | 282 | `6131253be1ac703d185212bea17ce03e34085f7e922447703bc51d05c5ded7e9` |
+| U1 | 210 | `ef15430398a1b93e92b763d7aee687dab1483c46498e463fcabf16febd643c34` |
+| Y1 | 282 | `9125b9a84bbf9fe91ac4121c83f83759f8d1142a66fe2e59dbe4bd10dab187c7` |
+
+D and V with Y2 agree on inventory. D has H and V reports
+unavailable. The probe takes no pointer rows, even though A
+is present. V with Y1 alone also establishes unavailability.
+D with that V gives `incomplete`. The two reports
+about the inventory must agree even when the questions differ.
+Here both reports are by K.
+
+Start each row afresh with D and V under Y1. Vary only V
+unless stated. Rebuild the affected evidence with fresh
+tokens, proofs and pins. Use distinct component names when
+needed. Check in either order.
+
+| Variation | Joint check |
+|---|---|
+| Also make D a probe, retaining O and C | incomplete |
+| Ask V at the Ref of B | incomplete |
+| Add the cutoff [3, 0, false] to V, excluding untimed A | incomplete |
+| Change only V's source from 53 to 54 hex | passes |
+| Change only V's revision from 01 to 02 hex | passes |
+| Change only V's boundary from 50 to 51 hex | passes |
+| Give D source 53 and revision 0102, V source 5301 and revision 02, all hex | passes |
+
+The last two inventories have equal concatenations of raw
+coordinate payloads and different source and revision pairs.
+In another variation use V as a strict demand with a complete
+receipt for A's actual pointer at 0. Qualification 2 agrees
+with D. Qualification 1 gives `incomplete` even though both
+sets of rows are right.
+
+### How far does a conflict travel?
+
+Start again with D and V under Y2. For each symbolic case
+identify just the two named Refs in the comparison across
+demands. Keep every individual lookup, address and signature
+at its real Ref. Neither side alone has a collision. The
+symbolic comparison tests what happens **after** determining
+which bodies were encountered. It cannot supply a missing
+body or authorize a lookup.
+
+| Change | Pair compared at one address | Joint check |
+|---|---|---|
+| None | A and U2 | identity-conflict |
+| Omit J's proof on Y2 | A and U2 | incomplete |
+| Omit J's proof on Y2 | A and Y2 | identity-conflict |
+| Omit K's proof on U2 | A and U2 | identity-conflict |
+| Offer B alone at the lookup for U2 | A and B | incomplete |
+| Pin B in place of Y2 and deliver B | A and B | identity-conflict |
+| Omit H, still supply A | A and Y2 | identity-conflict |
+| Replace H by the typed empty set, retaining C | A and Y2 | identity-conflict |
+| Remove D's pin, still supply A | A and U2 | identity-conflict |
+| Keep D's pin but withhold O and A | A and U2 | incomplete |
+| Make D a probe | C and U2 | identity-conflict |
+| Use Y1 in place of Y2, changing the qualification | O and U1 | identity-conflict |
+
+In the second case Y2 is encountered but U2 is never reached.
+In the fifth, B fails the expected address check. In the
+sixth, B is an ordinary assertion at the demanded address.
+It cannot establish an observation, but it was encountered.
+In the tenth, a key naming A supplies no body.
+
+Now use two strict demands. Take D and the partial pointers
+answer for B in §6 with its own coverage in a different
+source. Both pass individually. Identify A and B symbolically
+and get `identity-conflict`, including with both responses
+missing or with both observation pins missing. Change the
+second demand to a covered empty response for an absent body
+and still supply B as unused evidence. The same conflict wins.
+Without the collision the unused B adds no row.
+
+Finally take D and a strict proof request for A in a different
+source with a commitment to P's row. Hold A only for D.
+This gives `incomplete`. Supplying A for the proof request
+as well makes both pass. Their equal body bytes agree on
+identity. Each demand must still establish its own membership.
+
+### A correct key on the wrong row
+
+Use the independent cases of §6 with fresh matching commitments.
+Every attached key below is the requested key. Supply both A
+and B where either is used. Also supply the new body where
+specified. Each single row is supported under another key.
+All four responses give `incomplete`.
+
+- Ask author K. Change only A's claimed author to J, obtaining
+  AJ. Return AJ's Header with its own Ref and author J.
+- Ask pointers at B. Return A's pointer at 0 with A's Ref.
+- Ask location ("at", L). Give K one pointer with role
+  observed, External("at", L followed by the letter x, C1)
+  and no context. All three times are absent. Call this
+  body X. Return X's pointer at 0.
+- Ask proof at A. Return [Q](proofs.md#three-positive-proofs),
+  K's valid proof of B, with B's Ref and signer K.
+
+| Item | Octets | Ref or SHA-256 |
+|---|---:|---|
+| AJ | 78 | `4b44cb244b5316e94b88b6c609f3a04f4c455d18b119676016e0ebdae0af2707` |
+| author response | 254 | `e868e1705b3d70e83f428db6c8b4a8127a7e56f24867a24ab3f417d819308695` |
+| pointers response | 184 | `19c00f1b4d29561fb36e4966c5056616f0a201d8fe1bd09dcbeff0b81985e873` |
+| X | 201 | `3d647d56159a37b785945b105125ad39ccb78e5a67c3552911351f93cca53a1a` |
+| location response | 341 | `4c0be0d2ed9b7c48c8486398ec06bb515da5b212afdb8308d3d90866a3513798` |
+| proof response | 374 | `665bf8972f3142f9050b009f0f43f902bc32c3affa3edab4b687439fff04b0dd` |

@@ -2999,3 +2999,34 @@ and actual key matching. Revisit acquisition and assembly
 after that. This preserves the empty versus incomplete and
 snapshot questions from the [inventory](inventory.md) and
 keeps the Unit 3 exit unchanged.
+
+## 3.20 · Proposed for design review
+
+[Identity and inventory across demands](3-20-demands.md)
+compares a fixed sequence. The caller identifies the demands
+and gives each its own evidence. This keeps ordering and
+binding out of the question while testing a dependency of
+both operations. A probe can expose a conflict with a strict
+witness, including a witness supplied for a failed demand.
+Checking the successful handles alone loses that fact.
+
+Astra used a separate Python encoder from chapters 02, 05
+and 06 to reproduce C, O and the location response at L
+before calculating the eleven new lengths and hashes in
+[coverage §7](../../vectors/alg2/coverage.md#7-what-can-a-failed-request-still-reveal).
+The second question changes the five-octet encoding of
+body to the nine-octet encoding of pointers. The unavailable
+receipt omits the 32-octet digest and its byte string header
+and adds null. D costs 89 + 278 + 239 + 334 + 251 + 78
+octets and V costs 93 + 282 + 210 + 334. The new location
+example changes the locator in the body and keeps the
+requested locator unchanged.
+
+For Withdraw, count O1 three times, the budget once, a and
+b four times each and n three times. That is 15 deliveries
+of five bodies, 3 × 218 + 90 + 8 × 178 + 3 × 117 = 2,519
+octets. Add 2,103 for the checked questions, 18,339 for the
+reached coverage deliveries and 5,032 for the supplied
+responses. The four inventories have distinct source names
+in this fixture. The actual comparison uses their source
+coordinates. A new name alone can never split an inventory.
