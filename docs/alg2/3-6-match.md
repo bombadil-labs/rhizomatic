@@ -1,6 +1,6 @@
 # 3.6 · Which mappings still support a match?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #298](https://github.com/bombadil-labs/rhizomatic/pull/298) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader has two supplied relations with
 different schemas. Select the tool rows with a mapping, or those
 without one. Let a second reader find every matching mapping even

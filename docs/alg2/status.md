@@ -1855,3 +1855,41 @@ Each execution spends ten occurrences per left row and two per
 right row. During checking, 512 equalities on each side at 1,024
 visits apiece exhaust the shared allowance just before the final
 key type comparison.
+
+## 3.6 · Matching supplied relations landed
+
+[PR #298](https://github.com/bombadil-labs/rhizomatic/pull/298)
+merged at `4a2f2f5b` with the same tree `f7781488` as the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49777060330/job/153350309321)
+`c5273c40`. Opus 5.5 implemented both modes. Astra checked them
+and added tests for shared limits, including a stop between sorting
+and grouping with no left rows. Fable 5.2 recommended merge in a
+fresh context. Builder and reviewer were from the same model family.
+
+On Node 24.0.0 and 24.14.0 all 977 tests passed and all 101 claim
+outputs agreed. Astra checked 16,384 runs per version against a
+direct comparison across all subsets of six left tuples and seven
+right records. Fable compared 3,000 random cases in both modes on
+both versions with all pairs, including nested and rational keys.
+Neither check found a difference.
+
+**Reading the evidence.** In [§12](../../vectors/alg2/relations.md#12-which-mappings-still-support-a-match)
+losing m leaves both answers unchanged. Renaming m to m2 leaves
+even the positions fixed. Resolve them against the retained rows.
+A decision records whether the mode kept the left row. In absent
+mode a hit gives false. Keep that distinction in Unit 4.
+
+**Work.** One common key across 4,096 rows per side took 32,767
+comparisons and one shared group of 4,096 positions. Fable caught
+30 of 31 mutations. Evaluating right keys first escaped the tests.
+Add a regression that distinguishes the first stopping side.
+Aggregate Text, byte and integer costs remain open.
+
+**What changes next.** The [two-tool case](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary)
+and the [handoff](../../vectors/alg2/handoff.md#2-run-each-rule)
+both need to use joined rows. A single shared group can imply
+16,777,216 pairs in the example above. Use the group sizes and
+row sizes to bound output before expanding it. This continues the
+[inventory](inventory.md) work on identity and query cost. Keep
+attach separate because it adds a refusal for ambiguous requested
+groups. The Unit 3 exit stays unchanged.
