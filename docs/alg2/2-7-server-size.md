@@ -1,6 +1,6 @@
 # 2.7 · Which members fit this server?
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
 Can a reader recover Maximum when the server allows 8 MiB, and tell
 why the same member did not travel under the default settings? Can
 an author detect an oversized selection before writing any of it?
@@ -52,9 +52,11 @@ unproven. Do not generate signatures.
    upload or create. Over is a valid 8,388,609-octet assertion with
    the published Ref. The carrier cannot prepare it. Require an
    unavailable selection and zero writes, including for Inline.
-   Exercise the actual write path with request counts. The remaining
-   cases are independently authorized selections, never a shortened
-   export of this one.
+   Use one selection writer here and for the Inline and Maximum
+   writes below. Through that writer and the control server, show
+   that [Inline, Maximum] sends exactly create, upload, create.
+   Count requests at the server for both selections. Each subsequent
+   case has its own authorized selection.
 2. In a fresh default run keep the original 30 checks. Separately
    write and read Inline, 32,768 octets in a 32,809-octet record.
    Require byte equality from the reply and no blob operation for
@@ -64,9 +66,19 @@ unproven. Do not generate signatures.
    The default limit is 5,242,880. Require evidence of size rejection,
    no create and no read for Maximum. The pinned XRPC source maps an
    excessive declared length to HTTP 413. Record the actual response.
-   A reset, timeout, unrelated failure or skipped upload alone cannot
-   prove the cause. Report a discrepancy to Astra if the service
-   behaves differently.
+   Report these outcomes separately.
+   - An exact signed export is unavailable. Show gaps and evidence.
+   - A member has no carrier record.
+   - The server refused the upload. Show the complete HTTP 413
+     response’s error name and the effective upload limit.
+   - The upload was interrupted. No complete response arrived.
+
+   Only the third establishes a server size limit. In separate controls,
+   send 413 as soon as the request head arrives without reading the
+   body, then test a connection reset before any response. Neither
+   allows a create. Never classify a reset as a size refusal. If a
+   reset hides the 413 in the service run, fail the run. Do not retry
+   within it. Report a discrepancy to Astra if the service differs.
 4. Start a separate fresh run with only the service upload limit
    changed to 8,388,608 (`blobUploadLimit` in the settings passed to
    `envToCfg`). Check the effective limit in both runs, for example
@@ -102,13 +114,20 @@ received by a server that rejects early.
 ## Evidence for merge
 
 Repeat the two settings from clean state twice on Node 24.14.0.
-Fail on a missing check, unexpected outcome or incomplete cleanup.
+Record each request once inside the `http.ts` transport with method,
+operation and member when applicable. Exclude secrets. After startup
+require the exact ordered requests for each scenario, including the
+refused upload. Keep separate expected check lists for the two settings.
+The command passes only if both settings ran and both lists are complete.
+Fail on an unexpected outcome or incomplete cleanup.
 Report per scenario the effective setting, calls, statuses, lengths,
 digests, costs and limits. Keep identifiers and outcomes separate
 from credentials. Run the trial typecheck, tests and existing mutations.
 Show named failures when allowing a partial signed export, ignoring
-a gap, writing Inline before checking Over, or giving every download
-the full 8 MiB allowance. Use disposable copies, at most four workers,
+a gap, writing Inline before checking Over, giving every download
+the full 8 MiB allowance, reporting any failed upload as a size
+refusal, or sending a second getBlob.
+Use disposable copies, at most four workers,
 a 512 MiB Node heap and a 180 second timeout per mutation. Run the
 ordinary witness install, npm run check and all 101 portable cases
 on Node 24.0.0 and 24.14.0. Keep the trial install and offline native
