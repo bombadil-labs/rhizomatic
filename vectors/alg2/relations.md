@@ -853,3 +853,85 @@ in A. The other two groups are unchanged.
 | "total", "" | 79 | `f13d090bf62af4046eeaf4a90e872f7b257ba2c0144f4d9391149558179b836a` |
 | No reducers | 50 | `212971b0064585b124fa17a096264c58bb77da8a9105960efc3c59e552646aa0` |
 | "count" after projection | 67 | `64bb52700d17625e81ce73a363657f811f15615a3a4b0caab9c3af3a53ec620f` |
+
+## 18. Did the measurement exceed the budget?
+
+Use the [two readings](#16-what-did-the-reader-open) in
+[One and Two](handoff.md#2-run-each-rule). Stipulate that
+instruction 5 kept all of ms as trusted. Join trusted on the
+left with cap on the right, using Bool true for both keys
+(instruction 10). Keep the resulting pair only where
+
+    gt(row.left.value, mul(1000, row.right.value))
+
+as in instruction 11. The literal 1000 is a Number. Write
+over for the filtered relation. Each side supplies at most one
+row. Each hit gives the entire pair, including both original
+pointers and both extracted Numbers.
+
+### A strict threshold
+
+Put D = 2^54. Only the first row below uses both original
+readings. In each substitution keep the same schema and Ref
+fields to isolate the expression. Replace the indicated Target
+before expansion. These synthetic rows make no claim about the
+contents of the referenced bodies.
+
+| Elapsed Target | Budget in seconds | Product in ms | Decisions on pairs | Rows in over |
+|---|---|---|---|---:|
+| Number(1000) | 4/5 | 800 | [true] | 1 |
+| Number(1000) | 1 | 1000 | [false] | 0 |
+| Number(1000) | (D−1)/D | 125(D−1)/2^51 | [true] | 1 |
+| Number(1000) | (D+1)/D | 125(D+1)/2^51 | [false] | 0 |
+| Text("1000") | 4/5 | No evaluation | [] | 0 |
+| No elapsed row | 4/5 | No evaluation | [] | 0 |
+
+Both neighboring products round to 1000 in binary64. Only
+the lower one is strictly below the elapsed time. Equality,
+an elapsed Target of the wrong variant and zero elapsed rows
+all give the same empty over. Equality has a rejected pair.
+Text has a selected None at the elapsed input. With zero rows
+there is no selection. Omitting the relation entirely fails
+binding before the run.
+
+### Which acts reach the count?
+
+Supply survivors with the [§17](#17-what-does-the-count-include)
+act schema. Match them in present mode against over with both
+keys Bool true (instruction 25). Every survivor requests the
+same group, [0] on a hit or [] on a miss. Pass the matched
+acts through instructions 26–29 with the one requested question.
+The rows below give the kept Refs in result order.
+
+| Rows in over | Supplied survivors | Count | One | Two |
+|---:|---|---:|---|---|
+| 1 | a, b | 2 | b, a | b, a |
+| 1 | a | 1 | a | empty |
+| 1 | none | 0 | empty | empty |
+| 0 | a, b | 0 | empty | empty |
+
+With one survivor and a passing measurement, Two drops the
+summary at instruction 28. At equality both survivors miss
+at instruction 25. Either path can end with no kept acts.
+Follow the groups back to see where each decision was made.
+Standing, eligibility and coverage are supplied premises here.
+
+### Standalone results
+
+For three more Number cases use 0 × (−7/9), (−7/9) × (6/35)
+and ((A+1)/A) × (A/(A−1)) with A = 2^53. Reduce the last
+product to (A+1)/(A−1). Its numerator and denominator are
+odd and differ by two.
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Number 800 | 35 | `e518cd6b97f9cfd08122cb10433b3c43deec6d6679ee5cc55cb592ce08beb8b6` |
+| Number 1000 | 35 | `058211da148258f273148e6401954460c5b1c5ea70cf4307de386cfc6bdf0c2d` |
+| Lower neighboring product | 49 | `b3a7b71ac30d7bc41d744819dfa4fc2875aac918155a58027885a076f24556ce` |
+| Upper neighboring product | 49 | `ff123b8e2d93355bafbd186b838768500e4c5444babd7849e5a2dcc31bd97f50` |
+| Original over | 420 | `6bcc83470092c54efcc2cd6e091c16a65ef5060adbfa28b99ef59f9966347d45` |
+| Lower neighbor over | 452 | `9e95cafbe77f089ff3c4c0c1132cf97fbda9dd6ad94ccad7ba40824e8d8a83c5` |
+| Empty over | 226 | `cddafabe70d14e19a7a309b4d9953b985d194c6d8ecf386599d004422900b6ed` |
+| Number 0 | 33 | `e974494b034f83ca5d951796d37ba0f2a759a41926b7345455b74e7fe300b348` |
+| Number −2/15 | 33 | `f53613cefc02a6795f7b339eff5d70e79498cb6fa3743773ee669a7806a9c405` |
+| Number (A+1)/(A−1) | 49 | `b59c0e339a37091df33d83d4d920b4fdf6a6b379608ec0c4d0b54353fa4438b2` |

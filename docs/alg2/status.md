@@ -2318,3 +2318,29 @@ key v followed by a hit w with groups [] and [4]. Isolate the
 grouping sort's shared allowance from the later lookup. Aggregate
 Text, byte and integer costs remain open. Reads, corrections,
 authority and running pinned programs stay in the Unit 3 exit.
+
+## 3.12 · Proposed · Decide the threshold on supplied readings
+
+[The proposal](3-12-product.md) adds only Number multiplication.
+Astra decoded and re-encoded both 4,311-octet programs. Both
+join on true at 10, test strict greater at 11 and use the
+filtered pairs at 25. The only difference is still at 28.
+
+Astra's separate Python encoder used O1's literal bytes and
+the budget body to reproduce both [§16](../../vectors/alg2/relations.md#16-what-did-the-reader-open)
+readings and the empty expansion first. In [§18](../../vectors/alg2/relations.md#18-did-the-measurement-exceed-the-budget)
+the standalone prefix and pair relation schema cost 29 and
+196 octets. A singleton adds 195 for the original and 227
+for the lower neighbor. Its changed Number occurs twice,
+in the Target and the extracted field. The empty payload
+costs one. Exact fractions put the neighboring products on
+opposite sides of 1000. Both convert to 1000 in binary64.
+
+The proposed local charge uses stored widths before arithmetic.
+For widths 8,8,22,16 the two integer products cost 176 and 128
+and the reduction estimate is 30 × 24. Scaling all four widths
+by 32 makes one product spend exactly 1,048,576. Increasing
+only 704 to 705 adds 256 + 768. This gives a test for one
+product and a separate one for many small products without
+requiring large allocations. Other arithmetic can have different
+intermediate widths. Revisit it after measuring this case.
