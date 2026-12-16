@@ -744,3 +744,31 @@ export before Rust work. The approved 101-row corpus is unchanged.
 This agreement covers 1B.1 only. The unit exit checks from the combined
 packet still bind the unit until a recorded decision changes one. The
 implementation and its review are separate steps.
+
+## 1B.1 · Unsigned identity landed
+
+[PR #280](https://github.com/bombadil-labs/rhizomatic/pull/280) merged at
+`7542284e`. The tree matches reviewed head `9c994ec3`. Opus 5.5 built the
+codec and command. Astra fixed host error handling and made the command
+itself re-encode every accepted assertion. A deliberately wrong encoder
+had passed the standalone command while failing the repository tests.
+The raw inventory is checked before projecting the 47 body rows.
+
+Fable 5.2 matched 80,000 generated cases against an independent reader
+at `9fbd8a3e` and found that Node 24.0.0 could exit zero without running
+the command. Astra removed the entry guard and added five malformed
+inputs that catch previously surviving mutations. A fresh Fable 5.2
+review cleared `9c994ec3`. All 142 tests passed on Linux x64 with Node
+24.0.0 and 24.14.0, and [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49682522095/job/153035312757).
+Neither the SHA-256 input ceiling nor a real host memory ceiling was
+exercised. Add the five malformed inputs to the neutral Rust export.
+
+**What changes next.** Keep the planned signature slice. The reader
+already separates whole-item framing from typed reads. Both passes
+inspect headers, but framing must still catch a late fault before any
+profile decision. Share that boundary with proofs. Avoid a second parser
+or an eager general value tree. Keep key admissibility out of the body
+reader. A structural key can be carried even when it cannot authenticate
+a proof. Check actual output as well as exit status at the supported
+runtime floor. Keep the 31 file, export and receive cases for the next
+slice after signatures. No production evidence collection is needed yet.

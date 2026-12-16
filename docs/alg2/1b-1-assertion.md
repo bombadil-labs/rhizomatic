@@ -1,6 +1,6 @@
 # 1B.1 · Identify one assertion
 
-**Agreed build slice** under [unit 1B](03-signed-claim.md). One PR
+**Landed in [PR #280](https://github.com/bombadil-labs/rhizomatic/pull/280) · historical brief** under [unit 1B](03-signed-claim.md). One PR
 to `alg2`. A reader holding just an unsigned assertion must be able to
 recover its exact fields, reproduce its bytes and check its address
 without any external state. This is the foundation for signing later.
