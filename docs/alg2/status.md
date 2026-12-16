@@ -3093,3 +3093,44 @@ Check this over the fixed demands before assembling probe
 and read results. Keep recursive acquisition and the first
 instruction exposing a contradiction for later. The Unit 3
 exit and the requirement to refuse missing evidence stand.
+
+## 3.21 · Proposed for design review
+
+[Implied rows](3-21-implied.md) checks a successful fixed
+sequence from 3.20. A missed answer at archive question
+17 can agree with a delivery of unused m. Ask for m's
+Header in that same view and the reader can now prove
+the omission. The distinction follows from which bodies
+actually support rows. The same qualification comparison
+applies across more scopes than this row comparison does.
+
+Astra used a separate Python encoder from chapters 02 and
+05 to reproduce H, E and the location response at L.
+[Coverage §8](../../vectors/alg2/coverage.md#8-which-missing-rows-can-a-reader-prove)
+adds T with six pointers. The response at pointers(T)
+uses 29 prefix octets, 74 for the schema and 683 for the
+payload. Four pointer values take 77 octets each and two
+take 79 each. Add one array head and six copies of the row
+head and attached key. The 15 lengths and hashes include
+both versions at L and the archive Header and incoming
+answer derived from m. O2 precedes O1 by Ref.
+
+For T, direct filtering and indexing the four possible
+incoming keys per occurrence gave the same result on
+39,807 comparisons. Astra took each nonempty subset of
+the nine questions and dropped zero, one or two rows
+across the answers. In 525 cases the rows still agreed,
+including cases where no witness remained. This exercises
+the counting argument on one body. The two separate
+proof answers P and P2 show why comparing the received
+sizes alone is insufficient. Astra verified both signatures
+and C against the signing message for A.
+
+Work can depend on checked inputs without constructing a
+large missing answer. At seven octets per smallest pointer,
+the 3.20 byte ceiling bounds the total by 2,396,745 even
+before other fields. One body with 65,536 copies of A's
+pointer occupies 458,827 octets. A Header can establish
+all those positions even though the implied pointers set
+exceeds the witness's node limit. The proposed test needs
+only the Header and a received empty set.

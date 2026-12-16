@@ -492,3 +492,162 @@ All four responses give `incomplete`.
 | X | 201 | `3d647d56159a37b785945b105125ad39ccb78e5a67c3552911351f93cca53a1a` |
 | location response | 341 | `4c0be0d2ed9b7c48c8486398ec06bb515da5b212afdb8308d3d90866a3513798` |
 | proof response | 374 | `665bf8972f3142f9050b009f0f43f902bc32c3affa3edab4b687439fff04b0dd` |
+
+## 8. Which missing rows can a reader prove?
+
+Every strict answer here has its own matching commitment and
+passes [the individual check](#6-what-backs-each-response-at-withdraw).
+The [joint check](#7-what-can-a-failed-request-still-reveal)
+also passes. Now apply [04 §4](../../spec/alg2/04-coverage.md#consistency-and-refusal).
+Use only bodies and verified proofs behind actual strict rows.
+Compare within an answer as well as across answers. An empty
+answer can disagree with another one without contributing
+any evidence of its own.
+
+Unless stated, use source 53, revision 01 and boundary 50
+in hex, history, no cutoffs and the authorities of §6 with
+qualification 2. Supply the matching body for each row.
+Use the exact key on every row and an explicit typed set
+for every miss. Take each variation afresh, changing the
+commitments, tokens, proofs and pins as needed. For unequal
+reports on the same q use independently authorized bindings
+with different names and trust choices as in §7. Keep each
+pin fixed within its binding. Check both demand orders.
+
+### Two positions with the same pointer
+
+Use [A](assertion-bytes.md#a--one-fact) and its Ref a.
+Write R for Ref(a) and N for Entity with the same 32 octets.
+T claims author K and has no times. These are all its
+pointers in order.
+
+| Position | Role | Target | Context |
+|---:|---|---|---|
+| 0 | x | R | None |
+| 1 | x | R | Some("c") |
+| 2 | y | R | None |
+| 3 | x | R | None |
+| 4 | x | N | None |
+| 5 | y | R | Some("d") |
+
+Ask these nine questions together. All agree. For incoming,
+include only the constraints named. The position sequences
+are in **result** order. Pointer comparison examines context
+before position.
+
+| Index | Key | Answer |
+|---|---|---|
+| body | Ref of T | Header of T |
+| pointers | Ref of T | 0,2,3,4,1,5 |
+| incoming | R | 0,2,3,1,5 |
+| incoming | R and role x | 0,3,1 |
+| incoming | R and context None | 0,2,3 |
+| incoming | R, role x and context None | 0,3 |
+| incoming | R, role x and context Some("c") | 1 |
+| incoming | R, role y and context Some("c") | empty |
+| incoming | N | 4 |
+
+These 22 rows use one body. In the sixth answer position
+3 is required even though its pointer equals the one at 0.
+Returning 0 alone there gives `incomplete` even when it is
+the only question. Returning **empty** there alone passes,
+even with T supplied unused. Keep that empty answer and add
+only the last answer. Its row at 4 establishes T and both
+positions are now missing. The result is `incomplete`.
+Change the last answer to a probe with the same complete
+receipt and the pair passes.
+
+The eighth answer stays empty even though T uses role y
+and context Some("c") on separate pointers. No pointer
+at R establishes a body at a. Adding an empty body(a)
+answer to the nine still passes.
+
+| Body or standalone response | Octets | Ref or SHA-256 |
+|---|---:|---|
+| T | 313 | `3b0bba3f1abf4d319ffc8266c193021e24e25be30633d4ce174a5936672bff23` |
+| body T | 251 | `1127f5acf5f2ffc1a58042b178d8e610a131c085b70a5b2f6510777afc0f9e7e` |
+| pointers T | 786 | `992803ac048beb469628039dc73dcbc850202516e09b3c2636b514f19df6b1f3` |
+| R | 686 | `1ff61b267b0a468efb28880eb99913c3a788fdc4bbe1ac0e167ba03aecf6a64d` |
+| R and x | 467 | `78c5d607b192f801d78f83a23207db7b14adbea37b550d8077677f6f4cdaa8d2` |
+| R and None | 467 | `9b0077cc3e056392a0b4cddbc6147e6bc5de4e919d4423040ee1a097b05ebc61` |
+| R, x and None | 362 | `0c56f9cfc6398c85d5c2e656230f0f3c5f242b814a61ad2edddbb7d73904c2af` |
+| R, x and c | 248 | `7e14c4ae871dc3d7a10554c691639746272d349f77c3ba81b01d7469a377c134` |
+| R, y and c | 126 | `d70fd52f899a680e857f219188af5c51cb77a5f82c12ec0152db99b596bb0bf4` |
+| Entity | 222 | `ba76756b8ae8ad032fae46ea5e23e70c41a2d968979a10aace716d6306e6d701` |
+| R, x and None, partial | 244 | `b2080d42a5a96d85f8b461ca39d60264bc4d1bb17819c3c13826fe6e845f40f9` |
+
+### Equal counts, different evidence
+
+Use [A and B](assertion-bytes.md) and the [proofs of A](proofs.md).
+These comparisons start independently. Each side of a pair
+is one strict answer unless specified.
+
+| Answers in the same scope | Joint row test | Why |
+|---|---|---|
+| all with A only, all with B only | incomplete | Each lacks the other Header. Batch is authorized. |
+| author K with A only, body B with B | incomplete | B claims K too. |
+| body A with A, proof A empty | passes | A alone establishes no proof. |
+| proof A with P only, proof A with P2 only | incomplete | Two proofs by K, one missing on each side. |
+| proof A with P and P2, proof A with C, P and P2 | incomplete | The first omits J's co-signature C. |
+| proof A with C alone, body A empty | incomplete | Even a co-signature row needs A. |
+| proof A with C, P and P2 twice, body A with A | passes | Three distinct proofs, one body. |
+
+For the last row repeat the same three-row response at
+two demand positions. The proof in a coverage observation
+or receipt supplies no proof row. In §6 edit 7, once S′ is
+also supplied for its Header, add an empty proof answer at
+S′ under the same coordinates. It passes even with K's
+signature on S′ in the evidence establishing coverage.
+
+Use the [two versions at L](at-references.md#1-source-and-observer).
+Keep the location answer of §6 with O1 only. Add the Header
+of O2 through body. Now the location answer lacks O2 at 0
+and the pair gives `incomplete`. With both rows it passes.
+O2 precedes O1 by Ref. The location key omits version.
+By contrast incoming at X1 requires O1 at 0 alone even
+when the reader has established O2. Incoming at X2 cannot
+omit O2 at 0.
+
+| Location response | Octets | SHA-256 |
+|---|---:|---|
+| O1 only | 340 | `bf22f1086b2d44fed392b9c72602abac5b21a81cbf56f932e60a2392294a4af5` |
+| both versions | 563 | `3bf4dcda5009ffd5012e0d22cb8bf9a4db9f888b3e85e0a7f4bde2f9db2b853c` |
+
+### Which archive answer must change?
+
+Start with all 21 Withdraw demands in §6. They agree.
+The empty archive body answers at b and n coexist with
+the mapping source's positive answers there. Now vary
+only the evidence about the [counter-withdrawal m](handoff.md#1-what-to-trust-for-this-exercise).
+Use the handoff's qualification 1 throughout. Treat the
+deliberately inconsistent additions as separate exercises.
+
+| Evidence beside the empty answer at 17 | Result |
+|---|---|
+| Supply m unused for 17 | passes |
+| Also ask body(m) in the archive at revision 01 and return its Header | incomplete |
+| Supply that Header only under another name for exactly the same coordinates and time | incomplete |
+| Supply the Header instead under revision 02, or a different source or boundary | passes |
+| Supply the Header only under the additional cutoff [3,0,true] | passes |
+| Supply the Header under [3,0,true] and also give 17 that same cutoff | incomplete |
+
+The cutoff admits untimed m. It still changes the scope.
+Two different cutoff sets remain distinct even when both
+admit m. With [3,0,true] on one side and [3,1,true] on the
+other the answers pass. So do identical triples except
+for the treatment of untimed bodies when only the side
+that admits m supplies the Header. Compare qualifications
+before those restrictions as in §7.
+
+The Header requires the incoming occurrence at position 0
+of m in the same view. At Restore use revision 02 for
+both questions and the positive answer at 17 from §6.
+They agree. Only m is needed to support both rows.
+
+| Standalone response | Octets | SHA-256 |
+|---|---:|---|
+| archive body m | 251 | `86ab774c86b0e5ad8a76ca74cba30b444849915c4771414ec098362ae4ee1fc0` |
+| archive incoming negates n | 243 | `6dcf9a3d34fb7030f4743c15e9eedfe623c62f64cece4f64bb87f79242d50cb2` |
+
+Passing these checks cannot expose a consistent omission
+when none of the answers supplies the missing evidence.
