@@ -2240,3 +2240,27 @@ belong to later work. The Unit 3 exit stays the same.
 
 **Carry forward.** Update stale operation comments on the next
 edit. Aggregate Text, byte and integer work remains open.
+
+## 3.11 · Proposed · Count the supplied acts
+
+[The proposal](3-11-count.md) covers zero reducers and count.
+With the same request, a group containing a and a group
+containing b both give one. Each even has position [0].
+A reader needs the bound relation to tell them apart.
+
+Astra decoded and re-encoded both pinned lab programs independently.
+Instruction 27 is identical. It constructs the key in six expression
+occurrences and names the count "total". The next instruction
+compares that Number against one or two. A separate Python encoder
+used O1's literal bytes, the budget and the roster to reproduce
+the 209-octet domain before deriving [§17](../../vectors/alg2/relations.md#17-what-does-the-count-include).
+The prefix, result type and singleton payload take 29, 81 and
+110 octets. With no request the payload takes one.
+
+In the amount example the count name can change the output
+order. "count" precedes "key" and "total" follows it. Keep
+the request and group with each result through this permutation.
+For count alone the schema and the number of requests fix
+the added size before any grouping. Each reducer adds one
+type node and one payload node per request. Other reducers
+can require inspecting the groups first.

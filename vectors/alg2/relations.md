@@ -767,3 +767,81 @@ contains the whole list. No list position is a pointer address.
 | List expansion | 593 | `82c6518e14d1ebf3155418439295e382798cfeb92740c89a218bd14659d58b3e` |
 | Reordered list expansion | 593 | `805ad4c52a215426850628edbe9c41a4008a61324aeac399827aa346aed63501` |
 | Common projection | 161 | `f6683cf0c202fce2746eb7a608aed21a78dfb8351a17436100a42ca4ba260763` |
+
+## 17. What does the count include?
+
+Use [summarize](../../spec/alg2/07-relations.md#4-summarize-an-explicit-domain)
+with an explicit domain K and supplied rows A. Positions below
+are zero-based in the indicated ordered relation. A group lists
+positions in A. A count describes only the distinct supplied
+rows that match the requested key. No source coverage follows.
+
+### Count the acts in the handoff
+
+Take instruction 27 of [One and Two](handoff.md#2-run-each-rule)
+in isolation. Use domain from [§15](#15-which-expressions-supplied-the-question)
+for K. Call its one key x. For A use acts with row type {ref Ref}.
+Write a and b for the Refs of the two mapping bodies in the
+handoff. Ref b begins with b6 hex and sorts before a at d3.
+
+Use the same value parameters as §15. The grouping expression
+constructs {budget = budget, report = report, use = g.roster.use}
+for each act. The only reducer is count named "total". The
+result has fields key and total in that order. Supply the rows
+directly, without doing the reads, corrections or budget test.
+
+| Requested | Delivered acts | A in order | Group | Result rows | Refs kept at 1 | Refs kept at 2 |
+|---|---|---|---|---|---|---|
+| x | a, b, a | b, a | [0,1] | (x,2) | b, a | b, a |
+| x | a | a | [0] | (x,1) | a | none |
+| x | b | b | [0] | (x,1) | b | none |
+| x | none | empty | [] | (x,0) | none | none |
+| none | a, b | b, a | no request | empty | none | none |
+
+The last two columns apply instructions 28 and 29. Keep summaries
+where total is at least the indicated Number, then match acts
+in present mode on the same expression against the summary key.
+The b-only row is a separate substitution. The a-only and b-only
+runs have the same summary and the same position list. Follow
+the links into each bound A to identify which act was counted.
+The last two rows distinguish a zero from no request. Omitting
+either relation entirely supplies no answer.
+
+### When a field name changes result order
+
+Use the five distinct rows of [§5](#5-preserve-an-empty-group-and-resolve-ties),
+including the repeated delivery of b. K has keys x, y, z in that
+order. A in whole-row order has tags b, d, c, a, e because amount
+comes first, then item, rank and tag. Group by item. The row
+tagged e has item w and belongs to no request.
+
+Each named reducer below is count. The first column gives names
+in declaration order. The remaining columns follow **result**
+order, with each group in ascending input position order.
+
+| Names | Result fields | Result rows | Positions in K | Groups in A |
+|---|---|---|---|---|
+| "count" | count, key | (0,z), (1,y), (3,x) | 2,1,0 | [], [1], [0,2,3] |
+| "total" | key, total | (x,3), (y,1), (z,0) | 0,1,2 | [0,2,3], [1], [] |
+| "total", "" | "", key, total | (0,z,0), (1,y,1), (3,x,3) | 2,1,0 | [], [1], [0,2,3] |
+| none | key | (x), (y), (z) | 0,1,2 | [0,2,3], [1], [] |
+
+Project A to (item,amount) first, with both fields named.
+In order, the projected rows come from [0], [1], [2,3], [4].
+Use "count" again. The x row now gives 2 and its group is
+[0,2] in the projection. Following both links recovers [0,2,3]
+in A. The other two groups are unchanged.
+
+### Standalone results
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Handoff 2 | 220 | `893fa06d5ad5b47544af7bfa26a96ce3d55d22185b6957d3dc898c4d56f3be5d` |
+| Handoff 1, either act | 220 | `8e5d693912cd39e51f7c9a3d233fc4a53dcda5b15b4e7a54828eac16f5489ac4` |
+| Handoff 0 | 220 | `bea8cf441c2e5bb00e332a6fd9198aa66dbb7223ca5835c2119d61e941646d5d` |
+| Handoff without a request | 111 | `36ed627afec12e2969aaa7e351a0c30ee274b70d255cd2b584b37ef706a9ff48` |
+| "count" | 67 | `a0c23b3d49531baf2516c6c54f6613bb8be8324792f0f0057b34ab3cf562f80f` |
+| "total" | 67 | `aaf4bab514850e166b1f2ab56b74e4f63bc88e0a49cfe6e125233aff93e59011` |
+| "total", "" | 79 | `f13d090bf62af4046eeaf4a90e872f7b257ba2c0144f4d9391149558179b836a` |
+| No reducers | 50 | `212971b0064585b124fa17a096264c58bb77da8a9105960efc3c59e552646aa0` |
+| "count" after projection | 67 | `64bb52700d17625e81ce73a363657f811f15615a3a4b0caab9c3af3a53ec620f` |
