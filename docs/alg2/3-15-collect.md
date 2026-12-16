@@ -1,6 +1,6 @@
 # 3.15 · Which acts support each collected finding?
 
-**Agreed build brief for [Unit 3](../../ALG2.md#unit-3) · reviewed by Fable 5.2.**
+**Landed in [PR #307](https://github.com/bombadil-labs/rhizomatic/pull/307) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader opens a collected set
 twice, once directly and once after projection merges two
 copies. The output bytes stay fixed through a replacement

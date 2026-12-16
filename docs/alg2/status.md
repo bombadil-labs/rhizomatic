@@ -2607,3 +2607,44 @@ lookup positions. Report boundary storage alongside positions.
 After this slice, revisit whether explicit orders still belong
 ahead of indexed reads. The handoff needs those reads and
 does not use list or first.
+
+## 3.15 · Collected findings landed
+
+[PR #307](https://github.com/bombadil-labs/rhizomatic/pull/307)
+merged at `0897c2a2`. Tree `104dd04b` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49834905179/job/153552534855)
+`fbc9c1d1` against `c28ca80f`. Opus 5.5 built the slice.
+Astra checked early stops on depth and type size and shared
+execution limits. Fable 5.2 recommended merge in a fresh
+context. Builder and reviewer share a model family.
+
+- Typecheck, 1,344 tests and the 101 unchanged claim cases
+  passed on Node 24.0.0 and 24.14.0. On each version Astra
+  checked 3,200 summaries and 34,527 producer positions
+  against a Python model and encoder. All agreed.
+- Fable reproduced the seven [§21](../../vectors/alg2/relations.md#21-which-acts-support-each-collected-finding)
+  digests and checked 400 more summaries on each version
+  through projection and expansion. All eight named faults
+  were caught. Two of 15 mutation attempts failed to introduce
+  the intended faults. Correcting those mutations exposed both.
+- At the next summary change, clarify that resultNodes counts
+  each distinct element per field and request and that no
+  term runs on unrequested rows.
+
+**Lesson and order.** A reader with the runs can trace f2
+to e3, e4 and e5. The same set supplied alone establishes
+none of those links. The next risk is what a reader can
+establish about the supplied inputs themselves. At
+[Withdraw](../../vectors/alg2/handoff.md#4-what-must-travel)
+the archive supplies six covered empty responses. Omitting
+one can prevent the standing decision. Both exit cases need
+these distinctions and neither requires ordered reducers.
+
+Move exact requests, coverage, reads and corrections ahead
+of list and first. Keep both ordered reducers on the route
+for [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error).
+The [inventory](inventory.md) carries forward the distinction
+between empty and incomplete, snapshot coherence and bounded
+access. Unit 3's exit stays fixed. Automatic tracing across
+programs and full Basis remain in Unit 4. Aggregate Text,
+byte and comparison costs remain open.
