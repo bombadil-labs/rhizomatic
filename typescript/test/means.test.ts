@@ -689,7 +689,7 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
 
   test("at check time the first failure in declaration order wins, even when its name sorts last", () => {
     const bad = sumOf(BY_ITEM);
-    const deferred = ["collect", AMOUNT];
+    const deferred = ["list", AMOUNT, []];
     invalidProgram(item([["z", bad], ["a", deferred]]), ITEM_DECLS, "invalid before deferred");
     assert.throws(() => checkSummary(item([["z", deferred], ["a", bad]]), ITEM_DECLS), Unimplemented);
     // A deferred expression inside V is Unimplemented, after an earlier invalid V is not.
