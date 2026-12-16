@@ -11,6 +11,12 @@ export class ExecutionLimit extends Error {
   override name = "ExecutionLimit";
 }
 
+/**
+ * The local fraction budget of one meter: docs/alg2/2-1-fractions.md. A private execution policy
+ * of this witness, not a wire limit. Each reduction check of (n, d) costs width(n) × width(d).
+ */
+export const FRACTION_BUDGET = 1_048_576;
+
 /** 02 §4: an encoding of at least 2^61 octets lies outside the SHA-256 message domain. */
 export const MAX_OCTETS = 2 ** 61;
 const TWO_64 = 1n << 64n;
@@ -91,10 +97,13 @@ export function stableBytes(bytes: Uint8Array): Uint8Array {
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
- * Work charged by the file operations (spec/alg2/16-files.md §5). Each field only grows.
- * A caller passes a fresh meter to observe one call; the default meter is discarded.
+ * Work charged by the assertion, proof and file operations (02 §4, 16 §5). Each field only grows.
+ * A caller passes a fresh meter to observe one call; the default meter is discarded. A meter
+ * passed to several calls shares its remaining fraction budget among them.
  */
 export class Work {
+  /** Units charged to fraction reduction checks, cumulative. Never above FRACTION_BUDGET. */
+  fractions = 0;
   /** Octets examined by framing, including every argument and string octet. */
   framed = 0;
   /** Items counted by framing. */
