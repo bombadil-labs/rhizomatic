@@ -1686,6 +1686,7 @@ export class ExpressionWork {
   #constructedNodes = 0;
   #pairs = 0;
   #attachments = 0;
+  #expansions = 0;
 
   constructor(values: ValueWork = new ValueWork()) {
     if (!(values instanceof ValueWork)) throw new TypeError("an ExpressionWork needs a ValueWork");
@@ -1717,6 +1718,9 @@ export class ExpressionWork {
   /** Rows an attach has formed, each counted as it is built, including in a run that then stops.
    * An attach that refuses ambiguous or stops at its size bound forms none. */
   get attachments() { return this.#attachments; }
+  /** Rows an expand has formed, each counted as it is built. An expand that stops, at its size
+   * bound or anywhere else, forms none, since it sizes the whole result before forming a row. */
+  get expansions() { return this.#expansions; }
 
   toJSON() {
     return {
@@ -1728,6 +1732,7 @@ export class ExpressionWork {
       constructedNodes: this.#constructedNodes,
       pairs: this.#pairs,
       attachments: this.#attachments,
+      expansions: this.#expansions,
       values: this.#values.toJSON(),
     };
   }
@@ -1741,6 +1746,7 @@ export class ExpressionWork {
   static constructed(m: ExpressionWork, n: number): void { m.#constructedNodes += n; }
   static pair(m: ExpressionWork): void { m.#pairs++; }
   static attachment(m: ExpressionWork): void { m.#attachments++; }
+  static expansion(m: ExpressionWork): void { m.#expansions++; }
 }
 
 const BOOL: Ty = SCALARS[0]!;
@@ -2423,9 +2429,11 @@ function evaluate(env: Env, n: Node): P {
 // Filter and project a supplied relation: spec/alg2/07-relations.md §§1–2 and 6, 09 §§1–2 and
 // 11 §§1–3 under docs/alg2/3-5-filter-project.md. Match two supplied relations: 07 §§1, 3 and 6
 // under docs/alg2/3-6-match.md. Join them: the same sections under docs/alg2/3-7-join.md. Attach
-// a unique match: the same sections, 09 §4 and 10 §§1–2 under docs/alg2/3-8-attach.md.
+// a unique match: the same sections, 09 §4 and 10 §§1–2 under docs/alg2/3-8-attach.md. Expand an
+// Option, Set or List per row: 07 §§1–2 and 6, 01 §1, 09 §§1–2 and 4 and 11 §§1–3 under
+// docs/alg2/3-10-expand.md.
 //
-// checkOperation checks one `where`, `project`, `match`, `join` or `attach` operation item against parameter
+// checkOperation checks one `where`, `project`, `match`, `join`, `attach` or `expand` operation item against parameter
 // declarations, before any argument exists. Each relation operand names a relation parameter of
 // type Set(R). Each expression is checked once with its own current row, borrowed from that
 // declaration. runOperation binds every parameter once, then evaluates each expression once per
@@ -2434,15 +2442,18 @@ function evaluate(env: Env, n: Node): P {
 // every project contributor grouped by result row, for match each left key, its complete group
 // of right rows and its decision, for join the same keys and groups with both input positions
 // of every pair, and for attach the same keys and groups with the left position and the right
-// position or explicit miss of every result row. Positions are zero-based in the retained
-// ordered sets.
+// position or explicit miss of every result row, and for expand what the expression returned for
+// each input row, its range of result rows and the input and list position of every result row.
+// Positions are zero-based in the retained ordered sets.
 
 /** Executed expression occurrences across all rows of one operation run, inclusive. */
 export const MAX_OPERATION_STEPS = 1_048_576;
 /** Value components visited in comparisons across one operation run, inclusive. */
 export const MAX_OPERATION_COMPONENTS = 1_048_576;
 
-export type OperationKind = "where" | "project" | "match" | "join" | "attach";
+export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand";
+/** What one expand opens: the constructor of the type its expression returns. */
+export type ExpansionKind = "option" | "set" | "list";
 /** Keep a left row with at least one matching right row, or with none. */
 export type MatchMode = "present" | "absent";
 
@@ -2468,6 +2479,10 @@ export type RunOperationResult =
  * For attach, `groups` is as for match and `attached[j]` holds the left input position of result
  * position j, which is j, and the right input position of its single matching row, or null for
  * a miss. A right position is a position of the bound right operand, never a group id.
+ * For expand, `ranges[i]` holds the start and end of the result positions that input position i
+ * produced, empty for None or an empty collection, and `sources[j]` holds the input position of
+ * result position j and its zero-based position in that input's list, or null when the
+ * expression returned an Option or a Set. Read each selection with `OperationRun.selection`.
  */
 export type OperationLinks =
   | { readonly kind: "where"; readonly decisions: boolean[]; readonly kept: number[] }
@@ -2488,6 +2503,12 @@ export type OperationLinks =
     readonly kind: "attach";
     readonly groups: (number | null)[];
     readonly attached: [left: number, right: number | null][];
+  }
+  | {
+    readonly kind: "expand";
+    readonly opens: ExpansionKind;
+    readonly ranges: [start: number, end: number][];
+    readonly sources: [input: number, position: number | null][];
   };
 
 /** The retained key index and requests for match, join or attach. Pair links are counted
@@ -2506,7 +2527,6 @@ export interface MatchStorage {
 /** Other instruction tags of 11 §3. Their checks are outside this interface. */
 const OTHER_INSTRUCTIONS = [
   "values",
-  "expand",
   "union",
   "summarize",
   "walk",
@@ -2567,10 +2587,19 @@ export class CheckedOperation {
     return right === undefined ? undefined : this.#op.decls.names[right.at]!;
   }
   get mode(): MatchMode | undefined { return this.#op.right?.mode; }
+  /** What an expand opens: an Option, a Set or a List. */
+  get opens(): ExpansionKind | undefined { return opens(this.#op); }
+}
+
+function opens(op: Op): ExpansionKind | undefined {
+  if (op.kind !== "expand") return undefined;
+  const k = op.root.ty.k;
+  return k === OPTION ? "option" : k === SET ? "set" : "list";
 }
 
 /** A fresh copy of the inferred result type: the input Set type for where and match, Set(S) for
- * project, Set({left R, right S}) for join and Set({left R, right Option(S)}) for attach. */
+ * project, Set({left R, right S}) for join, Set({left R, right Option(S)}) for attach, and for
+ * expand Set({left R, value T}) or, for a List, Set({left R, position Number, value T}). */
 export function operationType(operation: CheckedOperation): ValueType {
   return showType(openOperation(operation).result);
 }
@@ -2591,7 +2620,11 @@ export function operationType(operation: CheckedOperation): ValueType {
  * the row type twice; the declaration still counts once. `["attach", [A], [B], E, F]`
  * (docs/alg2/3-8-attach.md, "Check one operation") checks as join does and infers
  * Set({left R, right Option(S)}); the extra Option counts in depth and expanded size even when
- * no row will ever exist. A fault gives invalid-program with no plan.
+ * no row will ever exist. `["expand", [A], E]` (docs/alg2/3-10-expand.md, "Check and run one
+ * expansion") checks E once with current row R of A and requires Option(T), Set(T) or List(T). It
+ * infers Set({left R, value T}) for the first two and Set({left R, position Number, value T}) for
+ * a List, checked against 128 levels and 65,536 type nodes even when no row will ever exist, R and
+ * T counted on each appearance. A fault gives invalid-program with no plan.
  * Another instruction tag, an earlier-instruction operand or a deferred expression form throws
  * Unimplemented. Local limits throw ExecutionLimit. Host errors propagate.
  */
@@ -2609,7 +2642,7 @@ export function checkOperation(
     const length: number = item.length;
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
-    if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach") {
+    if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach" && tag !== "expand") {
       if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
       if (typeof tag === "string" && (OTHER_INSTRUCTIONS as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} instruction is not implemented`);
@@ -2652,6 +2685,8 @@ export function checkOperation(
     } else if (tag === "where") {
       if (root.ty.k !== BOOL.k) throw new Invalid();
       result = input;
+    } else if (tag === "expand") {
+      result = expandedType((input as { of: Ty }).of, root.ty);
     } else {
       if (!isRowType(root.ty)) throw new Invalid();
       result = Object.freeze({ k: SET, of: root.ty });
@@ -2663,6 +2698,24 @@ export function checkOperation(
     if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
     throw error;
   }
+}
+
+/** NUMBER is the type of a list position. */
+const NUMBER: Ty = SCALARS[1]!;
+
+/**
+ * The result type of expand for row type R and the type of its expression: Set({left R, value T})
+ * for Option(T) or Set(T), and Set({left R, position Number, value T}) for List(T). The names are
+ * in name order. R and T are shared, so a part they have in common counts on each appearance.
+ * Any other expression type is invalid.
+ */
+function expandedType(row: Ty, selection: Ty): Ty {
+  const k = selection.k;
+  if (k !== OPTION && k !== SET && k !== LIST) throw new Invalid();
+  const of = (selection as { of: Ty }).of;
+  const names = k === LIST ? ["left", "position", "value"] : ["left", "value"];
+  const types = k === LIST ? [row, NUMBER, of] : [row, of];
+  return Object.freeze({ k: SET, of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }) });
 }
 
 /** `[parameterName]` naming a relation parameter. `[instructionName, resultLabel]` is deferred. */
@@ -2715,6 +2768,13 @@ interface Ran {
   /** join: the left and right input positions of each result position. */
   readonly pairLeft: readonly number[];
   readonly pairRight: readonly number[];
+  /** expand: what the expression returned for each input position, None and empty included. */
+  readonly selected: readonly P[];
+  /** expand: m + 1 nondecreasing boundaries. Input position i produced the result positions from
+   * bounds[i] up to but excluding bounds[i + 1]. */
+  readonly bounds: readonly number[];
+  /** expand: the input position of each result position. */
+  readonly origins: readonly number[];
 }
 
 /** One successful run: the checked operation, its bound inputs, its result and its row links. */
@@ -2796,6 +2856,28 @@ export class OperationRun {
     at(r.output, position);
     return [position, attachedRight(r, r.requests[position]!)];
   }
+  /** What an expand opens: an Option, a Set or a List. */
+  get opens(): ExpansionKind | undefined { return opens(this.#ran.op); }
+  /** The typed value the expand expression returned for one input position: an Option, a Set or
+   * a List, None and empty collections included. The retained value, not a copy of its parts. */
+  selection(position: number): Value {
+    const r = this.#expanded();
+    return construct(r.op.root.ty, at(r.selected, position));
+  }
+  /** The half-open range [start, end) of result positions produced by this input. Empty for
+   * None or an empty collection. Reads no other input's range. */
+  expansionRange(position: number): [start: number, end: number] {
+    const r = this.#expanded();
+    at(r.selected, position);
+    return [r.bounds[position]!, r.bounds[position + 1]!];
+  }
+  /** The input position of one result row and its zero-based position in that input's list, or
+   * null for an Option or a Set. Reads no other row's link. */
+  expansionSource(position: number): [input: number, position: number | null] {
+    const r = this.#expanded();
+    const input = at(r.origins, position);
+    return [input, r.op.root.ty.k === LIST ? position - r.bounds[input]! : null];
+  }
   /** Counts of the retained match, join or attach storage. */
   storage(): MatchStorage {
     const r = this.#matched();
@@ -2807,6 +2889,15 @@ export class OperationRun {
     const r = this.#ran;
     if (r.op.kind === "where") return { kind: "where", decisions: [...r.decisions], kept: [...r.kept] };
     if (r.op.kind === "project") return { kind: "project", contributors: r.contributors.map((group) => [...group]) };
+    if (r.op.kind === "expand") {
+      const list = r.op.root.ty.k === LIST;
+      return {
+        kind: "expand",
+        opens: opens(r.op)!,
+        ranges: r.selected.map((_, i) => [r.bounds[i]!, r.bounds[i + 1]!]),
+        sources: r.origins.map((i, j) => [i, list ? j - r.bounds[i]! : null]),
+      };
+    }
     const groups = r.requests.map((g) => (g < 0 ? null : g));
     if (r.op.kind === "join") {
       return { kind: "join", groups, pairs: r.pairLeft.map((i, j) => [i, r.pairRight[j]!] as [number, number]) };
@@ -2824,6 +2915,10 @@ export class OperationRun {
   }
   #matched(): Ran {
     if (this.#ran.op.right === undefined) throw new TypeError("not a match, join or attach run");
+    return this.#ran;
+  }
+  #expanded(): Ran {
+    if (this.#ran.op.kind !== "expand") throw new TypeError("not an expand run");
     return this.#ran;
   }
 }
@@ -2850,7 +2945,10 @@ function at<T>(rows: readonly T[], position: unknown): T {
  * the left rows and groups before it forms any pair, then emits every pair once. attach looks up
  * each left key in left order and refuses `ambiguous` at the first requested group of two or more
  * right rows; only after every request has passed does it size the whole result and form one row
- * per left position, Some of the single right row or None. The run has two
+ * per left position, Some of the single right row or None. expand evaluates E once per input row,
+ * retains each selection and adds its contribution to the result size before the next row runs;
+ * only once the whole result fits does it form one row per Some, Set element or list position, in
+ * input order and then Set order or ascending position. The run has two
  * fresh allowances, MAX_OPERATION_STEPS executed occurrences and MAX_OPERATION_COMPONENTS
  * comparison components, whatever the meter has already counted, shared by both sides and all
  * grouping and lookup. Each constructed row and the result Set keep the combined 65,536-node
@@ -2882,7 +2980,7 @@ export function runOperation(
     if (result === AMBIGUOUS) return { ok: false, reason: "ambiguous" };
     ran = result;
   } else {
-    const execute = op.kind === "where" ? where : project;
+    const execute = op.kind === "where" ? where : op.kind === "expand" ? expand : project;
     ran = execute(op, params, input, meter, budget);
   }
   return {
@@ -2904,6 +3002,7 @@ const NO_MATCH = Object.freeze({
   pairRight: Object.freeze([]),
 });
 const NO_PAIRS = Object.freeze({ pairLeft: Object.freeze([]), pairRight: Object.freeze([]) });
+const NO_EXPANSION = Object.freeze({ selected: Object.freeze([]), bounds: Object.freeze([]), origins: Object.freeze([]) });
 
 function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
   return { row, params, locals: [], xm, budget };
@@ -2930,6 +3029,7 @@ function where(op: Op, params: readonly P[], input: readonly P[], xm: Expression
   }
   return finish(op, output, total, {
     ...NO_MATCH,
+    ...NO_EXPANSION,
     decisions: Object.freeze(decisions),
     kept: Object.freeze(kept),
     contributors: [],
@@ -2940,7 +3040,7 @@ function project(op: Op, params: readonly P[], input: readonly P[], xm: Expressi
   const rows: P[] = [];
   for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, budget), op.root));
   const { output, contributors, total } = coalesce(op.root.ty, op.result, rows, xm, budget);
-  return finish(op, output, total, { ...NO_MATCH, decisions: [], kept: [], contributors });
+  return finish(op, output, total, { ...NO_MATCH, ...NO_EXPANSION, decisions: [], kept: [], contributors });
 }
 
 /**
@@ -3061,6 +3161,7 @@ function match(
   return finish(op, output, total, {
     ...k,
     ...NO_PAIRS,
+    ...NO_EXPANSION,
     requests: Object.freeze(requests),
     decisions: Object.freeze(decisions),
     kept: Object.freeze(kept),
@@ -3136,6 +3237,7 @@ function join(
   }
   return finish(op, output, total, {
     ...k,
+    ...NO_EXPANSION,
     requests: Object.freeze(requests),
     decisions: [],
     kept: [],
@@ -3209,11 +3311,87 @@ function attach(
   return finish(op, output, total, {
     ...k,
     ...NO_PAIRS,
+    ...NO_EXPANSION,
     requests: Object.freeze(requests),
     decisions: [],
     kept: [],
     contributors: [],
     right: rightRows,
+  });
+}
+
+/**
+ * docs/alg2/3-10-expand.md, "Check and run one expansion". The expression runs once per input
+ * row in input order, and each selection is retained before the next row runs. A row of a
+ * payload nodes that selects c elements adds c × (1 + a + d) + (s − 1) nodes to the result,
+ * where s is the stored count of the selection with its outer Option, Set or List node and d is
+ * one for a List: each emitted row is one record node, the whole input row, a position node for a
+ * List and its element. None and an empty collection add nothing. The total starts at the result
+ * type and one Set node, and the run stops at the first input that takes it past MAX_NODES,
+ * before the next row runs and before any row exists. Only then does it allocate for the output
+ * count and form the rows: in input order, then in Set order or ascending list position. That is
+ * the order of the result Set, since a row compares by left first, the input rows are distinct
+ * and ascending, and within one input the positions, or the Set elements, ascend and differ.
+ * No comparison, sort or coalescing follows. Elements and input rows are reused, not copied.
+ * One position Number per list position is built once per run and shared across inputs.
+ * O(m) sizing work beyond the expression and O(m + p) rows, links and work to emit.
+ */
+function expand(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
+  const rowTy = (op.input as { of: Ty }).of;
+  const selection = op.root.ty;
+  const k = selection.k;
+  const of = (selection as { of: Ty }).of;
+  const d = k === LIST ? 1 : 0;
+  const selected: P[] = [];
+  let total = typeNodes(op.result) + 1;
+  let count = 0;
+  let longest = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    const s = evaluate(rowEnv(params, input[i]!, xm, budget), op.root);
+    selected.push(s);
+    const c = k === OPTION ? (s === NONE ? 0 : 1) : (s as readonly P[]).length;
+    if (c === 0) continue;
+    total += c * (1 + payloadNodes(rowTy, input[i]!) + d) + (payloadNodes(selection, s) - 1);
+    resultLimit(total);
+    count += c;
+    if (c > longest) longest = c;
+  }
+  // The positions of the longest list, each an exact integer with denominator one.
+  const positions: P[] = [];
+  if (d === 1) {
+    for (let j = 0; j < longest; j += 1) {
+      const n = BigInt(j);
+      positions.push(Object.freeze({ n, d: 1n, wn: width(n), wd: 1 }));
+    }
+  }
+  const output: P[] = new Array(count);
+  const origins: number[] = new Array(count);
+  const bounds: number[] = [0];
+  let j = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    const left = input[i]!;
+    const s = selected[i]!;
+    const head = 1 + payloadNodes(rowTy, left) + d;
+    const elements: readonly P[] = k === OPTION ? (s === NONE ? [] : [(s as Some).some]) : (s as readonly P[]);
+    for (let e = 0; e < elements.length; e += 1) {
+      const element = elements[e]!;
+      const row: readonly P[] = Object.freeze(d === 1 ? [left, positions[e]!, element] : [left, element]);
+      payloadCounts.set(row, head + payloadNodes(of, element));
+      ExpressionWork.expansion(xm);
+      output[j] = row;
+      origins[j] = i;
+      j += 1;
+    }
+    bounds.push(j);
+  }
+  return finish(op, output, total, {
+    ...NO_MATCH,
+    decisions: [],
+    kept: [],
+    contributors: [],
+    selected: Object.freeze(selected),
+    bounds: Object.freeze(bounds),
+    origins: Object.freeze(origins),
   });
 }
 
@@ -3401,7 +3579,7 @@ export function checkValues(
 }
 
 /** Every instruction tag of 11 §3 other than values. */
-const INSTRUCTIONS = ["where", "project", "match", "join", "attach", ...OTHER_INSTRUCTIONS.filter((t) => t !== "values")] as const;
+const INSTRUCTIONS = ["where", "project", "match", "join", "attach", "expand", ...OTHER_INSTRUCTIONS.filter((t) => t !== "values")] as const;
 
 const valuesRun = Symbol("values run");
 interface ValuesRan {
