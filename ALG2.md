@@ -16,15 +16,14 @@ as support. Two mappings can share a single author and measurement.
 A reader cannot reconstruct an unobserved interval from two endpoints.
 
 **Now on `alg2` · Unit 3 · Answer a bounded question.**
-A reader can [test the budget](vectors/alg2/relations.md#18-did-the-measurement-exceed-the-budget)
-and trace the acts that pass each lab rule on supplied rows.
-An empty result can mean there was no numeric reading, the
-measurement was within budget or too few acts supported it.
-The retained runs show where the paths diverge.
+A reader can [compare two sensors](vectors/alg2/relations.md#19-are-the-sensors-within-tolerance)
+at an exact tolerance. The result distinguishes a measured zero
+from an undefined ratio. Two readings have the same relative
+error. Their links survive a projection to distinct ratios.
 
-Next, compare two sensors at the [exact tolerance boundary](spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error).
-Keep a zero difference distinct from an undefined ratio.
-[3.13 · Sensor differences and ratios](docs/alg2/3-13-sensors.md) is the agreed build brief.
+Next, ask how much the mean changes when each reading counts
+once or each distinct ratio counts once. Keep the groups behind
+both answers, including the requested group with no readings.
 
 ## Units and slices
 
@@ -39,7 +38,7 @@ and [decision record](docs/alg2/status.md) separate from this plan.
 | 1A · Prove the workflow · landed | Private TypeScript package and CI → [finite corrections](docs/alg2/02-first-witness.md) | Run the provisional subproblem against shared examples. Recheck it in unit 3. |
 | 1B · Exchange a signed claim · landed | [1B.1 Assertion bytes and Ref](docs/alg2/1b-1-assertion.md) → [1B.2 Signatures and authorship](docs/alg2/1b-2-proofs.md) → [1B.3 File exchange and evidence union](docs/alg2/1b-3-files.md) | Recover an exact signed claim after out-of-order delivery. Distinguish a co-signer, a missing body and a bad proof. |
 | [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) · landed locally | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → [2.3 AT JSON](docs/alg2/2-3-at-json.md) landed → [2.4 Bounded reply](docs/alg2/2-4-at-reply.md) landed → [2.5 Inline PDS trial](docs/alg2/2-5-local-pds.md) landed → [2.6 Signed claim with a blob](docs/alg2/2-6-signed-blob.md) landed → [2.7 Server size limits](docs/alg2/2-7-server-size.md) landed → [2.8 Media handling](docs/alg2/2-8-media.md) landed → [2.9 Inline reconciliation](docs/alg2/2-9-inline-retry.md) landed → [2.10 Blob repair](docs/alg2/2-10-blob-repair.md) landed | Recover the same file and signer evidence. Learn actual carrier limits early. |
-| 3 · Answer a bounded question | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → [3.2 Typed bytes](docs/alg2/3-2-typed-bytes.md) landed → [3.3 Row keys and predicates](docs/alg2/3-3-row-keys.md) landed → [3.4 Target variants and options](docs/alg2/3-4-target-options.md) landed → [3.5 Filter and project supplied rows](docs/alg2/3-5-filter-project.md) landed → [3.6 Match supplied relations](docs/alg2/3-6-match.md) landed → [3.7 Join supplied relations](docs/alg2/3-7-join.md) landed → [3.8 Attach a unique match](docs/alg2/3-8-attach.md) landed → [3.9 Build rows from expressions](docs/alg2/3-9-values.md) landed → [3.10 Expand collections and options](docs/alg2/3-10-expand.md) landed → [3.11 Count requested groups](docs/alg2/3-11-count.md) landed → [3.12 Exact threshold product](docs/alg2/3-12-product.md) landed → **3.13 Sensor differences and ratios** → numeric reducers → collection and order reducers → remaining expressions and relations → indexed reads and coverage → discovery and corrections → pinned programs and calls → lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
+| 3 · Answer a bounded question | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → [3.2 Typed bytes](docs/alg2/3-2-typed-bytes.md) landed → [3.3 Row keys and predicates](docs/alg2/3-3-row-keys.md) landed → [3.4 Target variants and options](docs/alg2/3-4-target-options.md) landed → [3.5 Filter and project supplied rows](docs/alg2/3-5-filter-project.md) landed → [3.6 Match supplied relations](docs/alg2/3-6-match.md) landed → [3.7 Join supplied relations](docs/alg2/3-7-join.md) landed → [3.8 Attach a unique match](docs/alg2/3-8-attach.md) landed → [3.9 Build rows from expressions](docs/alg2/3-9-values.md) landed → [3.10 Expand collections and options](docs/alg2/3-10-expand.md) landed → [3.11 Count requested groups](docs/alg2/3-11-count.md) landed → [3.12 Exact threshold product](docs/alg2/3-12-product.md) landed → [3.13 Sensor differences and ratios](docs/alg2/3-13-sensors.md) landed → sums and means → collection and order reducers → remaining expressions and relations → indexed reads and coverage → discovery and corrections → pinned programs and calls → lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
 | 4 · Explain, compare and replay | Observations and support changes → invocation and Basis → file and AT member checks and exact offline export → recipient's policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
 | 5 · Give each lab a store | Native references and path proofs → head selection and recovery → scoped lab authority → three-account pilot | Rebuild each lab's view and distinguish a correction, deletion, replacement and outage. |
 | 6 · Hand it to a stranger | Clean install and public guide → unaided trial → resolve failures → release decision | An independent reader meets the preview test below. |

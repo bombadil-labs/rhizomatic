@@ -1,6 +1,6 @@
 # 3.13 · Are the sensors within tolerance?
 
-**Agreed build brief for [Unit 3](../../ALG2.md#unit-3) · reviewed by Fable 5.2.**
+**Landed in [PR #305](https://github.com/bombadil-labs/rhizomatic/pull/305) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Answer [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error)
 through the tolerance and ratio cases. Show why a boundary passes,
 why a ratio can be absent and which readings share a result.

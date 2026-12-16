@@ -2446,3 +2446,35 @@ charge is 1,048,576 in both orders. Using only the left Time
 width would charge two units to subtract a 1,023-octet Time
 from zero. Both orders cost 1,024. Require both faulty rules
 to fail named tests. The charge table and scope are unchanged.
+
+## 3.13 · Landed · Trace a tolerance decision through exact arithmetic
+
+[PR #305](https://github.com/bombadil-labs/rhizomatic/pull/305)
+landed as `f88251ad` with the tree of [green head `d4c1e02f`](https://github.com/bombadil-labs/rhizomatic/actions/runs/49818937202/job/153495720844).
+Opus 5.5 implemented [sensor differences and ratios](3-13-sensors.md).
+Astra combined the arithmetic checks and tested division by zero
+with one unit and with none left. Only the first gives None.
+The second throws ExecutionLimit before constructing an Option.
+
+Astra and independent reviewer Fable 5.2 passed 1,246 tests
+and the unchanged 101 claims on Node 24.0.0 and 24.14.0.
+Astra checked 6,000 expressions on each version against exact
+fractions and a separate work calculation, including 241 stops.
+Fable reproduced all eleven digests, checked 3,000 signed pairs
+and tried every arithmetic form with exactly enough units and
+one too few. Nineteen of twenty mutations failed a named test.
+The survivor exchanged the charges for multiplication and
+nonzero division. Both sum the same six pairwise products of
+the four widths. Update the stale checkExpression comment
+when the evaluator next changes.
+
+**Lesson and order.** Six readings have defined relative errors.
+Their sum is 1/50 and their mean is 1/300. Projecting to distinct
+ratios merges c and h. The five remaining values sum to zero.
+The [pressure test](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error)
+asks which rows a reader counted. Take sums and means together
+next. They share the arithmetic allowance and need one account
+of repeated values, exact intermediates and requested empty
+groups. Leave collection contributors and order ties for later.
+The Unit 3 exit is unchanged. Limits on aggregate Text, byte
+and comparison work remain open.
