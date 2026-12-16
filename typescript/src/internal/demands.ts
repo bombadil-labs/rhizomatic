@@ -9,6 +9,7 @@ import { ProbeWork } from "./probe.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { AcquireWork } from "./acquire-work.ts";
 import { SequenceWork } from "./sequence-work.ts";
+import { DiscoverWork } from "./discover-work.ts";
 import { StrictWork } from "./strict.ts";
 import { Totals, type Counts, type Limits } from "./totals.ts";
 
@@ -49,6 +50,7 @@ export class DemandsWork {
   readonly #strict = new StrictWork();
   readonly #acquire = new AcquireWork();
   readonly #sequence = new SequenceWork();
+  readonly #discover = new DiscoverWork(new ImpliedWork());
   readonly #counts: Counts = { demands: 0, rosters: 0, members: 0, candidates: 0, octets: 0 };
   #addresses = 0;
   #repeats = 0;
@@ -76,6 +78,8 @@ export class DemandsWork {
   get acquire() { return this.#acquire; }
   /** The 3.25 sequence counts: steps, logical uses, entries, hits, index work and cumulative row checks. */
   get sequence() { return this.#sequence; }
+  /** The 3.26 discovery counts: columns, visits, questions, received rows, closure checks and the result. */
+  get discover() { return this.#discover; }
   /** Demands read. */
   get demands() { return this.#counts.demands; }
   /** Roster entries read across demands. */
@@ -112,6 +116,7 @@ export class DemandsWork {
       strict: this.#strict.toJSON(),
       acquire: this.#acquire.toJSON(),
       sequence: this.#sequence.toJSON(),
+      discover: this.#discover.toJSON(),
     };
   }
 
@@ -123,6 +128,7 @@ export class DemandsWork {
   static strictMeter(m: DemandsWork): StrictWork { return m.#strict; }
   static acquireMeter(m: DemandsWork): AcquireWork { return m.#acquire; }
   static sequenceMeter(m: DemandsWork): SequenceWork { return m.#sequence; }
+  static discoverMeter(m: DemandsWork): DiscoverWork { return m.#discover; }
   static totals(m: DemandsWork, bounds: Limits): Totals { return new Totals(bounds, m.#counts); }
   static address(m: DemandsWork): void { m.#addresses++; }
   static repeat(m: DemandsWork): void { m.#repeats++; }

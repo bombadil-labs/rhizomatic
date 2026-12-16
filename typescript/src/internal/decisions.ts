@@ -3,14 +3,16 @@
 // checks share the same lower-level rules. Symbolic experiments never return handles.
 import { askAnswer, askPins, prepare, type Acquisition } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
-import { buildQuestion, MAX_REQUEST_OCTETS, questionOctets, requestSuffix, isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
+import { bindKeys, buildQuestion, MAX_REQUEST_OCTETS, questionOctets, requestSuffix, isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import {
   DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, prepareSequence, questionIndex,
   type Plan, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import { ValueWork, type Value } from "../value.ts";
+import { citingRefs, incomingRefKeys, seedRefs, ValueWork, type Value } from "../value.ts";
+import { Frontier, prepareDiscovery } from "./discover.ts";
+import { DiscoverWork } from "./discover-work.ts";
 import {
   CoverageWork, run as runCoverage, traverse,
   type Disposition, type Encountered, type Entry, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
@@ -656,4 +658,137 @@ export function runSequence(
       })),
     })),
   };
+}
+
+// Whole discovery (3.26): one instruction over a queue of reached Refs.
+
+/** One visit: the reached Ref and its r × c checked positions in (role, component) order. */
+export interface DiscoveryVisit {
+  readonly ref: Uint8Array;
+  readonly positions: readonly Position[];
+}
+
+export type DiscoveryRun =
+  | {
+    readonly outcome: "passed";
+    readonly seeds: Value;
+    readonly roles: Value;
+    readonly names: readonly string[];
+    readonly found: readonly Uint8Array[];
+    readonly visits: readonly DiscoveryVisit[];
+  }
+  | { readonly outcome: Failure };
+
+/**
+ * The run (3.26 §§3–5). Only the collision tests supply a label, which files encountered bodies at
+ * a symbolic address in the continuing identity comparison only; such a run returns only its
+ * outcome. Only the limit tests supply lower limits; a limit can never be enlarged.
+ */
+export function runDiscover(
+  seeds: unknown,
+  roles: unknown,
+  at: unknown,
+  slot: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: Limits = LIMITS,
+): DiscoveryRun | { readonly outcome: "passed" } {
+  DemandsWork.discoverMeter(meter); // the private brand before reading caller fields
+  const bounds = { ...LIMITS };
+  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
+    const n = limits[k];
+    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
+    bounds[k] = n;
+  }
+  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds));
+  const { r, c, prefixes, routes, requests, totals } = plan;
+  const dw = DemandsWork.discoverMeter(meter);
+  const cw = DemandsWork.coverageMeter(meter);
+  const rw = DemandsWork.responseMeter(meter);
+  const vw = ResponseWork.valueMeter(rw);
+  const work = ValueWork.budget(vw);
+  const comparison = new Comparison(meter, label);
+  const refuse = (outcome: Failure) => {
+    DiscoverWork.refuse(dw);
+    return { outcome };
+  };
+
+  // Zero roles or zero seeds: no visits and no requests. The seeds are the reached set.
+  const visits: DiscoveryVisit[] = [];
+  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
+    totals.demands(r * c);
+    DiscoverWork.reserve(dw, r * c);
+  }, dw);
+  let failed = false;
+  for (let t = frontier.next(); t !== null; t = frontier.next()) {
+    DiscoverWork.visit(dw);
+    // Every q of this Ref, sized and built before its first callback: role order, then slot order.
+    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, vw), vw);
+    if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
+    const questions: Request[] = [];
+    for (let j = 0; j < r; j += 1) {
+      for (let k = 0; k < c; k += 1) {
+        const octets = questionOctets(prefixes[k]!, binding, j, requests);
+        if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+        totals.octets(octets);
+        questions.push(buildQuestion(prefixes[k]!, binding, j, requests));
+        DiscoverWork.question(dw, octets);
+      }
+    }
+
+    // The three passes of 3.24 for this Ref, each in demand order. Position d uses column d mod c.
+    const rosters: Entry[][] = [];
+    for (let d = 0; d < questions.length; d += 1) {
+      DiscoverWork.pin(dw);
+      rosters.push(askPins(routes[d % c]!.pins, questions[d]!, work, totals));
+    }
+    const supplied: Supplied[] = [];
+    for (let d = 0; d < questions.length; d += 1) {
+      const answer = routes[d % c]!.answer;
+      if (answer === null) throw new Error("a discovery column has an answer function");
+      DiscoverWork.answer(dw);
+      supplied.push(askAnswer(answer, questions[d]!, work, rw, totals));
+    }
+    const positions: Position[] = [];
+    for (let d = 0; d < questions.length; d += 1) {
+      const decided = decideAt(questions[d]!, rosters[d]!, routes[d % c]!.lookup, cw, null, totals);
+      const strict = checkAt(questions[d]!, decided.coverage, supplied[d]!, rw);
+      comparison.encounter(decided.encountered);
+      comparison.encounter(strict.accepted);
+      comparison.inventory(questions[d]!, decided.coverage);
+      positions.push(Object.freeze({ mode: "strict", request: questions[d]!, coverage: decided.coverage, response: strict.response }));
+    }
+    visits.push(Object.freeze({ ref: t, positions: Object.freeze(positions) }));
+
+    // A known identity conflict refuses at once. Any other failure waits for the whole closure.
+    const outcome = comparison.outcome(positions);
+    if (outcome === "identity-conflict") return refuse(outcome);
+    if (outcome === "incomplete") failed = true;
+
+    // Each individually valid response in demand order, each row in typed order.
+    for (const p of positions) {
+      if (p.response === null || !p.response.ok) continue;
+      const refs = citingRefs(openResponse(p.response.response).value, vw);
+      DiscoverWork.receive(dw, refs.length);
+      for (const ref of refs) frontier.encounter(ref);
+    }
+  }
+  if (failed || comparison.disagreement) return refuse("incomplete");
+
+  // 3.21 once over the whole closure, before any result is assembled.
+  const strict: { request: Request; response: IndividualResponse }[] = [];
+  for (const v of visits) {
+    for (const p of v.positions) {
+      if (p.response === null || !p.response.ok) throw new Error("a passed closure holds checked responses");
+      strict.push({ request: p.request, response: p.response.response });
+    }
+  }
+  if (strict.length > 0) {
+    DiscoverWork.rowCheck(dw, strict.length);
+    if (!runImplied(strict, DiscoverWork.impliedMeter(dw))) return refuse("incomplete");
+  }
+
+  // Never return handles from a symbolic experiment.
+  if (label !== null) return { outcome: "passed" };
+  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
 }
