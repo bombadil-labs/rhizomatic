@@ -1017,3 +1017,33 @@ For the later server trial, preserve the raw bytes of the record inside
 the response and settle how to handle a repeated `value` field in the
 wrapper. Parsing the entire response into an ordinary object first
 could erase the very distinctions this slice checks.
+
+## 2.3 · AT JSON exchange landed
+
+[PR #285](https://github.com/bombadil-labs/rhizomatic/pull/285) merged at
+`e164aec3`. Opus 5.5 added JSON preparation and intake. The reader checks
+decoded names, integer spelling, descriptor literals and padding before
+reconstructing the binary record. Both formats then share the same checks.
+Astra fixed a double read of a growable buffer's length and a catch that
+turned unexpected decoder failures into record refusals.
+
+Fable 5.2 gave MERGE at `075c09d2`. Its independent reader agreed on
+40,000 inputs. Results, throws and counters matched the previous binary
+reader on 60,000 calls. Astra checked 10,117 JSON variants independently
+and recovered both signed files exactly. Each required mutation failed
+a named test. Node 24.0.0 and 24.14.0 passed all 554 tests and 101
+portable rows. [TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49701154159/job/153098562105).
+Neither review used a concurrent writer.
+
+**What changes next.** Separate one complete reply from server setup.
+The [getRecord output](https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/repo/getRecord.json)
+requires uri and value but allows a missing cid. Chapter 17 requires
+an advertised CID. An incomplete reply cannot supply a verified delivery
+or prove absence. Preserve the original value bytes through this boundary.
+
+Fable found that 524,287 spaces followed by hex 80 fail UTF-8 validation
+without charging any bytes. Astra reproduced it. Count the attempt before
+decoding. Also bound pointer expansion before accepting external data.
+An 8 MiB blob can fit 1,198,361 copies of A's seven-octet pointer,
+each of which becomes multiple objects. Keep these local costs separate
+from carrier limits. The disposable server trial follows this check.

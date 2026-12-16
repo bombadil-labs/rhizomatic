@@ -1,6 +1,6 @@
 # 2.3 · Recover the same signed claim from AT JSON
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
+**Landed in [PR #285](https://github.com/bombadil-labs/rhizomatic/pull/285) · historical brief** of [unit 2](atproto.md#unit-2). One private TypeScript PR.
 A reader gets an inline proof as JSON and the body from a second account,
 possibly by blob. Can the reader recover the same signed file, even if
 the service changed field order or omitted base64 padding? A duplicate
