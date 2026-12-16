@@ -2151,3 +2151,28 @@ underlying type meter and limit still apply. Revisit reporting
 across checkers together. Aggregate Text, byte and integer costs
 remain open. Recheck the five items from their pinned bytes when
 program decoding lands. Today's handoff inputs are stipulated.
+
+## 3.10 · Proposed · Open options and collections
+
+[The proposal](3-10-expand.md) keeps one selection per input,
+including None. A reader can distinguish a row whose Target had
+the wrong variant from no input row even when the two empty
+results have identical bytes. A list can also contain the same
+finding twice. Its positions remain visible through the links
+after projection.
+
+Astra decoded both pinned handoffs and reconstructed the pointer
+rows from the literal O1 body and the budget file. A separate
+Python encoder reproduced obs and keys from §15 before deriving
+[§16](../../vectors/alg2/relations.md#16-what-did-the-reader-open).
+The prefix and type use 29 + 91 octets for both expansions.
+The two payloads use 98 and 97. In the list example, changing
+the order changes all three expanded m rows because each contains
+the whole list. The projected 161 octets stay fixed.
+
+Use stored sizes before forming rows. A row containing n flags
+has n + 2 payload nodes. Each of its n expanded rows adds three
+more nodes for the outer record, position and value. Together
+with seven type nodes and one Set payload node this gives 65,282
+nodes at 253 flags and 65,794 at 254. Keeping a shared reference
+saves storage without reducing the size of the encoded result.

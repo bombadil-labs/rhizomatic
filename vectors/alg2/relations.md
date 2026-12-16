@@ -694,3 +694,76 @@ are [0,1] and [2]. The result occupies 47 octets with SHA-256
 `b7fe77533ba6e5a04171deb4eeb7ca73c1a86d3e42fa3098162e81db5d1c021f`.
 Project to the empty record and follow [0,1] back to all three
 expression positions.
+
+## 16. What did the reader open?
+
+Use [expand](../../spec/alg2/07-relations.md#2-construct-select-and-change-rows)
+on supplied relations. Positions below start at zero. Each expanded
+row carries the entire input row as left. Keep what the expression
+returned for each input, including those with no output.
+
+### Readings in the handoff
+
+Take instructions 4 and 9 of [One and Two](handoff.md#2-run-each-rule)
+in isolation. Use O and B from [§15](#15-which-expressions-supplied-the-question).
+Stipulate the rows after the role and position filters. Each has
+the [pointers result schema](../../spec/alg2/04-coverage.md#2-the-exact-question).
+The field key holds {ref Ref} and value holds a Pointer. Use the
+same Ref in the key and the Pointer. Both contexts are None.
+
+| Input | Ref | Pointer position | Role | Target | Expansion | Selected option |
+|---|---|---:|---|---|---|---|
+| elapsed | O | 1 | elapsedMs | Number(1000) | ms | Some(1000) |
+| seconds | B | 0 | limitSeconds | Number(4/5) | cap | Some(4/5) |
+
+For each singleton input, expand `extract(1, row.value.target)`.
+The result has one row with value Number and no position field
+of its own. The pointer position still belongs to left.value.
+For a separate type test, substitute Text("1000") for the first
+Target. This synthetic row gives None. It produces the same
+empty result as supplying zero input rows. Only the first run
+has an input row with a selected None. Neither example checks a
+source, the lab policy or the threshold.
+
+### Findings by method
+
+Instantiate [§1](#1-use-a-published-result-as-input) with method
+Entities m, n and o of one octet each (6d, 6e, 6f hex).
+Use O and B as the two distinct finding Refs. Expand row.findings.
+Then project each result to {method = row.left.method, ref = row.value}.
+
+| Input variant | Findings for m | For n | For o | Input order |
+|---|---|---|---|---|
+| Set(Ref) | {O,B} | {B} | {} | o, m, n |
+| List(Ref) | [B,O,B] | [B] | [] | o, n, m |
+| Reordered List(Ref) | [B,B,O] | [B] | [] | o, n, m |
+
+The field findings sorts before method. O precedes B. The list
+[B] is a proper prefix of either longer list. For o keep the
+empty collection in every run. For each output below, the
+method abbreviates the complete left row. The middle number in
+a list expansion is the local position as a Number.
+
+| Variant | Expanded rows in order | Projection contributors in order |
+|---|---|---|
+| Set | (m,O), (m,B), (n,B) | [0], [1], [2] |
+| List | (n,0,B), (m,0,B), (m,1,O), (m,2,B) | [2], [1,3], [0] |
+| Reordered list | (n,0,B), (m,0,B), (m,1,B), (m,2,O) | [3], [1,2], [0] |
+
+Every projection gives (m,O), (m,B), (n,B). Follow (m,B)
+through both list runs. Its two contributors reach positions
+0 and 2 of m’s first list and 0 and 1 of the second. Even
+the expanded row for position 0 changed because its left field
+contains the whole list. No list position is a pointer address.
+
+### Standalone results
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| ms | 218 | `c517a89797b60b4db34108a86dfc4b9768bf3153b11bdfe82c4314650e24e87d` |
+| cap | 217 | `a35a8601da6590df8dc391d4d1d8102eddf937958d0dd603a12023705945a036` |
+| Either empty reading result | 121 | `0f271e836d85ee2b59614608f8afe160e562c0bfa2834d3cfc3e12db706f9247` |
+| Set expansion | 361 | `c9ad63050a72fbe269944ada60c9ecf5f65d89ab090f07339ce9eb6d0bab0620` |
+| List expansion | 593 | `82c6518e14d1ebf3155418439295e382798cfeb92740c89a218bd14659d58b3e` |
+| Reordered list expansion | 593 | `805ad4c52a215426850628edbe9c41a4008a61324aeac399827aa346aed63501` |
+| Common projection | 161 | `f6683cf0c202fce2746eb7a608aed21a78dfb8351a17436100a42ca4ba260763` |
