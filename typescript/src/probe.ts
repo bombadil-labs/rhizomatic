@@ -24,7 +24,7 @@ import { DemandsWork, type Demands } from "./demands.ts";
 import { coverageReport } from "./internal/decisions.ts";
 import { ProbeWork } from "./internal/probe.ts";
 import { checkSlot } from "./internal/slot.ts";
-import { hasKeySetType, type IndexName } from "./request.ts";
+import type { IndexName } from "./request.ts";
 import { buildReports, textNames, type TextNames, type Value } from "./value.ts";
 
 export { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
@@ -114,7 +114,7 @@ export function assembleReports(
   // The checks shared with the strict read: handles and meter, the index and exact key schema,
   // the names, the product and count, then each position (./internal/slot.ts).
   const { names: slot, keys: k, components: c, entries, value: vw } =
-    checkSlot("probe", index, keys, names, demands, meter, hasKeySetType);
+    checkSlot("probe", index, keys, names, demands, meter);
   const pw = DemandsWork.probeMeter(meter);
   const codes = new Uint8Array(k * c);
   for (let d = 0; d < k * c; d += 1) {

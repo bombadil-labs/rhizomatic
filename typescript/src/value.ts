@@ -17,6 +17,7 @@ import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
 import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 import { StrictWork } from "./internal/strict.ts";
+import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
 import { ExecutionLimit, framed, Unimplemented, Work } from "./restricted.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
@@ -4919,6 +4920,10 @@ export function buildUnion(
     sets[d] = rows;
     sizes[d] = rows.length;
     s += rows.length;
+    // Each real response row contains at least its 34-octet Ref. Direct callers can
+    // repeat a checked Set without going through the joint input budget. Bound the
+    // contributor arrays by the same necessary condition before allocating them.
+    if (s * 34 > DEMAND_LIMITS.octets) throw new ExecutionLimit("too many received rows for a strict read");
   }
   StrictWork.receive(work, s);
 
@@ -5009,6 +5014,16 @@ export function buildUnion(
       last = output[output.length - 1];
     }
     ranges[i + 1] = output.length;
+  }
+
+  // Each range is sorted by key first. Equal endpoint keys therefore prove the
+  // whole range belongs to this key, even for a direct call with no slot check.
+  for (let i = 0; i < k; i += 1) {
+    const start = ranges[i]!;
+    const end = ranges[i + 1]!;
+    if (start === end) continue;
+    const matches = (at: number) => element(meter, row.types[0]!, items[i]!, (output[at] as readonly P[])[0]!) === 0;
+    if (!matches(start) || (end > start + 1 && !matches(end - 1))) throw new TypeError("response rows belong to another key");
   }
 
   // The contributor pairs of each result row, following its links once.

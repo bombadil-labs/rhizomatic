@@ -9,7 +9,6 @@
 // derived by hand in the comment beside it.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
 import { compareDemands, type Demand, demandAt, Demands, DemandsWork } from "../src/demands.ts";
@@ -23,9 +22,9 @@ import {
   type Value, ValueWork, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import {
-  a, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, bs, clean, COVERAGE, ctxP, header,
-  HEADER_T, hex, INCOMING_T, J, K, lab, LOCATION_KEY_T, locationKey, ma, mb, n, NULL, OBSERVATION, observation,
-  POINTER_T, pointer, qHex, rec, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, wrap,
+  a, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, clean, COVERAGE, ctxP, header,
+  HEADER_T, hex, INCOMING_T, J, K, lab, LOCATION_KEY_T, locationKey, ma, mb, n, OBSERVATION, observation,
+  POINTER_T, pointer, qHex, rec, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, withdrawalEvidence, wrap,
 } from "./hand.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -173,48 +172,7 @@ describe("coverage §9 lengths and hashes, by hand", () => {
 });
 
 // The withdrawal file, transcribed by hand as in 3.20 and 3.21.
-const withdrawal = readFileSync(new URL("handoff/withdrawal.cbor", new URL("../../vectors/alg2/", import.meta.url)));
-function members(bytes: Uint8Array): Uint8Array[] {
-  const lead = unhex("84" + tx("rhizomatic.file") + "02" + tx("preview.1"));
-  assert.equal(hex(bytes.subarray(0, lead.length)), hex(lead));
-  let at = lead.length;
-  const head = (major: number): number => {
-    assert.equal(bytes[at]! >> 5, major);
-    const ai = bytes[at]! & 0x1f;
-    at += 1;
-    if (ai < 24) return ai;
-    let x = 0;
-    for (let i = 0; i < 1 << (ai - 24); i += 1) x = x * 256 + bytes[at++]!;
-    return x;
-  };
-  const out: Uint8Array[] = [];
-  for (let i = 0, count = head(4); i < count; i += 1) {
-    const len = head(2);
-    out.push(bytes.subarray(at, at + len));
-    at += len;
-  }
-  assert.equal(at, bytes.length);
-  return out;
-}
-const prefix = (who: string, role: string) =>
-  clean(ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(who), NULL, NULL, NULL, "81") + "83" + tx(role) + "83" + "03" + tx("application/cbor"));
-const fileBodies = members(withdrawal);
-const fileObservations = new Map<string, Uint8Array>();
-const fileReceipts = new Map<string, Uint8Array>();
-for (const body of fileBodies) {
-  const h = hex(body);
-  if (h.startsWith(prefix(J, OBSERVATION))) {
-    const inner = h.slice(prefix(J, OBSERVATION).length + 4, -2);
-    fileObservations.set(inner.slice(2, -2 * 71), body);
-  } else if (h.startsWith(prefix(K, COVERAGE))) fileReceipts.set(sha(body), body);
-}
-const evaluation = fileBodies.find((body) => sha(body) === "983c7d2c339083616bbf5cca0985ceec2ca83e5697f81313bf1911ac7218e492")!;
-const tail = evaluation.subarray(evaluation.length - (2 + 42 * 169));
-const fileProofs = new Map<string, Uint8Array>();
-for (let i = 0; i < 42; i += 1) {
-  const p = tail.subarray(2 + i * 169 + 2, 2 + (i + 1) * 169);
-  fileProofs.set(hex(p.subarray(69, 101)), p);
-}
+const { observations: fileObservations, receipts: fileReceipts, proofs: fileProofs } = withdrawalEvidence();
 
 // Questions 12–17 of coverage §6 (receipts §4): M at source 4d revision 02, A at 41 revision 01.
 const qW = (c: "M" | "A", t: string) => qHex(c === "M" ? "4d" : "41", c === "M" ? "02" : "01", "01", null, "incoming", RT, neg(t));
@@ -259,13 +217,13 @@ describe("coverage §9 six questions, three keys", () => {
     const meter = new DemandsWork();
     const hs = ORDER_MA.map((i) => fileDemand(i));
     const demands = passed(hs.map((x) => x.demand), meter);
-    const counts = () => [meter.demands, meter.lookups, meter.verifications, meter.candidates, meter.octets, meter.response.decodes];
-    assert.deepEqual(counts(), [6, 12, 12, 24, 6_072, 0]);
+    const counts = () => [meter.demands, meter.lookups, meter.verifications, meter.candidates, meter.octets, meter.response.decodes, meter.response.responseDecodes];
+    assert.deepEqual(counts(), [6, 12, 12, 24, 6_072, 0, 0]);
     for (const x of hs) x.h.state.armed = true; // no second lookup may occur
     const k = KEYS_W();
     assert.equal(bytesOf(k), clean(W_KEYS));
     const run = assembleReports("incoming", k, ["M", "A"], demands, meter);
-    assert.deepEqual(counts(), [6, 12, 12, 24, 6_072, 0]);
+    assert.deepEqual(counts(), [6, 12, 12, 24, 6_072, 0, 0]);
     assert.equal(bytesOf(reportsValue(run)), clean(published("Withdraw")));
     // d = 3 (record, Text, Target) and p = 3 for each key: 3 + 6 + 2 × 3 × (4 + 3) = 51.
     assert.equal(meter.probe.nodes, 51);

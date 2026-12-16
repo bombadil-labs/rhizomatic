@@ -302,9 +302,9 @@ describe("coverage §10 one withdrawal, two copies", () => {
       assert.equal(inspectResponse(e.response).rows, d === 0 ? 1 : 0);
     }
     const counts = () => [meter.demands, meter.lookups, meter.verifications, meter.octets, meter.response.inspected,
-      meter.response.rows, meter.response.decodes, meter.hashes, meter.work.fractions];
+      meter.response.rows, meter.response.decodes, meter.response.responseDecodes, meter.hashes, meter.work.fractions];
     const before = counts();
-    assert.deepEqual(before.slice(0, 7), [6, 12, 12, 7_002, 813, 1, 1]);
+    assert.deepEqual(before.slice(0, 8), [6, 12, 12, 7_002, 813, 1, 1, 6]);
     assert.equal(individual, 6);
     for (const x of hs) x.h.state.armed = true;
     const run = strictOk(assembleStrict("incoming", KEYS_W(), ["M", "A"], demands, meter));
@@ -516,7 +516,7 @@ describe("coverage §10 two signatures by one key", () => {
     );
     // Merge at A by hand: Zed [P, P2] with Alpha [C, P]: C<P, P=P, P2>end → 2 comparisons, giving
     // [C, P, P2]; then with Mirror [C, P2]: C=C, P<P2, P2=P2 → 3. At B: Zed [] with Alpha [Q]
-    // costs nothing, then [Q] with Mirror [] nothing. One boundary between B and A. 
+    // costs nothing, then [Q] with Mirror [] nothing. One boundary between B and A.
     assert.deepEqual([meter.strict.comparisons, meter.strict.boundaries, meter.strict.received, meter.strict.rows], [5, 1, 7, 4]);
   });
 
@@ -945,6 +945,26 @@ describe("the union constructor on direct calls", () => {
     assert.deepEqual([m.boundaries, m.comparisons], [1, 0]);
     // Two equal rows at different keys are not ordered either.
     assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [ha(), ha()], 1, vw(), sw()), TypeError);
+  });
+
+  test("a sorted range cannot give a key credit for another key's rows", () => {
+    assert.throws(() => buildUnion(KA(), EMPTY(), [hb()], 1, vw(), sw()), TypeError);
+    const both = rowsOf(REF_KEY_T, HEADER_T, row(refKey(b), header(b, B_SPEC)), row(refKey(a), header(a, A_SPEC)));
+    for (const key of [a, b]) {
+      assert.throws(() => buildUnion(keys(SCHEMA.ref, [refK(key)]), EMPTY(), [both], 1, vw(), sw()), TypeError);
+    }
+  });
+
+  test("a direct call bounds contributor storage before reading another response", () => {
+    // Every real response row carries a Ref (34 octets). At 500 rows per copy,
+    // 987 copies already exceed 16 MiB. Stop the test before allocation even without the guard.
+    const repeated = rowsOf(REF_KEY_T, POINTER_T, ...Array.from({ length: 500 }, (_, i) =>
+      row(refKey(a), pointer(null, i, a, "x", tg.ref(b)))));
+    const responses = Array<Value>(988).fill(repeated);
+    Object.defineProperty(responses, 987, { get() { throw new Error("read past the bound"); } });
+    const m = sw();
+    assert.throws(() => buildUnion(KA(), rowsOf(REF_KEY_T, POINTER_T), responses, 988, vw(), m), ExecutionLimit);
+    assert.equal(m.received, 0);
   });
 
   test("forged handles, meters, result types and response arrays", () => {

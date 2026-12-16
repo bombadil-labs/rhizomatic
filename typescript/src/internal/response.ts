@@ -27,6 +27,7 @@ export class ResponseWork {
   #candidates = 0;
   #octets = 0;
   #decodes = 0;
+  #responseDecodes = 0;
   #refused = 0;
   #repeats = 0;
   #addresses = 0;
@@ -54,6 +55,8 @@ export class ResponseWork {
   get octets() { return this.#octets; }
   /** Candidate decodes under chapter 02, one per delivery, refused ones included. */
   get decodes() { return this.#decodes; }
+  /** Typed response decode attempts, including invalid encodings. */
+  get responseDecodes() { return this.#responseDecodes; }
   /** Candidates refused under chapter 02. They supply nothing. */
   get refused() { return this.#refused; }
   /** Accepted deliveries equal to the representative at their address. */
@@ -101,6 +104,7 @@ export class ResponseWork {
       candidates: this.#candidates,
       octets: this.#octets,
       decodes: this.#decodes,
+      responseDecodes: this.#responseDecodes,
       refused: this.#refused,
       repeats: this.#repeats,
       addresses: this.#addresses,
@@ -124,6 +128,7 @@ export class ResponseWork {
   static valueMeter(m: ResponseWork): ValueWork { return m.#value; }
   static candidate(m: ResponseWork, octets: number): void { m.#candidates++; m.#octets += octets; }
   static decode(m: ResponseWork): void { m.#decodes++; }
+  static decodeResponse(m: ResponseWork): void { m.#responseDecodes++; }
   static refuse(m: ResponseWork): void { m.#refused++; }
   static repeat(m: ResponseWork): void { m.#repeats++; }
   static address(m: ResponseWork): void { m.#addresses++; }
@@ -440,6 +445,7 @@ export function check(
   if (!sameRequest(request, fields.request, new RequestWork(vw))) return INCOMPLETE;
   if (fields.disposition !== "complete" || fields.digest === null) return INCOMPLETE;
   if (input === null) return INCOMPLETE;
+  ResponseWork.decodeResponse(meter);
   const decoded = decodeValue(input, responseType(request), vw);
   if (!decoded.ok) return INCOMPLETE;
   if (!equal(decoded.digest, fields.digest)) return INCOMPLETE;

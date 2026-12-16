@@ -4,8 +4,8 @@
 
 import { demandAt, demandCount, DemandsWork, isDemands, type DemandEntry, type Demands } from "../demands.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { requestQuestion, RequestWork, sameScope, type IndexName, type Request } from "../request.ts";
-import { isValue, readTextNames, sameElement, setSize, type TextNames, type Value, ValueWork } from "../value.ts";
+import { keySetResponseType, requestQuestion, RequestWork, sameScope, type IndexName, type Request } from "../request.ts";
+import { isValue, readTextNames, sameElement, setSize, type TextNames, type Value, type ValueType, ValueWork } from "../value.ts";
 import { MAX_REPORTS, ProbeWork } from "./probe.ts";
 import { ResponseWork } from "./response.ts";
 import { StrictWork } from "./strict.ts";
@@ -24,12 +24,12 @@ export interface Slot {
   /** The entry at each demand position i × c + j, in position order. */
   readonly entries: readonly DemandEntry[];
   readonly value: ValueWork;
+  readonly responseType: ValueType;
 }
 
 /**
  * The shared checks, in order. Handles: a checked key Value, a genuine Demands and the meter's
  * private brand, before any caller field is read. Then the index and the exact key Set schema
- * (`schema`, which returns false for no exact schema and throws TypeError for an unknown index),
  * even for zero keys. Then the names (readTextNames). Then k × c against MAX_REPORTS before any
  * allocation by it (ExecutionLimit), and the demand count (TypeError). Then each position
  * i × c + j in order: the given mode, the index, exactly key i in type and value, and in each
@@ -42,7 +42,6 @@ export function checkSlot(
   names: readonly string[],
   demands: Demands,
   meter: DemandsWork,
-  schema: (index: IndexName, keys: Value, vw: ValueWork) => boolean,
 ): Slot {
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
   if (!isDemands(demands)) throw new TypeError("expected Demands from compareDemands");
@@ -63,7 +62,8 @@ export function checkSlot(
   else StrictWork.call(work as StrictWork);
 
   // The index and the exact key schema, even for zero keys.
-  if (!schema(index, keys, vw)) throw new TypeError("the keys must be a Set of an exact key schema of the index");
+  const responseType = keySetResponseType(index, keys, vw);
+  if (responseType === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
 
   // The names: the ceiling before any entry, then each entry once, then distinctness.
   const slot = readTextNames(names, vw, work);
@@ -97,5 +97,5 @@ export function checkSlot(
       entries[d] = entry;
     }
   }
-  return { names: slot, keys: k, components: c, entries, value: vw };
+  return { names: slot, keys: k, components: c, entries, value: vw, responseType };
 }

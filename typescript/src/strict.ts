@@ -35,8 +35,8 @@ import { checkImplied, DemandsWork, type Demands } from "./demands.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { checkSlot } from "./internal/slot.ts";
 import { StrictWork } from "./internal/strict.ts";
-import { keySetResponseType, type IndexName } from "./request.ts";
-import { buildUnion, makeValue, textNames, type TextNames, type Value, type ValueType, ValueWork } from "./value.ts";
+import type { IndexName } from "./request.ts";
+import { buildUnion, makeValue, textNames, type TextNames, type Value } from "./value.ts";
 
 export { StrictWork } from "./internal/strict.ts";
 
@@ -145,9 +145,8 @@ export function assembleStrict(
   demands: Demands,
   meter: DemandsWork = new DemandsWork(),
 ): StrictResult {
-  const exact: { type: ValueType | null } = { type: null };
-  const schema = (i: IndexName, k: Value, vw: ValueWork) => (exact.type = keySetResponseType(i, k, vw)) !== null;
-  const { names: slot, keys: k, components: c, entries, value: vw } = checkSlot("strict", index, keys, names, demands, meter, schema);
+  const { names: slot, keys: k, components: c, entries, value: vw, responseType } =
+    checkSlot("strict", index, keys, names, demands, meter);
   const sw = DemandsWork.strictMeter(meter);
 
   // 3.21 once over the whole comparison. A Demands handle alone cannot show that it ran.
@@ -157,7 +156,7 @@ export function assembleStrict(
   }
 
   // The exact result type, even for empty K: the index's response schema for this key type.
-  const empty = makeValue(exact.type, [], vw);
+  const empty = makeValue(responseType, [], vw);
   if (!empty.ok) throw new Error("the response schema of a checked key type is a legal type");
   const responses: Value[] = new Array(k * c);
   for (let d = 0; d < k * c; d += 1) {
