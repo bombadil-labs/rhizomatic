@@ -7,6 +7,7 @@
 // compareValues and memberOf work on checked values only. A semantic refusal is a returned
 // reason. A local limit throws ExecutionLimit with no value or answer. Host errors propagate.
 
+import { isUint8Array } from "node:util/types";
 import { reducedWithWidths, width, type Target } from "./assertion.ts";
 import { ExecutionLimit, Work } from "./restricted.ts";
 
@@ -103,15 +104,10 @@ export class ValueWork {
   }
 
   static nodes(m: ValueWork, type: number, value: number): void {
-    const total = m.#typeNodes + m.#valueNodes + type + value;
-    if (total > MAX_NODES) throw new ExecutionLimit(`a construction exceeds ${MAX_NODES} expanded nodes`);
     m.#typeNodes += type;
     m.#valueNodes += value;
   }
-  /** Whether n more nodes would still fit, without spending them. */
-  static fits(m: ValueWork, n: number): boolean {
-    return n <= MAX_NODES - m.#typeNodes - m.#valueNodes;
-  }
+  static budget(m: ValueWork): Work { return m.#work; }
   static typeCheck(m: ValueWork): void { m.#typeChecks++; }
   static comparison(m: ValueWork): void { m.#comparisons++; }
   static component(m: ValueWork): void { m.#components++; }
@@ -166,6 +162,8 @@ type P = boolean | Num | Txt | Byt | Int | Uint8Array | readonly Txt[] | Occ | T
 
 const SCALARS: readonly Ty[] = Array.from({ length: 11 }, (_, k) => Object.freeze({ k }));
 
+// TypeScript enforces private constructors only at compile time. Only the checker holds this token.
+const checked = Symbol("checked value");
 let construct: (type: Ty, payload: P) => Value;
 let open: (value: unknown) => { type: Ty; payload: P };
 
@@ -173,13 +171,14 @@ let open: (value: unknown) => { type: Ty; payload: P };
 export class Value {
   readonly #type: Ty;
   readonly #payload: P;
-  private constructor(type: Ty, payload: P) {
+  private constructor(token: typeof checked, type: Ty, payload: P) {
+    if (token !== checked) throw new TypeError("use makeValue to construct a Value");
     this.#type = type;
     this.#payload = payload;
     Object.freeze(this);
   }
   static {
-    construct = (type, payload) => new Value(type, payload);
+    construct = (type, payload) => new Value(checked, type, payload);
     open = (value) => {
       if (typeof value !== "object" || value === null || !(#payload in value)) {
         throw new TypeError("expected a checked Value from makeValue");
@@ -208,6 +207,19 @@ class Build {
     this.m = m;
   }
 
+  // Instrumentation may be shared across calls. This allowance belongs to one build.
+  remaining = MAX_NODES;
+
+  requireNodes(count: number): void {
+    if (count > this.remaining) throw new ExecutionLimit(`a construction exceeds ${MAX_NODES} expanded nodes`);
+  }
+
+  node(kind: "type" | "value"): void {
+    this.requireNodes(1);
+    this.remaining--;
+    ValueWork.nodes(this.m, kind === "type" ? 1 : 0, kind === "value" ? 1 : 0);
+  }
+
   enter(input: object): void {
     if (this.path.has(input)) throw new Invalid(); // a cycle
     this.path.add(input);
@@ -231,11 +243,19 @@ class Build {
   }
 
   /** A private copy, taken once per buffer object in this construction. */
-  bytes(value: unknown): Uint8Array {
-    if (!(value instanceof Uint8Array)) throw new Invalid();
+  bytes(value: unknown, required?: number): Uint8Array {
+    if (!isUint8Array(value)) throw new Invalid();
     const seen = this.buffers.get(value);
-    if (seen !== undefined) return seen;
-    const copy = new Uint8Array(value);
+    if (seen !== undefined) {
+      if (required !== undefined && seen.length !== required) throw new Invalid();
+      return seen;
+    }
+    // Use the real extent, fixed before copying even if the backing store can grow.
+    const length = Reflect.get(Uint8Array.prototype, "length", value);
+    if (required !== undefined && length !== required) throw new Invalid();
+    const buffer = Reflect.get(Uint8Array.prototype, "buffer", value);
+    const offset = Reflect.get(Uint8Array.prototype, "byteOffset", value);
+    const copy = new Uint8Array(new Uint8Array(buffer, offset, length));
     ValueWork.octets(this.m, copy.length);
     this.buffers.set(value, copy);
     return copy;
@@ -273,13 +293,13 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Exactly these own enumerable names, read once. */
+/** Check the own enumerable names and read the payload. The caller already read kind. */
 function shape(value: unknown, expected: readonly string[]): Record<string, unknown> {
   if (!isObject(value)) throw new Invalid();
-  const keys = Object.keys(value).sort();
-  if (keys.length !== expected.length || keys.some((key, i) => key !== expected[i])) throw new Invalid();
+  const keys = Object.keys(value);
+  if (keys.length !== expected.length || keys.some((key) => !expected.includes(key))) throw new Invalid();
   const out: Record<string, unknown> = Object.create(null);
-  for (const key of expected) out[key] = value[key];
+  for (const key of expected) if (key !== "kind") out[key] = value[key];
   return out;
 }
 
@@ -287,9 +307,8 @@ function shape(value: unknown, expected: readonly string[]): Record<string, unkn
 function sequence(b: Build, value: unknown): { items: readonly unknown[]; count: number } {
   if (!Array.isArray(value)) throw new Invalid();
   const count = value.length;
-  if (!ValueWork.fits(b.m, count)) {
-    throw new ExecutionLimit(`a construction exceeds ${MAX_NODES} expanded nodes`);
-  }
+  if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
+  b.requireNodes(count);
   return { items: value, count };
 }
 
@@ -297,9 +316,8 @@ function checkType(b: Build, input: unknown, level: number): Ty {
   if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
   if (!isObject(input)) throw new Invalid();
   b.enter(input);
-  ValueWork.nodes(b.m, 1, 0);
-  const keys = Object.keys(input);
-  const kind = keys.includes("kind") ? input.kind : undefined;
+  b.node("type");
+  const kind = input.kind;
   let ty: Ty;
   if (kind === "target") {
     shape(input, ["kind"]);
@@ -370,12 +388,12 @@ function checkRecordType(b: Build, fields: unknown, level: number): Ty {
 function checkValue(b: Build, ty: Ty, input: unknown): P {
   const k = ty.k;
   if (k < TARGET) {
-    ValueWork.nodes(b.m, 0, 1);
+    b.node("value");
     if (!isObject(input) || (input as { kind?: unknown }).kind !== KINDS[k]) throw new Invalid();
     return scalar(b, k, input);
   }
   if (k === TARGET) {
-    ValueWork.nodes(b.m, 0, 1);
+    b.node("value");
     if (!isObject(input)) throw new Invalid();
     const v = KINDS.indexOf((input as { kind?: unknown }).kind as ScalarKind);
     if (v < 0) throw new Invalid();
@@ -383,7 +401,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
   }
   if (typeof input !== "object" || input === null) throw new Invalid();
   b.enter(input);
-  ValueWork.nodes(b.m, 0, 1);
+  b.node("value");
   let payload: P;
   switch (k) {
     case OPTION: {
@@ -475,7 +493,7 @@ function scalar(b: Build, k: number, input: unknown): P {
       const wn = width(n);
       const wd = width(d);
       ValueWork.widths(b.m, wn + wd);
-      if (!reducedWithWidths(n, d, wn, wd, b.m.work)) throw new Invalid();
+      if (!reducedWithWidths(n, d, wn, wd, ValueWork.budget(b.m))) throw new Invalid();
       return Object.freeze({ n, d, wn, wd });
     }
     case "text":
@@ -493,13 +511,13 @@ function scalar(b: Build, k: number, input: unknown): P {
       return name;
     }
     case "ref":
-      return fixed(b, f.address);
+      return b.bytes(f.address, 32);
     case "key":
-      return fixed(b, f.key);
+      return b.bytes(f.key, 32);
     case "external":
       return Object.freeze([b.text(f.scheme), b.text(f.locator), b.text(f.version)]);
     case "occurrence": {
-      const address = fixed(b, f.address);
+      const address = b.bytes(f.address, 32);
       const position = b.int(f.position);
       if (position.z < 0n) throw new Invalid();
       return Object.freeze({ address, position: Object.freeze(position) });
@@ -507,12 +525,6 @@ function scalar(b: Build, k: number, input: unknown): P {
     default:
       throw new Error("unreachable scalar code");
   }
-}
-
-function fixed(b: Build, value: unknown): Uint8Array {
-  // Check the length before copying, so a large wrong buffer costs nothing.
-  if (!(value instanceof Uint8Array) || value.length !== 32) throw new Invalid();
-  return b.bytes(value);
 }
 
 /** Sort a fresh array by the value order and keep one of each equal group. */
@@ -725,11 +737,20 @@ export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork())
 
 /**
  * A fresh copy of the full checked type and its contents in input shape: record fields in name
- * order, set elements in value order, every octet sequence copied. Mutating it changes nothing.
+ * order and set elements in value order. Repeated byte arrays share one copy within this
+ * inspection. No copy aliases the checked value or another inspection.
  */
 export function inspectValue(value: Value): { readonly type: ValueType; readonly value: ValueInput } {
   const { type, payload } = open(value);
-  return { type: showType(type), value: show(type, payload) };
+  const copies = new Map<Uint8Array, Uint8Array>();
+  function copy(bytes: Uint8Array): Uint8Array {
+    const cached = copies.get(bytes);
+    if (cached) return cached;
+    const result = new Uint8Array(bytes);
+    copies.set(bytes, result);
+    return result;
+  }
+  return { type: showType(type), value: show(type, payload, copy) };
 }
 
 function showType(ty: Ty): ValueType {
@@ -754,29 +775,33 @@ function showType(ty: Ty): ValueType {
   }
 }
 
-function show(ty: Ty, p: P): ValueInput {
+type CopyBytes = (bytes: Uint8Array) => Uint8Array;
+
+function show(ty: Ty, p: P, copy: CopyBytes): ValueInput {
   const k = ty.k;
-  if (k < TARGET) return showScalar(k, p);
+  if (k < TARGET) return showScalar(k, p, copy);
   switch (k) {
     case TARGET:
-      return showScalar((p as Tgt).v, (p as Tgt).p);
+      return showScalar((p as Tgt).v, (p as Tgt).p, copy);
     case OPTION:
-      return p === NONE ? { kind: "none" } : { kind: "some", value: show((ty as { of: Ty }).of, (p as Some).some) };
+      return p === NONE
+        ? { kind: "none" }
+        : { kind: "some", value: show((ty as { of: Ty }).of, (p as Some).some, copy) };
     case LIST:
     case SET:
-      return (p as readonly P[]).map((e) => show((ty as { of: Ty }).of, e));
+      return (p as readonly P[]).map((e) => show((ty as { of: Ty }).of, e, copy));
     case RECORD: {
       const r = ty as Extract<Ty, { k: typeof RECORD }>;
-      return (p as readonly P[]).map((e, i) => [r.names[i]!, show(r.types[i]!, e)] as const);
+      return (p as readonly P[]).map((e, i) => [r.names[i]!, show(r.types[i]!, e, copy)] as const);
     }
     default: {
       const types = (ty as { types: readonly Ty[] }).types;
-      return (p as readonly P[]).map((e, i) => show(types[i]!, e));
+      return (p as readonly P[]).map((e, i) => show(types[i]!, e, copy));
     }
   }
 }
 
-function showScalar(k: number, p: P): Target {
+function showScalar(k: number, p: P, copy: CopyBytes): Target {
   switch (KINDS[k]) {
     case "bool":
       return { kind: "bool", value: p as boolean };
@@ -785,15 +810,15 @@ function showScalar(k: number, p: P): Target {
     case "text":
       return { kind: "text", value: (p as Txt).s };
     case "bytes":
-      return { kind: "bytes", media: (p as Byt).media.s, contents: new Uint8Array((p as Byt).contents) };
+      return { kind: "bytes", media: (p as Byt).media.s, contents: copy((p as Byt).contents) };
     case "time":
       return { kind: "time", microseconds: (p as Int).z };
     case "entity":
-      return { kind: "entity", name: new Uint8Array(p as Uint8Array) };
+      return { kind: "entity", name: copy(p as Uint8Array) };
     case "ref":
-      return { kind: "ref", address: new Uint8Array(p as Uint8Array) };
+      return { kind: "ref", address: copy(p as Uint8Array) };
     case "key":
-      return { kind: "key", key: new Uint8Array(p as Uint8Array) };
+      return { kind: "key", key: copy(p as Uint8Array) };
     case "external": {
       const [scheme, locator, version] = p as readonly Txt[];
       return { kind: "external", scheme: scheme!.s, locator: locator!.s, version: version!.s };
@@ -801,7 +826,7 @@ function showScalar(k: number, p: P): Target {
     case "occurrence":
       return {
         kind: "occurrence",
-        address: new Uint8Array((p as Occ).address),
+        address: copy((p as Occ).address),
         position: (p as Occ).position.z,
       };
     default:

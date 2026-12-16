@@ -55,7 +55,7 @@ const X = pad32();
 
 function make(type: unknown, input: unknown, meter?: ValueWork): Value {
   const result = makeValue(type, input, meter);
-  assert.ok(result.ok, `expected a value of ${JSON.stringify(type)}`);
+  assert.ok(result.ok, "expected a checked value");
   return result.value;
 }
 
@@ -639,7 +639,7 @@ describe("Number comparisons and the fraction budget", () => {
   const x = 2n ** 8184n; // 1,024 octets
   const y = 2n ** 8192n; // 1,025 octets
 
-  test("x/1 against 1/x is greater: each cross product is 1,048,576 units", () => {
+  test("x/1 against 1/x is greater: the larger cross product is 1,048,576 units", () => {
     const meter = new ValueWork();
     const result = compareValues(make(num, N(x)), make(num, N(1n, x)), meter);
     assert.deepEqual(result, { ok: true, order: "greater" });
@@ -682,5 +682,80 @@ describe("Number comparisons and the fraction budget", () => {
       assert.ok(meter.comparisons <= 14, `${meter.comparisons} comparisons`);
       assert.equal(meter.typeChecks, 1);
     }
+  });
+});
+
+describe("checked values at the JavaScript boundary", () => {
+  test("the runtime constructor cannot brand an unchecked payload", () => {
+    assert.throws(() => Reflect.construct(Value, [{ k: 0 }, 42]), TypeError);
+  });
+
+  test("fixed lengths apply to the actual bytes even when length is shadowed", () => {
+    const key = Object.defineProperty(octets(1), "length", { value: 32 });
+    invalid(target, { kind: "key", key }, "short key");
+    invalid(target, { kind: "ref", address: key }, "short Ref");
+    invalid(target, { kind: "occurrence", address: key, position: 1n }, "short address");
+    const real = Object.defineProperty(pad32(1), "length", { value: 1 });
+    const v = make(target, { kind: "key", key: real });
+    assert.deepEqual(inspectValue(v).value, { kind: "key", key: pad32(1) });
+  });
+
+  test("inspection copies a repeated byte buffer once per inspection", () => {
+    const name = octets(1);
+    const entity = { kind: "entity", name };
+    const v = make(list(target), [entity, entity]);
+    const [a, b] = inspectValue(v).value as (typeof entity)[];
+    assert.equal(a!.name, b!.name);
+    a!.name[0] = 2;
+    assert.equal(name[0], 1);
+    assert.deepEqual(inspectValue(v).value, [entity, entity]);
+  });
+
+  test("a later resize cannot turn an earlier one-byte snapshot into a Ref", () => {
+    const buffer = new ArrayBuffer(1, { maxByteLength: 32 });
+    const view = new Uint8Array(buffer);
+    const rows = [
+      { kind: "entity", name: view },
+      { kind: "ref", get address() { buffer.resize(32); return view; } },
+    ];
+    invalid(list(target), rows, "the first snapshot supplies both appearances");
+  });
+
+  test("type, option and scalar tags are read once per appearance", () => {
+    function once(kind: string) {
+      let read = false;
+      return () => {
+        assert.equal(read, false, kind);
+        read = true;
+        return kind;
+      };
+    }
+    const tag = once("option"), opt = once("some"), scalar = once("bool");
+    const v = make({ get kind() { return tag(); }, of: bool }, {
+      get kind() { return opt(); },
+      value: { get kind() { return scalar(); }, value: true },
+    });
+    assert.deepEqual(inspectValue(v).value, some(B(true)));
+  });
+
+  test("a malformed array count cannot silently produce an empty list", () => {
+    const values = new Proxy([B(true)], {
+      get(items, key) { return key === "length" ? -1 : Reflect.get(items, key); },
+    });
+    invalid(list(bool), values, "negative count");
+  });
+
+  test("node limits apply per construction even when the counters accumulate", () => {
+    const meter = new ValueWork();
+    make(list(bool), Array(65_533).fill(B(false)), meter);
+    make(bool, B(true), meter);
+    assert.equal(meter.typeNodes + meter.valueNodes, MAX_NODES + 2);
+  });
+
+  test("an overridden meter getter cannot reset the fraction budget", () => {
+    const x = 2n ** 8184n;
+    const meter = new ValueWork();
+    Object.defineProperty(meter, "work", { get: () => new Work() });
+    limit(list(num), [N(x, x + 1n), N(1)], meter);
   });
 });
