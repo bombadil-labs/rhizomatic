@@ -1,6 +1,6 @@
 # 3.22 · Who reported that the answer was available?
 
-**Proposed · awaiting design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader has six signed reports and
 no response rows. Can they tell which component reported
 unavailability, which issuers spoke or stayed silent, and
@@ -49,8 +49,10 @@ and [Basis §§2–3](../../vectors/alg2/basis.md#2-a-strict-read-and-a-probe).
    its key type. Each component must have the same scope
    across its keys, including revision, cutoffs and at.
    The [3.21 prefix](3-21-implied.md) suffices. Never
-   infer a name, trust choice or a pin from q. No check
-   here can detect a caller relabelling a whole column.
+   infer a name, trust choice or a pin from q. Document
+   that the caller establishes the common clock across
+   columns and assigns each report to its name. Even a
+   swap for one key can go undetected at equal coordinates.
 4. Emit a checked Set of named records with exactly these
    fields in order. Use the original key type on empty too.
 
@@ -158,7 +160,9 @@ and [Basis §§2–3](../../vectors/alg2/basis.md#2-a-strict-read-and-a-probe).
    and nonempty K. Check exact schemas. Use role and
    explicit None versus omitted context. Include a Number
    key in Target and keys ordered differently from their
-   wire bytes. Require component order by UTF-8, including
+   wire bytes. Ask separately with only the denominator
+   changed and require a key mismatch. Accept the empty
+   Text as a component name. Require UTF-8 order, including
    U+E000 before U+10000, distinct composed and decomposed
    names and a literal leading U+FEFF. Reuse the result
    and one row inside a constructor with the same node

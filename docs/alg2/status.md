@@ -3229,3 +3229,19 @@ from its inverse. In the original order, changing 16 and 12
 to unavailable moves the contributors for b from [0,3] to
 [2,3]. Both lead to 16 and 13. This is why the cases ask
 the reader to resolve the positions in each run.
+
+**Design review.** Fable 5.2 alone reviewed `d5652857`
+against `6fdc0b0d` in a fresh context. Fable agreed without
+conditions to both the Unit 3 route and the 3.22 brief
+and cases. A separate encoder reproduced the 13 lengths
+and hashes. Fable confirmed the link permutations, node
+counts and fraction charges. The review located the proof
+envelopes but did not verify the signatures or run TypeScript.
+
+Keep strict reads next. Probe assembly tests the links
+between names and demands before equal strict rows can
+merge. Document two caller responsibilities in the helper.
+The caller supplies a common clock across columns and
+assigns names even when two demands at one key have
+identical coordinates. Include an empty Text name and
+a separate denominator-only key mismatch in the tests.
