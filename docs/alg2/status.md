@@ -998,3 +998,22 @@ separate carrier operation for deferred members. File recovery for
 filter and read has shown byte equality only. Their program and Replay
 checks remain open. Bound whole requests and dense assertion costs
 before server intake.
+
+## 2.3 · AT JSON exchange agreed
+
+Fable 5.2 agreed to the roadmap at `30a9c35e` and approved the amended
+[brief](2-3-at-json.md) and [cases](../../vectors/alg2/at-records.md#6-json-and-binary-representations)
+at `6da646d7`. Fable independently derived the one-octet candidate,
+its key and record CID. The carrier accepts the bytes. Member inspection
+then reports `invalid-encoding`.
+
+Rebuilding the blob descriptor from constants could conceal a change
+of media type even when the advertised CID and blob still match.
+Check the supplied descriptor literals before reconstruction. Test
+omissions and duplicate names at every level. The 524,288-octet ceiling
+applies only to raw JSON in this witness. Exceeding it stops the check.
+
+For the later server trial, preserve the raw bytes of the record inside
+the response and settle how to handle a repeated `value` field in the
+wrapper. Parsing the entire response into an ordinary object first
+could erase the very distinctions this slice checks.
