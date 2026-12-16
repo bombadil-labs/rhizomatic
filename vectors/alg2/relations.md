@@ -325,3 +325,74 @@ Each independent edit gives invalid-program before any run.
   literal. Separately replace that arm by
   `case(some(true),(true,true),"x",(true,false))`. The outer
   "x" is still in scope there.
+
+## 11. Same display, different contributors
+
+Supply the seven rows of [§10](#10-did-the-row-match-and-was-the-result-text)
+together as a relation named tools. Call "e again" e2 here.
+Only result and ticket are fields. Each label stands for its
+entire input row, including in the contributor tables. The keys
+parameter is still a value. Start with p, m and n.
+
+In whole-row order, result precedes ticket. In the tie on
+(status, Text("ship")), reviewer precedes subject. Within
+verdict, Bool precedes Text. This gives the following decisions
+for where(tools, M).
+
+| Row | r | e | e2 | s | t | u | b |
+|---|---|---|---|---|---|---|---|
+| Keep | false | true | true | true | true | false | false |
+
+Project tools to the named record {answer = E}. Then separately
+project tools to {display = D}. Each projection starts from the
+original seven rows. The tables list every distinct output row
+in value order and all the inputs that produced it.
+
+| answer Option(Option(Text)) | Contributors |
+|---|---|
+| None | r, u, b |
+| Some(None) | s |
+| Some(Some("")) | t |
+| Some(Some("ship")) | e |
+| Some(Some("unmapped")) | e2 |
+
+| display Text | Contributors |
+|---|---|
+| "" | t |
+| "non-text" | s |
+| "ship" | e |
+| "unmapped" | r, e2, u, b |
+
+Now use the four kept rows as the input to each projection.
+The answer row with None disappears. All four display rows
+survive. Only e2 still contributes "unmapped". A reader comparing
+display sets or their digests alone cannot see that change.
+
+Change only the keys and start again from all seven rows.
+
+- With {m}, only e and e2 pass. In the first projection on all
+  rows, r, s, t, u and b give None. In the second, those five
+  and e2 give "unmapped". Only e gives "ship".
+- With the typed empty key set, all seven fail. On all rows the
+  projections still give one row apiece, None and "unmapped"
+  respectively, each with all seven contributors. On the kept
+  rows both projections are empty and retain their schemas.
+- With no input rows, both projections are empty under every
+  key set. There are no decisions or contributors. An omitted
+  tools binding is invalid even with no keys.
+
+These are SHA-256 digests of standalone [typed sets](../../spec/alg2/05-typed-bytes.md#1-one-value).
+Use exactly the named fields above. No label or contributor
+enters those bytes.
+
+| Projection and input | Octets | Digest |
+|---|---:|---|
+| answer, all rows and all keys | 77 | `9e588366296673e5fa2c097d37056bf900d2469aa8af589ac705259517269d13` |
+| display, all or kept rows and all keys | 73 | `7ece29af750bd86b778abde72339f6d5f5ae92e6b6d574b1662e31ac9ca86ac8` |
+| answer, all rows and no keys | 50 | `624f23de59ab11fd0a4086bf5f7dc42d0cf9afbd98ff0b8d5f3050252dcc0a3e` |
+| answer, no rows | 48 | `ec04e007ca2bd5dc93024852b84a851ae24694c22d6d7e1b75d90b9b1c908d6c` |
+| display, no rows | 45 | `cde3ca85563a03e342d0a082366d6bde140b810be869c10c6e47c05bb595a5c1` |
+
+Reverse the supplied order and repeat e and b. Every decision
+and contributor stays the same. The supplied set has seven
+distinct rows. It carries no evidence of earlier duplicates.

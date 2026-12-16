@@ -1720,3 +1720,32 @@ input rows even when the output set stays fixed. This exercises
 the [inventory’s](inventory.md) questions about observers, loss
 of identity and query cost. Keep full Basis, support comparison
 and Replay in Unit 4. The Unit 3 exit stays unchanged.
+
+## 3.5 · Proposed filtering and projection
+
+[The brief](3-5-filter-project.md) asks for one operation over
+a supplied relation. The reader can pass the filtered set to
+another checked operation. Keep all immediate contributors,
+including those that produce an equal value. This tests one
+part of chapter 10 without claiming a full explanation.
+
+For [§11](../../vectors/alg2/relations.md#11-same-display-different-contributors)
+Astra sorted by result then ticket, using the role and Target
+variant before comparing payloads. The seven rows give four hits
+and three misses. Each projection adds one record node per input.
+The typed projection therefore runs 4 × 18 + 3 × 14 + 7 = 121
+occurrences. The display projection runs 143, or 92 after filtering.
+The last two display outputs have the same four rows.
+
+An independent Python encoder for short arrays, Text and unsigned
+codes first reproduced the 36-octet one-empty-row digest in
+typed-bytes §2. For the projections use type codes 13 and 14,
+one field, then either [11,[11,2]] or 2. The standalone items
+in table order have 77, 73, 50, 48 and 45 octets. Hash each
+complete item once. No contributor labels enter the digest.
+
+One legal expression can already run 65,536 occurrences. Repeating
+it over thousands of rows multiplies that work. A short equality
+can also visit thousands of components per row. Propose separate
+local allowances for execution and comparisons. Neither is a wire
+rule or a bound on total octets. Revisit both with larger queries.
