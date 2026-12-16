@@ -1,7 +1,7 @@
 # 1B.3 · Exchange one signed claim
 
-**Proposed final slice of [unit 1B](03-signed-claim.md).** One TypeScript
-PR to `alg2` after agreement. Send P alone, then A. A second reader
+**Agreed final slice of [unit 1B](03-signed-claim.md).** One TypeScript
+PR to `alg2`. Send P alone, then A. A second reader
 must recover the exact [278-octet claim](../../vectors/alg2/files/claim.cbor)
 without the signing key, regardless of order or retries. Keep three
 questions separate. Which bytes arrived? What signatures check here?
@@ -49,23 +49,31 @@ descriptive. No public API commitment.
    emit precisely that canonical envelope and digest. No new signature.
 5. **Receive and resolve** from a finite list of file byte sequences
    and a required 32-octet assertion Ref. This batch operation accepts
-   only deliveries of bodies and shaped proofs. Check files in supplied
-   order. A failed envelope or a refused member makes that delivery
-   ineligible for this operation. Surface the first such failure with
-   its location and no combined answer. The separate inspection remains
-   available. A capability or execution error escapes.
+   only deliveries of bodies and shaped proofs. For each file in input
+   order, read the envelope, then inspect members in file order. Stop at
+   the first envelope refusal, member refusal or capability error. Do
+   no later work. Report a refusal with its location and no combined
+   answer. Capability and execution errors escape. Standalone inspection
+   in operation 3 still continues past ordinary member refusals.
 
-   Union the exact accepted members. Index bodies by Ref and proofs by
-   their stated Ref. Resolve only the requested Ref. Keep unequal body
-   candidates and refuse `identity-conflict` at a conflicted lookup.
-   No body gives empty proof and signer lists with `author = null`,
-   including for no deliveries. With a unique body, return its exact
-   bytes, the distinct verified proof bytes for it, the distinct signer
-   keys and the Boolean author membership. Order both lists by unsigned
-   bytes. Retain the delivery separately from that projection. An
-   invalid signature contributes nothing and removes nothing. Never
-   verify unrelated proofs or use prior calls as hidden holdings.
-   The body and verified proofs must suffice to request a new export.
+   Union the exact accepted members. Pass every accepted body, as Ref
+   and exact bytes, through the tested index without any earlier
+   digest-only deduplication. Index proofs by their stated Ref. Resolve
+   only the requested Ref. Retain unequal body candidates and refuse
+   `identity-conflict` only on lookup of the conflicted Ref.
+
+   With no body, return empty verified proof and signer lists with
+   `author = null`, including for no deliveries. With a unique body,
+   return its exact bytes, the distinct verified proof bytes for it,
+   the distinct signer keys and the Boolean author membership.
+   Also return the distinct shaped proof bytes naming the requested
+   Ref that did not verify. They are pending if the body is absent.
+   With a unique body they failed the predicate. They supply no signer
+   and remove no support. Order all three lists by unsigned bytes.
+
+   The caller's files remain the retained delivery. Never verify
+   unrelated proofs or use prior calls as hidden holdings. The body
+   and verified proofs must suffice to request a new export.
 
 The received set can support authorship while differing from an expected
 export. Check an exact commitment by the file digest or exact members.
@@ -125,19 +133,48 @@ Nothing establishes that all signatures in the world were supplied.
    ordering by member bytes versus length, proper prefixes, duplicate
    input, huge advertised lengths and competing faults. A wrong pin on
    a valid envelope containing a malformed member gives address mismatch.
-   A bad envelope with a wrong pin fails before the pin. Test a supported
-   binding on a recognized unimplemented domain and a malformed program
-   carried inside an ordinary assertion. Preserve the earlier deep
-   wrapper tests and add nested siblings, empty arrays, required bignum
-   payloads, truncation and trailing bytes.
+   A bad envelope with a wrong pin fails before the pin. Preserve the
+   earlier deep wrapper tests and add nested siblings, empty arrays,
+   required bignum payloads, truncation and trailing bytes.
+
+   Apply each edit to claim.cbor independently with no pin. Maintain
+   well-formed CBOR, adjusting outer lengths as needed.
+
+   | Edit | Expected |
+   |---|---|
+   | Last domain octet `65` → `66` | `invalid-encoding` |
+   | Profile `preview.2` | `unsupported` |
+   | Array holding only the file domain | `unsupported` |
+   | Generation 3 and a fifth field | `unsupported` |
+   | Three fields, items missing | `invalid-file` |
+   | Items is null or a Bstr | `invalid-file` |
+
+   Check all ten recognized but unimplemented domains in chapter 16 §2.
+   Each gives the capability error with a supported binding and
+   `unsupported` with a wrong binding. A malformed program inside an
+   ordinary assertion stays opaque. For a file containing the single
+   octet `00` as its first member and a well-bound standalone program
+   second, receive stops at the first member's `invalid-encoding`.
+   Standalone inspection reaches the capability error and does not
+   complete.
 4. Demonstrate P pending, A alone unsigned, both together verified,
    C alone with A insufficient for signed export, and P plus P2 yielding
    two proofs and one signer. A sorted invalid extra alongside P leaves
    K verified, changes the digest and defeats export of the full selection.
    Test split, regrouped, repeated and reversed deliveries, an unrelated
    claim, a local fork and removal without changing the retained delivery.
-   Resolve symbolic unequal bodies at one Ref in both orders. Repeated
-   equal bodies must still resolve. Check stability after input mutation.
+   Check stability after input mutation.
+
+   Compare P alone with no delivery, A plus bad P with A alone, and
+   A plus P and bad P with A plus P. In each pair the portable fields
+   agree. Only the first selection has an unverified proof, pending
+   in the first pair and failed in the others. Use the last-bit change
+   to P from file cases §1. Request A, B and an absent Ref separately
+   from the same batch holding A, B, P and Q. Expect only P, only Q
+   and no proof with `author = null`, respectively. Resolve symbolic
+   unequal bodies at one Ref in both orders through the same index
+   used by receive. Another Ref still resolves despite that conflict.
+   Repeated equal bodies must still resolve.
 5. Show work counts on a small batch with duplicates and unrelated proofs.
    In disposable copies bypass strict order and separately drop a bad
    selected proof on export. Require named failures for both. Bound

@@ -22,7 +22,7 @@ witness can identify an assertion, sign it and distinguish its author's
 proof from a co-signature. It also has a provisional correction operation.
 Next, deliver the proof first. A reader must keep it pending, verify it
 when the assertion arrives, and reproduce the exact file in either order.
-The next brief awaits review.
+The reviewed brief sets the build scope.
 
 ## Units and slices
 

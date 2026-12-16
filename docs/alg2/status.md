@@ -828,3 +828,23 @@ contents. This avoids a stack per nesting level and preserves the
 distinction between malformed bytes and a local resource ceiling.
 No new limit on the wire. File intake still costs at least the supplied
 bytes. Revisit application budgets before exposing a live adapter.
+
+## 1B.3 · File exchange brief agreed
+
+Fable 5.2 agreed to the roadmap at `dbebe0ab` and conditioned agreement
+on four amendments to the [file brief](1b-3-files.md). Astra adopted all
+four. The local result distinguishes an absent proof, a pending proof
+and one that failed verification even when the portable fields agree.
+The caller retains the delivery. The 101-row contract is unchanged.
+
+Test envelope headers and all ten deferred member domains. Exercise the
+actual body index, including unrelated claims and conflicts. Receive
+stops at the first refusal or capability error in delivery order.
+Standalone inspection still reports ordinary member refusals as data.
+Keep this batch precondition local when designing the AT adapter.
+
+Fable's scratch framing check agreed with the existing scanner on
+400,000 inputs and deep wrappers. Astra independently matched the five
+file sizes and hashes using the original members and literal headers.
+Carry the extra envelope edits into the neutral export. This agreement
+covers the brief only. The unit exit still requires reviewed code.
