@@ -1836,3 +1836,22 @@ key already describes 16,777,216 pairs. A reader can inspect
 the whole group without writing or copying that many links.
 Test the comparison budget across grouping and both expressions.
 Keep the wider Unit 3 route provisional.
+
+## 3.6 · Matching supplied relations agreed
+
+Fable 5.2 agreed on the roadmap, Unit 3 order and the
+[brief](3-6-match.md) at `0a1d8a33` without conditions.
+Its separate model reproduced the seven digests, both partitions
+and all groups. A disposable prototype on both Node versions
+kept one group of 4,096 right positions for the constant key.
+
+Adopt the suggested [§12 cases](../../vectors/alg2/relations.md#12-which-mappings-still-support-a-match).
+Astra checked both against the ordered mapping rows. Removing m
+moves n and p while preserving their identities. Renaming m to
+m2 changes the row at position 0 while leaving all positions
+fixed. Resolve positions within each run before comparing rows.
+Count retained right positions even for unrequested groups.
+Each execution spends ten occurrences per left row and two per
+right row. During checking, 512 equalities on each side at 1,024
+visits apiece exhaust the shared allowance just before the final
+key type comparison.

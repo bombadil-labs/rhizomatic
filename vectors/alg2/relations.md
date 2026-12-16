@@ -437,11 +437,17 @@ For t the two None values match. The two modes partition tools.
 1. Remove m. Each of e and e2 now has q alone. The results of
    both modes are byte-identical to their earlier results. The
    group changed from right positions [0,3] to [2]. Positions
-   refer to the retained input of that run.
+   refer to the retained input of that run. The witnesses for s
+   and t are still n and p, even though their positions move
+   from 1 and 2 to 0 and 1 respectively.
 2. Remove q as well. Now e and e2 move to the absent result.
 3. With no mappings, present returns the typed empty relation
    and absent returns all tools. With no tools, both results are
    empty. An omitted argument never supplies an empty relation.
+
+Separately, start with the original four mappings and change
+only the id of m to "m2". Both results and every group position
+stay fixed. Resolving [0,3] for e and e2 now gives m2 and q.
 
 Reverse both inputs and repeat e, m and q in the initial case.
 The groups and results stay the same. Each delivered copy of m

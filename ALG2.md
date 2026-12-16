@@ -22,7 +22,7 @@ display values, yet only one of four contributors to "unmapped" survives.
 
 Next, which mapping rows support each match? Two mappings can name
 the same key. Losing one may leave every selected tool row in place.
-[3.6 · Match supplied relations](docs/alg2/3-6-match.md) awaits design review.
+[3.6 · Match supplied relations](docs/alg2/3-6-match.md) is agreed for implementation.
 
 ## Units and slices
 

@@ -1,6 +1,6 @@
 # 3.6 · Which mappings still support a match?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. A reader has two supplied relations with
 different schemas. Select the tool rows with a mapping, or those
 without one. Let a second reader find every matching mapping even
@@ -51,6 +51,9 @@ set. Expose no mutable internal storage.
 Share a group between requests for the same key. Allow inspection
 of one group without enumerating pairs for every request. Give
 tests a way to count group references and stored right positions.
+Count all retained right positions, including any in unrequested
+groups. Keep unrequested groups out of the list of requests.
+In §4 no left row asks for the group containing g and h.
 A shared empty list alone cannot identify the key that missed.
 
 ## Work and limits
@@ -79,12 +82,16 @@ A shared empty list alone cannot identify the key that missed.
 1. Run [§12](../../vectors/alg2/relations.md#12-which-mappings-still-support-a-match)
    in both modes across every change. Check exact keys, groups,
    decisions, positions, schemas, lengths and all seven digests.
-   Initially E has ten occurrences and F has two. Check twelve
-   once and execute 78 per run. Trace e2 to both mappings, then q
-   alone, then the empty group. Reuse a result in a projection.
+   E has ten occurrences and F has two. Check twelve once per
+   mode. Execute 78 initially, 76 without m, 74 without m and q,
+   70 with no mappings and 8 with no tools and all four mappings.
+   Trace e2 to both mappings, then q alone, then the empty group.
+   Resolve positions to actual rows for s and t after removing m
+   and for e and e2 after replacing m with m2 in the initial set.
+   Reuse a result in a projection.
    Check reordered deliveries, repetitions and changed inspection
    copies. Show the present and absent partitions for §§3 and 4.
-2. Exercise the [§8 roster and refusals](../../vectors/alg2/relations.md#8-static-refusals).
+2. Exercise the [§8 roster and refusals](../../vectors/alg2/relations.md#8-static-refusals) in scope.
    Try each operand as a value, wrong modes and arities, a field
    from the other side, a Ref against Option(Ref), and different
    nested types on empty inputs. Omit each operand with the other
@@ -104,7 +111,10 @@ A shared empty list alone cannot identify the key that missed.
    1,023. Double their equality nine times with and on each side,
    one row each. The evaluations together spend 1,048,576 components.
    Comparing the two keys must stop. Repeat on a shared meter.
-   Test a static limit reached only by combining the two expressions.
+   For a separate static check declare p and q as separate tuples
+   of 1,023 Bools each. On each side double their equality nine
+   times with and. The two checks together use 1,048,576 structural
+   visits. Comparing the two Bool key types must stop there.
 5. Close the 3.5 review gaps. In where compare two Some(List(Bool))
    parameters with 1,022 flags each. 1,024 rows fit exactly at
    1,048,576 components and one more stops. Wrap a reused where
