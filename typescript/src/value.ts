@@ -769,7 +769,18 @@ function compareOctets(m: ValueWork, a: Uint8Array, b: Uint8Array): number {
   return sign(a.length - b.length);
 }
 
-function typeEqual(m: ValueWork, a: Ty, b: Ty): boolean {
+/** The remaining structural visits of one check (docs/alg2/3-4-target-options.md, "Bound checking"). */
+interface Visits { left: number }
+
+/**
+ * Exact type equality. Each visited node, the root included even on identity, is one type check.
+ * Under a check's allowance, stop before the visit that would exceed it.
+ */
+function typeEqual(m: ValueWork, a: Ty, b: Ty, visits?: Visits): boolean {
+  if (visits !== undefined) {
+    if (visits.left === 0) throw new ExecutionLimit(`a check exceeds ${MAX_CHECK_VISITS} type-node visits`);
+    visits.left--;
+  }
   ValueWork.typeCheck(m);
   if (a === b) return true;
   if (a.k !== b.k) return false;
@@ -777,14 +788,14 @@ function typeEqual(m: ValueWork, a: Ty, b: Ty): boolean {
     case OPTION:
     case LIST:
     case SET:
-      return typeEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of);
+      return typeEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of, visits);
     case RECORD: {
       const x = a as Extract<Ty, { k: typeof RECORD }>;
       const y = b as Extract<Ty, { k: typeof RECORD }>;
       if (x.names.length !== y.names.length) return false;
       for (let i = 0; i < x.names.length; i += 1) {
         if (compareText(m, x.names[i]!, y.names[i]!) !== 0) return false;
-        if (!typeEqual(m, x.types[i]!, y.types[i]!)) return false;
+        if (!typeEqual(m, x.types[i]!, y.types[i]!, visits)) return false;
       }
       return true;
     }
@@ -792,7 +803,7 @@ function typeEqual(m: ValueWork, a: Ty, b: Ty): boolean {
       const x = (a as { types: readonly Ty[] }).types;
       const y = (b as { types: readonly Ty[] }).types;
       if (x.length !== y.length) return false;
-      for (let i = 0; i < x.length; i += 1) if (!typeEqual(m, x[i]!, y[i]!)) return false;
+      for (let i = 0; i < x.length; i += 1) if (!typeEqual(m, x[i]!, y[i]!, visits)) return false;
       return true;
     }
     default:
@@ -1621,7 +1632,9 @@ function readInt(b: Build, c: Cursor): Int {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Row expressions: spec/alg2/07-relations.md §1 and 11 §2 under docs/alg2/3-3-row-keys.md.
+// Row expressions: spec/alg2/07-relations.md §1 and 11 §2 under docs/alg2/3-3-row-keys.md,
+// extended by docs/alg2/3-4-target-options.md with Target variants, Options, option cases and
+// local references.
 //
 // checkExpression checks one expression of the 3.3 subset against an optional current record
 // type and a sequence of parameter declarations, before any row exists. It compiles the caller's
@@ -1633,8 +1646,11 @@ function readInt(b: Build, c: Cursor): Int {
 /** Expression levels with the root at one, and expression occurrences per check, inclusive. */
 export const MAX_EXPRESSION_LEVELS = 128;
 export const MAX_EXPRESSION_OCCURRENCES = 65_536;
-/** One allowance shared by the current record type and every parameter type of one check. */
+/** One allowance shared by the current record type, every parameter type and every type
+ * supplied to `none`, each appearance counted, in one check. */
 export const MAX_DECLARATION_NODES = 65_536;
+/** Type-node visits of structural type equality in one call of checkExpression, inclusive. */
+export const MAX_CHECK_VISITS = 1_048_576;
 
 export type ParameterKind = "value" | "relation";
 /** One parameter declaration: a nonempty Text name, its kind and its full type. */
@@ -1674,13 +1690,17 @@ export class ExpressionWork {
   get checked() { return this.#checked; }
   /** Expression occurrences evaluated. An unchosen arm and a skipped operand add nothing. */
   get executed() { return this.#executed; }
-  /** Name comparisons in sorting and searching declarations, record fields and bindings. */
+  /** Name comparisons in sorting and searching declarations, record fields and bindings, and in
+   * scanning the active option binders for a binder or a local reference. */
   get lookups() { return this.#lookups; }
-  /** Expanded type nodes of the current record type and every parameter type. */
+  /** Expanded type nodes of the current record type, every parameter type and each type
+   * supplied to `none`, per appearance: the nodes of the shared allowance. */
   get declarationNodes() { return this.#declarationNodes; }
-  /** Expanded type nodes of each record or tuple constructor's inferred type, summed. */
+  /** Expanded type nodes of the inferred type of each record, tuple, `none`, `some` and
+   * `extract` occurrence, the Option wrapper included, summed. */
   get inferredNodes() { return this.#inferredNodes; }
-  /** Expanded type and payload nodes of each constructed result, summed. */
+  /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
+   * injected Targets, Some and None. */
   get constructedNodes() { return this.#constructedNodes; }
 
   toJSON() {
@@ -1718,6 +1738,13 @@ const X_NOT = 7;
 const X_AND = 8;
 const X_OR = 9;
 const X_IF = 10;
+const X_INJECT = 11;
+const X_IS = 12;
+const X_EXTRACT = 13;
+const X_NONE = 14;
+const X_SOME = 15;
+const X_CASE = 16;
+const X_LOCAL = 17;
 
 /** One checked occurrence. Every field is fixed while checking. */
 interface Node {
@@ -1726,11 +1753,12 @@ interface Node {
   readonly ty: Ty;
   /** Operands in evaluation order. */
   readonly kids: readonly Node[];
-  /** Parameter position, payload position of a field, or comparison operator index. */
+  /** Parameter position, payload position of a field, comparison operator index, variant code,
+   * or the depth of the active binder a local reference names. */
   readonly at: number;
   /** The literal payload. */
   readonly p: P;
-  /** A constructor's expanded type nodes. */
+  /** A constructor's expanded type nodes, the Option wrapper included. */
   readonly size: number;
 }
 
@@ -1738,12 +1766,6 @@ const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
 const DEFERRED = [
   "list",
   "set",
-  "inject",
-  "is",
-  "extract",
-  "none",
-  "some",
-  "case",
   "prefix",
   "occurrence",
   "add",
@@ -1804,13 +1826,17 @@ function isRowType(ty: Ty): boolean {
 }
 
 /**
- * Checks one expression of the 3.3 subset (docs/alg2/3-3-row-keys.md, "Check, then run").
- * The current record type and the declarations are checked first, in order, under one shared
- * allowance of expanded type nodes. Then the tree is checked depth first, left to right, each
- * node after its operands. The first fault decides: invalid-program, ExecutionLimit at a local
- * limit, or Unimplemented at a deferred form or deferred scalar component. Every arm and every
- * declaration is checked. Host errors propagate. A non-Value object whose prototype chain
- * includes Value.prototype is a forged handle (TypeError).
+ * Checks one expression of the 3.3 subset and the seven 3.4 forms (docs/alg2/3-3-row-keys.md,
+ * "Check, then run", and docs/alg2/3-4-target-options.md). The current record type and the
+ * declarations are checked first, in order, under one shared allowance of expanded type nodes
+ * that each type supplied to `none` also draws on. Then the tree is checked depth first, left
+ * to right, each node after its operands. A case requires an Option operand before its arms are
+ * checked, and checks its binder after its None arm and before its Some arm. The first fault
+ * decides: invalid-program, ExecutionLimit at a local limit, or Unimplemented at a deferred form
+ * or deferred scalar component. Every arm and every declaration is checked. Each call has its
+ * own allowance of MAX_CHECK_VISITS structural type visits, whatever the meter has already
+ * counted. Host errors propagate. A non-Value object whose prototype chain includes
+ * Value.prototype is a forged handle (TypeError).
  */
 export function checkExpression(
   syntax: unknown,
@@ -1871,9 +1897,13 @@ function declarations(b: Build, xm: ExpressionWork, input: unknown): Declaration
   });
 }
 
-/** State of one check: the remaining occurrences and the arrays on the current path. */
+/** State of one check: the remaining occurrences and visits, the arrays on the current path and
+ * the names bound by the enclosing Some arms, outermost first. */
 class Compile {
   remaining = MAX_EXPRESSION_OCCURRENCES;
+  readonly visits: Visits = { left: MAX_CHECK_VISITS };
+  readonly binders: string[] = [];
+  readonly binderTypes: Ty[] = [];
   readonly path = new Set<object>();
   readonly b: Build;
   readonly xm: ExpressionWork;
@@ -1900,12 +1930,38 @@ function node(op: number, ty: Ty, kids: readonly Node[], at = 0, p: P = NONE, si
 }
 
 /** A constructor's type, with its expanded size and levels checked against the 3.1 limits. */
-function constructed(c: Compile, ty: Ty, kids: readonly Node[]): Node {
+function constructed(c: Compile, ty: Ty, kids: readonly Node[], op = X_RECORD, at = 0): Node {
   const size = typeNodes(ty);
   ExpressionWork.inferred(c.xm, size);
   if (size > MAX_NODES) throw new ExecutionLimit(`an inferred type exceeds ${MAX_NODES} expanded nodes`);
   if (typeLevels(ty) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`an inferred type exceeds ${MAX_TYPE_LEVELS} levels`);
-  return node(X_RECORD, ty, kids, 0, NONE, size);
+  return node(op, ty, kids, at, NONE, size);
+}
+
+function optionOf(of: Ty): Ty {
+  return Object.freeze({ k: OPTION, of });
+}
+
+/** A variant code 0 through 9, spelled as a tuple position is. */
+function variantCode(tag: unknown): number {
+  if (!isPosition(tag) || tag >= TARGET) throw new Invalid();
+  return tag;
+}
+
+/** A nonempty Text binder or local name. */
+function localName(c: Compile, name: unknown): string {
+  if (typeof name !== "string" || name === "") throw new Invalid();
+  return c.b.text(name);
+}
+
+/** The depth of the active binder with this name, or -1. One name comparison per binder scanned,
+ * innermost first. At most MAX_EXPRESSION_LEVELS - 1 binders are active. */
+function findBinder(c: Compile, name: string): number {
+  for (let i = c.binders.length - 1; i >= 0; i -= 1) {
+    ExpressionWork.lookup(c.xm);
+    if (compareText(c.b.m, name, c.binders[i]!) === 0) return i;
+  }
+  return -1;
 }
 
 function compile(c: Compile, syntax: unknown, level: number): Node {
@@ -2024,7 +2080,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const left = compile(c, syntax[1], level + 1);
       const right = compile(c, syntax[2], level + 1);
-      if (!typeEqual(c.b.m, left.ty, right.ty)) throw new Invalid();
+      if (!typeEqual(c.b.m, left.ty, right.ty, c.visits)) throw new Invalid();
       result = node(X_COMPARE, BOOL, [left, right], COMPARISONS.indexOf(tag));
       break;
     }
@@ -2032,7 +2088,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const left = compile(c, syntax[1], level + 1);
       const right = compile(c, syntax[2], level + 1);
-      if (right.ty.k !== SET || !typeEqual(c.b.m, left.ty, (right.ty as { of: Ty }).of)) throw new Invalid();
+      if (right.ty.k !== SET || !typeEqual(c.b.m, left.ty, (right.ty as { of: Ty }).of, c.visits)) throw new Invalid();
       result = node(X_MEMBER, BOOL, [left, right]);
       break;
     }
@@ -2057,16 +2113,71 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       const condition = compile(c, syntax[1], level + 1);
       const then = compile(c, syntax[2], level + 1);
       const otherwise = compile(c, syntax[3], level + 1);
-      if (condition.ty.k !== BOOL.k || !typeEqual(c.b.m, then.ty, otherwise.ty)) throw new Invalid();
+      if (condition.ty.k !== BOOL.k || !typeEqual(c.b.m, then.ty, otherwise.ty, c.visits)) throw new Invalid();
       result = node(X_IF, then.ty, [condition, then, otherwise]);
+      break;
+    }
+    case "inject": {
+      arity(3);
+      const v = variantCode(syntax[1]);
+      const payload = compile(c, syntax[2], level + 1);
+      if (payload.ty.k !== v) throw new Invalid();
+      result = constructed(c, SCALARS[TARGET]!, [payload], X_INJECT, v);
+      break;
+    }
+    case "is":
+    case "extract": {
+      arity(3);
+      const v = variantCode(syntax[1]);
+      const of = compile(c, syntax[2], level + 1);
+      if (of.ty.k !== TARGET) throw new Invalid();
+      result = tag === "is" ? node(X_IS, BOOL, [of], v) : constructed(c, optionOf(SCALARS[v]!), [of], X_EXTRACT, v);
+      break;
+    }
+    case "none": {
+      arity(2);
+      // The supplied type shares the allowance of the row type and the declarations.
+      const before = c.b.remaining;
+      const of = checkType(c.b, syntax[1], 1);
+      ExpressionWork.declarationNodes(c.xm, before - c.b.remaining);
+      result = constructed(c, optionOf(of), [], X_NONE);
+      break;
+    }
+    case "some": {
+      arity(2);
+      const of = compile(c, syntax[1], level + 1);
+      result = constructed(c, optionOf(of.ty), [of], X_SOME);
+      break;
+    }
+    case "case": {
+      arity(5);
+      const option = compile(c, syntax[1], level + 1);
+      if (option.ty.k !== OPTION) throw new Invalid();
+      const absent = compile(c, syntax[2], level + 1);
+      const name = localName(c, syntax[3]);
+      // A binder never shadows a parameter, used or not and of either kind, or an active binder.
+      if (findName(c.b.m, c.decls.names, name, c.xm) >= 0 || findBinder(c, name) >= 0) throw new Invalid();
+      c.binders.push(name);
+      c.binderTypes.push((option.ty as { of: Ty }).of);
+      const present = compile(c, syntax[4], level + 1);
+      c.binders.pop();
+      c.binderTypes.pop();
+      if (!typeEqual(c.b.m, absent.ty, present.ty, c.visits)) throw new Invalid();
+      result = node(X_CASE, absent.ty, [option, absent, present]);
+      break;
+    }
+    case "local": {
+      arity(2);
+      const at = findBinder(c, localName(c, syntax[1]));
+      if (at < 0) throw new Invalid();
+      result = node(X_LOCAL, c.binderTypes[at]!, [], at);
       break;
     }
     default:
       if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} expression is not implemented`);
       }
-      // "local" has no enclosing option case in this subset, so it is an unknown reference. The
-      // four correction-only forms of 11 §4, instruction tags and anything else are not ordinary
+      // The four correction-only forms of 11 §4, instruction tags and anything else are not ordinary
       // row expressions.
       throw new Invalid();
   }
@@ -2126,14 +2237,24 @@ export function runExpression(
     params[at] = s.payload;
   }
   if (supplied.length !== decls.names.length) return refused;
-  const env: Env = { row: current?.payload, params: params as readonly P[], xm: meter };
+  const env: Env = { row: current?.payload, params: params as readonly P[], locals: [], xm: meter };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
 
 interface Env {
   readonly row: P | undefined;
   readonly params: readonly P[];
+  /** Payloads bound by the enclosing Some arms of this run, outermost first. */
+  readonly locals: P[];
   readonly xm: ExpressionWork;
+}
+
+/** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
+function wrapped(env: Env, n: Node, operand: number): number {
+  const total = n.size + 1 + operand;
+  if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+  ExpressionWork.constructed(env.xm, total);
+  return total;
 }
 
 function evaluate(env: Env, n: Node): P {
@@ -2191,6 +2312,47 @@ function evaluate(env: Env, n: Node): P {
       return evaluate(env, n.kids[0]!) === true || evaluate(env, n.kids[1]!) === true;
     case X_IF:
       return evaluate(env, n.kids[0]!) === true ? evaluate(env, n.kids[1]!) : evaluate(env, n.kids[2]!);
+    case X_INJECT: {
+      // Reuse the checked scalar payload. Neither a copy nor a Number reduction is needed.
+      const p = evaluate(env, n.kids[0]!);
+      wrapped(env, n, 0);
+      return Object.freeze({ v: n.at, p });
+    }
+    case X_IS:
+      return (evaluate(env, n.kids[0]!) as Tgt).v === n.at;
+    case X_EXTRACT: {
+      const t = evaluate(env, n.kids[0]!) as Tgt;
+      if (t.v !== n.at) {
+        wrapped(env, n, 0);
+        return NONE;
+      }
+      const total = wrapped(env, n, 1);
+      const some: Some = Object.freeze({ some: t.p });
+      payloadCounts.set(some, total - n.size);
+      return some;
+    }
+    case X_NONE:
+      wrapped(env, n, 0);
+      return NONE;
+    case X_SOME: {
+      const kid = n.kids[0]!;
+      const p = evaluate(env, kid);
+      const total = wrapped(env, n, payloadNodes(kid.ty, p));
+      const some: Some = Object.freeze({ some: p });
+      payloadCounts.set(some, total - n.size);
+      return some;
+    }
+    case X_CASE: {
+      // Evaluate the option once. None is the one absent payload: Some(false) and Some("") are present.
+      const option = evaluate(env, n.kids[0]!);
+      if (option === NONE) return evaluate(env, n.kids[1]!);
+      env.locals.push((option as Some).some);
+      const out = evaluate(env, n.kids[2]!);
+      env.locals.pop();
+      return out;
+    }
+    case X_LOCAL:
+      return env.locals[n.at]!;
     default:
       throw new Error("unreachable expression code");
   }
