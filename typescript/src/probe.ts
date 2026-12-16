@@ -20,13 +20,12 @@
 // names, or more than 1,024 demands in k × c, throws ExecutionLimit with no run. A bad result
 // position throws RangeError. Host exceptions propagate unchanged.
 
-import { demandAt, demandCount, DemandsWork, isDemands, type Demands } from "./demands.ts";
+import { DemandsWork, type Demands } from "./demands.ts";
 import { coverageReport } from "./internal/decisions.ts";
-import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
-import { ResponseWork } from "./internal/response.ts";
-import { ExecutionLimit } from "./restricted.ts";
-import { hasKeySetType, requestQuestion, RequestWork, sameScope, type IndexName, type Request } from "./request.ts";
-import { buildReports, isValue, readTextNames, sameElement, setSize, textNames, type TextNames, type Value } from "./value.ts";
+import { ProbeWork } from "./internal/probe.ts";
+import { checkSlot } from "./internal/slot.ts";
+import { hasKeySetType, type IndexName } from "./request.ts";
+import { buildReports, textNames, type TextNames, type Value } from "./value.ts";
 
 export { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 
@@ -112,49 +111,15 @@ export function assembleReports(
   demands: Demands,
   meter: DemandsWork = new DemandsWork(),
 ): ProbeReports {
-  // Handles and meter: private brands only, before any caller field is read.
-  if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
-  if (!isDemands(demands)) throw new TypeError("expected Demands from compareDemands");
+  // The checks shared with the strict read: handles and meter, the index and exact key schema,
+  // the names, the product and count, then each position (./internal/slot.ts).
+  const { names: slot, keys: k, components: c, entries, value: vw } =
+    checkSlot("probe", index, keys, names, demands, meter, hasKeySetType);
   const pw = DemandsWork.probeMeter(meter);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
-  const rw = new RequestWork(vw);
-  ProbeWork.call(pw);
-
-  // The index and the exact key schema, even for zero keys.
-  if (!hasKeySetType(index, keys, vw)) throw new TypeError("the keys must be a Set of an exact key schema of the index");
-
-  // The names: the ceiling before any entry, then each entry once, then distinctness.
-  const slot = readTextNames(names, vw, pw);
-  const c = slot.length;
-
-  // The product before any allocation by it, then the count.
-  const k = setSize(keys);
-  if (k * c > MAX_REPORTS) throw new ExecutionLimit(`a probe reports more than ${MAX_REPORTS} demands`);
-  if (demandCount(demands) !== k * c) throw new TypeError("the comparison must hold exactly one demand per key and component");
-
-  // The positions: key i for component j at i × c + j.
   const codes = new Uint8Array(k * c);
-  const column: Request[] = new Array(c);
-  for (let i = 0; i < k; i += 1) {
-    for (let j = 0; j < c; j += 1) {
-      const d = i * c + j;
-      ProbeWork.position(pw);
-      const entry = demandAt(demands, d);
-      if (entry.mode !== "probe") throw new TypeError("a probe report needs a probe demand at every position");
-      const q = entry.request;
-      const question = requestQuestion(q);
-      if (question.index !== index) throw new TypeError("a demand asks another index");
-      ProbeWork.keyCheck(pw);
-      if (!sameElement(keys, i, question.key, vw)) throw new TypeError("a demand asks another key");
-      if (i === 0) {
-        column[j] = q;
-      } else {
-        ProbeWork.scopeCheck(pw);
-        if (!sameScope(column[j]!, q, rw)) throw new TypeError("a component changes its scope across keys");
-      }
-      const report = coverageReport(entry.coverage);
-      codes[d] = CODES[report.disposition] + report.qualification;
-    }
+  for (let d = 0; d < k * c; d += 1) {
+    const report = coverageReport(entries[d]!.coverage);
+    codes[d] = CODES[report.disposition] + report.qualification;
   }
 
   const built = buildReports(keys, slot, codes, vw);

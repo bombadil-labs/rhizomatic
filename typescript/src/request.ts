@@ -356,9 +356,23 @@ export function sameScope(a: Request, b: Request, meter: RequestWork = new Reque
  * without any key. An unknown index throws TypeError. A Set of bare Refs is not a Set of body keys.
  */
 export function hasKeySetType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): boolean {
+  return keySetResponseType(index, keys, meter) !== null;
+}
+
+/**
+ * The response type Set({key: R, value: V}) of the index for the exact key schema R of the
+ * checked key Set, or null when the keys have no such type (docs/alg2/3-23-strict.md). The same
+ * checks and work as hasKeySetType. An unknown index throws TypeError. A fresh type each call.
+ */
+export function keySetResponseType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): ValueType | null {
   if (typeof index !== "string" || !INDEXES.has(index)) throw new TypeError("expected one of the seven index names");
-  for (const schema of INDEXES.get(index)!.keys) if (hasType(keys, { kind: "set", of: schema }, meter)) return true;
-  return false;
+  const { keys: schemas, row } = INDEXES.get(index)!;
+  for (const schema of schemas) {
+    if (hasType(keys, { kind: "set", of: schema }, meter)) {
+      return { kind: "set", of: { kind: "record", fields: [["key", copyType(schema)], ["value", copyType(ROWS.get(row)!)]] } };
+    }
+  }
+  return null;
 }
 
 /** Fresh copies of every field. No returned array changes the request or a later inspection. */
