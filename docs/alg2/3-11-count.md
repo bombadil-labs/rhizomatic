@@ -1,6 +1,6 @@
 # 3.11 · Which acts did the reader count?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #303](https://github.com/bombadil-labs/rhizomatic/pull/303) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Count the supplied mapping acts for
 the question in [both lab rules](../../vectors/alg2/handoff.md#2-run-each-rule).
 Let a second reader find the acts, even when replacing one

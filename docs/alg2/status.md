@@ -2280,3 +2280,41 @@ and the new 73 octets and digests by hand encoding the fields.
 Result positions lead to requests [3,0,2,1]. The inverse
 [1,3,2,0] would explain z's zero with x's three rows. Require
 that fault to fail a named test.
+
+## 3.11 · Landed · Count supplied acts and trace each group
+
+[PR #303](https://github.com/bombadil-labs/rhizomatic/pull/303)
+landed as `90fd443c` with the tree of [green head `f7d2cde5`](https://github.com/bombadil-labs/rhizomatic/actions/runs/49800069242/job/153429597206).
+Opus 5.5 built [count](3-11-count.md). Astra shared the group
+index with match, join and attach and connected instructions
+26–29 by hand. The count includes a zero for an empty requested
+group. No request gives no row. An omitted relation fails binding.
+
+Astra and fresh reviewer Fable 5.2 passed 1,161 private tests
+and the same 101 claim cases on Node 24.0.0 and 24.14.0. On each
+version Astra checked 30,000 summaries and 8,000 earlier runs
+against direct grouping and the previous code respectively.
+Of the summaries, 1,076 had a permutation different from its
+inverse. Fable independently reproduced all ten §17 digests,
+checked 4,000 random summaries and compared 2,800 earlier runs.
+All 29 review mutations failed. Fable ran the whole summary
+test file per mutation despite the instruction to isolate each
+target. The 700 MB heap and 90 second limits held. Keep future
+mutation runs to individual named tests.
+
+**Lesson and order.** Swapping a for b keeps the same 220
+octets and the same group [0]. Only the retained input tells
+which act survived. Both thresholds now work with supplied acts,
+but we still stipulate whether the measurement exceeded the
+budget. Take the exact product at instruction 11 next. It is
+the last ordinary expression form missing in the two handoff
+programs. Keep the [inventory](inventory.md) questions about
+evidence and evaluation cost together. A rounded product can
+silently drop all the acts. Learn the cost of one exact product
+before choosing the order of other arithmetic and reducers.
+
+**Carry forward.** When revisiting summaries, test a missing
+key v followed by a hit w with groups [] and [4]. Isolate the
+grouping sort's shared allowance from the later lookup. Aggregate
+Text, byte and integer costs remain open. Reads, corrections,
+authority and running pinned programs stay in the Unit 3 exit.
