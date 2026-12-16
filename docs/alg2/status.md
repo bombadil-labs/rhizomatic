@@ -1681,3 +1681,42 @@ an inner case returns, supplied Options, computed and supplied
 Targets and the None payload at the node limit. Clarify the two
 counters in the brief. The active binder scan is bounded in depth
 but can repeat long name comparisons. Ask for its cost in the PR.
+
+## 3.4 · Typed outcomes can share a display
+
+[PR #296](https://github.com/bombadil-labs/rhizomatic/pull/296)
+merged at `34c587b2`. Its tree `2c2bf4be` matches the reviewed
+head `7ef37ac7`. Opus 5.5 added the seven forms and a per-check
+allowance for structural equality. A case checks its Option
+operand first, checks both arms and binds the name only in the
+Some arm. The chosen arm alone runs. The two display collisions
+involving "unmapped" and "non-text" preserve distinct typed answers.
+
+Astra checked 18,432 nested assignments per Node version against
+expected Option bytes and added tests for the last allowed root
+visit, membership and conditional arms. Five changes dropping
+the allowance failed the tests. Fable 5.2 gave MERGE in a fresh
+context. Its independent model agreed on 32,000 small programs
+and its 16 mutations all failed the tests. All 907 tests and 101
+portable cases passed on Node 24.0.0 and 24.14.0.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49767271984/job/153316766901).
+
+**Cost lessons.** Structural equality now stops before visit
+1,048,577 in one check. On a stop, `declarationNodes` can omit
+the unfinished type. Consult `typeNodes` for visits. Fable
+reproduced 8,001 comparisons at 126 active binders. Lengthening
+the names took the Text charge from 141,166 to 264,237,412
+octets. Aggregate Text and execution costs still matter before
+accepting untrusted programs. Pay for binding once per operation
+when applying the same rule to many rows.
+
+**What changes next.** The [two-tool example](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary)
+and the [handoff](../../vectors/alg2/handoff.md#2-run-each-rule)
+both select and project. The current expressions suffice to
+exercise those operations now. Move them ahead of arithmetic
+and collection construction. Projection to the display can merge
+a genuine Text answer with three misses. Keep the contributing
+input rows even when the output set stays fixed. This exercises
+the [inventory’s](inventory.md) questions about observers, loss
+of identity and query cost. Keep full Basis, support comparison
+and Replay in Unit 4. The Unit 3 exit stays unchanged.

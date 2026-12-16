@@ -16,14 +16,14 @@ as support. Two mappings can share a single author and measurement.
 A reader cannot reconstruct an unobserved interval from two endpoints.
 
 **Now on `alg2` · Unit 3 · Answer a bounded question.**
-A reader can now [build and test a whole key](vectors/alg2/relations.md#9-build-a-mapping-key-from-a-different-schema)
-from another tool’s row. The rule checks without any data.
-Changing the bindings changes the matches without changing the rule.
+A reader can [check a whole mapping key](vectors/alg2/relations.md#9-build-a-mapping-key-from-a-different-schema)
+and [distinguish three outcomes](vectors/alg2/relations.md#10-did-the-row-match-and-was-the-result-text)
+for one row. A missing mapping, a match without Text and a match
+with the literal Text "unmapped" remain different typed values.
 
-Next, what happens when the mapped result can have different
-types? Keep three outcomes distinct. The row can miss the mapping,
-match with a non-Text result, or match with Text, even empty Text.
-[3.4 · Target variants and options](docs/alg2/3-4-target-options.md) is agreed for implementation.
+Next, apply the rule to a supplied relation. Can a reader show
+which rows contributed when filtering changes the evidence but
+leaves every display value in place? The next brief is in preparation.
 
 ## Units and slices
 
@@ -38,7 +38,7 @@ and [decision record](docs/alg2/status.md) separate from this plan.
 | 1A · Prove the workflow · landed | Private TypeScript package and CI → [finite corrections](docs/alg2/02-first-witness.md) | Run the provisional subproblem against shared examples. Recheck it in unit 3. |
 | 1B · Exchange a signed claim · landed | [1B.1 Assertion bytes and Ref](docs/alg2/1b-1-assertion.md) → [1B.2 Signatures and authorship](docs/alg2/1b-2-proofs.md) → [1B.3 File exchange and evidence union](docs/alg2/1b-3-files.md) | Recover an exact signed claim after out-of-order delivery. Distinguish a co-signer, a missing body and a bad proof. |
 | [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) · landed locally | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → [2.3 AT JSON](docs/alg2/2-3-at-json.md) landed → [2.4 Bounded reply](docs/alg2/2-4-at-reply.md) landed → [2.5 Inline PDS trial](docs/alg2/2-5-local-pds.md) landed → [2.6 Signed claim with a blob](docs/alg2/2-6-signed-blob.md) landed → [2.7 Server size limits](docs/alg2/2-7-server-size.md) landed → [2.8 Media handling](docs/alg2/2-8-media.md) landed → [2.9 Inline reconciliation](docs/alg2/2-9-inline-retry.md) landed → [2.10 Blob repair](docs/alg2/2-10-blob-repair.md) landed | Recover the same file and signer evidence. Learn actual carrier limits early. |
-| 3 · Answer a bounded question | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → [3.2 Typed bytes](docs/alg2/3-2-typed-bytes.md) landed → [3.3 Row keys and predicates](docs/alg2/3-3-row-keys.md) landed → **3.4 Target variants and options** → remaining expressions and relations → indexed reads and coverage → discovery and corrections → pinned programs and calls → lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
+| 3 · Answer a bounded question | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → [3.2 Typed bytes](docs/alg2/3-2-typed-bytes.md) landed → [3.3 Row keys and predicates](docs/alg2/3-3-row-keys.md) landed → [3.4 Target variants and options](docs/alg2/3-4-target-options.md) landed → Filter and project supplied rows → remaining expressions and relations → indexed reads and coverage → discovery and corrections → pinned programs and calls → lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
 | 4 · Explain, compare and replay | Observations and support changes → invocation and Basis → file and AT member checks and exact offline export → recipient's policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
 | 5 · Give each lab a store | Native references and path proofs → head selection and recovery → scoped lab authority → three-account pilot | Rebuild each lab's view and distinguish a correction, deletion, replacement and outage. |
 | 6 · Hand it to a stranger | Clean install and public guide → unaided trial → resolve failures → release decision | An independent reader meets the preview test below. |

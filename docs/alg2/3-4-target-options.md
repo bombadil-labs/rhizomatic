@@ -1,6 +1,6 @@
 # 3.4 · Did the mapping miss, or did the tool return a Bool?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #296](https://github.com/bombadil-labs/rhizomatic/pull/296) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader uses the same checked rule
 on rows from a tool that returns a Target. Keep a missing mapping,
 a match without Text and a match with Text distinct. Pass the
