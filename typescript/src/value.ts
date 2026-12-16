@@ -2469,7 +2469,7 @@ export type OperationLinks =
     readonly pairs: [left: number, right: number][];
   };
 
-/** The retained match storage of one run, counted. */
+/** The retained key index and requests for match or join. Pair links are counted separately. */
 export interface MatchStorage {
   /** Left rows, one request each, hit or miss. */
   readonly requests: number;
@@ -3012,8 +3012,8 @@ function match(
  * result, from stored sizes only: the result type, one Set node, and for a left row of a payload
  * nodes requesting a group of g rows whose payloads sum to w, g × (1 + a) + w. Each group's g and
  * w are derived once, so sizing is O(m + n) after indexing. A shared row counts on every
- * appearance. The run stops as soon as the total exceeds MAX_NODES, before any pair, link or
- * output storage exists. Only then are the p pairs formed, in ascending left order and, within a
+ * appearance. The run stops as soon as the total exceeds MAX_NODES, before allocating pairs
+ * or their links. Only then are the p pairs formed, in ascending left order and, within a
  * group, in right input order: the order of the result Set, since a pair compares by left, then
  * right. Distinct position pairs differ in a whole field, so no sort or coalescing pass follows.
  * O(p) work and space for the output and its links.
@@ -3043,6 +3043,8 @@ function join(
   }
   let total = typeNodes(op.result) + 1;
   let count = 0;
+  // Remember one position per hit so the output pass skips misses even for a sparse join.
+  const hits: number[] = [];
   for (let i = 0; i < left.length; i += 1) {
     const g = requests[i]!;
     if (g < 0) continue;
@@ -3050,14 +3052,14 @@ function join(
     total += size * (1 + payloadNodes(leftTy, left[i]!)) + weights[g]!;
     resultLimit(total);
     count += size;
+    hits.push(i);
   }
   const output: P[] = new Array(count);
   const pairLeft: number[] = new Array(count);
   const pairRight: number[] = new Array(count);
   let j = 0;
-  for (let i = 0; i < left.length; i += 1) {
+  for (const i of hits) {
     const g = requests[i]!;
-    if (g < 0) continue;
     const a = payloadNodes(leftTy, left[i]!);
     for (let s = k.starts[g]!; s < k.starts[g + 1]!; s += 1) {
       const r = k.sorted[s]!;

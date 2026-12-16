@@ -119,8 +119,8 @@ function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRu
 type JoinLinks = { groups: (number | null)[]; pairs: [number, number][] };
 function links(r: OperationRun): JoinLinks {
   const l = r.links();
-  assert.equal(l.kind, "join");
-  return l as unknown as JoinLinks;
+  assert.ok(l.kind === "join");
+  return l;
 }
 function contributors(r: OperationRun): number[][] {
   const l = r.links();
@@ -328,6 +328,19 @@ describe("relations.md §13: which pairs produced the same answer", () => {
     assert.equal(r.input, SEVEN);
     assert.equal(r.rightInput, MNPQ);
     report(t, "join, initial", m, r);
+  });
+
+  test("reuse an individual pair with its own expanded size", () => {
+    const r = ran(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const wrap = checkExpression(someOf(param("pair")), undefined, [["pair", "value",
+      record(["left", ticketRow], ["right", mappingRow])]]);
+    assert.ok(wrap.ok);
+    // Pair type 16, pair payload 16 for (e,m) or 14 for (t,p), plus two Option nodes.
+    for (const [position, nodes] of [[0, 34], [5, 32]] as const) {
+      const m = new ExpressionWork();
+      assert.ok(runExpression(wrap.expression, undefined, [["pair", r.resultRow(position)]], m).ok);
+      assert.equal(m.constructedNodes, nodes);
+    }
   });
 
   test("project the join to left and to right: contributors trace both mappings", () => {
@@ -865,25 +878,25 @@ describe("evaluation order and shared allowances", () => {
   }
 
   test("512 rows per side spend exactly the executed allowance; one more row stops", () => {
-    // not(and(E,E) nine times from true): 1,024 occurrences per key.
-    const k = ["not", doubled(lit(TRUE), 9)];
+    // Tuple + row + two full trees of 511 occurrences = 1,024. The unique id in the row
+    // keeps the join one-to-one, so an exact fit can return all 512 pairs.
+    const tree = doubled(lit(TRUE), 8);
+    const k = ["tuple", [row, tree, tree]];
     const op = checkedOp(joinOf("A", "B", k, k), AB);
     const m = new ExpressionWork();
-    // (512 + 512) × 1,024 occurrences fit. The constant key then implies 262,144 pairs, so the
-    // size bound, not the executed allowance, stops the run before any pair.
-    assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(512)]], m), /result set exceeds/);
+    const args: Binding[] = [["A", ids(512)], ["B", ids(512)]];
+    assert.equal(ran(op, args, m).resultSize, 512);
     assert.equal(m.executed, MAX_OPERATION_STEPS);
-    assert.equal(m.pairs, 0);
+    assert.equal(m.pairs, 512);
     for (const [left, right] of [[512, 513], [513, 512]] as const) {
       const stop = new ExpressionWork();
-      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], stop), /executed occurrences/);
+      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], stop), ExecutionLimit);
+      assert.equal(stop.pairs, 0);
       assert.equal(stop.executed, MAX_OPERATION_STEPS, `${left} + ${right} stops with the allowance spent`);
     }
     // A shared meter keeps counting; each run has fresh allowances.
-    const shared = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(512)]], shared), /result set exceeds/);
-    assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(512)]], shared), /result set exceeds/);
-    assert.equal(shared.executed, 2 * MAX_OPERATION_STEPS);
+    assert.equal(ran(op, args, m).resultSize, 512);
+    assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
   });
 
   test("key evaluation, sorting and grouping share the component allowance with no left rows", () => {
