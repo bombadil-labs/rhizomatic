@@ -1,6 +1,6 @@
 # 3.20 · What can a failed request still reveal?
 
-**Proposed · awaits design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader has the archive's signed
 claim but lacks its response. Another request exposes a
 conflict with a body supplied for the failed request. Which
@@ -46,7 +46,8 @@ Use [coverage §§1–7](../../vectors/alg2/coverage.md),
    with identical evidence. Never use q alone to share a
    pin, lookup, claim or candidate pool. Each position gets
    an independent traversal. Reuse within a position follows
-   3.18. No cache across positions or calls.
+   3.18. No cache across positions or calls. The check
+   assumes a common clock and does not detect mixed clocks.
 3. Check the coverage at each position in input order.
    Apply all the [3.18 rules](3-18-coverage.md#one-decision-inside-a-probe),
    including which members are reached. For strict, check
@@ -59,9 +60,13 @@ Use [coverage §§1–7](../../vectors/alg2/coverage.md),
    established unavailability succeeds. Strict in that
    situation fails. Continue after semantic failures and
    disagreements through the last demand.
-4. Compare encountered bodies across **all** uses. Include
-   every accepted body at a demanded coverage address,
-   even a malformed observation or one lacking a proof.
+4. Compare encountered bodies across **all** uses. This
+   includes uses within one demand. When coverage fails,
+   also compare that demand's candidates with each other
+   and with its reached coverage bodies. No earlier check
+   has done so. Include every accepted body at a demanded
+   coverage address, even a malformed observation or one
+   lacking a proof.
    Exclude a wrong-address delivery there. Include every
    accepted strict candidate regardless of use or time.
    Equal bytes at one address agree. Unequal bytes at one
@@ -90,6 +95,14 @@ Use [coverage §§1–7](../../vectors/alg2/coverage.md),
    handles and malformed host inputs. Host errors and
    ExecutionLimit escape without a semantic decision.
 
+The internal joint step returns, on a semantic refusal as
+on success, one entry per position in input order. Each
+entry has the mode, the checked q, and the Coverage or its
+failure. A strict entry also has the IndividualResponse or
+its failure. A failed entry supplies no rows. The public
+entry point drops all entries on refusal. A host stop
+returns none.
+
 Use one implementation of each check. Factor private
 traversals as needed. In particular, passing only successful
 handles across the comparison loses failed evidence. Avoid
@@ -114,7 +127,10 @@ indexes, limits and evidence.
 
 Keep the individual ceilings. Add these inclusive limits
 for one call, fresh even on a reused meter. They bound
-private work only.
+private work only. Some individual maxima are intentionally
+unreachable here. A 16 MiB response leaves no room for q.
+With 4,096 strict candidates there is no room for coverage
+deliveries.
 
 | Total | Limit | Charge before |
 |---|---:|---|
@@ -146,7 +162,7 @@ only. No storage scan.
 ## Evidence for merge
 
 1. Independently derive [coverage §7](../../vectors/alg2/coverage.md#7-what-can-a-failed-request-still-reveal).
-   Confirm all eleven lengths and hashes. Run D and V in
+   Confirm all fourteen lengths and hashes. Run D and V in
    both orders with real author proofs. With Y2 expect two
    demands, one inventory, four lookups and verifications,
    five distinct body addresses, nine delivered candidates
@@ -154,9 +170,24 @@ only. No storage scan.
    through the strict result and U2 through the probe.
    Check all inventory variants. Also change a complete
    probe to qualification 0 with a different key and new
-   evidence. Compare 0 against 1 and 2 separately.
-2. Run every conflict case in §7 in both orders. Use the
-   real cross-demand comparison with an internal symbolic
+   evidence. Compare 0 against 1 and 2 separately. Put an
+   unrelated inventory between two disagreeing demands.
+   Check the same q under separate bindings with different
+   dispositions and, separately, different digests.
+
+   Through the internal step check three refusals.
+
+   - D with V under Y1 keeps D's row leading to A and V's
+     unavailable Coverage.
+   - D with V lacking J's proof keeps D's row and marks V's
+     coverage failed.
+   - D without H keeps D's Coverage and marks its response
+     failed, beside V's success.
+
+   The public call returns only the reason each time.
+2. Run every conflict case in §7, reversing demands or
+   candidate deliveries where possible. Use the real
+   joint comparison with an internal symbolic
    address only there, after local resolution. Require
    the original refusal without the collision where
    appropriate. Check exact reached addresses. Include
@@ -188,11 +219,15 @@ only. No storage scan.
    replies and returned copies, bad handles, nested calls,
    reused meters and an exception after a semantic failure.
 5. At each aggregate limit show an exact fit and one over.
-   Use missing pins for roster tests and split a member
-   total across two observations as in 3.18. For candidate
-   counts and octets use small empty entries or one refused
-   zero-filled delivery, splitting charges across strict
-   and coverage inputs. Check stops before the offending
+   Use missing pins for roster tests. For members use two
+   demands, each with one eligible list, of 1 and 65,535
+   absent Refs, then 1 and 65,536. Stop before following
+   the second list. Split candidate and octet totals across
+   at least two demands, and across strict and coverage
+   inputs. Every demand must stay within its individual
+   ceilings, so only the joint limit can stop the call.
+   Use small empty entries or one refused zero-filled
+   delivery for these. Check stops before the offending
    entries or copy. Split fraction work across demands.
    A candidate with numerator and denominator widths
    1,023 and 1,025 from 3.19 leaves one unit for H in D.
@@ -202,18 +237,26 @@ only. No storage scan.
 6. Show named failures for dropping encounters on failed
    coverage, skipping candidates without a response,
    ignoring a reached unauthenticated body, ending at the
-   first disagreement, lending a body across demands,
+   first disagreement, comparing bodies only between
+   different demands, discarding an individual success
+   after a joint refusal, lending a body across demands,
    reusing coverage by q alone, reading rows on a probe,
-   ignoring unavailable qualifications, treating unknown
-   as a wildcard, including cutoffs in inventory identity,
-   concatenating coordinates without boundaries, resetting
+   requiring one disposition or digest per q across
+   demands, ignoring unavailable qualifications, treating
+   unknown as a wildcard, including cutoffs in inventory
+   identity, concatenating coordinates without boundaries,
+   resetting any joint count between demands, resetting
    fraction work between demands and omitting each of
    the four value-to-key checks in §7. Run each small
    named test alone unchanged first. Then run only that
    test on its mutant in a disposable copy. Restore from a
    saved copy and compare each time. No large cases on
-   mutants. Bound inputs even without guards, time and
-   heap. Disable core dumps and use at most four workers.
+   mutants. For the reset mutants use small private test
+   ceilings on the same accounting path, with identical
+   ceilings for control and mutant. Never enlarge a limit
+   or expose a caller override. Keep inputs small even if
+   guards are missing. Bound time and heap. Disable core
+   dumps and use at most four workers.
    Follow branch npm safeguards. Run the private check
    and unchanged 101 claim cases on Node 24.0.0 and 24.14.0.
 

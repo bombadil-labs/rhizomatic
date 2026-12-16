@@ -383,17 +383,44 @@ coordinate payloads and different source and revision pairs.
 In another variation use V as a strict demand with a complete
 receipt for A's actual pointer at 0. Qualification 2 agrees
 with D. Qualification 1 gives `incomplete` even though both
-sets of rows are right.
+sets of rows are right. The pointers response for A is
+184 octets with digest
+`eb2b14e73c11aa4efa17ac76f3766ce22fc14aeb67657bf4c86e4119781513ae`.
+
+Ask D's question again as a probe under a different component
+name with its own pin. Ux is K's receipt [q, 2, null]. Yx is
+J's observation [q, K, 30, [Ux]], token in hex. D is complete
+and the probe is unavailable. Both report qualification 2.
+The joint check **passes** and keeps both reports. Change
+only the receipt in the probe to qualification 1, with fresh
+evidence, and it gives `incomplete`.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Ux | 206 | `33f26a74d6408cd188aac066ed86166c7e17275289129d86cd1b7ee4a1913d19` |
+| Yx | 278 | `1afce2cd7b6032f935622b6d8570f5835b5eb67021e82f0961dc2c4dbb778f3f` |
+
+Here q is D's exact request. The two names have independently
+authorized bindings with distinct trust choices. Keep each
+pin fixed within its binding.
+
+In a fresh run keep D and give the probe a complete receipt
+[q, 2, digest of E] for the [empty answer E](typed-bytes.md#3-the-body-index).
+Use a new observation by J, token 32 hex, and fresh proofs
+and pin. Both report complete. The joint check passes and keeps
+the digest of H for D and the digest of E for the probe.
+The probe supplies no rows. No comparison here establishes
+that both claims are true.
 
 ### How far does a conflict travel?
 
 Start again with D and V under Y2. For each symbolic case
-identify just the two named Refs in the comparison across
-demands. Keep every individual lookup, address and signature
-at its real Ref. Neither side alone has a collision. The
-symbolic comparison tests what happens **after** determining
-which bodies were encountered. It cannot supply a missing
-body or authorize a lookup.
+identify just the two named Refs in the joint comparison.
+Keep every individual lookup, address and signature at its
+real Ref. In the first table neither side alone has a
+collision. The symbolic comparison tests what happens
+**after** determining which bodies were encountered.
+It cannot supply a missing body or authorize a lookup.
 
 | Change | Pair compared at one address | Joint check |
 |---|---|---|
@@ -415,6 +442,14 @@ In the fifth, B fails the expected address check. In the
 sixth, B is an ordinary assertion at the demanded address.
 It cannot establish an observation, but it was encountered.
 In the tenth, a key naming A supplies no body.
+
+The same comparison applies inside one demand. Use D alone.
+
+| Change to D alone | Pair compared | Joint check |
+|---|---|---|
+| Omit K's proof on C | A and C | identity-conflict |
+| Remove D's pin | A and C | incomplete |
+| Remove D's pin, supply A and B | A and B | identity-conflict |
 
 Now use two strict demands. Take D and the partial pointers
 answer for B in §6 with its own coverage in a different

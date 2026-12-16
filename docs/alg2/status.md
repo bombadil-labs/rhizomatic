@@ -3000,7 +3000,7 @@ after that. This preserves the empty versus incomplete and
 snapshot questions from the [inventory](inventory.md) and
 keeps the Unit 3 exit unchanged.
 
-## 3.20 · Proposed for design review
+## 3.20 · Agreed for implementation
 
 [Identity and inventory across demands](3-20-demands.md)
 compares a fixed sequence. The caller identifies the demands
@@ -3030,3 +3030,22 @@ reached coverage deliveries and 5,032 for the supplied
 responses. The four inventories have distinct source names
 in this fixture. The actual comparison uses their source
 coordinates. A new name alone can never split an inventory.
+
+**Design review.** Fable 5.2 alone reviewed `8c556aa4`
+against `6ae2c67b` in a fresh context. Fable agreed with
+the route and required four amendments to the brief and
+cases. All four are adopted. Fable agreed that adoption
+suffices without another round.
+
+- Compare reached bodies even within one failed demand.
+- Keep separate reports on the same q under different
+  bindings. Agreement on qualification still applies.
+- Cross each joint limit while individual demands fit.
+- Check what later closure can still use internally after
+  a refusal. The public refusal carries only its reason.
+
+Astra independently encoded Ux, Yx and the strict pointers
+response at A, confirming 206, 278 and 184 octets and all
+three hashes. The cases also separate two complete reports
+on the same q. One commits to H and one to E. A probe's
+commitment alone supplies no row for the later comparison.
