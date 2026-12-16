@@ -15,7 +15,7 @@ in support observable even when the answer stays fixed. State what counts
 as support. Two mappings can share a single author and measurement.
 A reader cannot reconstruct an unobserved interval from two endpoints.
 
-**Now on `alg2` · 1B.3 · Exchange one signed claim.**
+**Now on `alg2` · [1B.3 · Exchange one signed claim](docs/alg2/1b-3-files.md).**
 The [specification](spec/alg2/README.md) and [offline handoff](vectors/alg2/handoff.md)
 have passed [design review](docs/alg2/validation.md). The private TypeScript
 witness can identify an assertion, sign it and distinguish its author's
