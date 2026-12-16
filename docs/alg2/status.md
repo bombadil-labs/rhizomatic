@@ -3245,3 +3245,44 @@ The caller supplies a common clock across columns and
 assigns names even when two demands at one key have
 identical coordinates. Include an empty Text name and
 a separate denominator-only key mismatch in the tests.
+
+## 3.22 · Probe reports landed
+
+[PR #314](https://github.com/bombadil-labs/rhizomatic/pull/314)
+merged as `c2888636`. Tree `1e7a467e` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49896032148/job/153769448819)
+`5fa9ee00` against `fdf4947e`. Opus 5.5 built the assembly.
+Astra found that the lower-level builder alone could wrap a
+128-level Set into a 129-level result. The new test failed
+before the fix. Check the depth and the actual extent of
+the input even when another entry point limits both. Count
+name comparisons on refusal too.
+
+- Typecheck, 1,852 tests and 101 unchanged claims passed
+  on Node 24.0.0 and 24.14.0. Astra compared 320 cases
+  with a separate Python model, including every disposition
+  pattern for both slot orders. All 2,123 rows agreed on
+  bytes, positions, projected groups and node counts.
+- Opus caught the 11 named mutations after changing a case
+  where overwriting a link with zero preserved its value.
+  Astra caught seven targeted mutations. Fable 5.2 alone
+  reviewed the full head in a fresh context and agreed to
+  merge. The reviewer reproduced all 13 lengths and hashes,
+  matched 60 cases with 333 rows and caught 27 mutations.
+  The two model drivers used the shared fixture signer.
+- A component name and a common clock across columns still
+  come from the caller. Equal coordinates can hide a swap.
+  The retained position count excludes one name reference
+  per component. Test early failures with a names array
+  that throws before reusing this boundary.
+
+**Order.** Next assemble one strict read over a passed
+comparison. Share the key and column checks. A passed
+comparison alone can still hold a partial answer. Run the
+implied-row check before union, so a second component
+cannot fill in a provable omission. Keep each zero-row
+decision even if another component has a hit. This gives
+discovery a testable account of one read. Acquisition,
+recursive exploration through individual successes and
+comparison with earlier instructions remain separate.
+The Unit 3 exit is unchanged.

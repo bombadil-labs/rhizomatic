@@ -1,6 +1,6 @@
 # 3.22 · Who reported that the answer was available?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #314](https://github.com/bombadil-labs/rhizomatic/pull/314) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader has six signed reports and
 no response rows. Can they tell which component reported
 unavailability, which issuers spoke or stayed silent, and
