@@ -84,8 +84,9 @@ export class ValueWork {
   get comparisons() { return this.#comparisons; }
   /** Value components visited inside those comparisons, the compared elements included. */
   get components() { return this.#components; }
-  /** Text and byte octets examined, encoded or copied. A buffer or string repeated within one
-   * construction is checked and copied once; its appearances are charged as nodes. */
+  /** Text charges UTF-8 widths on each validation and on both sides through the last
+   * scalar compared. An unpaired surrogate charges its two input bytes. For byte arrays
+   * count each snapshot once per construction and one unit per compared position. */
   get octets() { return this.#octets; }
   /** Integer magnitude octets measured at construction and width products of Number comparisons. */
   get widths() { return this.#widths; }
@@ -142,23 +143,20 @@ type Ty =
   | { readonly k: typeof OPTION | typeof LIST | typeof SET; readonly of: Ty }
   | {
       readonly k: typeof RECORD;
-      /** Names in ascending unsigned UTF-8 order, their octets and their types. */
+      /** Names in ascending unsigned UTF-8 order and their corresponding types. */
       readonly names: readonly string[];
-      readonly utf8: readonly Uint8Array[];
       readonly types: readonly Ty[];
-      readonly index: ReadonlyMap<string, number>;
     }
   | { readonly k: typeof TUPLE; readonly types: readonly Ty[] };
 
-interface Txt { readonly s: string; readonly u: Uint8Array }
 interface Num { readonly n: bigint; readonly d: bigint; readonly wn: number; readonly wd: number }
 interface Int { readonly z: bigint; readonly w: number }
-interface Byt { readonly media: Txt; readonly contents: Uint8Array }
+interface Byt { readonly media: string; readonly contents: Uint8Array }
 interface Occ { readonly address: Uint8Array; readonly position: Int }
 interface Tgt { readonly v: number; readonly p: P }
 interface Some { readonly some: P }
 const NONE: unique symbol = Symbol("None");
-type P = boolean | Num | Txt | Byt | Int | Uint8Array | readonly Txt[] | Occ | Tgt | typeof NONE | Some | readonly P[];
+type P = boolean | Num | string | Byt | Int | Uint8Array | readonly string[] | Occ | Tgt | typeof NONE | Some | readonly P[];
 
 const SCALARS: readonly Ty[] = Array.from({ length: 11 }, (_, k) => Object.freeze({ k }));
 
@@ -195,12 +193,14 @@ export class Value {
 /** An invalid type or input, thrown inside construction and caught at the boundary. */
 class Invalid {}
 
-const utf8 = new TextEncoder();
+/** Width of a Unicode scalar in UTF-8. */
+function utf8Width(cp: number): number {
+  return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+}
 
 /** State of one construction: the meter, the path of open inputs and the per-call copies. */
 class Build {
   readonly path = new Set<object>();
-  readonly texts = new Map<string, Txt>();
   readonly buffers = new Map<Uint8Array, Uint8Array>();
   readonly m: ValueWork;
   constructor(m: ValueWork) {
@@ -228,18 +228,22 @@ class Build {
     this.path.delete(input);
   }
 
-  /** Well-formed text, encoded once per distinct string in this construction. */
-  text(value: unknown): Txt {
+  /** Retain immutable strings directly. Content-keyed caches can do quadratic work
+   * on long, equal-length strings. Encoding every appearance would multiply storage. */
+  text(value: unknown): string {
     if (typeof value !== "string") throw new Invalid();
-    const seen = this.texts.get(value);
-    if (seen !== undefined) return seen;
-    ValueWork.octets(this.m, value.length);
-    if (!value.isWellFormed()) throw new Invalid();
-    const u = utf8.encode(value);
-    ValueWork.octets(this.m, u.length);
-    const t = Object.freeze({ s: value, u });
-    this.texts.set(value, t);
-    return t;
+    let octets = 0;
+    for (let i = 0; i < value.length;) {
+      const cp = value.codePointAt(i)!;
+      if (cp >= 0xd800 && cp <= 0xdfff) {
+        ValueWork.octets(this.m, octets + 2);
+        throw new Invalid();
+      }
+      octets += utf8Width(cp);
+      i += cp > 0xffff ? 2 : 1;
+    }
+    ValueWork.octets(this.m, octets);
+    return value;
   }
 
   /** A private copy, taken once per buffer object in this construction. */
@@ -352,13 +356,13 @@ function checkType(b: Build, input: unknown, level: number): Ty {
 }
 
 function emptyRecord(): Ty {
-  return Object.freeze({ k: RECORD, names: [], utf8: [], types: [], index: new Map() });
+  return Object.freeze({ k: RECORD, names: [], types: [] });
 }
 
 function checkRecordType(b: Build, fields: unknown, level: number): Ty {
   const { items, count } = sequence(b, fields);
   b.enter(items);
-  const entries: { name: Txt; type: Ty }[] = [];
+  const entries: { name: string; type: Ty }[] = [];
   for (let i = 0; i < count; i += 1) {
     const pair = items[i];
     if (!Array.isArray(pair)) throw new Invalid();
@@ -370,19 +374,29 @@ function checkRecordType(b: Build, fields: unknown, level: number): Ty {
     entries.push({ name, type });
   }
   b.leave(items);
-  entries.sort((x, y) => compareOctets(b.m, x.name.u, y.name.u));
-  const index = new Map<string, number>();
-  for (let i = 0; i < entries.length; i += 1) {
-    if (i > 0 && compareOctets(b.m, entries[i - 1]!.name.u, entries[i]!.name.u) === 0) throw new Invalid();
-    index.set(entries[i]!.name.s, i);
+  entries.sort((x, y) => compareText(b.m, x.name, y.name));
+  for (let i = 1; i < entries.length; i += 1) {
+    if (compareText(b.m, entries[i - 1]!.name, entries[i]!.name) === 0) throw new Invalid();
   }
   return Object.freeze({
     k: RECORD,
-    names: Object.freeze(entries.map((e) => e.name.s)),
-    utf8: Object.freeze(entries.map((e) => e.name.u)),
+    names: Object.freeze(entries.map((e) => e.name)),
     types: Object.freeze(entries.map((e) => e.type)),
-    index,
   });
+}
+
+/** Search the checked schema in the same order used to sort its fields. */
+function fieldIndex(m: ValueWork, names: readonly string[], name: string): number {
+  let lo = 0;
+  let hi = names.length;
+  while (lo < hi) {
+    const mid = lo + ((hi - lo) >> 1);
+    const c = compareText(m, name, names[mid]!);
+    if (c === 0) return mid;
+    if (c < 0) hi = mid;
+    else lo = mid + 1;
+  }
+  throw new Invalid();
 }
 
 function checkValue(b: Build, ty: Ty, input: unknown): P {
@@ -447,10 +461,8 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
         if (!Array.isArray(pair)) throw new Invalid();
         b.enter(pair);
         if (pair.length !== 2) throw new Invalid();
-        const name = pair[0];
-        // A name equal to a declared one is well-formed; any other name is refused.
-        const at = typeof name === "string" ? r.index.get(name) : undefined;
-        if (at === undefined || seen[at] === 1) throw new Invalid();
+        const at = fieldIndex(b.m, r.names, b.text(pair[0]));
+        if (seen[at] === 1) throw new Invalid();
         seen[at] = 1;
         out[at] = checkValue(b, r.types[at]!, pair[1]);
         b.leave(pair);
@@ -500,7 +512,7 @@ function scalar(b: Build, k: number, input: unknown): P {
       return b.text(f.value);
     case "bytes": {
       const media = b.text(f.media);
-      if (media.s === "") throw new Invalid();
+      if (media === "") throw new Invalid();
       return Object.freeze({ media, contents: b.bytes(f.contents) });
     }
     case "time":
@@ -600,11 +612,11 @@ function scalarOrder(m: ValueWork, k: number, a: P, b: P): number {
     case "number":
       return numberOrder(m, a as Num, b as Num);
     case "text":
-      return compareOctets(m, (a as Txt).u, (b as Txt).u);
+      return compareText(m, a as string, b as string);
     case "bytes": {
       const x = a as Byt;
       const y = b as Byt;
-      return compareOctets(m, x.media.u, y.media.u) || compareOctets(m, x.contents, y.contents);
+      return compareText(m, x.media, y.media) || compareOctets(m, x.contents, y.contents);
     }
     case "time":
       return intOrder(m, a as Int, b as Int);
@@ -613,10 +625,10 @@ function scalarOrder(m: ValueWork, k: number, a: P, b: P): number {
     case "key":
       return compareOctets(m, a as Uint8Array, b as Uint8Array);
     case "external": {
-      const x = a as readonly Txt[];
-      const y = b as readonly Txt[];
+      const x = a as readonly string[];
+      const y = b as readonly string[];
       for (let i = 0; i < 3; i += 1) {
-        const c = compareOctets(m, x[i]!.u, y[i]!.u);
+        const c = compareText(m, x[i]!, y[i]!);
         if (c !== 0) return c;
       }
       return 0;
@@ -653,7 +665,28 @@ function crossWidth(p: number, q: number): number {
   return p * q;
 }
 
-/** Unsigned octet order, proper prefix first: also the scalar order of UTF-8 Text. */
+/**
+ * UTF-8 preserves Unicode scalar order. Equal scalars occupy the same number of
+ * UTF-16 units, so both strings advance together until the first difference.
+ */
+function compareText(m: ValueWork, a: string, b: string): number {
+  const end = Math.min(a.length, b.length);
+  let prefix = 0;
+  for (let i = 0; i < end;) {
+    const x = a.codePointAt(i)!;
+    const y = b.codePointAt(i)!;
+    if (x !== y) {
+      ValueWork.octets(m, 2 * prefix + utf8Width(x) + utf8Width(y));
+      return sign(x - y);
+    }
+    prefix += utf8Width(x);
+    i += x > 0xffff ? 2 : 1;
+  }
+  ValueWork.octets(m, 2 * prefix);
+  return sign(a.length - b.length);
+}
+
+/** Unsigned octet order, proper prefix first. */
 function compareOctets(m: ValueWork, a: Uint8Array, b: Uint8Array): number {
   const n = Math.min(a.length, b.length);
   let i = 0;
@@ -677,7 +710,7 @@ function typeEqual(m: ValueWork, a: Ty, b: Ty): boolean {
       const y = b as Extract<Ty, { k: typeof RECORD }>;
       if (x.names.length !== y.names.length) return false;
       for (let i = 0; i < x.names.length; i += 1) {
-        if (compareOctets(m, x.utf8[i]!, y.utf8[i]!) !== 0) return false;
+        if (compareText(m, x.names[i]!, y.names[i]!) !== 0) return false;
         if (!typeEqual(m, x.types[i]!, y.types[i]!)) return false;
       }
       return true;
@@ -808,9 +841,9 @@ function showScalar(k: number, p: P, copy: CopyBytes): Target {
     case "number":
       return { kind: "number", numerator: (p as Num).n, denominator: (p as Num).d };
     case "text":
-      return { kind: "text", value: (p as Txt).s };
+      return { kind: "text", value: p as string };
     case "bytes":
-      return { kind: "bytes", media: (p as Byt).media.s, contents: copy((p as Byt).contents) };
+      return { kind: "bytes", media: (p as Byt).media, contents: copy((p as Byt).contents) };
     case "time":
       return { kind: "time", microseconds: (p as Int).z };
     case "entity":
@@ -820,8 +853,8 @@ function showScalar(k: number, p: P, copy: CopyBytes): Target {
     case "key":
       return { kind: "key", key: copy(p as Uint8Array) };
     case "external": {
-      const [scheme, locator, version] = p as readonly Txt[];
-      return { kind: "external", scheme: scheme!.s, locator: locator!.s, version: version!.s };
+      const [scheme, locator, version] = p as readonly string[];
+      return { kind: "external", scheme: scheme!, locator: locator!, version: version! };
     }
     case "occurrence":
       return {

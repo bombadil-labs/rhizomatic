@@ -759,3 +759,66 @@ describe("checked values at the JavaScript boundary", () => {
     limit(list(num), [N(x, x + 1n), N(1)], meter);
   });
 });
+
+describe("text work without string-keyed tables", () => {
+  // Each pair shares the first 16,383 ASCII octets. The final scalar decides.
+  const count = 64;
+  const width = 16_384;
+  const prefix = "x".repeat(width - 1);
+  const names = Array.from({ length: count }, (_, i) => prefix + String.fromCharCode(33 + i));
+
+  test("long distinct Text costs one validation per appearance, plus the set comparisons", () => {
+    const rows = names.map(T);
+    const plain = new ValueWork();
+    make(list(text), rows, plain);
+    assert.equal(plain.octets, count * width);
+    assert.equal(plain.comparisons, 0);
+
+    const work = new ValueWork();
+    const s = make(set(text), rows.slice().reverse(), work);
+    assert.deepEqual(inspectValue(s).value, rows);
+    assert.ok(work.comparisons <= count * 7);
+    assert.equal(work.octets, (count + 2 * work.comparisons) * width);
+  });
+
+  test("long field names charge the schema sort and each bounded lookup", () => {
+    const type = record(...names.map((name): [string, Ty] => [name, bool]));
+    const rows = names.map((name, i) => [name, B(i % 2 === 0)]);
+    const work = new ValueWork();
+    const checked = make(type, rows.slice().reverse(), work);
+    assert.deepEqual(inspectValue(checked).value, rows);
+    // Isolate schema validation, sorting and duplicate checks with an empty list.
+    const schema = new ValueWork();
+    make(list(type), [], schema);
+    assert.ok(schema.octets >= (count + 2 * (count - 1)) * width);
+    assert.ok(schema.octets <= (count + 2 * count * 7) * width);
+    // Validate every supplied name once and compare both sides of each probe.
+    const lookups = work.octets - schema.octets;
+    assert.ok(lookups >= count * 3 * width, String(lookups));
+    assert.ok(lookups <= count * (1 + 2 * 7) * width, String(lookups));
+  });
+
+  test("one shared large string is charged on every appearance", () => {
+    const row = T("x".repeat(65_536));
+    const work = new ValueWork();
+    const v = make(list(text), Array(128).fill(row), work);
+    assert.equal(work.octets, 128 * 65_536);
+    assert.equal(work.valueNodes, 129);
+    assert.equal((inspectValue(v).value as unknown[]).length, 128);
+  });
+
+  test("validation charges a malformed field name through the unpaired surrogate", () => {
+    const work = new ValueWork();
+    const result = makeValue(record(["a", bool]), [["é\u{10000}\ud800x", B(true)]], work);
+    assert.deepEqual(result, { ok: false, reason: "invalid-value" });
+    assert.equal(work.octets, 1 + 2 + 4 + 2);
+  });
+
+  test("comparison charges through the first unequal scalar in both strings", () => {
+    const work = new ValueWork();
+    const a = make(text, T("aé界\u{10000}x"));
+    const b = make(text, T("aé界\uE000y"));
+    assert.deepEqual(compareValues(a, b, work), { ok: true, order: "greater" });
+    assert.equal(work.octets, 2 * (1 + 2 + 3) + 4 + 3);
+  });
+});
