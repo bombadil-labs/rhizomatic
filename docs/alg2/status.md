@@ -3094,11 +3094,11 @@ and read results. Keep recursive acquisition and the first
 instruction exposing a contradiction for later. The Unit 3
 exit and the requirement to refuse missing evidence stand.
 
-## 3.21 · Proposed for design review
+## 3.21 · Agreed for implementation
 
 [Implied rows](3-21-implied.md) checks a successful fixed
-sequence from 3.20. A missed answer at archive question
-17 can agree with a delivery of unused m. Ask for m's
+sequence from 3.20. An explicit empty answer at archive
+question 17 can agree with a delivery of unused m. Ask for m's
 Header in that same view and the reader can now prove
 the omission. The distinction follows from which bodies
 actually support rows. The same qualification comparison
@@ -3132,5 +3132,22 @@ the 3.20 byte ceiling bounds the total by 2,396,745 even
 before other fields. One body with 65,536 copies of A's
 pointer occupies 458,827 octets. A Header can establish
 all those positions even though the implied pointers set
-exceeds the witness's node limit. The proposed test needs
+exceeds the witness's node limit. The test needs
 only the Header and a received empty set.
+
+**Design review.** Fable 5.2 alone reviewed `3e4c7da4`
+against `e833ddaa` in a fresh context. Fable agreed with
+the route and the 3.21 brief and cases without conditions.
+The independent encoder reproduced all 15 lengths and
+hashes. Of the 525 agreeing T cases, 15 had no remaining
+witness. Fable also compared full set equality with the
+counting rule on 40,000 generated cases across two scopes
+and six indexes. All agreed. Location had separate fixed
+cases.
+
+**Carry forward.** Success returns the original Demands
+handle. Its type alone cannot establish that this check
+ran. Read assembly must call the check or require a new
+handle that records success. Report the host cost of
+long equal-length keys separately from the number of
+lookups. Keep the common clock as a caller premise.

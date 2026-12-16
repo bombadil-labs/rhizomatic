@@ -1,6 +1,6 @@
 # 3.21 · Which missing rows can a reader prove?
 
-**Proposed · awaits design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. At Withdraw the archive commits
 to zero incoming negations of n. Someone also delivers m,
 which negates n. When can a second reader prove a row is
