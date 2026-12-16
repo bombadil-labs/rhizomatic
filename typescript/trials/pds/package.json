@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
-    "test": "node --max-old-space-size=512 --test --test-concurrency=4 \"test/*.test.ts\"",
+    "test": "node --max-old-space-size=512 --test --test-concurrency=4 test/isolation.test.ts && /bin/sh test/controls.sh",
     "check": "npm run typecheck && npm test",
     "mutations": "node --max-old-space-size=512 test/mutations.ts",
     "trial": "node --max-old-space-size=512 src/outer.ts"

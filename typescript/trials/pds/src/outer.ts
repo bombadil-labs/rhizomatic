@@ -95,6 +95,11 @@ async function run(index: number, opts: Options): Promise<RunResult> {
     if (stdout.length < 4 * 1_048_576) stdout += chunk;
   });
   let stderr = "";
+  // A missing or unusable unshare emits error followed by close. Keep
+  // waiting for close so the same cleanup runs even if no child started.
+  child.on("error", (error: NodeJS.ErrnoException) => {
+    stderr = `unshare failed (${error.code ?? "unknown"})`;
+  });
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
     // unshare, sh and the inner process write no secret. The PDS's own output never reaches here.
     stderr = (stderr + chunk).slice(-2048);

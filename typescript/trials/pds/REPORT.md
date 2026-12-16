@@ -1,7 +1,7 @@
 # Run report · trial 2.5
 
-Recorded on 2026-12-15 by Opus 5.5 on the owner's Linux machine (WSL2,
-kernel 6.18). The base is `alg2` at `88192cfb`. The report contains no
+Opus 5.5 recorded the two service runs on 2026-12-15 on Linux (WSL2,
+kernel 6.18). Astra repeated the trial and extended the controls. The base is `alg2` at `88192cfb`. The report contains no
 token, password, private key or raw account response. The DIDs below
 belong to accounts that were destroyed with their runs.
 
@@ -115,10 +115,17 @@ verifications 6.
 
 ## Controls and mutations
 
-`npm test` exit 0: 24 tests, 24 pass. 22 are the control table,
-through the trial's own client and a local control server on
-127.0.0.1. The other 2 are the host refusal and the forced timeout. The
-deadline cases wait for the real 10-second deadline.
+All 28 tests passed with exit 0. The 25 HTTP controls use the trial
+client and an isolated loopback server. The other three check direct
+host invocation of both entry points and forced timeout cleanup.
+The deadline cases wait for the real 10-second deadline.
+
+Astra reproduced three false successes before the header fixes. The
+client accepted a half-quoted charset and conflicting content types.
+Node also hid a content encoding after 1,000 short headers. All three
+controls now fail the transfer before delivery. A separate probe with
+a missing unshare executable left a temporary directory behind. After
+handling the launch error, the same probe exited 1 and removed it.
 
 | Control | Observed |
 |---|---|
@@ -128,6 +135,7 @@ deadline cases wait for the real 10-second deadline.
 | Dripping body | `deadline` after about 10.0 s, 1 request |
 | Headers above 16 KiB | `header-overflow` |
 | Short body, no response, redirect, wrong media type, gzip, 203 with valid bytes | `incomplete`, `deadline`, `status`, `media-type`, `content-encoding`, `status`. 1 request each, no follow-up. |
+| Half-quoted charset, two content types, late gzip header | Two media type failures and one content encoding failure |
 | Repeated `value`, wrong URI | Reply `unavailable` |
 | Duplicate `data` inside the record | `invalid-record` |
 | P alone while A's read fails | P pending, 1 gap, no file |

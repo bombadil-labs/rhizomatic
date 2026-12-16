@@ -90,9 +90,10 @@ function apply(dir: string, m: Mutation): void {
 
 function controls(dir: string): { exit: number | null; failed: string[]; timedOut: boolean } {
   const run = spawnSync(
-    process.execPath,
-    ["--max-old-space-size=512", "--test", "--test-concurrency=4", "--test-reporter=tap", "test/controls.test.ts"],
-    { cwd: dir, env: {}, encoding: "utf8", timeout: TIMEOUT_MS, maxBuffer: 16 * 1_048_576 },
+    "/bin/sh",
+    ["test/controls.sh"],
+    { cwd: dir, env: { PATH: process.env.PATH }, encoding: "utf8", timeout: TIMEOUT_MS,
+      killSignal: "SIGKILL", maxBuffer: 16 * 1_048_576 },
   );
   const failed = [...run.stdout.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((m) => m[1]!.trim());
   return { exit: run.status, failed, timedOut: run.error !== undefined };

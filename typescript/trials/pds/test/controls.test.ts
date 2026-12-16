@@ -7,12 +7,14 @@
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { describe, test } from "node:test";
+import { checkIsolation } from "../src/isolation.ts";
 import { checkFixture, K, type Member } from "../src/fixture.ts";
 import { DEADLINE_MS, MAX_BODY, request } from "../src/http.ts";
 import { createRecord, readRecord, recover, type Read, type Session } from "../src/xrpc.ts";
 import { COLLECTION } from "../src/witness.ts";
 import { chunk, chunkedHead, JSON_HEADERS, LAST_CHUNK, startControl, whole, type Responder } from "./control.ts";
 
+assert.ok((await checkIsolation()).ok, "controls require isolated loopback");
 const fx = checkFixture();
 const FIRST = "did:plc:controlfirstaaaaaaaaaaaa";
 const SECOND = "did:plc:controlsecondaaaaaaaaaaa";
@@ -162,6 +164,24 @@ describe("transport failures supply no delivery and no follow-up request", () =>
       "status",
     ],
     ["wrong media type", (_, s) => s.end(whole("200 OK", { "Content-Type": "text/plain" }, valid)), "media-type"],
+    [
+      "unmatched quote in the charset",
+      (_, s) => s.end(whole("200 OK", { "Content-Type": 'application/json; charset="utf-8' }, valid)),
+      "media-type",
+    ],
+    [
+      "two conflicting Content-Type fields",
+      (_, s) => s.end(whole("200 OK", { ...JSON_HEADERS, "content-type": "text/plain" }, valid)),
+      "media-type",
+    ],
+    [
+      "a content encoding after 1000 short headers within the byte limit",
+      (_, s) => {
+        const extra = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`X${i}`, "a"]));
+        s.end(whole("200 OK", { ...JSON_HEADERS, ...extra, "Content-Encoding": "gzip" }, valid));
+      },
+      "content-encoding",
+    ],
     [
       "compressed response",
       (_, s) => s.end(whole("200 OK", { ...JSON_HEADERS, "Content-Encoding": "gzip" }, gzipSync(valid))),

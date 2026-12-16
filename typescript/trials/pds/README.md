@@ -1,7 +1,7 @@
 # Trial 2.5 · Recover the inline claim through a disposable local PDS
 
 The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md).
-It is not a package, not a client API and not part of the witness or its CI.
+This private package runs separately from the witness and its CI.
 It imports the witness from `../../src`. The witness does not import it.
 
 One run writes P, then A, to a first repository, and A again to a
@@ -61,7 +61,7 @@ above, without the prebuild download. The protobufjs 7.6.6
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | The trial-specific typecheck: `src/`, `test/` and the witness modules they import |
-| `npm test` | The control table against a local control server, the host refusal and the forced timeout cleanup |
+| `npm test` | The control table on isolated loopback, both host refusals and the forced timeout cleanup |
 | `npm run trial -- --runs 2` | Two independent runs from empty state. Add `--report <file>` for the full JSON |
 | `npm run mutations` | The four named mutations, each in a disposable copy outside the repository |
 
@@ -84,8 +84,9 @@ enforced outside the namespace. At the limit the outer process sends
 SIGTERM to unshare, then SIGKILL 5 seconds later. When unshare dies,
 `--kill-child` kills the first process of the namespace. The kernel
 then kills every other process in the PID namespace. After unshare
-exits for any reason, the outer process deletes the directory. It then
-looks for any process whose command line still names that directory.
+exits, the outer process checks for processes whose command lines still
+name the run directory, then deletes the directory. A failed launch
+also runs this cleanup.
 
 Before `src/inner.ts` starts any service, `src/isolation.ts` checks
 the network namespace of its own process. Every condition below must
@@ -100,6 +101,13 @@ hold:
 interfaces of the host. If any check fails, inner.ts exits 3 with no
 service started. This is what happens when inner.ts runs directly on
 the host.
+
+The PDS entry point repeats the isolation check before reading its
+settings. The scripted HTTP controls and their mutation runs start in
+fresh namespaces through `test/controls.sh` and check isolation before
+listening. The response parser enforces the 16 KiB header cap while
+reading all fields, so late encoding headers cannot disappear. A
+successful response requires a single JSON content type.
 
 The namespace isolates the network only. The processes can still
 read and write the owner's files.

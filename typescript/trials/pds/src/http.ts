@@ -44,7 +44,7 @@ export type Transport =
       readonly failure: TransportFailure;
       /** The HTTP status, when a response head arrived. */
       readonly status: number | null;
-      /** A complete bounded body for a non-200 response or a wrong media type, else null. */
+      /** A complete bounded body for a non-200 response, else null. */
       readonly body: Uint8Array | null;
       readonly sent: number;
     };
@@ -62,7 +62,7 @@ export interface Request {
   readonly deadlineMs?: number;
 }
 
-const JSON_TYPE = /^application\/json(?:\s*;\s*charset\s*=\s*"?utf-8"?)?\s*$/i;
+const JSON_TYPE = /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?[ \t]*$/i;
 
 /** True when the media type is application/json with at most a UTF-8 charset parameter. */
 export function jsonMedia(value: string | undefined): boolean {
@@ -107,6 +107,9 @@ export function request(req: Request): Promise<Transport> {
       insecureHTTPParser: false,
       setHost: true,
     });
+    // The byte cap bounds the entire head. Node's separate field count
+    // would silently discard late headers, including Content-Encoding.
+    outgoing.maxHeadersCount = 0;
     // The absolute deadline covers connection, head and every body octet.
     const timer = setTimeout(() => fail("deadline"), req.deadlineMs ?? DEADLINE_MS);
 
@@ -136,7 +139,8 @@ export function request(req: Request): Promise<Transport> {
         if (!res.complete) return fail("incomplete");
         const body = new Uint8Array(Buffer.concat(chunks, received));
         if (status !== 200) return fail("status", body);
-        if (!jsonMedia(res.headers["content-type"])) return fail("media-type", body);
+        const types = res.headersDistinct["content-type"];
+        if (types?.length !== 1 || !jsonMedia(types[0])) return fail("media-type");
         finish({ ok: true, status: 200, body, sent });
       });
     });

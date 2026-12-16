@@ -12,6 +12,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkFixture, K, type Fixture } from "./fixture.ts";
 import { request } from "./http.ts";
 import { checkIsolation } from "./isolation.ts";
@@ -131,24 +132,26 @@ function startPds(dir: string): ChildProcess {
   writeFileSync(file, JSON.stringify({ ...settings, ...secrets }), { mode: 0o600, flag: "wx" });
   const child = spawn(
     process.execPath,
-    ["--max-old-space-size=768", new URL("./service.ts", import.meta.url).pathname, file, dir],
+    ["--max-old-space-size=768", fileURLToPath(new URL("./service.ts", import.meta.url)), file, dir],
     { env: { TMPDIR: join(dir, "tmp"), HOME: join(dir, "tmp") }, stdio: ["ignore", "pipe", "pipe"] },
   );
-  // The service's output stays in memory and is never printed; only its first line is matched.
-  child.stdout!.setEncoding("utf8");
+  // Drain both pipes without printing service logs or letting them stall the server.
+  child.stdout!.resume();
   child.stderr!.resume();
   return child;
 }
 
 async function waitHealthy(child: ChildProcess): Promise<number> {
-  const start = Date.now();
+  const start = performance.now();
+  const deadline = start + STARTUP_MS;
   let exited = false;
   child.once("exit", () => (exited = true));
-  while (Date.now() - start < STARTUP_MS) {
+  while (performance.now() < deadline) {
     if (exited) throw new Error("the PDS exited during startup");
-    const health = await request({ port: PDS_PORT, method: "GET", path: "/xrpc/_health", deadlineMs: 2000 });
-    if (health.ok) return Date.now() - start;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    const deadlineMs = Math.min(2000, deadline - performance.now());
+    const health = await request({ port: PDS_PORT, method: "GET", path: "/xrpc/_health", deadlineMs });
+    if (health.ok && performance.now() <= deadline) return Math.round(performance.now() - start);
+    await new Promise((resolve) => setTimeout(resolve, Math.min(250, deadline - performance.now())));
   }
   throw new Error("the PDS did not become healthy within 60 seconds");
 }

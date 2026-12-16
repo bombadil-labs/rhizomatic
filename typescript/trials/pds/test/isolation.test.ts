@@ -32,6 +32,11 @@ test("the inner command run directly on the host refuses before starting any ser
   assert.equal(report.startupMs, null);
 });
 
+test("the PDS entry point also refuses a direct host invocation before reading settings", () => {
+  const run = spawnSync(process.execPath, [src("service.ts")], { env: {}, timeout: 30_000 });
+  assert.equal(run.status, 3);
+});
+
 test("a forced timeout of a hung run removes its directory and leaves no process", { timeout: 120_000 }, () => {
   const run = spawnSync(process.execPath, [src("outer.ts"), "--hang", "--timeout-ms", "20000"], {
     env: {},
