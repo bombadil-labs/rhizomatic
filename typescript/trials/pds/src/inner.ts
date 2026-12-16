@@ -20,6 +20,11 @@
 // Raised order: the same checks before any write, one account, [Inline, Maximum, Over] refused
 // before any write, then [Maximum] written, its record read and one blob download.
 //
+// Slice 2.9 (docs/alg2/2-9-inline-retry.md) appends six requests to the raised order, in the same
+// repository, which holds neither A nor P: create and read P; create A with the acknowledgment
+// withheld from the publisher, then its fresh read; the second publisher's delayed create of A at
+// the occupied key, then its own fresh read. The default order is unchanged.
+//
 // Each run prints one line `REPORT <json>` with no secret in it and exits 0 only when every
 // expected check of its setting ran and passed and the logged requests after startup are exactly
 // the expected ones.
@@ -44,10 +49,11 @@ import {
   type SizeFixture,
 } from "./fixture.ts";
 import { MAX_BODY, OCTET_STREAM, request, requestLog, STAGED_PDF, type Logged } from "./http.ts";
-import { asPredicted, DICOM, mediaFirst, mediaSecond, messageTypes, mimeConflict, type UploadObservation } from "./media.ts";
+import { asPredicted, createRow, DICOM, mediaFirst, mediaSecond, mimeConflict, type UploadObservation } from "./media.ts";
 import { checkIsolation } from "./isolation.ts";
+import { Clock, intend, publish, retry, stipulate, type Attempt, type Binding, type Settlement } from "./reconcile.ts";
 import { startDirectory, type Directory } from "./plc.ts";
-import { Work } from "./witness.ts";
+import { COLLECTION, Work } from "./witness.ts";
 import {
   createAccount,
   createRecord,
@@ -145,6 +151,19 @@ export const RAISED_CHECKS = [
   "download Maximum",
   "recover Maximum",
   "directory",
+  // Slice 2.9 (docs/alg2/2-9-inline-retry.md): six more requests in the same repository.
+  "retry fixture",
+  "gate second attempt",
+  "create P",
+  "read P",
+  "recover P alone",
+  "create A withheld",
+  "reconcile A first",
+  "recover P + A first",
+  "create A race",
+  "reconcile A second",
+  "recover P + A second",
+  "retry requests",
   "requests",
 ] as const;
 
@@ -171,6 +190,8 @@ const report: {
   outcomes: unknown[];
   /** The six requests of docs/alg2/2-8-media.md as observed, apart from format requirements. */
   media: unknown[];
+  /** The 2.9 attempts, reads and gate decisions, apart from the checks. */
+  retry: unknown[];
   /** Every request after startup, as the transport logged it. */
   requests: Logged[];
   work: unknown;
@@ -191,6 +212,7 @@ const report: {
   checks: [],
   outcomes: [],
   media: [],
+  retry: [],
   requests: [],
   work: null,
   failure: null,
@@ -519,6 +541,14 @@ export const RAISED_REQUESTS: readonly Expected[] = [
   req("POST", `${REPO}createRecord`, "Maximum", "first", true),
   req("GET", `${REPO}getRecord`, "Maximum", null, false),
   req("GET", "com.atproto.sync.getBlob", "Maximum", null, false, { ceiling: 8_388_608 }),
+  // 2.9: P, then A with its acknowledgment withheld, then the delayed retry of the second attempt at
+  // the occupied key. Each create of A is settled by its own fresh read.
+  req("POST", `${REPO}createRecord`, "P", "first", true),
+  req("GET", `${REPO}getRecord`, "P", null, false),
+  req("POST", `${REPO}createRecord`, "A", "first", true),
+  req("GET", `${REPO}getRecord`, "A", null, false),
+  req("POST", `${REPO}createRecord`, "A", "first", true, { status: 500, outcome: "status" }),
+  req("GET", `${REPO}getRecord`, "A", null, false),
 ];
 
 const asExpected = (l: Logged): Expected => [
@@ -735,24 +765,8 @@ async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: R
     `${detail(large.observation)}, writer ${largeUpload?.status ?? "none"}`,
   );
   const ack = large.ack;
-  const types = ack?.status === "unresolved" ? messageTypes(ack.message) : null;
   mediaReport("second: identical Large through the writer", large.observation, { writer: largeUpload?.status ?? null, create: ack !== null });
-  report.media.push({
-    row: "second: the writer's one create for Large",
-    account: "second",
-    member: "Large",
-    requestType: "application/json",
-    status: ack?.status ?? null,
-    httpStatus: ack?.status === "unresolved" ? ack.httpStatus : 200,
-    error: ack?.status === "unresolved" ? ack.error : null,
-    message: ack?.status === "unresolved" ? ack.message : null,
-    storedType: types?.stored ?? null,
-    suppliedType: types?.supplied ?? null,
-    sent: ack?.sent ?? null,
-    received: ack?.received ?? null,
-    delivered: large.delivered,
-    resolution: "unresolved: no read, alternate descriptor, retry or metadata repair follows",
-  });
+  report.media.push(createRow(large));
   check(
     "create Large second",
     mimeConflict(ack, STAGED_PDF, OCTET_STREAM) && large.write.status === "stopped" && large.write.writes.length === 1 && large.delivered.length === 0,
@@ -779,7 +793,182 @@ async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: R
 }
 
 const detail = (o: UploadObservation | null): string =>
-  o === null ? "not sent" : `${o.account} ${o.requestType} ${o.httpStatus} ${o.fields?.mimeType ?? "-"} exact ${o.exact}`;
+  o === null ? "not sent" : `${o.account} ${o.requestType} ${o.httpStatus} ${o.outcome} ${o.fields?.mimeType ?? "-"} exact ${o.exact}`;
+
+// ---------------------------------------------------------------------------------------------
+// Slice 2.9 (docs/alg2/2-9-inline-retry.md)
+
+/** The create body octets for a 32-character DID, from the brief: P and A. */
+const CREATE_OCTETS = { P: 448, A: 328 } as const;
+/** The observed compact getRecord spelling without padding, from the brief: reported, not required. */
+const READ_OCTETS = { P: 494, A: 375 } as const;
+/** The locked service's predicted answer to a create at an occupied key. */
+const OCCUPIED = { status: 500, error: "InternalServerError" } as const;
+
+const workDelta = (before: Record<string, number>, after: Record<string, number>): Record<string, number> =>
+  Object.fromEntries(Object.entries(after).map(([k, v]) => [k, v - (before[k] ?? 0)]));
+const snapshotWork = (work: Work): Record<string, number> => work.toJSON() as Record<string, number>;
+
+function attemptReport(step: string, attempt: Attempt, note?: string): void {
+  report.retry.push({
+    step,
+    member: attempt.intended.name,
+    location: { did: attempt.intended.did, collection: attempt.intended.collection, key: attempt.intended.key },
+    intendedCid: attempt.intended.cid,
+    intendedOctets: attempt.intended.bytes.length,
+    lastDispatch: attempt.lastDispatch,
+    experimentLog: attempt.ack,
+    publisherView: attempt.view,
+    ...(note === undefined ? {} : { note }),
+  });
+}
+
+function settlementReport(step: string, settlement: Settlement | null, work: Record<string, number>): void {
+  if (settlement === null) {
+    report.retry.push({ step, settlement: null });
+    return;
+  }
+  const { read, ...rest } = settlement;
+  report.retry.push({
+    step,
+    ...rest,
+    read: read.ok ? { ok: true, did: read.did, key: read.key, cid: read.cid, kind: read.kind, inclusion: read.inclusion, octets: read.member.length, padded: read.padded } : { ...read },
+    work,
+  });
+}
+
+/**
+ * Six requests in the raised setting's repository, which holds neither A nor P after the size
+ * trial. The second publisher's attempt for A passes the retry gate on fixture premises before
+ * the first publisher creates A, and its create is delayed until the first publisher has settled.
+ */
+async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: Work): Promise<void> {
+  if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.9 request");
+  const before = requestLog.length;
+  // §1 again, before any new request, and no earlier request of this run named A or P.
+  const again = checkFixture();
+  check(
+    "retry fixture",
+    same(again.A.bytes, fx.A.bytes) && same(again.P.bytes, fx.P.bytes) && again.A.cid === fx.A.cid && again.P.cid === fx.P.cid &&
+      same(again.claim, fx.claim) && requestLog.slice(startup).every((l) => l.member !== "A" && l.member !== "P") && alpha.did.length === 32,
+    `DID ${alpha.did.length} characters`,
+  );
+  const clock = new Clock();
+  const resolve: Binding = (did) => (did === alpha.did ? PDS_PORT : null);
+  const exact = (r: Recovery): boolean =>
+    same(r.file, fx.claim) && r.file?.length === 278 && r.signers.length === 1 && r.signers[0] === K && r.author === true && r.exportStatus === "exact";
+  const pending = (r: Recovery): boolean =>
+    !r.body && r.signers.length === 0 && r.author === null && r.pending === 1 && r.file === null;
+
+  // Authorize the exact selection, then fix each intended member before dispatch.
+  const P = intend(alpha.did, fx.P, work);
+  const A = intend(alpha.did, fx.A, work);
+  const secondA = intend(alpha.did, fx.A, work);
+  report.retry.push({
+    step: "authorize",
+    selection: [P, A].map((m) => ({ member: m.name, did: m.did, collection: m.collection, key: m.key, cid: m.cid, octets: m.bytes.length })),
+    permission: "continuing",
+  });
+
+  // The second publisher: an earlier unresolved dispatch, then a vacancy established after it, both
+  // fixture premises, all before the first publisher creates A. The gate decides now; the create
+  // waits until the first publisher has settled.
+  const stipulated = stipulate(secondA, clock);
+  const vacancy = { did: alpha.did, collection: secondA.collection, key: secondA.key, at: clock.tick() };
+  let release: () => void = () => undefined;
+  const after = new Promise<void>((resolve) => (release = resolve));
+  const second = retry(PDS_PORT, resolve, alpha, stipulated.attempt, stipulated.settlement, { permission: "continuing", removal: "none", vacancy }, fx.A.bytes, clock, work, { after });
+  attemptReport("second publisher: stipulated earlier dispatch", stipulated.attempt, "fixture premise: no request");
+  report.retry.push({ step: "second publisher: gate", premises: { permission: "continuing", removal: "none", vacancy, note: "fixture premise, established after the stipulated dispatch and before the first create of A" }, gate: second.gate });
+  check("gate second attempt", second.gate.allowed && second.result !== null && requestLog.length === before, JSON.stringify(second.gate));
+  if (second.result === null) throw new Error("the gate refused the second attempt");
+
+  // 1. P, read P. The admitted proof alone is pending.
+  const p = await publish(PDS_PORT, resolve, alpha, P, clock, work);
+  attemptReport("create P", p.attempt);
+  const pAck = p.attempt.ack;
+  check(
+    "create P",
+    p.attempt.view.status === "acknowledged" && p.settlement === null && pAck?.status === "acknowledged" && pAck.cid === P.cid &&
+      pAck.uri === `at://${alpha.did}/${COLLECTION}/${P.key}`,
+  );
+  const pRead = readReport("first", "P", await readRecord(PDS_PORT, alpha.did, P.key, work, "P"));
+  check("read P", pRead.ok && pRead.kind === "proof" && pRead.cid === P.cid && same(pRead.member, P.bytes));
+  const alone = recoveryReport("2.9 P@first", recover([pRead], A.key, work));
+  check("recover P alone", pending(alone));
+  if (!report.checks.every((c) => c.ok)) throw new Error("P was not delivered: no create of A");
+
+  // 2. A, the service's acknowledgment withheld from the publisher at the client boundary.
+  let mark = snapshotWork(work);
+  const first = await publish(PDS_PORT, resolve, alpha, A, clock, work, { withhold: true });
+  attemptReport("first publisher: create A", first.attempt, "simulated loss: the matching acknowledgment is kept in the experiment log and withheld from the publisher");
+  settlementReport("first publisher: reconcile A", first.settlement, workDelta(mark, snapshotWork(work)));
+  const aAck = first.attempt.ack;
+  check(
+    "create A withheld",
+    aAck?.status === "acknowledged" && aAck.cid === A.cid && aAck.uri === `at://${alpha.did}/${COLLECTION}/${A.key}` &&
+      first.attempt.view.status === "uncertain" && first.attempt.view.reason === "withheld",
+    aAck === null ? "not sent" : aAck.status,
+  );
+  const s1 = first.settlement;
+  check(
+    "reconcile A first",
+    s1 !== null && s1.outcome === "satisfied" && s1.requested && s1.cid === A.cid && s1.did === alpha.did && s1.key === A.key &&
+      s1.read.ok && same(s1.read.member, A.bytes),
+    s1 === null ? "no read" : `${s1.outcome} ${s1.stage} ${s1.reason}`,
+  );
+  mark = snapshotWork(work);
+  const r1 = recoveryReport("2.9 P@first + A@first, first publisher's read", recover([pRead, s1?.read ?? pRead], A.key, work));
+  report.retry.push({ step: "recover P + the first publisher's A", work: workDelta(mark, snapshotWork(work)) });
+  check("recover P + A first", s1 !== null && exact(r1) && r1.sources.length === 2 && r1.sources.every((x) => x.did === alpha.did));
+
+  // 3. The second publisher's delayed create at the now occupied key, then its own fresh read.
+  // Only after the first publisher's create was acknowledged in the log and settled by its read.
+  if (!report.checks.every((c) => c.ok)) throw new Error("A was not settled: the second create is never sent");
+  mark = snapshotWork(work);
+  release();
+  const raced = await second.result;
+  attemptReport("second publisher: create A at the occupied key", raced.attempt, "sent only after the first publisher settled");
+  settlementReport("second publisher: reconcile A", raced.settlement, workDelta(mark, snapshotWork(work)));
+  const bAck = raced.attempt.ack;
+  check(
+    "create A race",
+    bAck?.status === "unresolved" && bAck.reason === "transport" && bAck.failure === "status" && bAck.httpStatus === OCCUPIED.status &&
+      bAck.error === OCCUPIED.error && bAck.received !== null && aAck !== null && bAck.requestSha256 === aAck.requestSha256 &&
+      bAck.sent === aAck.sent && raced.attempt.view.status === "uncertain" && raced.attempt.lastDispatch > vacancy.at,
+    bAck === null ? "not sent" : bAck.status === "unresolved" ? `${bAck.reason} ${bAck.failure} ${bAck.httpStatus} ${bAck.error} ${JSON.stringify(bAck.message)}` : "acknowledged",
+  );
+  const s2 = raced.settlement;
+  check(
+    "reconcile A second",
+    s2 !== null && s2.outcome === "satisfied" && s2.requested && s2.cid === A.cid && s2.read.ok && same(s2.read.member, A.bytes) && s2.read !== s1?.read,
+    s2 === null ? "no read" : `${s2.outcome} ${s2.stage} ${s2.reason}`,
+  );
+  mark = snapshotWork(work);
+  const r2 = recoveryReport("2.9 P@first + A@first, second publisher's read", recover([pRead, s2?.read ?? pRead], A.key, work));
+  report.retry.push({ step: "recover P + the second publisher's A", work: workDelta(mark, snapshotWork(work)) });
+  check("recover P + A second", s2 !== null && exact(r2) && r2.sources.length === 2);
+
+  // Exactly six requests, one session for every write, the same create body for both attempts.
+  const logged = requestLog.slice(before);
+  const sizes = {
+    createP: pAck?.sent ?? null,
+    createA: [aAck?.sent ?? null, bAck?.sent ?? null],
+    readP: pRead.ok ? pRead.replyOctets : null,
+    readA: [s1?.replyOctets ?? null, s2?.replyOctets ?? null],
+    expected: { create: CREATE_OCTETS, read: READ_OCTETS, note: "the read lengths describe the observed spelling and are reported, not required" },
+    readSha256: [pRead.ok ? pRead.replySha256 : null, s1?.replySha256 ?? null, s2?.replySha256 ?? null],
+    padded: [pRead.ok ? pRead.padded : null, s1?.read.ok ? s1.read.padded : null, s2?.read.ok ? s2.read.padded : null],
+  };
+  report.retry.push({ step: "sizes", ...sizes, ms: logged.map((l) => l.ms) });
+  check(
+    "retry requests",
+    logged.length === 6 && logged.filter((l) => l.method === "POST").every((l) => l.account === "first" && l.authenticated) &&
+      logged.filter((l) => l.method === "GET").every((l) => !l.authenticated && l.account === null) &&
+      sizes.createP === CREATE_OCTETS.P && sizes.createA[0] === CREATE_OCTETS.A && sizes.createA[1] === CREATE_OCTETS.A,
+    `${logged.length} requests, create ${sizes.createP}/${sizes.createA.join("/")}, read ${sizes.readP}/${sizes.readA.join("/")}`,
+  );
+}
 
 async function main(): Promise<number> {
   const [dir, mode] = process.argv.slice(2);
@@ -844,6 +1033,7 @@ async function main(): Promise<number> {
       await sizeRaised(sx, alpha, limit, work);
       report.directory = { ...directory.counts };
       check("directory", directory.counts.accepted === 1 && directory.counts.refused === 0);
+      await retryRaised(fx, alpha, startup, work);
     } else {
       const beta = await createAccount(PDS_PORT, "trialsecond", "second");
       report.accounts = [

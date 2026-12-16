@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 /** The repository's typescript/ directory. */
 export const WITNESS_ROOT = new URL("../../../", import.meta.url);
 
-export { COLLECTION, type Delivery } from "../../../src/at.ts";
+export { COLLECTION, inspectCarried, type CarrierResult, type Delivery, type DeliveryResult } from "../../../src/at.ts";
 export { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../../../src/at-json.ts";
 export { MAX_REPLY, readRecordReply } from "../../../src/at-reply.ts";
 export { encodeFile, exportClaim, inspectMember, readFile, receiveClaim, Work } from "../../../src/file.ts";

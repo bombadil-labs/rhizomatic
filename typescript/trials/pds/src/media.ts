@@ -77,7 +77,11 @@ export interface UploadObservation {
   /** The request body's media type. */
   readonly requestType: string;
   readonly httpStatus: number | null;
-  readonly outcome: "ok" | TransportFailure;
+  /**
+   * ok, the transport failure, or `local-limit` when a complete 200 reply exceeded this reader's
+   * own ceiling (slice 2.9): a local stop, never an HTTP refusal.
+   */
+  readonly outcome: "ok" | TransportFailure | "local-limit";
   /** The response's HTTP Content-Type fields, apart from the media type inside the JSON. */
   readonly responseType: readonly string[];
   readonly sent: number;
@@ -103,7 +107,7 @@ function observe(
   requestType: string,
   raw: string,
   predicted: string,
-  result: { httpStatus: number | null; outcome: "ok" | TransportFailure; responseType: readonly string[]; sent: number; received: number | null; reply: Uint8Array | null },
+  result: { httpStatus: number | null; outcome: UploadObservation["outcome"]; responseType: readonly string[]; sent: number; received: number | null; reply: Uint8Array | null },
 ): UploadObservation {
   const { reply, ...rest } = result;
   return {
@@ -149,12 +153,28 @@ export async function probeUpload(
   });
 }
 
+/** The outcome of a writer's upload as observed: never `status` unless an HTTP status refused it. */
+function uploadOutcome(upload: Upload): UploadObservation["outcome"] {
+  switch (upload.status) {
+    case "matched":
+    case "refused":
+      return "ok";
+    case "size-refused":
+      return "status";
+    case "interrupted":
+      return upload.failure;
+    case "unresolved":
+      // A host limit is this reader's own stop after a complete 200, not a refusal by the server.
+      return upload.reason === "host-limit" ? "local-limit" : (upload.failure ?? "connection");
+  }
+}
+
 /** The writer's upload as observed, beside its own decision. */
-function observeWriter(session: Session, member: BlobMember, upload: Upload, predicted: string): UploadObservation {
+export function observeWriter(session: Session, member: BlobMember, upload: Upload, predicted: string): UploadObservation {
   const withReply = upload.status === "matched" || upload.status === "refused";
   return observe(session, member.name, OCTET_STREAM, member.rawCid, predicted, {
     httpStatus: withReply ? 200 : upload.httpStatus,
-    outcome: withReply ? "ok" : "failure" in upload && upload.failure !== null ? upload.failure : "status",
+    outcome: uploadOutcome(upload),
     responseType: withReply ? upload.meta.contentType : [],
     sent: upload.sent,
     received: upload.received,
@@ -174,6 +194,39 @@ export const mimeMessage = (stored: string, supplied: string): string =>
 export function mimeConflict(ack: Ack | null, stored: string, supplied: string): boolean {
   if (ack === null || ack.status !== "unresolved" || ack.reason !== "transport" || ack.failure !== "status" || ack.httpStatus !== 400) return false;
   return ack.error === "InvalidMimeType" && ack.message === mimeMessage(stored, supplied); // MUTATION:generic-400
+}
+
+/**
+ * The report row of the second account's create (slice 2.9 fixes the 2.8 summary). An unsent
+ * create has no request type, HTTP status or outcome. An acknowledged create is never called
+ * unresolved. A refused create keeps its status, error, message and the two named types.
+ */
+export function createRow(large: SecondMedia["large"]): Record<string, unknown> {
+  const ack = large?.ack ?? null;
+  const refused = ack?.status === "unresolved" ? ack : null;
+  const types = refused === null ? null : messageTypes(refused.message);
+  return {
+    row: "second: the writer's one create for Large",
+    account: "second",
+    member: "Large",
+    requestType: ack === null ? null : "application/json",
+    status: ack === null ? "not sent" : ack.status,
+    httpStatus: ack === null ? null : refused === null ? 200 : refused.httpStatus,
+    outcome: ack === null ? null : refused === null ? "ok" : (refused.failure ?? refused.reason),
+    error: refused?.error ?? null,
+    message: refused?.message ?? null,
+    storedType: types?.stored ?? null,
+    suppliedType: types?.supplied ?? null,
+    sent: ack?.sent ?? null,
+    received: ack?.received ?? null,
+    delivered: large?.delivered ?? [],
+    resolution:
+      ack === null
+        ? "not sent: the writer stopped before its create"
+        : refused === null
+          ? "acknowledged at the expected URI and CID: a report of a write, not a read"
+          : "unresolved: no read, alternate descriptor, retry or metadata repair follows",
+  };
 }
 
 /** The two media types named in a refused create's message, for the report. */

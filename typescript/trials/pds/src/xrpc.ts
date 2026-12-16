@@ -114,6 +114,8 @@ export type Ack =
       readonly validationStatus: string | null;
       readonly sent: number;
       readonly received: number;
+      /** SHA-256 of the exact request body octets, so two attempts can be compared without keeping bodies. */
+      readonly requestSha256: string;
     }
   | {
       readonly status: "unresolved";
@@ -125,6 +127,8 @@ export type Ack =
       readonly message: string | null;
       readonly sent: number;
       readonly received: number | null;
+      /** SHA-256 of the exact request body octets. */
+      readonly requestSha256: string;
     };
 
 /** The request body of createRecord: the prepared JSON record value is inserted verbatim. */
@@ -140,6 +144,7 @@ function createBody(did: string, member: Member, validate: boolean | undefined):
  */
 export async function createRecord(port: number, session: Session, member: Member): Promise<Ack> {
   const body = createBody(session.did, member, undefined);
+  const requestSha256 = sha256(body);
   const result = await request({
     port,
     method: "POST",
@@ -158,6 +163,7 @@ export async function createRecord(port: number, session: Session, member: Membe
       ...xrpcError(result.body),
       sent: result.sent,
       received: result.received,
+      requestSha256,
     };
   }
   const parsed = parseObject(result.body);
@@ -172,6 +178,7 @@ export async function createRecord(port: number, session: Session, member: Membe
     message: null,
     sent: result.sent,
     received: result.body.length,
+    requestSha256,
   });
   if (typeof uri !== "string" || typeof cid !== "string") return unresolved("malformed");
   if (uri !== `at://${session.did}/${COLLECTION}/${member.key}`) return unresolved("wrong-uri");
@@ -187,6 +194,7 @@ export async function createRecord(port: number, session: Session, member: Membe
     validationStatus: typeof validationStatus === "string" ? validationStatus : null,
     sent: body.length,
     received: result.body.length,
+    requestSha256,
   };
 }
 
@@ -240,12 +248,21 @@ export type Read =
        * record is not the selected record CID, so no download), `download` (the getBlob transport
        * failed) and `blob` (a completed body failed the recheck).
        */
-      readonly stage: "transport" | "reply" | "record" | "member" | "selection" | "download" | "blob";
+      readonly stage: "transport" | "reply" | "record" | "member" | "selection" | "download" | "blob" | ReconcileStage;
       readonly reason: string;
       readonly replyOctets: number | null;
       /** True when a getBlob request was sent for this read. */
       readonly downloaded?: boolean;
+      /** Slice 2.9: the HTTP status and bounded XRPC error name of a failed read, when available. Neither decides vacancy. */
+      readonly httpStatus?: number | null;
+      readonly error?: string | null;
     };
+
+/**
+ * Slice 2.9 stages of a reconciliation read that supplies nothing: no service binding (no request),
+ * a local limit (the read is unfinished), another occupant, or a stipulated attempt (no request).
+ */
+export type ReconcileStage = "service" | "limit" | "conflict" | "stipulated";
 
 /** Where an admitted blob came from: the getBlob query and the octets it returned. */
 export interface BlobSource {
@@ -275,7 +292,16 @@ export async function readRecord(port: number, did: string, key: string, work: W
     return read;
   };
   if (!result.ok) {
-    return log({ ok: false, did, key, stage: "transport", reason: result.failure, replyOctets: result.received });
+    return log({
+      ok: false,
+      did,
+      key,
+      stage: "transport",
+      reason: result.failure,
+      replyOctets: result.received,
+      httpStatus: result.status,
+      error: xrpcError(result.body).error,
+    });
   }
   const body = result.body;
   const reply = readRecordReply(did, key, body, work);

@@ -1,4 +1,190 @@
-# Run report · trials 2.5 to 2.8
+# Run report · trials 2.5 to 2.9
+
+## 2.9 · Inline reconciliation
+
+Opus 5.5 recorded these runs on 2026-12-16 on Linux (WSL2, kernel
+6.18). The base is `alg2` at `a3aafd28`. Versions, install, disk
+storage, namespace, identity stand-in, deadlines and secrets policy
+are those of 2.8. Before each install the project directory was
+verified as an absolute path inside this worktree, with its own
+`package.json` and `package-lock.json` naming the expected package.
+npm ran only with `--prefix` set to that directory. The trial install
+used `npm ci --ignore-scripts`, exit 0, 404 packages. better-sqlite3
+was built offline as the README says, exit 0. `npm audit signatures`
+exited 0: 404 verified registry signatures and 164 verified
+attestations. No new dependency, no witness change and no shared
+vector change. The report holds no token, password, private key or
+raw account response. The DIDs belong to accounts destroyed with
+their runs.
+
+### Two settings, two runs each, from clean state
+
+`npm run trial -- --runs 2`: exit 0 in 10 s. All four settings passed
+and cleaned up: directory removed, no process left. Before the runs
+no trial process or run directory existed.
+
+| Setting | Checks | Requests after startup | Elapsed, service start |
+|---|---|---|---|
+| default | 47, unchanged | 25, exactly the expected list | 2.5 s, 1.5 s; then 2.5 s, 1.5 s |
+| raised | 27: the 15 of 2.8 and the 12 below | 12, exactly the expected list | 2.5 s, 1.5 s; then 2.5 s, 1.5 s |
+
+The default setting is unchanged in requests and checks. Its report
+row for the second account's create now comes from the fixed summary
+(below). In both default runs it still says HTTP 400,
+`InvalidMimeType`, unresolved, stored `application/pdf`, supplied
+`application/octet-stream`.
+
+### Before the six requests
+
+The run checked A and P against §1 again: bytes, keys, record CIDs,
+record bytes, P over A under K and `claim.cbor`. No earlier request of
+the raised run named A or P. The account DID had 32 characters. The
+run then authorized the exact selection [P, A] at that DID and fixed
+each intended member before dispatch: DID, collection, key, record
+CID and an owned copy of the bytes.
+
+The second publisher's attempt for A was arranged on two fixture
+premises, recorded as such: an earlier unresolved dispatch (logical
+tick 1) and a vacancy at A's path established after it (tick 2).
+Both precede the first publisher's create of A (tick 4). The retry
+gate allowed one create-only retry of the identical bytes with no
+request. That create was held until the first publisher had settled.
+
+### The six requests, as observed
+
+The same in both runs. Octets exclude headers. Every response had a
+1 MiB ceiling. Every write used the first account's one session.
+
+| # | Request | Status | Sent / received | Decision |
+|---|---|---|---|---|
+| 1 | create P | 200 | 448 / 335 | Matching acknowledgment shown to the publisher. |
+| 2 | getRecord P | 200 | 0 / 494 | P admitted. P alone: pending, author null, no signer, no file. |
+| 3 | create A, first publisher | 200 | 328 / 335 | Matching acknowledgment kept in the experiment log and **withheld** from the publisher: a simulated loss. The publisher saw an uncertain write. |
+| 4 | getRecord A, first publisher | 200 | 0 / 375 | Satisfied: selected location, A's record CID, member byte-equal to A. |
+| 5 | create A, second publisher | **500** | 328 / 65 | Complete error response, `InternalServerError`, message `Internal Server Error`. Request body SHA-256 equal to request 3's. Uncertain. |
+| 6 | getRecord A, second publisher | 200 | 0 / 375 | Satisfied by this read alone. The failed create stays in the report beside it. |
+
+The locked service answered the occupied key exactly as the brief
+predicted from its source. There was nothing to return to Astra. The
+500 alone proves neither occupancy nor delivery: only the fresh read
+settled the attempt. The measured lengths equal the brief's: 448 and
+328 create octets for a 32-character DID, and the compact getRecord
+spelling without padding at 494 and 375. Both A reads returned the
+same 375 octets (one SHA-256 per run), with the DID, key and record
+CID of A.
+
+Each A read, combined separately with the one P read, gave K alone,
+author true, export status exact and the 278 octets of `claim.cbor`
+with SHA-256 `29ee20fc…2a2bfa`. Both recoveries name the same two
+sources: P and A at the first account's DID. Inclusion stays
+`unproven`.
+
+### Calls, timings and work
+
+The six requests sent 1,104 octets and received 1,979. They took 3
+to 19 ms each. Each reconciliation read was charged under the same
+meter as every other read: 654 octets framed, 33 items, one member
+decoded, 715 octets copied, 274 hashed, 239 retained, and one
+78-octet byte comparison against the intended member. Each recovery
+of P with one A read verified the proof twice (receive and export),
+decoded two bodies and copied 2,037 octets. Work stays linear in the
+transferred octets plus the existing inspection and verification
+costs. The full JSON report of these runs holds every request, check,
+attempt, settlement and recovery in order.
+
+### Controls
+
+`npm test`: 9 isolation tests and 145 HTTP controls passed, 38 more
+than 2.8. The largest process used 348 MB. The new controls run in
+`test/retry.test.ts` and `test/media.test.ts` through the trial's own
+publisher, reconciliation read, retry gate and report row. A write
+control server and a read control server stand for two services. The
+binding resolves the same DID to the second. Each read is checked for
+method, exact path and query without a CID, no credential and no
+body. Each create is checked for its dummy session label, media type
+and exact body.
+
+- An uncertain create whose connection closes after the body arrives,
+  then each row of the retry table read at the second service. A in
+  another permitted JSON spelling is satisfied and exports the 278
+  octets. P at A's URI and the descriptor of §4 at A's key are
+  conflicts, keeping `member-mismatch` and `blob-unavailable`, and no
+  getBlob is sent. P advertised with A's CID and A with P's CID give
+  `record-mismatch`, unresolved. A at a repost's URI is unresolved.
+  RecordNotFound (400, error name kept), no response (no status, no
+  error) and a duplicate-key error alone are unresolved. So are failed
+  resolution (no request), an invalid inner record, a duplicate
+  wrapper value and a local record limit (`local-limit`, HTTP 200
+  kept). Overwriting the caller's buffer after the call does not
+  change the create body or the comparison.
+- A matching acknowledgment withheld at the same boundary as step 2,
+  then a 500 read: unresolved, no A.
+- After a successful recovery, four new attempts each meet an
+  occupied-key 500 followed separately by RecordNotFound, a failed
+  read, a conflicting occupant and exact A. Only the last gives a
+  file. P stays pending and unchanged on each failure.
+- The gate sends nothing without a vacancy premise, with a vacancy
+  for another key or DID, with changed bytes, without continuing
+  permission, after a known removal, with a vacancy predating the
+  uncertain create, and after a satisfied or a conflicting read with
+  both premises. RecordNotFound supplies no vacancy. An unresolved
+  attempt with both premises sends one create of its own snapshot,
+  even after the caller overwrites its buffer. Acknowledged, nothing
+  follows. Lost to a 500, it reads once and writes nothing more, also
+  when that read fails. Lost to exact A, its one read satisfies it.
+- Unequal member bytes at A's record CID give a conflict through the
+  same decision as a real read.
+- The 2.8 summary: with a changed second descriptor the create row
+  has no request type, HTTP status or outcome (`not sent`). An
+  acknowledged create is reported as acknowledged, never unresolved.
+  An upload reply above the reader's own ceiling is `local-limit` with
+  HTTP 200, distinct from an HTTP 400 refusal, which keeps `status`.
+  The real conflict row keeps 400, `InvalidMimeType`, the message and
+  both types.
+
+### Mutations
+
+`npm run mutations`: exit 0 in 30 s. The baseline copy passed all 145
+HTTP controls, every named control included. All 19 mutants failed their named control. None timed
+out. Each ran outside the repository with `--max-old-space-size=512`,
+at most 4 workers and a 180-second timeout. The largest process used
+243 MB resident. The checkout's sources hashed the same before and
+after.
+
+| Mutation | Named control that failed |
+|---|---|
+| The 15 of 2.5 to 2.8 | Their named controls, as before |
+| Take an occupied key as success without a read | An occupied-key error is not success: one fresh read follows and RecordNotFound leaves it unresolved |
+| Treat RecordNotFound as vacancy | RecordNotFound after an uncertain create establishes no vacancy: zero writes |
+| Reuse the earlier A | Only exact A gives a file: RecordNotFound, a failed read and another occupant give none |
+| Skip the byte comparison | Unequal member bytes at the intended record CID conflict through the same decision |
+
+### The ordinary witness
+
+Under `taskset -c 0-3`, with no witness edit, each install verified
+and run with an absolute `--prefix`:
+
+| Node | `npm ci` | `npm run check` | Claim runner on `claim.json` |
+|---|---|---|---|
+| v24.0.0 (npm 11.3.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, output SHA-256 prefix `1a248a8d94e08265` |
+| v24.14.0 (npm 11.9.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, byte-identical output |
+
+### What this does not show
+
+The loss of the first acknowledgment was simulated at the client
+boundary: the service answered. Both attempts used one session on
+one host. The earlier dispatch and the vacancy of the second
+publisher are stipulated premises, not observations. A fresh read
+shows what one service returned at one moment, not repository
+inclusion, and no read proves vacancy. The controls bind the DID to a
+second service by a fixed table: the trial resolves no DID. Blob
+repair is not part of this slice.
+
+### Cleanup
+
+Each run removed its directory and left no process. The mutation
+copies and the scratch files of these runs were deleted. The trial
+`node_modules` and the native build stay in the worktree for review.
 
 ## 2.8 · Media handling
 

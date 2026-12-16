@@ -10,6 +10,9 @@
 //    Only InvalidMimeType naming the stored application/pdf and the supplied
 //    application/octet-stream is the observed conflict. A changed second descriptor prevents even
 //    the create. No delivered member in any case.
+// 3. Slice 2.9 (docs/alg2/2-9-inline-retry.md): the report row of the second account's create, as
+//    the run builds it, for a changed second descriptor, an acknowledged create, a local upload-reply
+//    limit and the real conflict.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -18,6 +21,7 @@ import { checkBlobFixture, checkFixture, checkMediaFixture } from "../src/fixtur
 import { MAX_BODY, OCTET_STREAM, requestLog, STAGED_PDF } from "../src/http.ts";
 import {
   asPredicted,
+  createRow,
   DICOM,
   expectedUploadReply,
   mediaFirst,
@@ -289,6 +293,76 @@ describe("second account", () => {
       const r = await mediaSecond(port, second, bx.Large, new Work());
       assert.deepEqual([r.stopped, r.large], ["staged Large", null]);
       assert.equal(seen.length, 1);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+
+describe("the second account's report", () => {
+  const staged = predicted(bx.Large.rawCid, STAGED_PDF);
+  const matching = predicted(bx.Large.rawCid, OCTET_STREAM);
+
+  test("a changed second descriptor: the create row has no request type, HTTP status or outcome", async () => {
+    await withControl(script([staged, predicted(bx.Large.rawCid, STAGED_PDF)]), async (port) => {
+      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const row = createRow(r.large);
+      assert.deepEqual(
+        [row.requestType, row.status, row.httpStatus, row.outcome, row.error, row.sent, row.received, row.delivered],
+        [null, "not sent", null, null, null, null, null, []],
+      );
+      assert.match(String(row.resolution), /^not sent/);
+    });
+  });
+
+  test("an acknowledged create is reported as acknowledged, never unresolved", async () => {
+    const acknowledged = json("200 OK", ack(SECOND, bx.Large));
+    await withControl(script([staged, matching], acknowledged), async (port) => {
+      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const row = createRow(r.large);
+      assert.deepEqual([row.requestType, row.status, row.httpStatus, row.outcome, row.error, row.delivered], ["application/json", "acknowledged", 200, "ok", null, ["Large"]]);
+      assert.doesNotMatch(String(row.resolution), /unresolved/);
+    });
+  });
+
+  test("a local upload-reply limit is this reader's stop, not an HTTP refusal: no create", async () => {
+    const oversized = matching + " ".repeat(600_000);
+    await withControl(script([staged, oversized]), async (port, seen) => {
+      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const w = r.large!.write.writes[0]!;
+      assert.ok(w.kind === "blob" && w.delivery.upload.status === "unresolved" && w.delivery.upload.reason === "host-limit");
+      const o = r.large!.observation!;
+      assert.deepEqual([o.httpStatus, o.outcome, o.received], [200, "local-limit", oversized.length]);
+      const row = createRow(r.large);
+      assert.deepEqual([row.status, row.httpStatus, row.requestType], ["not sent", null, null]);
+      assert.deepEqual(seen.map((x) => x.path), [UPLOAD, UPLOAD]);
+    });
+  });
+
+  test("an HTTP refusal of the upload keeps its status outcome", async () => {
+    const refusing: Responder = (seen, socket) => {
+      if (seen.contentType === STAGED_PDF) return json("200 OK", staged)(seen, socket);
+      return json("400 Bad Request", '{"error":"InvalidRequest"}')(seen, socket);
+    };
+    await withControl(refusing, async (port) => {
+      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const o = r.large!.observation!;
+      assert.deepEqual([o.httpStatus, o.outcome], [400, "status"]);
+      assert.equal(createRow(r.large).status, "not sent");
+    });
+  });
+
+  test("the real conflict row keeps the 400, the error, the message and both types", async () => {
+    const conflict = json("400 Bad Request", JSON.stringify({ error: "InvalidMimeType", message: mimeMessage(STAGED_PDF, OCTET_STREAM) }));
+    await withControl(script([staged, matching], conflict), async (port) => {
+      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const row = createRow(r.large);
+      assert.deepEqual(
+        [row.requestType, row.status, row.httpStatus, row.outcome, row.error, row.storedType, row.suppliedType, row.delivered],
+        ["application/json", "unresolved", 400, "status", "InvalidMimeType", STAGED_PDF, OCTET_STREAM, []],
+      );
+      assert.equal(row.message, mimeMessage(STAGED_PDF, OCTET_STREAM));
+      assert.match(String(row.resolution), /^unresolved/);
     });
   });
 });

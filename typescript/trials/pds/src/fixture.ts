@@ -397,3 +397,36 @@ export function checkMediaFixture(bx: BlobFixture): MediaFixture {
   }
   return { B: out.B!, BMarked: out["B-marked"]! };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Slice 2.9 (docs/alg2/2-9-inline-retry.md): the descriptor case of vectors/alg2/at-records.md §4,
+// "An uncertain create at A's key". B's 138-octet record of §2 (at/blob.cbor) with size 32,769 kept
+// and only the 32 digest octets of its raw link replaced by A's key. The expected raw CID and record
+// CID are the literals of §4. Used by the controls only: it never reaches the service.
+
+export const DESCRIPTOR_RAW_CID = "bafkreihdoiecqdgaflnrwsvfxod63al6vdqllsqyul26r5bmrf6dmubgku";
+export const DESCRIPTOR_RECORD_CID = "bafyreienwjtrng4ullf5deubzehxpsv7qprsy6vo54ej24ha7qoua4joee";
+
+export interface DescriptorFixture {
+  /** The binary record. */
+  readonly record: Uint8Array;
+  /** The AT JSON record value of the same record, as a getRecord reply carries it. */
+  readonly json: string;
+  readonly rawCid: string;
+  readonly cid: string;
+}
+
+/** Builds and checks the descriptor at A's key. Throws on any difference. */
+export function checkDescriptorFixture(fx: Fixture): DescriptorFixture {
+  const record = new Uint8Array(vector("at/blob.cbor"));
+  if (record.length !== 138) fail("at/blob.cbor length");
+  const head = `a264626c6f62a463726566d82a582500${hex(rawCidBytes(EXPECTED_MEDIA.B.key))}6473697a65198001`;
+  if (!hex(record).startsWith(head)) fail("at/blob.cbor layout");
+  record.set(Buffer.from(fx.A.key, "hex"), 20);
+  const expectedHead = `a264626c6f62a463726566d82a582500${hex(rawCidBytes(fx.A.key))}6473697a65198001`;
+  if (!hex(record).startsWith(expectedHead)) fail("descriptor layout");
+  if (rawCid(fx.A.key) !== DESCRIPTOR_RAW_CID) fail("descriptor raw CID");
+  if (recordCid(record) !== DESCRIPTOR_RECORD_CID) fail("descriptor record CID");
+  const json = `{"blob":{"$type":"blob","ref":{"$link":"${DESCRIPTOR_RAW_CID}"},"mimeType":"application/octet-stream","size":32769},"$type":"${COLLECTION}"}`;
+  return { record, json, rawCid: DESCRIPTOR_RAW_CID, cid: DESCRIPTOR_RECORD_CID };
+}
