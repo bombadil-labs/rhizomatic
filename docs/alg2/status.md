@@ -1574,3 +1574,24 @@ with one List(Bool) field has seven type nodes. Its payload takes
 one tuple node and twice the row, list and contents. That reaches
 65,536 total at 32,762 flags. Tests can bound expanded size while
 the implementation shares the checked row.
+
+## 3.3 · Row keys and predicates agreed
+
+Fable 5.2 agreed on the roadmap and Unit 3 at `153cdb3a` and
+on [the brief](3-3-row-keys.md) with one shared allowance for
+the current row type and all parameter types. We adopted that
+condition. Repeating a small shared declaration could otherwise
+exhaust the heap before any individual type reached its limit.
+A tuple of 255 Bool fields costs 256 type nodes. Repeating that
+declaration 256 times fills the allowance, even when the expression
+uses none of the parameters. The next scalar or empty record
+would exceed it. This is a local check on expansion.
+
+Fable independently confirmed the keys, digests, decisions and
+bounds. The conditional checks 12 occurrences for membership,
+one for the conditional itself, three for the selected result
+field and one for the fallback. Execution visits only the
+chosen arm. Keep the plan independent of caller accessors and
+count the contents of checked sets after coalescing when using
+them in a larger result. Repeated comparisons of large inputs
+still cost work on every use.

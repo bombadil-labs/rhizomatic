@@ -24,7 +24,7 @@ Next, can the reader write one test that builds the key from
 a tool’s own row and checks it against the supplied set? Check
 the expression against the schema before seeing any rows. Run
 it again with a different set without changing the rule.
-[3.3 · Row keys and predicates](docs/alg2/3-3-row-keys.md) awaits design review.
+[3.3 · Row keys and predicates](docs/alg2/3-3-row-keys.md) is the agreed build brief.
 
 ## Units and slices
 

@@ -1,6 +1,6 @@
 # 3.3 · Can a reader write the key test once?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3).** One private TypeScript
+**Agreed for [Unit 3](../../ALG2.md#unit-3).** One private TypeScript
 PR. Check a reader’s expression against a tool’s schema without
 seeing any rows. Run it on different rows and with different
 sets of mapping keys. Use [the six decisions](../../vectors/alg2/relations.md#9-build-a-mapping-key-from-a-different-schema)
@@ -80,7 +80,12 @@ the validity of a whole program.
   occurrences per check, counting shared inputs per appearance.
   Each tagged expression counts once. Argument lists, selectors
   and field names add no expression nodes. Bound supplied counts
-  before allocating from them. Allow up to 65,536 parameters.
+  before allocating from them. Give the current record type and
+  all parameter declarations in one check a single shared allowance
+  of 65,536 expanded type nodes, counted per appearance. Apply
+  the 128-level limit to each. Stop before expanding past the
+  allowance. Inferred types and constructed results keep their
+  own 3.1 limits.
 - Apply [3.1](3-1-typed-keys.md#one-order-and-bounded-work) limits
   to each type and constructed result. Check expanded type size
   and depth even in an unchosen arm. For a constructed result
@@ -99,7 +104,8 @@ the validity of a whole program.
    static failure in §9, the extracted key and both result types.
    Count 12 checked occurrences for the membership test (the
    member, record and parameter plus 3 + 3 + 3 field and row
-   occurrences).
+   occurrences). The decision checks 17 occurrences. A hit
+   runs 16 and a miss runs 14.
    Permute declarations and supplied record fields independently.
    Check [§8’s roster](../../vectors/alg2/relations.md#same-data-different-parameter-declarations)
    as a value and as a relation for membership only.
@@ -109,8 +115,10 @@ the validity of a whole program.
    `__proto__` field names, tuple positions 2 and 10, a missing
    field, duplicate and descending fields, and a bad last operand.
    Check missing, duplicate, extra and mistyped bindings including
-   an unused parameter. Test mutation after checking and after
-   running, forged handles, cycles and host error propagation.
+   an unused parameter. Include missing, mistyped and extra
+   current rows. Accept a relation of tuples and reject a scalar
+   row type. Test mutation after checking and after running,
+   forged handles, cycles and host error propagation.
 3. With y = 2^8192, let E compare y/1 and 1/y for equality.
    Running E stops. A bad binding wins over that stop.
    `if(true, false, E)` and `and(false, E)` give false.
@@ -124,9 +132,16 @@ the validity of a whole program.
    The tree has 65,535 occurrences. One outer negation fits,
    two stop. For a row `{flags List(Bool)}`, construct the
    tuple (row,row). With 32,762 flags the result has 7 type nodes
-   and 65,529 payload nodes. One more flag stops. For a record type of 256 Bool fields, a tuple of
-   256 references to the row needs 65,793 type nodes. Stop while
-   checking, before any row is supplied.
+   and 65,529 payload nodes. One more flag stops. For a record
+   type of 256 Bool fields, a tuple of 256 references to the row
+   needs 65,793 type nodes. Stop while checking, before any row
+   is supplied.
+
+   With no current row, 256 value parameters that share one tuple
+   type of 255 Bool fields use exactly 65,536 type nodes and pass.
+   Adding one Bool parameter, or an empty-record current row,
+   gives `ExecutionLimit`. Use distinct names and a literal true
+   expression so all the parameters are unused.
 5. Show named failures for accepting a relation as a value,
    ignoring the unchosen arm during checking, evaluating it at
    run time and using a linear membership search. Use disposable
