@@ -2478,3 +2478,29 @@ of repeated values, exact intermediates and requested empty
 groups. Leave collection contributors and order ties for later.
 The Unit 3 exit is unchanged. Limits on aggregate Text, byte
 and comparison work remain open.
+
+## 3.14 · Proposed · Which readings did the mean count?
+
+[The brief](3-14-means.md) extends the checked count summary
+with sum and mean. The [shared cases](../../vectors/alg2/relations.md#20-which-readings-did-the-mean-count)
+compare the same observations under two choices of input row.
+They also ask for two different expressions over one group.
+Changing which field sorts first must preserve the links to
+the original request and its rows.
+
+Astra derived all seven digests with Python fractions and a
+separate encoder, first checking the §19 ratios and §17 counts.
+The six-reading summary takes 29 octets of prefix, 33 of schema
+and 32 of payload. Each running sum starts with the first term.
+The five additions cost 147, 147, 147, 567 and 12 units.
+Computing sum and mean separately and dividing once costs
+2,046 units. Merging the repeated ratio saves the last addition
+twice and changes the answer.
+
+Use ascending input position within the group for accumulation.
+With F and G from the [arithmetic boundary](3-13-sensors.md#evidence-for-merge),
+adding F and G spends the entire allowance. Adding −G next
+would stop. With IDs placing G and −G first, the same three
+terms sum to F in 721,662 units. Sorting by ID fixes that order
+regardless of delivery. This is a local cost decision. Every
+successful evaluation must give the exact rational.

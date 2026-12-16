@@ -1045,3 +1045,85 @@ using a division result directly as a Number.
 | Some(0) | 36 | `4617f51ca98cac6f41682c54a3a932797b0c0c4b858a8da80c93c1389be51a72` |
 | Some(−1/2) | 36 | `d4ff9cfd902eccdca62911520775f0ec34e4b881463384926a423d86640c81c2` |
 | Time difference 2^64+1 | 43 | `2ccdf5aa36098a07ed9d78f04aefb91031c8187dd22c52347fd473aa27b4f7f4` |
+
+## 20. Which readings did the mean count?
+
+Use [summarize](../../spec/alg2/07-relations.md#4-summarize-an-explicit-domain)
+to answer two questions from [pressure test 12](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error).
+What is the mean relative error per reading? What is the mean
+if each distinct relative error counts once?
+
+In both questions K consists of named records with one Text
+field key. Request "all" and "empty". Group every input row
+under the literal Text "all". For a Number expression V use
+these reducer names and declarations in this order.
+
+    total = sum(V)
+    n     = count
+    avg   = mean(V)
+
+In field order the result has avg Option(Number), key Text,
+n Number and total Option(Number). Positions start at zero.
+
+### Six readings or five distinct ratios
+
+First use the expanded rows of [§19](#19-are-the-sensors-within-tolerance)
+as A, with V = row.value. In order their IDs are e,a,b,c,d,h.
+The opposite errors at e and d cancel, as do those at a and c.
+The measured zero at b counts. The remaining error at h is
+1/50. Neither f nor g supplied a ratio.
+
+Then use the projection to distinct ratios as A, with V =
+row.ratio. The two copies of 1/50 now contribute one term.
+The positive and negative terms cancel exactly.
+
+| Input | Result rows in order (avg, key, n, total) | Positions in K | Groups in A |
+|---|---|---|---|
+| Six readings | (None,empty,0,None), (Some(1/300),all,6,Some(1/50)) | 1,0 | [], [0,1,2,3,4,5] |
+| Five distinct ratios | (None,empty,0,None), (Some(0),all,5,Some(0)) | 1,0 | [], [0,1,2,3,4] |
+| No readings | (None,all,0,None), (None,empty,0,None) | 0,1 | [], [] |
+| No requests, six readings | No rows | No positions | No groups requested |
+
+Trace position 3 of the five ratios through [§19](#a-present-zero-and-two-absent-ratios)
+to expanded positions 3 and 5 and then to c and h. Both
+observations explain this one term. Another delivery of c
+changes neither mean. Omitting A fails binding.
+
+### A sum of zero and an empty group
+
+Use [§5](#5-preserve-an-empty-group-and-resolve-ties) and
+[the positions in §17](#when-a-field-name-changes-result-order).
+Request x,y,z. Group on row.item and take V = row.amount.
+Use the same field names and reducer sequence as above.
+
+| Input | Result rows in order (avg, key, n, total) | Positions in K | Groups in A |
+|---|---|---|---|
+| Whole rows | (None,z,0,None), (Some(0),x,3,Some(0)), (Some(0),y,1,Some(0)) | 2,0,1 | [], [0,2,3], [1] |
+| After projection to item and amount | (None,z,0,None), (Some(−1/4),x,2,Some(−1/2)), (Some(0),y,1,Some(0)) | 2,0,1 | [], [0,2], [1] |
+
+The first x group contains −1, 1/2 and 1/2. The second has
+one 1/2, from both c and a. The repeated delivery of b adds
+nothing. No result mentions w.
+
+Finally request w,x,y,z on the whole rows. Keep n. Set total
+to sum(row.rank) and avg to mean(sub(0,row.amount)). The
+reducers now read different expressions on the same group.
+
+| avg | key | n | total | Position in K | Group in A |
+|---|---|---:|---|---:|---|
+| None | z | 0 | None | 3 | [] |
+| Some(−5) | w | 1 | Some(9) | 0 | [4] |
+| Some(0) | x | 3 | Some(7) | 1 | [0,2,3] |
+| Some(0) | y | 1 | Some(0) | 2 | [1] |
+
+### Standalone results
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Six readings | 94 | `b81b9f1839449c5a3980f3ce8514102e6b36af6a3756cf335e8f785083d77357` |
+| Five distinct ratios | 91 | `c485713b0b66820ae0c3d2e9b58a25d42f7ef569581e4097d30ce51f6052bd6c` |
+| No readings | 85 | `270c208e8f7002f677f354f5b838256e3606709412571fcfab4ad9b9612398e3` |
+| No requests | 63 | `6ad4c93ccaaa4c095edba73f38899461960ba85f140d2709abc19e46e8fa5337` |
+| Whole rows | 99 | `349f9c3d165fd637c42a760cd225736d26bab862ef5203610118fc24a1079ae8` |
+| After projection | 99 | `32034c4469de941c73a2a17f2eb6b23f70d3253d97667364ba5c7727d39bc628` |
+| Two different expressions | 113 | `79457ee4d64e511a971bc367970706f55cc772e011365863d1d9c125a48228cd` |
