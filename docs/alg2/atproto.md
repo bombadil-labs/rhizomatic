@@ -1,7 +1,31 @@
 # AT Protocol and the three labs
 
 Design brief for [alg 2](../../ALG2.md). This is a required transport for the preview.
-The first test uses disposable identities on a local PDS. No live account is needed to develop the format.
+Start offline. Use disposable identities for the first server trial.
+
+## Unit 2
+
+A reader recovers [the signed claim](../../vectors/alg2/files/claim.cbor)
+from AT records, even when the proof arrives first and another account
+reposts the body. Require the same 278 octets, Ref and verified author.
+Keep the carrier location separate from the signer. A required member missing
+from all authorized deliveries leaves the selection incomplete.
+
+Start by limiting the arithmetic required to inspect a member. Then use
+[chapter 17](../../spec/alg2/17-at-records.md) and the
+[record cases](../../vectors/alg2/at-records.md) to test offline records
+and blobs, a disposable local server and recovery after interrupted delivery.
+Record what the server actually accepts, including size and media limits.
+Revisit the split after each merge. Only the slice selected in the
+[roadmap](../../ALG2.md) goes to the builder.
+
+Reuse exact members. Keep the [inventory](inventory.md) questions about
+partial transfer and retry. The earlier bridge's unsigned conversion
+cannot establish who signed a claim. Preserve per-record outcomes.
+A failed record does not cancel a separate successful delivery.
+Program and Replay members still need their own checks in later units.
+Repository proofs, synchronization, lab authorization and the live pilot
+belong to unit 5.
 
 ## First users
 
@@ -29,7 +53,7 @@ Research and Engineering share an exchange contract. Include an independently au
 
 ## Native records are evidence
 
-At milestone 0 model an ordinary record published by a tool unaware of Rhizomatic.
+The [native citation cases](../../vectors/alg2/at-references.md) model a record published by a tool unaware of Rhizomatic.
 An observer signs a claim about a typed external reference containing a DID-based AT URI and a specific record CID.
 Example: a reader sees a method reference at version A and records how it relates to a result.
 The publisher replaces A with B at the same URI. The observation still names A.
@@ -42,7 +66,7 @@ Decide representation, proof scope and refusal rules before signing any preview 
 Use the preview-specific namespace and identity in the roadmap. Tell operators before any live write that
 deleting a public record cannot recall copies other readers have made.
 
-## Contract to settle with the first signed file
+## Commitments across units 2 and 5
 
 - Specify a versioned Lexicon under a controlled namespace, deterministic record key, limits, byte encoding,
   retry behavior, validation errors and a file equivalent. Test through an actual local PDS.
