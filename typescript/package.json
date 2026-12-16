@@ -16,5 +16,8 @@
   "devDependencies": {
     "@types/node": "24.19.5",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@noble/ed25519": "3.3.0"
   }
 }
