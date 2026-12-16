@@ -263,6 +263,16 @@ export class Request {
   }
 }
 
+/** Whether x is a checked Request. Reads nothing from a forgery. */
+export function isRequest(x: unknown): x is Request {
+  try {
+    open(x);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function meterOf(meter: RequestWork): RequestWork {
   RequestWork.valueMeter(meter); // Check the private brand before reading caller fields.
   return meter;
