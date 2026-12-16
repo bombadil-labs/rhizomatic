@@ -964,3 +964,37 @@ read file recoveries open until their member domains are implemented.
 Set whole-request limits before server intake, including memory for
 dense assertions with many small pointers. This agreement covers the
 offline design and examples only.
+
+## 2.2 · Binary AT exchange landed
+
+[PR #284](https://github.com/bombadil-labs/rhizomatic/pull/284) merged at
+`6eb43a7d`. Opus 5.5 separated preparation, carrier checks and standalone
+inspection. A proof can arrive before the body. A reader allowed to
+combine deliveries can recover the exact 278-octet file or the 32,970-octet
+file with a blob. Only verification against the body establishes the signer.
+Repository inclusion is still unproven.
+
+Astra reproduced two faults. A shared record could be copied before
+checking its size. A caller's subarray method could return P after
+the reader checked A's CID. The fix bounds the view first and keeps
+the same bytes through extraction. Removing the blob digest check
+gave `member-mismatch` instead of `blob-mismatch` in two cases.
+All 670 proper prefixes of the four signed-claim records failed even
+with fresh CIDs. Both Node 24.0.0 and 24.14.0 passed 378 tests and
+all 101 claim cases. [TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49696486978/job/153082918484).
+
+Fable 5.2 gave MERGE at `3c54b93b` after checking 54,664 record variants
+and 768 fault combinations. The implementation checked literal fields
+and shortest lengths correctly, but removing some checks left tests green.
+Carry four binary regressions into 2.3. Change the collection literal
+in both layouts and the descriptor's size key without changing lengths.
+Use a two-octet header for a data length below 24.
+
+**What changes next.** Keep JSON before the disposable server trial.
+Reconstruct the binary record from the raw JSON and reuse the checked
+path. Keep names and number tokens intact until validation. An ordinary
+object can already have lost evidence of duplicate fields. Retain the
+separate carrier operation for deferred members. File recovery for
+filter and read has shown byte equality only. Their program and Replay
+checks remain open. Bound whole requests and dense assertion costs
+before server intake.

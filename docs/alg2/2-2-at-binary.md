@@ -1,6 +1,6 @@
 # 2.2 · Recover a signed claim from binary AT records
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
+**Landed in [PR #284](https://github.com/bombadil-labs/rhizomatic/pull/284) · historical brief** of [unit 2](atproto.md#unit-2). One private TypeScript PR.
 A proof arrives from one account. A second account supplies the exact
 assertion, inline or by blob. A reader with permission to combine the
 two can recover the original signed file. A repost changes where the

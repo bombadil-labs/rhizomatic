@@ -18,10 +18,11 @@ A reader cannot reconstruct an unobserved interval from two endpoints.
 **Now on `alg2` · Unit 2 · Carry a signed claim over AT.**
 The [specification](spec/alg2/README.md) and [offline handoff](vectors/alg2/handoff.md)
 have passed [design review](docs/alg2/validation.md). The private TypeScript
-witness can recover a signed file and limit the work of checking fractions.
-Next, send the body and proof as separate binary AT records. Recover the
-original file offline, including when a required member travels as a blob.
-[2.2 · Offline binary AT exchange](docs/alg2/2-2-at-binary.md) is the agreed build brief.
+witness recovers the original signed file offline from binary AT records,
+including a body carried by blob. Next, accept AT JSON for those same
+deliveries. A change in JSON spelling can preserve the record CID.
+A second field with the same decoded name must fail before CID comparison.
+No implementation brief is active while the next slice is in design.
 
 ## Units and slices
 
@@ -35,7 +36,7 @@ and [decision record](docs/alg2/status.md) separate from this plan.
 | 0 · Decide meaning · reviewed | 0A Lab comparison → 0B corrections → whole algebra and counterexamples → chapters 01–21 → combined handoff | Derive two readers' judgments and identify the missing input that prevents either from deciding. |
 | 1A · Prove the workflow · landed | Private TypeScript package and CI → [finite corrections](docs/alg2/02-first-witness.md) | Run the provisional subproblem against shared examples. Recheck it in unit 3. |
 | 1B · Exchange a signed claim · landed | [1B.1 Assertion bytes and Ref](docs/alg2/1b-1-assertion.md) → [1B.2 Signatures and authorship](docs/alg2/1b-2-proofs.md) → [1B.3 File exchange and evidence union](docs/alg2/1b-3-files.md) | Recover an exact signed claim after out-of-order delivery. Distinguish a co-signer, a missing body and a bad proof. |
-| [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → **2.2 Binary records and blobs** → AT JSON → disposable local PDS round trip → interrupted delivery and retry | Recover the same file and signer evidence. Learn actual carrier limits early. |
+| [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → **2.3 AT JSON** → disposable local PDS round trip → interrupted delivery and retry | Recover the same file and signer evidence. Learn actual carrier limits early. |
 | 3 · Answer a bounded question | Typed values and relations → indexed evidence and coverage → discovery and corrections → pinned programs and calls → compose the lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
 | 4 · Explain, compare and replay | Observations and support changes → invocation and Basis → exact offline export → recipient's policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
 | 5 · Give each lab a store | Native references and path proofs → head selection and recovery → scoped lab authority → three-account pilot | Rebuild each lab's view and distinguish a correction, deletion, replacement and outage. |
