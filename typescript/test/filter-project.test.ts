@@ -502,9 +502,11 @@ describe("static refusals and bindings", () => {
   });
 
   test("other instructions, earlier-instruction operands and deferred forms are Unimplemented", () => {
-    for (const tag of ["values", "union", "expand", "match", "join", "attach", "summarize", "walk", "read", "probe", "discover", "correct", "call"]) {
+    for (const tag of ["values", "union", "expand", "join", "attach", "summarize", "walk", "read", "probe", "discover", "correct", "call"]) {
       assert.throws(() => checkOperation([tag, ["A"], lit(TRUE)], numDecls), Unimplemented, tag);
     }
+    // Slice 3.6 implements match. Its arity is six, so this three-item form is malformed.
+    invalidProgram(["match", ["A"], lit(TRUE)], numDecls, "match with three items");
     assert.throws(() => checkOperation(["where", ["earlier", "rows"], lit(TRUE)], numDecls), Unimplemented);
     assert.throws(() => checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls), Unimplemented);
     assert.throws(() => checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls), Unimplemented);
@@ -573,7 +575,7 @@ describe("static refusals and bindings", () => {
     // Rows 0 and 1 compare within the width guard. y/1 against 1/y needs 1025 × 1025 units.
     const m = new ExpressionWork();
     assert.throws(() => runOperation(op, [["A", A], ["unused", TRUE]], m), ExecutionLimit);
-    // Three nodes per row: eq, field, row, literal is 4; the third stops inside its comparison.
+    // Four occurrences per row (eq, field, row and literal); the third row stops inside its comparison.
     assert.equal(m.executed, 12);
     report(t, "stop on the third row", m);
     invalidBinding(op, [["A", A], ["unused", make(text, T("x"))]], "the bad binding wins");
@@ -848,5 +850,61 @@ describe("work and local limits", () => {
     const r = runExpression(e.expression, undefined, [["p", flags(1023)], ["q", flags(1023)]], m);
     assert.ok(r.ok);
     assert.equal(m.values.components, 1025 * 1024);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Gaps found in the 3.5 review (docs/alg2/3-6-match.md, "Evidence for merge" 5)
+
+describe("3.5 review gaps", () => {
+  test("where over 1,024 rows comparing two Some(List(Bool)) of 1,022 flags fits exactly; 1,025 stops", (t) => {
+    const some1022 = () => make(option(list(bool)), some(Array.from({ length: 1022 }, () => B(true))));
+    const decls = idDecls([["p", "value", option(list(bool))], ["q", "value", option(list(bool))]]);
+    const op = checkedOp(where("A", bin("eq", param("p"), param("q"))), decls);
+    const args = (): Binding[] => [["p", some1022()], ["q", some1022()]];
+    // Each comparison visits the Option, the List and 1,022 flags: 1,024 components.
+    const m = new ExpressionWork();
+    const r = ran(op, [["A", ids(1024)], ...args()], m);
+    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    assert.equal(r.resultSize, 1024);
+    report(t, "1,024 Some(List) equalities", m, r);
+    const stop = new ExpressionWork();
+    assert.throws(() => runOperation(op, [["A", ids(1025)], ...args()], stop), ExecutionLimit);
+    assert.equal(stop.values.components, MAX_OPERATION_COMPONENTS);
+  });
+
+  test("reused where and project results wrapped in some cost what equal rebuilt sets cost", () => {
+    const keys: Binding = ["keys", ALL_KEYS];
+    const w = ran(W, [["tools", SEVEN], keys]);
+    const a = ran(PA, [["tools", SEVEN], keys]);
+    const rebuiltW = relation(["e", "e2", "s", "t"]);
+    const rebuiltA = make(set(answerRow), [answerInput(null), answerInput([null]), answerInput([""]), answerInput(["ship"]), answerInput(["unmapped"])]);
+    same(w.result, rebuiltW);
+    same(a.result, rebuiltA);
+    for (const [reused, rebuilt, type, nodes] of [[w.result, rebuiltW, tools, w.resultNodes], [a.result, rebuiltA, set(answerRow), a.resultNodes]] as const) {
+      const wrap = checkExpression(someOf(param("s")), undefined, [["s", "value", type]]);
+      assert.ok(wrap.ok);
+      const x = new ExpressionWork();
+      const y = new ExpressionWork();
+      assert.ok(runExpression(wrap.expression, undefined, [["s", reused]], x).ok);
+      assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]], y).ok);
+      assert.equal(x.constructedNodes, y.constructedNodes);
+      // The Option type node and its payload node around the Set.
+      assert.equal(x.constructedNodes, nodes + 2);
+    }
+  });
+
+  test("mutating copies of decisions and kept leaves fresh inspection intact", () => {
+    const w = ran(W, [["tools", SEVEN], ["keys", ALL_KEYS]]);
+    const before = w.links();
+    const d = decisions(w);
+    const k = kept(w);
+    d[0] = true;
+    d.pop();
+    k[0] = 0;
+    k.push(6);
+    assert.deepEqual(decisions(w), [false, true, true, true, true, false, false]);
+    assert.deepEqual(kept(w), [1, 2, 3, 4]);
+    assert.deepEqual(w.links(), before);
   });
 });
