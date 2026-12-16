@@ -1,6 +1,6 @@
 # 3.25 · When can a reader reuse an answer?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #317](https://github.com/bombadil-labs/rhizomatic/pull/317) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. At Withdraw there are fifteen
 uses of six questions. Can a reader follow both uses of
 one withdrawal and both misses at the archive, even when
