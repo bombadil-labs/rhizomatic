@@ -1595,3 +1595,54 @@ chosen arm. Keep the plan independent of caller accessors and
 count the contents of checked sets after coalescing when using
 them in a larger result. Repeated comparisons of large inputs
 still cost work on every use.
+
+## 3.3 · The first reusable rule
+
+[PR #295](https://github.com/bombadil-labs/rhizomatic/pull/295)
+merged as `c8a9b2ea`, with the same tree as reviewed head
+`db19c408`. The checker takes a schema and declarations without
+a sample row. The same checked rule accepts e, s and t with the
+received keys, just e with m alone and no rows with the empty
+set. The build verdict b misses, even though it also says ship.
+These are decisions on supplied rows. The caller still supplies
+the key set and visits each row.
+
+Opus 5.5 built the evaluator. Astra found that a proxy could
+supply a negative count and produce an empty tuple the codec
+would refuse. A meter getter could change a binding. Both tests
+failed on the first build. Check counts before traversal, use
+private counters and share binary searches across value and
+expression operations. A separate Python model agreed on 4,096
+runs on both Node versions.
+
+Fable 5.2 gave MERGE. Its model agreed on 90,000 expressions
+and three runs each for the 23,655 valid ones. All 875 tests and
+101 claim cases passed on Node 24.0.0 and 24.14.0.
+[TypeScript CI passed on that head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49762110869/job/153299332573).
+Add tests for a constructed result of 65,537 nodes and an excessive
+binding count before reading any entries. Check for hidden set
+copies at binding by reading the code.
+
+**Cost lessons.** Caching expanded sizes adds measurable work
+even to values that never enter an expression. On Node 24.14.0
+Fable measured median construction of 21,000 records with an
+optional Bool at 36.3 ms after the change, previously 15.9 ms.
+Decoding took 12.6 ms, previously 4.6 ms. A flat set of Times
+showed no slowdown. Keep the counts for now. Revisit the storage
+choice when measuring real relational workloads.
+
+Repeated equality checks between separately declared types can
+dominate checking. Fable measured 535,773,184 type checks for an
+expression within the occurrence limit. Astra reproduced the
+multiplication with 1,024 equalities on independent 1,024-node
+types. Give checking its own limit on visits before introducing
+more ways to compare arms. This still leaves aggregate Text work
+and execution costs open before untrusted programs.
+
+**What changes next.** A single fallback string in §9 can also
+be data. Carry the distinction in the result type. Add Target
+tests and extraction together with Option cases so the reader
+can act on a match without coercing values. This continues the
+[inventory’s](inventory.md) typed reference checks. Keep arithmetic
+and collection expansion separate. They introduce different
+costs. The Unit 3 exit stays unchanged.

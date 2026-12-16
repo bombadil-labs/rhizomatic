@@ -1,6 +1,6 @@
 # 3.3 · Can a reader write the key test once?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3).** One private TypeScript
+**Landed in [PR #295](https://github.com/bombadil-labs/rhizomatic/pull/295) · historical brief** of [Unit 3](../../ALG2.md#unit-3). One private TypeScript
 PR. Check a reader’s expression against a tool’s schema without
 seeing any rows. Run it on different rows and with different
 sets of mapping keys. Use [the six decisions](../../vectors/alg2/relations.md#9-build-a-mapping-key-from-a-different-schema)
