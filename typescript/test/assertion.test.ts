@@ -1,17 +1,13 @@
 // Slice 1B.1 (docs/alg2/1b-1-assertion.md): one unsigned assertion, its bytes and its Ref.
 //
 // The corpus check projects the 47 body rows of vectors/alg2/claim.json and runs the command on
-// them. That is 47 body cases out of 101, not the full suite. Expected octets and Refs below are
-// transcribed from vectors/alg2/assertion-bytes.md and the brief, never computed by the witness.
+// them. proof.test.ts runs the 70 body, sign and verify rows. Neither is the full suite of 101.
+// Expected octets and Refs below are transcribed from vectors/alg2/assertion-bytes.md and the
+// brief, never computed by the witness.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { describe, test } from "node:test";
 import {
   decodeAssertion,
   encodeAssertion,
@@ -19,11 +15,7 @@ import {
   type Pointer,
   type Target,
 } from "../src/assertion.ts";
-
-const CORPUS = new URL("../../vectors/alg2/claim.json", import.meta.url);
-const RUNNER = fileURLToPath(new URL("./claim-runner.ts", import.meta.url));
-const CORPUS_SHA256 = "a4de0f9a17002963621f5f67d4ed2aae66331588e12c053a2ac8a1605c528ce7";
-const CORPUS_COUNTS = { body: 47, sign: 4, verify: 19, file: 19, export: 6, receive: 6 };
+import { corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
 
 const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
 const hx = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
@@ -70,43 +62,8 @@ function encoded(value: unknown): string {
   return result.ok ? `ok ${hx(result.bytes)} ${hx(result.ref)}` : result.reason;
 }
 
-function sha256(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-type Row = [string, string, unknown[], unknown];
-
-/** Inventory failures of a distributed corpus: its raw digest, then its six operation counts. */
-function inventoryFailures(raw: Uint8Array): string[] {
-  const failures: string[] = [];
-  if (sha256(raw) !== CORPUS_SHA256) failures.push("digest");
-  const [, rows] = JSON.parse(Buffer.from(raw).toString("utf8")) as [string, Row[]];
-  const counts: Record<string, number> = {};
-  for (const [, operation] of rows) counts[operation] = (counts[operation] ?? 0) + 1;
-  for (const [operation, count] of Object.entries(CORPUS_COUNTS)) {
-    if (counts[operation] !== count) failures.push(`${operation} count`);
-  }
-  if (rows.length !== 101) failures.push("total");
-  return failures;
-}
-
-const dir = mkdtempSync(join(tmpdir(), "alg2-claim-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
-const write = (name: string, text: string | Uint8Array): string => {
-  const path = join(dir, name);
-  writeFileSync(path, text);
-  return path;
-};
-const runner = (...args: string[]) => {
-  const run = spawnSync(process.execPath, [RUNNER, ...args], { encoding: "utf8", timeout: 60_000 });
-  return { status: run.status, stdout: run.stdout, stderr: run.stderr };
-};
-
-const raw = new Uint8Array(readFileSync(CORPUS));
-assert.deepEqual(inventoryFailures(raw), [], "check the distributed inventory before projection");
-const corpusRows = (JSON.parse(Buffer.from(raw).toString("utf8")) as [string, Row[]])[1];
 const bodyRows = corpusRows.filter(([, operation]) => operation === "body");
-const bodySuite = (rows: readonly Row[]): string => `${JSON.stringify(["claim-1", rows])}\n`;
+const bodySuite = suite;
 
 describe("the distributed corpus, body rows only", () => {
   test("47 body cases out of 101 agree through the command; this is not full suite success", () => {
@@ -266,6 +223,19 @@ describe("caller memory", () => {
     input.fill(0);
     assert.deepEqual(result.body, typedB);
     assert.equal(hx(result.ref), B_REF);
+  });
+
+  test("a shared body supplies the same bytes to the reader and the hash", (t) => {
+    const input = new Uint8Array(new SharedArrayBuffer(A.length));
+    input.set(A);
+    const decode = TextDecoder.prototype.decode;
+    t.mock.method(TextDecoder.prototype, "decode", function (this: InstanceType<typeof TextDecoder>, bytes: Uint8Array) {
+      const text = decode.call(this, bytes);
+      if (text === "x") input[0] = 0;
+      return text;
+    });
+    assert.equal(outcome(input), `ok ${A_REF}`);
+    assert.equal(input[0], 0);
   });
 
   test("a Buffer input is copied, not viewed", () => {
@@ -491,11 +461,11 @@ describe("the claim runner command", () => {
     refused("ok.json", withRow((rows) => ((rows[0]![3] as unknown[])[0] = "okay")), /unknown result/);
   });
 
-  test("any other operation is refused, even mixed into a valid suite", () => {
-    const sign = corpusRows.find(([, operation]) => operation === "sign")!;
-    refused("mixed.json", bodySuite([...bodyRows, sign]), /outside slice 1B\.1/);
+  test("file, export and receive rows are refused, even mixed into a valid suite", () => {
+    const file = corpusRows.find(([, operation]) => operation === "file")!;
+    refused("mixed.json", bodySuite([...bodyRows, file]), /outside slice 1B\.2/);
     refused("unknown.json", withRow((rows) => (rows[3]![1] = "decode")), /unknown operation/);
-    refused("corpus.json", raw, /outside slice 1B\.1/);
+    refused("corpus.json", raw, /outside slice 1B\.2/);
   });
 
   test("a wrong expected digest for a is a mismatch that still reports every actual row", () => {
