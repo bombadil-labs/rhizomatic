@@ -3390,7 +3390,7 @@ observations and every logical use. A loop of whole strict
 reads would lose those distinctions. The Unit 3 exit stays
 fixed.
 
-## 3.24 · Proposed for review
+## 3.24 · Design and agreement
 
 [Acquire one fixed read or probe](3-24-acquire.md) from an
 already authorized slot. Bind each name to the coordinates,
@@ -3426,6 +3426,32 @@ For the body example a revision with a five-octet Bstr
 head adds its payload length to 42 for the prefix through
 history or to 92 for q. Two prefixes or two requests reach
 16 MiB at the respective sizes in the brief. Check room
-for each reply against the running total before copying it. The joint
-comparison still counts every q once. Reuse across sites
-and discovery remain later work.
+for each reply against the running total before copying
+it. The joint comparison still counts every q once. Reuse
+across sites and discovery remain later work.
+
+**Design review.** Fable 5.2 alone reviewed `2bafbae5`
+against `f4f392e8` in a fresh context. Fable agreed without
+conditions to the route and to 3.24. A separate encoder
+reproduced all thirteen lengths and hashes and located the
+twelve evidence bodies in the file. A disposable prototype
+on Node 24.14.0 confirmed the two slot orders, the Timed
+and Mirror cases, missing evidence, the request and prefix
+bounds and the fraction charge. It used Node signature
+verification with a substitute for the point checks. Use
+the landed proof checker in the build.
+
+Keep refusals to the reason alone. In a probe only the
+caller's pin function receives q. Batch access still permits
+an indexed body hit. Check the shared candidate ceiling
+across the answer and evidence passes. With empty K the
+run has names but no requests. Recover the clock and
+coordinates from the binding when building Invocation
+and Basis.
+
+Astra checked D on the landed comparison with the real
+proof checker on Node 24.0.0 and 24.14.0. A and 4,091
+empty byte strings plus the four evidence items fit exactly.
+Adding one empty string left 4,095 candidates charged after
+the observation. The receipt lookup ran but neither array
+entry was read. Require the same result through acquisition.

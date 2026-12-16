@@ -916,9 +916,10 @@ Use [04 §§1–5](../../spec/alg2/04-coverage.md) and
 [06 §§1–4](../../spec/alg2/06-receipts.md). The caller
 has authorized each use and pinned the observations
 independently. Provide a separate keyed source of answers
-and evidence for each name. A component receives only the
-exact q for its key. A lookup for evidence uses only a Ref.
-The name selects the route locally.
+and evidence for each name. In a probe only the caller's
+pin function sees q. The evidence route sees Refs. For
+strict the component's answer route also receives the
+exact q for its key. The name selects the route locally.
 
 ### Ask the two stores
 
@@ -929,7 +930,7 @@ with role negates and target Ref, omitting context. Generate
 the questions from the binding and key relation. Do not
 supply a table of questions for the reader to issue.
 
-| Slot | Questions in demand order, numbered as in §6 | M receives | A receives |
+| Slot | Questions in demand order, numbered as in §6 | M receives on strict | A receives on strict |
 |---|---|---|---|
 | M, A | 13,16,12,15,14,17 | 13,12,14 | 16,15,17 |
 | A, M | 16,13,15,12,17,14 | 13,12,14 | 16,15,17 |

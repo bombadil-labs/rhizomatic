@@ -1,10 +1,11 @@
 # 3.24 · Which questions leave the reader?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Give the reader the incoming
 keys and the bound columns M and A. Can it ask each store
 only its own questions, keep the caller's choice of pins
-and explain a missing response at the right store?
+and refuse when one store's response is missing, even
+if another store holds the same bytes?
 
 Obtain one probe or one strict read through synchronous
 keyed callbacks. Use [coverage §11](../../vectors/alg2/coverage.md#11-which-questions-leave-the-reader).
@@ -36,7 +37,8 @@ Use [coverage §§1–11](../../vectors/alg2/coverage.md),
    below. The caller established the binding, permissions
    including key disclosure and combination, batch authority
    where needed and immutable routes and trust choices.
-   No program or policy validation here. Reject the all index on
+   No program or policy validation here. Batch access
+   permits all seven indexes. Reject the all index on
    indexed access even for a probe or empty K.
 2. Before any call out, require genuine K and meter, valid
    mode, access, index and exact key schema, permitted index
@@ -174,8 +176,9 @@ Use [coverage §§1–11](../../vectors/alg2/coverage.md),
    different revisions and the eight cutoffs of
    [receipts §4](../../vectors/alg2/receipts.md#change-the-clock).
    Use Number keys whose typed order differs from byte
-   order. Check empty K, batch all at one empty record
-   and rejected indexed all. Use the wide fraction of
+   order. Check empty K, a body hit on a batch slot,
+   batch all at one empty record and rejected indexed
+   all. Use the wide fraction of
    [3.22](3-22-probe.md) on a checked K made separately.
    The two embedded questions spend exactly 1,048,576
    units and probe assembly succeeds.
@@ -202,8 +205,14 @@ Use [coverage §§1–11](../../vectors/alg2/coverage.md),
    revision length 8,388,566 each. The two prefixes fit
    exactly. One more octet in either stops. Split
    an excess of candidates across two strict replies and
-   stop before reading the second list. No large mutant
-   runs.
+   stop before reading the second list. Also split a
+   candidate excess between a strict reply and a later
+   evidence lookup. With [D](../../vectors/alg2/coverage.md#one-inventory-two-questions)
+   supply A and 4,091 empty byte strings as candidates.
+   The two evidence lookups supply O and C with one proof
+   each. Exactly 4,096 candidates fit. One extra empty
+   string stops before reading either entry for C.
+   No large mutant runs.
 6. Show small named failures for dropping a column at
    equal q, routing in name order, omitting a cutoff,
    replacing Time(0) by history, losing explicit None,
