@@ -1,7 +1,7 @@
 // Slice 1B.1 (docs/alg2/1b-1-assertion.md): one unsigned assertion, its bytes and its Ref.
 //
 // The corpus check projects the 47 body rows of vectors/alg2/claim.json and runs the command on
-// them. proof.test.ts runs the 70 body, sign and verify rows. Neither is the full suite of 101.
+// them. file.test.ts runs the full suite of 101.
 // Expected octets and Refs below are transcribed from vectors/alg2/assertion-bytes.md and the
 // brief, never computed by the witness.
 
@@ -461,11 +461,16 @@ describe("the claim runner command", () => {
     refused("ok.json", withRow((rows) => ((rows[0]![3] as unknown[])[0] = "okay")), /unknown result/);
   });
 
-  test("file, export and receive rows are refused, even mixed into a valid suite", () => {
-    const file = corpusRows.find(([, operation]) => operation === "file")!;
-    refused("mixed.json", bodySuite([...bodyRows, file]), /outside slice 1B\.2/);
+  test("file, export and receive rows run mixed into a body suite; an unknown operation is refused", () => {
+    const others = ["file", "export", "receive"].map((op) => corpusRows.find(([, operation]) => operation === op)!);
+    const rows = [others[0]!, ...bodyRows, others[1]!, others[2]!];
+    const run = runner(write("mixed.json", bodySuite(rows)));
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(
+      JSON.parse(run.stdout),
+      rows.map(([id, , , expected]) => [id, expected]),
+    );
     refused("unknown.json", withRow((rows) => (rows[3]![1] = "decode")), /unknown operation/);
-    refused("corpus.json", raw, /outside slice 1B\.2/);
   });
 
   test("a wrong expected digest for a is a mismatch that still reports every actual row", () => {

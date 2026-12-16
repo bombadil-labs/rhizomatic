@@ -5,7 +5,7 @@
 // returned reason. A host limit or a misuse of the API throws and has no semantic result.
 
 import { createHash } from "node:crypto";
-import { equal, framed, Reader, stableBytes } from "./restricted.ts";
+import { equal, framed, Reader, stableBytes, Work } from "./restricted.ts";
 
 /** The only supported generation and profile. */
 export const GENERATION = 2;
@@ -322,27 +322,59 @@ export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array): De
   if (expectedRef !== undefined && (!(expectedRef instanceof Uint8Array) || expectedRef.length !== 32)) {
     throw new TypeError("an expected Ref must be 32 octets");
   }
-  if (bytes.length >= MAX_OCTETS) throw new ExecutionLimit("the input reaches 2^61 octets");
+  checkSize(bytes);
   bytes = stableBytes(bytes);
   if (expectedRef !== undefined) expectedRef = stableBytes(expectedRef);
-  if (!framed(bytes)) return { ok: false, reason: "invalid-encoding" };
-
-  // The input is one well-framed item, so the reader below never runs past it.
-  const r = new Reader(bytes);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) {
-    return { ok: false, reason: "invalid-encoding" };
-  }
-  if (count < 3 || r.smallUint() !== GENERATION || r.textOrNull() !== PROFILE) {
-    return { ok: false, reason: "unsupported" };
-  }
-  const body = count === 8 ? readBody(r) : null;
-  if (body === null) return { ok: false, reason: "invalid-body" };
-  const ref = sha256(bytes);
-  if (expectedRef !== undefined && !equal(ref, expectedRef)) {
+  const head = readHead(bytes);
+  if (!head.ok || head.domain !== DOMAIN) return { ok: false, reason: "invalid-encoding" };
+  if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
+  const result = acceptBody(bytes, head.reader, head.count);
+  if (result.ok && expectedRef !== undefined && !equal(result.ref, expectedRef)) {
     return { ok: false, reason: "address-mismatch" };
   }
-  return { ok: true, body, ref };
+  return result;
+}
+
+/** 02 §4: an input of 2^61 octets or more is an execution limit, before any check. */
+export function checkSize(bytes: Uint8Array): void {
+  if (bytes.length >= MAX_OCTETS) throw new ExecutionLimit("the input reaches 2^61 octets");
+}
+
+export const ASSERTION_DOMAIN = DOMAIN;
+
+export type Head =
+  | { readonly ok: true; readonly domain: string; readonly count: number; readonly reader: Reader }
+  | { readonly ok: false };
+
+/**
+ * The first step shared by every domain: one well-framed item that is a nonempty array with a
+ * Text first. The reader is left just after the domain. Which domains are recognized is the
+ * caller's decision.
+ */
+export function readHead(bytes: Uint8Array, work: Work = new Work()): Head {
+  if (!framed(bytes, work)) return { ok: false };
+  // The input is one well-framed item, so the reader below never runs past it.
+  const reader = new Reader(bytes);
+  const count = reader.arrayHead();
+  const domain = count === null || count === 0 ? null : reader.textOrNull();
+  return domain === null ? { ok: false } : { ok: true, domain, count: count!, reader };
+}
+
+/** The second step: generation 2 and the exact profile, at positions 1 and 2. */
+export function bound(r: Reader, count: number): boolean {
+  return count >= 3 && r.smallUint() === GENERATION && r.textOrNull() === PROFILE;
+}
+
+/**
+ * The third and fourth steps for a framed assertion whose head and binding the reader has
+ * passed: the layout and values, then the Ref of the complete input. No expected Ref.
+ */
+export function acceptBody(bytes: Uint8Array, r: Reader, count: number, work: Work = new Work()): DecodeResult {
+  work.bodies += 1;
+  const body = count === 8 ? readBody(r) : null;
+  if (body === null) return { ok: false, reason: "invalid-body" };
+  work.hashed += bytes.length;
+  return { ok: true, body, ref: sha256(bytes) };
 }
 
 /** The fields after the binding, or null on the first layout or value violation. */
@@ -435,6 +467,6 @@ function readTarget(r: Reader): Target | null {
   }
 }
 
-function sha256(bytes: Uint8Array): Uint8Array {
+export function sha256(bytes: Uint8Array): Uint8Array {
   return new Uint8Array(createHash("sha256").update(bytes).digest());
 }

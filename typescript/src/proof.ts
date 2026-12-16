@@ -5,9 +5,9 @@
 // refusal is a returned reason. A misuse of the API, a host limit or a provider failure throws
 // and has no semantic result.
 
-import { decodeAssertion, GENERATION, PROFILE, type DecodeRefusal } from "./assertion.ts";
+import { bound, decodeAssertion, GENERATION, PROFILE, readHead, type DecodeRefusal } from "./assertion.ts";
 import { ed25519Predicate, ed25519Signer } from "./ed25519.ts";
-import { equal, framed, Reader, stableBytes } from "./restricted.ts";
+import { equal, Reader, stableBytes, Work } from "./restricted.ts";
 
 export type SignMode = "author" | "co-sign";
 
@@ -30,7 +30,7 @@ export type VerifyResult =
     }
   | { readonly ok: false; readonly reason: VerifyRefusal };
 
-const SIGNATURE_DOMAIN = "rhizomatic.signature";
+export const SIGNATURE_DOMAIN = "rhizomatic.signature";
 const MESSAGE_DOMAIN = "rhizomatic.proof";
 const ascii = (text: string): number[] => [...Buffer.from(text, "ascii")];
 // The fixed heads of the two arrays: length, domain, generation 2 and the profile.
@@ -85,40 +85,63 @@ export function verifyProof(bodyBytes: Uint8Array, proofBytes: Uint8Array): Veri
 }
 
 /** Steps 2–4 of 03 §3 against an already accepted body, given by its Ref and claimed author. */
-function checkProof(ref: Uint8Array, author: Uint8Array, proofBytes: Uint8Array): VerifyResult {
-  const shape = readProof(proofBytes);
+export function checkProof(
+  ref: Uint8Array,
+  author: Uint8Array,
+  proofBytes: Uint8Array,
+  work: Work = new Work(),
+): VerifyResult {
+  const shape = readProof(proofBytes, work);
   if (!shape.ok) return shape;
+  return checkShape(ref, author, shape, proofBytes, work);
+}
+
+/** Steps 3 and 4 from the Ref comparison on, for a shape read from exactly these proof octets. */
+export function checkShape(
+  ref: Uint8Array,
+  author: Uint8Array,
+  shape: ProofShapeOk,
+  proofBytes: Uint8Array,
+  work: Work = new Work(),
+): VerifyResult {
   if (!equal(shape.ref, ref)) return { ok: false, reason: "address-mismatch" };
+  work.verifications += 1;
   if (!ed25519Predicate(shape.signer, signingMessage(shape.signer, ref), shape.signature)) {
     return { ok: false, reason: "invalid-proof" };
   }
+  work.copied += proofBytes.length;
   return {
     ok: true,
     ref: new Uint8Array(ref),
-    signer: shape.signer,
+    signer: new Uint8Array(shape.signer),
     proof: new Uint8Array(proofBytes),
     supportsAuthor: equal(shape.signer, author),
   };
 }
 
+export type ProofShapeOk = {
+  readonly ok: true;
+  readonly signer: Uint8Array;
+  readonly ref: Uint8Array;
+  readonly signature: Uint8Array;
+};
 type ProofShape =
-  | { readonly ok: true; readonly signer: Uint8Array; readonly ref: Uint8Array; readonly signature: Uint8Array }
+  | ProofShapeOk
   | { readonly ok: false; readonly reason: "invalid-encoding" | "unsupported" | "invalid-proof" };
 
 /**
  * Steps 2 and 3 up to the Ref comparison: framing and domain, binding, then shape and lengths.
  * A shaped proof grants nothing. Every returned field is a fresh copy.
  */
-function readProof(bytes: Uint8Array): ProofShape {
-  if (!framed(bytes)) return { ok: false, reason: "invalid-encoding" };
-  const r = new Reader(bytes);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== SIGNATURE_DOMAIN) {
-    return { ok: false, reason: "invalid-encoding" };
-  }
-  if (count < 3 || r.smallUint() !== GENERATION || r.textOrNull() !== PROFILE) {
-    return { ok: false, reason: "unsupported" };
-  }
+function readProof(bytes: Uint8Array, work: Work): ProofShape {
+  const head = readHead(bytes, work);
+  if (!head.ok || head.domain !== SIGNATURE_DOMAIN) return { ok: false, reason: "invalid-encoding" };
+  if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
+  return proofFields(head.reader, head.count);
+}
+
+/** Step 3 through the field lengths, for a framed proof whose head and binding are read. */
+export function proofFields(r: Reader, count: number): ProofShape {
   if (count !== 6) return { ok: false, reason: "invalid-proof" };
   const signer = r.fixed();
   const ref = signer === null ? null : r.fixed();

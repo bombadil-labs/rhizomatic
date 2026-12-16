@@ -1,14 +1,16 @@
-// The claim-1 runner of vectors/alg2/claim.md, "Run the suite". Slice 1B.2 runs body, sign and
-// verify rows, in any order. File, export and receive rows are refused before any row runs.
+// The claim-1 runner of vectors/alg2/claim.md, "Run the suite": all six operations, in any order.
 //
 //     node test/claim-runner.ts <suite-path>
 //
 // Stdout: one JSON array of [id, actual] rows in file order. Stderr: diagnostics.
-// Exit 0 on complete agreement, 1 on a mismatch, 2 on a malformed or unsupported suite, a sign
-// input without an acceptable body, or a host error. Those exit-2 cases emit no rows.
+// Exit 0 on complete agreement, 1 on a mismatch, 2 on a malformed suite, a violated precondition
+// (a sign or export input without an acceptable body, a receive input with a refused delivery),
+// an unimplemented member check, or a host error. Those exit-2 cases emit no rows. An ordinary
+// member refusal in a file row is data.
 
 import { readFileSync } from "node:fs";
 import { decodeAssertion, encodeAssertion, type AssertionBody, type Target } from "../src/assertion.ts";
+import { encodeFile, exportClaim, inspectFile, receiveClaim } from "../src/file.ts";
 import { signAssertion, verifyProof, type SignMode } from "../src/proof.ts";
 
 type Json = null | boolean | string | readonly Json[];
@@ -23,6 +25,8 @@ const OPERATIONS = new Set(["body", "sign", "verify", "file", "export", "receive
 const BODY_REFUSALS = new Set(["invalid-encoding", "unsupported", "invalid-body", "address-mismatch"]);
 const VERIFY_REFUSALS = new Set([...BODY_REFUSALS, "invalid-proof"]);
 const MODES = new Set(["author", "co-sign"]);
+const FILE_REFUSALS = new Set(["invalid-encoding", "unsupported", "invalid-file", "address-mismatch"]);
+const MEMBER_RESULTS = new Set(["body", "proof", "invalid-encoding", "unsupported", "invalid-body", "invalid-proof"]);
 /** The published RFC 8032 §7.1 test seeds (tests 1 and 2). Test identities only. */
 const FIXTURES: Readonly<Record<string, string>> = {
   K: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
@@ -33,9 +37,12 @@ type Case = { readonly id: string; readonly expected: Json } & (
   | { readonly operation: "body"; readonly bytes: Uint8Array; readonly pin: Uint8Array | null }
   | { readonly operation: "sign"; readonly bytes: Uint8Array; readonly mode: SignMode; readonly fixture: string }
   | { readonly operation: "verify"; readonly bytes: Uint8Array; readonly proof: Uint8Array }
+  | { readonly operation: "file"; readonly bytes: Uint8Array; readonly pin: Uint8Array | null }
+  | { readonly operation: "export"; readonly bytes: Uint8Array; readonly proofs: readonly Uint8Array[] }
+  | { readonly operation: "receive"; readonly files: readonly Uint8Array[]; readonly ref: Uint8Array }
 );
 
-/** A sign input without an acceptable body: the run fails with no rows. */
+/** A violated input precondition: the run fails with no rows. */
 class PreconditionError extends Error {}
 
 /** Reads and checks a complete suite independently of the system under test. */
@@ -97,15 +104,44 @@ function readSuite(raw: Uint8Array): Case[] {
           expected: verifyExpected(expected, id),
         };
       }
-      default:
-        throw new SuiteError(`${id}: operation ${operation} is outside slice 1B.2`);
+      case "file": {
+        const [bytes, pin] = array(inputs, 2, `${id} inputs`);
+        return {
+          id,
+          operation,
+          bytes: hex(bytes, `${id} file bytes`),
+          pin: pin === null ? null : hex(pin, `${id} pin`, 32),
+          expected: fileExpected(expected, id),
+        };
+      }
+      case "export": {
+        const [bytes, proofs] = array(inputs, 2, `${id} inputs`);
+        return {
+          id,
+          operation,
+          bytes: hex(bytes, `${id} body bytes`),
+          proofs: list(proofs, `${id} proofs`).map((proof, i) => hex(proof, `${id} proof ${i}`)),
+          expected: exportExpected(expected, id),
+        };
+      }
+      default: {
+        const [files, ref] = array(inputs, 2, `${id} inputs`);
+        return {
+          id,
+          operation: "receive",
+          files: list(files, `${id} files`).map((file, i) => hex(file, `${id} file ${i}`)),
+          ref: hex(ref, `${id} ref`, 32),
+          expected: receiveExpected(expected, id),
+        };
+      }
     }
   });
 }
 
 /**
  * Runs one case on its inputs alone. `checked` is false when a check beyond the row fails: a body
- * success that does not re-encode, or a verification success that does not retain the input proof.
+ * success that does not re-encode, a verification success that does not retain the input proof,
+ * or an accepted file that does not re-encode from all its members, refused ones included.
  */
 function runCase(c: Case): { actual: Json; checked: boolean } {
   switch (c.operation) {
@@ -132,6 +168,35 @@ function runCase(c: Case): { actual: Json; checked: boolean } {
       return {
         actual: ["ok", toHex(result.ref), toHex(result.signer), result.supportsAuthor],
         checked: Buffer.compare(result.proof, c.proof) === 0,
+      };
+    }
+    case "file": {
+      const result = inspectFile(c.bytes, c.pin ?? undefined);
+      if (!result.ok) return { actual: result.reason, checked: true };
+      const members = result.members.map(({ bytes }) => bytes);
+      const outcomes = result.members.map(({ outcome }) =>
+        outcome.kind === "refused" ? outcome.reason : outcome.kind,
+      );
+      return { actual: ["ok", outcomes], checked: Buffer.compare(encodeFile(members).bytes, c.bytes) === 0 };
+    }
+    case "export": {
+      const result = exportClaim(c.bytes, c.proofs);
+      if (result.ok) return { actual: ["ok", toHex(result.bytes)], checked: true };
+      if (result.reason !== "unavailable") {
+        throw new PreconditionError(`${c.id}: the export input body is refused (${result.reason})`);
+      }
+      return { actual: result.reason, checked: true };
+    }
+    case "receive": {
+      const result = receiveClaim(c.files, c.ref);
+      if (!result.ok) {
+        const member = result.member === null ? "" : ` member ${result.member}`;
+        const at = result.file === null ? "" : ` at file ${result.file}${member}`;
+        throw new PreconditionError(`${c.id}: a receive input is refused (${result.reason}${at})`);
+      }
+      return {
+        actual: ["ok", result.verified.map(toHex), result.signers.map(toHex), result.author],
+        checked: true,
       };
     }
   }
@@ -221,6 +286,45 @@ function verifyExpected(value: unknown, id: string): Json {
   return value as Json;
 }
 
+function fileExpected(value: unknown, id: string): Json {
+  if (typeof value === "string") {
+    if (!FILE_REFUSALS.has(value)) throw new SuiteError(`${id}: unknown result ${JSON.stringify(value)}`);
+    return value;
+  }
+  const [ok, members] = array(value, 2, `${id} expected`);
+  if (ok !== "ok") throw new SuiteError(`${id}: unknown result ${JSON.stringify(value)}`);
+  for (const member of list(members, `${id} expected members`)) {
+    if (typeof member !== "string" || !MEMBER_RESULTS.has(member)) {
+      throw new SuiteError(`${id}: unknown member result ${JSON.stringify(member)}`);
+    }
+  }
+  return value as Json;
+}
+
+function exportExpected(value: unknown, id: string): Json {
+  if (value === "unavailable") return value;
+  if (typeof value === "string") throw new SuiteError(`${id}: unknown result ${JSON.stringify(value)}`);
+  const [ok, file] = array(value, 2, `${id} expected`);
+  if (ok !== "ok") throw new SuiteError(`${id}: unknown result ${JSON.stringify(value)}`);
+  hex(file, `${id} expected file`);
+  return value as Json;
+}
+
+function receiveExpected(value: unknown, id: string): Json {
+  if (typeof value === "string") throw new SuiteError(`${id}: unknown result ${JSON.stringify(value)}`);
+  const [ok, proofs, signers, author] = array(value, 4, `${id} expected`);
+  if (ok !== "ok") throw new SuiteError(`${id}: unknown result ${JSON.stringify(value)}`);
+  list(proofs, `${id} expected proofs`).forEach((proof, i) => hex(proof, `${id} expected proof ${i}`));
+  list(signers, `${id} expected signers`).forEach((key, i) => hex(key, `${id} expected signer ${i}`, 32));
+  if (author !== null && typeof author !== "boolean") fail(`${id} expected author`);
+  return value as Json;
+}
+
+function list(value: unknown, where: string): unknown[] {
+  if (!Array.isArray(value)) throw new SuiteError(`${where}: expected an array`);
+  return value;
+}
+
 function targetShape(value: unknown, where: string): void {
   if (!Array.isArray(value) || value.length === 0) throw new SuiteError(`${where}: expected a target`);
   const [kind, ...rest] = value as unknown[];
@@ -275,6 +379,15 @@ function toHex(bytes: Uint8Array): string {
 
 // ---------------------------------------------------------------------------------------------
 
+const CHECK_NAMES: Readonly<Record<Case["operation"], string>> = {
+  body: "round trip",
+  sign: "sign",
+  verify: "proof identity",
+  file: "file re-encoding",
+  export: "export",
+  receive: "receive",
+};
+
 function main(argv: readonly string[]): number {
   if (argv.length !== 1) {
     process.stderr.write("usage: node test/claim-runner.ts <suite-path>\n");
@@ -293,7 +406,7 @@ function main(argv: readonly string[]): number {
     try {
       const { actual, checked } = runCase(c);
       rows.push([c.id, actual]);
-      if (!checked) process.stderr.write(`${c.operation === "body" ? "round trip" : "proof identity"} failed: ${c.id}\n`);
+      if (!checked) process.stderr.write(`${CHECK_NAMES[c.operation]} failed: ${c.id}\n`);
       if (!checked || JSON.stringify(actual) !== JSON.stringify(c.expected)) mismatched.push(c.id);
     } catch (error) {
       const kind = error instanceof PreconditionError ? "refused suite" : `host error in ${c.id}`;

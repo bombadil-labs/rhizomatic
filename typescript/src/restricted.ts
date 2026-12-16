@@ -15,71 +15,108 @@ export function stableBytes(bytes: Uint8Array): Uint8Array {
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
+ * Work charged by the file operations (spec/alg2/16-files.md §5). Each field only grows.
+ * A caller passes a fresh meter to observe one call; the default meter is discarded.
+ */
+export class Work {
+  /** Octets examined by framing, including every argument and string octet. */
+  framed = 0;
+  /** Items counted by framing. */
+  items = 0;
+  /** Member comparisons, and the octets they examined. */
+  comparisons = 0;
+  compared = 0;
+  /** Octets copied out of input or into output. */
+  copied = 0;
+  /** Octets hashed with SHA-256. */
+  hashed = 0;
+  /** Assertion bodies decoded, and proofs given to the Ed25519 predicate. */
+  bodies = 0;
+  verifications = 0;
+  /** Octets held by a returned result. */
+  retained = 0;
+}
+
+/**
  * 02 §1 framing of the whole input: one item in the restricted vocabulary, nothing after it.
  *
- * Iterative, so nesting depth costs only one counter per open array. Every declared length is
- * checked against the remaining input before use. Work is linear in the input size, plus the
- * strict UTF-8 check of each text.
+ * One count of outstanding items, starting at one. Each item consumes one. A definite array adds
+ * its child count, and a bignum tag adds one for its magnitude. Every outstanding item needs at
+ * least one octet, so each count and length is checked against the remaining octets before it is
+ * used. The count reaches zero exactly at the end of a well-framed input. Parent boundaries are
+ * not needed here: the layout readers check them. Work is linear in the input size, plus the
+ * strict UTF-8 check of each text, at any nesting depth.
  */
-export function framed(bytes: Uint8Array): boolean {
+export function framed(bytes: Uint8Array, work: Work = new Work()): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const open: number[] = []; // items still owed by each enclosing array
-  let items = 1; // items owed by the innermost open array, or at the top level
-  let bignum = false; // the next item is the content of a bignum tag
+  let outstanding = 1;
+  let bignum = false; // the next item is the magnitude of a bignum tag
   let at = 0;
-  while (items > 0 || open.length > 0) {
-    if (items === 0) {
-      items = open.pop()!;
-      continue;
+  try {
+    while (outstanding > 0) {
+      if (at >= bytes.length) return false;
+      outstanding -= 1;
+      work.items += 1;
+      const major = bytes[at]! >> 5;
+      const info = bytes[at]! & 0x1f;
+      at += 1;
+      if (bignum && major !== 2) return false;
+      if (major === 7) {
+        if (info < 20 || info > 22) return false; // only false, true and null
+        continue;
+      }
+      // A definite argument in its shortest form. 28–31 are reserved or indefinite.
+      let argument: number | bigint = info;
+      if (info > 27) return false;
+      if (info >= 24) {
+        const width = 1 << (info - 24);
+        if (bytes.length - at < width) return false;
+        if (width === 1) argument = view.getUint8(at);
+        else if (width === 2) argument = view.getUint16(at);
+        else if (width === 4) argument = view.getUint32(at);
+        else argument = view.getBigUint64(at);
+        at += width;
+        const floor = width === 1 ? 24 : width === 2 ? 0x100 : width === 4 ? 0x10000 : 0x100000000n;
+        if (argument < floor) return false;
+      }
+      // Octets left for this item's contents once each other outstanding item has one.
+      const spare = bytes.length - at - outstanding;
+      if (major === 2 || major === 3) {
+        if (spare < 0 || argument > spare) return false;
+        const end = at + Number(argument);
+        if (major === 3 && !isUtf8(bytes.subarray(at, end))) return false;
+        // A bignum magnitude is at least 2^64: nine or more octets with no leading zero.
+        if (bignum && (end - at < 9 || bytes[at] === 0)) return false;
+        bignum = false;
+        at = end;
+      } else if (major === 4) {
+        if (spare < 0 || argument > spare) return false;
+        outstanding += Number(argument);
+      } else if (major === 6) {
+        // Only the bignum tags 2 and 3, each on one following byte string.
+        if (argument !== 2 && argument !== 3) return false;
+        if (spare < 1) return false;
+        bignum = true;
+        outstanding += 1;
+      } else if (major === 5) {
+        return false;
+      }
     }
-    items -= 1;
-    if (at >= bytes.length) return false;
-    const major = bytes[at]! >> 5;
-    const info = bytes[at]! & 0x1f;
-    at += 1;
-    if (bignum && major !== 2) return false;
-    if (major === 7) {
-      if (info < 20 || info > 22) return false; // only false, true and null
-      continue;
-    }
-    // A definite argument in its shortest form. 28–31 are reserved or indefinite.
-    let argument: number | bigint = info;
-    if (info > 27) return false;
-    if (info >= 24) {
-      const width = 1 << (info - 24);
-      if (bytes.length - at < width) return false;
-      if (width === 1) argument = view.getUint8(at);
-      else if (width === 2) argument = view.getUint16(at);
-      else if (width === 4) argument = view.getUint32(at);
-      else argument = view.getBigUint64(at);
-      at += width;
-      const floor = width === 1 ? 24 : width === 2 ? 0x100 : width === 4 ? 0x10000 : 0x100000000n;
-      if (argument < floor) return false;
-    }
-    const remaining = bytes.length - at;
-    if (major === 2 || major === 3) {
-      if (argument > remaining) return false;
-      const end = at + Number(argument);
-      if (major === 3 && !isUtf8(bytes.subarray(at, end))) return false;
-      // A bignum magnitude is at least 2^64: nine or more octets with no leading zero.
-      if (bignum && (end - at < 9 || bytes[at] === 0)) return false;
-      bignum = false;
-      at = end;
-    } else if (major === 4) {
-      // Each element needs at least one octet.
-      if (argument > remaining) return false;
-      open.push(items);
-      items = Number(argument);
-    } else if (major === 6) {
-      // Only the bignum tags 2 and 3, each on one following byte string.
-      if (argument !== 2 && argument !== 3) return false;
-      bignum = true;
-      items += 1;
-    } else if (major === 5) {
-      return false;
-    }
+    return at === bytes.length;
+  } finally {
+    work.framed += at;
   }
-  return at === bytes.length;
+}
+
+/** Unsigned octet order, proper prefix first. Charges the octets examined. */
+export function compareBytes(a: Uint8Array, b: Uint8Array, work: Work = new Work()): number {
+  const n = Math.min(a.length, b.length);
+  work.comparisons += 1;
+  let i = 0;
+  while (i < n && a[i] === b[i]) i += 1;
+  work.compared += i < n ? i + 1 : i;
+  if (i < n) return a[i]! - b[i]!;
+  return a.length - b.length;
 }
 
 /**
@@ -126,6 +163,15 @@ export class Reader {
     const start = this.at;
     this.at += Number(n);
     return strictUtf8.decode(this.bytes.subarray(start, this.at));
+  }
+
+  /** A byte string without copying it: a view into the input. */
+  bstrView(): Uint8Array | null {
+    const n = this.take(2);
+    if (n === null) return null;
+    const start = this.at;
+    this.at += Number(n);
+    return this.bytes.subarray(start, this.at);
   }
 
   bstr(): Uint8Array | null {
