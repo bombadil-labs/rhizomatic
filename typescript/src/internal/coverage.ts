@@ -4,6 +4,7 @@ import { decodeEvidence, EvidenceWork, type DecodeEvidenceResult, type Qualifica
 import { checkProof } from "../proof.ts";
 import { isRequest, sameRequest, type Request } from "../request.ts";
 import { compareBytes, equal, ExecutionLimit, Work } from "../restricted.ts";
+import type { Totals } from "./totals.ts";
 
 /** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_ROSTER = 1_024;
@@ -172,7 +173,7 @@ function arrayLength(array: readonly unknown[]): number {
   return n;
 }
 
-interface Entry {
+export interface Entry {
   readonly issuer: Uint8Array;
   readonly pin: { readonly observer: Uint8Array; readonly observation: Uint8Array } | null;
 }
@@ -180,11 +181,13 @@ interface Entry {
 /**
  * Snapshot the entire roster before any lookup: bound the count before reading entries, read
  * each field once, copy each Key and Ref, then order by unsigned Key and refuse duplicates.
+ * A comparison over several demands also charges the count to its joint total.
  */
-function snapshotRoster(work: Work, roster: unknown): Entry[] {
+export function snapshotRoster(work: Work, roster: unknown, totals: Totals | null): Entry[] {
   if (!Array.isArray(roster)) throw new TypeError("the roster must be an array");
   const count = arrayLength(roster);
   if (count > MAX_ROSTER) throw new ExecutionLimit(`a roster exceeds ${MAX_ROSTER} entries`);
+  totals?.rosters(count);
   const entries: Entry[] = [];
   for (let i = 0; i < count; i += 1) {
     const raw: unknown = roster[i];
@@ -238,18 +241,28 @@ class Call {
   readonly #expected: Request;
   readonly #lookup: Lookup;
   readonly #label: ((ref: Uint8Array) => Uint8Array) | null;
+  readonly #totals: Totals | null;
   readonly #cache = new Map<string, Bucket>();
+  /** Every accepted body at a demanded address, in order of resolution, eligible or not. */
+  readonly encountered: Found[] = [];
   #followed = 0;
   #candidates = 0;
   #octets = 0;
 
-  constructor(m: CoverageWork, expected: Request, lookup: Lookup, label: ((ref: Uint8Array) => Uint8Array) | null) {
+  constructor(
+    m: CoverageWork,
+    expected: Request,
+    lookup: Lookup,
+    label: ((ref: Uint8Array) => Uint8Array) | null,
+    totals: Totals | null,
+  ) {
     this.#m = m;
     this.#ev = CoverageWork.evidenceMeter(m);
     this.#work = EvidenceWork.budget(this.#ev);
     this.#expected = expected;
     this.#lookup = lookup;
     this.#label = label;
+    this.#totals = totals;
   }
 
   get work(): Work { return this.#work; }
@@ -258,6 +271,7 @@ class Call {
   follow(count: number): void {
     this.#followed += count;
     if (this.#followed > MAX_FOLLOWED) throw new ExecutionLimit(`a call follows more than ${MAX_FOLLOWED} members`);
+    this.#totals?.members(count);
   }
 
   /** Each distinct address is resolved at most once per call, misses included. */
@@ -267,6 +281,7 @@ class Call {
     if (cached !== undefined) return cached;
     const bucket = this.#fetch(ref);
     this.#cache.set(k, bucket);
+    if (bucket.kind === "found") this.encountered.push(bucket);
     return bucket;
   }
 
@@ -291,6 +306,7 @@ class Call {
     // Bound the whole pair before reading any entry.
     this.#candidates += nb + np;
     if (this.#candidates > MAX_CANDIDATES) throw new ExecutionLimit(`a call reads more than ${MAX_CANDIDATES} candidates`);
+    this.#totals?.candidates(nb + np);
     CoverageWork.candidates(m, nb + np);
 
     let found: Found | null = null;
@@ -341,6 +357,7 @@ class Call {
     if (this.#octets > MAX_CANDIDATE_OCTETS) {
       throw new ExecutionLimit(`a call reads more than ${MAX_CANDIDATE_OCTETS} candidate octets`);
     }
+    this.#totals?.octets(length);
     CoverageWork.octets(this.#m, length);
     return length;
   }
@@ -389,10 +406,42 @@ function slot(proof: Uint8Array, at: number, expected: Uint8Array): boolean {
 // ---------------------------------------------------------------------------------------------
 // The decision
 
-type Outcome =
+/** An accepted body at a demanded address: its checked Ref and exact bytes. */
+export interface Encountered {
+  readonly ref: Uint8Array;
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * The decision with, on every semantic outcome, the accepted bodies the traversal reached at
+ * demanded addresses (eligible or not). Only the joint comparison of 3.20 reads them.
+ */
+export type Outcome = (
   | { readonly kind: "decided"; readonly state: State; readonly retained: number }
   | { readonly kind: "identity-conflict" }
-  | { readonly kind: "incomplete" };
+  | { readonly kind: "incomplete" }
+) & { readonly encountered: readonly Encountered[] };
+
+// Sealing. Only a state decided by an unlabelled traversal can be sealed, and only once. The
+// public module installs its private constructor here when it loads.
+const unsealed = new WeakSet<State>();
+let sealer: ((state: State) => object) | null = null;
+
+/** Called once by ../coverage.ts. */
+export function installSeal(f: (state: State) => object): void {
+  if (sealer !== null) throw new TypeError("the coverage seal is already installed");
+  sealer = f;
+}
+
+/** Seals a decided, unlabelled outcome once and charges its retained evidence to the meter. */
+export function seal(outcome: Outcome, meter: CoverageWork): object {
+  if (outcome.kind !== "decided" || !unsealed.has(outcome.state) || sealer === null) {
+    throw new TypeError("only a fresh unlabelled decision can be sealed");
+  }
+  unsealed.delete(outcome.state);
+  CoverageWork.retain(meter, outcome.retained);
+  return sealer(outcome.state);
+}
 
 /** Internal traversal. Only the collision tests supply a label function. */
 export function run(
@@ -405,9 +454,35 @@ export function run(
   CoverageWork.evidenceMeter(meter); // the private brand before reading caller fields
   if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
-  const call = new Call(meter, request, lookup, label);
-  const entries = snapshotRoster(call.work, roster);
+  const entries = snapshotRoster(EvidenceWork.budget(CoverageWork.evidenceMeter(meter)), roster, null);
+  return traverse(request, entries, lookup, meter, label, null);
+}
 
+/**
+ * The traversal over an already snapshotted roster. A comparison over several demands gives
+ * every position its own call with the joint totals of the comparison.
+ */
+export function traverse(
+  request: Request,
+  entries: readonly Entry[],
+  lookup: Lookup,
+  meter: CoverageWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  totals: Totals | null,
+): Outcome {
+  const call = new Call(meter, request, lookup, label, totals);
+  const decision = decide(call, request, entries, meter);
+  const reached: Encountered[] = call.encountered.map((b) => ({ ref: b.decoded.ref, bytes: b.bytes }));
+  if (decision.kind === "decided" && label === null) unsealed.add(decision.state);
+  return { ...decision, encountered: reached };
+}
+
+type Decision =
+  | { readonly kind: "decided"; readonly state: State; readonly retained: number }
+  | { readonly kind: "identity-conflict" }
+  | { readonly kind: "incomplete" };
+
+function decide(call: Call, request: Request, entries: readonly Entry[], meter: CoverageWork): Decision {
   let conflict = false;
   let failed = false;
   const established: { entry: Entry; observation: Found; receipts: Found[] }[] = [];

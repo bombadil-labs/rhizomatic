@@ -294,6 +294,24 @@ export function sameRequest(a: Request, b: Request, meter: RequestWork = new Req
   return x.length === y.length && compareBytes(x, y, RequestWork.budget(m)) === 0;
 }
 
+/** The octet length of the canonical bytes of q, read without a copy. */
+export function requestOctets(request: Request): number {
+  return open(request).bytes.length;
+}
+
+/**
+ * The inventory of q (04 §4, 06 §1): its canonical prefix through the boundary, as a Latin-1
+ * string. It holds the domain, generation, profile, source, revision and boundary in that order,
+ * each item self-delimiting, so two inventories are equal exactly when every coordinate is.
+ * Cutoffs, effective time, index and key are excluded. Charges the octets read.
+ */
+export function requestInventory(request: Request, meter: RequestWork = new RequestWork()): string {
+  const s = open(request);
+  const m = meterOf(meter);
+  Work.copy(RequestWork.budget(m), s.boundary.end);
+  return Buffer.from(s.bytes.buffer, s.bytes.byteOffset, s.boundary.end).toString("latin1");
+}
+
 /** Fresh copies of every field. No returned array changes the request or a later inspection. */
 export function inspectRequest(request: Request): RequestFields {
   const s = open(request);

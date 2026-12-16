@@ -14,7 +14,7 @@
 
 import type { Request } from "./request.ts";
 import type { Qualification } from "./evidence.ts";
-import { CoverageWork, run, type Disposition, type Kept, type Lookup, type RosterEntry, type State } from "./internal/coverage.ts";
+import { CoverageWork, installSeal, run, seal, type Disposition, type Kept, type Lookup, type RosterEntry, type State } from "./internal/coverage.ts";
 
 export {
   CoverageWork, MAX_ROSTER, MAX_FOLLOWED, MAX_CANDIDATES, MAX_CANDIDATE_OCTETS,
@@ -73,6 +73,9 @@ export class Coverage {
   }
 }
 
+// Only a fresh state decided by an unlabelled traversal reaches this constructor (internal seal).
+installSeal((state) => construct(state));
+
 export function isCoverage(x: unknown): x is Coverage {
   try {
     open(x);
@@ -118,6 +121,5 @@ export function decideCoverage(
 ): CoverageResult {
   const outcome = run(request, roster, lookup, meter, null);
   if (outcome.kind !== "decided") return { ok: false, reason: outcome.kind };
-  CoverageWork.retain(meter, outcome.retained);
-  return { ok: true, coverage: construct(outcome.state) };
+  return { ok: true, coverage: seal(outcome, meter) as Coverage };
 }

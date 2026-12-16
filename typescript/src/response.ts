@@ -17,7 +17,7 @@
 import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { Value } from "./value.ts";
-import { ResponseWork, run, type State } from "./internal/response.ts";
+import { installSeal, ResponseWork, run, seal, type State } from "./internal/response.ts";
 
 export {
   ResponseWork, MAX_RESPONSE_CANDIDATES, MAX_RESPONSE_CANDIDATE_OCTETS, MAX_RESPONSE_OCTETS,
@@ -76,6 +76,9 @@ export class IndividualResponse {
   }
 }
 
+// Only a fresh state checked without a label reaches this constructor (internal seal).
+installSeal((state) => construct(state));
+
 export function isIndividualResponse(x: unknown): x is IndividualResponse {
   try {
     open(x);
@@ -100,8 +103,7 @@ export function checkResponse(
 ): ResponseResult {
   const outcome = run(request, coverage, response, candidates, meter, null);
   if (outcome.kind !== "checked") return { ok: false, reason: outcome.kind };
-  ResponseWork.retain(meter, outcome.state.bodies.length, outcome.retained);
-  return { ok: true, response: construct(outcome.state) };
+  return { ok: true, response: seal(outcome, meter) as IndividualResponse };
 }
 
 /** Fresh copies of every field. No returned array changes the result or a later inspection. */
