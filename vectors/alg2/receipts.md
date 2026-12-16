@@ -407,6 +407,27 @@ fails even with K's author proof on Self. A reader who
 independently pins K as observer and Self as its observation
 can use it.
 
+### Whose silence and whose signature?
+
+Start each case afresh. All three give `incomplete`.
+
+- Pin K to (J, P) and J to (J, S2). S2 is signed by J
+  and reports silence **for K**. J's set remains unknown.
+- Pin K to (J, Self). Include both K's author proof and
+  J's valid co-signature on Self. Self still claims K as
+  its author.
+- Pin K to (J, P) and J to K's observation [q, J, 16, [Z]]
+  with token 16 in hex. Include both K's author proof and
+  J's valid co-signature on Z. Both lists reach the same
+  receipt. Z still claims K as its author. It cannot
+  establish J's receipt.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| J's co-signature on Self | 167 | `e4008592397180abefb44f5ef3b4615396cc66cab59513b59073bd3b62250618` |
+| J's co-signature on Z | 167 | `b3a335f26bd882a81c06b561d9ecc36e098cde8a433d9ffe066cb657b672ab4d` |
+| K's observation listing Z for J | 302 | `2c5b54b731b5c4efe3a3d320942b0fe552b5e5b1bb46beebf3d81800f24ea1e2` |
+
 ### Two proofs of one receipt
 
 Take the deterministic author proof of Z in §5. Keep the

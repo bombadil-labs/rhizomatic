@@ -2821,7 +2821,7 @@ reads. This preserves the [inventory](inventory.md) cases
 for empty and incomplete answers without expanding a
 single question into a store scan. The Unit 3 exit stands.
 
-## 3.18 · Proposed for design review
+## 3.18 · Agreed for implementation
 
 [Coverage for one pinned question](3-18-coverage.md) asks
 what each accepted issuer contributed. Keep the difference
@@ -2849,3 +2849,19 @@ additional octets per receipt, 189 per observation and
 334 for both proofs. That gives 18,339 octets before any
 rows. The pin checksum uses §4 table order, independent of
 the order in which a reader receives the evidence.
+
+Fable 5.2 reviewed `08355812` against `b83bc009` in a fresh
+context. Fable agreed on the roadmap and Unit 3 order and
+required two additional checks for agreement on 3.18. Both
+are adopted as requested. No further design round was needed.
+Fable reproduced the pin checksum, proof order and costs.
+Two faulty rules survived the original examples in Fable's
+model. One credited K's silence to J. The other treated a
+signature by the expected key as a claim of authorship.
+Astra independently rebuilt the [three distinguishing cases](../../vectors/alg2/receipts.md#whose-silence-and-whose-signature)
+and checked both co-signatures and the new observation Ref.
+
+When assembling probe rows and indexed reads, compare
+encountered bodies across questions even when a decision
+fails. Keep those comparisons internal. This slice returns
+no partial evidence on refusal.

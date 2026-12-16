@@ -1,6 +1,6 @@
 # 3.18 · Who agreed that the archive answered?
 
-**Proposed · awaits design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Decide coverage for one already
 authorized question from independently pinned evidence. Can
 a second reader distinguish a retry, a second authentication,
@@ -39,7 +39,8 @@ and [handoff §4](../../vectors/alg2/handoff.md#4-what-must-travel).
    reached below. Give the lookup an independent copy of
    the Ref. It returns candidate body and proof byte arrays
    for that address, or a missing result. Empty arrays are
-   allowed. A missing result establishes nothing. Provider
+   allowed. A malformed reply throws TypeError. A missing
+   result establishes nothing. Provider
    exceptions and unsupported routes propagate as host
    failures. Never enumerate the holdings, fetch result
    rows or ask for coverage of a proof. Resolve each
@@ -119,7 +120,8 @@ check. Keep 3.17's per-body limits. Report issuer visits,
 lookups, members, deliveries, octets, body hashes, signature
 checks and retained evidence with counters or probes. Include
 costs of refusals, deduplication, temporary storage and any
-work outside counters. Do not let a callback mutate private
+work outside counters. Say how co-signatures are checked
+and counted. Do not let a callback mutate private
 state through a meter or share a cache with a nested call.
 
 ## Evidence for merge
@@ -141,7 +143,16 @@ state through a meter or share a cache with a nested call.
    Try two issuer entries sharing one observation Ref
    and two valid observations for different issuers
    listing the same receipt. Require one lookup per Ref
-   and incomplete in each case. Reverse inputs, repeat
+   and incomplete in each case.
+   Make the issuer and claimed-author checks decisive.
+   With K pinned to (J, P), pin J to (J, S2). S2 reports
+   K's silence and cannot establish J's. Pin K to (J, Self)
+   and add J's valid co-signature on Self. In the
+   shared-receipt case, where J's observation lists Z,
+   add J's valid co-signature on Z. Each remains incomplete.
+   A signature by the expected key never replaces the
+   body's claimed author.
+   Reverse inputs, repeat
    deliveries, mutate earlier fields during later lookups,
    change returned copies, try shared and offset views,
    reuse a meter and reenter from a lookup.
@@ -182,6 +193,8 @@ state through a meter or share a cache with a nested call.
    Checking it inside the second stops. No partial answer.
 6. Show named failures for treating a missing pin as
    silence, following an unauthenticated observation,
+   accepting an observation about another issuer,
+   accepting an expected signer in place of the claimed author,
    accepting another question's receipt, counting a
    co-signature as authorship, keeping only one valid
    author proof, ignoring a digest or qualification
