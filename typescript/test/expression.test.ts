@@ -453,12 +453,10 @@ describe("forms", () => {
       ["set", bool, []],
       ["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))],
       ["occurrence", lit(TRUE), lit(TRUE)],
-      ["add", lit(TRUE), lit(TRUE)],
-      ["sub", lit(TRUE), lit(TRUE)],
-      ["div", lit(TRUE), lit(TRUE)],
     ];
-    // Slice 3.12 implements mul (docs/alg2/3-12-product.md). A Bool operand is now a type fault.
-    invalidProgram(["mul", lit(TRUE), lit(TRUE)], undefined, [], "mul of Bool operands");
+    // Slice 3.12 implements mul (docs/alg2/3-12-product.md) and slice 3.13 add, sub and div
+    // (docs/alg2/3-13-sensors.md). A Bool operand is now a type fault for all four.
+    for (const tag of ["mul", "add", "sub", "div"]) invalidProgram([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
     for (const e of deferred) assert.throws(() => check(e, undefined, []), Unimplemented, String(e[0]));
     assert.throws(() => check(not(["prefix", lit(TRUE), lit(TRUE)]), undefined, []), Unimplemented, "nested");
     invalidProgram(bin("and", ["nope"], ["prefix", lit(TRUE), lit(TRUE)]), undefined, [], "the first fault decides");
