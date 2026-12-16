@@ -22,6 +22,13 @@ export { ExecutionLimit, FRACTION_BUDGET } from "./restricted.ts";
 export const GENERATION = 2;
 export const PROFILE = "preview.1";
 
+/**
+ * The local ceiling on the pointers of one body: docs/alg2/2-4-at-reply.md, "Work and expansion".
+ * A private limit of this witness, not a wire limit. It leaves every inline body and the largest
+ * single-Text blob in range. Above it encoding and decoding throw ExecutionLimit with no result.
+ */
+export const MAX_POINTERS = 65_536;
+
 /** Target variants (01 §1), in ascending variant order. */
 export type Target =
   | { readonly kind: "bool"; readonly value: boolean }
@@ -128,9 +135,13 @@ export function encodeAssertion(body: AssertionBody, work: Work = new Work()): E
     out.optionalInteger(lower);
     out.optionalInteger(upper);
     const pointers = value.pointers;
-    if (!Array.isArray(pointers) || pointers.length === 0) throw new Invalid();
-    out.head(4, pointers.length);
-    for (let i = 0; i < pointers.length; i += 1) encodePointer(out, pointers[i], work);
+    if (!Array.isArray(pointers)) throw new Invalid();
+    // Read the count once, bound it before visiting any pointer, and use only this count.
+    const count = pointers.length;
+    if (!Number.isSafeInteger(count) || count < 1) throw new Invalid();
+    checkPointerCount(count);
+    out.head(4, count);
+    for (let i = 0; i < count; i += 1) encodePointer(out, pointers[i], work);
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-body" };
     throw error;
@@ -200,6 +211,13 @@ function encodePointer(out: Writer, pointer: unknown, work: Work): void {
   } else {
     if (context === "" || !contextual(target.kind as Target["kind"])) throw new Invalid();
     out.text(text(context));
+  }
+}
+
+/** The per-body pointer ceiling, checked once at the nonempty list check. Not a semantic outcome. */
+function checkPointerCount(count: number): void {
+  if (count > MAX_POINTERS) {
+    throw new ExecutionLimit(`a body with more than ${MAX_POINTERS} pointers exceeds the local ceiling`);
   }
 }
 
@@ -347,6 +365,7 @@ function readBody(r: Reader, work: Work): AssertionBody | null {
   if (lower !== null && upper !== null && !(lower < upper)) return null;
   const count = r.arrayHead();
   if (count === null || count === 0) return null;
+  checkPointerCount(count);
   const pointers: Pointer[] = [];
   for (let i = 0; i < count; i += 1) {
     const pointer = readPointer(r, work);

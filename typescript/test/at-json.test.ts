@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
-import { checkCarrier, COLLECTION, inspectDelivery, prepareRecord, Unimplemented, type Delivery } from "../src/at.ts";
+import { boundedView, checkCarrier, COLLECTION, inspectDelivery, prepareRecord, Unimplemented, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../src/at-json.ts";
 import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
@@ -754,13 +754,13 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     const buffer = new SharedArrayBuffer(MAX_JSON, { maxByteLength: MAX_JSON + 1 });
     const record = new Uint8Array(buffer).fill(0x20);
     record.set(A_JSON);
-    // Simulate a second worker growing the buffer just after the first length read.
-    Object.defineProperty(record, "length", { get() {
-      const length = buffer.byteLength;
-      if (length === MAX_JSON) buffer.grow(MAX_JSON + 1);
-      return length;
-    } });
-    const checked = checkJsonCarrier(deliver(record, A_KEY, A_CID));
+    // Grow the original length-tracking view after the adapter fixes its extent.
+    const view = boundedView(record, 0, MAX_JSON);
+    assert.ok(view);
+    buffer.grow(MAX_JSON + 1);
+    assert.equal(view.length, MAX_JSON);
+    assert.equal(boundedView(record, 0, MAX_JSON), null);
+    const checked = checkJsonCarrier(deliver(view, A_KEY, A_CID));
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
     assert.equal(buffer.byteLength, MAX_JSON + 1);
