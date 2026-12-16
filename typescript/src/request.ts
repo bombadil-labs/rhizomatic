@@ -331,6 +331,14 @@ export function requestScope(request: Request, meter: RequestWork = new RequestW
   return { scope: text(0, s.scope), question: text(s.scope, s.bytes.length) };
 }
 
+/** Canonical index and key pair for reuse within a single fixed column. */
+export function requestSuffix(request: Request, meter: RequestWork): string {
+  const s = open(request);
+  const length = s.bytes.length - s.scope;
+  Work.copy(RequestWork.budget(meterOf(meter)), length);
+  return Buffer.from(s.bytes.buffer, s.bytes.byteOffset + s.scope, length).toString("latin1");
+}
+
 /**
  * The index and the checked key of q, read without copying any coordinate (docs/alg2/3-22-probe.md).
  * The key is an immutable checked Value.
@@ -366,7 +374,7 @@ export function hasKeySetType(index: unknown, keys: Value, meter: ValueWork = ne
  * checks and work as hasKeySetType. An unknown index throws TypeError. A fresh type each call.
  */
 export function keySetResponseType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): ValueType | null {
-  if (typeof index !== "string" || !INDEXES.has(index)) throw new TypeError("expected one of the seven index names");
+  if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   const { keys: schemas, row } = INDEXES.get(index)!;
   for (const schema of schemas) {
     if (hasType(keys, { kind: "set", of: schema }, meter)) {
@@ -605,7 +613,7 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   if (fields === null) return INVALID;
   const { cuts, at } = fields;
   const index: unknown = input.index;
-  if (typeof index !== "string" || !INDEXES.has(index)) return INVALID;
+  if (!isIndexName(index)) return INVALID;
   size.add(1 + index.length);
 
   const schema = keySchema(RequestWork.valueMeter(m), index, key);
@@ -877,12 +885,17 @@ export class KeyBinding {
   }
 }
 
+/** Check the index before asking a caller for the key Set. */
+export function isIndexName(index: unknown): index is IndexName {
+  return typeof index === "string" && INDEXES.has(index);
+}
+
 /**
  * The index with the exact key schema of the checked key Set, found once, or null when the keys
  * have no such type: the same checks as keySetResponseType. An unknown index throws TypeError.
  */
 export function bindKeys(index: unknown, keys: Value, meter: ValueWork): KeyBinding | null {
-  if (typeof index !== "string" || !INDEXES.has(index)) throw new TypeError("expected one of the seven index names");
+  if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
   const { keys: schemas, row } = INDEXES.get(index)!;
   for (const schema of schemas) {

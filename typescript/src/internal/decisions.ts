@@ -1,20 +1,26 @@
 // Only these entry points convert private traversal results into trusted handles. A caller
 // cannot supply decoded state, a candidate index or a constructor. The standalone and joint
 // checks share the same lower-level rules. Symbolic experiments never return handles.
-import { prepare, type Acquisition } from "./acquire.ts";
+import { askAnswer, askPins, prepare, type Acquisition } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
-import { isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
+import { buildQuestion, MAX_REQUEST_OCTETS, questionOctets, requestSuffix, isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
+import { ExecutionLimit } from "../restricted.ts";
+import {
+  DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, prepareSequence, questionIndex,
+  type Plan, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
+} from "./sequence.ts";
+import { SequenceWork } from "./sequence-work.ts";
 import { ValueWork, type Value } from "../value.ts";
 import {
   CoverageWork, run as runCoverage, traverse,
-  type Disposition, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
+  type Disposition, type Encountered, type Entry, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
 } from "./coverage.ts";
 import { DemandsWork, snapshot, type Demand, type Snap } from "./demands.ts";
 import { Encounters } from "./identity.ts";
 import { implied, type Answer, type ImpliedWork } from "./implied.ts";
 import {
   check, decodeCandidates, ResponseWork, snapshotResponse,
-  type Accepted, type Outcome as ResponseOutcome, type State as ResponseState,
+  type Accepted, type Outcome as ResponseOutcome, type State as ResponseState, type Supplied,
 } from "./response.ts";
 import { LIMITS, type Limits, type Totals } from "./totals.ts";
 
@@ -352,90 +358,134 @@ function runSnaps(
 ): Joint {
   const cw = DemandsWork.coverageMeter(meter);
   const rw = DemandsWork.responseMeter(meter);
-  const work = ValueWork.budget(ResponseWork.valueMeter(rw));
-  const identity = new Encounters(work, label);
-  const inventories = new Map<string, Qualification>();
-  const requests = new RequestWork(ResponseWork.valueMeter(rw));
-  let disagreement = false;
+  const comparison = new Comparison(meter, label);
   const positions: Position[] = [];
 
   snaps.forEach((snap, i) => {
     const symbolic = traversal !== null && traversal.position === i ? traversal.label : null;
     // 3.18 at this position: its own call, cache and evidence; the joint totals.
-    const decision = traverse(snap.request, snap.entries, snap.lookup, cw, symbolic, totals);
-    let coverage: Position["coverage"];
-    if (decision.kind === "decided") {
-      const { disposition, qualification } = decision.state;
-      let handle: Coverage | null = null;
-      if (symbolic === null) {
-        CoverageWork.retain(cw, decision.retained);
-        handle = constructCoverage(decision.state);
-      }
-      coverage = { ok: true, disposition, qualification, coverage: handle };
-    } else {
-      coverage = { ok: false, reason: decision.kind };
-    }
-
-    // 3.19 at a strict position: every supplied candidate is decoded once under chapter 02,
-    // whatever happened to coverage; the response is checked only with sealed coverage.
-    let accepted: readonly Accepted[] = [];
-    let response: Position["response"] = null;
-    if (snap.mode === "strict") {
-      accepted = decodeCandidates(snap.supplied!.copies, rw);
-      if (coverage.ok && coverage.coverage !== null) {
-        const checked = check(snap.request, coverage.coverage, inspectCoverage(coverage.coverage),
-          snap.supplied!.input, accepted, rw, null);
-        if (checked.kind === "checked") {
-          ResponseWork.retain(rw, checked.state.bodies.length, checked.retained, checked.pointers);
-          response = { ok: true, response: constructResponse(checked.state) };
-        } else {
-          response = { ok: false, reason: checked.kind };
-        }
-      } else {
-        response = { ok: false, reason: "incomplete" };
-      }
-    }
-
-    // Encountered identity across all uses, this position's own included: the accepted bodies
-    // reached at demanded coverage addresses, then every accepted strict candidate.
-    const note = (b: { readonly ref: Uint8Array; readonly bytes: Uint8Array }) => {
-      const seen = identity.encounter(b.ref, b.bytes);
-      if (seen === "new") DemandsWork.address(meter);
-      else if (seen === "repeat") DemandsWork.repeat(meter);
-    };
-    for (const b of decision.encountered) note(b);
-    for (const a of accepted) note(a);
-
-    // Inventory qualification of every established decision, probes and unavailable included.
-    if (coverage.ok) {
-      const inventory = requestInventory(snap.request, requests);
-      const first = inventories.get(inventory);
-      if (first === undefined) {
-        inventories.set(inventory, coverage.qualification);
-        DemandsWork.inventory(meter);
-      } else if (first !== coverage.qualification) {
-        disagreement = true; // unknown (2) is a qualification like any other
-      }
-    }
-
-    positions.push(Object.freeze({ mode: snap.mode, request: snap.request, coverage, response }));
+    const decided = decideAt(snap.request, snap.entries, snap.lookup, cw, symbolic, totals);
+    // 3.19 at a strict position, whatever happened to coverage.
+    const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, rw) : null;
+    // Encountered identity across all uses: the reached coverage bodies, then the accepted candidates.
+    comparison.encounter(decided.encountered);
+    if (strict !== null) comparison.encounter(strict.accepted);
+    comparison.inventory(snap.request, decided.coverage);
+    positions.push(Object.freeze({ mode: snap.mode, request: snap.request, coverage: decided.coverage, response: strict?.response ?? null }));
   });
 
-  let conflict = identity.conflict;
-  let failed = disagreement;
-  for (const p of positions) {
-    if (!p.coverage.ok) {
-      failed = true;
-      if (p.coverage.reason === "identity-conflict") conflict = true;
-    }
-    if (p.response !== null && !p.response.ok) {
-      failed = true;
-      if (p.response.reason === "identity-conflict") conflict = true;
-    }
-  }
-  const outcome = conflict ? "identity-conflict" : failed ? "incomplete" : "passed";
+  const outcome = comparison.outcome(positions);
   // Never return handles from a symbolic experiment, including real ones at other positions.
   return { outcome, positions: label === null && traversal === null ? positions : [] };
+}
+
+/**
+ * The 3.18 decision at one position over an already snapshotted roster, with the bodies the
+ * traversal reached. A decision under a symbolic traversal label is never sealed.
+ */
+function decideAt(
+  request: Request,
+  entries: readonly Entry[],
+  lookup: Lookup,
+  cw: CoverageWork,
+  symbolic: ((ref: Uint8Array) => Uint8Array) | null,
+  totals: Totals,
+): { readonly coverage: Position["coverage"]; readonly encountered: readonly Encountered[] } {
+  const decision = traverse(request, entries, lookup, cw, symbolic, totals);
+  if (decision.kind !== "decided") return { coverage: { ok: false, reason: decision.kind }, encountered: decision.encountered };
+  const { disposition, qualification } = decision.state;
+  let handle: Coverage | null = null;
+  if (symbolic === null) {
+    CoverageWork.retain(cw, decision.retained);
+    handle = constructCoverage(decision.state);
+  }
+  return { coverage: { ok: true, disposition, qualification, coverage: handle }, encountered: decision.encountered };
+}
+
+/**
+ * The 3.19 check of one strict position: every supplied candidate is decoded once under chapter
+ * 02, whatever happened to coverage; the response is checked only with sealed coverage, and is
+ * otherwise incomplete. The accepted candidates enter the joint comparison either way.
+ */
+function checkAt(
+  request: Request,
+  coverage: Position["coverage"],
+  supplied: Supplied,
+  rw: ResponseWork,
+): { readonly accepted: readonly Accepted[]; readonly response: NonNullable<Position["response"]> } {
+  const accepted = decodeCandidates(supplied.copies, rw);
+  if (!coverage.ok || coverage.coverage === null) return { accepted, response: { ok: false, reason: "incomplete" } };
+  const checked = check(request, coverage.coverage, inspectCoverage(coverage.coverage), supplied.input, accepted, rw, null);
+  if (checked.kind !== "checked") return { accepted, response: { ok: false, reason: checked.kind } };
+  ResponseWork.retain(rw, checked.state.bodies.length, checked.retained, checked.pointers);
+  return { accepted, response: { ok: true, response: constructResponse(checked.state) } };
+}
+
+/**
+ * The joint comparison of 3.20 (04 §4): one identity index over every accepted body encountered
+ * and one inventory table over every established decision. One comparison may continue across
+ * several operations of one call; it never outlives the call.
+ */
+class Comparison {
+  readonly #meter: DemandsWork;
+  readonly #identity: Encounters;
+  readonly #inventories = new Map<string, Qualification>();
+  readonly #requests: RequestWork;
+  #disagreement = false;
+
+  constructor(meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null) {
+    const rw = DemandsWork.responseMeter(meter);
+    this.#meter = meter;
+    this.#identity = new Encounters(ValueWork.budget(ResponseWork.valueMeter(rw)), label);
+    this.#requests = new RequestWork(ResponseWork.valueMeter(rw));
+  }
+
+  /** Whether two unequal bodies were encountered at one address so far. */
+  get conflict(): boolean { return this.#identity.conflict; }
+  /** Whether two established decisions disagreed on the qualification of one inventory so far. */
+  get disagreement(): boolean { return this.#disagreement; }
+
+  /** Compare accepted bodies at their checked Refs with the representative at each address. */
+  encounter(bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array }[]): void {
+    for (const b of bodies) {
+      const seen = this.#identity.encounter(b.ref, b.bytes);
+      if (seen === "new") DemandsWork.address(this.#meter);
+      else if (seen === "repeat") DemandsWork.repeat(this.#meter);
+    }
+  }
+
+  /** The inventory qualification of an established decision, probes and unavailable included. */
+  inventory(request: Request, coverage: Position["coverage"]): void {
+    if (!coverage.ok) return;
+    const inventory = requestInventory(request, this.#requests);
+    const first = this.#inventories.get(inventory);
+    if (first === undefined) {
+      this.#inventories.set(inventory, coverage.qualification);
+      DemandsWork.inventory(this.#meter);
+    } else if (first !== coverage.qualification) {
+      this.#disagreement = true; // unknown (2) is a qualification like any other
+    }
+  }
+
+  /**
+   * The outcome over the given uses: identity-conflict when any conflict was reached, otherwise
+   * incomplete for any failed use or inventory disagreement, otherwise passed.
+   */
+  outcome(uses: readonly Pick<Position, "coverage" | "response">[]): "passed" | Failure {
+    let conflict = this.#identity.conflict;
+    let failed = this.#disagreement;
+    for (const p of uses) {
+      if (!p.coverage.ok) {
+        failed = true;
+        if (p.coverage.reason === "identity-conflict") conflict = true;
+      }
+      if (p.response !== null && !p.response.ok) {
+        failed = true;
+        if (p.response.reason === "identity-conflict") conflict = true;
+      }
+    }
+    return conflict ? "identity-conflict" : failed ? "incomplete" : "passed";
+  }
 }
 
 // The implied-row test (3.21) over the sealed responses of a passed comparison.
@@ -461,4 +511,149 @@ export function runImplied(
     answers.push({ request, state });
   }
   return implied(answers, meter);
+}
+
+/**
+ * The run (3.25 §§3–6). Only the collision tests supply a label, which files encountered bodies
+ * at a symbolic address in the continuing identity comparison only; such a run returns only its
+ * outcome. Only the limit tests supply lower limits.
+ */
+export function runSequence(
+  at: unknown,
+  columns: unknown,
+  steps: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+): SequenceRun | { readonly outcome: "passed" } {
+  const sw = DemandsWork.sequenceMeter(meter);
+  const bounds = { ...LIMITS };
+  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
+    const n = limits.joint[k];
+    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
+    bounds[k] = n;
+  }
+  const useOctets = limits.useOctets;
+  if (!Number.isInteger(useOctets) || useOctets < 0 || useOctets > MAX_USE_OCTETS) throw new TypeError("a private limit can only be lowered");
+
+  const { plans, names, prefixes, routes, requests } = prepareSequence(at, columns, steps, meter);
+  const totals = DemandsWork.totals(meter, bounds);
+  const cw = DemandsWork.coverageMeter(meter);
+  const rw = DemandsWork.responseMeter(meter);
+  const work = ValueWork.budget(ResponseWork.valueMeter(rw));
+  const comparison = new Comparison(meter, label);
+  const intern = questionIndex(sw);
+  const entries: SequenceEntry[] = [];
+  const strict: SequenceEntry[] = []; // in order of first strict use
+  const done: { readonly plan: Plan; readonly uses: readonly SequenceEntry[] }[] = [];
+  let logical = 0;
+
+  for (let s = 0; s < plans.length; s += 1) {
+    const plan = plans[s]!;
+    SequenceWork.step(sw);
+
+    // Every question of this step, sized and built before its first callback: key order, then slot order.
+    const uses: SequenceEntry[] = [];
+    for (let i = 0; i < plan.k; i += 1) {
+      for (const column of plan.slot) {
+        const octets = questionOctets(prefixes[column]!, plan.binding, i, requests);
+        if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+        logical += octets;
+        if (logical > useOctets) throw new ExecutionLimit(`a sequence builds more than ${useOctets} octets of questions`);
+        SequenceWork.use(sw, octets);
+        const q = buildQuestion(prefixes[column]!, plan.binding, i, requests);
+        const question = requestSuffix(q, requests);
+        const number = intern(column, question, entries.length);
+        if (number < entries.length) {
+          SequenceWork.hit(sw);
+          uses.push(entries[number]!);
+          continue;
+        }
+        totals.demands(1);
+        totals.octets(octets); // each distinct q once in delivered octets
+        const entry: SequenceEntry = {
+          number, column, request: q, roster: null, supplied: null, coverage: null, response: null,
+        };
+        entries.push(entry);
+        SequenceWork.entry(sw);
+        uses.push(entry);
+      }
+    }
+
+    // The three passes of 3.24 in demand order, skipping work already done.
+    for (const e of uses) {
+      if (e.roster !== null) continue;
+      SequenceWork.pin(sw);
+      e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
+    }
+    if (plan.mode === "strict") {
+      for (const e of uses) {
+        if (e.supplied !== null) continue;
+        const answer = routes[e.column]!.answer;
+        if (answer === null) throw new Error("a column of a strict slot has an answer function");
+        SequenceWork.answer(sw);
+        e.supplied = askAnswer(answer, e.request, work, rw, totals);
+      }
+    }
+    let added = false;
+    for (const e of uses) {
+      if (e.coverage === null) {
+        // Coverage on first use only, through this column's own lookup.
+        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, cw, null, totals);
+        e.coverage = decided.coverage;
+        comparison.encounter(decided.encountered);
+        comparison.inventory(e.request, decided.coverage);
+      }
+      if (plan.mode === "strict" && e.response === null) {
+        // Candidates and response once, on first strict use, under the entry's original coverage.
+        const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
+        e.response = checked.response;
+        comparison.encounter(checked.accepted);
+        strict.push(e);
+        added = true;
+      }
+    }
+
+    // The joint outcome of this step: a reached conflict wins, then any failed use or disagreement.
+    const outcome = comparison.outcome(uses.map((e) => ({ coverage: e.coverage!, response: plan.mode === "strict" ? e.response : null })));
+    if (outcome !== "passed") {
+      SequenceWork.refuse(sw);
+      return { outcome, step: s };
+    }
+    // 3.21 over every distinct strict entry so far, once per step that adds a strict answer.
+    if (added) {
+      SequenceWork.rowCheck(sw, strict.length);
+      const answers = strict.map((e) => {
+        if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
+        return { request: e.request, response: e.response.response };
+      });
+      if (!runImplied(answers, SequenceWork.impliedMeter(sw))) {
+        SequenceWork.refuse(sw);
+        return { outcome: "incomplete", step: s };
+      }
+    }
+    done.push({ plan, uses });
+  }
+
+  // Never return handles from a symbolic experiment.
+  if (label !== null) return { outcome: "passed" };
+  return {
+    outcome: "passed",
+    entries: entries.length,
+    steps: done.map(({ plan, uses }) => Object.freeze({
+      mode: plan.mode,
+      index: plan.index,
+      keys: plan.keys,
+      names: Object.freeze(plan.slot.map((column) => names[column]!)),
+      uses: Object.freeze(uses.map((e): Use => {
+        if (e.coverage === null || !e.coverage.ok || e.coverage.coverage === null) throw new Error("a passed step holds sealed coverage");
+        let response: IndividualResponse | null = null;
+        if (plan.mode === "strict") {
+          if (e.response === null || !e.response.ok) throw new Error("a passed strict step holds checked responses");
+          response = e.response.response;
+        }
+        return Object.freeze({ entry: e.number, request: e.request, coverage: e.coverage.coverage, response });
+      })),
+    })),
+  };
 }
