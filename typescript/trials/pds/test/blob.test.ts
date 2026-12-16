@@ -10,8 +10,8 @@ import { gzipSync } from "node:zlib";
 import { describe, test } from "node:test";
 import { checkIsolation } from "../src/isolation.ts";
 import { checkBlobFixture, checkFixture, K, rawCid, SIZE_32770_CID, type Member } from "../src/fixture.ts";
-import { MAX_BLOB_BODY } from "../src/http.ts";
-import { createRecord, deliverBlob, readBlobRecord, readRecord, recover, type Read, type Session } from "../src/xrpc.ts";
+import { MAX_BLOB_BODY, requestLog } from "../src/http.ts";
+import { createRecord, deliverBlob, readBlobRecord, readRecord, recover, selectBlob, type Read, type Session } from "../src/xrpc.ts";
 import { checkJsonCarrier, COLLECTION } from "../src/witness.ts";
 import { chunk, chunkedHead, JSON_HEADERS, LAST_CHUNK, startControl, whole, type Responder, type Seen } from "./control.ts";
 
@@ -103,7 +103,7 @@ function stillPending(proof: Read, read: Read): void {
 async function proofThenLarge(port: number): Promise<{ proof: Read; large: Read }> {
   const proof = await readRecord(port, FIRST, bx.Proof.key);
   assert.equal(proof.ok && proof.kind, "proof");
-  const large = await readBlobRecord(port, FIRST, bx.Large.key, bx.Large.cid);
+  const large = await readBlobRecord(port, FIRST, bx.Large.key, selectBlob(bx.Large));
   return { proof, large };
 }
 
@@ -121,7 +121,7 @@ test("failed record writes and reads keep the measured error body length", async
   await withControl(json("404 Not Found", body), async (port, seen) => {
     const ack = await createRecord(port, session, bx.Proof);
     const proof = await readRecord(port, FIRST, bx.Proof.key);
-    const large = await readBlobRecord(port, FIRST, bx.Large.key, bx.Large.cid);
+    const large = await readBlobRecord(port, FIRST, bx.Large.key, selectBlob(bx.Large));
     assert.equal(ack.status, "unresolved");
     failedAt(proof, "transport", "status");
     failedAt(large, "transport", "status");
@@ -291,7 +291,14 @@ describe("download", () => {
     });
   }
 
-  test("the bound is 32,769 octets inclusive", () => assert.equal(MAX_BLOB_BODY, 32_769));
+  test("the bound is Large's own 32,769 octets inclusive, below the 8,388,608 cap", async () => {
+    assert.equal(MAX_BLOB_BODY, 8_388_608);
+    await withControl(routes({}), async (port) => {
+      const before = requestLog.length;
+      assert.ok((await readBlobRecord(port, FIRST, bx.Large.key, selectBlob(bx.Large))).ok);
+      assert.deepEqual(requestLog.slice(before).map((l) => [l.operation, l.ceiling]).at(-1), ["com.atproto.sync.getBlob", 32_769]);
+    });
+  });
 });
 
 describe("after a successful recovery", () => {
@@ -310,7 +317,7 @@ describe("after a successful recovery", () => {
       await withControl(routes({ blob: second(then) }), async (port, seen) => {
         const { proof, large } = await proofThenLarge(port);
         assert.deepEqual(recover([proof, large], bx.Large.key).file, bx.file);
-        const again = await readBlobRecord(port, FIRST, bx.Large.key, bx.Large.cid);
+        const again = await readBlobRecord(port, FIRST, bx.Large.key, selectBlob(bx.Large));
         failedAt(again, stage, reason);
         assert.equal(blobRequests(seen).length, 2);
         stillPending(proof, again);

@@ -5,7 +5,7 @@
 // witness and then trusted.
 
 import { createHash } from "node:crypto";
-import { COLLECTION, prepareJsonRecord, readFile, verifyProof, vector } from "./witness.ts";
+import { COLLECTION, inspectMember, prepareJsonRecord, readFile, verifyProof, vector } from "./witness.ts";
 
 export const CLAIM_SHA256 = "29ee20fc955845ec79daa16e763112c6e1f21817d24d532c4a37f0f4d32a2bfa";
 export const CLAIM_OCTETS = 278;
@@ -13,7 +13,8 @@ export const CLAIM_OCTETS = 278;
 export const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
 export interface Member {
-  readonly name: "A" | "P" | "Large" | "Proof" | "Marked";
+  /** The fixture name, for the report and the request log. */
+  readonly name: string;
   readonly bytes: Uint8Array;
   readonly key: string;
   readonly cid: string;
@@ -228,4 +229,90 @@ export function checkBlobFixture(fx: Fixture): BlobFixture {
 
 function rawCidBytes(key: string): Uint8Array {
   return Buffer.concat([Buffer.from([0x01, 0x55, 0x12, 0x20]), Buffer.from(key, "hex")]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Slice 2.7 (docs/alg2/2-7-server-size.md, "Change one setting"): Inline, Maximum and Over from
+// vectors/alg2/at-records.md §5. Each is A with its Bool target `82 00 f5` replaced by `82 02`, a
+// Text header and that many ASCII x. They are bodies without proofs. The expected identifiers are
+// the literals of the §5 tables, which Astra derived by hand. Generated locally and compared
+// before any write.
+
+/** The service's default upload limit in @atproto/pds 0.7.1 (config.js: 5 * 1024 * 1024). */
+export const DEFAULT_UPLOAD_LIMIT = 5_242_880;
+/** The raised setting of this slice: blobUploadLimit in the settings given to envToCfg. */
+export const RAISED_UPLOAD_LIMIT = 8_388_608;
+
+const EXPECTED_SIZE = {
+  Inline: {
+    header: [0x79, 0x7f, 0xb0],
+    count: 32_688,
+    octets: 32_768,
+    recordOctets: 32_809,
+    key: "df11f6a4f5d9f5b0400148517fafd630e019cb53f8b248e41090110223813504",
+    cid: "bafyreih2oyli73p324kwcerqteezflabqyjwrvk5avyyuee6qvznkfhgmy",
+  },
+  Maximum: {
+    header: [0x7a, 0x00, 0x7f, 0xff, 0xae],
+    count: 8_388_526,
+    octets: 8_388_608,
+    recordOctets: 140,
+    key: "91cd7ed046c9450c1051bb63a087d64f36bdde2bab51c796721a953eb1ce7b6d",
+    cid: "bafyreiemklo3bpndz6bn52fqgaouzx6h5wxnqq55vtr6kr2qygz2prgen4",
+    raw: "bafkreierzv7narwjiugbaun3moqipvspg2654k5lkhdzm4q2su7ldtt3nu",
+  },
+  Over: {
+    header: [0x7a, 0x00, 0x7f, 0xff, 0xaf],
+    count: 8_388_527,
+    octets: 8_388_609,
+    key: "e0a2f275f8b2e0ec3e3c9652657297f2596850b3bd22b6cc2e5a6a1572f9dbac",
+  },
+} as const;
+
+export interface SizeFixture {
+  readonly Inline: Member;
+  readonly Maximum: BlobMember;
+  /** A valid assertion the carrier cannot prepare: its octets and Ref only. */
+  readonly Over: { readonly name: "Over"; readonly bytes: Uint8Array; readonly ref: string };
+}
+
+function sized(fx: Fixture, header: readonly number[], count: number): Uint8Array {
+  return replaceOnce(fx.A.bytes, [0x82, 0x00, 0xf5], Buffer.concat([Buffer.from([0x82, 0x02, ...header]), Buffer.alloc(count, 0x78)]));
+}
+
+/** Checks Inline, Maximum and Over against §5. Throws on any difference. */
+export function checkSizeFixture(fx: Fixture): SizeFixture {
+  const inline = sized(fx, EXPECTED_SIZE.Inline.header, EXPECTED_SIZE.Inline.count);
+  const maximum = sized(fx, EXPECTED_SIZE.Maximum.header, EXPECTED_SIZE.Maximum.count);
+  const over = sized(fx, EXPECTED_SIZE.Over.header, EXPECTED_SIZE.Over.count);
+
+  const e = EXPECTED_SIZE.Inline;
+  if (inline.length !== e.octets || digest(inline) !== e.key) fail("Inline octets or key");
+  const pi = prepareJsonRecord(inline);
+  if (!pi.ok || pi.blob !== null || pi.key !== e.key || pi.cid !== e.cid || pi.record.length !== e.recordOctets) fail("Inline record");
+  if (pi.outcome.kind !== "body") fail("Inline is not a body");
+
+  const m = EXPECTED_SIZE.Maximum;
+  if (maximum.length !== m.octets || digest(maximum) !== m.key) fail("Maximum octets or key");
+  const pm = prepareJsonRecord(maximum);
+  if (!pm.ok || pm.key !== m.key || pm.cid !== m.cid || pm.record.length !== m.recordOctets) fail("Maximum record");
+  if (pm.blob === null || pm.blob.cid !== m.raw || rawCid(m.key) !== m.raw || !Buffer.from(pm.blob.bytes).equals(maximum)) fail("Maximum raw CID");
+  if (pm.outcome.kind !== "body") fail("Maximum is not a body");
+  // 17 §2 with the four-octet size head 1a 00800000.
+  const head = `a264626c6f62a463726566d82a582500${Buffer.from(rawCidBytes(m.key)).toString("hex")}6473697a651a00800000`;
+  if (!hex(pm.record).startsWith(head)) fail("Maximum record layout");
+
+  const o = EXPECTED_SIZE.Over;
+  if (over.length !== o.octets || digest(over) !== o.key) fail("Over octets or Ref");
+  // A valid assertion: inspection accepts the body at its Ref. The carrier cannot prepare it.
+  const inspected = inspectMember(over);
+  if (inspected.kind !== "body" || hex(inspected.ref) !== o.key) fail("Over is not a valid assertion at its Ref");
+  const po = prepareJsonRecord(over);
+  if (po.ok || po.reason !== "unavailable") fail("the carrier prepares Over");
+
+  return {
+    Inline: { name: "Inline", bytes: inline, key: e.key, cid: e.cid, record: pi.record, json: pi.json },
+    Maximum: { name: "Maximum", bytes: maximum, key: m.key, cid: m.cid, record: pm.record, json: pm.json, rawCid: m.raw },
+    Over: { name: "Over", bytes: over, ref: o.key },
+  };
 }

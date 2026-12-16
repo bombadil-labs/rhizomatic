@@ -48,7 +48,7 @@ test("a forced timeout of a hung run removes its directory and leaves no process
     timeout: 90_000,
   });
   assert.equal(run.status, 1, run.stdout + run.stderr);
-  assert.match(run.stdout, /run 1: FAIL exit=\S+ signal=\S+ timedOut=true forced=\S+ hung=true processesAtDeadline=[1-9]\d* /);
+  assert.match(run.stdout, /run 1 default: FAIL exit=\S+ signal=\S+ timedOut=true forced=\S+ hung=true processesAtDeadline=[1-9]\d* /);
   assert.match(run.stdout, /cleanup: directory removed=true leftover processes=0/);
 });
 
@@ -70,9 +70,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
       const [code] = await once(child, "close");
       assert.ok(sent, "services started before interruption");
       assert.equal(code, 1);
-      assert.match(output, /run 1: FAIL .*timedOut=false .*hung=true/);
+      assert.match(output, /run 1 default: FAIL .*timedOut=false .*hung=true/);
       assert.match(output, /cleanup: directory removed=true leftover processes=0/);
-      assert.doesNotMatch(output, /run 2:/);
+      assert.doesNotMatch(output, /run 2 /);
+      assert.equal(output.match(/^run /gm)?.length, 1, "one run started");
       assert.deepEqual(readdirSync(parent), []);
     } finally {
       // Even if the handler regresses, contain the test's detached process group.
@@ -157,21 +158,23 @@ test("a pipe broken before a later run cancels it, removes its directory and sta
   assert.deepEqual(r.parent, [], "no run directory left behind");
   assert.deepEqual(r.processes, [], "no process left behind");
   assert.equal(r.code, 1);
-  assert.match(r.output, /run 1: FAIL .*timedOut=true .*hung=true/);
+  assert.match(r.output, /run 1 default: FAIL .*timedOut=true .*hung=true/);
   assert.equal(r.results.length, 2, "no third run");
   assert.deepEqual([r.results[1]!.hung, r.results[1]!.timedOut], [true, false]);
   for (const result of r.results) assert.deepEqual(result.cleanup, { removed: true, leftoverProcesses: 0 });
 });
 
 test("a pipe broken at the final summary of a passing run exits 1", { timeout: 120_000 }, async () => {
-  const r = await brokenPipe(["--runs", "1"], () => true);
+  // Close after the default setting's summary. The raised setting then runs, and its summary is
+  // the final write.
+  const r = await brokenPipe(["--runs", "1"], (out) => /^run 1 default: PASS/m.test(out) && out.endsWith("\n"));
   assert.deepEqual(r.parent, [], "no run directory left behind");
   assert.deepEqual(r.processes, [], "no process left behind");
   assert.equal(r.code, 1, "an output failure is not a success");
-  assert.equal(r.output, "");
-  assert.equal(r.results.length, 1);
-  assert.equal(r.results[0]!.ok, true, "the run itself passed");
-  assert.deepEqual(r.results[0]!.cleanup, { removed: true, leftoverProcesses: 0 });
+  assert.doesNotMatch(r.output, /run 1 raised/);
+  assert.equal(r.results.length, 2);
+  assert.deepEqual(r.results.map((x) => x.ok), [true, true], "both settings themselves passed");
+  for (const result of r.results) assert.deepEqual(result.cleanup, { removed: true, leftoverProcesses: 0 });
 });
 
 test("a broken first summary prevents a second service run", { timeout: 120_000 }, async () => {

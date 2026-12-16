@@ -1,5 +1,5 @@
-// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", and the three of
-// docs/alg2/2-6-signed-blob.md, "Evidence for merge". Each runs in a
+// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", the three of
+// docs/alg2/2-6-signed-blob.md and the six of docs/alg2/2-7-server-size.md. Each runs in a
 // disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
 // checkout's witness by absolute URL, one exact text in the copy is replaced, and the controls run
 // under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
@@ -66,7 +66,7 @@ const MUTATIONS: readonly Mutation[] = [
   {
     name: "fetch the blob before checking the advertised record CID against the selection",
     file: "src/xrpc.ts",
-    from: 'if (reply.delivery.cid !== selected) return failed("selection", "not-selected", body.length); // MUTATION:fetch-before-cid',
+    from: 'if (reply.delivery.cid !== selected.cid) return failed("selection", "not-selected", body.length); // MUTATION:fetch-before-cid',
     to: "",
     control: "a self-consistent descriptor with size 32770 and its own CID: no blob request",
   },
@@ -76,6 +76,48 @@ const MUTATIONS: readonly Mutation[] = [
     from: "const bytes = download.ok ? download.bytes : null; // MUTATION:reuse-download",
     to: "const bytes = download.ok ? download.bytes : ((downloadLog.find((d) => d.ok && d.cid === download.cid) as { bytes?: Uint8Array } | undefined)?.bytes ?? null);",
     control: "a failed download leaves Proof pending",
+  },
+  {
+    name: "allow a partial signed export",
+    file: "src/xrpc.ts",
+    from: 'else if (!Buffer.from(exported.bytes).equals(admitted.bytes)) exportStatus = "not-the-selection"; // MUTATION:partial-export',
+    to: 'else if (false) exportStatus = "not-the-selection";',
+    control: "A, P and P with its last bit flipped: K verified, author true, no signed export",
+  },
+  {
+    name: "ignore a gap",
+    file: "src/xrpc.ts",
+    from: 'if (gaps !== 0) exportStatus = "gaps"; // MUTATION:ignore-gap',
+    to: 'if (false) exportStatus = "gaps";',
+    control: "Proof, good Large and a failed second read of Large: one gap, no signed export",
+  },
+  {
+    name: "write Inline before checking Over",
+    file: "src/xrpc.ts",
+    from: 'if (refused !== null) return { status: "unavailable", ...refused, writes: [] }; // MUTATION:write-before-check',
+    to: 'if (refused !== null) { for (const m of planned) if (!("rawCid" in m)) await createRecord(port, session, m); return { status: "unavailable", ...refused, writes: [] }; }',
+    control: "[Inline, Maximum, Over] is unavailable before any request",
+  },
+  {
+    name: "give every download the full 8 MiB allowance",
+    file: "src/xrpc.ts",
+    from: "const ceiling = described.selected.size; // MUTATION:full-allowance",
+    to: "const ceiling = 8_388_608;",
+    control: "one byte over, separately chunked: transport failure, no follow-up",
+  },
+  {
+    name: "report any failed upload as a size refusal",
+    file: "src/xrpc.ts",
+    from: 'if (result.failure === "status" && result.status === 413 && result.body !== null) { // MUTATION:any-failure-is-size',
+    to: "if (true) {",
+    control: "a connection reset before any response is an interrupted upload, not a size refusal: no create",
+  },
+  {
+    name: "send a second getBlob",
+    file: "src/xrpc.ts",
+    from: "const download = await getBlob(port, did, rawCid(key), ceiling, described.selected.name); // MUTATION:second-getblob",
+    to: "await getBlob(port, did, rawCid(key), ceiling, described.selected.name); const download = await getBlob(port, did, rawCid(key), ceiling, described.selected.name);",
+    control: "a complete chunked Maximum passes with one getBlob and a ceiling of 8,388,608",
   },
 ];
 
@@ -141,7 +183,7 @@ for (const m of MUTATIONS) {
     ok &&= named && !result.timedOut;
     console.log(
       `mutant "${m.name}": ${named ? "KILLED" : "SURVIVED"} exit=${result.exit} timedOut=${result.timedOut}\n` +
-        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery)/.test(f)).join(" | ")}`,
+        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads)/.test(f)).join(" | ")}`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
