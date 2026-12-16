@@ -7,6 +7,7 @@
 // **individually valid**: identity conflicts first, then coverage agreement, the exact typed
 // response and its digest, then every row against its own supporting body. Binding, transport,
 // page assembly, probe rows, consistency within and across responses and discovery are not here.
+// The caller fixes the authorized component snapshot and any batch permission required for all.
 // An individually valid response is not a successful read: a later consistency check over the
 // instruction can still refuse it.
 //

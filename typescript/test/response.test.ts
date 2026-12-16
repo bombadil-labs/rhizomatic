@@ -629,6 +629,15 @@ describe("coverage §6: the digest can agree with a bad row", () => {
     assert.equal(fresh(Q_ALL, erased, [A, B]), "incomplete");
   });
 
+  test("a wrong attached key on the second supported pointer refuses the entire answer", () => {
+    // b sorts before a. Both positions and values are from B, so only the second key is wrong.
+    const resp = response(REF_KEY_T, POINTER_T, [PTR_B0, row(refKey(a), pointer("c", 1, b, "to", tg.entity("41")))]);
+    const meter = new ResponseWork();
+    assert.deepEqual(checkResponse(request(Q_PTR_B), covering(Q_PTR_B, resp), unhex(resp), [B], meter),
+      { ok: false, reason: "incomplete" });
+    assert.deepEqual([meter.rows, meter.retained], [2, 0]);
+  });
+
   test("2: position 0 with position 1's values; role x at an occurrence whose role is to", () => {
     assert.equal(fresh(Q_PTR_B, response(REF_KEY_T, POINTER_T, [row(refKey(b), pointer("c", 0, b, "to", tg.entity("41")))]), [B]), "incomplete");
     const key = incomingKey({ context: "c", role: "x", target: tg.entity("41") });
@@ -711,6 +720,19 @@ describe("each Header field, each position and each Target variant", () => {
     for (const [name, value] of edits) assert.equal(fresh(Q_BODY_B, response(REF_KEY_T, HEADER_T, [row(refKey(b), value)]), [B]), "incomplete", name);
     // An A that claims an authored time fails against the real A as well.
     assert.equal(fresh(Q_BODY_A, response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, { ...A_SPEC, authored: 0n }))]), [A]), "incomplete");
+  });
+
+  test("a matching Header and digest cannot establish a body with a contextual Bool", () => {
+    // Chapter 01 §2 permits context only on Entity, Ref and Occurrence targets.
+    const spec: BodySpec = { pointers: [["x", tg.bool(true), "c"]] };
+    const body = unhex(bodyHex(spec));
+    const ref = sha(body);
+    const q = lab("body", REF_KEY_T, refKey(ref));
+    const resp = response(REF_KEY_T, HEADER_T, [row(refKey(ref), header(ref, spec))]);
+    const meter = new ResponseWork();
+    assert.equal(fresh(q, resp, [body], meter), "incomplete");
+    assert.deepEqual([meter.refused, meter.addresses, meter.retained], [1, 0, 0]);
+    assert.equal(fresh(Q_BODY_A, H_A, [body, A]), "ok");
   });
 
   test("negative, fractional, huge and past-end positions", () => {
@@ -826,6 +848,9 @@ describe("each Header field, each position and each Target variant", () => {
     const meter = new ResponseWork();
     const r = passed(Q_PROOF_A, covering(Q_PROOF_A, resp), resp, [A], meter);
     assert.deepEqual([meter.work.verifications, meter.decodes, meter.retained, meter.proofs], [3, 1, 1, 3]);
+    rowEvidence(r, 1).proof!.fill(0);
+    rowEvidence(r, 1).ref.fill(0);
+    assert.equal(hex(rowEvidence(r, 1).ref), a);
     assert.deepEqual([0, 1, 2].map((j) => hex(rowEvidence(r, j).proof!)), [C, P, P2]);
     assert.deepEqual(inspectResponse(r).bodies.map((x) => hex(x.bytes)), [hex(A)]);
   });
@@ -990,16 +1015,24 @@ describe("order, repetition, ownership and handles", () => {
   test("a later getter editing an earlier view, the response or the meter changes nothing", () => {
     const resp = unhex(AUTH);
     const first = new Uint8Array(A);
+    const meter = new ResponseWork();
+    const work = meter.work;
     const cands: Uint8Array[] = [first];
     Object.defineProperty(cands, 1, {
       get: () => {
         first.fill(0);
         resp.fill(0);
+        Object.defineProperties(meter, {
+          value: { value: new ValueWork() },
+          work: { value: new Work() },
+        });
         return new Uint8Array(B);
       },
     });
     Object.defineProperty(cands, "length", { value: 2 });
-    assert.ok(checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, cands).ok);
+    assert.ok(checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, cands, meter).ok);
+    // The Number in B and the two Header generations all charge the original meter.
+    assert.equal(work.fractions, 3);
   });
 
   test("each caller slot is read once, the response before any candidate", () => {
@@ -1336,4 +1369,3 @@ describe("named faults", () => {
     assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [body]), ExecutionLimit);
   });
 });
-
