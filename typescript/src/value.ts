@@ -1688,6 +1688,7 @@ export class ExpressionWork {
   #attachments = 0;
   #expansions = 0;
   #summaries = 0;
+  #productUnits = 0;
 
   constructor(values: ValueWork = new ValueWork()) {
     if (!(values instanceof ValueWork)) throw new TypeError("an ExpressionWork needs a ValueWork");
@@ -1725,6 +1726,9 @@ export class ExpressionWork {
   /** Summary rows placed in final order, one per request. Sizing, evaluation and ordering
    * must all finish before any row is counted. */
   get summaries() { return this.#summaries; }
+  /** Multiplication units reserved by products that went ahead, summed over every call that used
+   * this meter. A product that does not fit adds nothing (docs/alg2/3-12-product.md). */
+  get productUnits() { return this.#productUnits; }
 
   toJSON() {
     return {
@@ -1738,6 +1742,7 @@ export class ExpressionWork {
       attachments: this.#attachments,
       expansions: this.#expansions,
       summaries: this.#summaries,
+      productUnits: this.#productUnits,
       values: this.#values.toJSON(),
     };
   }
@@ -1753,9 +1758,11 @@ export class ExpressionWork {
   static attachment(m: ExpressionWork): void { m.#attachments++; }
   static expansion(m: ExpressionWork): void { m.#expansions++; }
   static summary(m: ExpressionWork): void { m.#summaries++; }
+  static productUnits(m: ExpressionWork, n: number): void { m.#productUnits += n; }
 }
 
 const BOOL: Ty = SCALARS[0]!;
+const NUMBER_CODE = 1;
 
 // Node operations.
 const X_LITERAL = 0;
@@ -1776,6 +1783,7 @@ const X_NONE = 14;
 const X_SOME = 15;
 const X_CASE = 16;
 const X_LOCAL = 17;
+const X_MUL = 18;
 
 /** One checked occurrence. Every field is fixed while checking. */
 interface Node {
@@ -1801,7 +1809,6 @@ const DEFERRED = [
   "occurrence",
   "add",
   "sub",
-  "mul",
   "div",
 ] as const;
 /** Scalar component selectors of 11 §2, by scalar code. Their access is deferred. */
@@ -2206,6 +2213,15 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       result = node(X_LOCAL, c.binderTypes[at]!, [], at);
       break;
     }
+    case "mul": {
+      // docs/alg2/3-12-product.md: both operands Number, the result Number. No arithmetic here.
+      arity(3);
+      const left = compile(c, syntax[1], level + 1);
+      const right = compile(c, syntax[2], level + 1);
+      if (left.ty.k !== NUMBER_CODE || right.ty.k !== NUMBER_CODE) throw new Invalid();
+      result = node(X_MUL, SCALARS[NUMBER_CODE]!, [left, right]);
+      break;
+    }
     default:
       if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} expression is not implemented`);
@@ -2229,6 +2245,8 @@ function isPosition(selector: unknown): selector is number {
  * Check the current row and every binding against the whole declared type. A missing, extra, duplicate, malformed
  * or mistyped binding, or a missing or extra current row, gives invalid-binding before any
  * evaluation. Evaluation is left to right. `and`, `or` and `if` evaluate only what they need.
+ * `mul` evaluates both operands, a zero left one included, under one fresh allowance of
+ * MAX_PRODUCT_UNITS for this call, and no step or component allowance.
  * A local limit throws ExecutionLimit without a value. Host errors propagate.
  */
 export function runExpression(
@@ -2248,7 +2266,8 @@ export function runExpression(
   if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
   const params = placeBindings(vm, meter, decls, supplied);
   if (params === undefined) return refused;
-  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined };
+  // A standalone expression has no step or component allowance, only its own product allowance.
+  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, products: freshProducts() };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
 
@@ -2302,10 +2321,31 @@ function placeBindings(
   return params as readonly P[];
 }
 
+/**
+ * Multiplication units per public run of an expression, operation, values item or summary,
+ * inclusive (docs/alg2/3-12-product.md, "Local multiplication allowance"). Every product of the
+ * call draws on it, across nested expressions, rows, both sides of a keyed operation and every
+ * root of values. A separate call starts afresh, even on the same meter.
+ */
+export const MAX_PRODUCT_UNITS = 1_048_576;
+
+/** The remaining multiplication units of one public run. */
+interface Products {
+  units: number;
+}
+
+function freshProducts(): Products {
+  return { units: MAX_PRODUCT_UNITS };
+}
+
 /** Shared by every row and comparison of one operation. Meters only accumulate work. */
-interface RunBudget {
+interface RunBudget extends Products {
   steps: number;
   components: number;
+}
+
+function freshBudget(): RunBudget {
+  return { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_PRODUCT_UNITS };
 }
 
 interface Env {
@@ -2315,6 +2355,8 @@ interface Env {
   readonly locals: P[];
   readonly xm: ExpressionWork;
   readonly budget: RunBudget | undefined;
+  /** The product allowance of this public run: the operation budget itself when there is one. */
+  readonly products: Products;
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
@@ -2426,9 +2468,48 @@ function evaluate(env: Env, n: Node): P {
     }
     case X_LOCAL:
       return env.locals[n.at]!;
+    case X_MUL: {
+      // Each operand exactly once, left then right, even when the left is zero.
+      const a = evaluate(env, n.kids[0]!) as Num;
+      const b = evaluate(env, n.kids[1]!) as Num;
+      return product(env, a, b);
+    }
     default:
       throw new Error("unreachable expression code");
   }
+}
+
+/**
+ * The exact reduced product of two checked Numbers (docs/alg2/3-12-product.md). Reserve
+ * a·c + b·d + (a + c)·(b + d) units from the stored widths a, b of n/m and c, d of p/q before
+ * either integer product, any cancellation or the reduction. If the charge does not fit, spend
+ * nothing on this product and stop. Earlier charges stay. The result needs no input validation:
+ * it is reduced here with a positive denominator, zero as 0/1, and carries its actual widths.
+ */
+function product(env: Env, x: Num, y: Num): Num {
+  const a = x.wn;
+  const b = x.wd;
+  const c = y.wn;
+  const d = y.wd;
+  // A checked input passed the fraction budget, so each of its widths is at most 2^20. A product
+  // only exists after its charge fit, and that charge bounds both of its widths by the allowance.
+  // So every term is below 2^44 and the sum is exact. The safe-integer test is a second guard.
+  const charge = a * c + b * d + (a + c) * (b + d);
+  const allowance = env.products;
+  if (!Number.isSafeInteger(charge) || charge > allowance.units) {
+    throw new ExecutionLimit(`a run exceeds ${MAX_PRODUCT_UNITS} multiplication units`);
+  }
+  allowance.units -= charge;
+  ExpressionWork.productUnits(env.xm, charge);
+  let n = x.n * y.n;
+  let d2 = x.d * y.d;
+  let g = n < 0n ? -n : n;
+  let h = d2;
+  while (h !== 0n) [g, h] = [h, g % h];
+  // g > 0, since the denominator is positive. For a zero numerator g is the denominator: 0/1.
+  n /= g;
+  d2 /= g;
+  return Object.freeze({ n, d: d2, wn: width(n), wd: width(d2) });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2961,10 +3042,10 @@ function at<T>(rows: readonly T[], position: unknown): T {
  * per left position, Some of the single right row or None. expand evaluates E once per input row,
  * retains each selection and adds its contribution to the result size before the next row runs;
  * only once the whole result fits does it form one row per Some, Set element or list position, in
- * input order and then Set order or ascending position. The run has two
- * fresh allowances, MAX_OPERATION_STEPS executed occurrences and MAX_OPERATION_COMPONENTS
- * comparison components, whatever the meter has already counted, shared by both sides and all
- * grouping and lookup. Each constructed row and the result Set keep the combined 65,536-node
+ * input order and then Set order or ascending position. The run has three
+ * fresh allowances, MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS
+ * comparison components and MAX_PRODUCT_UNITS multiplication units, whatever the meter has
+ * already counted, shared by both sides, every row and all grouping and lookup. Each constructed row and the result Set keep the combined 65,536-node
  * limit. A stop throws ExecutionLimit with no partial answer or links. Host errors propagate.
  */
 export function runOperation(
@@ -2984,7 +3065,7 @@ export function runOperation(
   const input = params[op.at] as readonly P[];
   // The Set itself needs a payload node, even when there are no rows to add.
   resultLimit(typeNodes(op.result) + 1);
-  const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
+  const budget = freshBudget();
   let ran: Produced;
   if (op.right !== undefined) {
     const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
@@ -3018,7 +3099,7 @@ const NO_PAIRS = Object.freeze({ pairLeft: Object.freeze([]), pairRight: Object.
 const NO_EXPANSION = Object.freeze({ selected: Object.freeze([]), bounds: Object.freeze([]), origins: Object.freeze([]) });
 
 function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
-  return { row, params, locals: [], xm, budget };
+  return { row, params, locals: [], xm, budget, products: budget };
 }
 
 function resultLimit(total: number): void {
@@ -3658,8 +3739,9 @@ export class ValuesRun {
  * read once and checked against its whole declared type, unused relations included, before any
  * expression runs: a fault gives invalid-binding. Then room for the result type and the Set
  * payload node is checked. Each expression runs once, in sequence order, with no current row,
- * under two fresh run allowances shared by every expression and by ordering and coalescing:
- * MAX_OPERATION_STEPS executed occurrences and MAX_OPERATION_COMPONENTS comparison components.
+ * under three fresh run allowances shared by every expression and by ordering and coalescing:
+ * MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison components and
+ * MAX_PRODUCT_UNITS multiplication units.
  * Each constructed value keeps the combined MAX_NODES limit, and so does the Set of distinct
  * results, which counts each distinct row once. A stop throws ExecutionLimit with no partial
  * answer or links. Host errors propagate.
@@ -3679,9 +3761,9 @@ export function runValues(
   const params = placeBindings(vm, meter, vals.decls, supplied, bound);
   if (params === undefined) return refused;
   resultLimit(typeNodes(vals.result) + 1);
-  const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
+  const budget = freshBudget();
   // No current row. Each Some arm pops its own binding, so one environment serves every expression.
-  const env: Env = { row: undefined, params, locals: [], xm: meter, budget };
+  const env: Env = { row: undefined, params, locals: [], xm: meter, budget, products: budget };
   const rows: P[] = [];
   for (const root of vals.roots) rows.push(evaluate(env, root));
   const { output, contributors, total } = coalesce(vals.row, vals.result, rows, meter, budget);
@@ -4053,9 +4135,9 @@ function groupOf(r: SummRan, g: number): number[] {
  * only: for m requests and r reducers, the combined size of K plus (m + 1) × r, each count field
  * charged on every appearance though one Number serves a row. It stops above MAX_NODES before E
  * runs. E then runs once per row of A, in input order, even for an empty K or no reducers, under
- * two fresh run allowances shared by every evaluation, the grouping sort, the lookup and the
- * output order: MAX_OPERATION_STEPS executed occurrences and MAX_OPERATION_COMPONENTS comparison
- * components. A stable merge sort orders the A positions by key, at most n⌈log2 n⌉ comparisons,
+ * three fresh run allowances shared by every evaluation, the grouping sort, the lookup and the
+ * output order: MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison
+ * components and MAX_PRODUCT_UNITS multiplication units. A stable merge sort orders the A positions by key, at most n⌈log2 n⌉ comparisons,
  * and n − 1 more find the groups. K's rows ascend by key, so one merge walk finds every request's
  * group in at most m + g comparisons. Each result row reuses its K key and holds one exact Number,
  * the group size with denominator one, in every count field. With no reducers each result row is
@@ -4086,7 +4168,7 @@ export function runSummary(
   // K's stored size, plus r type nodes and r payload nodes per row. Before E runs.
   const total = typeNodes(summ.result) + payloadNodes(domainTy, domain) + m * r;
   resultLimit(total);
-  const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
+  const budget = freshBudget();
   const keyTy = summ.key;
   const inputKeys: P[] = [];
   for (let i = 0; i < input.length; i += 1) inputKeys.push(evaluate(rowEnv(params, input[i]!, meter, budget), summ.root));
