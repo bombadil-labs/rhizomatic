@@ -221,21 +221,21 @@ describe("the handoff arguments are the published ones", () => {
 
 describe("relations.md §15: build the handoff rows", () => {
   // Standalone octets: the 29-octet prefix, the type and the payload. A Ref payload is 58 20 and
-  // 32 octets, a Target 82 06 and that Ref, None f6 and a short Text one head octet.
+  // 32 octets, a Target 82 06 and that Ref, None 80 and a short Text one head octet.
   const cases: [string, unknown, Ty, number, number, string, number[][]][] = [
     // Set({ref Ref}): 82 0d 82 0e 81 82 63 "ref" 06 is 11. Payload 81 81 + 34. 29 + 11 + 36 = 76.
     ["obs", OBS, OBS_TY, 2, 76, DIGEST.obs, [[0]]],
     ["limit", LIMIT, OBS_TY, 2, 76, DIGEST.limit, [[0]]],
     // Derived in full below the table.
     ["keys", KEYS, KEYS_TY, 10, 158, DIGEST.keys, [[1], [0]]],
-    // Type 2 + 2 + 1 + 5 + 1 = 12 (82 0d 82 0e 81 82 64 "role" 02). Payload 81 81 67 "negates": 10.
+    // Type 2 + 3 + 1 + 5 + 1 = 12 (82 0d 82 0e 81 82 64 "role" 02). Payload 81 81 67 "negates": 10.
     ["roles", ROLES, ROLES_TY, 2, 51, DIGEST.roles, [[0]]],
     // Type 73 with U at 37. Payload 81 81 83, two Refs and U at 36: 107. 29 + 73 + 107 = 209.
     ["domain", DOMAIN, DOMAIN_TY, 7, 209, DIGEST.domain, [[0]]],
   ];
   // keys, in full: type 82 0d | 82 0e 83 | 82 67 "context" 82 0b 02 (12) | 82 64 "role" 02 (7) |
-  // 82 66 "target" 0a (9) = 2 + 3 + 28 = 33. Payload 82 | 83 f6 66 "budget" 82 06 58 20 … (1 + 1 + 7
-  // + 36 = 45) | 83 f6 6b "measurement" 82 06 58 20 … (1 + 1 + 12 + 36 = 50) = 96. 29 + 33 + 96 = 158.
+  // 82 66 "target" 0a (9) = 2 + 3 + 28 = 33. Payload 82 | 83 80 66 "budget" 82 06 58 20 … (1 + 1 + 7
+  // + 36 = 45) | 83 80 6b "measurement" 82 06 58 20 … (1 + 1 + 12 + 36 = 50) = 96. 29 + 33 + 96 = 158.
 
   for (const [name, item, rowTy, occurrences, octets, digest, expected] of cases) {
     test(`${name}: ${occurrences} occurrences checked and executed, ${octets} octets, contributors ${json(expected)}`, (t) => {
@@ -302,7 +302,7 @@ describe("relations.md §15: same rows, different contributors", () => {
     assert.deepEqual(groups(third), [[0, 1, 2]]);
     same(first.result, OB);
     same(second.result, OB);
-    // 29 + 11 + 81 + 2 × 35 = 111.
+    // 29 + 11 + 1 + 2 × 35 = 111.
     expectDigest(first.result, 111, DIGEST.both);
     expectDigest(second.result, 111, DIGEST.both);
     same(third.result, ran(checked(OBS, HANDOFF_DECLS), HANDOFF_ARGS).result);
@@ -333,7 +333,8 @@ describe("relations.md §15: same rows, different contributors", () => {
   });
 
   test("changes to the submitted arrays and to inspected copies leave checked plans and runs fixed", () => {
-    const rows = [three, rec(["ref", param("budget")]), three];
+    const repeated = rec(["ref", param("report")]);
+    const rows = [repeated, rec(["ref", param("budget")]), repeated];
     const item = values(OBS_TY, rows);
     const decls: ParameterDeclaration[] = [["budget", "value", ref], ["report", "value", ref]];
     const v = checked(item, decls);
@@ -341,7 +342,7 @@ describe("relations.md §15: same rows, different contributors", () => {
     const before = ran(v, bindings);
     // Change the submitted item, rows, row expressions, declarations and bindings.
     rows.length = 0;
-    (three[1] as unknown[]).length = 0;
+    (repeated[1] as unknown[]).length = 0;
     item[1] = text;
     decls.length = 0;
     bindings[0] = ["report", BUDGET];
@@ -515,6 +516,41 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     assert.equal(after.constructedNodes, 2);
   });
 
+  test("zero expressions still require the unused relation with its exact schema", () => {
+    const decls: ParameterDeclaration[] = [["unused", "relation", set(record())]];
+    const m = new ExpressionWork();
+    const v = checked(values(record(), []), decls);
+    invalidBinding(v, [], "missing relation", m);
+    invalidBinding(v, [["unused", make(set(tuple(bool)), [])]], "different empty schema", m);
+    const empty = make(set(record()), []);
+    const r = ran(v, [["unused", empty]], m);
+    assert.equal(r.bindings()[0]![1], empty);
+    assert.equal(r.resultSize, 0);
+    assert.deepEqual(groups(r), []);
+    assert.equal(m.executed, 0);
+  });
+
+  test("one read per supplied slot, with caller errors propagated unchanged", () => {
+    function once<T extends readonly unknown[]>(items: T): T {
+      const seen = new Set<PropertyKey>();
+      return new Proxy(items, { get(target, key, receiver) {
+        assert.ok(!seen.has(key), `second read of ${String(key)}`);
+        seen.add(key);
+        return Reflect.get(target, key, receiver);
+      } });
+    }
+    const ty = record(["x", bool]);
+    const item = once(values(ty, once([once(param("r")), once(param("r"))])));
+    const v = checked(item, once([once<ParameterDeclaration>(["r", "value", ty])]));
+    const arg = make(ty, [["x", B(false)]]);
+    const r = ran(v, once([once<Binding>(["r", arg])]));
+    assert.deepEqual(groups(r), [[0, 1]]);
+    const failure = new Error("input unavailable");
+    const rows = Object.defineProperty([], 0, { get() { throw failure; } });
+    assert.throws(() => checkValues(values(record(), rows), []), (e) => e === failure);
+    assert.throws(() => runValues(v, rows), (e) => e === failure);
+  });
+
   test("API misuse throws TypeError", () => {
     assert.throws(() => runValues({} as CheckedValues, []), TypeError);
     assert.throws(() => runValues(checked(values(record(), [])), "x" as unknown as Binding[]), TypeError);
@@ -641,8 +677,15 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
     // Type: Set, record, List and Bool. Payload: Set, record, List and 65,529 Bools, counted once.
     assert.equal(r.resultNodes, 4 + 1 + 2 + 65_529);
     assert.equal(r.resultNodes, 65_536);
-    // The reused row keeps its count: reusing the result as an argument changes nothing.
     same(r.resultRow(0), flags(65_529));
+    // The Set already fills the allowance. An outer record adds a type and a payload node.
+    const fSet = set(fTy);
+    const wrap = checked(values(record(["inner", fSet]), [rec(["inner", param("s")])]), [["s", "value", fSet]]);
+    const stopped = new ExpressionWork();
+    assert.throws(() => runValues(wrap, [["s", r.result]], stopped), ExecutionLimit);
+    assert.equal(stopped.constructedNodes, 0, "the wrapper itself must stop before the outer Set");
+    const fits = ran(twice, [["r", flags(65_525)]]);
+    assert.equal(ran(wrap, [["s", fits.result]]).resultNodes, 65_536);
     assert.throws(() => runValues(twice, [["r", flags(65_530)]]), ExecutionLimit);
     report(t, "65,529 flags", m, r);
   });

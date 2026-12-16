@@ -3352,8 +3352,8 @@ export function valuesType(values: CheckedValues): ValueType {
  * visits are shared across all expressions, and each comparison of an expression type with R
  * draws on the same visits. A binder ends with its own Some arm, so no binder reaches another
  * expression. A fault gives invalid-program with no plan. Another instruction tag throws
- * Unimplemented, as do earlier-instruction operands and the deferred expression forms. Local
- * limits throw ExecutionLimit. Host errors propagate.
+ * Unimplemented, as do deferred expression forms. Local limits throw ExecutionLimit. Host errors
+ * propagate.
  */
 export function checkValues(
   item: unknown,
