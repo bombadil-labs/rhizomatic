@@ -206,3 +206,51 @@ export const request = (h: string): Request => {
   assert.ok(r.ok, "fixture request");
   return r.request;
 };
+
+/**
+ * The withdrawal file transcribed by hand, as in 3.20–3.22: split the file (16 §1), recognize
+ * each observation by J and receipt by K by prefix, and take the 42 author proofs from the tail
+ * of the evaluation body. Observations are keyed by the hex of their q, receipts and proofs by
+ * the hex of the Ref they belong to.
+ */
+export function withdrawalEvidence() {
+  const bytes = new Uint8Array(readFileSync(new URL("handoff/withdrawal.cbor", VECTORS)));
+  const lead = unhex("84" + tx("rhizomatic.file") + "02" + tx("preview.1"));
+  assert.equal(hex(bytes.subarray(0, lead.length)), hex(lead));
+  let at = lead.length;
+  const head = (major: number): number => {
+    assert.equal(bytes[at]! >> 5, major);
+    const ai = bytes[at]! & 0x1f;
+    at += 1;
+    if (ai < 24) return ai;
+    let x = 0;
+    for (let i = 0; i < 1 << (ai - 24); i += 1) x = x * 256 + bytes[at++]!;
+    return x;
+  };
+  const members: Uint8Array[] = [];
+  for (let i = 0, count = head(4); i < count; i += 1) {
+    const len = head(2);
+    members.push(bytes.subarray(at, at + len));
+    at += len;
+  }
+  assert.equal(at, bytes.length);
+  const prefix = (who: string, role: string) =>
+    clean(ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(who), NULL, NULL, NULL, "81") + "83" + tx(role) + "83" + "03" + tx(CBOR));
+  const observations = new Map<string, Uint8Array>();
+  const receipts = new Map<string, Uint8Array>();
+  for (const body of members) {
+    const h = hex(body);
+    if (h.startsWith(prefix(J, OBSERVATION))) {
+      const inner = h.slice(prefix(J, OBSERVATION).length + 4, -2);
+      observations.set(inner.slice(2, -2 * 71), body);
+    } else if (h.startsWith(prefix(K, COVERAGE))) receipts.set(sha(body), body);
+  }
+  const evaluation = members.find((body) => sha(body) === "983c7d2c339083616bbf5cca0985ceec2ca83e5697f81313bf1911ac7218e492")!;
+  const tail = evaluation.subarray(evaluation.length - (2 + 42 * 169));
+  const proofs = new Map<string, Uint8Array>();
+  for (let i = 0; i < 42; i += 1) {
+    const p = tail.subarray(2 + i * 169 + 2, 2 + (i + 1) * 169);
+    proofs.set(hex(p.subarray(69, 101)), p);
+  }
+  return { observations, receipts, proofs };
+}

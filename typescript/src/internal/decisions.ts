@@ -245,6 +245,16 @@ export function rowEvidence(response: IndividualResponse, position: number): Row
   };
 }
 
+/**
+ * The checked q and typed Set of an individually valid response, read without copying any bytes
+ * or evidence (docs/alg2/3-23-strict.md). Both are immutable handles. A forged handle throws
+ * TypeError.
+ */
+export function responseValue(response: IndividualResponse): { readonly request: Request; readonly value: Value } {
+  const s = openResponse(response);
+  return { request: s.request, value: s.value };
+}
+
 /** Internal check. Only the collision tests supply a label function. */
 export function runResponse(
   request: Request,

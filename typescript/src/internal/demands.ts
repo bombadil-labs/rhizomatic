@@ -7,6 +7,7 @@ import { CoverageWork, snapshotRoster, type Entry, type Lookup, type RosterEntry
 import { ImpliedWork } from "./implied.ts";
 import { ProbeWork } from "./probe.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
+import { StrictWork } from "./strict.ts";
 import { Totals, type Counts, type Limits } from "./totals.ts";
 
 export { LIMITS, type Limits } from "./totals.ts";
@@ -43,6 +44,7 @@ export class DemandsWork {
   readonly #response: ResponseWork;
   readonly #implied = new ImpliedWork();
   readonly #probe = new ProbeWork();
+  readonly #strict = new StrictWork();
   readonly #counts: Counts = { demands: 0, rosters: 0, members: 0, candidates: 0, octets: 0 };
   #addresses = 0;
   #repeats = 0;
@@ -64,6 +66,8 @@ export class DemandsWork {
   get implied() { return this.#implied; }
   /** The 3.22 report assembly counts: names, comparisons, positions, key checks and results. */
   get probe() { return this.#probe; }
+  /** The 3.23 strict read counts: names, positions, merge comparisons, rows, nodes and links. */
+  get strict() { return this.#strict; }
   /** Demands read. */
   get demands() { return this.#counts.demands; }
   /** Roster entries read across demands. */
@@ -97,6 +101,7 @@ export class DemandsWork {
       response: this.#response.toJSON(),
       implied: this.#implied.toJSON(),
       probe: this.#probe.toJSON(),
+      strict: this.#strict.toJSON(),
     };
   }
 
@@ -105,6 +110,7 @@ export class DemandsWork {
   static responseMeter(m: DemandsWork): ResponseWork { return m.#response; }
   static impliedMeter(m: DemandsWork): ImpliedWork { return m.#implied; }
   static probeMeter(m: DemandsWork): ProbeWork { return m.#probe; }
+  static strictMeter(m: DemandsWork): StrictWork { return m.#strict; }
   static totals(m: DemandsWork, bounds: Limits): Totals { return new Totals(bounds, m.#counts); }
   static address(m: DemandsWork): void { m.#addresses++; }
   static repeat(m: DemandsWork): void { m.#repeats++; }
