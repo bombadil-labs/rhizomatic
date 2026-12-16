@@ -1,6 +1,6 @@
 # 3.16 · Which question did the archive answer?
 
-**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #308](https://github.com/bombadil-labs/rhizomatic/pull/308) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Five questions in the withdrawal
 snapshot have the same empty incoming response. Reconstruct
 each question from the stated inputs and recover it from

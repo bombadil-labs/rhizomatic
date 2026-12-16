@@ -2694,3 +2694,39 @@ now covers this change and the remaining empty schemas.
 The brief fixes construction order for API misuse and
 cutoff checks. Revisit the split between coverage evidence
 and reads after this slice lands.
+
+## 3.16 · Exact requests landed
+
+[PR #308](https://github.com/bombadil-labs/rhizomatic/pull/308)
+merged at `4c7a9c68`. Tree `21ce29b4` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49843064309/job/153581589454)
+`0522bf55` against `29fb3046`. Opus 5.5 built the codec.
+Astra integrated it. Fable 5.2 requested revision on
+`21a8ddea` and recommended merge on the full revised PR
+in a fresh context. Opus and Fable share a model family.
+
+- All 1,404 tests, typecheck and the unchanged 101 claim
+  cases passed on Node 24.0.0 and 24.14.0. The seven
+  named mutations failed their tests on the builder commit.
+  Astra checked 3,000 requests and duplicate refusals per
+  version against a separate encoder on the first PR head.
+- Fable reproduced the 21 questions and compared 6,000
+  seeded cases on both versions on the revised head. The
+  fix held across 534 decodes with changes to caller bytes.
+  Restoring the old copy order failed the clock test.
+- **Lesson.** A checked request could say history on
+  inspection and Time(0) on the wire. Even a prototype
+  check on a meter can run caller code. Decode the key
+  from the same private bytes retained for identity. A
+  key refusal can now cost a request copy of up to 16 MiB.
+  State this in the decoder comment at its next edit.
+
+**Order.** Split coverage from reads. Start with what the
+issuer and observer each signed. Then decide coverage from
+independently supplied pins and established receipt sets.
+Only a strict read also needs the actual response and row
+evidence. Keep bounded access and snapshot consistency from
+the [inventory](inventory.md) in view as we move from one
+request to components. The Unit 3 exit and later units
+stay fixed. No authority or completeness follows from
+request identity.
