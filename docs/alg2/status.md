@@ -2648,3 +2648,31 @@ between empty and incomplete, snapshot coherence and bounded
 access. Unit 3's exit stays fixed. Automatic tracing across
 programs and full Basis remain in Unit 4. Aggregate Text,
 byte and comparison costs remain open.
+
+## 3.16 · Exact requests proposed
+
+The [brief](3-16-requests.md) isolates the question before
+we rely on any answer. A request fixes the type of the
+answer even when there are no rows. Five empty responses
+at Withdraw have the same digest, including the two incoming
+negates lookups at n. A reader still needs both observations.
+
+Astra derived [receipts §4](../../vectors/alg2/receipts.md#4-which-question-did-the-archive-answer)
+with a separate Python encoder for chapters 02, 05 and 06.
+The controls were the 89-octet §1 request and the 130-octet
+empty body response. Hashing the literal O1 body and the
+budget, a, b and n files supplied the five Refs. The 21
+distinct questions occupy 2,103 octets in total. Each
+appears verbatim twice in the 41,847-octet withdrawal file.
+Checking the adjacent receipt bytes confirmed the eight
+empty commitments. This comparison checks transcription
+only. It establishes no authentication or Replay result.
+
+For the local bounds, replacing the two-octet revision in
+§1 by a five-octet head and its contents leaves 92 octets
+outside the contents. The large cutoff case adds a net
+four octets for the array head and 65,536 triples with
+three fixed octets apiece plus the time. The time uses
+one octet 24 times, two 232 times and three 65,280 times.
+The whole request takes 393,029 octets. These ceilings
+belong only to the private witness.
