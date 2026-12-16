@@ -19,7 +19,8 @@
 import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
-import { DemandsWork, run, type Demand } from "./internal/demands.ts";
+import { runJoint } from "./internal/decisions.ts";
+import { DemandsWork, type Demand } from "./internal/demands.ts";
 
 export {
   DemandsWork, LIMITS as DEMAND_LIMITS,
@@ -73,7 +74,7 @@ export function isDemands(x: unknown): x is Demands {
  * individual demand or inventory disagreement.
  */
 export function compareDemands(demands: readonly Demand[], meter: DemandsWork = new DemandsWork()): DemandsResult {
-  const joint = run(demands, meter);
+  const joint = runJoint(demands, meter);
   if (joint.outcome !== "passed") return { ok: false, reason: joint.outcome };
   const entries = joint.positions.map((p): DemandEntry => {
     // A passed unlabelled comparison holds a sealed handle for every individual result.

@@ -23,7 +23,8 @@ import {
   DemandsWork,
   isDemands,
 } from "../src/demands.ts";
-import { run as joint, type Joint, type Limits } from "../src/internal/demands.ts";
+import { runJoint as joint, type Joint } from "../src/internal/decisions.ts";
+import type { Limits } from "../src/internal/totals.ts";
 import { decodeRequest, type Request } from "../src/request.ts";
 import { inspectResponse, isIndividualResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
@@ -614,7 +615,7 @@ describe("coverage §7 how far a conflict travels", () => {
       const seam = { position: 1, label: (ref: Uint8Array) => (hex(ref) === sha(U1) ? unhex(sha(U2)) : new Uint8Array(ref)) };
       const r = joint([D(), V(Y2, s)], new DemandsWork(), null, DEMAND_LIMITS, seam);
       assert.equal(r.outcome, "identity-conflict");
-      assert.deepEqual(summary(r), [["strict", "complete", "valid"], ["probe", "identity-conflict", null]]);
+      assert.deepEqual(r.positions, []);
     }
   });
 
@@ -626,11 +627,13 @@ describe("coverage §7 how far a conflict travels", () => {
     assert.equal(symbolic([D(), V(), sb()], b, sha(U2)), "identity-conflict");
   });
 
-  test("a symbolic label never yields Demands; individual results stay at real Refs", () => {
+  test("a symbolic comparison never returns joint or individual handles", () => {
     const r = joint([D(), V()], new DemandsWork(), pair(a, sha(U2)));
     assert.equal(r.outcome, "identity-conflict");
     assert.equal(Object.hasOwn(r, "demands"), false);
-    for (const p of r.positions) assert.ok(!isDemands(p));
+    assert.deepEqual(r.positions, []);
+    const control = joint([D(), V()], new DemandsWork(), (ref) => ref);
+    assert.deepEqual(control, { outcome: "passed", positions: [] });
   });
 });
 
@@ -923,6 +926,31 @@ describe("ownership, handles and host failures", () => {
     }
   });
 
+  test("a candidates getter cannot change the response already supplied", () => {
+    const response = unhex(H);
+    const input: Demand = {
+      ...D(), mode: "strict", response,
+      get candidates() { response.fill(0); return [A]; },
+    };
+    const entry = demandAt(passed([input]), 0);
+    assert.ok(entry.mode === "strict");
+    assert.equal(hex(inspectResponse(entry.response).bytes), clean(H));
+  });
+
+  test("a response size stop precedes access to the candidates field", () => {
+    const input: Demand = {
+      ...D(), mode: "strict", response: unhex(H),
+      get candidates(): never { throw new Error("read past the limit"); },
+    };
+    assert.throws(() => joint([input], new DemandsWork(), null, { ...DEMAND_LIMITS, octets: 89 }), ExecutionLimit);
+  });
+
+  test("a shadowed response meter getter cannot run during snapshot or comparison", () => {
+    const meter = new DemandsWork();
+    Object.defineProperty(meter.response, "value", { get() { throw new Error("public getter"); } });
+    assert.equal(outcome([D(), V()], meter), "passed");
+  });
+
   test("a lookup changing later pins and response bytes, and replies changed later, change nothing", () => {
     const v = vSpec();
     const d = dSpec();
@@ -1170,6 +1198,8 @@ describe("named faults", () => {
 
   test("fault: discarding an individual success after a joint refusal", () => {
     const r = joint([D(), V(Y1)], new DemandsWork());
+    assert.equal(r.outcome, "incomplete");
+    assert.equal(r.positions.length, 2);
     const p = r.positions[0]!;
     assert.ok(p.response !== null && p.response.ok && isIndividualResponse(p.response.response));
   });

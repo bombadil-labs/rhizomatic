@@ -1,9 +1,9 @@
-// Internal check for 3.19. Only ../response.ts can seal an individually valid response.
+// Internal check for 3.19. Only ./decisions.ts can seal an individually valid response.
 import { isUint8Array } from "node:util/types";
 import { decodeAssertion, GENERATION, PROFILE, type AssertionBody, type Target } from "../assertion.ts";
-import { inspectCoverage, isCoverage, type Coverage } from "../coverage.ts";
+import type { Coverage, CoverageFields } from "./decisions.ts";
 import { checkProof } from "../proof.ts";
-import { inspectRequest, isRequest, RequestWork, responseType, sameRequest, type Request } from "../request.ts";
+import { inspectRequest, RequestWork, responseType, sameRequest, type Request } from "../request.ts";
 import { equal, ExecutionLimit, Work } from "../restricted.ts";
 import { decodeValue, inspectValue, MAX_ITEM_OCTETS, ValueWork, type Value, type ValueInput } from "../value.ts";
 import { Encounters } from "./identity.ts";
@@ -313,44 +313,6 @@ export type Outcome =
 const INCOMPLETE = Object.freeze({ kind: "incomplete" } as const);
 const CONFLICT = Object.freeze({ kind: "identity-conflict" } as const);
 
-// Sealing. Only a state checked without a label can be sealed, and only once. The public module
-// installs its private constructor here when it loads.
-const unsealed = new WeakSet<State>();
-let sealer: ((state: State) => object) | null = null;
-
-/** Called once by ../response.ts. */
-export function installSeal(f: (state: State) => object): void {
-  if (sealer !== null) throw new TypeError("the response seal is already installed");
-  sealer = f;
-}
-
-/** Seals a fresh unlabelled individually valid response once and charges what it retains. */
-export function seal(outcome: Outcome, meter: ResponseWork): object {
-  if (outcome.kind !== "checked" || !unsealed.has(outcome.state) || sealer === null) {
-    throw new TypeError("only a fresh unlabelled check can be sealed");
-  }
-  unsealed.delete(outcome.state);
-  ResponseWork.retain(meter, outcome.state.bodies.length, outcome.retained);
-  return sealer(outcome.state);
-}
-
-/** Internal check. Only the collision tests supply a label function. */
-export function run(
-  request: Request,
-  coverage: Coverage,
-  response: Uint8Array | null,
-  candidates: readonly Uint8Array[],
-  meter: ResponseWork,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
-): Outcome {
-  // Handles first: the private brands, before any caller field is read.
-  const work = ValueWork.budget(ResponseWork.valueMeter(meter));
-  if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
-  if (!isCoverage(coverage)) throw new TypeError("the coverage must be a Coverage from decideCoverage");
-  const { input, copies } = snapshotResponse(work, response, candidates, meter, null);
-  return check(request, coverage, input, decodeCandidates(copies, meter), meter, label);
-}
-
 /** One strict demand's private copies: the response or null, then every candidate as read. */
 export interface Supplied {
   readonly input: Uint8Array | null;
@@ -365,7 +327,7 @@ export interface Supplied {
 export function snapshotResponse(
   work: Work,
   response: unknown,
-  candidates: unknown,
+  readCandidates: () => unknown,
   meter: ResponseWork,
   totals: Totals | null,
 ): Supplied {
@@ -377,6 +339,7 @@ export function snapshotResponse(
     totals?.octets(length);
     input = own(work, response as Uint8Array, length);
   }
+  const candidates = readCandidates();
   if (!Array.isArray(candidates)) throw new TypeError("the candidates must be an array");
   const count = arrayLength(candidates);
   if (count > MAX_RESPONSE_CANDIDATES) {
@@ -430,6 +393,7 @@ export function decodeCandidates(copies: readonly Uint8Array[], meter: ResponseW
 export function check(
   request: Request,
   coverage: Coverage,
+  fields: CoverageFields,
   input: Uint8Array | null,
   accepted: readonly Accepted[],
   meter: ResponseWork,
@@ -451,7 +415,6 @@ export function check(
       held.set(k, { ref: a.ref, bytes: a.bytes, body: a.body, admitted: undefined, slot: -1 });
     }
   }
-  const fields = inspectCoverage(coverage);
   for (const issuer of fields.issuers) {
     for (const kept of issuer.receipt === null ? [issuer.observation] : [issuer.observation, issuer.receipt]) {
       ResponseWork.encounter(meter);
@@ -572,7 +535,6 @@ export function check(
     bodies,
     rows: kept,
   };
-  if (label === null) unsealed.add(state);
   return { kind: "checked", retained, state };
 }
 

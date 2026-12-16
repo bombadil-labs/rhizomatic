@@ -1,0 +1,394 @@
+// Only these entry points convert private traversal results into trusted handles. A caller
+// cannot supply decoded state, a candidate index or a constructor. The standalone and joint
+// checks share the same lower-level rules. Symbolic experiments never return handles.
+import type { Qualification } from "../evidence.ts";
+import { isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
+import { ValueWork, type Value } from "../value.ts";
+import {
+  CoverageWork, run as runCoverage, traverse,
+  type Disposition, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
+} from "./coverage.ts";
+import { DemandsWork, snapshot, type Demand } from "./demands.ts";
+import { Encounters } from "./identity.ts";
+import {
+  check, decodeCandidates, ResponseWork, snapshotResponse,
+  type Accepted, type Outcome as ResponseOutcome, type State as ResponseState,
+} from "./response.ts";
+import { LIMITS, type Limits } from "./totals.ts";
+
+/** One accepted body: its exact bytes, its Ref and all distinct valid author proofs, ascending. */
+export interface BodyEvidence {
+  readonly ref: Uint8Array;
+  readonly bytes: Uint8Array;
+  readonly proofs: Uint8Array[];
+}
+
+/** One accepted issuer: its pin, the pinned observation and its receipt, or null for silence. */
+export interface IssuerEvidence {
+  readonly issuer: Uint8Array;
+  readonly observer: Uint8Array;
+  readonly observation: BodyEvidence;
+  readonly receipt: BodyEvidence | null;
+}
+
+/** Fresh copies of a decided probe. Issuers in unsigned Key order. */
+export interface CoverageFields {
+  readonly request: Request;
+  readonly disposition: Disposition;
+  readonly qualification: Qualification;
+  /** The agreed response digest for complete, or null for unavailable. */
+  readonly digest: Uint8Array | null;
+  readonly issuers: IssuerEvidence[];
+}
+
+export type CoverageResult =
+  | { readonly ok: true; readonly coverage: Coverage }
+  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
+
+const sealedCoverage = Symbol("decided coverage");
+let constructCoverage: (state: CoverageState) => Coverage;
+let openCoverage: (coverage: unknown) => CoverageState;
+
+/** One decided probe. Its evidence is private; inspectCoverage returns fresh copies. */
+export class Coverage {
+  readonly #state: CoverageState;
+  private constructor(token: typeof sealedCoverage, state: CoverageState) {
+    if (token !== sealedCoverage) throw new TypeError("expected a checked coverage decision");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructCoverage = (state) => new Coverage(sealedCoverage, state);
+    openCoverage = (coverage) => {
+      if (typeof coverage !== "object" || coverage === null || !(#state in coverage)) {
+        throw new TypeError("expected a Coverage from decideCoverage");
+      }
+      return (coverage as Coverage).#state;
+    };
+  }
+}
+
+export function isCoverage(x: unknown): x is Coverage {
+  try {
+    openCoverage(x);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Fresh copies of every field. No returned array changes the result or a later inspection. */
+export function inspectCoverage(coverage: Coverage): CoverageFields {
+  const s = openCoverage(coverage);
+  const copy = (k: Kept): BodyEvidence => ({
+    ref: new Uint8Array(k.ref),
+    bytes: new Uint8Array(k.bytes),
+    proofs: k.proofs.map((p) => new Uint8Array(p)),
+  });
+  return {
+    request: s.request,
+    disposition: s.disposition,
+    qualification: s.qualification,
+    digest: s.digest === null ? null : new Uint8Array(s.digest),
+    issuers: s.issuers.map((i) => ({
+      issuer: new Uint8Array(i.issuer),
+      observer: new Uint8Array(i.observer),
+      observation: copy(i.observation),
+      receipt: i.receipt === null ? null : copy(i.receipt),
+    })),
+  };
+}
+
+/**
+ * Decides the probe for one expected q (06 §4, 04 §4). See ../coverage.ts. On success the
+ * result reports complete with the agreed digest or unavailable with null, the common
+ * qualification, the exact q and, for each issuer in Key order, its pin, the pinned observation
+ * and its receipt or silence, with the exact accepted bytes, Refs and all distinct author proofs.
+ */
+export function decideCoverage(
+  request: Request,
+  roster: readonly RosterEntry[],
+  lookup: Lookup,
+  meter: CoverageWork = new CoverageWork(),
+): CoverageResult {
+  const outcome = runCoverage(request, roster, lookup, meter, null);
+  if (outcome.kind !== "decided") return { ok: false, reason: outcome.kind };
+  CoverageWork.retain(meter, outcome.retained);
+  return { ok: true, coverage: constructCoverage(outcome.state) };
+}
+
+/** Fresh copies of an individually valid response. Handles are immutable. */
+export interface ResponseFields {
+  readonly coverage: Coverage;
+  readonly request: Request;
+  /** The checked typed Set, usable by relational operations as it is. */
+  readonly value: Value;
+  /** The exact standalone response octets. */
+  readonly bytes: Uint8Array;
+  /** Their SHA-256, equal to the agreed commitment. */
+  readonly digest: Uint8Array;
+  /** The number of result rows. */
+  readonly rows: number;
+  /** The distinct supporting bodies, in order of first use by a row. */
+  readonly bodies: { readonly ref: Uint8Array; readonly bytes: Uint8Array }[];
+}
+
+/** The evidence behind one row: its supporting body and, by row kind, its position or proof. */
+export interface RowEvidence {
+  readonly ref: Uint8Array;
+  readonly body: Uint8Array;
+  /** The pointer position within the body for a Pointer row, otherwise null. */
+  readonly position: number | null;
+  /** The exact verified proof contents for a Proof row, otherwise null. */
+  readonly proof: Uint8Array | null;
+}
+
+export type ResponseResult =
+  | { readonly ok: true; readonly response: IndividualResponse }
+  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
+
+const sealedResponse = Symbol("individually valid response");
+let constructResponse: (state: ResponseState) => IndividualResponse;
+let openResponse: (response: unknown) => ResponseState;
+
+/** One individually valid response. Its evidence is private; inspection returns fresh copies. */
+export class IndividualResponse {
+  readonly #state: ResponseState;
+  private constructor(token: typeof sealedResponse, state: ResponseState) {
+    if (token !== sealedResponse) throw new TypeError("expected an individually checked response");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructResponse = (state) => new IndividualResponse(sealedResponse, state);
+    openResponse = (response) => {
+      if (typeof response !== "object" || response === null || !(#state in response)) {
+        throw new TypeError("expected an IndividualResponse from checkResponse");
+      }
+      return (response as IndividualResponse).#state;
+    };
+  }
+}
+
+export function isIndividualResponse(x: unknown): x is IndividualResponse {
+  try {
+    openResponse(x);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks one supplied response for one expected q in one component (see ../response.ts).
+ * Order: handles; the response size and copy; the candidate count, then each candidate copied
+ * as read; identity over accepted candidates and the pinned coverage bodies; coverage agreement;
+ * the typed response at the exact result type and its digest; then each row in result order.
+ */
+export function checkResponse(
+  request: Request,
+  coverage: Coverage,
+  response: Uint8Array | null,
+  candidates: readonly Uint8Array[],
+  meter: ResponseWork = new ResponseWork(),
+): ResponseResult {
+  const outcome = runResponse(request, coverage, response, candidates, meter, null);
+  if (outcome.kind !== "checked") return { ok: false, reason: outcome.kind };
+  ResponseWork.retain(meter, outcome.state.bodies.length, outcome.retained);
+  return { ok: true, response: constructResponse(outcome.state) };
+}
+
+/** Fresh copies of every field. No returned array changes the result or a later inspection. */
+export function inspectResponse(response: IndividualResponse): ResponseFields {
+  const s = openResponse(response);
+  return {
+    coverage: s.coverage,
+    request: s.request,
+    value: s.value,
+    bytes: new Uint8Array(s.bytes),
+    digest: new Uint8Array(s.digest),
+    rows: s.rows.length,
+    bodies: s.bodies.map((b) => ({ ref: new Uint8Array(b.ref), bytes: new Uint8Array(b.bytes) })),
+  };
+}
+
+/**
+ * The evidence for the row at a zero-based result position, by direct access. Fresh copies.
+ * A position that is not an integer within the result throws RangeError.
+ */
+export function rowEvidence(response: IndividualResponse, position: number): RowEvidence {
+  const s = openResponse(response);
+  if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position >= s.rows.length) {
+    throw new RangeError("a row position must be an integer within the result");
+  }
+  const row = s.rows[position]!;
+  const body = s.bodies[row.body]!;
+  return {
+    ref: new Uint8Array(body.ref),
+    body: new Uint8Array(body.bytes),
+    position: row.position,
+    proof: row.proof === null ? null : new Uint8Array(row.proof),
+  };
+}
+
+/** Internal check. Only the collision tests supply a label function. */
+export function runResponse(
+  request: Request,
+  coverage: Coverage,
+  response: Uint8Array | null,
+  candidates: readonly Uint8Array[],
+  meter: ResponseWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+): ResponseOutcome {
+  // Handles first: the private brands, before any caller field is read.
+  const work = ValueWork.budget(ResponseWork.valueMeter(meter));
+  if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
+  if (!isCoverage(coverage)) throw new TypeError("the coverage must be a Coverage from decideCoverage");
+  const { input, copies } = snapshotResponse(work, response, () => candidates, meter, null);
+  const accepted = decodeCandidates(copies, meter);
+  return check(request, coverage, inspectCoverage(coverage), input, accepted, meter, label);
+}
+
+// The joint comparison over a fixed sequence of demands.
+
+export type Failure = "identity-conflict" | "incomplete";
+
+/** The individual outcomes at one position. */
+export interface Position {
+  readonly mode: "probe" | "strict";
+  readonly request: Request;
+  /** The 3.18 decision. The handle is null only at a position traversed under a symbolic label. */
+  readonly coverage:
+    | { readonly ok: true; readonly disposition: Disposition; readonly qualification: Qualification; readonly coverage: Coverage | null }
+    | { readonly ok: false; readonly reason: Failure };
+  /**
+   * The 3.19 check of a strict position, otherwise null. Without successful unlabelled coverage
+   * the individual check cannot run and the response fails as incomplete; the strict candidates
+   * still enter the joint comparison.
+   */
+  readonly response:
+    | { readonly ok: true; readonly response: IndividualResponse }
+    | { readonly ok: false; readonly reason: Failure }
+    | null;
+}
+
+export interface Joint {
+  readonly outcome: "passed" | Failure;
+  /** In real runs one entry per position in input order, kept on refusal as on success. */
+  readonly positions: readonly Position[];
+}
+
+/** A test seam: the 3.18 symbolic traversal at one position. Its decision is never sealed. */
+export interface Traversal {
+  readonly position: number;
+  readonly label: (ref: Uint8Array) => Uint8Array;
+}
+
+/**
+ * The joint step. Only the collision tests supply a compare label, which files encountered
+ * bodies at a symbolic address in the joint comparison only, or a traversal seam. Only the
+ * reset tests supply smaller limits; a limit can never be enlarged.
+ */
+export function runJoint(
+  demands: readonly Demand[],
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: Limits = LIMITS,
+  traversal: Traversal | null = null,
+): Joint {
+  const cw = DemandsWork.coverageMeter(meter); // the private brand before reading caller fields
+  const rw = DemandsWork.responseMeter(meter);
+  const bounds = { ...LIMITS };
+  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
+    const n = limits[k];
+    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
+    bounds[k] = n;
+  }
+  const totals = DemandsWork.totals(meter, bounds);
+  const snaps = snapshot(demands, meter, totals);
+
+  const work = ValueWork.budget(ResponseWork.valueMeter(rw));
+  const identity = new Encounters(work, label);
+  const inventories = new Map<string, Qualification>();
+  const requests = new RequestWork(ResponseWork.valueMeter(rw));
+  let disagreement = false;
+  const positions: Position[] = [];
+
+  snaps.forEach((snap, i) => {
+    const symbolic = traversal !== null && traversal.position === i ? traversal.label : null;
+    // 3.18 at this position: its own call, cache and evidence; the joint totals.
+    const decision = traverse(snap.request, snap.entries, snap.lookup, cw, symbolic, totals);
+    let coverage: Position["coverage"];
+    if (decision.kind === "decided") {
+      const { disposition, qualification } = decision.state;
+      let handle: Coverage | null = null;
+      if (symbolic === null) {
+        CoverageWork.retain(cw, decision.retained);
+        handle = constructCoverage(decision.state);
+      }
+      coverage = { ok: true, disposition, qualification, coverage: handle };
+    } else {
+      coverage = { ok: false, reason: decision.kind };
+    }
+
+    // 3.19 at a strict position: every supplied candidate is decoded once under chapter 02,
+    // whatever happened to coverage; the response is checked only with sealed coverage.
+    let accepted: readonly Accepted[] = [];
+    let response: Position["response"] = null;
+    if (snap.mode === "strict") {
+      accepted = decodeCandidates(snap.supplied!.copies, rw);
+      if (coverage.ok && coverage.coverage !== null) {
+        const checked = check(snap.request, coverage.coverage, inspectCoverage(coverage.coverage),
+          snap.supplied!.input, accepted, rw, null);
+        if (checked.kind === "checked") {
+          ResponseWork.retain(rw, checked.state.bodies.length, checked.retained);
+          response = { ok: true, response: constructResponse(checked.state) };
+        } else {
+          response = { ok: false, reason: checked.kind };
+        }
+      } else {
+        response = { ok: false, reason: "incomplete" };
+      }
+    }
+
+    // Encountered identity across all uses, this position's own included: the accepted bodies
+    // reached at demanded coverage addresses, then every accepted strict candidate.
+    const note = (b: { readonly ref: Uint8Array; readonly bytes: Uint8Array }) => {
+      const seen = identity.encounter(b.ref, b.bytes);
+      if (seen === "new") DemandsWork.address(meter);
+      else if (seen === "repeat") DemandsWork.repeat(meter);
+    };
+    for (const b of decision.encountered) note(b);
+    for (const a of accepted) note(a);
+
+    // Inventory qualification of every established decision, probes and unavailable included.
+    if (coverage.ok) {
+      const inventory = requestInventory(snap.request, requests);
+      const first = inventories.get(inventory);
+      if (first === undefined) {
+        inventories.set(inventory, coverage.qualification);
+        DemandsWork.inventory(meter);
+      } else if (first !== coverage.qualification) {
+        disagreement = true; // unknown (2) is a qualification like any other
+      }
+    }
+
+    positions.push(Object.freeze({ mode: snap.mode, request: snap.request, coverage, response }));
+  });
+
+  let conflict = identity.conflict;
+  let failed = disagreement;
+  for (const p of positions) {
+    if (!p.coverage.ok) {
+      failed = true;
+      if (p.coverage.reason === "identity-conflict") conflict = true;
+    }
+    if (p.response !== null && !p.response.ok) {
+      failed = true;
+      if (p.response.reason === "identity-conflict") conflict = true;
+    }
+  }
+  const outcome = conflict ? "identity-conflict" : failed ? "incomplete" : "passed";
+  // Never return handles from a symbolic experiment, including real ones at other positions.
+  return { outcome, positions: label === null && traversal === null ? positions : [] };
+}

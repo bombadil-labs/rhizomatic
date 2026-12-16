@@ -1,4 +1,4 @@
-// Internal traversal for 3.18. Only ../coverage.ts can seal a successful decision.
+// Internal traversal for 3.18. Only ./decisions.ts can seal a successful decision.
 import { isUint8Array } from "node:util/types";
 import { decodeEvidence, EvidenceWork, type DecodeEvidenceResult, type Qualification } from "../evidence.ts";
 import { checkProof } from "../proof.ts";
@@ -422,27 +422,6 @@ export type Outcome = (
   | { readonly kind: "incomplete" }
 ) & { readonly encountered: readonly Encountered[] };
 
-// Sealing. Only a state decided by an unlabelled traversal can be sealed, and only once. The
-// public module installs its private constructor here when it loads.
-const unsealed = new WeakSet<State>();
-let sealer: ((state: State) => object) | null = null;
-
-/** Called once by ../coverage.ts. */
-export function installSeal(f: (state: State) => object): void {
-  if (sealer !== null) throw new TypeError("the coverage seal is already installed");
-  sealer = f;
-}
-
-/** Seals a decided, unlabelled outcome once and charges its retained evidence to the meter. */
-export function seal(outcome: Outcome, meter: CoverageWork): object {
-  if (outcome.kind !== "decided" || !unsealed.has(outcome.state) || sealer === null) {
-    throw new TypeError("only a fresh unlabelled decision can be sealed");
-  }
-  unsealed.delete(outcome.state);
-  CoverageWork.retain(meter, outcome.retained);
-  return sealer(outcome.state);
-}
-
 /** Internal traversal. Only the collision tests supply a label function. */
 export function run(
   request: Request,
@@ -473,7 +452,6 @@ export function traverse(
   const call = new Call(meter, request, lookup, label, totals);
   const decision = decide(call, request, entries, meter);
   const reached: Encountered[] = call.encountered.map((b) => ({ ref: b.decoded.ref, bytes: b.bytes }));
-  if (decision.kind === "decided" && label === null) unsealed.add(decision.state);
   return { ...decision, encountered: reached };
 }
 

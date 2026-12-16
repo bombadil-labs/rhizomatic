@@ -26,7 +26,7 @@ export class Encounters {
 
   /** Compare one accepted body at its checked Ref with the representative there. */
   encounter(ref: Uint8Array, bytes: Uint8Array): Encounter {
-    const address = latin1(this.#label === null ? ref : this.#label(ref));
+    const address = latin1(this.#label === null ? ref : this.#label(new Uint8Array(ref)));
     const first = this.#representatives.get(address);
     if (first === undefined) {
       this.#representatives.set(address, bytes);
