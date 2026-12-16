@@ -1,6 +1,7 @@
 // Only these entry points convert private traversal results into trusted handles. A caller
 // cannot supply decoded state, a candidate index or a constructor. The standalone and joint
 // checks share the same lower-level rules. Symbolic experiments never return handles.
+import { prepare, type Acquisition } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
 import { isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
 import { ValueWork, type Value } from "../value.ts";
@@ -8,14 +9,14 @@ import {
   CoverageWork, run as runCoverage, traverse,
   type Disposition, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
 } from "./coverage.ts";
-import { DemandsWork, snapshot, type Demand } from "./demands.ts";
+import { DemandsWork, snapshot, type Demand, type Snap } from "./demands.ts";
 import { Encounters } from "./identity.ts";
 import { implied, type Answer, type ImpliedWork } from "./implied.ts";
 import {
   check, decodeCandidates, ResponseWork, snapshotResponse,
   type Accepted, type Outcome as ResponseOutcome, type State as ResponseState,
 } from "./response.ts";
-import { LIMITS, type Limits } from "./totals.ts";
+import { LIMITS, type Limits, type Totals } from "./totals.ts";
 
 /** One accepted body: its exact bytes, its Ref and all distinct valid author proofs, ascending. */
 export interface BodyEvidence {
@@ -320,8 +321,7 @@ export function runJoint(
   limits: Limits = LIMITS,
   traversal: Traversal | null = null,
 ): Joint {
-  const cw = DemandsWork.coverageMeter(meter); // the private brand before reading caller fields
-  const rw = DemandsWork.responseMeter(meter);
+  DemandsWork.coverageMeter(meter); // the private brand before reading caller fields
   const bounds = { ...LIMITS };
   for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
     const n = limits[k];
@@ -330,7 +330,28 @@ export function runJoint(
   }
   const totals = DemandsWork.totals(meter, bounds);
   const snaps = snapshot(demands, meter, totals);
+  return runSnaps(snaps, meter, totals, label, traversal);
+}
 
+/** Only this module supplies snapshots to runSnaps. Preparation owns the inputs and the totals. */
+export function runAcquisition(input: Acquisition, meter: DemandsWork) {
+  const { names, snaps, totals } = prepare(input, meter);
+  return { names, joint: runSnaps(snaps, meter, totals, null, null) };
+}
+
+/**
+ * The joint step over snapshots already taken and charged to the totals of this call: by
+ * snapshot above, or by the acquisition passes of 3.24 (./acquire.ts). Each position in order.
+ */
+function runSnaps(
+  snaps: readonly Snap[],
+  meter: DemandsWork,
+  totals: Totals,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  traversal: Traversal | null,
+): Joint {
+  const cw = DemandsWork.coverageMeter(meter);
+  const rw = DemandsWork.responseMeter(meter);
   const work = ValueWork.budget(ResponseWork.valueMeter(rw));
   const identity = new Encounters(work, label);
   const inventories = new Map<string, Qualification>();

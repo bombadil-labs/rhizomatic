@@ -7,6 +7,7 @@ import { CoverageWork, snapshotRoster, type Entry, type Lookup, type RosterEntry
 import { ImpliedWork } from "./implied.ts";
 import { ProbeWork } from "./probe.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
+import { AcquireWork } from "./acquire-work.ts";
 import { StrictWork } from "./strict.ts";
 import { Totals, type Counts, type Limits } from "./totals.ts";
 
@@ -45,6 +46,7 @@ export class DemandsWork {
   readonly #implied = new ImpliedWork();
   readonly #probe = new ProbeWork();
   readonly #strict = new StrictWork();
+  readonly #acquire = new AcquireWork();
   readonly #counts: Counts = { demands: 0, rosters: 0, members: 0, candidates: 0, octets: 0 };
   #addresses = 0;
   #repeats = 0;
@@ -68,6 +70,8 @@ export class DemandsWork {
   get probe() { return this.#probe; }
   /** The 3.23 strict read counts: names, positions, merge comparisons, rows, nodes and links. */
   get strict() { return this.#strict; }
+  /** The 3.24 acquisition counts: columns, cutoffs, prefix and question octets, pin and answer calls. */
+  get acquire() { return this.#acquire; }
   /** Demands read. */
   get demands() { return this.#counts.demands; }
   /** Roster entries read across demands. */
@@ -102,6 +106,7 @@ export class DemandsWork {
       implied: this.#implied.toJSON(),
       probe: this.#probe.toJSON(),
       strict: this.#strict.toJSON(),
+      acquire: this.#acquire.toJSON(),
     };
   }
 
@@ -111,6 +116,7 @@ export class DemandsWork {
   static impliedMeter(m: DemandsWork): ImpliedWork { return m.#implied; }
   static probeMeter(m: DemandsWork): ProbeWork { return m.#probe; }
   static strictMeter(m: DemandsWork): StrictWork { return m.#strict; }
+  static acquireMeter(m: DemandsWork): AcquireWork { return m.#acquire; }
   static totals(m: DemandsWork, bounds: Limits): Totals { return new Totals(bounds, m.#counts); }
   static address(m: DemandsWork): void { m.#addresses++; }
   static repeat(m: DemandsWork): void { m.#repeats++; }
@@ -120,7 +126,7 @@ export class DemandsWork {
 // ---------------------------------------------------------------------------------------------
 // The snapshot
 
-interface Snap {
+export interface Snap {
   readonly mode: "probe" | "strict";
   readonly request: Request;
   readonly entries: readonly Entry[];

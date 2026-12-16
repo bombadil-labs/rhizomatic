@@ -24,7 +24,8 @@
 import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
-import { runImplied, runJoint } from "./internal/decisions.ts";
+import type { Acquisition } from "./internal/acquire.ts";
+import { runAcquisition, runImplied, runJoint, type Joint } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 
 export { ImpliedWork } from "./internal/implied.ts";
@@ -80,7 +81,17 @@ export function isDemands(x: unknown): x is Demands {
  * individual demand or inventory disagreement.
  */
 export function compareDemands(demands: readonly Demand[], meter: DemandsWork = new DemandsWork()): DemandsResult {
-  const joint = runJoint(demands, meter);
+  return seal(runJoint(demands, meter));
+}
+
+/** Acquire and compare under one set of limits. Only a successful comparison keeps names. */
+export function compareAcquisition(input: Acquisition, meter: DemandsWork) {
+  const { names, joint } = runAcquisition(input, meter);
+  const result = seal(joint);
+  return result.ok ? { ...result, names } : result;
+}
+
+function seal(joint: Joint): DemandsResult {
   if (joint.outcome !== "passed") return { ok: false, reason: joint.outcome };
   const entries = joint.positions.map((p): DemandEntry => {
     // A passed unlabelled comparison holds a sealed handle for every individual result.
