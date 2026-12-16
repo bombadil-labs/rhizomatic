@@ -1,5 +1,6 @@
-// Preflight and the queue of whole discovery (docs/alg2/3-26-whole.md, spec/alg2/08-discovery.md
-// §2). Only ./decisions.ts can turn the visits into checked handles.
+// Preflight and the queue of discovery in whole mode (docs/alg2/3-26-whole.md) and in
+// whole-and-parts mode (docs/alg2/3-27-parts.md), spec/alg2/08-discovery.md §2. Only
+// ./decisions.ts can turn the visits into checked handles.
 import { PrefixBudget, prefixOctets, RequestWork, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { hasType, isValue, MAX_NODES, reachedNodes, setSize, type Value, type ValueType } from "../value.ts";
@@ -16,13 +17,24 @@ export const MAX_DISCOVERY_COLUMNS = 1_024;
 const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
 const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
 
+/** The discovery modes of 08 §2. */
+export type DiscoveryMode = "whole" | "whole-and-parts";
+
 /**
- * The whole input before any call out (3.26 §2): the seed and role handles, the meter, the exact
- * schemas Set({ref Ref}) and Set({role Text}), the clock, then the slot length, the seed product
- * s × r × c against the shared demand total, then each column once in slot order, its answer
- * function included, and the distinct names. Every check runs even for an empty operand.
+ * The demands reserved for one reached Ref before it is queued: r × c in whole mode; in
+ * whole-and-parts mode c pointers requests and r × c at the whole target, or zero with no roles.
  */
-export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork, totals: (dw: DemandsWork) => Totals) {
+export const demandsPerRef = (mode: DiscoveryMode, r: number, c: number): number =>
+  mode === "whole" ? r * c : r === 0 ? 0 : c * (1 + r);
+
+/**
+ * The whole input before any call out (3.26 §2, 3.27 §1): the seed and role handles, the meter,
+ * the exact schemas Set({ref Ref}) and Set({role Text}), the clock, then the slot length, the seed
+ * product s × demandsPerRef against the shared demand total, then each column once in slot order,
+ * its answer function included, and the distinct names. Every check runs even for an empty operand.
+ */
+export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork, totals: (dw: DemandsWork) => Totals,
+  mode: DiscoveryMode = "whole") {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
   const dw = DemandsWork.discoverMeter(meter); // the private brand before reading caller fields
@@ -39,8 +51,10 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   const s = setSize(seeds);
   const r = setSize(roles);
   const t = totals(meter);
-  t.demands(s * r * c); // r × c for every seed, checked together; never charged again
-  DiscoverWork.reserve(dw, s * r * c);
+  // Each factor is bounded by a Set or slot limit, so the product is exact below 2^53. Nothing is allocated for it.
+  const seedProduct = s * demandsPerRef(mode, r, c);
+  t.demands(seedProduct); // the reservation of every seed, checked together; never charged again
+  DiscoverWork.reserve(dw, seedProduct);
   if (c === 0) throw new TypeError("a slot names at least one column");
 
   // Each own entry once, in slot order: name, coordinates, cutoffs and clock, then the functions.
@@ -59,6 +73,33 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   }
   distinctNames(names);
   return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, requests, totals: t };
+}
+
+/**
+ * The distinct positions of one visit in increasing numeric order, by one stable merge sort.
+ * Each comparison is counted. The positions are distinct nonnegative safe integers.
+ */
+export function sortPositions(positions: readonly number[], meter: DiscoverWork): number[] {
+  const items = positions.slice();
+  const scratch = new Array<number>(items.length);
+  const sort = (lo: number, hi: number): void => {
+    if (hi - lo < 2) return;
+    const mid = lo + ((hi - lo) >> 1);
+    sort(lo, mid);
+    sort(mid, hi);
+    let i = lo;
+    let j = mid;
+    let k = lo;
+    while (i < mid && j < hi) {
+      DiscoverWork.positionComparison(meter);
+      scratch[k++] = items[i]! < items[j]! ? items[i++]! : items[j++]!;
+    }
+    while (i < mid) scratch[k++] = items[i++]!;
+    while (j < hi) scratch[k++] = items[j++]!;
+    for (k = lo; k < hi; k += 1) items[k] = scratch[k]!;
+  };
+  sort(0, items.length);
+  return items;
 }
 
 const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
