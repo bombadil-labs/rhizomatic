@@ -1047,3 +1047,22 @@ decoding. Also bound pointer expansion before accepting external data.
 An 8 MiB blob can fit 1,198,361 copies of A's seven-octet pointer,
 each of which becomes multiple objects. Keep these local costs separate
 from carrier limits. The disposable server trial follows this check.
+
+## 2.4 · One bounded getRecord reply agreed
+
+Fable 5.2 agreed to the roadmap at `4f462d52` and gave conditional
+agreement to the [reply brief](2-4-at-reply.md). The two required
+amendments landed at `211d13a7`. Fable independently reproduced all
+three fixture offsets and lengths and both dense assertion hashes.
+
+Broken JSON anywhere in the reply makes it unavailable. An unpaired
+surrogate in a wrapper name, uri or cid does too. Preserve the exact
+token for a syntactically valid value, including number spellings that
+the record reader will refuse. Astra checked six grammar faults against
+the JSON parser and the existing record reader on both Node versions.
+The size token 032769 breaks the reply. The token 32769.0 survives
+extraction and then fails record checking.
+
+Carry the streaming limit, HTTP status and content type into the local
+trial. Keep the trial isolated even if a service would relay a request
+for a DID it does not host. This agreement covers only offline work.

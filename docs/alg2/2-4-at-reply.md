@@ -1,6 +1,6 @@
 # 2.4 · Check one bounded getRecord reply
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
 A service can return a perfectly signed claim at the wrong path. It
 can also return two values and let a JSON parser silently pick one.
 Can a reader detect both before admitting anything?
