@@ -27,12 +27,12 @@ change the type during upload or reject the record because an
 earlier upload used a different type. A matching upload alone
 cannot tell the publisher whether a record exists.
 
-After a lost create response and a second create that returned
+After a simulated lost response and a second create that returned
 HTTP 500, each publisher recovered the inline claim from its own
 fresh read. Next, what can a reader recover when the record still
 matches but the service has lost its copy of the blob? Check
 whether an authorized re-upload restores access.
-[2.10 · Blob repair](docs/alg2/2-10-blob-repair.md) awaits design review.
+[2.10 · Blob repair](docs/alg2/2-10-blob-repair.md) is the agreed build brief.
 
 ## Units and slices
 

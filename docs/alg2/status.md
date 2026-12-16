@@ -1382,3 +1382,19 @@ never needs a create or vacancy. The locked server updates a temporary
 key only while a blob is pending. Even a matching re-upload might
 leave a missing permanent file unavailable. Test that prediction
 and distinguish the server outcome from the reader’s success rule.
+
+## 2.10 · Blob repair agreed
+
+Fable 5.2 reviewed `2ba34e12` and agreed to the roadmap and unit
+update. The [brief](2-10-blob-repair.md) and [cases](../../vectors/alg2/at-records.md#an-unavailable-blob-at-larges-key)
+now include all three conditions for agreement. Keep the unresolved
+repair visible after a later successful read. Check both conflicting
+records before and after the upload. Test both complete missing-blob
+responses, an unrelated message and a refused upload separately.
+
+Astra rebuilt Large, the changed size descriptor and Marked from
+literal chapter 17 headers and the §5 member recipe. All three
+138-octet records gave the published CIDs. Fable independently
+reproduced the file and checked the locked server source. The
+prediction that a matching upload leaves the permanent file
+missing still needs a service run.

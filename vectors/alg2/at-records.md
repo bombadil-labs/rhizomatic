@@ -176,8 +176,9 @@ deliberate removal ends the old permission.
 
 Use Large and Proof from [§5](#5-signed-assertions-at-the-size-boundaries).
 Hold Proof and retain a separate earlier successful selection. Ask
-what the new delivery supplies. Start with Large’s exact record and
-an unavailable download. No case writes a record.
+what the new delivery supplies. Unless testing a conflict at the
+first read, start with Large’s exact record and an unavailable
+download. No case writes a record.
 
 | Observation or premise | Expected result |
 |---|---|
@@ -186,13 +187,19 @@ an unavailable download. No case writes a record.
 | Matching upload, no fresh record yet | Unresolved. No body |
 | Matching upload, fresh record cannot be checked | Unresolved. No body |
 | Matching upload, fresh record at the same key changes size to 32770 with the CID below | Conflicting occupant. No body |
+| Matching upload, Marked’s record at Large’s key with Marked’s own CID `bafyreif34hekg6o3dfaukti3mplshmnrww52zcjhfxl4fhrmsmsgtkcruq` | Conflicting occupant. Keep `member-mismatch`. No body |
 | Matching upload, same verified record, download still unavailable | Unresolved. No body |
 | Matching upload, same verified record, Marked returned instead | `blob-mismatch`. No body |
 | Matching upload, same verified record, exact Large downloaded | Satisfied. Verify K and recover the §5 file |
+| Matching upload, download still unavailable, then access restored by another party and a later fresh read returns exact Large | The later read supplies Large and verifies K. The earlier attempt stays unresolved. |
 
+Satisfied says that this read recovered the delivery. It does not
+show that the upload restored it. Either conflicting record at the
+initial read also gives conflict, without a download or re-upload.
 Without the new body, Proof stays pending in this selection.
-The earlier verified file remains available as history. For the
-changed occupant replace the size octets `19 8001` by `19 8002`
+The earlier verified file remains available as history.
+
+For the size change replace the size octets `19 8001` by `19 8002`
 in Large’s 138-octet record. SHA-256 and base32 under chapter 17 §2
 give `bafyreicgnudr2fsdwxnwowhhopyp5xs5gqjdy3vzk743rqkzq3y5m4hgee`.
 The link still agrees with the key. Checking without the blob gives

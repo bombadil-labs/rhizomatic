@@ -1,6 +1,6 @@
 # 2.10 · Can a reader fetch the blob again?
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
 A record still names Large. The download that worked earlier now
 fails. Can an authorized publisher restore access by uploading
 the identical bytes once? What can a new reader verify afterwards?
@@ -28,8 +28,9 @@ record and blob reads and strict upload check as in 2.6.
    `blob-unavailable` from inspecting a descriptor without its bytes
    says nothing about the result of that GET.
 2. If the download checks and equals the intended bytes, use it
-   and stop. For this trial offer repair only on a complete 400
-   for a missing blob as observed below, or 400 `BlobNotFound`.
+   and stop. For this trial offer repair only on a complete HTTP
+   400 whose error is `InvalidRequest` and whose message is exactly
+   `Blob not found`, or a complete HTTP 400 whose error is `BlobNotFound`.
    Preserve the failure. This policy limits the experiment. No
    service response proves deletion or grants permission.
 3. At dispatch require explicit continuing permission for this exact
@@ -40,8 +41,10 @@ record and blob reads and strict upload check as in 2.6.
    uploadBlob alone. A failed, stopped or mismatched upload ends
    the attempt unresolved. Never send a record.
 4. After a matching upload repeat step 1 once. Decide from that read
-   alone. No second repair. At either read report a different verified
-   occupant as conflict even if the carrier also reports a later fault.
+   alone. Satisfied says that this read recovered the delivery. It
+   does not show that the upload restored it. No second repair.
+   At either read report a different verified occupant as conflict
+   even if the carrier also reports a later fault.
    An unchecked CID, missing evidence or a local stop leaves the
    attempt unresolved. Keep the failure stage and reason. Preserve
    inclusion as unproven.
@@ -85,7 +88,8 @@ has reappeared. Mark this as a separate operator intervention.
 Keep filesystem access out of the publisher and reader. The last
 two requests are a new read, with no upload permission. Check the
 [§5 file digest](../../vectors/alg2/at-records.md#5-signed-assertions-at-the-size-boundaries)
-and exact bytes as in 2.6.
+and exact bytes as in 2.6. Require the run report to show the
+earlier repair attempt still unresolved after requests 6–7.
 
 ## Controls and evidence
 
@@ -97,11 +101,18 @@ and exact bytes as in 2.6.
   the first download is outstanding, known removal, permission for
   another DID or member and caller buffer reuse. Check the actual
   sent bytes on the permitted path. Require zero writes otherwise.
-- Before repair, a redirect, reset, truncated 400, unrelated 400
-  or Marked in place of Large permits no upload. A wrong upload
-  descriptor or lost upload response permits no further request.
-  After a match, a changed occupant or failed record read permits
-  no blob GET. A second missing blob or Marked permits no retry.
+- Exercise each complete 400 in step 2 with continuing permission.
+  Each permits one exact upload. `InvalidRequest` with any other
+  message permits none. A redirect, reset, truncated 400, unrelated
+  400 or Marked in place of Large also permits no upload. A complete
+  400 refusal of the upload, wrong descriptor or lost upload response
+  permits no further request.
+- Test both conflicting records at the first read and again after
+  a matching upload. Keep `member-mismatch` for Marked’s record
+  and `blob-unavailable` for size 32770. Neither permits a blob GET
+  at that read. At the first read neither permits an upload.
+  A failed record read after upload also permits no blob GET.
+  A second missing blob or Marked in the download permits no retry.
   Test a local record limit and keep its unfinished outcome visible.
 - Test the actual disk guard in disposable directories, including a
   symlink, changed bytes and an occupied restore path. Show that
