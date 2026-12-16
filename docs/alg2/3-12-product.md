@@ -1,6 +1,6 @@
 # 3.12 · Did the measurement exceed the budget?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #304](https://github.com/bombadil-labs/rhizomatic/pull/304) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Decide the strict threshold in
 [both handoff programs](../../vectors/alg2/handoff.md#2-run-each-rule)
 on supplied readings. Let a reader trace an empty result to a

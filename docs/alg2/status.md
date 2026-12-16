@@ -2362,3 +2362,41 @@ twice 705 × 512 and the reduction estimate is 1,217 squared.
 The total of 2,203,009 exceeds the allowance even when the
 factors are reciprocals. Keep both probes. Name attach alongside
 match and join and preserve standalone expression limits.
+
+## 3.12 · Landed · Trace the budget test to both readings
+
+[PR #304](https://github.com/bombadil-labs/rhizomatic/pull/304)
+landed as `b4deb233` with the tree of [green head `7171bef3`](https://github.com/bombadil-labs/rhizomatic/actions/runs/49812503556/job/153472984763).
+Opus 5.5 implemented [exact multiplication](3-12-product.md).
+Astra reused the checked plans across substitutions and tested
+the decisions at both thresholds, attachment keys and separate
+input validation. The hand translation still takes eligibility
+and surviving acts as given. Both pinned handoff programs now
+have their ordinary expression forms in the witness. Reading
+the programs and deciding those premises remain open.
+
+Astra and independent reviewer Fable 5.2 passed 1,209 tests and
+the same 101 portable claims on Node 24.0.0 and 24.14.0. Fable
+derived all ten §18 digests and checked 600 random products
+and nested forms, plus the allowance across eight operations.
+The review caught 18 of 19 targeted mutations. Dropping the
+absolute value in Euclid's algorithm survived the four tests
+tried. The source is correct. Carry −1 × 1/2 into the next
+tests and check the signed numerator and positive denominator.
+
+**Lesson and order.** On each version Astra compared both
+groupings of 7,900 triples with exact fractions and an independent
+encoder. All 15,482 successes and 318 stops agreed. In 66 triples
+only one grouping fit. Reordering exact operations can change
+where execution stops. Keep the written grouping and account
+for intermediates before tackling group sums and means.
+
+Take the [two sensors](../../spec/alg2/pressure-tests.md#12-can-two-labs-disagree-by-less-than-a-rounding-error)
+next. Test both sides of a tolerance, including equality and a
+zero baseline. Addition and subtraction share the same rational
+intermediates. Division adds an optional result. Time subtraction
+needs its own width check. These address the [inventory](inventory.md)
+questions about cost, absence and typed values. Use the findings
+to revisit numeric reducers before collection and order. The
+Unit 3 exit stays unchanged. Total costs beyond arithmetic,
+including Text, byte strings and comparison widths, stay open.
