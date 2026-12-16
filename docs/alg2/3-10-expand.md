@@ -1,6 +1,6 @@
 # 3.10 · What did the reader open?
 
-**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
+**Landed in [PR #302](https://github.com/bombadil-labs/rhizomatic/pull/302) · historical brief** of [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Open the two optional readings in
 [the handoff](../../vectors/alg2/handoff.md#2-run-each-rule).
 Then follow repeated findings through a projection that hides

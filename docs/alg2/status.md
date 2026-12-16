@@ -2201,3 +2201,42 @@ test. Even a broken guard can then emit at most 20,480 rows
 instead of 16,777,216. Keep the full product as a calculation.
 The branch instructions now require bounding probes independently
 of the guard under test.
+
+## 3.10 · Open both readings and trace repeated positions
+
+[PR #302](https://github.com/bombadil-labs/rhizomatic/pull/302)
+merged as `4f22fd4c` with the tree reviewed at `ed6fc0ff`.
+Opus 5.5 implemented expand. Each input retains its selection
+and a half-open output range. Each list occurrence keeps its
+own position. A later size or comparison stop forms zero rows.
+
+**Evidence.** [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49795108720/job/153412416668).
+Astra and fresh reviewer Fable 5.2 each passed 1,115 tests
+and the unchanged 101 claim cases on Node 24.0.0 and 24.14.0.
+On each version Astra enumerated 4,883 assignments to four
+inputs. A separate encoder and direct enumeration agreed on
+the expanded bytes and links through projection for 24,912 rows
+and 2,852 empty selections. Fable reproduced all seven digests,
+checked 1,500 random cases per version and caught 21 mutations
+on 24.14.0. Fable recommended merge without conditions.
+
+**What surprised us.** Two tests passed in the suite and
+failed alone because earlier tests supplied their data.
+Astra gave each test its own inputs. A wrong global list
+position then failed the isolated trace for the intended reason.
+Keep named mutation controls runnable alone. Cover consecutive
+empty ranges and a stop after a productive selection.
+
+**What changes next.** The [inventory](inventory.md) asks how
+identity and absence affect an answer. The same projection
+hid a move from list positions 0 and 2 to 0 and 1. A count
+can likewise hide a replacement. Both pinned lab programs
+use only count at instruction 27. Split summarize here. Start
+with explicit requests, complete supplied groups and count,
+including zero reducers. Revisit the threshold multiplication
+before taking on collection, ordering and exact arithmetic
+across groups. Source coverage, correction and authority still
+belong to later work. The Unit 3 exit stays the same.
+
+**Carry forward.** Update stale operation comments on the next
+edit. Aggregate Text, byte and integer work remains open.
