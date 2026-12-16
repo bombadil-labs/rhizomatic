@@ -134,6 +134,30 @@ correct bytes unless varied.
 These cases assume the indicated observations. They exercise no service,
 account, repository inclusion proof or synchronization process.
 
+### An uncertain create at A’s key
+
+Use A and P from §1. Hold an admitted P. Select it together with
+A from the named repository. After a lost create response, or a
+failed create in a race, read A’s path anew. The read need not
+come from the service that received the write. Keep the original
+DID, collection and key. The observations below are independent.
+
+| Observation | Result for this selection |
+|---|---|
+| A with its own CID, including a different permitted JSON spelling | Satisfied. P verifies K. Export the exact 278 octets. |
+| P’s record and P’s CID returned at A’s URI | The record passes the CID check but gives `member-mismatch`. Conflicting occupant reported. |
+| P’s record advertised with A’s CID, or A advertised with P’s CID | `record-mismatch`. Unresolved. |
+| A and its CID at a repost’s URI | Wrong location for this attempt. Unresolved. |
+| RecordNotFound, no response, or a duplicate-key error alone | Unresolved. No established vacancy. |
+
+In every row except the first, this attempt supplies no A. P stays
+pending and gives no signer or export for the selection. Earlier
+read bytes may support a separate historical selection. Never
+substitute them here. An independently established vacancy and
+continuing permission allow a create-only retry. If another writer
+wins the race, apply the same cases to the next observation.
+A known deliberate removal ends that permission.
+
 ## 5. Signed assertions at the size boundaries
 
 These cases exercise [chapter 17](../../spec/alg2/17-at-records.md)
