@@ -236,12 +236,21 @@ each visit. A pair (i,j) means local row j of demand i.
 At Withdraw demand 0 is question 13, then 16,14,17.
 Find the evidence in the withdrawal file. Do not seed n,
 ask about a or ask for any header or proof index. At Restore
-the two questions at m are new. Neither finds a row. Drop
-either response and refuse incomplete. Dropping question 17's
+the two questions at m have no counterpart at Withdraw.
+A's questions at b and n also change with its revision.
+Neither question at m finds a row. Drop either response
+and refuse incomplete. Dropping question 17's
 response at Withdraw also refuses. An unused m supplied beside
 the committed empty answer there adds no edge. At Copy remove
 only A's witness n from its nonempty response at b and refuse
 even though M supplies the same row.
+
+Separately, at Withdraw keep A's qualification 1 at b
+and change it to 2 at n, with fresh evidence for 17.
+All four responses still pass individually. Each visit
+alone passes too. The two reports concern the same archive
+inventory, so together they give incomplete. Restoring
+qualification 1 at n restores the original success.
 
 Compare the standalone typed sets below. Reached has schema
 Set({ref Ref}). For the question and pin checks concatenate,

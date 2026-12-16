@@ -1,6 +1,6 @@
 # 3.26 · Who cited this assertion?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Start at b with role negates.
 At Restore the reader has to discover n, then m, then ask
 both stores about m. Can another reader follow each citation
@@ -39,10 +39,10 @@ Use [discovery §§1, 2, 7 and 8](../../vectors/alg2/discovery.md),
    column once, including its answer function. Check names
    for distinctness. Keep exact Text. Do all checks even
    for an empty operand. With zero roles keep the seeds as
-   reached and issue no requests. With zero seeds reach
-   nothing. Both return the typed empty Pointer relation.
-3. Use a queue. Enter the seeds in typed order. At each
-   reached Ref t, in role order then slot order, strictly
+   reached, with no visits and no requests. With zero seeds
+   reach nothing. Both return the typed empty Pointer relation.
+3. With roles present, queue the seeds in typed order. At
+   each reached Ref t, in role order then slot order, strictly
    ask incoming at {role, target = Ref(t)}. Omit context.
    Build and size all q for this Ref before its first callback.
    Use [3.24](3-24-acquire.md)'s three passes **per Ref**.
@@ -163,8 +163,10 @@ Use [discovery §§1, 2, 7 and 8](../../vectors/alg2/discovery.md),
    nodes and thirteen misses. Check both paths into c.
    Seed c too and require the same answer, one visit per Ref,
    and the original two c occurrences. Repeat with uses alone,
-   the empty Text, zero roles and zero seeds. Try separately
-   built inputs with permuted and repeated deliveries.
+   the empty Text, zero roles and zero seeds. With zero
+   roles and 1,025 seeds keep all 1,025 reached, with no
+   visits or requests. Try separately built inputs with
+   permuted and repeated deliveries.
    Pass the answer into a landed projection. Wrap it and
    one row against equal rebuilt values to check size caches.
 3. Exercise every §8 conflict and omission in both slot
@@ -175,8 +177,11 @@ Use [discovery §§1, 2, 7 and 8](../../vectors/alg2/discovery.md),
    request about a and the other only at d. Authorize
    each delivery on its route. Change only R's qualification
    at one early question with fresh evidence. An inventory
-   disagreement must still allow the conflict at d. Also
-   test [§7](../../vectors/alg2/discovery.md#7-where-exploration-stops-on-failure)'s
+   disagreement must still allow the conflict at d.
+   Separately, at Withdraw change only A's qualification
+   at n to 2, with fresh evidence. Every answer passes
+   individually and no other visit repeats the disagreement.
+   Require incomplete. Also test [§7](../../vectors/alg2/discovery.md#7-where-exploration-stops-on-failure)'s
    whole discovery through A when B fails. Withhold the only
    valid route as well and prove the deeper lookup disappears.
    Try a wrong commitment and a missing author proof on
@@ -220,12 +225,13 @@ Use [discovery §§1, 2, 7 and 8](../../vectors/alg2/discovery.md),
    twice, lose an equal contribution, collapse repeated
    positions, use a result position as a local row, stop
    on a failed component, expand a failed response, forget
-   an earlier encounter, skip cross-visit implied rows,
-   check the whole graph at every visit, reset the demand
-   allowance between visits, reset the fraction allowance
-   between visits and charge a copied row twice. For each
-   fault run one named small test alone on
-   unchanged code, then alone on a disposable mutant.
+   an earlier encounter, reset inventory between visits,
+   skip cross-visit implied rows, check the whole graph
+   at every visit, reset the demand allowance between
+   visits, reset the fraction allowance between visits
+   and charge a copied row twice. For each fault run one
+   named small test alone on unchanged code, then alone
+   on a disposable mutant.
    Restore from a saved copy and compare. Bound even faulty
    traversals with a finite callback guard. Never run large
    cases on mutants. Use heap and time limits, core dumps
