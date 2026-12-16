@@ -24,7 +24,7 @@ exposes the extra match.
 Next, let a reader require at most one matching row. A review
 may have no deployment or exactly one. If two deployments match
 the same review, the reader must learn that the lookup was ambiguous.
-[3.8 · Attach a unique match](docs/alg2/3-8-attach.md) awaits design review.
+[3.8 · Attach a unique match](docs/alg2/3-8-attach.md) is agreed for implementation.
 
 ## Units and slices
 

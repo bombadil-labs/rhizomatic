@@ -2007,3 +2007,34 @@ sizing those rows so the local evaluator never builds a partial
 result to discover a later refusal. This ordering is a private
 implementation choice. Program sites and precedence between
 instructions remain for the program work.
+
+## 3.8 · Unique attachment agreed
+
+Fable 5.2 agreed to the roadmap, Unit 3 order and [brief](3-8-attach.md)
+at `f67dda9e` without conditions. Its independent encoder matched all
+six attachment digests. Its prototype exercised the size limits and
+refused the later ambiguity before sizing the repeated large row.
+
+**Which inputs?** Some and None describe the supplied right
+relation only. Follow the [projection to right](../../vectors/alg2/relations.md#which-requests-gave-the-same-result)
+to see why three misses coalesce. Astra grouped the seven answers
+by mapping id with absence first. Positions [0,5,6] give None
+and [1,2] give Some(q). A separate chapter 05 encoder reproduced
+the 127-octet keys and 179-octet mappings. The prefix, projected
+type and payload take 29 + 62 + 82 = 173 octets and the digest
+agrees with Fable’s calculation.
+
+**When to stop.** Check for ambiguity at each lookup in left order.
+With two equal list keys on the right, sorting and grouping use
+two comparisons. The first lookup adds one. Each visits a List
+and 1,023 flags. That gives 3,072 component visits at the refusal.
+Looking up all 1,023 requests first would require 1,049,600.
+Use nonempty inputs to show that adding the Set node to a schema
+at the limit stops execution before key evaluation.
+
+**Later order.** Astra independently decoded the instruction lists
+in [One and Two](../../vectors/alg2/handoff.md#2-run-each-rule).
+Each uses five values, two expand and one summarize. Neither
+uses union or walk. Favor those three operations after attachment
+when revisiting the route. Keep the next decision open until the
+attachment result lands.

@@ -1,6 +1,6 @@
 # 3.8 · Is the mapping unique?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. A reader asks for at most one mapping
 per tool row. Preserve every tool row on success. Show why a
 lookup for a unique key can succeed where a lookup for a unique
@@ -35,9 +35,11 @@ A local stop throws ExecutionLimit. Neither supplies a missing row.
    on an empty opposite side. Index the complete right groups.
    Compare whole keys, including None. Keep both run allowances
    across evaluation, grouping and lookup.
-2. Test only groups requested by left rows for ambiguity. A group
-   with two or more distinct whole right rows refuses the entire
-   operation. Return only `{ok: false, reason: "ambiguous"}` at
+2. Look up requests in left order. Refuse the whole operation
+   at the first requested group with two or more distinct right
+   rows. A limit reached before or during that lookup still stops.
+   Ignore ambiguity in unrequested groups.
+   Return only `{ok: false, reason: "ambiguous"}` at
    this private boundary. No run, partial rows, offending key or
    links accompany it. The enclosing instruction will supply the
    site when programs arrive. Repeated requests for one singleton
@@ -45,8 +47,8 @@ A local stop throws ExecutionLimit. Neither supplies a missing row.
    row after Set construction.
 3. On success emit one row per left position in order. A miss
    gives None and a singleton gives Some of the whole right row.
-   Resolve every request for uniqueness before sizing the output
-   rows. Check the combined 65,536-node bound before forming any
+   Size the output rows only after every request has passed
+   the uniqueness check. Check the 65,536-node bound before forming any
    of them. This local order lets a later ambiguous group refuse
    even if earlier rows alone would exceed the result limit.
    Count the type and Set node once. For left and right payload sizes
@@ -73,9 +75,11 @@ remains open.
 ## Evidence for merge
 
 1. Check [§14](../../vectors/alg2/relations.md#14-is-the-mapping-unique)
-   through public operations. Verify schemas, all six digests,
-   every right position and miss, and the traces through both
-   projections. With n, p, q the result has 18 type and 97
+   through public operations. Verify schemas, all six attachment
+   digests and the right projection digest. Trace the shared None
+   to three different keys and Some(q) to both contributors.
+   Check every right position and miss, the projection to keys
+   and the projection back to tools. With n, p, q the result has 18 type and 97
    payload nodes. The keys execute 76 occurrences. Check reverse
    and repeated delivery. Alter inspected copies. Reuse one
    checked operation across refusal and success in both directions.
@@ -87,6 +91,11 @@ remains open.
    operand, crossed scopes and unlike key types. A missing or
    mistyped binding wins with zero executions. Exercise left-first
    evaluation, empty sides and shared allowances as in 3.7.
+   With 1,023 distinct left ids and two distinct right ids use
+   one List(Bool) value parameter of 1,023 flags as both keys.
+   The first lookup must give ambiguous. Looking up all requests
+   before checking uniqueness would exhaust the component allowance
+   with the 3.7 index. Require zero rows formed.
 3. On a constant key attach one {id Time} to one {flags List(Bool)}
    with f flags. Nine nodes precede the rows and one hit adds
    6 + f. At 65,521 flags the result fits exactly. One more stops
@@ -107,8 +116,9 @@ remains open.
    and Set payload together reach 65,536. One more Bool stops
    at check time. Separately declare two such relations with
    widths 32,765 and 32,766. The type alone fits at 65,536.
-   Omit one binding for invalid-binding, then supply both and
-   require a stop before any key runs.
+   Omit one binding for invalid-binding, then supply one row on
+   each side and require a stop with zero executed occurrences.
+   The two singleton inputs fit at 65,534 and 65,536 nodes.
 5. Attach 4,096 distinct {id Time} rows per side on id. Check
    every link and 24,584 result nodes within 262,144 whole-key
    comparisons. The same inputs on a constant give ambiguous

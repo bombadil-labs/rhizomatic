@@ -562,12 +562,33 @@ same two right rows in an unrequested group. The lookup succeeds.
 | none | m, n, p, q | no rows | no positions |
 | r, s, t, u, b | m, n, p, q | – n p – – | – 1 2 – – |
 
+Some means exactly one distinct row in the supplied right
+relation has the requested key. None means no supplied row
+has it. Neither establishes source coverage.
+
 The two rows e and e2 may use the same singleton. Deliver q
 twice in the first case and reverse both inputs. All rows and
 links stay the same. Deliver m as well and the refusal returns.
 In the last case t receives Some(p) even though its context is
 None. The group of u is empty because Some("") differs from
 None. The misses r, u and b keep three different requested keys.
+
+### Which requests gave the same result?
+
+Take the first success above with n, p and q. Project each
+attached row to the named record `{right = row.right}`.
+
+| right | Contributors in the attachment |
+|---|---|
+| None | [0,5,6] |
+| Some(n) | [3] |
+| Some(p) | [4] |
+| Some(q) | [1,2] |
+
+Trace None to r, u and b and recover each requested key.
+Trace Some(q) to e and e2 and resolve both to right position 2.
+This projected set takes 173 octets in the standalone encoding.
+Its SHA-256 is `fdb60c2732914b2f584d33170ecd674e666d0a9c6bf71873f8d1a1ada3ac1038`.
 
 ### Ask for a unique key instead
 
