@@ -8,7 +8,8 @@
 // a host limit or an unimplemented member check throws and has no result. No I/O, no signing.
 //
 // The binary record has one spelling per member. It is read by its fixed layout, never by a
-// general map decoder. Only the AT JSON form, which this slice does not implement, needs one.
+// general map decoder. The AT JSON form (slice 2.3, at-json.ts) rebuilds this binary record from
+// its JSON value and then runs the same checks from the layout read onward.
 
 import { sha256 } from "./assertion.ts";
 import { inspectMember, type MemberOutcome, type MemberRefusal } from "./file.ts";
@@ -23,7 +24,7 @@ export const MAX_INLINE = 32_768;
 export const MAX_BLOB = 8_388_608;
 /** The largest binary record: an inline member of MAX_INLINE octets. */
 export const MAX_RECORD = 32_809;
-const MIME = "application/octet-stream";
+export const MIME = "application/octet-stream";
 
 export type CarrierRefusal =
   | "invalid-location"
@@ -192,7 +193,7 @@ function matches(bytes: Uint8Array, at: number, constant: Uint8Array): boolean {
 
 // Fix the extent before any copy, even on a growable shared buffer. Use a plain
 // view so no caller-supplied subarray method can substitute bytes after hashing.
-function boundedView(bytes: Uint8Array, min: number, max: number): Uint8Array | null {
+export function boundedView(bytes: Uint8Array, min: number, max: number): Uint8Array | null {
   const length = bytes.length;
   if (length < min || length > max) return null;
   return new Uint8Array(bytes.buffer, bytes.byteOffset, length);
@@ -262,45 +263,60 @@ function readLayout(record: Uint8Array, work: Work): Layout | null {
 // ---------------------------------------------------------------------------------------------
 // Operation 1: prepare
 
-/**
- * The record for one exact member. A member of length zero or above MAX_BLOB is `unavailable`
- * with no output, before inspection. Otherwise 16 §2 inspection runs first and its refusal or
- * thrown error is preserved. Signs nothing and performs no I/O.
- */
-export function prepareRecord(member: Uint8Array, work: Work = new Work()): PrepareResult {
+/** The canonical inline record of 17 §2 for owned member bytes of 1 through MAX_INLINE octets. */
+export function dataRecord(member: Uint8Array): Uint8Array {
+  return new Writer().head(5, 2).text("data").stableBstr(member).text("$type").text(COLLECTION).finish();
+}
+
+/** The canonical blob record of 17 §2 from the member digest and an octet count above MAX_INLINE. */
+export function blobRecord(digest: Uint8Array, size: number): Uint8Array {
+  const link = new Uint8Array(37);
+  link.set(RAW_LINK);
+  link.set(digest, 5);
+  const writer = new Writer().head(5, 2).text("blob").head(5, 4);
+  writer.text("ref").head(6, 42).stableBstr(link);
+  writer.text("size").head(0, size);
+  writer.text("$type").text("blob");
+  writer.text("mimeType").text(MIME);
+  return writer.text("$type").text(COLLECTION).finish();
+}
+
+/** The raw CID in Text for a member digest. */
+export function rawCidText(digest: Uint8Array): string {
+  return cidText(RAW_CID_PREFIX, digest);
+}
+
+/** A successful preparation and the owned member bytes it describes. */
+export type Prepared = Extract<PrepareResult, { ok: true }>;
+
+/** Operation 1 with the owned member bytes, for a second representation of the same record. */
+export function prepareOwned(
+  member: Uint8Array,
+  work: Work,
+): { readonly result: PrepareResult; readonly bytes: Uint8Array | null } {
   if (!(member instanceof Uint8Array)) throw new TypeError("the member must be a Uint8Array");
   const view = boundedView(member, 1, MAX_BLOB);
-  if (!view) return { ok: false, reason: "unavailable" };
+  if (!view) return { result: { ok: false, reason: "unavailable" }, bytes: null };
   // One owned copy: inspection, hashing and the outputs all see these octets.
   const bytes = new Uint8Array(view);
   Work.copy(work, bytes.length);
   const outcome = inspectMember(bytes, work);
-  if (outcome.kind === "refused") return { ok: false, reason: outcome.reason };
+  if (outcome.kind === "refused") return { result: { ok: false, reason: outcome.reason }, bytes: null };
   Work.hash(work, bytes.length);
   const digest = sha256(bytes);
-  const writer = new Writer();
   let blob: { bytes: Uint8Array; cid: string } | null = null;
-  writer.head(5, 2);
+  let record: Uint8Array;
   if (bytes.length <= MAX_INLINE) {
-    writer.text("data").stableBstr(bytes);
+    record = dataRecord(bytes);
   } else {
-    const link = new Uint8Array(37);
-    link.set(RAW_LINK);
-    link.set(digest, 5);
-    writer.text("blob").head(5, 4);
-    writer.text("ref").head(6, 42).stableBstr(link);
-    writer.text("size").head(0, bytes.length);
-    writer.text("$type").text("blob");
-    writer.text("mimeType").text(MIME);
-    blob = { bytes, cid: cidText(RAW_CID_PREFIX, digest) };
+    record = blobRecord(digest, bytes.length);
+    blob = { bytes, cid: rawCidText(digest) };
     Work.retain(work, bytes.length);
   }
-  writer.text("$type").text(COLLECTION);
-  const record = writer.finish();
   Work.copy(work, record.length);
   Work.hash(work, record.length);
   Work.retain(work, record.length);
-  return {
+  const result: Prepared = {
     ok: true,
     collection: COLLECTION,
     key: hex(digest),
@@ -309,13 +325,23 @@ export function prepareRecord(member: Uint8Array, work: Work = new Work()): Prep
     blob,
     outcome,
   };
+  return { result, bytes };
+}
+
+/**
+ * The record for one exact member. A member of length zero or above MAX_BLOB is `unavailable`
+ * with no output, before inspection. Otherwise 16 §2 inspection runs first and its refusal or
+ * thrown error is preserved. Signs nothing and performs no I/O.
+ */
+export function prepareRecord(member: Uint8Array, work: Work = new Work()): PrepareResult {
+  return prepareOwned(member, work).result;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Operation 2: check the carrier bytes
 
 /** Reads each field once, then checks its kind. A caller getter runs before any check. */
-function takeDelivery(delivery: Delivery): Required<Delivery> {
+export function takeDelivery(delivery: Delivery): Required<Delivery> {
   if (typeof delivery !== "object" || delivery === null) throw new TypeError("the delivery must be an object");
   const { did, collection, key, record, cid, blob, revision } = delivery;
   if (typeof did !== "string") throw new TypeError("the DID must be a string");
@@ -328,6 +354,11 @@ function takeDelivery(delivery: Delivery): Required<Delivery> {
   return { did, collection, key, record, cid, blob, revision };
 }
 
+/** 17 §3 step 1: the exact collection and key syntax, before the record is parsed. */
+export function validLocation(input: Required<Delivery>): boolean {
+  return input.collection === COLLECTION && validKey(input.key);
+}
+
 /**
  * 17 §3 steps 1–4 and the member digest check of step 5, in order. The first failure is the
  * result and supplies no candidate. On success the candidate is an owned copy of the exact
@@ -337,12 +368,20 @@ function takeDelivery(delivery: Delivery): Required<Delivery> {
 export function checkCarrier(delivery: Delivery, work: Work = new Work()): CarrierResult {
   const input = takeDelivery(delivery);
   // Step 1: the location, before the record is parsed.
-  if (input.collection !== COLLECTION || !validKey(input.key)) return { ok: false, reason: "invalid-location" };
+  if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
   // Step 2: the exact layout. Lengths first; no payload is copied.
   const view = boundedView(input.record, 1, MAX_RECORD);
   if (!view) return { ok: false, reason: "invalid-record" };
   const record = stableBytes(view);
   if (record !== view) Work.copy(work, record.length);
+  return checkRecord(input, record, work);
+}
+
+/**
+ * 17 §3 from the layout read of step 2 through the member digest of step 5, on record bytes
+ * that cannot change during the check. Shared by both representations.
+ */
+export function checkRecord(input: Required<Delivery>, record: Uint8Array, work: Work): CarrierResult {
   const layout = readLayout(record, work);
   if (layout === null) return { ok: false, reason: "invalid-record" };
   // Step 3: the advertised CID, compared in its exact spelling.
@@ -399,7 +438,11 @@ export function checkCarrier(delivery: Delivery, work: Work = new Work()): Carri
  * proof still needs its body and verification. ExecutionLimit and Unimplemented propagate.
  */
 export function inspectDelivery(delivery: Delivery, work: Work = new Work()): DeliveryResult {
-  const carried = checkCarrier(delivery, work);
+  return inspectCarried(checkCarrier(delivery, work), work);
+}
+
+/** 16 §2 inspection after a carrier check of either representation. */
+export function inspectCarried(carried: CarrierResult, work: Work): DeliveryResult {
   if (!carried.ok) return { ok: false, stage: "carrier", reason: carried.reason };
   const outcome = inspectMember(carried.candidate, work);
   if (outcome.kind === "refused") {
