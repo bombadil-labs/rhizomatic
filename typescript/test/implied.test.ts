@@ -418,6 +418,8 @@ describe("coverage §8: equal counts, different evidence", () => {
 
 describe("coverage §4: an answer changing under inspection", () => {
   const bodyA = () => strict(Q_BODY_A, BODY_A, [A]);
+  const bodyO1 = () => strict(lab("body", REF_KEY_T, refKey(o1)), headers(REF_KEY_T, refKey(o1), [{ ref: o1, spec: O1_SPEC }]), [O1]);
+
   test("body(a) with H, then each second observation, in both orders", () => {
     // By hand: H establishes A, which implies its one pointer at pointers(a), its Header at
     // author(K) (A claims K) and its pointer at incoming Bool(true) with role x. Role y matches
@@ -456,7 +458,6 @@ describe("coverage §4: an answer changing under inspection", () => {
 
   test("each of the seven indexes as the question missing a row, each with a passing control", () => {
     const empty = (q: string, keyT: string, valueT: string) => strict(q, response(keyT, valueT, []));
-    const bodyO1 = () => strict(lab("body", REF_KEY_T, refKey(o1)), headers(REF_KEY_T, refKey(o1), [{ ref: o1, spec: O1_SPEC }]), [O1]);
     const cases: [string, () => Demand[], () => Demand[]][] = [
       ["body", () => [strict(Q_PTRS_A, PTRS_A, [A]), empty(Q_BODY_A, REF_KEY_T, HEADER_T)],
         () => [strict(Q_PTRS_A, PTRS_A, [A]), bodyA()]],
@@ -476,6 +477,16 @@ describe("coverage §4: an answer changing under inspection", () => {
       assert.equal(decide(missing().reverse()), "incomplete", `${name} reversed`);
       assert.equal(decide(control()), "passed", `${name} control`);
     }
+  });
+
+  test("O1 only implies a location row at the exact scheme and locator and an author row for K", () => {
+    // Moving the first 'a' of L to the scheme preserves their concatenation.
+    for (const [scheme, locator] of [["at", L + "x"], ["AT", L], ["ata", L.slice(1)]] as const) {
+      const key = locationKey(locator, scheme);
+      both([bodyO1(), strict(lab("location", LOCATION_KEY_T, key), pointers(LOCATION_KEY_T, key, []))], "passed");
+    }
+    both([bodyO1(), strict(lab("author", AUTHOR_KEY_T, authorKey(J)), response(AUTHOR_KEY_T, HEADER_T, []))], "passed");
+    both([bodyO1(), strict(Q_AUTHOR, response(AUTHOR_KEY_T, HEADER_T, []))], "incomplete");
   });
 
   test("a proof row alone requires the body's pointers too; the one-proof answers, then the full answer repeated", () => {
@@ -722,6 +733,11 @@ describe("all ten Target variants in incoming, one field at a time", () => {
   };
 
   test("each variant: its matching question needs its row; every one-field change matches nothing", () => {
+    // Ask each miss alone. If a key drops a field, the matching question
+    // in the combined run can receive the only increment and hide the error.
+    for (const [i, t] of wrong.entries()) {
+      assert.equal(decide([pointersW(), incomingAt(t, [])]), "passed", `nonmatching target ${i}`);
+    }
     // By hand: W implies exactly row i at the tagged target right[i], and no row at any key in
     // wrong. All matching and nonmatching questions together pass.
     both([pointersW(), ...right.map((t, i) => incomingAt(t, [wp(i)])), ...wrong.map((t) => incomingAt(t, []))], "passed");
