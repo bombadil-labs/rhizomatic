@@ -603,17 +603,22 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
   const index = r.textOrNull();
   if (index === null || !INDEXES.has(index)) return INVALID;
 
+  // The key codec can run caller code through a meter prototype check. Decode the key
+  // from the same private snapshot we retain, even when the supplied bytes are unshared.
+  if (!shared) {
+    Work.copy(RequestWork.budget(m), length);
+    input = new Uint8Array(input);
+  }
   const decoded = decodeValuePair(input.subarray(r.position), undefined, RequestWork.valueMeter(m));
   if (!decoded.ok) return INVALID;
   const schema = keySchema(RequestWork.valueMeter(m), index, decoded.value);
   if (schema === null) return INVALID;
 
-  if (!shared) Work.copy(RequestWork.budget(m), length);
   return {
     ok: true,
     request: construct(
       Object.freeze({
-        bytes: shared ? input : new Uint8Array(input),
+        bytes: input,
         source,
         revision,
         boundary,

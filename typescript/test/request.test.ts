@@ -701,6 +701,32 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.equal(hex(input), clean(Q1));
   });
 
+  // A prototype lookup during the key decoder's meter check can run caller code.
+  // Changing history to Time(0) even leaves a valid request, with a different identity.
+  for (const [field, offset] of [["clock", 38], ["array head", 0], ["last Ref octet", 88]] as const) {
+    test(`key meter prototype cannot change the retained ${field}`, () => {
+      const input = unhex(Q1);
+      if (field === "clock") assert.equal(input[offset], 0xf6);
+      const values = new ValueWork();
+      const meter = new RequestWork(values);
+      Object.setPrototypeOf(values, new Proxy(ValueWork.prototype, {
+        getPrototypeOf(target) {
+          input[offset] = 0;
+          return target;
+        },
+      }));
+      const q = decode(input, meter);
+      const fields = inspectRequest(q);
+      assert.equal(fields.at, null);
+      assert.ok(sameRequest(q, make(base())));
+      assert.ok(sameRequest(q, make(fields)));
+      const bytes = encodeRequest(q);
+      assert.equal(hex(bytes), clean(Q1));
+      assert.equal(inspectRequest(decode(bytes)).at, null);
+      assert.equal(meter.work.copied, 89 + 32);
+    });
+  }
+
   test("a forged meter is rejected before reading request fields", () => {
     const input = new Proxy(base({ generation: 3 }), {
       get() { throw new Error("unexpected input access"); },
@@ -919,7 +945,7 @@ describe("limits and work", () => {
     // Whole input: 89 octets in 19 items. The isolated pair again: 45 octets in 9 items.
     assert.equal(d.work.framed, 89 + 45);
     assert.equal(d.work.items, 19 + 9);
-    assert.equal(d.work.copied, 32 + 89); // the key's Ref, then the retained input
+    assert.equal(d.work.copied, 89 + 32); // the request snapshot, then the key's Ref
     assert.equal(d.emitted, 0);
     assert.deepEqual([d.entries, d.comparisons, d.widths], [0, 0, 0]);
     assert.equal(d.value.valueNodes, 2); // the record and its Ref
@@ -946,6 +972,14 @@ describe("limits and work", () => {
     const u = new RequestWork();
     refuseMake(base({ generation: 3 }), "unsupported", u);
     assert.deepEqual([u.supplied, u.work.copied, u.emitted], [0, 0, 0]);
+  });
+
+  test("copy before a key refusal is charged once", () => {
+    // A single framed null in place of the 45-octet embedded pair.
+    const bad = unhex(clean(Q1).slice(0, -45 * 2) + "f6");
+    const m = new RequestWork();
+    refuseDecode(bad, "invalid-request", m);
+    assert.equal(m.work.copied, 45);
   });
 
   describe("65,536 cutoffs", () => {
