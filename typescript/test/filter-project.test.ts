@@ -502,13 +502,15 @@ describe("static refusals and bindings", () => {
   });
 
   test("other instructions, earlier-instruction operands and deferred forms are Unimplemented", () => {
-    for (const tag of ["values", "union", "expand", "attach", "summarize", "walk", "read", "probe", "discover", "correct", "call"]) {
+    for (const tag of ["values", "union", "expand", "summarize", "walk", "read", "probe", "discover", "correct", "call"]) {
       assert.throws(() => checkOperation([tag, ["A"], lit(TRUE)], numDecls), Unimplemented, tag);
     }
     // Slice 3.6 implements match. Its arity is six, so this three-item form is malformed.
     invalidProgram(["match", ["A"], lit(TRUE)], numDecls, "match with three items");
     // Slice 3.7 implements join. Its arity is five, so this three-item form is malformed.
     invalidProgram(["join", ["A"], lit(TRUE)], numDecls, "join with three items");
+    // Slice 3.8 implements attach. Its arity is five, so this three-item form is malformed.
+    invalidProgram(["attach", ["A"], lit(TRUE)], numDecls, "attach with three items");
     assert.throws(() => checkOperation(["where", ["earlier", "rows"], lit(TRUE)], numDecls), Unimplemented);
     assert.throws(() => checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls), Unimplemented);
     assert.throws(() => checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls), Unimplemented);
