@@ -129,6 +129,22 @@ export class Work {
   get bodies() { return this.#bodies; }
   get verifications() { return this.#verifications; }
 
+  /** Snapshot the counters for diagnostics without invoking caller-defined getters. */
+  toJSON() {
+    return {
+      framed: this.#framed,
+      items: this.#items,
+      comparisons: this.#comparisons,
+      compared: this.#compared,
+      copied: this.#copied,
+      hashed: this.#hashed,
+      bodies: this.#bodies,
+      verifications: this.#verifications,
+      retained: this.#retained,
+      fractions: this.#fractions,
+    };
+  }
+
   /** Each width is positive. Bound both factors before multiplying. */
   static chargeFraction(work: Work, a: number, b: number): void {
     if (!Number.isSafeInteger(a) || a < 1 || !Number.isSafeInteger(b) || b < 1) {

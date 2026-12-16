@@ -154,7 +154,7 @@ describe("the charge for one pair, decoding and encoding", () => {
     assert.equal(hx(encoded.ref), EXACT_REF);
   });
 
-  test("(2^8192, 2^8192+2) stops before the first remainder: never invalid-body, nothing spent", () => {
+  test("an over-budget unreduced pair stops with nothing spent and no invalid-body result", () => {
     assert.equal(OVER_GCD2.length, 78 - 3 + 2 + 2 * (4 + 1025));
     for (const encode of [false, true]) {
       const work = new Work();
@@ -330,6 +330,24 @@ describe("every operation propagates the stop with no result", () => {
 });
 
 describe("observing work cannot change the checked bytes or the remaining budget", () => {
+  test("JSON diagnostics preserve all ten counters from the private meter", () => {
+    const work = new Work();
+    const result = receiveClaim([fileOf(P, A), fileOf(HALF)], h(A_REF), work);
+    assert.ok(result.ok);
+    assert.deepEqual(JSON.parse(JSON.stringify(work)), {
+      fractions: 524_288,
+      framed: work.framed,
+      items: work.items,
+      comparisons: work.comparisons,
+      compared: work.compared,
+      copied: work.copied,
+      hashed: work.hashed,
+      bodies: 2,
+      verifications: 1,
+      retained: work.retained,
+    });
+  });
+
   test("hashing cannot invoke a counter setter between decode and address calculation", () => {
     const bytes = new Uint8Array(A);
     const work = new Work();
