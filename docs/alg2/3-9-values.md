@@ -1,6 +1,6 @@
 # 3.9 · Which expressions supplied the question?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. Construct the five relations that
 [the handoff](../../vectors/alg2/handoff.md#2-run-each-rule)
 builds from arguments and constants. Let a reader follow the
@@ -88,8 +88,10 @@ Program decoding, roster checks, reads and full Basis come later.
    in scope. Refuse bad arity, malformed rows, a scalar or Set
    schema, a current row in a dead arm, a relation used as a
    value, a leaked binder and a wrong last expression after equal
-   rows. Test a tuple row and a mismatch within an empty Set
-   field. A bad unused binding wins over a later Number stop.
+   rows. Accept reuse of the same binder name in two separate
+   row expressions. Test a tuple row and a mismatch within an
+   empty Set field. A bad unused binding wins over a later
+   Number stop.
    Put a stopping comparison before a simple last row and then
    after it. Use executed counts to show sequence order.
 3. With zero expressions, row depth 127 fits and 128 stops at
@@ -105,6 +107,14 @@ Program decoding, roster checks, reads and full Basis come later.
    tuple of 32,767 Bools for R and a parameter. Together they
    use exactly 65,536 supplied type nodes. One more Bool
    parameter must stop the check.
+
+   Test both allowances across expressions. Starting with
+   literal true, form `and(E,E)` fourteen times. Two records
+   that each hold this expression in one Bool field use 65,536
+   occurrences. Negating one condition stops the check.
+   With R = {a Option(T)} and two rows of `none(T)` in field a,
+   T a tuple of 21,843 Bools uses 65,534 supplied type nodes.
+   Adding one Bool to T stops the check.
 4. Use R = {flags List(Bool)}. Two references to one checked
    row of 65,529 flags give one result at exactly 65,536 nodes
    with contributors [0,1]. One more flag stops. Exercise the
@@ -121,8 +131,10 @@ Program decoding, roster checks, reads and full Basis come later.
 6. Show named failures for dropping a duplicate contributor,
    retaining sorted positions in place of expression positions,
    inferring R from the first expression, accepting a current row,
-   resetting structural visits per expression and charging duplicate
-   payloads to the final Set. Use disposable copies, timeouts,
+   and charging duplicate payloads to the final Set. Also show
+   a named failure for each per-expression reset of structural
+   visits, occurrences or the supplied type allowance for `none`.
+   Use disposable copies, timeouts,
    bounded heaps and at most four workers. Follow branch npm
    safeguards. Run the private check and unchanged 101 claim
    cases on Node 24.0.0 and 24.14.0.

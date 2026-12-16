@@ -2095,3 +2095,23 @@ leaves all 111 result octets and the attachment position fixed.
 The expression positions supporting that lookup change from
 [0,2] to [1]. Keep those links through coalescing. Program
 decoding, lab authority and source coverage remain open.
+
+## 3.9 · Building rows from expressions agreed
+
+Fable 5.2 agreed to the roadmap, Unit 3 order and [brief](3-9-values.md)
+at `f4397181` without conditions. Its independent encoder reproduced
+the five handoff relations and the other four results. Its prototype
+met the proposed bounds on both Node versions. Two faulty versions
+reset allowances between expressions and escaped the proposed tests.
+
+Astra checked the counts independently. Fourteen doublings of a
+literal with `and` give 32,767 occurrences. The record constructor
+adds one per row, so two rows exactly fit. For a tuple T of n Bools,
+R = {a Option(T)} costs n + 3 nodes. Each of the two `none(T)` types
+adds n + 1. The total 3n + 5 jumps from 65,534 to 65,537. Require
+both boundary tests and both mutations. Check that separate
+expressions can reuse a binder name, alongside the refusal for
+a reference outside its scope.
+
+Both pinned handoffs also use `mul` once in the threshold at
+instruction 11. Revisit arithmetic after expand and summarize.
