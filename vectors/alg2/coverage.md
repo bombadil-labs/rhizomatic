@@ -174,3 +174,123 @@ the three-row receipt refuses incomplete. A fully checked invalid proof contribu
 Put A alone in one component and P alone in another. Both complete proof answers are empty.
 Union of the two answers is empty. A new authorized snapshot with both A and P can verify P.
 A caller needs coverage from that new snapshot before using its answer.
+
+## 6. What backs each response at Withdraw?
+
+Use the [21 questions in table order](receipts.md#4-which-question-did-the-archive-answer)
+and the [fixed observations](receipts.md#all-21-questions-at-withdraw).
+Give the checker one question at a time, with its established
+coverage, the standalone typed response and the canonical
+bodies behind its rows in that component. Keep the key on
+every row. A proof row carries its own proof. For these cases
+no transport or program execution is needed.
+
+The next table uses the letters in [the handoff](handoff.md#1-what-to-trust-for-this-exercise).
+A number after a body denotes the position of the pointer
+within that body. A dash gives an explicit empty set with
+the exact response type. Positions in this table start at
+zero, including the question number.
+
+| Question | Component and index | Row witnesses in result order | Response octets |
+|---:|---|---|---:|
+| 0 | R body O1 | O1 | 251 |
+| 1 | R proof O1 | O1 with K's proof | 374 |
+| 2 | R pointers O1 | O1 at 0, O1 at 1 | 397 |
+| 3 | E pointers E | E at 0 | 196 |
+| 4 | M incoming measurement O1 | b at 0, a at 0 | 402 |
+| 5 | M incoming budget E | b at 1, a at 1 | 382 |
+| 6 | M body a | a | 251 |
+| 7 | M proof a | a with J's proof | 374 |
+| 8 | M body b | b | 251 |
+| 9 | M proof b | b with J's proof | 374 |
+| 10 | M body n | n | 251 |
+| 11 | M proof n | n with J's proof | 374 |
+| 12 | M incoming negates a | — | 114 |
+| 13 | M incoming negates b | n at 0 | 243 |
+| 14 | M incoming negates n | — | 114 |
+| 15 | A incoming negates a | — | 114 |
+| 16 | A incoming negates b | — | 114 |
+| 17 | A incoming negates n | — | 114 |
+| 18 | A body b | — | 130 |
+| 19 | A body n | — | 130 |
+| 20 | A proof n | — | 82 |
+
+All 21 responses pass individually. There are 16 rows,
+including four Proof rows. Compare each digest to its own
+receipt. For transcription only, concatenating the standalone
+responses in this order gives 5,032 octets with SHA-256
+`d2708b6a292bab794997763f47d9c9ab57765616a2539fe94d895a33dd9c7eee`.
+The concatenation has no role in checking a response.
+
+- In 4 and 5, b precedes a by Ref even if a arrives first.
+  The key includes context None. Each row needs its own
+  containing body. Neither question needs O1 or E as a
+  witness. The two different positions lead back to the
+  same two mapping acts.
+- In 13 the role and target agree on one occurrence of n.
+  The key omits context. Only n is required. A missing b
+  body does not block this check. Withhold n instead and
+  require `incomplete`. The 243 octets have digest
+  `984097a433563a670343d3af7ca6464cb57f799a11dfd603603cbd82bba4bd07`.
+- In 17 remove the explicit response but keep every coverage
+  body and signature. The probe remains complete. The
+  individual response check gives `incomplete`. The 114
+  octets of 14 are byte-identical and work with 17's own
+  coverage. Substituting 14's coverage for 17's fails.
+- At Restore, A at revision 02 has m. Ask 17 again with
+  that revision and fresh coverage. Its one row needs m at
+  position 0, without n. The 243 octets have digest
+  `6dcf9a3d34fb7030f4743c15e9eedfe623c62f64cece4f64bb87f79242d50cb2`.
+  Neither the old decision with the new rows nor the new
+  decision with the old rows can establish this response.
+
+### The digest can agree with a bad row
+
+Use independent cases with matching complete commitments,
+including deliberately misleading ones. Give each different
+observation of the same issuer and q a fresh token and pin.
+Use source 53, revision 01 and boundary 50 in hex, history
+and no cutoffs unless varied. Use K as issuer observed by J
+as in [receipts §2](receipts.md#2-evidence-bodies).
+Use [bodies A and B](assertion-bytes.md) and the proof names
+in [the proof cases](proofs.md). Here A and B are assertions,
+distinct from the archive component and the mapping names.
+For location use [O1, L and C1](at-references.md#1-source-and-observer).
+
+| Question | Value rows in order | Response octets | SHA-256 |
+|---|---|---:|---|
+| pointers B | positions 0,1 | 269 | `c775e24701e8b63c830c7298dc497ee47c43aeb11df5297ff029dcbc0201a3e2` |
+| pointers B, partial | position 0 | 185 | `8126dca48eed490ec0825aba68320f99c94e81aff1db6eeb7bcf2fc27182e7ff` |
+| incoming Entity(41 hex), no constraints | B at 1 | 161 | `c87b463bd2f8f006108f32ba773e23df5b055ad21c069214e74c447266668fe6` |
+| author K | Header A, Header B | 378 | `421c9caf6598d076225412e0c8fd67de322535b92d4239b7f12e8ffb314c0f65` |
+| all, batch authorized | Header A, Header B | 301 | `f159afd560a5cbaedeca6654e9b6b6ea1d1cacc95769c2f0f0dea50a0dfa94cb` |
+| location ("at", L) | O1 at 0, version C1 | 340 | `bf22f1086b2d44fed392b9c72602abac5b21a81cbf56f932e60a2392294a4af5` |
+| proof A | P | 374 | `e554e4435c5769968028771ef50777f30bc8d94cb3a7c76c046967d013ab9b18` |
+| proof A | P, P2 | 666 | `214cdf183ba2c8b7b34946b913297c8c3871c509308cd7d81d56086d8ddecba2` |
+| proof A | C, P, P2 | 958 | `d72109e5d850b807aa05b45b629fc5d8ed612a4cea35a4215ccd1930747259fc` |
+
+Both Headers claim K. A has no authored time so it comes
+before B, even though B has the smaller Ref. Proof bytes
+put J’s signature first and distinguish both signatures by K.
+
+All pass the individual check. The partial response fails
+the later consistency check in §4. B exposes position 1
+even when the response omits it. By contrast each edit below
+fails **individually**, even with a fresh receipt for the
+edited set. Keep the actual supporting bodies fixed.
+
+1. Attach B's key to [A's Header](typed-bytes.md#3-the-body-index)
+   when asking for A. Or ask for B and attach B's key but
+   return A's Header. Or erase B's authored time in the batch.
+2. At B report position 0 with the values from position 1.
+   Ask incoming at Entity(41 hex) with role "x" and context
+   Some("c") and supply position 1 with the requested key.
+   The role "x" occurs only at 0.
+3. Return O1 at L with version C2 in the row. The location
+   key still matches. O1 does not support the change.
+4. Put K in the signer field of C's row. Or replace the
+   media of P by "application/octet-stream". Or change the
+   last octet of P from 06 to 07 and include that item as
+   a verified row. A rejected candidate would supply no row
+   when building an index. A delivered row claiming that
+   candidate verified invalidates the response.

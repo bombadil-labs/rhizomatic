@@ -2906,3 +2906,30 @@ the former before the latter can reject an instruction.
 Assemble probe rows, compare encountered identities even
 on failed requests and check implied rows with indexed reads.
 Keep the Unit 3 exit unchanged.
+
+## 3.19 · Proposed for design review
+
+[Individual response evidence](3-19-response.md) checks
+one supplied typed set against an established decision
+and the bodies in the component. Keep all seven indexes
+together. They share three row shapes, one clock and one
+rule for resolving supporting bodies. The handoff already
+uses all three shapes. Candidate bytes for this demand are
+the input. No indexed acquisition or program work yet.
+
+Astra reconstructed [the 21 responses](../../vectors/alg2/coverage.md#6-what-backs-each-response-at-withdraw)
+from the literal O1 bytes, the handoff bodies, proof files
+and exact key records with a separate Python encoder.
+Each standalone digest matched its receipt in Withdraw.
+The 16 rows include four indexed proofs, separate from
+the 42 proofs of coverage. The other examples use A and B,
+the three published proofs of A and O1. A precedes B by
+authored time after the common author. Pointer rows for
+the two mappings compare the same context and position
+before b precedes a by Ref.
+
+The repeated-pointer case takes 73 fixed body octets plus
+4,096 times seven. Each position remains distinct. For the
+fraction case 1,023 × 1,025 is one less than 1,024 squared.
+A power of two over an odd denominator needs no cancellation.
+The one remaining unit pays for the Header generation.
