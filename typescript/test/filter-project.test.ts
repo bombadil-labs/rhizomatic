@@ -515,7 +515,9 @@ describe("static refusals and bindings", () => {
     invalidProgram(["expand", ["A"], lit(TRUE)], numDecls, "expand of a Bool");
     assert.throws(() => checkOperation(["where", ["earlier", "rows"], lit(TRUE)], numDecls), Unimplemented);
     assert.throws(() => checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls), Unimplemented);
-    assert.throws(() => checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls), Unimplemented);
+    // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): this filter now checks. prefix stays deferred.
+    assert.ok(checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls).ok);
+    assert.throws(() => checkOperation(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls), Unimplemented);
   });
 
   test("an empty input with a wrong schema, missing, extra and wrong unused bindings are invalid-binding", () => {

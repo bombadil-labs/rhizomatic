@@ -632,11 +632,14 @@ describe("refusals", () => {
     // The first fault decides, left to right.
     invalidProgram(mul(["nope"], ["prefix", ONE, ONE]), undefined, []);
     assert.throws(() => checkExpression(mul(["prefix", ONE, ONE], lit(TRUE)), undefined, []), Unimplemented);
-    // Other arithmetic stays deferred.
-    for (const tag of ["add", "sub", "div"]) {
-      assert.throws(() => checkExpression([tag, ONE, ONE], undefined, []), Unimplemented, tag);
-      assert.throws(() => checkExpression(mul(ONE, [tag, ONE, ONE]), undefined, []), Unimplemented, `${tag} under mul`);
+    // Slice 3.13 implements the other arithmetic (docs/alg2/3-13-sensors.md). add and sub of two
+    // Numbers are Number and may be multiplied. A quotient is Option(Number) and may not.
+    for (const tag of ["add", "sub"]) {
+      assert.ok(checkExpression([tag, ONE, ONE], undefined, []).ok, tag);
+      assert.ok(checkExpression(mul(ONE, [tag, ONE, ONE]), undefined, []).ok, `${tag} under mul`);
     }
+    invalidProgram(mul(ONE, ["div", ONE, ONE]), undefined, [], "a quotient under mul");
+    assert.throws(() => checkExpression(mul(ONE, ["occurrence", ONE, ONE]), undefined, []), Unimplemented, "occurrence under mul");
   });
 
   test("a bad dead arm and a bad empty projection refuse before any binding", () => {

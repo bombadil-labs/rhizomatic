@@ -1689,6 +1689,7 @@ export class ExpressionWork {
   #expansions = 0;
   #summaries = 0;
   #productUnits = 0;
+  #arithmeticUnits = 0;
 
   constructor(values: ValueWork = new ValueWork()) {
     if (!(values instanceof ValueWork)) throw new TypeError("an ExpressionWork needs a ValueWork");
@@ -1708,11 +1709,11 @@ export class ExpressionWork {
    * parameter type and each type supplied to `none`, per appearance: the nodes of the shared
    * allowance. */
   get declarationNodes() { return this.#declarationNodes; }
-  /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some` and `extract`
+  /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some`, `extract` and `div`
    * occurrences, including the Option wrapper where present. */
   get inferredNodes() { return this.#inferredNodes; }
   /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
-   * injected Targets, Some and None. */
+   * injected Targets, Some and None, including a quotient's. */
   get constructedNodes() { return this.#constructedNodes; }
   /** Pairs a join has formed, each counted as it is built, including in a run that then stops.
    * A join that stops at its size bound forms none. */
@@ -1729,6 +1730,10 @@ export class ExpressionWork {
   /** Multiplication units reserved by products that went ahead, summed over every call that used
    * this meter. A product that does not fit adds nothing (docs/alg2/3-12-product.md). */
   get productUnits() { return this.#productUnits; }
+  /** Arithmetic units reserved by every `add`, `sub`, `mul` and `div` that went ahead, summed over
+   * every call that used this meter: productUnits plus the other three tags. An operation that does
+   * not fit adds nothing (docs/alg2/3-13-sensors.md, "Local allowance"). */
+  get arithmeticUnits() { return this.#arithmeticUnits; }
 
   toJSON() {
     return {
@@ -1743,6 +1748,7 @@ export class ExpressionWork {
       expansions: this.#expansions,
       summaries: this.#summaries,
       productUnits: this.#productUnits,
+      arithmeticUnits: this.#arithmeticUnits,
       values: this.#values.toJSON(),
     };
   }
@@ -1759,10 +1765,12 @@ export class ExpressionWork {
   static expansion(m: ExpressionWork): void { m.#expansions++; }
   static summary(m: ExpressionWork): void { m.#summaries++; }
   static productUnits(m: ExpressionWork, n: number): void { m.#productUnits += n; }
+  static arithmeticUnits(m: ExpressionWork, n: number): void { m.#arithmeticUnits += n; }
 }
 
 const BOOL: Ty = SCALARS[0]!;
 const NUMBER: Ty = SCALARS[1]!;
+const TIME: Ty = SCALARS[4]!;
 
 // Node operations.
 const X_LITERAL = 0;
@@ -1784,6 +1792,11 @@ const X_SOME = 15;
 const X_CASE = 16;
 const X_LOCAL = 17;
 const X_MUL = 18;
+const X_ADD = 19;
+const X_SUB = 20;
+const X_DIV = 21;
+/** Time minus Time: `sub` with two Time operands. */
+const X_ELAPSED = 22;
 
 /** One checked occurrence. Every field is fixed while checking. */
 interface Node {
@@ -1807,9 +1820,6 @@ const DEFERRED = [
   "set",
   "prefix",
   "occurrence",
-  "add",
-  "sub",
-  "div",
 ] as const;
 /** Scalar component selectors of 11 §2, by scalar code. Their access is deferred. */
 const COMPONENTS: Readonly<Partial<Record<ScalarKind, readonly string[]>>> = {
@@ -2222,6 +2232,26 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       result = node(X_MUL, NUMBER, [left, right]);
       break;
     }
+    case "add":
+    case "sub":
+    case "div": {
+      // docs/alg2/3-13-sensors.md: two Numbers give Number for add and sub and Option(Number) for
+      // div. Only sub also takes two Times and gives Number. No mixed operands, no conversion and
+      // no arithmetic here.
+      arity(3);
+      const left = compile(c, syntax[1], level + 1);
+      const right = compile(c, syntax[2], level + 1);
+      if (tag === "sub" && left.ty.k === TIME.k && right.ty.k === TIME.k) {
+        result = node(X_ELAPSED, NUMBER, [left, right]);
+        break;
+      }
+      if (left.ty.k !== NUMBER.k || right.ty.k !== NUMBER.k) throw new Invalid();
+      // The Option result is a constructed value, counted as `some` and `extract` count theirs.
+      result = tag === "div"
+        ? constructed(c, optionOf(NUMBER), [left, right], X_DIV)
+        : node(tag === "add" ? X_ADD : X_SUB, NUMBER, [left, right]);
+      break;
+    }
     default:
       if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} expression is not implemented`);
@@ -2245,8 +2275,9 @@ function isPosition(selector: unknown): selector is number {
  * Check the current row and every binding against the whole declared type. A missing, extra, duplicate, malformed
  * or mistyped binding, or a missing or extra current row, gives invalid-binding before any
  * evaluation. Evaluation is left to right. `and`, `or` and `if` evaluate only what they need.
- * `mul` evaluates both operands, a zero left one included, under one fresh allowance of
- * MAX_PRODUCT_UNITS for this call, and no step or component allowance.
+ * `add`, `sub`, `mul` and `div` evaluate both operands, left then right, a zero included, under one
+ * fresh allowance of MAX_ARITHMETIC_UNITS for this call shared by all four tags, and no step or
+ * component allowance.
  * A local limit throws ExecutionLimit without a value. Host errors propagate.
  */
 export function runExpression(
@@ -2266,7 +2297,7 @@ export function runExpression(
   if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
   const params = placeBindings(vm, meter, decls, supplied);
   if (params === undefined) return refused;
-  // A standalone expression has no step or component allowance, only its own product allowance.
+  // A standalone expression has no step or component allowance, only its own arithmetic allowance.
   const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, products: freshProducts() };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
@@ -2322,20 +2353,23 @@ function placeBindings(
 }
 
 /**
- * Multiplication units per public run of an expression, operation, values item or summary,
- * inclusive (docs/alg2/3-12-product.md, "Local multiplication allowance"). Every product of the
+ * Arithmetic units per public run of an expression, operation, values item or summary, inclusive
+ * (docs/alg2/3-12-product.md, "Local multiplication allowance", extended to all four arithmetic
+ * tags by docs/alg2/3-13-sensors.md, "Local allowance"). Every `add`, `sub`, `mul` and `div` of the
  * call draws on it, across nested expressions, rows, both sides of a keyed operation and every
  * root of values. A separate call starts afresh, even on the same meter.
  */
-export const MAX_PRODUCT_UNITS = 1_048_576;
+export const MAX_ARITHMETIC_UNITS = 1_048_576;
+/** The same allowance under its 3.12 name. Products share it with the other three tags. */
+export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
-/** The remaining multiplication units of one public run. */
+/** The remaining arithmetic units of one public run. */
 interface Products {
   units: number;
 }
 
 function freshProducts(): Products {
-  return { units: MAX_PRODUCT_UNITS };
+  return { units: MAX_ARITHMETIC_UNITS };
 }
 
 /** Shared by every row and comparison of one operation. Meters only accumulate work. */
@@ -2345,7 +2379,7 @@ interface RunBudget extends Products {
 }
 
 function freshBudget(): RunBudget {
-  return { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_PRODUCT_UNITS };
+  return { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS };
 }
 
 interface Env {
@@ -2355,7 +2389,7 @@ interface Env {
   readonly locals: P[];
   readonly xm: ExpressionWork;
   readonly budget: RunBudget | undefined;
-  /** The product allowance of this public run: the operation budget itself when there is one. */
+  /** The arithmetic allowance of this public run: the operation budget itself when there is one. */
   readonly products: Products;
 }
 
@@ -2474,9 +2508,62 @@ function evaluate(env: Env, n: Node): P {
       const b = evaluate(env, n.kids[1]!) as Num;
       return product(env, a, b);
     }
+    case X_ADD:
+    case X_SUB: {
+      // Each operand exactly once, left then right. Subtract the right from the left.
+      const a = evaluate(env, n.kids[0]!) as Num;
+      const b = evaluate(env, n.kids[1]!) as Num;
+      return sum(env, a, b, n.op === X_SUB);
+    }
+    case X_DIV: {
+      const a = evaluate(env, n.kids[0]!) as Num;
+      const b = evaluate(env, n.kids[1]!) as Num;
+      // The charge is reserved first. A stop throws, so it never yields None.
+      const q = quotient(env, a, b);
+      if (q === undefined) {
+        wrapped(env, n, 0);
+        return NONE;
+      }
+      const total = wrapped(env, n, 1);
+      const some: Some = Object.freeze({ some: q });
+      payloadCounts.set(some, total - n.size);
+      return some;
+    }
+    case X_ELAPSED: {
+      const a = evaluate(env, n.kids[0]!) as Int;
+      const b = evaluate(env, n.kids[1]!) as Int;
+      return elapsed(env, a, b);
+    }
     default:
       throw new Error("unreachable expression code");
   }
+}
+
+/**
+ * Reserve an arithmetic charge from the run's allowance, or stop with nothing spent on this
+ * operation. Earlier charges stay. Every width of a checked Number is at most 2^20, since an input
+ * passed the fraction budget and a computed result only exists after a charge that bounds its
+ * widths fit. Each formula is then exact in binary64. A charge that is not a safe integer can only
+ * come from a true charge above 2^53, far above the allowance, so the comparison is exact.
+ */
+function reserve(env: Env, charge: number): void {
+  const allowance = env.products;
+  if (!Number.isSafeInteger(charge) || charge > allowance.units) {
+    throw new ExecutionLimit(`a run exceeds ${MAX_ARITHMETIC_UNITS} arithmetic units`);
+  }
+  allowance.units -= charge;
+  ExpressionWork.arithmeticUnits(env.xm, charge);
+}
+
+/** n/d reduced, with d positive and nonzero on entry: zero becomes 0/1. Stores actual widths. */
+function reduced(n: bigint, d: bigint): Num {
+  let g = n < 0n ? -n : n;
+  let h = d;
+  while (h !== 0n) [g, h] = [h, g % h];
+  // g > 0, since d is positive. For a zero numerator g is d: 0/1.
+  n /= g;
+  d /= g;
+  return Object.freeze({ n, d, wn: width(n), wd: width(d) });
 }
 
 /**
@@ -2491,25 +2578,66 @@ function product(env: Env, x: Num, y: Num): Num {
   const b = x.wd;
   const c = y.wn;
   const d = y.wd;
-  // A checked input passed the fraction budget, so each of its widths is at most 2^20. A product
-  // only exists after its charge fit, and that charge bounds both of its widths by the allowance.
-  // So every term is below 2^44 and the sum is exact. The safe-integer test is a second guard.
   const charge = a * c + b * d + (a + c) * (b + d);
-  const allowance = env.products;
-  if (!Number.isSafeInteger(charge) || charge > allowance.units) {
-    throw new ExecutionLimit(`a run exceeds ${MAX_PRODUCT_UNITS} multiplication units`);
-  }
-  allowance.units -= charge;
+  reserve(env, charge);
   ExpressionWork.productUnits(env.xm, charge);
-  let n = x.n * y.n;
-  let d2 = x.d * y.d;
-  let g = n < 0n ? -n : n;
-  let h = d2;
-  while (h !== 0n) [g, h] = [h, g % h];
-  // g > 0, since the denominator is positive. For a zero numerator g is the denominator: 0/1.
-  n /= g;
-  d2 /= g;
-  return Object.freeze({ n, d: d2, wn: width(n), wd: width(d2) });
+  return reduced(x.n * y.n, x.d * y.d);
+}
+
+/**
+ * The exact reduced sum or difference n/m ± p/q of two checked Numbers, the right subtracted from
+ * the left (docs/alg2/3-13-sensors.md). With stored widths a, b, c, d and W = max(a + d, b + c) + 1,
+ * reserve a·d + b·c + b·d + W + W·(b + d) before forming n·q ± p·m over m·q: three products, one
+ * carry beyond the longer cross product, and the reduction of that pair. The charge is the same
+ * for equal denominators and for terms that cancel.
+ */
+function sum(env: Env, x: Num, y: Num, subtract: boolean): Num {
+  const a = x.wn;
+  const b = x.wd;
+  const c = y.wn;
+  const d = y.wd;
+  const w = Math.max(a + d, b + c) + 1;
+  reserve(env, a * d + b * c + b * d + w + w * (b + d));
+  const left = x.n * y.d;
+  const right = y.n * x.d;
+  return reduced(subtract ? left - right : left + right, x.d * y.d);
+}
+
+/**
+ * The exact quotient (n/m)/(p/q), or undefined for None exactly when p is zero
+ * (docs/alg2/3-13-sensors.md). A zero divisor reserves one unit. Otherwise reserve
+ * a·d + b·c + (a + d)·(b + c) from the widths of n·q and m·p, the reciprocal's widths before sign
+ * normalization, then form n·q over m·p, move the sign to the numerator and reduce.
+ */
+function quotient(env: Env, x: Num, y: Num): Num | undefined {
+  if (y.n === 0n) {
+    reserve(env, 1);
+    return undefined;
+  }
+  const a = x.wn;
+  const b = x.wd;
+  const c = y.wn;
+  const d = y.wd;
+  reserve(env, a * d + b * c + (a + d) * (b + c));
+  let n = x.n * y.d;
+  let m = x.d * y.n;
+  if (m < 0n) {
+    n = -n;
+    m = -m;
+  }
+  return reduced(n, m);
+}
+
+/**
+ * Time minus Time: the exact Number of microseconds, left minus right (spec/alg2/01-values.md §1).
+ * Reserve max(i, j) + 1 from the stored unsigned magnitude widths, zero taking one: one possible
+ * carry and no reduction. A Time has no fraction check, so its widths are bounded only by the
+ * stored value. The charge is linear in them, below 2^53, and compared exactly.
+ */
+function elapsed(env: Env, x: Int, y: Int): Num {
+  reserve(env, Math.max(x.w, y.w) + 1);
+  const n = x.z - y.z;
+  return Object.freeze({ n, d: 1n, wn: width(n), wd: 1 });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3041,7 +3169,7 @@ function at<T>(rows: readonly T[], position: unknown): T {
  * only once the whole result fits does it form one row per Some, Set element or list position, in
  * input order and then Set order or ascending position. The run has three
  * fresh allowances, MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS
- * comparison components and MAX_PRODUCT_UNITS multiplication units, whatever the meter has
+ * comparison components and MAX_ARITHMETIC_UNITS arithmetic units, whatever the meter has
  * already counted, shared by both sides, every row and all grouping and lookup. Each constructed
  * row and the result Set keep the combined 65,536-node limit. A stop throws ExecutionLimit with
  * no partial answer or links. Host errors propagate.
@@ -3739,7 +3867,7 @@ export class ValuesRun {
  * payload node is checked. Each expression runs once, in sequence order, with no current row,
  * under three fresh run allowances shared by every expression and by ordering and coalescing:
  * MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison components and
- * MAX_PRODUCT_UNITS multiplication units.
+ * MAX_ARITHMETIC_UNITS arithmetic units.
  * Each constructed value keeps the combined MAX_NODES limit, and so does the Set of distinct
  * results, which counts each distinct row once. A stop throws ExecutionLimit with no partial
  * answer or links. Host errors propagate.
@@ -4135,7 +4263,7 @@ function groupOf(r: SummRan, g: number): number[] {
  * runs. E then runs once per row of A, in input order, even for an empty K or no reducers, under
  * three fresh run allowances shared by every evaluation, the grouping sort, the lookup and the
  * output order: MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison
- * components and MAX_PRODUCT_UNITS multiplication units. A stable merge sort orders the A
+ * components and MAX_ARITHMETIC_UNITS arithmetic units. A stable merge sort orders the A
  * positions by key in at most n⌈log2 n⌉ comparisons. At most n − 1 more find the groups.
  * K's rows ascend by key, so one merge walk finds every request's group in at most m + g
  * comparisons. Each result row reuses its K key and holds one exact Number,
