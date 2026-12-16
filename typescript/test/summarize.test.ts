@@ -688,12 +688,14 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     }
   });
 
-  test("the other five reducers, earlier-instruction operands, deferred forms and other tags are Unimplemented", () => {
-    for (const tag of ["collect", "list", "first", "sum", "mean"]) {
+  test("the other three reducers, earlier-instruction operands, deferred forms and other tags are Unimplemented", () => {
+    for (const tag of ["collect", "list", "first"]) {
       assert.throws(() => checkSummary(item(BY_ITEM, [["n", [tag, BY_ITEM]]]), ITEM_DECLS), Unimplemented, tag);
     }
+    // Slice 3.14 implements sum and mean (docs/alg2/3-14-means.md): a Text operand is a type fault.
+    for (const tag of ["sum", "mean"]) invalidProgram(item(BY_ITEM, [["n", [tag, BY_ITEM]]]), ITEM_DECLS, tag);
     // The first Unimplemented reducer read decides, even before a later repeated name.
-    assert.throws(() => checkSummary(item(BY_ITEM, [["n", ["sum", BY_ITEM]], ["m", COUNT], ["m", COUNT]]), ITEM_DECLS), Unimplemented);
+    assert.throws(() => checkSummary(item(BY_ITEM, [["n", ["collect", BY_ITEM]], ["m", COUNT], ["m", COUNT]]), ITEM_DECLS), Unimplemented);
     assert.throws(() => checkSummary(["summarize", ["domain", "rows"], ["A"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     assert.throws(() => checkSummary(["summarize", ["K"], ["acts", "rows"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): a Number key for a Text domain is now
