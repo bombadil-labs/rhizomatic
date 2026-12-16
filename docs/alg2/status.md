@@ -3000,7 +3000,7 @@ after that. This preserves the empty versus incomplete and
 snapshot questions from the [inventory](inventory.md) and
 keeps the Unit 3 exit unchanged.
 
-## 3.20 · Agreed for implementation
+## 3.20 · Design and agreement
 
 [Identity and inventory across demands](3-20-demands.md)
 compares a fixed sequence. The caller identifies the demands
@@ -3049,3 +3049,47 @@ response at A, confirming 206, 278 and 184 octets and all
 three hashes. The cases also separate two complete reports
 on the same q. One commits to H and one to E. A probe's
 commitment alone supplies no row for the later comparison.
+
+## 3.20 · Identity and inventory across demands landed
+
+[PR #312](https://github.com/bombadil-labs/rhizomatic/pull/312)
+merged as `e833ddaa`. Its tree `6aead699` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49876264449/job/153699591350)
+`a312f48e` against `359a1f9b`. Opus 5.5 built the slice.
+Astra integrated it. Fable 5.2 alone reviewed the whole head
+in a fresh context and recommended merge without required
+changes. Fable and Opus share a model family.
+
+- Typecheck, 1,737 tests and the 101 unchanged claim cases
+  passed on Node 24.0.0 and 24.14.0. Astra compared 640
+  sequences against a separate model on each version.
+  Fable checked another 1,200 sequences, all nine pairs of
+  qualifications and 30 mutations. An existing lookup test
+  caught the uncopied Ref that the new tests missed.
+- **Ownership.** A getter for the candidate array could
+  change the response before its copy or run before the
+  size stop. A public meter getter could run too. Astra
+  reproduced all three and added regression cases. Handle
+  construction stays inside the checked operations. No
+  returned mutable state can be submitted for sealing.
+- **Withdraw.** The 21 demands agree across four inventories.
+  There are 16 rows, 47 encountered addresses, 42 lookups,
+  46 verifications and 27,993 charged octets. Withhold
+  response 17 and the strict call fails. Its probe still
+  passes until the observation proof is withheld too.
+- **Carry forward.** Keep the joint refusal for closure.
+  When coverage fails, the individual strict response is
+  marked incomplete. The same demand can still reveal an
+  identity conflict. No list of individual reasons can
+  recover that joint fact. Real runs keep the individual
+  successes internally for exploration. Symbolic runs
+  return no handles.
+
+**Order.** Keep implied rows next. The two questions now
+have different evidence. An unused body participates in
+identity but implies no rows. One returned pointer can
+make its whole body relevant, including to another index.
+Check this over the fixed demands before assembling probe
+and read results. Keep recursive acquisition and the first
+instruction exposing a contradiction for later. The Unit 3
+exit and the requirement to refuse missing evidence stand.

@@ -1,6 +1,6 @@
 # 3.20 · What can a failed request still reveal?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #312](https://github.com/bombadil-labs/rhizomatic/pull/312) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. A reader has the archive's signed
 claim but lacks its response. Another request exposes a
 conflict with a body supplied for the failed request. Which
