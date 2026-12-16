@@ -208,3 +208,51 @@ has zero rows. The last schema has 2^40 Number leaves. Expanding a singleton set
 containing the current row at each step also doubles the leaves via left and value. Charge
 type work and expanded schema size in both cases. This is a paper bound. A host limit stops
 execution without a semantic result. No conformance check needs to allocate that schema.
+
+## 9. Build a mapping key from a different schema
+
+A reader has the [three keys p, m, n](typed-bytes.md#7-whole-mapping-keys)
+as a **value** parameter called keys. A tool supplies one row at a
+time. Its named fields are ticket, a record with area Option(Text)
+and kind Text, and result, a tuple of two Texts. The labels below
+are outside the data. They name examples in this table only.
+In particular t has the absent context of §3, while u tests
+Some("") separately.
+
+| Row | ticket.area | ticket.kind | result | Key in keys | Decision |
+|---|---|---|---|---|---|
+| e | Some("build") | subject | (status, ship) | true | ship |
+| s | Some("desk") | subject | (verdict, block) | true | block |
+| b | Some("build") | subject | (verdict, ship) | false | unmapped |
+| t | None | subject | (verdict, review) | true | review |
+| r | Some("build") | reviewer | (status, ship) | false | unmapped |
+| u | Some("") | subject | (verdict, review) | false | unmapped |
+
+Construct the named key below. Each selection starts at the same
+row. Positions start at zero.
+
+    context = row.ticket.area
+    filing  = row.ticket.kind
+    role    = row.result[0]
+
+Test membership of that record in keys. If true return row.result[1],
+otherwise return the Text literal "unmapped". Thus e takes m,
+s takes n and t takes p. No one key supplies b's context and role.
+Testing only the set of accepted result strings would miss this
+mistake because e also says ship.
+
+Keep the expression and change the parameter. With {m} alone
+only e passes. With the typed empty set all six return false and
+"unmapped". Reversing the order of visits changes no decision.
+With no rows, both expressions still have types, Bool and Text.
+
+Each independent edit below gives invalid-program even with no rows.
+
+- Declare keys as a relation of the same type, or as a value whose
+  key field context has type Text.
+- Use the whole ticket instead of its kind for filing, or use the
+  Text name "0" to select the role from the tuple.
+- Use a constant true condition and replace the other arm by
+  row.result[2]. Separately replace it by row.ticket.area.
+- Use the whole key as the condition, or select ticket without
+  a current row.

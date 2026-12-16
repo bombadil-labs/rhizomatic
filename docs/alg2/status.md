@@ -1555,3 +1555,22 @@ the bounded lookup in 3.1. This carries forward the
 query cost. Keep arithmetic, opening collections and matching
 two relations separate until we know what this first test costs.
 Program bytes, coverage and the Unit 3 exit stay where they are.
+
+## 3.3 · Proposed row keys and predicates
+
+The [next brief](3-3-row-keys.md) asks a reader to construct
+a whole key from a different row shape. Astra derived
+[the decisions](../../vectors/alg2/relations.md#9-build-a-mapping-key-from-a-different-schema)
+by matching three fields together. A small independent Python
+reader checked the published 127 octets and digest and reproduced
+e, s, t with all three keys, e with m alone and no hits with
+an empty set. The label t here follows relations §3. The extra
+Some("") case has its own label u.
+
+Check structure before binding data. Keep the first expression
+subset small enough to test this distinction through dead arms,
+empty inputs and repeated probes. A tuple of two copies of a row
+with one List(Bool) field has seven type nodes. Its payload takes
+one tuple node and twice the row, list and contents. That reaches
+65,536 total at 32,762 flags. Tests can bound expanded size while
+the implementation shares the checked row.
