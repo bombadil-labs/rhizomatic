@@ -15,6 +15,7 @@
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
+import { Unimplemented } from "./file.ts";
 import { ExecutionLimit, framed, Work } from "./restricted.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
@@ -170,6 +171,7 @@ const SCALARS: readonly Ty[] = Array.from({ length: 11 }, (_, k) => Object.freez
 const checked = Symbol("checked value");
 let construct: (type: Ty, payload: P) => Value;
 let open: (value: unknown) => { type: Ty; payload: P };
+let isChecked: (value: object) => boolean;
 
 /** One checked value: its full type and canonical contents. Immutable from outside this module. */
 export class Value {
@@ -183,6 +185,7 @@ export class Value {
   }
   static {
     construct = (type, payload) => new Value(checked, type, payload);
+    isChecked = (value) => #payload in value;
     open = (value) => {
       if (typeof value !== "object" || value === null || !(#payload in value)) {
         throw new TypeError("expected a checked Value from makeValue");
@@ -480,6 +483,8 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
       throw new Error("unreachable type code");
   }
   b.leave(input);
+  // The children already have their counts, so this adds one step per child.
+  payloadNodes(ty, payload);
   return payload;
 }
 
@@ -553,6 +558,68 @@ function canonicalSet(m: ValueWork, of: Ty, elements: P[]): P[] {
     if (out.length === 0 || element(m, of, out[out.length - 1]!, e) !== 0) out.push(e);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Expanded sizes of checked parts, by object identity
+
+// Each count is computed once per object and never from caller storage. A checked set counts
+// its canonical elements. A shared part counts per appearance, but its count is looked up, not
+// recomputed, so a container adds one step per child.
+const payloadCounts = new WeakMap<object, number>();
+const typeCounts = new WeakMap<Ty, number>();
+const typeLevelCounts = new WeakMap<Ty, number>();
+
+/** Expanded payload nodes of a checked payload: one per scalar, None or container, per appearance. */
+function payloadNodes(ty: Ty, p: P): number {
+  const k = ty.k;
+  if (k <= TARGET || p === NONE) return 1;
+  const known = payloadCounts.get(p as object);
+  if (known !== undefined) return known;
+  let n = 1;
+  if (k === OPTION) {
+    n += payloadNodes((ty as { of: Ty }).of, (p as Some).some);
+  } else if (k === LIST || k === SET) {
+    const of = (ty as { of: Ty }).of;
+    for (const e of p as readonly P[]) n += payloadNodes(of, e);
+  } else {
+    const types = (ty as { types: readonly Ty[] }).types;
+    const items = p as readonly P[];
+    for (let i = 0; i < types.length; i += 1) n += payloadNodes(types[i]!, items[i]!);
+  }
+  payloadCounts.set(p as object, n);
+  return n;
+}
+
+function counted<T extends P>(ty: Ty, p: T): T {
+  payloadNodes(ty, p);
+  return p;
+}
+
+/** Expanded type nodes, one per type occurrence. */
+function typeNodes(ty: Ty): number {
+  const k = ty.k;
+  if (k <= TARGET) return 1;
+  const known = typeCounts.get(ty);
+  if (known !== undefined) return known;
+  let n = 1;
+  if (k === OPTION || k === LIST || k === SET) n += typeNodes((ty as { of: Ty }).of);
+  else for (const t of (ty as { types: readonly Ty[] }).types) n += typeNodes(t);
+  typeCounts.set(ty, n);
+  return n;
+}
+
+/** Type levels: a scalar, Target or empty record is one, a container one above its deepest child. */
+function typeLevels(ty: Ty): number {
+  const k = ty.k;
+  if (k <= TARGET) return 1;
+  const known = typeLevelCounts.get(ty);
+  if (known !== undefined) return known;
+  let n = 0;
+  if (k === OPTION || k === LIST || k === SET) n = typeLevels((ty as { of: Ty }).of);
+  else for (const t of (ty as { types: readonly Ty[] }).types) n = Math.max(n, typeLevels(t));
+  typeLevelCounts.set(ty, n + 1);
+  return n + 1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1450,7 +1517,7 @@ function readPayload(b: Build, c: Cursor, ty: Ty): P {
       const count = c.array();
       if (count === 0) return NONE;
       if (count !== 1) throw new Invalid();
-      return Object.freeze({ some: readPayload(b, c, (ty as { of: Ty }).of) });
+      return counted(ty, Object.freeze({ some: readPayload(b, c, (ty as { of: Ty }).of) }));
     }
     case LIST:
     case SET: {
@@ -1464,7 +1531,7 @@ function readPayload(b: Build, c: Cursor, ty: Ty): P {
         if (k === SET && i > 0 && element(b.m, of, out[i - 1]!, e) >= 0) throw new Invalid();
         out.push(e);
       }
-      return Object.freeze(out);
+      return counted(ty, Object.freeze(out));
     }
     default: {
       const types = (ty as { types: readonly Ty[] }).types;
@@ -1472,7 +1539,7 @@ function readPayload(b: Build, c: Cursor, ty: Ty): P {
       b.requireNodes(types.length);
       const out: P[] = [];
       for (let i = 0; i < types.length; i += 1) out.push(readPayload(b, c, types[i]!));
-      return Object.freeze(out);
+      return counted(ty, Object.freeze(out));
     }
   }
 }
@@ -1547,4 +1614,604 @@ function readInt(b: Build, c: Cursor): Int {
   const w = width(z);
   ValueWork.widths(b.m, w);
   return Object.freeze({ z, w });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row expressions: spec/alg2/07-relations.md §1 and 11 §2 under docs/alg2/3-3-row-keys.md.
+//
+// checkExpression checks one expression of the 3.3 subset against an optional current record
+// type and a sequence of parameter declarations, before any row exists. It compiles the caller's
+// arrays into private frozen nodes and returns a reusable checked expression or invalid-program.
+// runExpression binds checked Values by name, checks every binding, then evaluates. Nodes carry
+// their static types, so evaluation compares, selects and constructs payloads directly. It
+// never rebuilds, copies or walks a supplied value to bind it or to take a part of it.
+
+/** Expression levels with the root at one, and expression occurrences per check, inclusive. */
+export const MAX_EXPRESSION_LEVELS = 128;
+export const MAX_EXPRESSION_OCCURRENCES = 65_536;
+/** One allowance shared by the current record type and every parameter type of one check. */
+export const MAX_DECLARATION_NODES = 65_536;
+
+export type ParameterKind = "value" | "relation";
+/** One parameter declaration: a nonempty Text name, its kind and its full type. */
+export type ParameterDeclaration = readonly [name: string, kind: ParameterKind, type: ValueType];
+/** One supplied argument, by name. */
+export type Binding = readonly [name: string, value: Value];
+
+export type CheckExpressionResult =
+  | { readonly ok: true; readonly expression: CheckedExpression }
+  | { readonly ok: false; readonly reason: "invalid-program" };
+export type RunExpressionResult =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly reason: "invalid-binding" };
+
+/**
+ * Counts for one phase of expression work. Type, comparison and Text work goes to `values`, a
+ * ValueWork that a caller may share with other operations. Pass a fresh meter to each phase to
+ * see that phase alone.
+ */
+export class ExpressionWork {
+  readonly #values: ValueWork;
+  #checked = 0;
+  #executed = 0;
+  #lookups = 0;
+  #declarationNodes = 0;
+  #inferredNodes = 0;
+  #constructedNodes = 0;
+
+  constructor(values: ValueWork = new ValueWork()) {
+    if (!(values instanceof ValueWork)) throw new TypeError("an ExpressionWork needs a ValueWork");
+    this.#values = values;
+  }
+
+  /** Type checks, comparisons, octets and widths, as defined by ValueWork. */
+  get values() { return this.#values; }
+  /** Expression occurrences checked, each shared input per appearance. */
+  get checked() { return this.#checked; }
+  /** Expression occurrences evaluated. An unchosen arm and a skipped operand add nothing. */
+  get executed() { return this.#executed; }
+  /** Name comparisons in sorting and searching declarations, record fields and bindings. */
+  get lookups() { return this.#lookups; }
+  /** Expanded type nodes of the current record type and every parameter type. */
+  get declarationNodes() { return this.#declarationNodes; }
+  /** Expanded type nodes of each record or tuple constructor's inferred type, summed. */
+  get inferredNodes() { return this.#inferredNodes; }
+  /** Expanded type and payload nodes of each constructed result, summed. */
+  get constructedNodes() { return this.#constructedNodes; }
+
+  toJSON() {
+    return {
+      checked: this.#checked,
+      executed: this.#executed,
+      lookups: this.#lookups,
+      declarationNodes: this.#declarationNodes,
+      inferredNodes: this.#inferredNodes,
+      constructedNodes: this.#constructedNodes,
+      values: this.#values.toJSON(),
+    };
+  }
+
+  static checked(m: ExpressionWork): void { m.#checked++; }
+  static executed(m: ExpressionWork): void { m.#executed++; }
+  static lookup(m: ExpressionWork): void { m.#lookups++; }
+  static declarationNodes(m: ExpressionWork, n: number): void { m.#declarationNodes += n; }
+  static inferred(m: ExpressionWork, n: number): void { m.#inferredNodes += n; }
+  static constructed(m: ExpressionWork, n: number): void { m.#constructedNodes += n; }
+}
+
+const BOOL: Ty = SCALARS[0]!;
+
+// Node operations.
+const X_LITERAL = 0;
+const X_ROW = 1;
+const X_PARAM = 2;
+const X_RECORD = 3; // record and tuple constructors differ only in their type
+const X_FIELD = 4;
+const X_COMPARE = 5;
+const X_MEMBER = 6;
+const X_NOT = 7;
+const X_AND = 8;
+const X_OR = 9;
+const X_IF = 10;
+
+/** One checked occurrence. Every field is fixed while checking. */
+interface Node {
+  readonly op: number;
+  /** The inferred result type. */
+  readonly ty: Ty;
+  /** Operands in evaluation order. */
+  readonly kids: readonly Node[];
+  /** Parameter position, payload position of a field, or comparison operator index. */
+  readonly at: number;
+  /** The literal payload. */
+  readonly p: P;
+  /** A constructor's expanded type nodes. */
+  readonly size: number;
+}
+
+const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
+const DEFERRED = [
+  "local",
+  "list",
+  "set",
+  "inject",
+  "is",
+  "extract",
+  "none",
+  "some",
+  "case",
+  "prefix",
+  "occurrence",
+  "add",
+  "sub",
+  "mul",
+  "div",
+] as const;
+/** Scalar component selectors of 11 §2, by scalar code. Their access is deferred. */
+const COMPONENTS: Readonly<Partial<Record<ScalarKind, readonly string[]>>> = {
+  bytes: ["media", "octets"],
+  external: ["scheme", "locator", "version"],
+  occurrence: ["ref", "position"],
+};
+
+// TypeScript enforces private constructors only at compile time. Only the checker holds this token.
+const checkedExpression = Symbol("checked expression");
+let makeExpression: (root: Node, row: Ty | undefined, decls: Declarations) => CheckedExpression;
+let openExpression: (value: unknown) => { root: Node; row: Ty | undefined; decls: Declarations };
+
+/** Parameter declarations in ascending unsigned UTF-8 name order. */
+interface Declarations {
+  readonly names: readonly string[];
+  readonly kinds: readonly ParameterKind[];
+  readonly types: readonly Ty[];
+}
+
+/** One checked expression with its current record type and declarations. Immutable. */
+export class CheckedExpression {
+  readonly #root: Node;
+  readonly #row: Ty | undefined;
+  readonly #decls: Declarations;
+  private constructor(token: typeof checkedExpression, root: Node, row: Ty | undefined, decls: Declarations) {
+    if (token !== checkedExpression) throw new TypeError("use checkExpression to construct a CheckedExpression");
+    this.#root = root;
+    this.#row = row;
+    this.#decls = decls;
+    Object.freeze(this);
+  }
+  static {
+    makeExpression = (root, row, decls) => new CheckedExpression(checkedExpression, root, row, decls);
+    openExpression = (value) => {
+      if (typeof value !== "object" || value === null || !(#root in value)) {
+        throw new TypeError("expected a CheckedExpression from checkExpression");
+      }
+      const e = value as CheckedExpression;
+      return { root: e.#root, row: e.#row, decls: e.#decls };
+    };
+  }
+}
+
+/** A fresh copy of the inferred result type. */
+export function expressionType(expression: CheckedExpression): ValueType {
+  return showType(openExpression(expression).root.ty);
+}
+
+/** Binary search of names sorted by unsigned UTF-8 order. -1 when absent. */
+function findName(xm: ExpressionWork, names: readonly string[], name: string): number {
+  let lo = 0;
+  let hi = names.length;
+  while (lo < hi) {
+    const mid = lo + ((hi - lo) >> 1);
+    ExpressionWork.lookup(xm);
+    const c = compareText(xm.values, name, names[mid]!);
+    if (c === 0) return mid;
+    if (c < 0) hi = mid;
+    else lo = mid + 1;
+  }
+  return -1;
+}
+
+function isRowType(ty: Ty): boolean {
+  return ty.k === RECORD || ty.k === TUPLE;
+}
+
+/**
+ * Checks one expression of the 3.3 subset (docs/alg2/3-3-row-keys.md, "Check, then run").
+ * The current record type and the declarations are checked first, in order, under one shared
+ * allowance of expanded type nodes. Then the tree is checked depth first, left to right, each
+ * node after its operands. The first fault decides: invalid-program, ExecutionLimit at a local
+ * limit, or Unimplemented at a deferred form or deferred scalar component. Every arm and every
+ * declaration is checked. Host errors propagate. A non-Value object whose prototype chain
+ * includes Value.prototype is a forged handle (TypeError).
+ */
+export function checkExpression(
+  syntax: unknown,
+  row: ValueType | undefined,
+  parameters: readonly ParameterDeclaration[],
+  meter: ExpressionWork = new ExpressionWork(),
+): CheckExpressionResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const b = new Build(meter.values);
+  try {
+    let rowTy: Ty | undefined;
+    if (row !== undefined) {
+      rowTy = checkType(b, row, 1);
+      if (!isRowType(rowTy)) throw new Invalid();
+    }
+    const decls = declarations(b, meter, parameters);
+    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
+    const c = new Compile(b, meter, rowTy, decls);
+    const root = compile(c, syntax, 1);
+    return { ok: true, expression: makeExpression(root, rowTy, decls) };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    throw error;
+  }
+}
+
+/** Read each declaration once, check it, then sort by name and refuse a repeated name. */
+function declarations(b: Build, xm: ExpressionWork, input: unknown): Declarations {
+  if (!Array.isArray(input)) throw new Invalid();
+  const count: number = input.length;
+  // Each declaration's type takes at least one node of the shared allowance.
+  b.requireNodes(count);
+  const read: { name: string; kind: ParameterKind; type: Ty }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const entry: unknown = input[i];
+    if (!Array.isArray(entry)) throw new Invalid();
+    b.enter(entry);
+    if (entry.length !== 3) throw new Invalid();
+    const name = b.text(entry[0]);
+    if (name === "") throw new Invalid();
+    const kind: unknown = entry[1];
+    if (kind !== "value" && kind !== "relation") throw new Invalid();
+    const type = checkType(b, entry[2], 1);
+    if (kind === "relation" && !(type.k === SET && isRowType((type as { of: Ty }).of))) throw new Invalid();
+    b.leave(entry);
+    read.push({ name, kind, type });
+  }
+  read.sort((x, y) => {
+    ExpressionWork.lookup(xm);
+    return compareText(b.m, x.name, y.name);
+  });
+  for (let i = 1; i < read.length; i += 1) {
+    ExpressionWork.lookup(xm);
+    if (compareText(b.m, read[i - 1]!.name, read[i]!.name) === 0) throw new Invalid();
+  }
+  return Object.freeze({
+    names: Object.freeze(read.map((d) => d.name)),
+    kinds: Object.freeze(read.map((d) => d.kind)),
+    types: Object.freeze(read.map((d) => d.type)),
+  });
+}
+
+/** State of one check: the remaining occurrences and the arrays on the current path. */
+class Compile {
+  remaining = MAX_EXPRESSION_OCCURRENCES;
+  readonly path = new Set<object>();
+  readonly b: Build;
+  readonly xm: ExpressionWork;
+  readonly row: Ty | undefined;
+  readonly decls: Declarations;
+  constructor(b: Build, xm: ExpressionWork, row: Ty | undefined, decls: Declarations) {
+    this.b = b;
+    this.xm = xm;
+    this.row = row;
+    this.decls = decls;
+  }
+
+  /** A supplied count of operands, each at least one occurrence, checked before any is read. */
+  requireOccurrences(count: number): void {
+    if (count > this.remaining) {
+      throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_OCCURRENCES} occurrences`);
+    }
+  }
+}
+
+function node(op: number, ty: Ty, kids: readonly Node[], at = 0, p: P = NONE, size = 0): Node {
+  return Object.freeze({ op, ty, kids: Object.freeze(kids), at, p, size });
+}
+
+/** A constructor's type, with its expanded size and levels checked against the 3.1 limits. */
+function constructed(c: Compile, ty: Ty, kids: readonly Node[]): Node {
+  const size = typeNodes(ty);
+  ExpressionWork.inferred(c.xm, size);
+  if (size > MAX_NODES) throw new ExecutionLimit(`an inferred type exceeds ${MAX_NODES} expanded nodes`);
+  if (typeLevels(ty) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`an inferred type exceeds ${MAX_TYPE_LEVELS} levels`);
+  return node(X_RECORD, ty, kids, 0, NONE, size);
+}
+
+function compile(c: Compile, syntax: unknown, level: number): Node {
+  if (level > MAX_EXPRESSION_LEVELS) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_LEVELS} levels`);
+  if (!Array.isArray(syntax)) throw new Invalid();
+  if (c.path.has(syntax)) throw new Invalid(); // a cycle
+  c.requireOccurrences(1);
+  c.remaining--;
+  ExpressionWork.checked(c.xm);
+  c.path.add(syntax);
+  const length: number = syntax.length;
+  const tag: unknown = length > 0 ? syntax[0] : undefined;
+  const arity = (n: number) => {
+    if (length !== n) throw new Invalid();
+  };
+  let result: Node;
+  switch (tag) {
+    case "literal": {
+      arity(2);
+      const literal: unknown = syntax[1];
+      if (typeof literal !== "object" || literal === null) throw new Invalid();
+      if (!isChecked(literal)) {
+        if (literal instanceof Value) throw new TypeError("expected a checked Value from makeValue");
+        throw new Invalid();
+      }
+      const { type, payload } = open(literal);
+      result = node(X_LITERAL, type, [], 0, payload);
+      break;
+    }
+    case "row": {
+      arity(1);
+      if (c.row === undefined) throw new Invalid();
+      result = node(X_ROW, c.row, []);
+      break;
+    }
+    case "param": {
+      arity(2);
+      const name: unknown = syntax[1];
+      if (typeof name !== "string") throw new Invalid();
+      const at = findName(c.xm, c.decls.names, name);
+      if (at < 0 || c.decls.kinds[at] !== "value") throw new Invalid();
+      result = node(X_PARAM, c.decls.types[at]!, [], at);
+      break;
+    }
+    case "record": {
+      arity(2);
+      const fields: unknown = syntax[1];
+      if (!Array.isArray(fields)) throw new Invalid();
+      const count: number = fields.length;
+      c.requireOccurrences(count);
+      const names: string[] = [];
+      const kids: Node[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const pair: unknown = fields[i];
+        if (!Array.isArray(pair) || pair.length !== 2) throw new Invalid();
+        const name = c.b.text(pair[0]);
+        if (i > 0) {
+          ExpressionWork.lookup(c.xm);
+          if (compareText(c.xm.values, names[i - 1]!, name) >= 0) throw new Invalid();
+        }
+        names.push(name);
+        kids.push(compile(c, pair[1], level + 1));
+      }
+      const ty: Ty = count === 0
+        ? emptyRecord()
+        : Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(kids.map((k) => k.ty)) });
+      result = constructed(c, ty, kids);
+      break;
+    }
+    case "tuple": {
+      arity(2);
+      const items: unknown = syntax[1];
+      if (!Array.isArray(items)) throw new Invalid();
+      const count: number = items.length;
+      if (count === 0) throw new Invalid();
+      c.requireOccurrences(count);
+      const kids: Node[] = [];
+      for (let i = 0; i < count; i += 1) kids.push(compile(c, items[i], level + 1));
+      result = constructed(c, Object.freeze({ k: TUPLE, types: Object.freeze(kids.map((k) => k.ty)) }), kids);
+      break;
+    }
+    case "field": {
+      arity(3);
+      const of = compile(c, syntax[1], level + 1);
+      const selector: unknown = syntax[2];
+      const ty = of.ty;
+      let at: number;
+      let fieldTy: Ty;
+      if (ty.k === RECORD && typeof selector === "string") {
+        const r = ty as Extract<Ty, { k: typeof RECORD }>;
+        at = findName(c.xm, r.names, selector);
+        if (at < 0) throw new Invalid();
+        fieldTy = r.types[at]!;
+      } else if (ty.k === TUPLE && isPosition(selector)) {
+        const types = (ty as { types: readonly Ty[] }).types;
+        if (selector >= types.length) throw new Invalid();
+        at = selector;
+        fieldTy = types[at]!;
+      } else {
+        const components = ty.k < TARGET ? COMPONENTS[KINDS[ty.k]!] : undefined;
+        if (typeof selector === "string" && components !== undefined && components.includes(selector)) {
+          throw new Unimplemented(`the ${selector} component of ${KINDS[ty.k]} is not implemented`);
+        }
+        throw new Invalid();
+      }
+      result = node(X_FIELD, fieldTy, [of], at);
+      break;
+    }
+    case "eq":
+    case "ne":
+    case "lt":
+    case "le":
+    case "gt":
+    case "ge": {
+      arity(3);
+      const left = compile(c, syntax[1], level + 1);
+      const right = compile(c, syntax[2], level + 1);
+      if (!typeEqual(c.xm.values, left.ty, right.ty)) throw new Invalid();
+      result = node(X_COMPARE, BOOL, [left, right], COMPARISONS.indexOf(tag));
+      break;
+    }
+    case "member": {
+      arity(3);
+      const left = compile(c, syntax[1], level + 1);
+      const right = compile(c, syntax[2], level + 1);
+      if (right.ty.k !== SET || !typeEqual(c.xm.values, left.ty, (right.ty as { of: Ty }).of)) throw new Invalid();
+      result = node(X_MEMBER, BOOL, [left, right]);
+      break;
+    }
+    case "not": {
+      arity(2);
+      const operand = compile(c, syntax[1], level + 1);
+      if (operand.ty.k !== BOOL.k) throw new Invalid();
+      result = node(X_NOT, BOOL, [operand]);
+      break;
+    }
+    case "and":
+    case "or": {
+      arity(3);
+      const left = compile(c, syntax[1], level + 1);
+      const right = compile(c, syntax[2], level + 1);
+      if (left.ty.k !== BOOL.k || right.ty.k !== BOOL.k) throw new Invalid();
+      result = node(tag === "and" ? X_AND : X_OR, BOOL, [left, right]);
+      break;
+    }
+    case "if": {
+      arity(4);
+      const condition = compile(c, syntax[1], level + 1);
+      const then = compile(c, syntax[2], level + 1);
+      const otherwise = compile(c, syntax[3], level + 1);
+      if (condition.ty.k !== BOOL.k || !typeEqual(c.xm.values, then.ty, otherwise.ty)) throw new Invalid();
+      result = node(X_IF, then.ty, [condition, then, otherwise]);
+      break;
+    }
+    default:
+      if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag) && tag !== "local") {
+        throw new Unimplemented(`the ${tag} expression is not implemented`);
+      }
+      // "local" has no enclosing option case in this subset, so it is an unknown reference. The
+      // four correction-only forms of 11 §4, instruction tags and anything else are not ordinary
+      // row expressions.
+      throw new Invalid();
+  }
+  c.path.delete(syntax);
+  return result;
+}
+
+/** A nonnegative safe integer tuple position. Text "0" and negative zero are not positions. */
+function isPosition(selector: unknown): selector is number {
+  return typeof selector === "number" && Number.isSafeInteger(selector) && selector >= 0 && !Object.is(selector, -0);
+}
+
+/**
+ * Runs a checked expression (docs/alg2/3-3-row-keys.md, "Check, then run"). Every supplied Value
+ * is opened first, so a forged handle is always a TypeError. Then the current row and every
+ * binding are checked against the whole declared type: a missing, extra, duplicate, malformed
+ * or mistyped binding, or a missing or extra current row, gives invalid-binding before any
+ * evaluation. Evaluation is left to right. `and`, `or` and `if` evaluate only what they need.
+ * A local limit throws ExecutionLimit without a value. Host errors propagate.
+ */
+export function runExpression(
+  expression: CheckedExpression,
+  row: Value | undefined,
+  bindings: readonly Binding[],
+  meter: ExpressionWork = new ExpressionWork(),
+): RunExpressionResult {
+  const { root, row: rowTy, decls } = openExpression(expression);
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const vm = meter.values;
+  const current = row === undefined ? undefined : open(row);
+  if (!Array.isArray(bindings)) throw new TypeError("bindings must be a sequence of [name, Value]");
+  const count: number = bindings.length;
+  const refused = { ok: false, reason: "invalid-binding" } as const;
+  // More entries than declarations always holds an extra or a duplicate binding.
+  if (count > decls.names.length) return refused;
+  let malformed = false;
+  const supplied: { name: string; type: Ty; payload: P }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const entry: unknown = bindings[i];
+    if (!Array.isArray(entry) || entry.length !== 2) {
+      malformed = true;
+      continue;
+    }
+    const name: unknown = entry[0];
+    const opened = open(entry[1]);
+    if (typeof name !== "string") malformed = true;
+    else supplied.push({ name, ...opened });
+  }
+  if (malformed) return refused;
+  if ((rowTy === undefined) !== (current === undefined)) return refused;
+  if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
+  const params: (P | undefined)[] = new Array(decls.names.length).fill(undefined);
+  for (const s of supplied) {
+    const at = findName(meter, decls.names, s.name);
+    if (at < 0 || params[at] !== undefined) return refused;
+    if (!typeEqual(vm, decls.types[at]!, s.type)) return refused;
+    params[at] = s.payload;
+  }
+  if (supplied.length !== decls.names.length) return refused;
+  const env: Env = { row: current?.payload, params: params as readonly P[], xm: meter };
+  return { ok: true, value: construct(root.ty, evaluate(env, root)) };
+}
+
+interface Env {
+  readonly row: P | undefined;
+  readonly params: readonly P[];
+  readonly xm: ExpressionWork;
+}
+
+function evaluate(env: Env, n: Node): P {
+  ExpressionWork.executed(env.xm);
+  switch (n.op) {
+    case X_LITERAL:
+      return n.p;
+    case X_ROW:
+      return env.row!;
+    case X_PARAM:
+      return env.params[n.at]!;
+    case X_FIELD:
+      return (evaluate(env, n.kids[0]!) as readonly P[])[n.at]!;
+    case X_RECORD: {
+      // Count the new type and payload before the result exists. Each operand's count is
+      // already known, so a repeated subtree is counted per appearance without a walk.
+      let total = n.size + 1;
+      const out: P[] = [];
+      for (const kid of n.kids) {
+        const p = evaluate(env, kid);
+        total += payloadNodes(kid.ty, p);
+        if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+        out.push(p);
+      }
+      ExpressionWork.constructed(env.xm, total);
+      const payload = Object.freeze(out);
+      payloadCounts.set(payload, total - n.size);
+      return payload;
+    }
+    case X_COMPARE: {
+      const [left, right] = n.kids as [Node, Node];
+      const a = evaluate(env, left);
+      const b = evaluate(env, right);
+      const c = element(env.xm.values, left.ty, a, b);
+      switch (n.at) {
+        case 0: return c === 0;
+        case 1: return c !== 0;
+        case 2: return c < 0;
+        case 3: return c <= 0;
+        case 4: return c > 0;
+        default: return c >= 0;
+      }
+    }
+    case X_MEMBER: {
+      const [left, right] = n.kids as [Node, Node];
+      const x = evaluate(env, left);
+      const items = evaluate(env, right) as readonly P[];
+      let lo = 0;
+      let hi = items.length;
+      while (lo < hi) {
+        const mid = lo + ((hi - lo) >> 1);
+        const c = element(env.xm.values, left.ty, x, items[mid]!);
+        if (c === 0) return true;
+        if (c < 0) hi = mid;
+        else lo = mid + 1;
+      }
+      return false;
+    }
+    case X_NOT:
+      return !evaluate(env, n.kids[0]!);
+    case X_AND:
+      return evaluate(env, n.kids[0]!) === true && evaluate(env, n.kids[1]!) === true;
+    case X_OR:
+      return evaluate(env, n.kids[0]!) === true || evaluate(env, n.kids[1]!) === true;
+    case X_IF:
+      return evaluate(env, n.kids[0]!) === true ? evaluate(env, n.kids[1]!) : evaluate(env, n.kids[2]!);
+    default:
+      throw new Error("unreachable expression code");
+  }
 }
