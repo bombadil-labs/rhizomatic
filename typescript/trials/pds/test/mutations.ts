@@ -1,9 +1,9 @@
-// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", and the three of
-// docs/alg2/2-6-signed-blob.md, "Evidence for merge". Each runs in a
+// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", the three of
+// docs/alg2/2-6-signed-blob.md and the six of docs/alg2/2-7-server-size.md. Each runs in a
 // disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
-// checkout's witness by absolute URL, one exact text in the copy is replaced, and the controls run
+// checkout's witness by absolute URL, one exact text in the copy is replaced, and its named control runs
 // under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
-// its sources are hashed before and after to show that. A baseline copy runs first and must pass.
+// its sources are hashed before and after to show that. A baseline copy runs all controls first and must pass.
 //
 //   node test/mutations.ts      exit 0 when the baseline passes and every mutant fails as named
 
@@ -66,7 +66,7 @@ const MUTATIONS: readonly Mutation[] = [
   {
     name: "fetch the blob before checking the advertised record CID against the selection",
     file: "src/xrpc.ts",
-    from: 'if (reply.delivery.cid !== selected) return failed("selection", "not-selected", body.length); // MUTATION:fetch-before-cid',
+    from: 'if (reply.delivery.cid !== selected.cid) return failed("selection", "not-selected", body.length); // MUTATION:fetch-before-cid',
     to: "",
     control: "a self-consistent descriptor with size 32770 and its own CID: no blob request",
   },
@@ -76,6 +76,48 @@ const MUTATIONS: readonly Mutation[] = [
     from: "const bytes = download.ok ? download.bytes : null; // MUTATION:reuse-download",
     to: "const bytes = download.ok ? download.bytes : ((downloadLog.find((d) => d.ok && d.cid === download.cid) as { bytes?: Uint8Array } | undefined)?.bytes ?? null);",
     control: "a failed download leaves Proof pending",
+  },
+  {
+    name: "allow a partial signed export",
+    file: "src/xrpc.ts",
+    from: 'else if (!Buffer.from(exported.bytes).equals(admitted.bytes)) exportStatus = "not-the-selection"; // MUTATION:partial-export',
+    to: 'else if (false) exportStatus = "not-the-selection";',
+    control: "A, P and P with its last bit flipped: K verified, author true, no signed export",
+  },
+  {
+    name: "ignore a gap",
+    file: "src/xrpc.ts",
+    from: 'if (gaps !== 0) exportStatus = "gaps"; // MUTATION:ignore-gap',
+    to: 'if (false) exportStatus = "gaps";',
+    control: "Proof, good Large and a failed second read of Large: one gap, no signed export",
+  },
+  {
+    name: "write Inline before checking Over",
+    file: "src/xrpc.ts",
+    from: 'if (refused !== null) return { status: "unavailable", ...refused, writes: [] }; // MUTATION:write-before-check',
+    to: 'if (refused !== null) { for (const m of planned) if (!("rawCid" in m)) await createRecord(port, session, m); return { status: "unavailable", ...refused, writes: [] }; }',
+    control: "[Inline, Maximum, Over] is unavailable before any request",
+  },
+  {
+    name: "give every download the full 8 MiB allowance",
+    file: "src/xrpc.ts",
+    from: "const ceiling = described.selected.size; // MUTATION:full-allowance",
+    to: "const ceiling = 8_388_608;",
+    control: "one byte over, separately chunked: transport failure, no follow-up",
+  },
+  {
+    name: "report any failed upload as a size refusal",
+    file: "src/xrpc.ts",
+    from: 'if (result.failure === "status" && result.status === 413 && result.body !== null) { // MUTATION:any-failure-is-size',
+    to: "if (true) {",
+    control: "a connection reset before any response is an interrupted upload, not a size refusal: no create",
+  },
+  {
+    name: "send a second getBlob",
+    file: "src/xrpc.ts",
+    from: "const download = await getBlob(port, did, rawCid(key), ceiling, described.selected.name); // MUTATION:second-getblob",
+    to: "await getBlob(port, did, rawCid(key), ceiling, described.selected.name); const download = await getBlob(port, did, rawCid(key), ceiling, described.selected.name);",
+    control: "a complete chunked Maximum passes with one getBlob and a ceiling of 8,388,608",
   },
 ];
 
@@ -110,15 +152,20 @@ function apply(dir: string, m: Mutation): void {
   writeFileSync(path, m.to.includes("__fixture") ? `import { checkFixture as __fixture } from "./fixture.ts";\n${mutated}` : mutated);
 }
 
-function controls(dir: string): { exit: number | null; failed: string[]; timedOut: boolean } {
+function controls(dir: string, target?: string) {
+  // A broad mutation can cause many unrelated failures with large binary diagnostics.
+  // Require a green full baseline, then exercise the designated counterexample in isolation.
+  const args = ["test/controls.sh"];
+  if (target !== undefined) args.push("--test-name-pattern=" + target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const run = spawnSync(
     "/bin/sh",
-    ["test/controls.sh"],
+    args,
     { cwd: dir, env: { PATH: process.env.PATH }, encoding: "utf8", timeout: TIMEOUT_MS,
       killSignal: "SIGKILL", maxBuffer: 16 * 1_048_576 },
   );
   const failed = [...run.stdout.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((m) => m[1]!.trim());
-  return { exit: run.status, failed, timedOut: run.error !== undefined };
+  const passed = [...run.stdout.matchAll(/^\s*ok \d+ - (.+)$/gm)].map((m) => m[1]!.trim());
+  return { exit: run.status, failed, passed, timedOut: run.error !== undefined };
 }
 
 const before = sourceDigest();
@@ -126,7 +173,7 @@ let ok = true;
 const baseline = copy();
 try {
   const result = controls(baseline);
-  const pass = result.exit === 0 && result.failed.length === 0;
+  const pass = result.exit === 0 && result.failed.length === 0 && MUTATIONS.every((m) => result.passed.includes(m.control));
   ok &&= pass;
   console.log(`baseline: ${pass ? "PASS" : "FAIL"} exit=${result.exit} failed=${JSON.stringify(result.failed)}`);
 } finally {
@@ -136,12 +183,12 @@ for (const m of MUTATIONS) {
   const dir = copy();
   try {
     apply(dir, m);
-    const result = controls(dir);
+    const result = controls(dir, m.control);
     const named = result.exit !== 0 && result.failed.includes(m.control);
     ok &&= named && !result.timedOut;
     console.log(
       `mutant "${m.name}": ${named ? "KILLED" : "SURVIVED"} exit=${result.exit} timedOut=${result.timedOut}\n` +
-        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery)/.test(f)).join(" | ")}`,
+        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads)/.test(f)).join(" | ")}`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

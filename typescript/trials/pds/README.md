@@ -1,12 +1,13 @@
-# Trials 2.5 and 2.6 · Recover signed claims through a disposable local PDS
+# Trials 2.5 to 2.7 · Recover signed claims through a disposable local PDS
 
-The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md)
-and [docs/alg2/2-6-signed-blob.md](../../../docs/alg2/2-6-signed-blob.md).
+The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md),
+[docs/alg2/2-6-signed-blob.md](../../../docs/alg2/2-6-signed-blob.md) and
+[docs/alg2/2-7-server-size.md](../../../docs/alg2/2-7-server-size.md).
 This private package runs separately from the witness and its CI.
 It imports the witness from `../../src`. The witness does not import it.
 
-One run writes P, then A, to a first repository, and A again to a
-second repository. Both repositories are on one unmodified
+Each run starts with the default upload limit. It writes P, then A,
+to a first repository, and A again to a second repository. Both repositories are on one unmodified
 @atproto/pds 0.7.1 on isolated loopback. The trial reads each record
 back with unauthenticated getRecord and recovers the 278-octet
 `claim.cbor` only from admitted reply bytes.
@@ -18,6 +19,20 @@ descriptor against the prepared record and only then creates the
 record. It reads the record without bytes (`blob-unavailable`), makes
 one unauthenticated getBlob for the raw CID that the key fixes and
 recovers the 32,970-octet file from the two admitted reads alone.
+
+Slice 2.7 adds a second setting to each run. It starts a fresh
+service with only `blobUploadLimit` raised to 8,388,608 and uses one
+account for Maximum. Both settings must pass. One selection writer
+prepares every member before any request. [Inline, Maximum, Over] is
+unavailable with zero requests, because the carrier cannot prepare the
+8,388,609 octets of Over. Under the default setting the writer sends
+[Inline, Maximum] as create, upload, and the service answers the
+8,388,608-octet upload with a complete HTTP 413, so Maximum gets no
+create and no read. Under the raised setting Maximum is uploaded,
+created, read and downloaded once. A recovery reports its sources,
+gaps, verified signers and author flag in every case, and exports a
+signed file only when every read succeeded and the export is exactly
+the distinct admitted members.
 The [run report](REPORT.md) holds the evidence.
 
 ## What this shows and what it does not
@@ -33,9 +48,9 @@ against a local control server.
 The trial does not show DID history, repository inclusion, recovery
 after a host outage or access by a live lab. Both repositories are on
 one host. The identity directory is a local stand-in. Inclusion stays
-`unproven` in every delivery. The blob selection does not vary the
-service's upload limit or media detection, and it does not test a
-re-upload, an occupied key or reconciliation.
+`unproven` in every delivery. The trial varies only the service's
+upload limit. It does not vary media detection, and it does not test a
+re-upload, an occupied key, reconciliation or a retry.
 
 ## Prerequisites
 
@@ -75,11 +90,12 @@ above, without the prebuild download. The protobufjs 7.6.6
 |---|---|
 | `npm run typecheck` | The trial-specific typecheck: `src/`, `test/` and the witness modules they import |
 | `npm test` | Both control tables on isolated loopback, both host refusals, and cleanup after timeouts, signals and a broken output pipe |
-| `npm run trial -- --runs 2` | Two independent runs from empty state. Add `--report <file>` for the full JSON |
-| `npm run mutations` | The seven named mutations, each in a disposable copy outside the repository |
+| `npm run trial -- --runs 2` | Two independent runs, each with the default and then the raised setting, every setting from empty state. Add `--report <file>` for the full JSON |
+| `npm run mutations` | All HTTP controls on a clean copy, then one named test for each of thirteen disposable mutants |
 
-`npm run trial` exits 0 only when every expected check ran and passed
-and every run cleaned up. `--hang --timeout-ms N` starts the services,
+`npm run trial` exits 0 only when both settings ran in every run, every
+expected check of each setting ran and passed, the requests after
+startup were exactly the expected ones, and every run cleaned up. `--hang --timeout-ms N` starts the services,
 holds them and lets the outer deadline kill the namespace. Use this
 only to test cleanup after a timeout or interruption.
 
@@ -92,8 +108,8 @@ temporary directory (mode 0700) and starts:
 unshare -Urn --fork --pid --kill-child -- /bin/sh -c '<ip> link set lo up && exec <node> inner.ts <dir>'
 ```
 
-The command has an empty environment. The limit of five minutes is
-enforced outside the namespace. At the limit the outer process sends
+The command has an empty environment. The limit of five minutes per setting
+is enforced outside the namespace. At the limit the outer process sends
 SIGTERM to unshare, then SIGKILL 5 seconds later. When unshare dies,
 `--kill-child` kills the first process of the namespace. The kernel
 then kills every other process in the PID namespace. After unshare
@@ -157,13 +173,30 @@ The 10-second deadline covers the entire request.
 getBlob is the one other response kind. Success requires HTTP 200 and
 a single Content-Type of exactly `application/octet-stream` with no
 parameter. Every getBlob body, an error body included, is bounded to
-32,769 octets inclusive: a declared length above it fails before the
-body is read, and each chunk is counted before it is kept. A transfer
+the selected member's exact length, inclusive: 32,769 octets for Large
+and 8,388,608 for Maximum, never more than 8,388,608 and never a length
+taken from a reply. A declared length above it fails before the body
+is read, and each chunk is counted before it is kept. A transfer
 failure (status, media type, coding, interruption or a limit) is kept
 apart from a completed body that fails the record check
 (`blob-mismatch`). The upload sends the member octets as
 `application/octet-stream` in the account's session. Its reply is a
 JSON reply under the 1 MiB limit.
+
+A server may answer an upload before it has read the body. A complete
+response decides the outcome even if the client could not finish
+sending. Only a complete HTTP 413 is a size refusal. A connection
+failure before a response head, or a response cut short, is an
+interrupted upload, never a size refusal. Neither is retried and
+neither allows a create. The request body length is what the client
+offered: it is not evidence of what a server that refuses early read.
+
+The transport logs each request when it starts and updates that entry
+when it finishes. It keeps the method, XRPC operation, member, whether
+it carried a session, status, outcome, octets offered and received,
+body ceiling and time. A refused head leaves the received body count
+unknown. The log excludes queries, tokens, passwords and bodies. A run compares the requests after
+startup with the exact expected list of its setting.
 
 The namespace isolates the network only. The processes can still
 read and write the owner's files.
@@ -178,6 +211,7 @@ the environment. The PDS process has an empty environment, except for
 | Setting | Value | Why |
 |---|---|---|
 | port | 2583 | Inside the namespace only |
+| blobUploadLimit | unset (5,242,880) in the default setting; 8,388,608 in the raised setting | The only difference between the two settings. describeServer reports the effective value. |
 | hostname | `pds.test` | Without dev mode, the service refuses a non-HTTPS public URL, and `localhost` gives `http://`. With `pds.test` the public URL is `https://pds.test`. No request goes to that URL. Handles end in `.pds.test`. |
 | dataDirectory, blobstoreDiskLocation | `<run>/pds`, `<run>/pds/blobs` | Disk storage, deleted with the run |
 | didPlcUrl | `http://127.0.0.1:2582` | The identity directory stand-in |
@@ -219,10 +253,11 @@ logged and ignored by the service.
 | `src/service.ts` | The PDS process |
 | `src/plc.ts` | The identity directory stand-in |
 | `src/http.ts` | The bounded transport of the HTTP boundary |
-| `src/xrpc.ts` | createAccount, createRecord, getRecord, uploadBlob, getBlob and explicit recovery |
-| `src/fixture.ts` | Checks the claim file, both prepared records, Large, Proof, Marked and the expected 2.6 file before any write |
+| `src/xrpc.ts` | createAccount, createRecord, getRecord, uploadBlob, getBlob, describeServer, the selection writer and explicit recovery |
+| `src/fixture.ts` | Checks the claim file, both prepared records, Large, Proof, Marked, the expected 2.6 file, and Inline, Maximum and Over before any write |
 | `src/witness.ts` | The only module that names the witness or the vectors by path |
 | `test/controls.test.ts`, `test/control.ts` | The 2.5 control table and the local server |
 | `test/blob.test.ts` | The 2.6 control table: upload descriptors, records before download, downloads, and failures after a recovery |
+| `test/size.test.ts` | The 2.7 control table: exact export, the selection writer, upload outcomes and Maximum downloads |
 | `test/isolation.test.ts` | Host refusals and cleanup after timeouts, signals or a broken output pipe |
-| `test/mutations.ts` | The seven named mutations |
+| `test/mutations.ts` | The thirteen named mutations |

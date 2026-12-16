@@ -1,7 +1,11 @@
 // The trial command: `npm run trial -- [--runs N] [--report <file>] [--timeout-ms N] [--hang]`.
 //
-// For each run, on the host: create a private temporary directory (mode 0700), start
-//   unshare -Urn --fork --pid --kill-child /bin/sh -c '<ip> link set lo up && exec <node> inner.ts <dir>'
+// Each run carries both settings of docs/alg2/2-7-server-size.md, default and then raised, each
+// from clean state in its own namespace and directory. The command passes only when every run
+// carried both settings and each passed. With --hang only the default setting starts.
+//
+// For each setting of each run, on the host: create a private temporary directory (mode 0700), start
+//   unshare -Urn --fork --pid --kill-child /bin/sh -c '<ip> link set lo up && exec <node> inner.ts <dir> <setting>'
 // with an empty environment, and enforce the run limit from outside the namespace: SIGTERM to
 // unshare at the deadline, SIGKILL five seconds later. --kill-child makes the kernel kill the
 // namespace's first process when unshare dies, and with it every process of the PID namespace.
@@ -67,8 +71,12 @@ function leftovers(dir: string): number[] {
   return found;
 }
 
+type Setting = "default" | "raised";
+const SETTINGS: readonly Setting[] = ["default", "raised"];
+
 interface RunResult {
   run: number;
+  setting: Setting;
   exit: number | null;
   signal: string | null;
   timedOut: boolean;
@@ -102,14 +110,14 @@ function output(text: string): Promise<boolean> {
   });
 }
 
-async function run(index: number, opts: Options, stop: AbortSignal): Promise<RunResult> {
+async function run(index: number, setting: Setting, opts: Options, stop: AbortSignal): Promise<RunResult> {
   if (IP === undefined) throw new Error("ip(8) not found");
   const dir = mkdtempSync(join(tmpdir(), "rhizomatic-pds-trial-"));
   const started = Date.now();
   const script = '"$0" link set lo up && exec "$1" --max-old-space-size=768 "$2" "$3" $4';
   const child = spawn(
     UNSHARE,
-    ["-Urn", "--fork", "--pid", "--kill-child", "--", "/bin/sh", "-c", script, IP, process.execPath, INNER, dir, opts.hang ? "--hang" : ""],
+    ["-Urn", "--fork", "--pid", "--kill-child", "--", "/bin/sh", "-c", script, IP, process.execPath, INNER, dir, opts.hang ? "--hang" : setting],
     { env: {}, stdio: ["ignore", "pipe", "pipe"] },
   );
   let stdout = "";
@@ -174,9 +182,11 @@ async function run(index: number, opts: Options, stop: AbortSignal): Promise<Run
       report = null;
     }
   }
-  const ok = !stop.aborted && exit === 0 && !timedOut && report?.["ok"] === true && removed && remaining.length === 0;
+  const ok =
+    !stop.aborted && exit === 0 && !timedOut && report?.["ok"] === true && report?.["setting"] === setting && removed && remaining.length === 0;
   return {
     run: index,
+    setting,
     exit,
     signal,
     timedOut,
@@ -192,10 +202,11 @@ async function run(index: number, opts: Options, stop: AbortSignal): Promise<Run
 }
 
 function summary(result: RunResult): string {
-  const r = result.report as { checks?: { name: string; ok: boolean; detail?: string }[]; failure?: string | null } | null;
+  const r = result.report as { checks?: { name: string; ok: boolean; detail?: string }[]; failure?: string | null; effectiveUploadLimit?: number | null } | null;
   const lines = [
-    `run ${result.run}: ${result.ok ? "PASS" : "FAIL"} exit=${result.exit} signal=${result.signal} timedOut=${result.timedOut} forced=${result.forced} hung=${result.hung} processesAtDeadline=${result.atDeadline} elapsedMs=${result.elapsedMs}`,
+    `run ${result.run} ${result.setting}: ${result.ok ? "PASS" : "FAIL"} exit=${result.exit} signal=${result.signal} timedOut=${result.timedOut} forced=${result.forced} hung=${result.hung} processesAtDeadline=${result.atDeadline} elapsedMs=${result.elapsedMs}`,
     `  cleanup: directory removed=${result.cleanup.removed} leftover processes=${result.cleanup.leftoverProcesses}`,
+    `  effective upload limit: ${r?.effectiveUploadLimit ?? "-"}`,
   ];
   for (const c of r?.checks ?? []) lines.push(`  ${c.ok ? "ok  " : "FAIL"} ${c.name}${c.detail ? ` (${c.detail})` : ""}`);
   if (r?.failure) lines.push(`  failure: ${r.failure}`);
@@ -223,15 +234,22 @@ async function main(): Promise<number> {
   for (const signal of signals) process.on(signal, interrupt);
   try {
     for (let i = 1; i <= opts.runs && !stop.signal.aborted; i += 1) {
-      const result = await run(i, opts, stop.signal);
-      results.push(result);
-      await output(`${summary(result)}\n`);
+      for (const setting of opts.hang ? SETTINGS.slice(0, 1) : SETTINGS) {
+        if (stop.signal.aborted) break;
+        const result = await run(i, setting, opts, stop.signal);
+        results.push(result);
+        await output(`${summary(result)}\n`);
+      }
     }
   } finally {
     for (const signal of signals) process.off(signal, interrupt);
   }
   if (opts.reportPath !== null) writeFileSync(opts.reportPath, `${JSON.stringify(results, null, 2)}\n`);
-  return !outputFailed && !stop.signal.aborted && results.every((r) => r.ok) ? 0 : 1;
+  // Both settings must have run, and passed, in every run.
+  const complete = Array.from({ length: opts.runs }, (_, i) =>
+    SETTINGS.every((setting) => results.some((r) => r.run === i + 1 && r.setting === setting && r.ok)),
+  ).every(Boolean);
+  return !outputFailed && !stop.signal.aborted && complete && results.every((r) => r.ok) ? 0 : 1;
 }
 
 process.exitCode = await main();

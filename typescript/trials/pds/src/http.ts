@@ -10,9 +10,21 @@
 //
 // Slice 2.6 (docs/alg2/2-6-signed-blob.md) adds one other response kind for com.atproto.sync.getBlob:
 // success is HTTP 200 with exactly application/octet-stream and no parameter, and every body,
-// including an error body, is bounded to MAX_BLOB_BODY octets inclusive. A request may also send
+// including an error body, is bounded to the request's own ceiling (2.7 below). A request may also send
 // raw octets as application/octet-stream (uploadBlob). The head, deadline and coding rules are
 // the same for both kinds.
+//
+// Slice 2.7 (docs/alg2/2-7-server-size.md): a getBlob request names its own inclusive body
+// ceiling, the selected member's exact length, at most MAX_BLOB_BODY. The ceiling never comes from
+// a reply. Every request is recorded once in requestLog: method, operation, member, status,
+// outcome and octet counts. No query, token, password or body is recorded.
+//
+// A server may answer before it has read the whole request body. A complete response decides the
+// outcome even if the request body could not be finished. A request-side failure before a
+// response head is a connection failure: no status, no body. `sent` is the request body length
+// this client offered. It is not evidence of how many octets a server read: a server that refuses
+// at the head can stop reading at any point, and this client cannot observe that. `received`
+// counts response body octets only. It stays null if the head is absent or rejected.
 
 import http from "node:http";
 
@@ -24,12 +36,12 @@ export const MAX_BODY = 1_048_576;
 export const MAX_HEADERS = 16_384;
 /** Absolute deadline per request in milliseconds. */
 export const DEADLINE_MS = 10_000;
-/** getBlob body ceiling in octets, inclusive: the one selected member of 2.6 is 32,769 octets. */
-export const MAX_BLOB_BODY = 32_769;
+/** The largest getBlob body ceiling a request may name, inclusive: chapter 17's largest blob member. */
+export const MAX_BLOB_BODY = 8_388_608;
 /** The only media type of a blob request body and a blob response, without parameters. */
 export const OCTET_STREAM = "application/octet-stream";
 
-/** What a response must be: a JSON reply (1 MiB), or blob octets (MAX_BLOB_BODY). */
+/** What a response must be: a JSON reply (1 MiB), or blob octets (the request's own ceiling). */
 export type Expect = "json" | "blob";
 
 /** Response metadata kept for the report. No body, no secret. */
@@ -72,9 +84,11 @@ export type Transport =
       /** A complete bounded body for a non-200 response, else null. */
       readonly body: Uint8Array | null;
       readonly sent: number;
-      /** Body octets received before the failure, when a response head arrived. */
+      /** Body octets received before failure, or null if body counting never started. */
       readonly received: number | null;
       readonly meta: Meta | null;
+      /** The socket error code for a connection failure (for example ECONNRESET or EPIPE), else null. */
+      readonly code: string | null;
     };
 
 export interface Request {
@@ -88,6 +102,10 @@ export interface Request {
   readonly bodyType?: "application/json" | typeof OCTET_STREAM;
   /** The response kind. Default json. */
   readonly expect?: Expect;
+  /** For expect blob only, and required there: the inclusive body ceiling, 0 to MAX_BLOB_BODY. */
+  readonly maxBody?: number;
+  /** The member this request carries or asks for, for the request log. */
+  readonly member?: string;
   /** A bearer token. Never logged. */
   readonly bearer?: string;
   /** Overrides for the controls only. */
@@ -106,11 +124,39 @@ export function blobMedia(value: string | undefined): boolean {
   return value !== undefined && value.toLowerCase() === OCTET_STREAM;
 }
 
+/** One entry of the request log: no query, token, password or body. */
+export interface Logged {
+  readonly method: "GET" | "POST";
+  /** The XRPC method name, without the query. */
+  readonly operation: string;
+  readonly member: string | null;
+  readonly authenticated: boolean;
+  /** The HTTP status of the response head, when one arrived. */
+  readonly status: number | null;
+  /** ok, or the transport failure. */
+  readonly outcome: "pending" | "ok" | TransportFailure;
+  /** Request body length offered by this client. */
+  readonly sent: number;
+  /** Response body octets received, or null if body counting never started. */
+  readonly received: number | null;
+  /** The inclusive response body ceiling of this request. */
+  readonly ceiling: number;
+  readonly ms: number;
+}
+
+/** Every request of this process, in order. Recovery never consults it. */
+export const requestLog: Logged[] = [];
+
 /** One bounded request. Never throws for a network or protocol fault: it reports a failure. */
 export function request(req: Request): Promise<Transport> {
   const sent = req.body?.length ?? 0;
   const blob = req.expect === "blob";
-  const maxBody = blob ? MAX_BLOB_BODY : MAX_BODY;
+  if (blob !== (req.maxBody !== undefined)) throw new TypeError("a blob request, and only a blob request, names its body ceiling");
+  if (blob && !(Number.isSafeInteger(req.maxBody) && req.maxBody! >= 0 && req.maxBody! <= MAX_BLOB_BODY)) {
+    throw new RangeError(`a blob ceiling is 0 to ${MAX_BLOB_BODY} octets`);
+  }
+  const maxBody = blob ? req.maxBody! : MAX_BODY;
+  const started = performance.now();
   const headers: Record<string, string> = {
     accept: blob ? OCTET_STREAM : "application/json",
     "accept-encoding": "identity",
@@ -127,16 +173,38 @@ export function request(req: Request): Promise<Transport> {
     let status: number | null = null;
     let meta: Meta | null = null;
     let received: number | null = null;
+    let code: string | null = null;
     const finish = (result: Transport): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       outgoing.destroy();
+      requestLog[index] = {
+        ...entry,
+        status: result.ok ? 200 : result.status,
+        outcome: result.ok ? "ok" : result.failure,
+        received: result.ok ? result.body.length : result.received,
+        ms: Math.round(performance.now() - started),
+      };
       resolve(result);
     };
     const fail = (failure: TransportFailure, body: Uint8Array | null = null): void =>
-      finish({ ok: false, failure, status, body, sent, received, meta });
+      finish({ ok: false, failure, status, body, sent, received, meta, code });
 
+    // Keep issue order, including any request still in flight at the final check.
+    const entry: Logged = {
+      method: req.method,
+      operation: req.path.slice("/xrpc/".length).split("?")[0]!,
+      member: req.member ?? null,
+      authenticated: req.bearer !== undefined,
+      status: null,
+      outcome: "pending",
+      sent,
+      received: null,
+      ceiling: maxBody,
+      ms: 0,
+    };
+    const index = requestLog.push(entry) - 1;
     const outgoing = http.request({
       host: LOOPBACK,
       port: req.port,
@@ -182,7 +250,12 @@ export function request(req: Request): Promise<Transport> {
     const timer = setTimeout(() => fail("deadline"), req.deadlineMs ?? DEADLINE_MS);
 
     outgoing.on("error", (error: NodeJS.ErrnoException) => {
-      fail(error.code === "HPE_HEADER_OVERFLOW" ? "header-overflow" : status === null ? "connection" : "incomplete");
+      if (error.code === "HPE_HEADER_OVERFLOW") return fail("header-overflow");
+      // After a response head, the response alone decides: a complete response stands even when
+      // the request body could not be finished, and an interrupted one fails as incomplete.
+      if (status !== null) return;
+      code = error.code ?? null;
+      fail("connection");
     });
     outgoing.on("response", (res) => {
       if (settled) return;

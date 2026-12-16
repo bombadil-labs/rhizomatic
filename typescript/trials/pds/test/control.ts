@@ -2,6 +2,10 @@
 // HTTP/1.1 responses. It stands in for nothing in the run: it exists only to supply the transport
 // and reply cases of the brief's control table through the same client code. Every request is
 // counted, so a test can show that no follow-up request was made.
+//
+// Slice 2.7: a route can be answered as soon as its request head arrives, before the body is read
+// (`early`). The server counts the body octets it actually read for each request, apart from the
+// length the request declared.
 
 import net from "node:net";
 
@@ -12,6 +16,15 @@ export interface Seen {
   /** An Authorization field was present. Its value is never kept. */
   readonly authorization: boolean;
   readonly contentType: string | null;
+  /** The declared Content-Length of the request body. */
+  readonly declared: number;
+  /** Request body octets this server actually read, updated while the socket delivers them. */
+  readonly read: { octets: number };
+}
+
+export interface ControlOptions {
+  /** Answer this request as soon as its head arrives, without waiting for the body. */
+  readonly early?: (method: string, path: string) => boolean;
 }
 
 /** Writes the response to the socket. May keep it open, drip, or close early. */
@@ -23,26 +36,40 @@ export interface Control {
   close(): Promise<void>;
 }
 
-export function startControl(respond: Responder): Promise<Control> {
+export function startControl(respond: Responder, options: ControlOptions = {}): Promise<Control> {
   const seen: Seen[] = [];
   const sockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => undefined);
-    let buffered = Buffer.alloc(0);
+    const pieces: Buffer[] = [];
+    let total = 0;
+    let required = 0;
     let handled = false;
+    let counter: { octets: number } | null = null;
     socket.on("data", (chunk: Buffer) => {
-      if (handled) return;
-      buffered = Buffer.concat([buffered, chunk]);
+      if (handled) {
+        if (counter !== null) counter.octets += chunk.length;
+        return;
+      }
+      // Parse the head once it arrives. Avoid copying the growing body on every chunk.
+      pieces.push(chunk);
+      total += chunk.length;
+      if (total < required) return;
+      const buffered = Buffer.concat(pieces, total);
       const end = buffered.indexOf("\r\n\r\n");
       if (end < 0) return;
       const head = buffered.subarray(0, end).toString("latin1").split("\r\n");
       const [method = "", path = ""] = head[0]!.split(" ");
       const lengthLine = head.find((line) => /^content-length:/i.test(line));
       const length = lengthLine === undefined ? 0 : Number(lengthLine.split(":")[1]);
-      if (buffered.length < end + 4 + length) return;
+      const early = options.early?.(method, path) ?? false;
+      required = end + 4 + length;
+      if (!early && total < required) return;
+      pieces.length = 0;
       handled = true;
+      counter = { octets: Math.min(buffered.length - end - 4, length) };
       const field = (name: string): string | null => {
         const line = head.find((l) => l.toLowerCase().startsWith(`${name}:`));
         return line === undefined ? null : line.slice(name.length + 1).trim();
@@ -53,6 +80,8 @@ export function startControl(respond: Responder): Promise<Control> {
         body: buffered.subarray(end + 4, end + 4 + length),
         authorization: field("authorization") !== null,
         contentType: field("content-type"),
+        declared: length,
+        read: counter,
       };
       seen.push(entry);
       respond(entry, socket);

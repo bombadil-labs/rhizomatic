@@ -1,4 +1,175 @@
-# Run report · trials 2.5 and 2.6
+# Run report · trials 2.5 to 2.7
+
+## 2.7 · Server size limits
+
+Opus 5.5 recorded these runs on 2026-12-16 on Linux (WSL2, kernel
+6.18). The base is `alg2` at `f6616856`. Versions, install, disk
+storage, namespace, identity stand-in, deadlines and secrets policy
+are those of 2.6. `npm ci --ignore-scripts` exited 0 with 404
+packages. better-sqlite3 was built offline as the README says, exit 0.
+`npm audit signatures` exited 0: 404 verified registry signatures and
+164 verified attestations. No new dependency and no witness change.
+The report holds no token, password, private key or raw account
+response. The DIDs belong to accounts destroyed with their runs.
+
+### The exact-export gap, before the fix
+
+On the landed code at `f6616856` a control served A, P and P with its
+last bit flipped. The flipped proof was admitted at its own key and
+CID. `recover` returned K, author true, gaps 0 and a **278-octet file
+equal to `claim.cbor`**: the smaller file stood for a three-member
+selection. The recovery now compares the 16 §3 export with the file
+of the distinct admitted members, octet for octet. It still reports
+the sources, gaps, verified signers and the author flag.
+
+| Selection (controls; rows 2 and 3 also from the service's own reads) | Gaps | Signers, author | Members | Export |
+|---|---|---|---|---|
+| A, P, P with its last bit flipped | 0 | K, true (1 verified, 1 failed) | 3 | none, `not-the-selection` |
+| A, P, Proof for Large | 0 | K, true | 3 | none, `not-the-selection` |
+| A, P, Large | 0 | K, true | 3 | none, `not-the-selection` |
+| A, P, A from the second repository | 0 | K, true | 2 (3 sources) | the exact 278 octets |
+| Proof, good Large, failed second read of Large | 1 | K, true | 2 | none, `gaps` |
+
+The good pair A, P, and Proof with good Large, still export.
+
+### Two settings, two runs each, from clean state
+
+`npm run trial -- --runs 2`: exit 0 in 11.2 s. Each run started the
+default setting, then the raised one, each in a fresh namespace and
+directory. All four passed and cleaned up: directory removed, no
+process left. The only difference between the settings is
+`blobUploadLimit` given to `envToCfg`. describeServer reported the
+effective limit: 5,242,880 by default, 8,388,608 raised.
+
+| Setting | Checks | Requests after startup | Elapsed, service start |
+|---|---|---|---|
+| default | 38: the 30 of 2.5 and 2.6, plus size fixture, effective limit, extra members, plan Over, create Inline, refuse Maximum, read Inline, requests | 19, exactly the expected list | 3.8 s, 2.8 s; then 2.5 s, 1.5 s |
+| raised | 15 | 6, exactly the expected list | 2.4 s, 1.5 s; then 2.3 s, 1.5 s |
+
+The size fixture matched every §5 value before any write: Inline
+(32,768 octets, record 32,809, `bafyreih2oyli…fhgmy`), Maximum
+(8,388,608, record 140, `bafyreiemklo3…prgen4`, raw
+`bafkreierzv7n…ldtt3nu`) and Over (8,388,609, Ref `e0a2f275…f9dbac`,
+a valid body that the carrier cannot prepare).
+
+The 2.7 requests, the same in both runs of each setting. Octets
+exclude headers and chunk framing. "Sent" is the request body this
+client offered, not what the server read.
+
+| Setting | Request | Status | Sent / received | Ceiling | Time |
+|---|---|---|---|---|---|
+| both | [Inline, Maximum, Over] through the writer | none sent | 0 / 0 | | |
+| both | describeServer | 200 | 0 / 140 | 1 MiB | 5–6 ms |
+| default | createRecord Inline (session) | 200, acknowledged | 43,916 / 335 | 1 MiB | 18 ms |
+| default | uploadBlob Maximum (session) | **413** `PayloadTooLarge`, "request entity too large" | 8,388,608 / 64 | 1 MiB | 3 ms |
+| default | getRecord Inline | 200, bytes equal Inline | 0 / 43,962 | 1 MiB | 3 ms |
+| raised | uploadBlob Maximum (session) | 200, descriptor matched | 8,388,608 / 156 | 1 MiB | 55–59 ms |
+| raised | createRecord Maximum (session) | 200, acknowledged | 358 / 335 | 1 MiB | 35–43 ms |
+| raised | getRecord Maximum | 200, `blob-unavailable` at the selected CID | 0 / 405 | 1 MiB | 5–6 ms |
+| raised | getBlob Maximum | 200, `application/octet-stream`, declared length | 0 / 8,388,608 | 8,388,608 | 30–31 ms |
+
+Outcomes of the default setting, kept apart:
+
+- **The server refused the upload.** A complete HTTP 413 with error
+  `PayloadTooLarge` under an effective limit of 5,242,880. The
+  service refuses at the declared length; how many octets it read is
+  unknown to the client.
+- **Upload interrupted:** not observed in either run.
+- **Over has no carrier record.** The writer sent nothing for
+  [Inline, Maximum, Over]. Maximum fits the carrier. The default
+  service refused its upload in the separate pair, so the client
+  made zero creates and zero reads for Maximum.
+- **Exact signed export unavailable.** Selecting A, P and Proof
+  for Large left K verified for A with zero gaps. The smaller file
+  would omit Proof. Inline on its own gave a body with no signer,
+  false author and zero gaps.
+
+Raised: the recheck admitted Maximum from that one download, SHA-256
+`91cd7ed0…ce7b6d`. The recovery reports the source DID, key, record
+CID and raw CID, a body, no signer, author false and no file. The
+upload reply was 156 octets with SHA-256 `08ea08b5…836215`, equal to
+the descriptor JSON in the order $type, ref, mimeType, size.
+
+Witness counters per run (`Work`). Default, all of 2.5 to 2.7:
+framed 17,602,140, copied 18,127,093, hashed 34,815,167, retained
+17,309,267, bodies 29, verifications 18. Raised: framed 50,365,882,
+copied 67,220,267, hashed 92,373,835, retained 42,020,451, bodies 5.
+These are linear in the 8 MiB members: the size fixture builds and
+checks Maximum and Over in every run.
+
+### Checks during review
+
+Astra changed the caller’s copy of Maximum while the Inline write
+was in flight. The server received the changed bytes. The writer now
+sends the owned snapshot it checked. A second test showed the
+transport recorded only completed requests. It now reserves an entry
+at dispatch so the final count includes pending requests. Both tests
+failed before the fixes and passed afterwards.
+
+Astra repeated both settings twice, independently reconstructed
+the Inline and Maximum record CIDs and matched all four getRecord
+reply hashes, the upload descriptor and the downloaded body digest.
+The report now distinguishes Over from a server refusal of Maximum
+and shows the export decision for the actual selected reads.
+
+### Controls, mutations and gates
+
+During review `npm run check` on Node 24.14.0 passed the typecheck,
+9 isolation tests and 92 HTTP tests. The 20 new controls of
+`test/size.test.ts` run through the trial's own client paths.
+
+| Control | Observed |
+|---|---|
+| [Inline, Maximum, Over] | `unavailable` at Over, 0 requests at the server and in the log |
+| [Inline, Maximum] | Exactly create, upload, create at the server; the server read all 8,388,608 octets |
+| Complete 413 after the body | `size-refused`, no create |
+| 413 when the head arrives, body unread, connection left open | `size-refused`, no create. Declared 8,388,608; the server read 65,288 in the recorded run. |
+| Reset before any response | `interrupted`, `connection`, ECONNRESET or EPIPE, no create |
+| 413 head with a body cut short, then a reset | `interrupted`, `incomplete`, no create |
+| HTTP 500 | `unresolved` transport, no create |
+| 413 then an immediate reset, 20 times | Each a complete 413 or an interruption, never a create. Here 20 complete 413s, 0 interruptions. |
+| Maximum chunked in 64 KiB pieces | Admitted, one getBlob, ceiling 8,388,608 |
+| Maximum plus one octet, declared or chunked | `declared-too-large`, `body-overflow`. No body, no follow-up. |
+| Maximum one octet short; one changed octet | `blob-mismatch`. No body, no follow-up. |
+| Large | Ceiling 32,769 octets; the 2.6 overflow controls pass unchanged |
+
+Opus ran all controls on each mutant in 5 min 19 s. On a repeat
+during review a worker reached about 5.5 GiB resident during the
+second-download mutation, despite the 512 MiB JavaScript heap limit.
+The runner now checks all controls on the baseline and requires each
+named test to pass there. Each disposable mutant then runs its own
+named test. Astra ran `npm run mutations` again. All 13 failed as
+expected, none timed out and the checkout was unchanged.
+
+Six mutations cover this slice.
+
+| Mutation | Named control that failed |
+|---|---|
+| Allow a partial signed export | A, P and P with its last bit flipped |
+| Ignore a gap | Proof, good Large and a failed second read of Large |
+| Write Inline before checking Over | [Inline, Maximum, Over] is unavailable before any request |
+| Give every download the full 8 MiB allowance | Large one byte over, separately chunked |
+| Report any failed upload as a size refusal | A connection reset before any response |
+| Send a second getBlob | A complete chunked Maximum passes with one getBlob |
+
+The witness (`typescript/`, ordinary `npm ci`, then `npm run check`)
+passed 626 tests on Node 24.0.0 and 24.14.0. The claim runner gave
+all 101 rows with exit 0 on both, byte-identical output (SHA-256
+`1a248a8d…e6433d`).
+
+### Limits
+
+- Fable's loopback probe lost 9 of 100 immediate refusals to a
+  connection failure. This machine showed none in 20, and the service
+  sent a complete 413 in both default runs. The race still
+  exists. The run fails rather than retries if a reset replaces the
+  413.
+- A reset can arrive after a complete 413. The client keeps the
+  complete response.
+- Inclusion stays `unproven`. Both settings use one host. Media
+  detection, earlier uploads, reconciliation and retries are not
+  tested.
+
 
 ## 2.6 · Signed claim with a blob
 

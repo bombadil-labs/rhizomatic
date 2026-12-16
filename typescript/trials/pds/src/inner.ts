@@ -1,21 +1,42 @@
 // One run of the trial inside the isolated namespace. outer.ts starts it as
-//   unshare -Urn --fork --pid --kill-child sh -c '<ip> link set lo up && exec node inner.ts <dir>'
+//   unshare -Urn --fork --pid --kill-child sh -c '<ip> link set lo up && exec node inner.ts <dir> <setting>'
 // with an empty environment. Run directly on the host, the network check fails and it exits 3
 // before starting any service.
 //
-// Order: the network check, the fixture check, fresh secrets, the identity directory stand-in,
-// the PDS, two accounts, then the selection of docs/alg2/2-5-local-pds.md steps 2–5 and the blob
-// selection of docs/alg2/2-6-signed-blob.md steps 1–4 in the first account. It prints
-// one line `REPORT <json>` with no secret in it and exits 0 only when every expected check ran
-// and passed.
+// The setting is `default` or `raised` (docs/alg2/2-7-server-size.md). The two differ only in
+// blobUploadLimit, which the raised setting gives to envToCfg as 8,388,608.
+//
+// Default order: the network check, the fixture checks, fresh secrets, the identity directory
+// stand-in, the PDS, the effective upload limit, two accounts, the selection of
+// docs/alg2/2-5-local-pds.md steps 2–5, the blob selection of docs/alg2/2-6-signed-blob.md steps
+// 1–4 in the first account, then the 2.7 selections: [Inline, Maximum, Over] refused before any
+// write, and [Inline, Maximum] with Maximum refused by the server's size limit.
+//
+// Raised order: the same checks before any write, one account, [Inline, Maximum, Over] refused
+// before any write, then [Maximum] written, its record read and one blob download.
+//
+// Each run prints one line `REPORT <json>` with no secret in it and exits 0 only when every
+// expected check of its setting ran and passed and the logged requests after startup are exactly
+// the expected ones.
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkBlobFixture, checkFixture, K, rawCid, type BlobFixture, type Fixture } from "./fixture.ts";
-import { request } from "./http.ts";
+import {
+  checkBlobFixture,
+  checkFixture,
+  checkSizeFixture,
+  DEFAULT_UPLOAD_LIMIT,
+  K,
+  RAISED_UPLOAD_LIMIT,
+  rawCid,
+  type BlobFixture,
+  type Fixture,
+  type SizeFixture,
+} from "./fixture.ts";
+import { request, requestLog, type Logged } from "./http.ts";
 import { checkIsolation } from "./isolation.ts";
 import { startDirectory, type Directory } from "./plc.ts";
 import { Work } from "./witness.ts";
@@ -24,12 +45,15 @@ import {
   createRecord,
   deliverBlob,
   describeBlob,
+  describeServer,
   downloadLog,
   fetchBlob,
   readRecord,
   recover,
+  selectBlob,
   strictCreate,
   uploadLog,
+  writeSelection,
   type Ack,
   type Read,
   type Recovery,
@@ -40,13 +64,19 @@ const PDS_PORT = 2583;
 const DIRECTORY_PORT = 2582;
 const STARTUP_MS = 60_000;
 const EXPECTED_STRICT = "Unknown lexicon type: pub.rhizomatic.object2p1";
+/** The error name of a 413 in the pinned @atproto/xrpc-server: XRPCError(ResponseType.PayloadTooLarge). */
+const EXPECTED_413 = "PayloadTooLarge";
 
-/** Every check a passing run must contain, in order. */
-export const EXPECTED_CHECKS = [
+export type Setting = "default" | "raised";
+
+/** Every check a passing default run must contain, in order: the 30 of 2.5 and 2.6, and 2.7's. */
+export const DEFAULT_CHECKS = [
   "isolation",
   "fixture",
   "blob fixture",
+  "size fixture",
   "health",
+  "effective limit",
   "accounts",
   "create P first",
   "read P first",
@@ -73,15 +103,42 @@ export const EXPECTED_CHECKS = [
   "reorder and repeat",
   "blob requests",
   "directory",
+  "extra members",
+  "plan Over",
+  "create Inline",
+  "refuse Maximum",
+  "read Inline",
+  "requests",
 ] as const;
 
-type CheckName = (typeof EXPECTED_CHECKS)[number];
+/** Every check a passing raised run must contain, in order. */
+export const RAISED_CHECKS = [
+  "isolation",
+  "fixture",
+  "blob fixture",
+  "size fixture",
+  "health",
+  "effective limit",
+  "accounts",
+  "plan Over",
+  "upload Maximum",
+  "create Maximum",
+  "describe Maximum",
+  "download Maximum",
+  "recover Maximum",
+  "directory",
+  "requests",
+] as const;
+
+type CheckName = (typeof DEFAULT_CHECKS)[number] | (typeof RAISED_CHECKS)[number];
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const same = (a: Uint8Array | null, b: Uint8Array): boolean => a !== null && Buffer.from(a).equals(b);
 
 const report: {
   ok: boolean;
+  setting: Setting | null;
+  effectiveUploadLimit: number | null;
   versions: Record<string, string>;
   settings: Record<string, unknown>;
   isolation: unknown;
@@ -92,10 +149,16 @@ const report: {
   recoveries: unknown[];
   strict: unknown;
   checks: { name: CheckName; ok: boolean; detail?: string }[];
+  /** The four outcomes of docs/alg2/2-7-server-size.md step 3, kept apart. */
+  outcomes: unknown[];
+  /** Every request after startup, as the transport logged it. */
+  requests: Logged[];
   work: unknown;
   failure: string | null;
 } = {
   ok: false,
+  setting: null,
+  effectiveUploadLimit: null,
   versions: {},
   settings: {},
   isolation: null,
@@ -106,6 +169,8 @@ const report: {
   recoveries: [],
   strict: null,
   checks: [],
+  outcomes: [],
+  requests: [],
   work: null,
   failure: null,
 };
@@ -127,7 +192,7 @@ function k256Hex(): string {
   return Buffer.from(d, "base64url").toString("hex").padStart(64, "0");
 }
 
-function startPds(dir: string): ChildProcess {
+function startPds(dir: string, setting: Setting): ChildProcess {
   const data = join(dir, "pds");
   mkdirSync(join(data, "blobs"), { recursive: true, mode: 0o700 });
   mkdirSync(join(dir, "tmp"), { recursive: true, mode: 0o700 });
@@ -139,6 +204,8 @@ function startPds(dir: string): ChildProcess {
     didPlcUrl: `http://127.0.0.1:${DIRECTORY_PORT}`,
     inviteRequired: false,
     crawlers: [],
+    // The only difference between the two settings.
+    ...(setting === "raised" ? { blobUploadLimit: RAISED_UPLOAD_LIMIT } : {}),
   };
   report.settings = { ...settings, dataDirectory: "<run>/pds", blobstoreDiskLocation: "<run>/pds/blobs", devMode: "unset (false)" };
   const secrets = {
@@ -211,25 +278,29 @@ function recoveryReport(label: string, recovery: Recovery): Recovery {
     body: recovery.body,
     signers: recovery.signers,
     author: recovery.author,
+    verified: recovery.verified,
+    failed: recovery.failed,
     pending: recovery.pending,
+    members: recovery.members,
+    exportStatus: recovery.exportStatus,
     file: recovery.file === null ? null : { octets: recovery.file.length, sha256: sha256(recovery.file) },
   });
   return recovery;
 }
 
-async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work): Promise<void> {
+async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work): Promise<{ p1: Read; a1: Read; a2: Read }> {
   const acked = (ack: Ack, member: { cid: string }): boolean => ack.status === "acknowledged" && ack.cid === member.cid;
   const exact = (r: Recovery): boolean => same(r.file, fx.claim) && r.signers.length === 1 && r.signers[0] === K && r.author === true;
 
   // Step 2–3: P first, read P before A exists.
   check("create P first", acked(ackReport("first", "P", await createRecord(PDS_PORT, alpha, fx.P)), fx.P));
-  const p1 = readReport("first", "P", await readRecord(PDS_PORT, alpha.did, fx.P.key, work));
+  const p1 = readReport("first", "P", await readRecord(PDS_PORT, alpha.did, fx.P.key, work, "P"));
   check("read P first", p1.ok && p1.kind === "proof" && p1.cid === fx.P.cid && same(p1.member, fx.P.bytes));
   const alone = recoveryReport("P@first", recover([p1], fx.A.key, work));
   check("recover P alone", !alone.body && alone.signers.length === 0 && alone.author === null && alone.pending === 1 && alone.file === null);
 
   check("create A first", acked(ackReport("first", "A", await createRecord(PDS_PORT, alpha, fx.A)), fx.A));
-  const a1 = readReport("first", "A", await readRecord(PDS_PORT, alpha.did, fx.A.key, work));
+  const a1 = readReport("first", "A", await readRecord(PDS_PORT, alpha.did, fx.A.key, work, "A"));
   check("read A first", a1.ok && a1.kind === "body" && a1.cid === fx.A.cid && same(a1.member, fx.A.bytes));
   const first = recoveryReport("P@first + A@first", recover([p1, a1], fx.A.key, work));
   check(
@@ -239,7 +310,7 @@ async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work):
 
   // Step 4: the repost of A in the second repository, fetched separately.
   check("create A second", acked(ackReport("second", "A", await createRecord(PDS_PORT, beta, fx.A)), fx.A));
-  const a2 = readReport("second", "A", await readRecord(PDS_PORT, beta.did, fx.A.key, work));
+  const a2 = readReport("second", "A", await readRecord(PDS_PORT, beta.did, fx.A.key, work, "A"));
   check("read A second", a2.ok && a2.kind === "body" && a2.cid === fx.A.cid && a2.did === beta.did);
   check(
     "identical A",
@@ -272,6 +343,7 @@ async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work):
     strict.httpStatus === 400 && strict.message === EXPECTED_STRICT,
     `${strict.httpStatus} ${strict.error} ${JSON.stringify(strict.message)}`,
   );
+  return { p1, a1, a2 };
 }
 
 /**
@@ -279,7 +351,7 @@ async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work):
  * Large, its check, one create, the record without bytes and one download. Every recovery uses
  * only admitted reads: never the upload, the prepared data, an earlier download or the expected file.
  */
-async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promise<void> {
+async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promise<{ proof: Read; large: Read }> {
   const exact = (r: Recovery): boolean =>
     same(r.file, bx.file) && r.signers.length === 1 && r.signers[0] === K && r.author === true;
   const pending = (r: Recovery): boolean =>
@@ -288,7 +360,7 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
   // Step 1: Proof, fetched before Large is uploaded. Proof alone is pending.
   const proofAck = ackReport("first", "Proof", await createRecord(PDS_PORT, alpha, bx.Proof));
   check("create Proof", proofAck.status === "acknowledged" && proofAck.cid === bx.Proof.cid);
-  const proof = readReport("first", "Proof", await readRecord(PDS_PORT, alpha.did, bx.Proof.key, work));
+  const proof = readReport("first", "Proof", await readRecord(PDS_PORT, alpha.did, bx.Proof.key, work, "Proof"));
   check("read Proof", proof.ok && proof.kind === "proof" && proof.cid === bx.Proof.cid && same(proof.member, bx.Proof.bytes));
   check("recover Proof alone", pending(recoveryReport("Proof@first", recover([proof], bx.Large.key, work))));
 
@@ -299,7 +371,7 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
   check(
     "upload Large",
     upload.status === "matched" && upload.sent === bx.Large.bytes.length,
-    upload.status === "matched" ? undefined : `${upload.status} ${upload.reason}`,
+    upload.status === "matched" ? undefined : `${upload.status} ${"reason" in upload ? upload.reason : upload.httpStatus}`,
   );
   const ack = delivery.ack === null ? null : ackReport("first", "Large", delivery.ack);
   check("create Large", ack !== null && ack.status === "acknowledged" && ack.cid === bx.Large.cid);
@@ -307,7 +379,7 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
   if (!report.checks.every((c) => c.ok)) throw new Error("Large was not delivered: no record read");
 
   // Step 3: the record without bytes: blob-unavailable at the selected CID. Proof stays pending.
-  const described = await describeBlob(PDS_PORT, alpha.did, bx.Large.key, bx.Large.cid, work);
+  const described = await describeBlob(PDS_PORT, alpha.did, bx.Large.key, selectBlob(bx.Large), work);
   blobRead("first", "Large", described.read);
   check(
     "describe Large",
@@ -354,10 +426,212 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
     uploadLog.length === 1 && downloadLog.length === 1,
     `uploads ${uploadLog.length}, downloads ${downloadLog.length}`,
   );
+  return { proof, large };
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Slice 2.7 (docs/alg2/2-7-server-size.md)
+
+/** One expected request after startup: method, operation, member, authenticated, status, outcome. */
+type Expected = readonly [Logged["method"], string, string | null, boolean, number, Logged["outcome"]];
+
+const REPO = "com.atproto.repo.";
+const ok = (method: Logged["method"], operation: string, member: string | null, authenticated: boolean): Expected =>
+  [method, operation, member, authenticated, 200, "ok"];
+
+/** The exact requests of a default run after startup, in order. */
+export const DEFAULT_REQUESTS: readonly Expected[] = [
+  ok("GET", "com.atproto.server.describeServer", null, false),
+  ok("POST", "com.atproto.server.createAccount", null, false),
+  ok("POST", "com.atproto.server.createAccount", null, false),
+  // 2.5
+  ok("POST", `${REPO}createRecord`, "P", true),
+  ok("GET", `${REPO}getRecord`, "P", false),
+  ok("POST", `${REPO}createRecord`, "A", true),
+  ok("GET", `${REPO}getRecord`, "A", false),
+  ok("POST", `${REPO}createRecord`, "A", true),
+  ok("GET", `${REPO}getRecord`, "A", false),
+  ["POST", `${REPO}createRecord`, "P", true, 400, "status"],
+  // 2.6
+  ok("POST", `${REPO}createRecord`, "Proof", true),
+  ok("GET", `${REPO}getRecord`, "Proof", false),
+  ok("POST", `${REPO}uploadBlob`, "Large", true),
+  ok("POST", `${REPO}createRecord`, "Large", true),
+  ok("GET", `${REPO}getRecord`, "Large", false),
+  ok("GET", "com.atproto.sync.getBlob", "Large", false),
+  // 2.7: [Inline, Maximum, Over] sends nothing. [Inline, Maximum]: create, refused upload, no create.
+  ok("POST", `${REPO}createRecord`, "Inline", true),
+  ["POST", `${REPO}uploadBlob`, "Maximum", true, 413, "status"],
+  ok("GET", `${REPO}getRecord`, "Inline", false),
+];
+
+/** The exact requests of a raised run after startup, in order. */
+export const RAISED_REQUESTS: readonly Expected[] = [
+  ok("GET", "com.atproto.server.describeServer", null, false),
+  ok("POST", "com.atproto.server.createAccount", null, false),
+  ok("POST", `${REPO}uploadBlob`, "Maximum", true),
+  ok("POST", `${REPO}createRecord`, "Maximum", true),
+  ok("GET", `${REPO}getRecord`, "Maximum", false),
+  ok("GET", "com.atproto.sync.getBlob", "Maximum", false),
+];
+
+const asExpected = (l: Logged): Expected => [l.method, l.operation, l.member, l.authenticated, l.status ?? -1, l.outcome];
+
+/** The planned selection [Inline, Maximum, Over]: unavailable before any request, in either setting. */
+async function planOver(sx: SizeFixture, alpha: Session, work: Work): Promise<void> {
+  const before = requestLog.length;
+  const plan = await writeSelection(PDS_PORT, alpha, [sx.Inline, sx.Maximum, sx.Over], work);
+  report.operations.push({ op: "writeSelection", repo: "first", selection: "Inline, Maximum, Over", status: plan.status, ...(plan.status === "unavailable" ? { member: plan.member, reason: plan.reason } : {}), requests: requestLog.length - before });
+  check(
+    "plan Over",
+    plan.status === "unavailable" && plan.member === "Over" && plan.reason === "unavailable" && plan.writes.length === 0 && requestLog.length === before,
+    `${plan.status}, ${requestLog.length - before} requests`,
+  );
+  if (plan.status === "unavailable" && plan.member === "Over") {
+    report.outcomes.push({ member: "Over", outcome: "no carrier record", reason: plan.reason, requests: requestLog.length - before });
+  }
+}
+
+/**
+ * The default setting: the exact-export guard on the service's own reads, the plan with Over, then
+ * [Inline, Maximum] through the same writer. Maximum must meet a complete HTTP 413 at the upload:
+ * no create and no read. A connection failure in its place fails the run; nothing is retried.
+ */
+async function sizeDefault(
+  fx: Fixture,
+  sx: SizeFixture,
+  reads: { p1: Read; a1: Read; a2: Read; proof: Read; large: Read },
+  alpha: Session,
+  limit: number | null,
+  work: Work,
+): Promise<void> {
+  // Rows 2 and 3 of "Keep the selection intact", from reads already made: no request.
+  const before = requestLog.length;
+  const withProof = recoveryReport("A@first + P@first + Proof@first", recover([reads.a1, reads.p1, reads.proof], fx.A.key, work));
+  const withLarge = recoveryReport("A@first + P@first + Large@first", recover([reads.a1, reads.p1, reads.large], fx.A.key, work));
+  const repost = recoveryReport("A@first + P@first + A@second", recover([reads.a1, reads.p1, reads.a2], fx.A.key, work));
+  const extra = (r: Recovery): boolean =>
+    r.file === null && r.exportStatus === "not-the-selection" && r.gaps === 0 && r.sources.length === 3 && r.members === 3 &&
+    r.signers.length === 1 && r.signers[0] === K && r.author === true;
+  check(
+    "extra members",
+    extra(withProof) && extra(withLarge) && same(repost.file, fx.claim) && repost.exportStatus === "exact" &&
+      repost.sources.length === 3 && repost.members === 2 && requestLog.length === before,
+  );
+
+  report.outcomes.push({
+    selection: "A@first + P@first + Proof@first",
+    outcome: withProof.file === null ? "exact signed export unavailable" : "exported",
+    gaps: withProof.gaps,
+    evidence: { body: withProof.body, signers: withProof.signers, author: withProof.author, exportStatus: withProof.exportStatus },
+  });
+
+  await planOver(sx, alpha, work);
+
+  const pair = await writeSelection(PDS_PORT, alpha, [sx.Inline, sx.Maximum], work);
+  const [inlineWrite, maximumWrite] = pair.writes;
+  const inlineAck = inlineWrite?.kind === "inline" ? ackReport("first", "Inline", inlineWrite.ack) : null;
+  check("create Inline", inlineAck !== null && inlineAck.status === "acknowledged" && inlineAck.cid === sx.Inline.cid);
+  const upload = maximumWrite?.kind === "blob" ? maximumWrite.delivery.upload : null;
+  if (upload !== null) report.operations.push({ op: "uploadBlob", repo: "first", member: "Maximum", ...upload });
+  const refused =
+    upload !== null && upload.status === "size-refused" && upload.error === EXPECTED_413 && upload.sent === sx.Maximum.bytes.length &&
+    maximumWrite?.kind === "blob" && maximumWrite.delivery.ack === null && pair.status === "stopped" && pair.writes.length === 2 &&
+    limit === DEFAULT_UPLOAD_LIMIT && limit < sx.Maximum.bytes.length;
+  check(
+    "refuse Maximum",
+    refused,
+    upload === null ? "no upload" : upload.status === "size-refused" ? `413 ${upload.error} limit ${limit}` : `${upload.status} ${"failure" in upload ? upload.failure : ""}`,
+  );
+  // Four outcomes, kept apart. Only a complete 413 establishes a server size limit.
+  if (upload?.status === "size-refused") {
+    report.outcomes.push({
+      member: "Maximum",
+      outcome: "server refused the upload",
+      httpStatus: upload.httpStatus,
+      error: upload.error,
+      message: upload.message,
+      effectiveUploadLimit: limit,
+      requestBodyOctets: upload.sent,
+      responseBodyOctets: upload.received,
+      octetsReadByServer: "unknown: the service refuses at the declared length and this client cannot observe what it read",
+    });
+  }
+  if (upload?.status === "interrupted") {
+    report.outcomes.push({ member: "Maximum", outcome: "upload interrupted", failure: upload.failure, code: upload.code, httpStatus: upload.httpStatus });
+  }
+
+  // Inline: one unauthenticated getRecord, the bytes from the reply, no blob operation.
+  const inline = readReport("first", "Inline", await readRecord(PDS_PORT, alpha.did, sx.Inline.key, work, "Inline"));
+  const alone = recoveryReport("Inline@first", recover([inline], sx.Inline.key, work));
+  check(
+    "read Inline",
+    inline.ok && inline.kind === "body" && inline.cid === sx.Inline.cid && inline.blob === null && same(inline.member, sx.Inline.bytes) &&
+      alone.body && alone.signers.length === 0 && alone.author === false && alone.file === null && alone.exportStatus === "no-author",
+  );
+}
+
+/** The raised setting: [Maximum] through the same writer, its record, then one download. */
+async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null, work: Work): Promise<void> {
+  await planOver(sx, alpha, work);
+  const written = await writeSelection(PDS_PORT, alpha, [sx.Maximum], work);
+  const write = written.writes[0];
+  const upload = write?.kind === "blob" ? write.delivery.upload : null;
+  if (upload !== null) report.operations.push({ op: "uploadBlob", repo: "first", member: "Maximum", ...upload });
+  check(
+    "upload Maximum",
+    upload !== null && upload.status === "matched" && upload.sent === sx.Maximum.bytes.length && limit === RAISED_UPLOAD_LIMIT,
+    upload === null ? "no upload" : `${upload.status} limit ${limit}`,
+  );
+  const ack = write?.kind === "blob" && write.delivery.ack !== null ? ackReport("first", "Maximum", write.delivery.ack) : null;
+  check("create Maximum", ack !== null && ack.status === "acknowledged" && ack.cid === sx.Maximum.cid && ack.uri === `at://${alpha.did}/pub.rhizomatic.object2p1/${sx.Maximum.key}` && written.status === "written");
+  if (!report.checks.every((c) => c.ok)) throw new Error("Maximum was not delivered: no record read");
+
+  const described = await describeBlob(PDS_PORT, alpha.did, sx.Maximum.key, selectBlob(sx.Maximum), work);
+  blobRead("first", "Maximum", described.read);
+  check(
+    "describe Maximum",
+    described.ok && described.delivery.cid === sx.Maximum.cid && described.delivery.did === alpha.did &&
+      !described.read.ok && described.read.reason === "blob-unavailable" && downloadLog.length === 0,
+  );
+  if (!described.ok || !report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no blob request");
+
+  const maximum = blobRead("first", "Maximum", await fetchBlob(PDS_PORT, described, work));
+  const download = downloadLog[0];
+  report.operations.push({
+    op: "getBlob",
+    repo: "first",
+    member: "Maximum",
+    ...(download === undefined
+      ? {}
+      : download.ok
+        ? { ok: true, did: download.did, cid: download.cid, octets: download.bytes.length, sha256: sha256(download.bytes), meta: download.meta }
+        : { ...download }),
+  });
+  check(
+    "download Maximum",
+    maximum.ok && maximum.kind === "body" && maximum.cid === sx.Maximum.cid && maximum.did === alpha.did && maximum.key === sx.Maximum.key &&
+      same(maximum.member, sx.Maximum.bytes) && maximum.blob !== null && maximum.blob.did === alpha.did &&
+      maximum.blob.cid === sx.Maximum.rawCid && maximum.blob.octets === 8_388_608 && maximum.inclusion === "unproven" && downloadLog.length === 1,
+  );
+  // A body alone: no signer, author false, no signed export. Sources keep DID, key, record CID and raw CID.
+  const r = recoveryReport("Maximum@first", recover([maximum], sx.Maximum.key, work));
+  check(
+    "recover Maximum",
+    r.body && r.signers.length === 0 && r.author === false && r.file === null && r.exportStatus === "no-author" && r.gaps === 0 &&
+      r.sources.length === 1 && r.sources[0]?.did === alpha.did && r.sources[0]?.key === sx.Maximum.key &&
+      r.sources[0]?.cid === sx.Maximum.cid && r.sources[0]?.blob?.cid === sx.Maximum.rawCid && r.sources[0]?.blob?.did === alpha.did,
+  );
 }
 
 async function main(): Promise<number> {
   const [dir, mode] = process.argv.slice(2);
+  const setting: Setting = mode === "raised" ? "raised" : "default";
+  report.setting = setting;
+  const expectedChecks: readonly string[] = setting === "raised" ? RAISED_CHECKS : DEFAULT_CHECKS;
+  const expectedRequests = setting === "raised" ? RAISED_REQUESTS : DEFAULT_REQUESTS;
+  let startup = 0;
   report.versions = {
     node: process.version,
     "@atproto/pds": version("../node_modules/@atproto/pds/package.json"),
@@ -371,8 +645,8 @@ async function main(): Promise<number> {
     report.failure = "network isolation check failed: no service started";
     return 3;
   }
-  if (dir === undefined) {
-    report.failure = "usage: inner.ts <private run directory>";
+  if (dir === undefined || (mode !== undefined && !["default", "raised", "--hang"].includes(mode))) {
+    report.failure = "usage: inner.ts <private run directory> [default | raised | --hang]";
     return 2;
   }
   const work = new Work();
@@ -383,34 +657,60 @@ async function main(): Promise<number> {
     check("fixture", true);
     const bx = checkBlobFixture(fx);
     check("blob fixture", true);
+    const sx = checkSizeFixture(fx);
+    check("size fixture", true);
     directory = await startDirectory(DIRECTORY_PORT);
-    child = startPds(dir);
+    child = startPds(dir, setting);
     report.startupMs = await waitHealthy(child);
     check("health", true);
+    startup = requestLog.length;
     if (mode === "--hang") {
       // For the timeout demonstration only: hold the services until the outer deadline.
       process.stdout.write("HANGING\n");
       await new Promise(() => undefined);
     }
+    // The service's own report of its effective upload limit.
+    const described = await describeServer(PDS_PORT);
+    report.effectiveUploadLimit = described.blobUploadLimit;
+    const limit = described.blobUploadLimit;
+    check(
+      "effective limit",
+      limit === (setting === "raised" ? RAISED_UPLOAD_LIMIT : DEFAULT_UPLOAD_LIMIT),
+      `blobUploadLimit ${limit}`,
+    );
     const alpha = await createAccount(PDS_PORT, "trialfirst");
-    const beta = await createAccount(PDS_PORT, "trialsecond");
-    report.accounts = [
-      { name: "first", did: alpha.did, handle: alpha.handle, sent: alpha.sent, received: alpha.received },
-      { name: "second", did: beta.did, handle: beta.handle, sent: beta.sent, received: beta.received },
-    ];
-    check("accounts", alpha.did !== beta.did && alpha.did.startsWith("did:plc:") && beta.did.startsWith("did:plc:"));
-    await scenario(fx, alpha, beta, work);
-    await blobScenario(bx, alpha, work);
-    report.directory = { ...directory.counts };
-    check("directory", directory.counts.accepted === 2 && directory.counts.refused === 0);
+    if (setting === "raised") {
+      report.accounts = [{ name: "first", did: alpha.did, handle: alpha.handle, sent: alpha.sent, received: alpha.received }];
+      check("accounts", alpha.did.startsWith("did:plc:"));
+      await sizeRaised(sx, alpha, limit, work);
+      report.directory = { ...directory.counts };
+      check("directory", directory.counts.accepted === 1 && directory.counts.refused === 0);
+    } else {
+      const beta = await createAccount(PDS_PORT, "trialsecond");
+      report.accounts = [
+        { name: "first", did: alpha.did, handle: alpha.handle, sent: alpha.sent, received: alpha.received },
+        { name: "second", did: beta.did, handle: beta.handle, sent: beta.sent, received: beta.received },
+      ];
+      check("accounts", alpha.did !== beta.did && alpha.did.startsWith("did:plc:") && beta.did.startsWith("did:plc:"));
+      const inline = await scenario(fx, alpha, beta, work);
+      const blob = await blobScenario(bx, alpha, work);
+      report.directory = { ...directory.counts };
+      check("directory", directory.counts.accepted === 2 && directory.counts.refused === 0);
+      await sizeDefault(fx, sx, { ...inline, ...blob }, alpha, limit, work);
+    }
+    // Every request after startup, exactly and in order.
+    const actual = requestLog.slice(startup).map(asExpected);
+    const matches = JSON.stringify(actual) === JSON.stringify(expectedRequests);
+    check("requests", matches, matches ? `${actual.length} requests` : `got ${JSON.stringify(actual)}`);
   } catch (error) {
     report.failure = error instanceof Error ? error.message : "unknown failure";
   } finally {
     await stop(child, directory);
     report.work = work.toJSON();
+    report.requests = requestLog.slice(startup);
   }
   const names = report.checks.map((c) => c.name).join("|");
-  report.ok = report.failure === null && names === EXPECTED_CHECKS.join("|") && report.checks.every((c) => c.ok);
+  report.ok = report.failure === null && names === expectedChecks.join("|") && report.checks.every((c) => c.ok);
   return report.ok ? 0 : 1;
 }
 

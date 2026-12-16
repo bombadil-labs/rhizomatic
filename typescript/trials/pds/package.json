@@ -2,7 +2,7 @@
   "name": "rhizomatic-alg2-pds-trial",
   "version": "0.0.0",
   "private": true,
-  "description": "Slices 2.5 and 2.6: recover signed claims through a disposable local PDS. Not a package and not a client API.",
+  "description": "Slices 2.5 to 2.7: recover signed claims through a disposable local PDS. Not a package and not a client API.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "engines": {

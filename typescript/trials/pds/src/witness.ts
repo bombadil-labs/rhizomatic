@@ -9,7 +9,7 @@ export const WITNESS_ROOT = new URL("../../../", import.meta.url);
 export { COLLECTION, type Delivery } from "../../../src/at.ts";
 export { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../../../src/at-json.ts";
 export { MAX_REPLY, readRecordReply } from "../../../src/at-reply.ts";
-export { encodeFile, exportClaim, readFile, receiveClaim, Work } from "../../../src/file.ts";
+export { encodeFile, exportClaim, inspectMember, readFile, receiveClaim, Work } from "../../../src/file.ts";
 export { verifyProof } from "../../../src/proof.ts";
 export { ExecutionLimit, sha256 } from "../../../src/assertion.ts";
 
