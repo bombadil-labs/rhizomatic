@@ -232,3 +232,28 @@ Standalone inspection keeps it with `invalid-encoding`. No valid
 member is asserted here. Each of /w=, /x==, /x and _w== gives
 `invalid-record`. In binary replace `41 ff` with `58 01 ff` and
 recompute the CID. Expect `invalid-record`.
+
+## 7. Media type at a fixed length
+
+Make B-marked from B in §2 as Marked was made from Large in §5.
+Replace the four x octets at offsets 128 through 131, zero based,
+with ASCII DICM. This is still a standalone Text value. All four
+members have 32,769 octets. Keep the carrier’s media type unchanged.
+
+| B-marked | Expected |
+|---|---|
+| Record key | `d5eb71e67b9621d9490ef59475ca687c437fc69e239d3c76f33c3f15469c0033` |
+| Raw CID | `bafkreigv5ny6m64wehmusdxvsr24u2d4in74nhrdtu6hn4z4h4kunhaagm` |
+| Record CID | `bafyreif2sf5scjot6tbcwcnyiikz36mnbnf52fhtmlkjizpvyhxn7orxw4` |
+
+Astra constructed the two Text values from the literal header in
+§2. SHA-256 and base32 gave the keys and raw CIDs. Replacing just
+the 32 digest octets in B’s 138-octet record gave the new record CID.
+
+For either marked member, a descriptor returned by a host with
+`application/dicom` instead of `application/octet-stream` makes that
+delivery unavailable. Do not create a record from it. If supplied
+as part of a candidate record, this change gives `invalid-record`
+at chapter 17 §3 step 2. The original member remains valid. Another
+host returning the exact descriptor permits the normal create step.
+A matching upload reply alone establishes no record or signer.

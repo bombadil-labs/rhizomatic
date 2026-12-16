@@ -24,6 +24,7 @@ server’s upload limit. A failed extra proof now blocks the selected
 export while leaving the verified signer visible. Next, hold size
 fixed. Can a server change the media type or remember a different
 one from an earlier upload?
+[2.8 · Media handling](docs/alg2/2-8-media.md) awaits design review.
 
 ## Units and slices
 
