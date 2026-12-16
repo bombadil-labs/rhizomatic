@@ -1,6 +1,6 @@
 # 2.9 · Did the inline write reach the repository?
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Landed in [PR #291](https://github.com/bombadil-labs/rhizomatic/pull/291) · historical brief** of [unit 2](atproto.md#unit-2). One private trial PR.
 A publisher loses a create response. Another attempt finds the key
 occupied. Can each recover the exact signed claim without replacing a
 record or borrowing evidence from the other attempt?

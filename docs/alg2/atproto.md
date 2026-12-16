@@ -121,13 +121,16 @@ earlier pending upload had used application/pdf. Keep both
 outcomes as controls. Retain the observed type separately from
 the writer’s decision.
 
-First exercise uncertain creates and occupied keys with A and P.
-An exact read can settle a delivery even if the writer never saw
-the acknowledgment. A RecordNotFound response cannot authorize
-another write. Keep a changed occupant separate from a failed read.
+The first publisher recovered A after a withheld acknowledgment.
+Another create at the same key returned 500. Each publisher needed
+its own exact read. A RecordNotFound response cannot authorize
+another write. A changed occupant blocks a retry.
 
-Then exercise an unavailable blob with an intact record. Check
-continuing authority, an authorized re-upload and a fresh read.
+For an intact record with an unavailable blob, check continuing
+authority and repeat only the upload of the identical member.
+Require a fresh record and download to show recovery. Separate a
+successful upload from restored access and keep past deliveries
+available for historical questions.
 The disk-backed service did not redirect. Keep the isolated
 redirect control from 2.6.
 

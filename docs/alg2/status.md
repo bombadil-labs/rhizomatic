@@ -1346,3 +1346,39 @@ boundary and a complete 500 InternalServerError. That response is
 a prediction from the locked source. The experiment must report a
 difference. Keep the HTTP status and XRPC error on failed reads
 without inferring vacancy from either.
+
+## 2.9 · Two attempts, two independent reads
+
+[PR #291](https://github.com/bombadil-labs/rhizomatic/pull/291)
+merged as `bdf475ee`. Opus 5.5 extended the [local trial](../../typescript/trials/pds/REPORT.md).
+The first publisher lost a matching acknowledgment at the client
+boundary. The second tried the same create after a stipulated
+earlier dispatch and vacancy. The service returned a complete 500
+InternalServerError. That error alone establishes no occupancy.
+Each fresh read of A independently gave the 278-octet file and K
+with the earlier P. The six additional requests sent 1,104 body
+octets and received 1,979. Both publishers used one local session.
+Inclusion remains unproven.
+
+Astra reproduced a concurrent double retry, a borrowed settlement,
+a repeated retry and changed bytes during a delayed send. The fix
+binds one observation to its attempt, consumes the retry before
+dispatch and preserves the exact bytes. Fable 5.2 gave MERGE on
+`78589732` after repeating the trial and racing two publishers against
+a control store. Both settings ran twice with 25 and 12 requests.
+All 9 isolation tests, 151 HTTP controls and 19 mutations passed.
+Both witness runtimes passed 626 tests and agreed on all 101 rows.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49739230030/job/153223665388).
+The three 2.8 reporting defects are fixed.
+
+**What changes next.** The inline trial takes one read per attempt.
+Fable showed that a later standalone read can settle while the old
+retry remains usable. A throwing resolver loses the returned attempt,
+so the binding must signal failure with null. A wrong session consumes
+the retry. Current removal and permission premises must reach dispatch.
+Revisit these limits before generalizing retries. Keep the next
+[partial transfer case](inventory.md) separate. Repairing a blob
+never needs a create or vacancy. The locked server updates a temporary
+key only while a blob is pending. Even a matching re-upload might
+leave a missing permanent file unavailable. Test that prediction
+and distinguish the server outcome from the reader’s success rule.
