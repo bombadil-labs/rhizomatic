@@ -172,3 +172,61 @@ Explicit None, 119 octets
 Digest `50af56825936c0ad27f8a7b67afb18752dd83c203771f2ba1929a6711367073a`.
 A key with context Some("c") would have the second schema too. It would have the same empty
 result digest as explicit None, and a distinct request.
+
+## 7. Whole mapping keys
+
+Use [the keys m, n, p, b, r and t](values.md#whole-mapping-keys).
+An author supplies n, m, p, m. A reader receives the set p, m, n.
+The field order is context, filing, role. The first context is None.
+The other two are Some with a Text payload. The type occupies 33
+octets. The three rows occupy 18, 23 and 23 octets respectively.
+
+The complete set occupies 127 octets.
+
+```text
+85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31
+82 0d 82 0e 83
+82 67 636f6e74657874 82 0b 02
+82 66 66696c696e67 02
+82 64 726f6c65 02
+83
+83 80 67 7375626a656374 67 76657264696374
+83 81 65 6275696c64 67 7375626a656374 66 737461747573
+83 81 64 6465736b 67 7375626a656374 67 76657264696374
+```
+
+Digest `3156de081dfa1db59f2efc72f75f695d83a60c9178b3f8c41236ce476a017f5e`.
+
+Replace the payload, starting at zero-based offset 62, with `80`.
+The empty set of that type has 63 octets and digest
+`41b62c88493db33f5e435154cdba25404a983f07acba640f084da4dc7eb0aaa2`.
+With the same schema, b, r and t miss in both sets. Expecting a
+schema with plain Text context gives `type-mismatch` on either item.
+
+Start from the nonempty item for each edit. Keep the framing valid.
+
+| Change on receipt | Outcome |
+|---|---|
+| Swap the last two rows | invalid-value |
+| Append the last row again and increase the payload count to four | invalid-value |
+| Supply all four original rows in input order, with payload count four | invalid-value |
+| Exchange filing and role in the schema and in every row | invalid-value |
+| Supply a different expected type and repeat the last row as above | invalid-value |
+
+## 8. Order within order
+
+Use the 29-octet prefix from §1. Each row gives the remaining two
+items. The first set contains {"aa", "z"} and {"b"} in that order.
+At both levels a shorter CBOR item sorts later in the value order.
+
+| Suffix | Result |
+|---|---|
+| 82 0d 82 0d 02 82 82 62 6161 61 7a 81 61 62 | Accepted |
+| 82 0d 82 0d 02 82 81 61 62 82 62 6161 61 7a | invalid-value, outer order |
+| 82 0d 82 0d 02 82 82 61 7a 62 6161 81 61 62 | invalid-value, inner order |
+| 82 0d 82 0d 02 82 82 62 6161 62 6161 81 61 62 | invalid-value, inner repeat |
+
+The accepted standalone value occupies 44 octets and has digest
+`ce163a1f1498a695c05120dbfd05121c3debed41b65d181fe5784360858e7e7f`.
+For an embedded pair replace the full prefix with `82`. All four
+schema and payload decisions stay the same.

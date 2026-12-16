@@ -1485,3 +1485,18 @@ hashed. Defer enabling new member domains in files and AT to
 Unit 4’s export work. The claim runner has its own narrow vocabulary
 and several existing tests explicitly require a capability stop.
 Revisit those tests and the typed AT boundary cases together.
+
+## 3.2 · Proposed typed bytes
+
+Astra derived the [mapping and nested set cases](../../vectors/alg2/typed-bytes.md#7-whole-mapping-keys)
+from chapter 05 and the chapter 01 examples. A scratch Python
+encoder using literal type codes, restricted CBOR heads and hashlib
+reproduced the seven earlier standalone examples and ten pairs.
+The mapping schema takes 33 octets after the 29-octet prefix.
+The array head and three rows add 65 octets. The empty payload
+adds just one. No witness supplied an expected result.
+
+The [proposed brief](3-2-typed-bytes.md) uses a 16 MiB local item
+limit. This leaves room for chapter 17’s over-carrier case and
+makes output expansion testable without approaching a host limit.
+The separate member dispatch work remains open.
