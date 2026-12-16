@@ -19,7 +19,7 @@ import {
 import { decodeRequest, encodeRequest, type IndexName, type Request, RequestWork } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  checkExpression, checkOperation, encodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation,
+  buildReports, readTextNames, checkExpression, checkOperation, encodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation,
   type Value, ValueWork, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import {
@@ -674,6 +674,41 @@ describe("indexes, schemas and names", () => {
 
 describe("misuse", () => {
   const two = () => passed([covered(QD, "02", null).demand, covered(QD, "02", null).demand]);
+
+  test("the report builder cannot add a 129th type level even on an empty Set", () => {
+    // The field type can have 126 levels under the record and Set. The standalone
+    // builder also accepts checked Sets that are deeper than any legal probe key.
+    let type: ValueType = TEXT;
+    for (let level = 1; level < 126; level++) type = { kind: "list", of: type };
+    const meter = new ValueWork();
+    const names = readTextNames(["L"], meter, new DemandsWork(meter).probe);
+    const build = (t: ValueType) => buildReports(keys(t, []), names, new Uint8Array(), meter);
+    const fit = inspectValue(build(type).value);
+    assert.ok(makeValue(fit.type, fit.value).ok);
+    assert.throws(() => build({ kind: "list", of: type }), ExecutionLimit);
+  });
+
+  test("the builder bounds the product before copying codes and checks their actual extent", () => {
+    const m = new DemandsWork();
+    const slot = readTextNames(["L"], m.value, m.probe);
+    const build = (k: Value, codes: Uint8Array) => buildReports(k, slot, codes, m.value);
+    const huge = keys(TEXT, Array.from({ length: 1_025 }, (_, i) => ({ kind: "text", value: String(i) })));
+    assert.throws(() => build(huge, new Uint8Array()), ExecutionLimit);
+    const disguised = Object.defineProperty(new Uint8Array(0), "length", { value: 1 });
+    assert.throws(() => build(KD(), disguised), TypeError);
+    for (const bad of [3, 7, 8, 255]) assert.throws(() => build(KD(), Uint8Array.of(bad)), TypeError);
+  });
+
+  test("name work includes the prefix and duplicate comparison on a refused slot", () => {
+    const m = new DemandsWork();
+    const prefix = "é".repeat(100);
+    const before = m.value.octets;
+    assert.throws(() => assembleReports("body", keys(SCHEMA.ref, []), [prefix, prefix], passed([]), m), TypeError);
+    assert.equal(m.probe.names, 2);
+    assert.equal(m.probe.nameComparisons, 2);
+    // Two 200-octet names read once, then compared in the sort and the duplicate check.
+    assert.ok(m.value.octets - before >= 1_200);
+  });
 
   test("forged handles and meter throw TypeError", () => {
     const d = two();

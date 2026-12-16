@@ -1,6 +1,11 @@
 // Counts for probe report relations (docs/alg2/3-22-probe.md). The assembly itself is in
 // ../probe.ts. Only the assembly writes these counts; no decision reads them.
 
+import { LIMITS } from "./totals.ts";
+
+/** Both the name count and the number of reports must fit the comparison ceiling. */
+export const MAX_REPORTS = LIMITS.demands;
+
 export class ProbeWork {
   #calls = 0;
   #names = 0;
@@ -12,7 +17,7 @@ export class ProbeWork {
   #nodes = 0;
   #retained = 0;
 
-  /** Assembly calls that reached the names, successful or not. */
+  /** Assembly calls with genuine input handles and meter. */
   get calls() { return this.#calls; }
   /** Component names read and checked as Text. */
   get names() { return this.#names; }
@@ -47,7 +52,8 @@ export class ProbeWork {
 
   // Private fields throughout: a caller can shadow the public getters.
   static call(m: ProbeWork): void { m.#calls++; }
-  static names(m: ProbeWork, n: number, comparisons: number): void { m.#names += n; m.#nameComparisons += comparisons; }
+  static readName(m: ProbeWork): void { m.#names++; }
+  static compare(m: ProbeWork): void { m.#nameComparisons++; }
   static position(m: ProbeWork): void { m.#positions++; }
   static keyCheck(m: ProbeWork): void { m.#keyChecks++; }
   static scopeCheck(m: ProbeWork): void { m.#scopeChecks++; }

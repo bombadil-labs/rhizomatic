@@ -15,6 +15,7 @@
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
+import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 import { ExecutionLimit, framed, Unimplemented, Work } from "./restricted.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
@@ -4647,7 +4648,7 @@ function collect(
 // ---------------------------------------------------------------------------------------------
 // Probe report relations (spec/alg2/04-coverage.md §4, docs/alg2/3-22-probe.md)
 //
-// Three checked pieces for the private assembly in ./internal/probe.ts. TextNames reads one
+// Three checked pieces for the private assembly in ./probe.ts. TextNames reads one
 // caller sequence of component names, checks each as Text and proves them distinct by one sort.
 // sameElement compares a checked value with one element of a checked Set. buildReports forms the
 // report Set from a checked key Set, sealed TextNames and one small code per demand. Each returns
@@ -4665,10 +4666,12 @@ let createNames: (names: readonly string[], order: readonly number[]) => TextNam
 export class TextNames {
   readonly #names: readonly string[];
   readonly #order: readonly number[];
+  readonly length: number;
   private constructor(token: typeof sealedNames, names: readonly string[], order: readonly number[]) {
     if (token !== sealedNames) throw new TypeError("use readTextNames to obtain TextNames");
     this.#names = names;
     this.#order = order;
+    this.length = names.length;
     Object.freeze(this);
   }
   static {
@@ -4680,20 +4683,20 @@ export class TextNames {
   }
 }
 
-/** The names in slot order: an immutable array of immutable strings. */
-export function textNames(names: TextNames): readonly string[] {
-  return openNames(names).names;
+/** A fresh copy of the names in slot order. */
+export function textNames(names: TextNames): string[] {
+  return [...openNames(names).names];
 }
 
 /**
  * Reads one caller sequence of component names (docs/alg2/3-22-probe.md). The length is read
  * once: anything but an array, an invalid length or zero names throws TypeError, and more than
- * `limit` throws ExecutionLimit before any entry is read. Then each entry once, in sequence: a
+ * MAX_REPORTS throws ExecutionLimit before any entry is read. Then each entry once, in sequence: a
  * hole, a non-string or an unpaired surrogate throws TypeError. Each name charges its UTF-8
  * octets. After reading, one merge sort of the ordinals in Text order and one pass over adjacent
- * pairs; an equal pair throws TypeError. `compared` counts the whole name comparisons.
+ * pairs; an equal pair throws TypeError.
  */
-export function readTextNames(input: unknown, limit: number, meter: ValueWork): { readonly names: TextNames; readonly compared: number } {
+export function readTextNames(input: unknown, meter: ValueWork, work: ProbeWork): TextNames {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (!Array.isArray(input)) throw new TypeError("the component names must be an array");
   const count: unknown = input.length;
@@ -4701,7 +4704,7 @@ export function readTextNames(input: unknown, limit: number, meter: ValueWork): 
     throw new TypeError("invalid array length");
   }
   if (count === 0) throw new TypeError("a slot names at least one component");
-  if (count > limit) throw new ExecutionLimit(`a slot has more than ${limit} components`);
+  if (count > MAX_REPORTS) throw new ExecutionLimit(`a slot has more than ${MAX_REPORTS} components`);
   const b = new Build(meter);
   const names: string[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -4709,14 +4712,14 @@ export function readTextNames(input: unknown, limit: number, meter: ValueWork): 
     const name: unknown = input[i];
     try {
       names.push(b.text(name));
+      ProbeWork.readName(work);
     } catch (error) {
       if (error instanceof Invalid) throw new TypeError("a component name must be well-formed Text");
       throw error;
     }
   }
-  let compared = 0;
   const compare = (x: number, y: number) => {
-    compared += 1;
+    ProbeWork.compare(work);
     ValueWork.comparison(meter);
     return compareText(meter, names[x]!, names[y]!);
   };
@@ -4724,7 +4727,7 @@ export function readTextNames(input: unknown, limit: number, meter: ValueWork): 
   for (let t = 1; t < count; t += 1) {
     if (compare(order[t - 1]!, order[t]!) === 0) throw new TypeError("component names must be distinct");
   }
-  return { names: createNames(Object.freeze(names), Object.freeze(order)), compared };
+  return createNames(Object.freeze(names), Object.freeze(order));
 }
 
 /** The number of elements of a checked Set. Anything else throws TypeError. */
@@ -4783,13 +4786,19 @@ export function buildReports(
   const items = s.payload as readonly P[];
   const k = items.length;
   const c = n.names.length;
-  if (!isUint8Array(supplied)) throw new TypeError("one code per demand");
-  const codes = new Uint8Array(supplied); // our own copy: validated once, read later
-  if (codes.length !== k * c) throw new TypeError("one code per demand");
+  // This helper is callable on its own. Bound the copy by the real view length and
+  // check the extra type level even for Sets outside the seven index schemas.
+  if (k * c > MAX_REPORTS) throw new ExecutionLimit(`a probe reports more than ${MAX_REPORTS} demands`);
+  if (!isUint8Array(supplied) || Reflect.get(Uint8Array.prototype, "length", supplied) !== k * c) {
+    throw new TypeError("one code per demand");
+  }
+  const codes = new Uint8Array(k * c);
+  codes.set(supplied);
   for (let d = 0; d < codes.length; d += 1) {
     if ((codes[d]! & 3) > 2 || codes[d]! > 6) throw new TypeError("an invalid report code");
   }
   const ty = reportType(keyTy);
+  if (typeLevels(ty) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
   let perComponent = 0;
   for (const key of items) perComponent += 4 + payloadNodes(keyTy, key);
   const nodes = typeNodes(ty) + 1 + c * perComponent;

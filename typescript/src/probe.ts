@@ -20,18 +20,15 @@
 // names, or more than 1,024 demands in k × c, throws ExecutionLimit with no run. A bad result
 // position throws RangeError. Host exceptions propagate unchanged.
 
-import { demandAt, demandCount, DEMAND_LIMITS, DemandsWork, isDemands, type Demands } from "./demands.ts";
+import { demandAt, demandCount, DemandsWork, isDemands, type Demands } from "./demands.ts";
 import { coverageReport } from "./internal/decisions.ts";
-import { ProbeWork } from "./internal/probe.ts";
+import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 import { ResponseWork } from "./internal/response.ts";
 import { ExecutionLimit } from "./restricted.ts";
 import { hasKeySetType, requestQuestion, RequestWork, sameScope, type IndexName, type Request } from "./request.ts";
 import { buildReports, isValue, readTextNames, sameElement, setSize, textNames, type TextNames, type Value } from "./value.ts";
 
-export { ProbeWork } from "./internal/probe.ts";
-
-/** The local ceiling on the names of one slot and on k × c, inclusive: the 3.20 demand ceiling. */
-export const MAX_REPORTS = DEMAND_LIMITS.demands;
+export { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 
 interface State {
   readonly index: IndexName;
@@ -127,10 +124,8 @@ export function assembleReports(
   if (!hasKeySetType(index, keys, vw)) throw new TypeError("the keys must be a Set of an exact key schema of the index");
 
   // The names: the ceiling before any entry, then each entry once, then distinctness.
-  const read = readTextNames(names, MAX_REPORTS, vw);
-  const slot = read.names;
-  const c = textNames(slot).length;
-  ProbeWork.names(pw, c, read.compared);
+  const slot = readTextNames(names, vw, pw);
+  const c = slot.length;
 
   // The product before any allocation by it, then the count.
   const k = setSize(keys);
@@ -180,7 +175,7 @@ export function inspectReports(reports: ProbeReports): ReportsFields {
   return {
     index: s.index,
     keys: s.keys,
-    names: [...textNames(s.names)],
+    names: textNames(s.names),
     demands: s.demands,
     value: s.value,
     rows: s.links.length,
