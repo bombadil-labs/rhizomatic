@@ -1684,6 +1684,7 @@ export class ExpressionWork {
   #declarationNodes = 0;
   #inferredNodes = 0;
   #constructedNodes = 0;
+  #pairs = 0;
 
   constructor(values: ValueWork = new ValueWork()) {
     if (!(values instanceof ValueWork)) throw new TypeError("an ExpressionWork needs a ValueWork");
@@ -1708,6 +1709,9 @@ export class ExpressionWork {
   /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
    * injected Targets, Some and None. */
   get constructedNodes() { return this.#constructedNodes; }
+  /** Pairs a join has formed, each counted as it is built, including in a run that then stops.
+   * A join that stops at its size bound forms none. */
+  get pairs() { return this.#pairs; }
 
   toJSON() {
     return {
@@ -1717,6 +1721,7 @@ export class ExpressionWork {
       declarationNodes: this.#declarationNodes,
       inferredNodes: this.#inferredNodes,
       constructedNodes: this.#constructedNodes,
+      pairs: this.#pairs,
       values: this.#values.toJSON(),
     };
   }
@@ -1728,6 +1733,7 @@ export class ExpressionWork {
   static declarationNodes(m: ExpressionWork, n: number): void { m.#declarationNodes += n; }
   static inferred(m: ExpressionWork, n: number): void { m.#inferredNodes += n; }
   static constructed(m: ExpressionWork, n: number): void { m.#constructedNodes += n; }
+  static pair(m: ExpressionWork): void { m.#pairs++; }
 }
 
 const BOOL: Ty = SCALARS[0]!;
@@ -2409,23 +2415,24 @@ function evaluate(env: Env, n: Node): P {
 // ---------------------------------------------------------------------------------------------
 // Filter and project a supplied relation: spec/alg2/07-relations.md §§1–2 and 6, 09 §§1–2 and
 // 11 §§1–3 under docs/alg2/3-5-filter-project.md. Match two supplied relations: 07 §§1, 3 and 6
-// under docs/alg2/3-6-match.md.
+// under docs/alg2/3-6-match.md. Join them: the same sections under docs/alg2/3-7-join.md.
 //
-// checkOperation checks one `where`, `project` or `match` operation item against parameter
+// checkOperation checks one `where`, `project`, `match` or `join` operation item against parameter
 // declarations, before any argument exists. Each relation operand names a relation parameter of
 // type Set(R). Each expression is checked once with its own current row, borrowed from that
 // declaration. runOperation binds every parameter once, then evaluates each expression once per
 // distinct row of its operand in the value order. The run keeps the checked operation, the bound
 // inputs, the result and the immediate row links together: each where decision, true or false,
-// every project contributor grouped by result row, and for match each left key, its complete
-// group of right rows and its decision. Positions are zero-based in the retained ordered sets.
+// every project contributor grouped by result row, for match each left key, its complete group
+// of right rows and its decision, and for join the same keys and groups with both input
+// positions of every pair. Positions are zero-based in the retained ordered sets.
 
 /** Executed expression occurrences across all rows of one operation run, inclusive. */
 export const MAX_OPERATION_STEPS = 1_048_576;
 /** Value components visited in comparisons across one operation run, inclusive. */
 export const MAX_OPERATION_COMPONENTS = 1_048_576;
 
-export type OperationKind = "where" | "project" | "match";
+export type OperationKind = "where" | "project" | "match" | "join";
 /** Keep a left row with at least one matching right row, or with none. */
 export type MatchMode = "present" | "absent";
 
@@ -2443,7 +2450,8 @@ export type RunOperationResult =
  * ascending order. For match, `groups[i]` names the group of right rows that left position i
  * requested, or is null when no right row has its key. A group is shared by every left row with
  * the same key: read its right positions with `OperationRun.group`. `decisions` and `kept` are
- * as for where, so a left row's decision is false whenever the mode drops it.
+ * as for where, so a left row's decision is false whenever the mode drops it. For join, `groups`
+ * is as for match and `pairs[j]` holds the left and right input positions of result position j.
  */
 export type OperationLinks =
   | { readonly kind: "where"; readonly decisions: boolean[]; readonly kept: number[] }
@@ -2454,6 +2462,11 @@ export type OperationLinks =
     readonly decisions: boolean[];
     readonly kept: number[];
     readonly groups: (number | null)[];
+  }
+  | {
+    readonly kind: "join";
+    readonly groups: (number | null)[];
+    readonly pairs: [left: number, right: number][];
   };
 
 /** The retained match storage of one run, counted. */
@@ -2473,7 +2486,6 @@ const OTHER_INSTRUCTIONS = [
   "values",
   "expand",
   "union",
-  "join",
   "attach",
   "summarize",
   "walk",
@@ -2485,9 +2497,10 @@ const OTHER_INSTRUCTIONS = [
 ] as const;
 
 const checkedOperation = Symbol("checked operation");
-/** The right side of a match: its mode, its relation operand and its key expression. Both keys have the type of root. */
+/** The right side of a match or join: the mode of a match, the relation operand and its key
+ * expression. Both keys have the type of root. */
 interface Right {
-  readonly mode: MatchMode;
+  readonly mode: MatchMode | undefined;
   /** Declaration position of the right relation operand. */
   readonly at: number;
   readonly input: Ty;
@@ -2498,7 +2511,7 @@ interface Op {
   /** Declaration position of the (left) relation operand. */
   readonly at: number;
   readonly input: Ty;
-  /** The where predicate, the project row or the left key of a match. */
+  /** The where predicate, the project row or the left key of a match or join. */
   readonly root: Node;
   readonly decls: Declarations;
   readonly result: Ty;
@@ -2507,7 +2520,7 @@ interface Op {
 let makeOperation: (op: Op) => CheckedOperation;
 let openOperation: (value: unknown) => Op;
 
-/** One checked where, project or match operation with its declarations. Immutable. */
+/** One checked where, project, match or join operation with its declarations. Immutable. */
 export class CheckedOperation {
   readonly #op: Op;
   private constructor(token: typeof checkedOperation, op: Op) {
@@ -2525,9 +2538,9 @@ export class CheckedOperation {
     };
   }
   get kind(): OperationKind { return this.#op.kind; }
-  /** The relation parameter the operation reads: the left operand of a match. */
+  /** The relation parameter the operation reads: the left operand of a match or join. */
   get operand(): string { return this.#op.decls.names[this.#op.at]!; }
-  /** The right relation parameter of a match. It can be the left one. */
+  /** The right relation parameter of a match or join. It can be the left one. */
   get rightOperand(): string | undefined {
     const right = this.#op.right;
     return right === undefined ? undefined : this.#op.decls.names[right.at]!;
@@ -2536,7 +2549,7 @@ export class CheckedOperation {
 }
 
 /** A fresh copy of the inferred result type: the input Set type for where and match, Set(S) for
- * project. */
+ * project and Set({left R, right S}) for join. */
 export function operationType(operation: CheckedOperation): ValueType {
   return showType(openOperation(operation).result);
 }
@@ -2551,7 +2564,10 @@ export function operationType(operation: CheckedOperation): ValueType {
  * infers Set(S), checked against 128 levels and 65,536 type nodes even when no row will ever
  * exist. match checks E with current row R of A, then F with current row S of B, under one
  * allowance of occurrences, supplied type nodes and structural visits, and requires exactly
- * the same key type. It keeps the type Set(R) of A. A fault gives invalid-program with no plan.
+ * the same key type. It keeps the type Set(R) of A. `["join", [A], [B], E, F]`
+ * (docs/alg2/3-7-join.md, "Check and run") checks as match does without a mode and infers
+ * Set({left R, right S}), whose row type counts R and S per appearance, so a self join includes
+ * the row type twice; the declaration still counts once. A fault gives invalid-program with no plan.
  * Another instruction tag, an earlier-instruction operand or a deferred expression form throws
  * Unimplemented. Local limits throw ExecutionLimit. Host errors propagate.
  */
@@ -2569,13 +2585,14 @@ export function checkOperation(
     const length: number = item.length;
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
-    if (tag !== "where" && tag !== "project" && tag !== "match") {
+    if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join") {
       if (typeof tag === "string" && (OTHER_INSTRUCTIONS as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} instruction is not implemented`);
       }
       throw new Invalid();
     }
-    if (length !== (tag === "match" ? 6 : 3)) throw new Invalid();
+    const paired = tag === "match" || tag === "join";
+    if (length !== (tag === "match" ? 6 : tag === "join" ? 5 : 3)) throw new Invalid();
     let mode: MatchMode | undefined;
     if (tag === "match") {
       const supplied: unknown = item[5];
@@ -2583,20 +2600,28 @@ export function checkOperation(
       mode = supplied;
     }
     const at = relationOperand(b, meter, decls, item[1]);
-    const rightAt = mode === undefined ? -1 : relationOperand(b, meter, decls, item[2]);
+    const rightAt = paired ? relationOperand(b, meter, decls, item[2]) : -1;
     const input = decls.types[at]!;
     const c = new Compile(b, meter, (input as { of: Ty }).of, decls);
-    const root = compile(c, item[mode === undefined ? 2 : 3], 1);
+    const root = compile(c, item[paired ? 3 : 2], 1);
     let result: Ty;
     let right: Right | undefined;
-    if (mode !== undefined) {
+    if (paired) {
       // The right key sees only its own row and the value parameters, under the same allowances.
       const rightInput = decls.types[rightAt]!;
       c.row = (rightInput as { of: Ty }).of;
       const rightRoot = compile(c, item[4], 1);
       if (!typeEqual(b.m, root.ty, rightRoot.ty, c.visits)) throw new Invalid();
       right = Object.freeze({ mode, at: rightAt, input: rightInput, root: rightRoot });
-      result = input;
+      // "left" precedes "right" in name order. Both row types are the declared ones, shared.
+      result = tag === "match" ? input : Object.freeze({
+        k: SET,
+        of: Object.freeze({
+          k: RECORD,
+          names: Object.freeze(["left", "right"]),
+          types: Object.freeze([(input as { of: Ty }).of, (rightInput as { of: Ty }).of]),
+        }),
+      });
     } else if (tag === "where") {
       if (root.ty.k !== BOOL.k) throw new Invalid();
       result = input;
@@ -2647,18 +2672,21 @@ interface Ran {
   /** project: the ascending input positions behind each result position. */
   readonly contributors: readonly (readonly number[])[];
   readonly resultNodes: number;
-  /** match: the right input rows. */
+  /** match and join: the right input rows. */
   readonly right: readonly P[];
-  /** match: the key of each left position. */
+  /** match and join: the key of each left position. */
   readonly leftKeys: readonly P[];
-  /** match: the key of each group, ascending. */
+  /** match and join: the key of each group, ascending. */
   readonly groupKeys: readonly P[];
-  /** match: every right position, ordered by key, then by position. Group g is the slice from
-   * starts[g] to starts[g + 1]. */
+  /** match and join: every right position, ordered by key, then by position. Group g is the
+   * slice from starts[g] to starts[g + 1]. */
   readonly sorted: readonly number[];
   readonly starts: readonly number[];
-  /** match: the group each left position requested, or -1 for a miss. */
+  /** match and join: the group each left position requested, or -1 for a miss. */
   readonly requests: readonly number[];
+  /** join: the left and right input positions of each result position. */
+  readonly pairLeft: readonly number[];
+  readonly pairRight: readonly number[];
 }
 
 /** One successful run: the checked operation, its bound inputs, its result and its row links. */
@@ -2677,15 +2705,15 @@ export class OperationRun {
   get mode(): MatchMode | undefined { return this.#ran.op.right?.mode; }
   /** The checked result Set, usable unchanged as a relation argument of another run. */
   get result(): Value { return this.#ran.result; }
-  /** The bound relation operand: the left operand of a match. */
+  /** The bound relation operand: the left operand of a match or join. */
   get input(): Value { return this.#ran.values[this.#ran.op.at]!; }
-  /** The bound right operand of a match. On a self match it is the left operand. */
+  /** The bound right operand of a match or join. On a self match or join it is the left operand. */
   get rightInput(): Value | undefined {
     const right = this.#ran.op.right;
     return right === undefined ? undefined : this.#ran.values[right.at]!;
   }
   get inputSize(): number { return this.#ran.input.length; }
-  /** Rows of the right operand of a match, and zero otherwise. */
+  /** Rows of the right operand of a match or join, and zero otherwise. */
   get rightSize(): number { return this.#ran.right.length; }
   get resultSize(): number { return this.#ran.output.length; }
   /** Expanded type and payload nodes of the result Set, each distinct row's contents per appearance. */
@@ -2700,7 +2728,7 @@ export class OperationRun {
     const { op, input } = this.#ran;
     return construct((op.input as { of: Ty }).of, at(input, position));
   }
-  /** The right row of a match at a zero-based position of the bound right operand. */
+  /** The right row of a match or join at a zero-based position of the bound right operand. */
   rightRow(position: number): Value {
     const r = this.#matched();
     return construct((r.op.right!.input as { of: Ty }).of, at(r.right, position));
@@ -2710,7 +2738,7 @@ export class OperationRun {
     const { op, output } = this.#ran;
     return construct((op.result as { of: Ty }).of, at(output, position));
   }
-  /** The typed key of the left row of a match at a zero-based position, hit or miss. */
+  /** The typed key of the left row of a match or join at a zero-based position, hit or miss. */
   leftKey(position: number): Value {
     const r = this.#matched();
     return construct(r.op.right!.root.ty, at(r.leftKeys, position));
@@ -2726,7 +2754,13 @@ export class OperationRun {
     at(r.groupKeys, id);
     return r.sorted.slice(r.starts[id]!, r.starts[id + 1]!);
   }
-  /** Counts of the retained match storage. */
+  /** The left and right input positions of one joined pair, without reading any other pair. */
+  pairSources(position: number): [left: number, right: number] {
+    const r = this.#ran;
+    if (r.op.kind !== "join") throw new TypeError("not a join run");
+    return [at(r.pairLeft, position), r.pairRight[position]!];
+  }
+  /** Counts of the retained match or join storage. */
   storage(): MatchStorage {
     const r = this.#matched();
     let references = 0;
@@ -2737,16 +2771,20 @@ export class OperationRun {
     const r = this.#ran;
     if (r.op.kind === "where") return { kind: "where", decisions: [...r.decisions], kept: [...r.kept] };
     if (r.op.kind === "project") return { kind: "project", contributors: r.contributors.map((group) => [...group]) };
+    const groups = r.requests.map((g) => (g < 0 ? null : g));
+    if (r.op.kind === "join") {
+      return { kind: "join", groups, pairs: r.pairLeft.map((i, j) => [i, r.pairRight[j]!] as [number, number]) };
+    }
     return {
       kind: "match",
-      mode: r.op.right!.mode,
+      mode: r.op.right!.mode!,
       decisions: [...r.decisions],
       kept: [...r.kept],
-      groups: r.requests.map((g) => (g < 0 ? null : g)),
+      groups,
     };
   }
   #matched(): Ran {
-    if (this.#ran.op.right === undefined) throw new TypeError("not a match run");
+    if (this.#ran.op.right === undefined) throw new TypeError("not a match or join run");
     return this.#ran;
   }
 }
@@ -2764,7 +2802,9 @@ function at<T>(rows: readonly T[], position: unknown): T {
  * coalesces equal rows, keeping every contributor. match evaluates E on every left row, then F on
  * every right row, even when the other side is empty. It sorts the right positions by key with
  * the same merge sort, groups equal keys and finds each left key's group by binary search. It
- * keeps a left row when its group is nonempty for present, or empty for absent. The run has two
+ * keeps a left row when its group is nonempty for present, or empty for absent. join groups and
+ * finds each group as match does, bounds the size of the whole result from the stored sizes of
+ * the left rows and groups before it forms any pair, then emits every pair once. The run has two
  * fresh allowances, MAX_OPERATION_STEPS executed occurrences and MAX_OPERATION_COMPONENTS
  * comparison components, whatever the meter has already counted, shared by both sides and all
  * grouping and lookup. Each constructed row and the result Set keep the combined 65,536-node
@@ -2789,7 +2829,9 @@ export function runOperation(
   resultLimit(typeNodes(op.result) + 1);
   const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
   const ran = op.right !== undefined
-    ? match(op, op.right, params, input, params[op.right.at] as readonly P[], meter, budget)
+    ? op.kind === "join"
+      ? join(op, op.right, params, input, params[op.right.at] as readonly P[], meter, budget)
+      : match(op, op.right, params, input, params[op.right.at] as readonly P[], meter, budget)
     : op.kind === "where"
       ? where(op, params, input, meter, budget)
       : project(op, params, input, meter, budget);
@@ -2808,7 +2850,10 @@ const NO_MATCH = Object.freeze({
   sorted: Object.freeze([]),
   starts: Object.freeze([]),
   requests: Object.freeze([]),
+  pairLeft: Object.freeze([]),
+  pairRight: Object.freeze([]),
 });
+const NO_PAIRS = Object.freeze({ pairLeft: Object.freeze([]), pairRight: Object.freeze([]) });
 
 function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
   return { row, params, locals: [], xm, budget };
@@ -2869,13 +2914,21 @@ function project(op: Op, params: readonly P[], input: readonly P[], xm: Expressi
   });
 }
 
+/** The keys and groups that match and join share. */
+interface Keyed {
+  readonly leftKeys: readonly P[];
+  readonly groupKeys: readonly P[];
+  readonly sorted: readonly number[];
+  readonly starts: readonly number[];
+}
+
 /**
- * docs/alg2/3-6-match.md, "Check and run". With m left and n right rows: m + n key evaluations;
- * at most n⌈log2 n⌉ comparisons to sort the right keys and n − 1 to group them; at most
- * ⌈log2(g + 1)⌉ per left key to find its group among g. One reference per left row and one
- * stored position per right row. No pair is ever formed.
+ * docs/alg2/3-6-match.md, "Check and run". With m left and n right rows: m + n key evaluations,
+ * every left key before any right key; at most n⌈log2 n⌉ comparisons to sort the right keys and
+ * n − 1 to group them. Then the caller finds each left key's group, at most ⌈log2(g + 1)⌉
+ * comparisons among g. One reference per left row and one stored position per right row.
  */
-function match(
+function keyed(
   op: Op,
   right: Right,
   params: readonly P[],
@@ -2883,7 +2936,7 @@ function match(
   rightRows: readonly P[],
   xm: ExpressionWork,
   budget: RunBudget,
-): Produced {
+): Keyed {
   const vm = ExpressionWork.valueMeter(xm);
   const keyTy = right.root.ty;
   const leftKeys: P[] = [];
@@ -2904,6 +2957,27 @@ function match(
     starts.push(s);
   }
   starts.push(sorted.length);
+  return {
+    leftKeys: Object.freeze(leftKeys),
+    groupKeys: Object.freeze(groupKeys),
+    sorted: Object.freeze(sorted),
+    starts: Object.freeze(starts),
+  };
+}
+
+/** docs/alg2/3-6-match.md: keep each left row by its group and the mode. */
+function match(
+  op: Op,
+  right: Right,
+  params: readonly P[],
+  left: readonly P[],
+  rightRows: readonly P[],
+  xm: ExpressionWork,
+  budget: RunBudget,
+): Produced {
+  const k = keyed(op, right, params, left, rightRows, xm, budget);
+  const vm = ExpressionWork.valueMeter(xm);
+  const keyTy = right.root.ty;
   const present = right.mode === "present";
   const rowTy = (op.input as { of: Ty }).of;
   const requests: number[] = [];
@@ -2912,7 +2986,7 @@ function match(
   const output: P[] = [];
   let total = typeNodes(op.result) + 1;
   for (let i = 0; i < left.length; i += 1) {
-    const g = findGroup(vm, keyTy, groupKeys, leftKeys[i]!, budget);
+    const g = findGroup(vm, keyTy, k.groupKeys, k.leftKeys[i]!, budget);
     requests.push(g);
     const keep = (g >= 0) === present;
     decisions.push(keep);
@@ -2923,15 +2997,88 @@ function match(
     output.push(left[i]!);
   }
   return finish(op, output, total, {
+    ...k,
+    ...NO_PAIRS,
+    requests: Object.freeze(requests),
     decisions: Object.freeze(decisions),
     kept: Object.freeze(kept),
     contributors: [],
     right: rightRows,
-    leftKeys: Object.freeze(leftKeys),
-    groupKeys: Object.freeze(groupKeys),
-    sorted: Object.freeze(sorted),
-    starts: Object.freeze(starts),
+  });
+}
+
+/**
+ * docs/alg2/3-7-join.md. Keys, groups and requests as for match. Then the size of the whole
+ * result, from stored sizes only: the result type, one Set node, and for a left row of a payload
+ * nodes requesting a group of g rows whose payloads sum to w, g × (1 + a) + w. Each group's g and
+ * w are derived once, so sizing is O(m + n) after indexing. A shared row counts on every
+ * appearance. The run stops as soon as the total exceeds MAX_NODES, before any pair, link or
+ * output storage exists. Only then are the p pairs formed, in ascending left order and, within a
+ * group, in right input order: the order of the result Set, since a pair compares by left, then
+ * right. Distinct position pairs differ in a whole field, so no sort or coalescing pass follows.
+ * O(p) work and space for the output and its links.
+ */
+function join(
+  op: Op,
+  right: Right,
+  params: readonly P[],
+  left: readonly P[],
+  rightRows: readonly P[],
+  xm: ExpressionWork,
+  budget: RunBudget,
+): Produced {
+  const k = keyed(op, right, params, left, rightRows, xm, budget);
+  const vm = ExpressionWork.valueMeter(xm);
+  const keyTy = right.root.ty;
+  const requests: number[] = [];
+  for (let i = 0; i < left.length; i += 1) requests.push(findGroup(vm, keyTy, k.groupKeys, k.leftKeys[i]!, budget));
+  const leftTy = (op.input as { of: Ty }).of;
+  const rightTy = (right.input as { of: Ty }).of;
+  // The payload nodes of each group, summed over every row of the group.
+  const weights: number[] = [];
+  for (let g = 0; g + 1 < k.starts.length; g += 1) {
+    let w = 0;
+    for (let s = k.starts[g]!; s < k.starts[g + 1]!; s += 1) w += payloadNodes(rightTy, rightRows[k.sorted[s]!]!);
+    weights.push(w);
+  }
+  let total = typeNodes(op.result) + 1;
+  let count = 0;
+  for (let i = 0; i < left.length; i += 1) {
+    const g = requests[i]!;
+    if (g < 0) continue;
+    const size = k.starts[g + 1]! - k.starts[g]!;
+    total += size * (1 + payloadNodes(leftTy, left[i]!)) + weights[g]!;
+    resultLimit(total);
+    count += size;
+  }
+  const output: P[] = new Array(count);
+  const pairLeft: number[] = new Array(count);
+  const pairRight: number[] = new Array(count);
+  let j = 0;
+  for (let i = 0; i < left.length; i += 1) {
+    const g = requests[i]!;
+    if (g < 0) continue;
+    const a = payloadNodes(leftTy, left[i]!);
+    for (let s = k.starts[g]!; s < k.starts[g + 1]!; s += 1) {
+      const r = k.sorted[s]!;
+      const pair: readonly P[] = Object.freeze([left[i]!, rightRows[r]!]);
+      payloadCounts.set(pair, 1 + a + payloadNodes(rightTy, rightRows[r]!));
+      ExpressionWork.pair(xm);
+      output[j] = pair;
+      pairLeft[j] = i;
+      pairRight[j] = r;
+      j += 1;
+    }
+  }
+  return finish(op, output, total, {
+    ...k,
     requests: Object.freeze(requests),
+    decisions: [],
+    kept: [],
+    contributors: [],
+    right: rightRows,
+    pairLeft: Object.freeze(pairLeft),
+    pairRight: Object.freeze(pairRight),
   });
 }
 
