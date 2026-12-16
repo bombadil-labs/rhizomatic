@@ -1,6 +1,6 @@
 # 3.27 · Who cited this inference?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. L holds an inference. R has
 a citation of it and lacks the body that contains it.
 Can another reader tell why we asked R about that position,
@@ -203,7 +203,9 @@ links as a checked discovery.
    with absent context, one role and one column. Supply
    a signed full pointers response and missing pins and
    null answers for incoming. Require 1,024 demands and
-   incomplete. At 1,023 positions stop after pointers
+   incomplete. Verify the whole target first and then
+   positions 0 through 1,021 in numeric order, including
+   2 before 10. At 1,023 positions stop after pointers
    before any incoming call. Also return only the last
    position of that larger body with a matching commitment
    and complete incoming misses. Ask at Ref and position

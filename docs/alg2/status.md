@@ -3735,7 +3735,7 @@ graph. Keep the two sources of evidence distinguishable.
 Exercise that boundary before correction rules introduce
 a policy decision on every path. The Unit 3 exit stands.
 
-## 3.27 · Design for review
+## 3.27 · Design and agreement
 
 [Position discovery](3-27-parts.md) asks who cited an
 inference. In [discovery §9](../../vectors/alg2/discovery.md#9-which-store-exposed-the-position-and-which-found-its-citation)
@@ -3786,3 +3786,23 @@ the demand ceiling. A signed full run at 1,024 demands
 would already use all 4,096 candidates for coverage
 before the first row witness. Use missing pins for the
 incoming requests to isolate the demand ceiling.
+
+**Design review.** Fable 5.2 alone reviewed `e95c3c0f`
+against `f1dc6ba2` in a fresh context. Fable agreed to the
+roadmap, the Unit 3 order and 3.27 as the sole next build
+without required changes. An independent encoder and
+closure model confirmed the published bytes, all nine
+conflict cases in both orders and the three rows needed
+to reach g. Fable also checked signed demands through
+the landed checks, including the fraction boundary and
+the single returned position 1,022.
+
+Take two optional suggestions. In the fitting large case
+check that position 2 precedes 10. Small examples would
+miss a text sort. Astra rederived and added the three
+variant pin digests, checking the original and reversed
+pins plus all question and response digests in the same
+pass. Keep the existing permission to stop on a known
+conflict. Checking it at the end of the pointers batch
+before reserving new positions follows the whole runner.
+A host stop still gives no semantic answer.

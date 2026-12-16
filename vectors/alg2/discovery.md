@@ -467,6 +467,14 @@ Run each variation separately.
 | Absent seed body | 24 | `b3a1c37486028e007330b11bd712d49490f452d4a417a558f5b2709785067e7d` | `3d84a1989202698c59c3935a983f85ea5c94cdab1d95df5d0e122c8cc099e526` |
 | Second role | 44 | `70680c9fe5ca9d35e39112c72b84c5a0b9702c857ff0d91c0ac52d82483dc636` | `a3176323cf24c667d29f6b2c732fd7f469a22fb6130b06180904ba17fd11d1d6` |
 
+Use the same demand order for the concatenated pinned observation Refs.
+
+| Variant | Pin octets | SHA-256 of pins |
+|---|---:|---|
+| Copy | 832 | `263545a0343d03682d5f0d22361321fa9bc6a26edd7048d448e322751772c2b4` |
+| Absent seed body | 768 | `ff036ad3c55323355e39be5c8551615ce7011aab39cfde7fac40dd4e91841f3f` |
+| Second role | 1,408 | `b3ce188d4acb4c2dd4ea73ec94f4ea04b76068531c31f0d0f11c029e43e7c5fd` |
+
 ### Can the reader still reach a conflict at g?
 
 Start from the original slot again. Put the two unused
