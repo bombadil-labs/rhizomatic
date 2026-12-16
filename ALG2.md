@@ -22,7 +22,7 @@ witness can now [identify one unsigned assertion](https://github.com/bombadil-la
 and run the provisional correction operation. The next question is whose
 signature we can establish over those exact bytes. Keep delivery and
 evidence union separate until one proof can answer that question.
-The next brief awaits review.
+The [reviewed brief](docs/alg2/1b-2-proofs.md) sets the build scope.
 
 ## Units and slices
 

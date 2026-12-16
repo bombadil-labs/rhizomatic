@@ -772,3 +772,20 @@ reader. A structural key can be carried even when it cannot authenticate
 a proof. Check actual output as well as exit status at the supported
 runtime floor. Keep the 31 file, export and receive cases for the next
 slice after signatures. No production evidence collection is needed yet.
+
+## 1B.2 · Single-proof brief agreed
+
+Fable 5.2 agreed to the roadmap at `8adb0613` and conditioned agreement
+on two additions to the [brief](1b-2-proofs.md). Astra adopted both.
+A signature over the reconstructed message can still verify after
+someone alters the proof record's domain or profile. Check each field
+independently, including a missing binding and a short Ref. A point
+decoder can also throw the same class of error for invalid input and
+an unrelated host failure. Require the latter to propagate unchanged.
+
+Fable's feasibility probe matched the 23 signing and verification rows
+on Node 24.0.0 and 24.14.0. Bypassing the point checks admitted all
+three equation-valid negative examples. This supports the one pinned
+dependency for public points. No library audit or implementation
+approval follows from that probe. Keep the new proof variations with
+the 1B.1 boundary cases for the neutral export.

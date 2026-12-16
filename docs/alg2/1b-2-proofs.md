@@ -1,6 +1,6 @@
 # 1B.2 · Sign and check one assertion
 
-**Proposed next slice** of [unit 1B](03-signed-claim.md). One PR to
+**Agreed build slice** of [unit 1B](03-signed-claim.md). One PR to
 `alg2` after agreement. Given just the body of A and a detached proof,
 a reader must be able to establish that J signed A while K remains its
 claimed author. Changing the signer changes the message and proof.
@@ -110,6 +110,9 @@ Keep diagnostics on stderr. No dispatch by ID or expected result.
    Check a non-fixture signing key, altered input buffers after success,
    and that invalid modes cannot default to co-signing. Exercise a bad
    body before signing and before an independently malformed proof.
+   Make `Point.fromBytes` throw an unrelated `RangeError` while verifying
+   P and require that same error to escape. Treat only the pinned
+   library's known decoding errors as refusals.
 3. Cover every [point and scalar row](../../vectors/alg2/proofs.md#point-and-scalar-checks)
    directly at its predicate. Include the three equation-valid point
    failures through normal verification and the
@@ -117,6 +120,11 @@ Keep diagnostics on stderr. No dispatch by ID or expected result.
    for extra proof fields and S + L. Give P a wrong Ref and a bad
    signature together and expect address mismatch. Also break the
    signature field length with that wrong Ref and expect invalid proof.
+   Verify these independent variations against A. Change the last octet
+   of P's domain from `65` to `66` (`invalid-encoding`). Change the
+   profile to `preview.2` (`unsupported`). Supply a one-item array
+   containing only the signature domain (`unsupported`). Shorten P's
+   Ref to its first 31 octets with header `58 1f` (`invalid-proof`).
 4. In a disposable copy bypass the added point checks and show which
    complete proofs the provider alone admits. If none, force acceptance
    of one failing proof instead. Require a named failure. Restore from a
