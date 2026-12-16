@@ -22,7 +22,7 @@ witness recovers the original signed file offline from binary AT records,
 including a body carried by blob. Next, accept AT JSON for those same
 deliveries. A change in JSON spelling can preserve the record CID.
 A second field with the same decoded name must fail before CID comparison.
-No implementation brief is active while the next slice is in design.
+[2.3 · AT JSON](docs/alg2/2-3-at-json.md) is proposed for review.
 
 ## Units and slices
 

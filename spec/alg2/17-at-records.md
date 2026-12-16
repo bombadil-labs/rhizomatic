@@ -78,8 +78,11 @@ padding. Accept that spelling or exactly that spelling without the final padding
 Require zero unused bits. The descriptor's ref is an object with just $link
 containing the raw CID Text. Use a JSON integer token in ordinary decimal for
 size. Require one valid UTF-8 JSON object, distinct decoded names in each object,
-and Unicode scalar strings. Whitespace and member order in JSON do not enter the
-CID. Construct the AT encoding above before comparing a CID. Never hash the JSON.
+and Unicode scalar strings. Only JSON whitespace (09, 0a, 0d or 20 hex)
+may surround the object. A leading byte order mark fails this check.
+Compare names and string values after decoding JSON escapes. Whitespace
+outside strings and member order in JSON do not enter the CID.
+Construct the AT encoding above before comparing a CID. Never hash the JSON.
 For a binary record require the exact canonical encoding, consuming all bytes.
 
 Keep the following facts separate.
