@@ -29,6 +29,7 @@ import {
   MAX_ARITHMETIC_UNITS,
   MAX_NODES,
   MAX_OPERATION_COMPONENTS,
+  MAX_OPERATION_STEPS,
   runExpression,
   runOperation,
   runSummary,
@@ -934,6 +935,29 @@ describe("levels and type nodes at check time (brief, evidence 4)", () => {
   const selfDecls = (b: number): ParameterDeclaration[] => [["K", "relation", set(TUPLE_KEY(b))]];
   const COLLECT_KEY = ["c", collectOf(field(row, "key"))];
 
+  test("an excessive collect depth stops before reading the next reducer", () => {
+    let reads = 0;
+    const entries = [["c", collectOf(param("deep"))], ["n", COUNT]];
+    Object.defineProperty(entries, 1, { get() { reads++; return ["n", COUNT]; } });
+    const plan = summarize("K", "A", lit(TRUE), entries);
+    assert.throws(() => checkSummary(plan, deepDecls(126)), ExecutionLimit);
+    assert.equal(reads, 0);
+    assert.ok(checkSummary(plan, deepDecls(125)).ok);
+    assert.equal(reads, 1);
+  });
+
+  test("an excessive collect type size stops before reading the next reducer", () => {
+    // With room reserved for count, the result type needs 2b + 6 nodes.
+    let reads = 0;
+    const entries = [COLLECT_KEY, ["n", COUNT]];
+    Object.defineProperty(entries, 1, { get() { reads++; return ["n", COUNT]; } });
+    const plan = selfPlan(entries);
+    assert.throws(() => checkSummary(plan, selfDecls(32_766)), ExecutionLimit);
+    assert.equal(reads, 0);
+    assert.ok(checkSummary(plan, selfDecls(32_765)).ok);
+    assert.equal(reads, 1);
+  });
+
   test("K in both roles, collecting row.key: 2b + 5 type nodes; at b = 32,765 the empty result fits exactly", () => {
     const b = 32_765;
     const s = checked(selfPlan([COLLECT_KEY]), selfDecls(b));
@@ -1052,6 +1076,21 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
       assert.equal(m.summaries, 0);
     });
   }
+
+  test("grouping and collect share one allowance even when every term is equal", () => {
+    // One literal grouping key and 2^10 − 1 occurrences in the term per row.
+    let term = lit(TRUE);
+    for (let i = 0; i < 9; i += 1) term = and(term, term);
+    const plan = checked(summarize("K", "A", lit(TRUE), [["c", collectOf(term)]]),
+      [["A", "relation", set(ID_K)], ["K", "relation", set(KB)]]);
+    const bindings = (n: number): Binding[] => [["K", kb(true)], ["A", idRows(...new Array<boolean>(n).fill(true))]];
+    const meter = new ExpressionWork();
+    const run = ran(plan, bindings(1_024), meter);
+    assert.equal(meter.executed, MAX_OPERATION_STEPS);
+    assert.deepEqual(run.producers(0, 0, 0), Array.from({ length: 1_024 }, (_, i) => i));
+    assert.throws(() => runSummary(plan, bindings(1_025), meter), ExecutionLimit);
+    assert.equal(meter.executed, 2 * MAX_OPERATION_STEPS);
+  });
 
   test("collect the fitting 3.12 product before mean(0): the division stops with everything spent", () => {
     // L(32) = X(256)/(X(256)+1) and R(32) = X(704)/(X(512)+1): widths 256, 256, 704, 512 and

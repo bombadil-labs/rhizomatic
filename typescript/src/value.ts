@@ -4376,9 +4376,10 @@ export class SummaryRun {
     if (!isPosition(reducer) || reducer >= r.summ.tags.length) throw new RangeError("no reducer at that position");
     if (r.summ.tags[reducer] !== "collect") throw new TypeError("not a collect reducer");
     const field = r.fields[k * r.summ.collects + r.summ.ordinals[reducer]!];
-    const elements = field === undefined ? 0 : field.starts.length - 1;
-    if (!isPosition(element) || element >= elements) throw new RangeError("no element at that position");
-    return field!.producers.slice(field!.starts[element]!, field!.starts[element + 1]!);
+    if (field === undefined || !isPosition(element) || element >= field.starts.length - 1) {
+      throw new RangeError("no element at that position");
+    }
+    return field.producers.slice(field.starts[element]!, field.starts[element + 1]!);
   }
   /** Counts of the retained requests and grouping index. */
   storage(): SummaryStorage {
@@ -4406,36 +4407,27 @@ function groupOf(r: SummRan, g: number): number[] {
 }
 
 /**
- * Runs a checked summarize item (docs/alg2/3-11-count.md, "Run and follow the links",
- * docs/alg2/3-14-means.md, "Execution and local cost", and docs/alg2/3-15-collect.md, "Run and
- * follow each element"). Every binding is read once and checked against its whole declared type,
- * unused ones included, before any work: a fault gives invalid-binding. Then the minimum size of
- * the result, from stored sizes only: for m requests and r reducers, the full result type (K's
- * type, r + q nodes for q sums and means and each collect's Set(U)), K's payload and m × r payload
- * nodes, each count field charged on every appearance though one Number serves a row, and one Set
- * node per collect field. It stops above MAX_NODES before E runs. E then runs once per row of A,
- * in input order, even for an empty K or no reducers, under three fresh run allowances shared by
- * every evaluation of E and V, the grouping sort, the lookup, the implicit additions and
- * divisions, every element ordering and the output order: MAX_OPERATION_STEPS executed
- * occurrences, MAX_OPERATION_COMPONENTS comparison components and MAX_ARITHMETIC_UNITS arithmetic
- * units. A stable merge sort orders the A positions by key in at most n⌈log2 n⌉ comparisons. At
- * most n − 1 more find the groups. K's rows ascend by key, so one merge walk finds every request's
- * group in at most m + g comparisons. With h nonempty requests the exact size adds h × q, the
- * Number inside each Some, and is checked before any V runs. Then the requests in K order, and for
- * each its reducers in declaration order. A count is the group size, an exact Number with
- * denominator one. A sum or mean of an empty group is None, with no V and no arithmetic.
- * Otherwise V runs once per group row in ascending A position: the first Number is the running
- * sum and each later term is added at once, reduced. A mean then divides the sum by the group
- * size, even for one row. A collect of an empty group is the empty Set with no V. Otherwise V runs
- * once per group row in ascending A position, the values are ordered and equal ones merged, and
- * each distinct element's stored size is added to the result total as it is admitted, checked at
- * once; the field finishes before the next reducer starts. Each reducer pays its own V,
- * arithmetic and comparisons, even when two share an expression. No V runs on a row outside every
- * requested group. With no reducers each result row is its K row. The rows are then ordered by
- * the whole output row: unchanged when key is the first field, since K's keys are distinct, and
- * otherwise by a stable merge sort of at most m⌈log2 m⌉ comparisons, carrying each row's request
- * along. A stop throws ExecutionLimit with no partial answer or links; charges already made stay
- * on the meter. Host errors propagate.
+ * Runs a checked summary. See docs/alg2/3-11-count.md, 3-14-means.md and 3-15-collect.md.
+ *
+ * Check every binding once, including unused arguments. A fault gives invalid-binding.
+ * Before grouping, reserve the result type, K's payload and one payload node per field
+ * added to each request. After grouping, add one Number per sum or mean of a nonempty
+ * group. Charge distinct collected elements as each field admits them.
+ *
+ * Evaluate E on every row of A in input order, even with no requests or reducers. A stable
+ * sort and scan group the n positions in at most n⌈log₂ n⌉ + n − 1 comparisons for n > 0.
+ * One merge walk matches m requests to g groups in at most m + g comparisons.
+ *
+ * Visit requests in K order and reducers in declaration order. Count gives the exact group
+ * size. Each other reducer evaluates its own term once per group row in ascending A position.
+ * Seed sums with the first term and add each later term immediately. Divide means by the
+ * group size even for a singleton. Empty groups give None for both and an empty Set for
+ * collect. With no reducers the rows are K's own rows.
+ *
+ * When key is the first field, K already gives the result order. Otherwise sort whole rows
+ * in at most m⌈log₂ m⌉ comparisons, carrying their request positions along. All stages
+ * share fresh step, component and arithmetic allowances. A stop keeps earlier charges
+ * on the meter and throws ExecutionLimit without returning rows or links.
  */
 export function runSummary(
   summary: CheckedSummary,
