@@ -1,0 +1,26 @@
+{
+  "name": "rhizomatic-alg2-pds-trial",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Slice 2.5: recover the inline claim through a disposable local PDS. Not a package and not a client API.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": "24.14.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "node --max-old-space-size=512 --test --test-concurrency=4 test/isolation.test.ts && /bin/sh test/controls.sh",
+    "check": "npm run typecheck && npm test",
+    "mutations": "node --max-old-space-size=512 test/mutations.ts",
+    "trial": "node --max-old-space-size=512 src/outer.ts"
+  },
+  "dependencies": {
+    "@atproto/pds": "0.7.1",
+    "@did-plc/lib": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2"
+  }
+}
