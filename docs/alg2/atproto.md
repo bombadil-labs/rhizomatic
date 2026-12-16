@@ -23,10 +23,10 @@ Reuse exact members. Keep the [inventory](inventory.md) questions about
 partial transfer and retry. The earlier bridge's unsigned conversion
 cannot establish who signed a claim. Preserve per-record outcomes.
 A failed record does not cancel a separate successful delivery.
-The next carrier brief must cover the blob boundaries with assertions
-the witness can inspect. The existing typed value fixtures still need
-their own domain check, as do programs and Replay. Decide how to budget
-each record and report a host stop as an unfinished check.
+Use the [assertion cases](../../vectors/alg2/at-records.md#5-signed-assertions-at-the-size-boundaries)
+to check the blob boundaries. A host stop leaves that record unfinished.
+Each independent record gets its own arithmetic budget. Typed values,
+programs and Replay still need their own domain checks.
 Repository proofs, synchronization, lab authorization and the live pilot
 belong to unit 5.
 
@@ -101,7 +101,8 @@ identities. Record the server version, settings and actual responses.
   flag unset, then compare with validation explicitly requested.
 - Try upload limits below and at or above 8 MiB. Send application/octet-stream.
   In a copy of B, replace octets 128 through 131 (zero based) with ASCII DICM.
-  Recompute both identifiers. This is still valid Text. Check whether content
+  Repeat with Large and Marked from §5 for an assertion.
+  Recompute the identifiers. This is still valid Text. Check whether content
   detection changes the media type. Also test an earlier pending upload with
   different metadata. Never publish a mismatched descriptor.
 - Exercise a blob redirect and an unavailable blob with an intact record.

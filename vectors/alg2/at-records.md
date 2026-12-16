@@ -133,3 +133,63 @@ correct bytes unless varied.
 
 These cases assume the indicated observations. They exercise no service,
 account, repository inclusion proof or synchronization process.
+
+## 5. Signed assertions at the size boundaries
+
+These cases exercise [chapter 17](../../spec/alg2/17-at-records.md)
+using only assertion and signature members. For each assertion start
+with [A](assertion-bytes.md#a--one-fact). Replace just its Bool target
+`82 00 f5` by `82 02`, the Text header below and the indicated number
+of ASCII x octets. Keep the final null context.
+
+| Assertion | Text header | Count | Member octets | Carrier |
+|---|---|---|---|---|
+| Zero | `78 27` | 39 | 118 | Inline, key begins with 00 |
+| Inline | `79 7fb0` | 32,688 | 32,768 | Inline |
+| Large | `79 7fb1` | 32,689 | 32,769 | Blob |
+| Maximum | `7a 007fffae` | 8,388,526 | 8,388,608 | Blob |
+| Over | `7a 007fffaf` | 8,388,527 | 8,388,609 | Valid assertion, no record |
+
+For Marked, replace octets 128 through 131 of Large, zero based,
+with ASCII DICM. This still gives a valid Text and a different Ref.
+Proof is K's detached author proof over Large using the [published
+test key](claim.md#bodies-and-proofs). It occupies 167 octets. The
+binary fixtures are the complete [Large record](at/large-record.cbor)
+and [Proof record](at/large-proof-record.cbor).
+
+| Member | Record octets | Record key | Record CID |
+|---|---|---|---|
+| Zero | 158 | `007093ea43952db7afdeea72c2a8aede9a2409284e2fcf4a2a043ad37636e913` | `bafyreidcqbn5gotq62fi2jvngu7m4ojvrkbqzx3kybigizqywj7mo5x3jq` |
+| Inline | 32809 | `df11f6a4f5d9f5b0400148517fafd630e019cb53f8b248e41090110223813504` | `bafyreih2oyli73p324kwcerqteezflabqyjwrvk5avyyuee6qvznkfhgmy` |
+| Large | 138 | `a1e6c5f6f0f8e83957e911af38f5e7bee4e6e677c3d76e1d9be09d375ccd31c6` | `bafyreihp3lnhu23eald5cvoxdngjr3qyl5ayxp4hlfxqcwquhwgwlg4ali` |
+| Proof | 207 | `a2b57497d4d3daff9bb1e125decc6d9ce17ba0ee9e308ab1028b6f1f0c2eb688` | `bafyreihhpcz65fmfjlzuld6yriazyza4zevvlrxi6h45wdd5eip5flaufi` |
+| Marked | 138 | `a67a0a8866bca5789e2f93888539dd3ce03bcbb5ed3cd4d079cc07496aa49003` | `bafyreif34hekg6o3dfaukti3mplshmnrww52zcjhfxl4fhrmsmsgtkcruq` |
+| Maximum | 140 | `91cd7ed046c9450c1051bb63a087d64f36bdde2bab51c796721a953eb1ce7b6d` | `bafyreiemklo3bpndz6bn52fqgaouzx6h5wxnqq55vtr6kr2qygz2prgen4` |
+
+| Member | Raw blob CID |
+|---|---|
+| Large | `bafkreifb43c7n4hy5a4vp2irv44plz564ttom56d25xb3g7atu3vztjryy` |
+| Marked | `bafkreifgpifiqzv4uv4j4l4trccttxj44a54xnpnhtkna6oma5ewvjeqam` |
+| Maximum | `bafkreierzv7narwjiugbaun3moqipvspg2654k5lkhdzm4q2su7ldtt3nu` |
+
+Over has Ref `e0a2f275f8b2e0ec3e3c9652657297f2596850b3bd22b6cc2e5a6a1572f9dbac`.
+Check the boundary against member length, excluding the record wrapper.
+
+1. Deliver Proof first. The signature is pending. Withhold the blob for
+   Large. Its descriptor alone gives `blob-unavailable`. Supplying Marked
+   under the unchanged descriptor gives `blob-mismatch`. Neither delivers
+   a body or settles the signature.
+2. Supply the exact blob and recheck. In one authorized local selection,
+   Proof verifies under K. In the [file](../../spec/alg2/16-files.md)
+   the two Bstr headers are `58 a7` for Proof and `59 8001` for Large,
+   in that order. Expect 32,970 octets and SHA-256
+   `efefd01f95eea03ad881faac4d77c0425f3ab9228ff65e4f1beb4c867ff2d583`. Reversing delivery or
+   receiving either member again preserves the file.
+3. Marked under its own key and descriptor passes independently.
+   Its Ref differs. Proof cannot verify against it. Dropping the first
+   two hex digits of Zero's key gives `invalid-location`.
+
+Astra assembled the headers from chapters 02, 03, 16 and 17. Python
+cryptography signed the message. SHA-256 and base32 gave the identifiers.
+The same derivation reproduced A, P and B's records in §§1–2. A separate
+Node crypto check verified Proof and reproduced the file digest.
