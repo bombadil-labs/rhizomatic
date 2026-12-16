@@ -270,7 +270,16 @@ function contextual(kind: Target["kind"]): boolean {
  */
 function reduced(n: bigint, d: bigint, work: Work): boolean {
   if (d <= 0n) return false;
-  Work.chargeFraction(work, width(n), width(d));
+  return reducedWithWidths(n, d, width(n), width(d), work);
+}
+
+/**
+ * The same check for a caller that already measured both widths: the typed values of
+ * docs/alg2/3-1-typed-keys.md keep them for comparison. The denominator must be positive.
+ */
+export function reducedWithWidths(n: bigint, d: bigint, widthN: number, widthD: number, work: Work): boolean {
+  if (d <= 0n) return false;
+  Work.chargeFraction(work, widthN, widthD);
   let a = n < 0n ? -n : n;
   let b = d;
   while (b !== 0n) [a, b] = [b, a % b];
@@ -278,7 +287,7 @@ function reduced(n: bigint, d: bigint, work: Work): boolean {
 }
 
 /** The shortest unsigned magnitude length of z in octets, ignoring sign. Zero is one octet. */
-function width(z: bigint): number {
+export function width(z: bigint): number {
   // Hexadecimal conversion of a BigInt is linear in its size: no decimal, no repeated shifts.
   const digits = (z < 0n ? -z : z).toString(16).length;
   return Math.ceil(digits / 2);
