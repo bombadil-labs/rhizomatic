@@ -27,8 +27,10 @@ and authority, keeps failed observations and handles transport errors.
    rules of 17 §2. Accept exactly uri and cid as strings and value as
    one JSON value, in any order. Compare decoded names. Require each
    once, including when spellings differ. Require Unicode scalar strings
-   for wrapper names, uri and cid. A missing, extra, repeated or
-   mistyped wrapper field or broken JSON syntax gives local `unavailable`.
+   for wrapper names, uri and cid. Any failure of this step gives local
+   `unavailable`, including invalid UTF-8 anywhere in the reply, broken
+   JSON syntax, a missing, extra, repeated or mistyped wrapper field
+   or an unpaired surrogate in a wrapper name, uri or cid.
    This deliberately narrow adapter may reject service extensions.
 3. Require the decoded uri to equal
    `at://<DID>/pub.rhizomatic.object2p1/<key>` exactly. Otherwise give
@@ -40,8 +42,8 @@ and authority, keeps failed observations and handles transport errors.
    and an owned copy of the exact value token, including any whitespace
    inside it. Exclude the colon and surrounding wrapper whitespace.
    This is an unchecked delivery. Never use a computed CID in place of
-   a missing one. A supplied empty or malformed CID string still goes
-   to chapter 17. No claim of freshness, repository inclusion or signer.
+   a missing one. A supplied empty or malformed scalar CID string still
+   goes to chapter 17. No claim of freshness, repository inclusion or signer.
 
 Inside value check only the [JSON grammar](https://www.rfc-editor.org/rfc/rfc8259#section-2).
 Preserve duplicate inner names, unpaired surrogate escapes and numeric
@@ -90,10 +92,16 @@ and fixture bytes. Do not generate expected results from the witness.
 - For each wrapper field try omission and duplication, including
   `"value"` beside `"v\u0061lue"` with a different value and the correct
   value last. Include an extra field, wrong URI under each component,
-  non-string cid, truncated JSON, trailing data and an error object.
+  non-string cid, `"cid":"\ud800"`, truncated JSON, trailing data and
+  an error object.
   All give `unavailable`. A nested string containing braces, a quoted
   field name and a non-ASCII character must survive extraction exactly.
   Check a deeply nested valid value below the ceiling.
+- Inside value, try B's size as `032769`, a trailing comma in A,
+  mismatched brackets `[}`, `nul`, a bad escape `"\x"` and a raw control
+  character inside a string. Each breaks the reply's JSON grammar and
+  gives `unavailable`. Supply each value's bytes directly to 2.3 and
+  expect `invalid-record` instead.
 - Duplicate data inside A and change B's size to 32769.0 in separate
   replies. Extraction succeeds and carrier checking gives `invalid-record`.
   Check null as the value, an empty CID on A and P's CID on A. Expect `invalid-record`
@@ -113,7 +121,8 @@ and fixture bytes. Do not generate expected results from the witness.
   SHA-256 of these literal constructions.
 - Run `npm ci`, `npm run check` and all 101 portable cases on Node 24.0.0
   and local Node 24. Show named failures after separately accepting
-  repeated value, skipping URI equality and omitting the pointer limit.
+  repeated value, skipping the grammar check inside value, skipping
+  URI equality and omitting the pointer limit.
   Use disposable copies, a timeout, a bounded Node heap and at most
   four workers. Restore saved copies. Report revision, exits, passes,
   costs, gaps and any disagreement.
