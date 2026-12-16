@@ -12,6 +12,11 @@
 // 1–4 in the first account, then the 2.7 selections: [Inline, Maximum, Over] refused before any
 // write, and [Inline, Maximum] with Maximum refused by the server's size limit.
 //
+// Slice 2.8 (docs/alg2/2-8-media.md) appends six requests to the default order after the size
+// checks: in the first account the B and B-marked upload probes and Marked through the writer, in
+// the second account Large staged as application/pdf, the identical Large through the writer and
+// that writer's one create. Then two recoveries from reads already made, with no request.
+//
 // Raised order: the same checks before any write, one account, [Inline, Maximum, Over] refused
 // before any write, then [Maximum] written, its record read and one blob download.
 //
@@ -27,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import {
   checkBlobFixture,
   checkFixture,
+  checkMediaFixture,
   checkSizeFixture,
   DEFAULT_UPLOAD_LIMIT,
   K,
@@ -34,9 +40,11 @@ import {
   rawCid,
   type BlobFixture,
   type Fixture,
+  type MediaFixture,
   type SizeFixture,
 } from "./fixture.ts";
-import { request, requestLog, type Logged } from "./http.ts";
+import { MAX_BODY, OCTET_STREAM, request, requestLog, STAGED_PDF, type Logged } from "./http.ts";
+import { asPredicted, DICOM, mediaFirst, mediaSecond, messageTypes, mimeConflict, type UploadObservation } from "./media.ts";
 import { checkIsolation } from "./isolation.ts";
 import { startDirectory, type Directory } from "./plc.ts";
 import { Work } from "./witness.ts";
@@ -58,6 +66,7 @@ import {
   type Read,
   type Recovery,
   type Session,
+  type Upload,
 } from "./xrpc.ts";
 
 const PDS_PORT = 2583;
@@ -75,6 +84,7 @@ export const DEFAULT_CHECKS = [
   "fixture",
   "blob fixture",
   "size fixture",
+  "media fixture",
   "health",
   "effective limit",
   "accounts",
@@ -108,6 +118,14 @@ export const DEFAULT_CHECKS = [
   "create Inline",
   "refuse Maximum",
   "read Inline",
+  "upload B",
+  "upload B-marked",
+  "deliver Marked",
+  "stage Large as PDF",
+  "upload Large second",
+  "create Large second",
+  "Proof without a second body",
+  "first selection unchanged",
   "requests",
 ] as const;
 
@@ -151,6 +169,8 @@ const report: {
   checks: { name: CheckName; ok: boolean; detail?: string }[];
   /** The four outcomes of docs/alg2/2-7-server-size.md step 3, kept apart. */
   outcomes: unknown[];
+  /** The six requests of docs/alg2/2-8-media.md as observed, apart from format requirements. */
+  media: unknown[];
   /** Every request after startup, as the transport logged it. */
   requests: Logged[];
   work: unknown;
@@ -170,6 +190,7 @@ const report: {
   strict: null,
   checks: [],
   outcomes: [],
+  media: [],
   requests: [],
   work: null,
   failure: null,
@@ -250,6 +271,12 @@ async function stop(child: ChildProcess | null, directory: Directory | null): Pr
     clearTimeout(timer);
   }
   await directory?.close();
+}
+
+/** An upload outcome for the report: the reply octets stay out, their length and digest stay in. */
+function withoutReply(upload: Upload): Omit<Upload, "reply"> {
+  const { reply: _reply, ...rest } = upload as Upload & { reply?: Uint8Array };
+  return rest;
 }
 
 function ackReport(repo: string, name: string, ack: Ack): Ack {
@@ -367,7 +394,7 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
   // Step 2: the upload, its descriptor check, then one create only on a match.
   const delivery = await deliverBlob(PDS_PORT, alpha, bx.Large, work);
   const { upload } = delivery;
-  report.operations.push({ op: "uploadBlob", repo: "first", member: "Large", ...upload });
+  report.operations.push({ op: "uploadBlob", repo: "first", member: "Large", ...withoutReply(upload) });
   check(
     "upload Large",
     upload.status === "matched" && upload.sent === bx.Large.bytes.length,
@@ -433,50 +460,70 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
 // ---------------------------------------------------------------------------------------------
 // Slice 2.7 (docs/alg2/2-7-server-size.md)
 
-/** One expected request after startup: method, operation, member, authenticated, status, outcome. */
-type Expected = readonly [Logged["method"], string, string | null, boolean, number, Logged["outcome"]];
+/**
+ * One expected request after startup: method, operation, member, account label, authenticated,
+ * request body type, response body ceiling, status and outcome.
+ */
+type Expected = readonly [Logged["method"], string, string | null, string | null, boolean, string | null, number, number, Logged["outcome"]];
 
 const REPO = "com.atproto.repo.";
-const ok = (method: Logged["method"], operation: string, member: string | null, authenticated: boolean): Expected =>
-  [method, operation, member, authenticated, 200, "ok"];
+const JSON_TYPE = "application/json";
+/** A request as the transport must log it. A POST carries JSON unless a type is given; a GET carries no body. */
+const req = (
+  method: Logged["method"],
+  operation: string,
+  member: string | null,
+  account: string | null,
+  authenticated: boolean,
+  { type = method === "POST" ? JSON_TYPE : null, ceiling = MAX_BODY, status = 200, outcome = "ok" }: { type?: string | null; ceiling?: number; status?: number; outcome?: Logged["outcome"] } = {},
+): Expected => [method, operation, member, account, authenticated, type, ceiling, status, outcome];
 
 /** The exact requests of a default run after startup, in order. */
 export const DEFAULT_REQUESTS: readonly Expected[] = [
-  ok("GET", "com.atproto.server.describeServer", null, false),
-  ok("POST", "com.atproto.server.createAccount", null, false),
-  ok("POST", "com.atproto.server.createAccount", null, false),
+  req("GET", "com.atproto.server.describeServer", null, null, false),
+  req("POST", "com.atproto.server.createAccount", null, "first", false),
+  req("POST", "com.atproto.server.createAccount", null, "second", false),
   // 2.5
-  ok("POST", `${REPO}createRecord`, "P", true),
-  ok("GET", `${REPO}getRecord`, "P", false),
-  ok("POST", `${REPO}createRecord`, "A", true),
-  ok("GET", `${REPO}getRecord`, "A", false),
-  ok("POST", `${REPO}createRecord`, "A", true),
-  ok("GET", `${REPO}getRecord`, "A", false),
-  ["POST", `${REPO}createRecord`, "P", true, 400, "status"],
+  req("POST", `${REPO}createRecord`, "P", "first", true),
+  req("GET", `${REPO}getRecord`, "P", null, false),
+  req("POST", `${REPO}createRecord`, "A", "first", true),
+  req("GET", `${REPO}getRecord`, "A", null, false),
+  req("POST", `${REPO}createRecord`, "A", "second", true),
+  req("GET", `${REPO}getRecord`, "A", null, false),
+  req("POST", `${REPO}createRecord`, "P", "second", true, { status: 400, outcome: "status" }),
   // 2.6
-  ok("POST", `${REPO}createRecord`, "Proof", true),
-  ok("GET", `${REPO}getRecord`, "Proof", false),
-  ok("POST", `${REPO}uploadBlob`, "Large", true),
-  ok("POST", `${REPO}createRecord`, "Large", true),
-  ok("GET", `${REPO}getRecord`, "Large", false),
-  ok("GET", "com.atproto.sync.getBlob", "Large", false),
+  req("POST", `${REPO}createRecord`, "Proof", "first", true),
+  req("GET", `${REPO}getRecord`, "Proof", null, false),
+  req("POST", `${REPO}uploadBlob`, "Large", "first", true, { type: OCTET_STREAM }),
+  req("POST", `${REPO}createRecord`, "Large", "first", true),
+  req("GET", `${REPO}getRecord`, "Large", null, false),
+  req("GET", "com.atproto.sync.getBlob", "Large", null, false, { ceiling: 32_769 }),
   // 2.7: [Inline, Maximum, Over] sends nothing. [Inline, Maximum]: create, refused upload, no create.
-  ok("POST", `${REPO}createRecord`, "Inline", true),
-  ["POST", `${REPO}uploadBlob`, "Maximum", true, 413, "status"],
-  ok("GET", `${REPO}getRecord`, "Inline", false),
+  req("POST", `${REPO}createRecord`, "Inline", "first", true),
+  req("POST", `${REPO}uploadBlob`, "Maximum", "first", true, { type: OCTET_STREAM, status: 413, outcome: "status" }),
+  req("GET", `${REPO}getRecord`, "Inline", null, false),
+  // 2.8: exactly one request per row of the brief's table, then no request for the recoveries.
+  req("POST", `${REPO}uploadBlob`, "B", "first", true, { type: OCTET_STREAM }),
+  req("POST", `${REPO}uploadBlob`, "B-marked", "first", true, { type: OCTET_STREAM }),
+  req("POST", `${REPO}uploadBlob`, "Marked", "first", true, { type: OCTET_STREAM }),
+  req("POST", `${REPO}uploadBlob`, "Large", "second", true, { type: STAGED_PDF }),
+  req("POST", `${REPO}uploadBlob`, "Large", "second", true, { type: OCTET_STREAM }),
+  req("POST", `${REPO}createRecord`, "Large", "second", true, { status: 400, outcome: "status" }),
 ];
 
 /** The exact requests of a raised run after startup, in order. */
 export const RAISED_REQUESTS: readonly Expected[] = [
-  ok("GET", "com.atproto.server.describeServer", null, false),
-  ok("POST", "com.atproto.server.createAccount", null, false),
-  ok("POST", `${REPO}uploadBlob`, "Maximum", true),
-  ok("POST", `${REPO}createRecord`, "Maximum", true),
-  ok("GET", `${REPO}getRecord`, "Maximum", false),
-  ok("GET", "com.atproto.sync.getBlob", "Maximum", false),
+  req("GET", "com.atproto.server.describeServer", null, null, false),
+  req("POST", "com.atproto.server.createAccount", null, "first", false),
+  req("POST", `${REPO}uploadBlob`, "Maximum", "first", true, { type: OCTET_STREAM }),
+  req("POST", `${REPO}createRecord`, "Maximum", "first", true),
+  req("GET", `${REPO}getRecord`, "Maximum", null, false),
+  req("GET", "com.atproto.sync.getBlob", "Maximum", null, false, { ceiling: 8_388_608 }),
 ];
 
-const asExpected = (l: Logged): Expected => [l.method, l.operation, l.member, l.authenticated, l.status ?? -1, l.outcome];
+const asExpected = (l: Logged): Expected => [
+  l.method, l.operation, l.member, l.account, l.authenticated, l.contentType, l.ceiling, l.status ?? -1, l.outcome,
+];
 
 /** The planned selection [Inline, Maximum, Over]: unavailable before any request, in either setting. */
 async function planOver(sx: SizeFixture, alpha: Session, work: Work): Promise<void> {
@@ -534,7 +581,7 @@ async function sizeDefault(
   const inlineAck = inlineWrite?.kind === "inline" ? ackReport("first", "Inline", inlineWrite.ack) : null;
   check("create Inline", inlineAck !== null && inlineAck.status === "acknowledged" && inlineAck.cid === sx.Inline.cid);
   const upload = maximumWrite?.kind === "blob" ? maximumWrite.delivery.upload : null;
-  if (upload !== null) report.operations.push({ op: "uploadBlob", repo: "first", member: "Maximum", ...upload });
+  if (upload !== null) report.operations.push({ op: "uploadBlob", repo: "first", member: "Maximum", ...withoutReply(upload) });
   const refused =
     upload !== null && upload.status === "size-refused" && upload.error === EXPECTED_413 && upload.sent === sx.Maximum.bytes.length &&
     maximumWrite?.kind === "blob" && maximumWrite.delivery.ack === null && pair.status === "stopped" && pair.writes.length === 2 &&
@@ -578,7 +625,7 @@ async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null,
   const written = await writeSelection(PDS_PORT, alpha, [sx.Maximum], work);
   const write = written.writes[0];
   const upload = write?.kind === "blob" ? write.delivery.upload : null;
-  if (upload !== null) report.operations.push({ op: "uploadBlob", repo: "first", member: "Maximum", ...upload });
+  if (upload !== null) report.operations.push({ op: "uploadBlob", repo: "first", member: "Maximum", ...withoutReply(upload) });
   check(
     "upload Maximum",
     upload !== null && upload.status === "matched" && upload.sent === sx.Maximum.bytes.length && limit === RAISED_UPLOAD_LIMIT,
@@ -625,6 +672,115 @@ async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null,
   );
 }
 
+// ---------------------------------------------------------------------------------------------
+// Slice 2.8 (docs/alg2/2-8-media.md)
+
+/** The observation for the report: no token and no reply octets, only their length and digest. */
+function mediaReport(row: string, observation: UploadObservation | null, decision: Record<string, unknown>): void {
+  report.media.push({ row, ...(observation ?? { observation: null }), ...decision });
+}
+
+/**
+ * The six further requests, appended after the size checks. Each row is one request. A discrepancy
+ * stops the run: no later row is sent. Then two recoveries from reads already made, with no request.
+ */
+async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: Read; large: Read }, alpha: Session, beta: Session, work: Work): Promise<void> {
+  if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.8 request");
+  const firstAccount = (o: UploadObservation | null): boolean => o !== null && o.account === "first" && o.sent === 32_769;
+  const secondAccount = (o: UploadObservation | null): boolean => o !== null && o.account === "second" && o.sent === 32_769;
+  const uploads = requestLog.length;
+
+  // First account: two probes, then Marked through the writer. No record for B or B-marked.
+  const first = await mediaFirst(PDS_PORT, alpha, mx, bx.Marked, work);
+  mediaReport("first: upload B", first.b, { use: "probe only, no record" });
+  check("upload B", firstAccount(first.b) && first.b.requestType === OCTET_STREAM && asPredicted(first.b, mx.B.rawCid), detail(first.b));
+  if (first.bMarked !== null) mediaReport("first: upload B-marked", first.bMarked, { use: "probe only, no record" });
+  check(
+    "upload B-marked",
+    firstAccount(first.bMarked) && first.bMarked!.requestType === OCTET_STREAM && asPredicted(first.bMarked!, mx.BMarked.rawCid),
+    detail(first.bMarked),
+  );
+  if (first.stopped !== null) throw new Error(`2.8 stopped at ${first.stopped}`);
+  const marked = first.marked!;
+  const markedWrite = marked.write.writes[0];
+  const markedUpload = markedWrite?.kind === "blob" ? markedWrite.delivery.upload : null;
+  mediaReport("first: Marked through the writer", marked.observation, {
+    writer: markedUpload === null ? null : markedUpload.status,
+    reason: markedUpload !== null && "reason" in markedUpload ? markedUpload.reason : null,
+    create: markedWrite?.kind === "blob" && markedWrite.delivery.ack !== null,
+    delivered: marked.delivered,
+  });
+  check(
+    "deliver Marked",
+    firstAccount(marked.observation) && asPredicted(marked.observation!, bx.Marked.rawCid) && marked.observation!.predicted === DICOM &&
+      markedUpload?.status === "refused" && markedUpload.reason === "invalid-record" &&
+      markedWrite?.kind === "blob" && markedWrite.delivery.ack === null && marked.write.status === "stopped" &&
+      marked.write.writes.length === 1 && marked.delivered.length === 0,
+    `${detail(marked.observation)}, writer ${markedUpload?.status ?? "none"}`,
+  );
+  if (!report.checks.every((c) => c.ok)) throw new Error("2.8 stopped after the first account");
+
+  // Second account: the pending PDF upload, then the identical Large through the writer and its one create.
+  const second = await mediaSecond(PDS_PORT, beta, bx.Large, work);
+  mediaReport("second: stage Large as application/pdf", second.staged, { use: "pending upload outside the carrier, no record" });
+  check("stage Large as PDF", secondAccount(second.staged) && second.staged.requestType === STAGED_PDF && asPredicted(second.staged, bx.Large.rawCid), detail(second.staged));
+  if (second.stopped !== null) throw new Error(`2.8 stopped at ${second.stopped}`);
+  const large = second.large!;
+  const largeWrite = large.write.writes[0];
+  const largeUpload = largeWrite?.kind === "blob" ? largeWrite.delivery.upload : null;
+  check(
+    "upload Large second",
+    secondAccount(large.observation) && large.observation!.requestType === OCTET_STREAM && asPredicted(large.observation!, bx.Large.rawCid) &&
+      large.observation!.predicted === OCTET_STREAM && largeUpload?.status === "matched",
+    `${detail(large.observation)}, writer ${largeUpload?.status ?? "none"}`,
+  );
+  const ack = large.ack;
+  const types = ack?.status === "unresolved" ? messageTypes(ack.message) : null;
+  mediaReport("second: identical Large through the writer", large.observation, { writer: largeUpload?.status ?? null, create: ack !== null });
+  report.media.push({
+    row: "second: the writer's one create for Large",
+    account: "second",
+    member: "Large",
+    requestType: "application/json",
+    status: ack?.status ?? null,
+    httpStatus: ack?.status === "unresolved" ? ack.httpStatus : 200,
+    error: ack?.status === "unresolved" ? ack.error : null,
+    message: ack?.status === "unresolved" ? ack.message : null,
+    storedType: types?.stored ?? null,
+    suppliedType: types?.supplied ?? null,
+    sent: ack?.sent ?? null,
+    received: ack?.received ?? null,
+    delivered: large.delivered,
+    resolution: "unresolved: no read, alternate descriptor, retry or metadata repair follows",
+  });
+  check(
+    "create Large second",
+    mimeConflict(ack, STAGED_PDF, OCTET_STREAM) && large.write.status === "stopped" && large.write.writes.length === 1 && large.delivered.length === 0,
+    ack === null ? "no create" : ack.status === "unresolved" ? `${ack.httpStatus} ${ack.error} ${JSON.stringify(ack.message)}` : "acknowledged",
+  );
+
+  // Neither upload supplies a read. The first account's Proof alone stays pending, and the first
+  // account's original selection still gives K and the exact 32,970 octets. No request.
+  const before = requestLog.length;
+  const alone = recoveryReport("Proof@first, no second-account body", recover([reads.proof], bx.Large.key, work));
+  check(
+    "Proof without a second body",
+    !alone.body && alone.pending === 1 && alone.signers.length === 0 && alone.author === null && alone.file === null &&
+      alone.sources.length === 1 && alone.sources[0]?.did === alpha.did,
+  );
+  const original = recoveryReport("Proof@first + Large@first, after 2.8", recover([reads.proof, reads.large], bx.Large.key, work));
+  check(
+    "first selection unchanged",
+    same(original.file, bx.file) && original.file?.length === 32_970 && original.signers.length === 1 && original.signers[0] === K &&
+      original.author === true && original.sources.every((s) => s.did === alpha.did) && requestLog.length === before &&
+      requestLog.length - uploads === 6,
+    `${requestLog.length - uploads} requests in 2.8`,
+  );
+}
+
+const detail = (o: UploadObservation | null): string =>
+  o === null ? "not sent" : `${o.account} ${o.requestType} ${o.httpStatus} ${o.fields?.mimeType ?? "-"} exact ${o.exact}`;
+
 async function main(): Promise<number> {
   const [dir, mode] = process.argv.slice(2);
   const setting: Setting = mode === "raised" ? "raised" : "default";
@@ -659,6 +815,9 @@ async function main(): Promise<number> {
     check("blob fixture", true);
     const sx = checkSizeFixture(fx);
     check("size fixture", true);
+    // Slice 2.8: all four 32,769-octet inputs before any write. The raised setting is unchanged.
+    const mx = setting === "default" ? checkMediaFixture(bx) : null;
+    if (mx !== null) check("media fixture", true);
     directory = await startDirectory(DIRECTORY_PORT);
     child = startPds(dir, setting);
     report.startupMs = await waitHealthy(child);
@@ -678,7 +837,7 @@ async function main(): Promise<number> {
       limit === (setting === "raised" ? RAISED_UPLOAD_LIMIT : DEFAULT_UPLOAD_LIMIT),
       `blobUploadLimit ${limit}`,
     );
-    const alpha = await createAccount(PDS_PORT, "trialfirst");
+    const alpha = await createAccount(PDS_PORT, "trialfirst", "first");
     if (setting === "raised") {
       report.accounts = [{ name: "first", did: alpha.did, handle: alpha.handle, sent: alpha.sent, received: alpha.received }];
       check("accounts", alpha.did.startsWith("did:plc:"));
@@ -686,7 +845,7 @@ async function main(): Promise<number> {
       report.directory = { ...directory.counts };
       check("directory", directory.counts.accepted === 1 && directory.counts.refused === 0);
     } else {
-      const beta = await createAccount(PDS_PORT, "trialsecond");
+      const beta = await createAccount(PDS_PORT, "trialsecond", "second");
       report.accounts = [
         { name: "first", did: alpha.did, handle: alpha.handle, sent: alpha.sent, received: alpha.received },
         { name: "second", did: beta.did, handle: beta.handle, sent: beta.sent, received: beta.received },
@@ -697,6 +856,7 @@ async function main(): Promise<number> {
       report.directory = { ...directory.counts };
       check("directory", directory.counts.accepted === 2 && directory.counts.refused === 0);
       await sizeDefault(fx, sx, { ...inline, ...blob }, alpha, limit, work);
+      await mediaDefault(bx, mx!, blob, alpha, beta, work);
     }
     // Every request after startup, exactly and in order.
     const actual = requestLog.slice(startup).map(asExpected);

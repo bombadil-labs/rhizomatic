@@ -316,3 +316,84 @@ export function checkSizeFixture(fx: Fixture): SizeFixture {
     Over: { name: "Over", bytes: over, ref: o.key },
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Slice 2.8 (docs/alg2/2-8-media.md): B and B-marked from vectors/alg2/at-records.md §§2 and 7,
+// beside Large and Marked of §5. All four have 32,769 octets. B is the literal §2 recipe: the 30
+// octets of a standalone Text value, the header 79 7fe0 and 32,736 ASCII x. B-marked replaces its
+// octets 128 through 131 with ASCII DICM. B and B-marked are upload probes only: this witness cannot
+// inspect standalone typed values, so their identifiers are checked here without it, against the
+// literals of §§2 and 7, and their records are never created. Their record bytes come from the
+// fixture at/blob.cbor and, for B-marked, from replacing just the 32 digest octets in it.
+
+/** The 30 octets that open B, from §2. */
+const VALUE_HEAD = "85707268697a6f6d617469632e76616c75650269707265766965772e3102";
+
+const EXPECTED_MEDIA = {
+  B: {
+    key: "ee03bcf70ffa760d7f2d211a56de05e880bfd085b36d206b089266c2e779e434",
+    raw: "bafkreihoao6pod72oygx6ljbdjln4bpiqc75bbntnuqgwcesm3boo6pegq",
+    cid: "bafyreidl5pboha3eusq5xfg3zxhw5umairor7ifthn2uqsjyjnjsoqimju",
+  },
+  "B-marked": {
+    key: "d5eb71e67b9621d9490ef59475ca687c437fc69e239d3c76f33c3f15469c0033",
+    raw: "bafkreigv5ny6m64wehmusdxvsr24u2d4in74nhrdtu6hn4z4h4kunhaagm",
+    cid: "bafyreif2sf5scjot6tbcwcnyiikz36mnbnf52fhtmlkjizpvyhxn7orxw4",
+  },
+} as const;
+
+/** An upload probe: exact octets and their identifiers. Never a record, never admitted evidence. */
+export interface ProbeMember {
+  readonly name: "B" | "B-marked";
+  readonly bytes: Uint8Array;
+  readonly key: string;
+  readonly rawCid: string;
+  /** The record CID the prepared record would have. No record is ever created. */
+  readonly cid: string;
+}
+
+export interface MediaFixture {
+  readonly B: ProbeMember;
+  readonly BMarked: ProbeMember;
+}
+
+/** 17 §2: the record CID in Text of the exact record bytes. */
+function recordCid(record: Uint8Array): string {
+  const digestBytes = createHash("sha256").update(record).digest();
+  return `b${base32(Buffer.concat([Buffer.from([0x01, 0x71, 0x12, 0x20]), digestBytes]))}`;
+}
+
+/**
+ * Checks the four 32,769-octet inputs before any write: Large and Marked again by length, key, raw
+ * CID and record CID, then B and B-marked against §§2 and 7. Throws on any difference.
+ */
+export function checkMediaFixture(bx: BlobFixture): MediaFixture {
+  for (const [name, member] of [["Large", bx.Large], ["Marked", bx.Marked]] as const) {
+    const expected = EXPECTED_BLOB[name];
+    if (member.bytes.length !== 32_769 || digest(member.bytes) !== expected.key || member.key !== expected.key) fail(`${name} key`);
+    if (member.rawCid !== expected.raw || rawCid(member.key) !== expected.raw) fail(`${name} raw CID`);
+    if (member.cid !== expected.cid || recordCid(member.record) !== expected.cid) fail(`${name} record CID`);
+  }
+  const b = new Uint8Array(Buffer.concat([Buffer.from(VALUE_HEAD, "hex"), Buffer.from([0x79, 0x7f, 0xe0]), Buffer.alloc(32_736, 0x78)]));
+  const marked = new Uint8Array(b);
+  if (hex(marked.subarray(128, 132)) !== "78787878") fail("B octets 128 through 131 are not x");
+  marked.set(Buffer.from("DICM", "ascii"), 128);
+  const record = vector("at/blob.cbor");
+  if (record.length !== 138) fail("at/blob.cbor length");
+  const out: Partial<Record<"B" | "B-marked", ProbeMember>> = {};
+  for (const [name, bytes] of [["B", b], ["B-marked", marked]] as const) {
+    const expected = EXPECTED_MEDIA[name];
+    if (bytes.length !== 32_769) fail(`${name} octets`);
+    if (digest(bytes) !== expected.key) fail(`${name} record key`);
+    if (rawCid(expected.key) !== expected.raw) fail(`${name} raw CID`);
+    // B's record is the fixture. B-marked's differs only in the 32 digest octets of its link.
+    const own = new Uint8Array(record);
+    own.set(Buffer.from(expected.key, "hex"), 20);
+    const head = `a264626c6f62a463726566d82a582500${hex(rawCidBytes(expected.key))}6473697a65198001`;
+    if (!hex(own).startsWith(head)) fail(`${name} record layout`);
+    if (name === "B" && !Buffer.from(own).equals(record)) fail("B record differs from at/blob.cbor");
+    if (recordCid(own) !== expected.cid) fail(`${name} record CID`);
+    out[name] = { name, bytes, key: expected.key, rawCid: expected.raw, cid: expected.cid };
+  }
+  return { B: out.B!, BMarked: out["B-marked"]! };
+}

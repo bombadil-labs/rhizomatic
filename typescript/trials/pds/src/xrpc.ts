@@ -6,6 +6,10 @@
 // effective upload limit from describeServer, and a getBlob ceiling equal to the selected
 // member's exact length.
 //
+// Slice 2.8 (docs/alg2/2-8-media.md) adds: a safe account label on each session and request, the
+// service message of a refused create, the exact upload reply kept beside its decision for an
+// independent check, and `delivered`, which counts only acknowledged creates.
+//
 // Tokens and passwords live only in memory. Nothing here prints a token, a password, a raw
 // account response or a private key. Reports carry DIDs, keys, CIDs, octet counts and digests.
 
@@ -34,6 +38,8 @@ const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes)
 
 /** A disposable account: its DID and an access token that is never printed. */
 export interface Session {
+  /** A safe label for the request log and the report, such as first or second. Never a credential. */
+  readonly account: string;
   readonly handle: string;
   readonly did: string;
   readonly token: string;
@@ -59,13 +65,13 @@ export function xrpcError(body: Uint8Array | null): { error: string | null; mess
   return { error: field("error"), message: field("message") };
 }
 
-const post = (port: number, nsid: string, body: unknown, bearer?: string): Promise<Transport> =>
+const post = (port: number, nsid: string, body: unknown, account: string): Promise<Transport> =>
   request({
     port,
     method: "POST",
     path: `/xrpc/${nsid}`,
     body: utf8.encode(JSON.stringify(body)),
-    ...(bearer === undefined ? {} : { bearer }),
+    account,
   });
 
 type Transfer = { sent: number; received: number };
@@ -74,14 +80,14 @@ type Transfer = { sent: number; received: number };
  * Creates one disposable account with a fresh random password. The handle is under the service's
  * own handle domain. Throws with the status and error code only: the response is never printed.
  */
-export async function createAccount(port: number, name: string): Promise<Session & Transfer> {
+export async function createAccount(port: number, name: string, account: string): Promise<Session & Transfer> {
   const handle = `${name}.pds.test`;
   const password = randomBytes(24).toString("base64url");
   const result = await post(port, "com.atproto.server.createAccount", {
     handle,
     email: `${name}@example.com`,
     password,
-  });
+  }, account);
   if (!result.ok) {
     const { error } = xrpcError(result.body);
     throw new Error(`createAccount ${name}: ${result.failure} ${result.status ?? "-"} ${error ?? "-"}`);
@@ -92,7 +98,7 @@ export async function createAccount(port: number, name: string): Promise<Session
   if (typeof did !== "string" || !did.startsWith("did:") || typeof token !== "string" || token === "") {
     throw new Error(`createAccount ${name}: the response lacks a DID or a session`);
   }
-  return { handle, did, token, sent: result.sent, received: result.body.length };
+  return { account, handle, did, token, sent: result.sent, received: result.body.length };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -115,6 +121,8 @@ export type Ack =
       readonly failure: TransportFailure | null;
       readonly httpStatus: number | null;
       readonly error: string | null;
+      /** The bounded service message of a refused write, kept for the report and the 2.8 check. */
+      readonly message: string | null;
       readonly sent: number;
       readonly received: number | null;
     };
@@ -139,6 +147,7 @@ export async function createRecord(port: number, session: Session, member: Membe
     body,
     bearer: session.token,
     member: member.name,
+    account: session.account,
   });
   if (!result.ok) {
     return {
@@ -146,7 +155,7 @@ export async function createRecord(port: number, session: Session, member: Membe
       reason: "transport",
       failure: result.failure,
       httpStatus: result.status,
-      error: xrpcError(result.body).error,
+      ...xrpcError(result.body),
       sent: result.sent,
       received: result.received,
     };
@@ -160,6 +169,7 @@ export async function createRecord(port: number, session: Session, member: Membe
     failure: null,
     httpStatus: 200,
     error: null,
+    message: null,
     sent: result.sent,
     received: result.body.length,
   });
@@ -193,6 +203,7 @@ export async function strictCreate(
     body: createBody(session.did, member, true),
     bearer: session.token,
     member: member.name,
+    account: session.account,
   });
   const counts = { sent: result.sent, received: result.ok ? result.body.length : result.received };
   if (result.ok) return { ...counts, httpStatus: 200, failure: null, error: null, message: null };
@@ -394,6 +405,8 @@ export type Upload =
       readonly received: number;
       readonly replySha256: string;
       readonly meta: Meta;
+      /** The exact reply octets, for an independent check only. The decision above never reads them again. */
+      readonly reply: Uint8Array;
     }
   | {
       /** A complete reply whose descriptor is not the prepared one. No create. */
@@ -403,6 +416,8 @@ export type Upload =
       readonly received: number;
       readonly replySha256: string;
       readonly meta: Meta;
+      /** The exact reply octets, for an independent check only. */
+      readonly reply: Uint8Array;
     }
   | {
       /**
@@ -474,6 +489,7 @@ export async function uploadBlob(port: number, session: Session, member: BlobMem
     bodyType: OCTET_STREAM,
     bearer: session.token,
     member: member.name,
+    account: session.account,
   });
   const log = (upload: Upload): Upload => {
     uploadLog.push(upload);
@@ -497,7 +513,7 @@ export async function uploadBlob(port: number, session: Session, member: BlobMem
       received: result.received,
     });
   }
-  const counts = { sent: result.sent, received: result.body.length, replySha256: sha256(result.body), meta: result.meta };
+  const counts = { sent: result.sent, received: result.body.length, replySha256: sha256(result.body), meta: result.meta, reply: result.body };
   const candidate = asRecord(result.body); // MUTATION:upload-mime
   if (candidate === null) return log({ status: "refused", reason: "invalid-record", ...counts });
   let checked;
@@ -742,6 +758,16 @@ export async function writeSelection(
     }
   }
   return { status: "written", planned, writes };
+}
+
+/**
+ * The members a selection write delivered, in order: only those with an acknowledged create at the
+ * expected URI and CID. A matched upload whose create was refused delivers nothing.
+ */
+export function delivered(writes: readonly Written[]): string[] {
+  return writes
+    .filter((w) => (w.kind === "inline" ? w.ack : w.delivery.ack)?.status === "acknowledged") // MUTATION:upload-is-write
+    .map((w) => w.member);
 }
 
 /** The service's own report of its upload limit: describeServer's blobUploadLimit, or null. */

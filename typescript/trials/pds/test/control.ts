@@ -6,6 +6,10 @@
 // Slice 2.7: a route can be answered as soon as its request head arrives, before the body is read
 // (`early`). The server counts the body octets it actually read for each request, apart from the
 // length the request declared.
+//
+// Slice 2.8: the controls use separate dummy sessions. The server keeps which dummy session a
+// request carried: the token itself only when it is a control token (it starts with control-),
+// else the label <other>. No real credential reaches this server.
 
 import net from "node:net";
 
@@ -15,6 +19,8 @@ export interface Seen {
   readonly body: Buffer;
   /** An Authorization field was present. Its value is never kept. */
   readonly authorization: boolean;
+  /** The dummy control token the request carried, <other> for any other value, or null. */
+  readonly session: string | null;
   readonly contentType: string | null;
   /** The declared Content-Length of the request body. */
   readonly declared: number;
@@ -79,6 +85,7 @@ export function startControl(respond: Responder, options: ControlOptions = {}): 
         path,
         body: buffered.subarray(end + 4, end + 4 + length),
         authorization: field("authorization") !== null,
+        session: dummy(field("authorization")),
         contentType: field("content-type"),
         declared: length,
         read: counter,
@@ -101,6 +108,12 @@ export function startControl(respond: Responder, options: ControlOptions = {}): 
       });
     });
   });
+}
+
+function dummy(authorization: string | null): string | null {
+  if (authorization === null) return null;
+  const token = authorization.replace(/^Bearer /, "");
+  return token.startsWith("control-") ? token : "<other>";
 }
 
 /** A complete response with Content-Length. */

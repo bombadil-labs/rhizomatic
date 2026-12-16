@@ -18,7 +18,7 @@ assert.ok((await checkIsolation()).ok, "controls require isolated loopback");
 const fx = checkFixture();
 const FIRST = "did:plc:controlfirstaaaaaaaaaaaa";
 const SECOND = "did:plc:controlsecondaaaaaaaaaaa";
-const session = (did: string): Session => ({ handle: "control.test", did, token: "control-token" });
+const session = (did: string): Session => ({ account: "control", handle: "control.test", did, token: "control-token" });
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 
 /** A getRecord reply in the shape the PDS returned: uri, cid, then the record value. */

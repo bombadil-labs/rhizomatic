@@ -25,6 +25,11 @@
 // this client offered. It is not evidence of how many octets a server read: a server that refuses
 // at the head can stop reading at any point, and this client cannot observe that. `received`
 // counts response body octets only. It stays null if the head is absent or rejected.
+//
+// Slice 2.8 (docs/alg2/2-8-media.md): each log entry also names the account's safe label and the
+// request body's media type. One request body type is new: STAGED_PDF, which only the pending
+// upload of the 2.8 trial sends. Every record write and every carrier upload still sends JSON or
+// application/octet-stream.
 
 import http from "node:http";
 
@@ -40,6 +45,8 @@ export const DEADLINE_MS = 10_000;
 export const MAX_BLOB_BODY = 8_388_608;
 /** The only media type of a blob request body and a blob response, without parameters. */
 export const OCTET_STREAM = "application/octet-stream";
+/** The request body type of the one pending upload of slice 2.8, outside the carrier. Never a record field. */
+export const STAGED_PDF = "application/pdf";
 
 /** What a response must be: a JSON reply (1 MiB), or blob octets (the request's own ceiling). */
 export type Expect = "json" | "blob";
@@ -99,13 +106,15 @@ export interface Request {
   /** Request body: JSON octets for a POST, or raw octets when bodyType is octet-stream. */
   readonly body?: Uint8Array;
   /** The request body's media type. Default application/json. */
-  readonly bodyType?: "application/json" | typeof OCTET_STREAM;
+  readonly bodyType?: "application/json" | typeof OCTET_STREAM | typeof STAGED_PDF;
   /** The response kind. Default json. */
   readonly expect?: Expect;
   /** For expect blob only, and required there: the inclusive body ceiling, 0 to MAX_BLOB_BODY. */
   readonly maxBody?: number;
   /** The member this request carries or asks for, for the request log. */
   readonly member?: string;
+  /** The safe label of the account this request acts for, for the request log. Never a credential. */
+  readonly account?: string;
   /** A bearer token. Never logged. */
   readonly bearer?: string;
   /** Overrides for the controls only. */
@@ -130,7 +139,11 @@ export interface Logged {
   /** The XRPC method name, without the query. */
   readonly operation: string;
   readonly member: string | null;
+  /** The safe label of the account the request acts for, or null. */
+  readonly account: string | null;
   readonly authenticated: boolean;
+  /** The request body's media type, or null without a body. */
+  readonly contentType: string | null;
   /** The HTTP status of the response head, when one arrived. */
   readonly status: number | null;
   /** ok, or the transport failure. */
@@ -196,7 +209,9 @@ export function request(req: Request): Promise<Transport> {
       method: req.method,
       operation: req.path.slice("/xrpc/".length).split("?")[0]!,
       member: req.member ?? null,
+      account: req.account ?? null,
       authenticated: req.bearer !== undefined,
+      contentType: req.body === undefined ? null : (req.bodyType ?? "application/json"),
       status: null,
       outcome: "pending",
       sent,
