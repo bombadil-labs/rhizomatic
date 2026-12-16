@@ -23,7 +23,7 @@ including a body carried by blob. It checks a complete getRecord reply
 offline. Next, recover the 278-octet file through a disposable local
 PDS. Learn what the server returns for an unfamiliar collection before
 adding blob storage and retry behavior.
-[2.5 · Local PDS inline round trip](docs/alg2/2-5-local-pds.md) awaits design review.
+[2.5 · Local PDS inline round trip](docs/alg2/2-5-local-pds.md) is the agreed build brief.
 
 ## Units and slices
 

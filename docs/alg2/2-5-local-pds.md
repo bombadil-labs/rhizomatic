@@ -1,6 +1,6 @@
 # 2.5 · Recover an inline claim from a disposable PDS
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
 Can a reader fetch P first, verify it when A arrives and recover the
 same file when another repository supplies A? Exercise the actual
 repository service over HTTP. An in-memory imitation of its record
@@ -24,14 +24,20 @@ the witness on Node 24.0.0 too.
   For SQLite, npm's bundled node-gyp built better-sqlite3 12.11.1 here
   using the local Node headers, two jobs and no network. Document the
   prerequisites. Allow @did-plc/lib 1.0.0 directly if needed for setup.
-- Provide one command that creates a fresh Linux user and network
-  namespace, brings up only loopback and runs the trial there.
-  `unshare -Urn` and `ip link set lo up` worked here. Fail closed if
-  isolation fails. Take no user endpoint, credentials or inherited
-  service configuration. Use a clean environment, a private temporary
-  directory, fresh keys and two disposable identities. Stop services
-  and remove trial data on success and failure. Never print credentials,
-  tokens, raw account responses or private keys.
+- Provide one command using `unshare -Urn --fork --pid --kill-child`
+  and `ip link set lo up`. Before starting any service, check from
+  inside that loopback is the only interface and no external route
+  exists. Fail closed on any failed check. Demonstrate that invoking
+  the inner command directly on the host refuses to start. This
+  isolates the network only. Processes can still access the owner's
+  files.
+- Use a clean environment, fresh keys and two disposable identities.
+  Take no user endpoint, credentials or inherited service configuration.
+  Never print credentials, tokens, raw account responses or private keys.
+  Allow 60 seconds for startup and five minutes per run. Enforce the
+  run limit outside the namespace with a hard kill if necessary. Have
+  the outer process remove its private temporary directory after the
+  services stop, including on failure. Demonstrate timeout cleanup.
 - Only the identity directory may be a local stand-in for account
   setup. State exactly what it does. Use real PDS accounts with
   different DIDs and separate sessions. No external resolution, relay,
@@ -67,17 +73,20 @@ The fixture author K and both service identities have distinct roles.
    [proof checks](../../spec/alg2/03-proofs.md). Expect only K and
    verified authorship. Keep inclusion unproven.
 4. Fetch the repost. Repeat recovery from P and the second A alone,
-   then with both copies of A. Keep both locations. Use only admitted
-   bytes from the named reads in each recovery. Never fill a gap from
+   then with both copies of A. Assert the source DID of each delivery
+   used and keep both locations. Use only admitted bytes from the
+   named reads in each recovery. Never fill a gap from
    the input file, prepared records, acknowledgment or a previous
    recovery. Compare each export byte for byte with the fixture.
    The reader explicitly combines deliveries into one selection.
    Separate proof-index lookups retain their own evidence boundaries.
-5. In the strict control set validate to true. Expect the uninstalled
-   type to fail validation. Require a client error identifying the
-   unknown Lexicon for this collection. An authentication error or
-   unrelated failure cannot pass. Record the HTTP status and error
-   code. A failure alone says nothing about vacancy. If the service
+5. After A's ordinary write succeeds in the second repository, use that
+   same session for the strict control with validate set to true.
+   Require HTTP 400 and a message identifying the unknown Lexicon and
+   `pub.rhizomatic.object2p1`. In this build expect
+   `Unknown lexicon type: pub.rhizomatic.object2p1`. Record the error
+   code. A generic InvalidRequest alone cannot distinguish this from a
+   bad key. A failure alone says nothing about vacancy. If the service
    behaves differently, report it and leave the trial failing. Never
    change the profile or lower a check to make the trial pass.
 
@@ -90,9 +99,10 @@ with P then A is 278 octets, SHA-256
 
 ## HTTP boundary
 
-For the trial's XRPC calls, use a fixed loopback destination, an
-absolute deadline per request and bounded headers. Never follow a
-redirect. Request identity encoding. Accept success only on HTTP 200
+For the trial's XRPC calls, use a fixed loopback destination, a
+10-second absolute deadline from request start through the last byte
+and a 16 KiB response header limit. Never follow a redirect.
+Request identity encoding. Accept success only on HTTP 200
 with application/json, allowing a UTF-8 charset. Reject other content
 encodings. Bound every response body, including errors, to 1,048,576
 octets inclusive. Reject excess declared length early. Count chunks
@@ -112,10 +122,12 @@ may supply the following cases through the same HTTP paths.
 | Create acknowledgment with wrong URI or wrong CID | Unresolved write, no retry |
 | Valid reply split across chunks without Content-Length, padded to the exact limit | Same admitted member |
 | One more octet, with an oversized length or chunked without a length | Stop without a delivery |
+| Body keeps dripping bytes past the deadline, or response headers exceed 16 KiB | Transport failure and no delivery |
 | Short body against declared length, timeout, redirect, wrong media type, compressed response or non-200 with valid bytes | Transport failure, no delivery or follow-up request |
 | HTTP 200 JSON with repeated value or wrong URI | Reply unavailable |
 | HTTP 200 JSON with a duplicate data field inside the record | Record refused as invalid-record |
 | P alone while a required A read fails | P stays pending and no complete export |
+| First recovery complete, then the repost read fails for the selection of P plus the repost | P pending, no signer, null author and no export for that selection |
 
 ## Evidence for merge
 
@@ -126,13 +138,15 @@ identifiers. Label observed service details separately from format
 requirements. Count transfer sizes directly. The witness retained
 counter excludes CID strings. Keep the report free of secrets.
 
-Show named test failures after accepting an oversized chunked reply,
-ignoring an acknowledgment CID and substituting the prepared A when
-its read fails. Use disposable copies with saved originals, timeouts,
+Show named failures for each separate mutation. Accept an oversized
+chunked reply, ignore an acknowledgment CID, substitute the prepared A
+when its read fails, or reuse the previously read A after the repost
+read fails. Use disposable copies with saved originals, timeouts,
 bounded Node heaps and at most four workers. Run the trial and its
 controls on Node 24.14.0. Run the ordinary witness npm ci, npm run
 check and 101 claim cases on both Node versions. Report exits and gaps.
 
 No edits outside the trial directory. No changes to the witness, shared
-vectors, CI or archive. No release or live publication. Blob experiments and reconciliation
-wait for the next decision. A discrepancy goes back to Astra.
+vectors, CI or archive. No release or live publication. Blob experiments
+and reconciliation wait for the next decision. A discrepancy goes
+back to Astra.
