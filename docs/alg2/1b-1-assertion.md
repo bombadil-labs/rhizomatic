@@ -1,6 +1,6 @@
 # 1B.1 · Identify one assertion
 
-**Next slice for review** under [unit 1B](03-signed-claim.md). One PR
+**Agreed build slice** under [unit 1B](03-signed-claim.md). One PR
 to `alg2`. A reader holding just an unsigned assertion must be able to
 recover its exact fields, reproduce its bytes and check its address
 without any external state. This is the foundation for signing later.
@@ -87,10 +87,32 @@ suite can run in isolation but cannot pass the distributed inventory.
    extra and missing fields, equal bounds, unsupported contexts, isolated
    surrogates and invalid fractions. Test mutating input buffers after
    success. Keep structural validity separate from current time.
+
+   Check the argument-width boundaries against fixed octets, in both directions.
+   Replace A's target with each Time below and compare the bytes and Ref.
+
+   | Time | Target | Ref |
+   |---|---|---|
+   | 23 | `82 04 17` | `2cae07ebafd9efcc1ff33d538108a9db3bb318b390018b48b2c18d77c03bd2b3` |
+   | 24 | `82 04 1818` | `95a3189dfe303a7a4a08b698bc7b4e810d2574d008c3c5b2d481d9e6a27aadbb` |
+   | 255 | `82 04 18ff` | `4c1322e7d3822d5e42d8020c5a4daa8f1a11ba588c531696682798e24565f180` |
+   | 256 | `82 04 190100` | `949f9d5c660adbdab9e13639376bcb83357bcd778147d861bb4bfc303589926b` |
+   | 65535 | `82 04 19ffff` | `97b579838472496d5325ffac9a8b05f40a8fd6e50e041dbc75e9cb0280e714b3` |
+   | 65536 | `82 04 1a00010000` | `cdcb94336705020c9919317524e1d63629dd198aaaca22c70b76a18fd692c910` |
+   | 2³²−1 | `82 04 1affffffff` | `483ba13424cb905a38546554dc88e6519f86c3d292b6aa63e25b655dc813f279` |
+   | 2³² | `82 04 1b0000000100000000` | `63dfa5001ad7facb703d0691ba91b3e3e7ad80ba9fea6e2141429ef6d5b264b4` |
+
+   The spellings `1900ff`, `1a0000ffff` and `1b00000000ffffffff` give
+   `invalid-encoding`. Also check a Text target of 24 and of 256 ASCII
+   octets, with headers `7818` and `790100`. Accept nonempty context on a
+   Ref and on an Occurrence target.
+
 3. Check A with a nonminimal integer and a wrong pin, and a truncated
    generation-3 item. Both give invalid-encoding. Replacing A's target (`82 00 f5`) with
-   4,096 singleton wrappers around false (`81` × 4,096 then `f4`) gives
+   100,000 singleton wrappers around false (`81` × 100,000 then `f4`) gives
    invalid-body. Truncating that input gives invalid-encoding.
+   With a wrong pin supplied, an unsupported generation still gives
+   `unsupported` and an empty pointer list still gives `invalid-body`.
    Exercise the two huge advertised lengths in the corpus without allocating
    from them. Keep tests bounded.
 4. Exercise the actual command on missing, empty, truncated, wrong-shaped,

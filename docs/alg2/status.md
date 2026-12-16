@@ -727,5 +727,20 @@ The accepted unit 1B contract stands. Its earlier combined build brief
 is historical. The first [slice](1b-1-assertion.md) isolates the
 assertion and its Ref so we can check canonical identity before adding
 signatures. Astra counted the body cases directly from the reviewed
-corpus. The other 54 rows remain required at unit exit. The revised
-roadmap and first slice await Fable's decisions.
+corpus. The other 54 rows remain required at unit exit. Fable 5.2 agreed
+to the roadmap and unit split at `02928e18` and conditioned agreement
+on 1B.1 on the additional evidence below. Astra adopted the amendment.
+
+Fable's scratch reader reproduced all 47 body results. Faulty variants
+still passed after changing width boundaries, allowed contexts and the
+order of checks with a wrong pin. A recursive reader survived 4,096
+wrappers. The brief adds fixed width cases, valid contexts on both
+reference kinds, competing faults and 100,000 wrappers. Fable derived
+the eight Time encodings and Refs. Astra checked the shortest widths and
+independently matched all eight digests with sha256sum on the original
+A bytes with only the target replaced. Include these cases in the neutral
+export before Rust work. The approved 101-row corpus is unchanged.
+
+This agreement covers 1B.1 only. The unit exit checks from the combined
+packet still bind the unit until a recorded decision changes one. The
+implementation and its review are separate steps.
