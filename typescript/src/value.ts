@@ -1687,6 +1687,7 @@ export class ExpressionWork {
   #pairs = 0;
   #attachments = 0;
   #expansions = 0;
+  #summaries = 0;
 
   constructor(values: ValueWork = new ValueWork()) {
     if (!(values instanceof ValueWork)) throw new TypeError("an ExpressionWork needs a ValueWork");
@@ -1699,8 +1700,8 @@ export class ExpressionWork {
   get checked() { return this.#checked; }
   /** Expression occurrences evaluated. An unchosen arm and a skipped operand add nothing. */
   get executed() { return this.#executed; }
-  /** Name comparisons in sorting and searching declarations, record fields and bindings, and in
-   * scanning the active option binders for a binder or a local reference. */
+  /** Name comparisons for declarations, record fields, bindings and reducers, and in scanning
+   * the active option binders for a binder or a local reference. */
   get lookups() { return this.#lookups; }
   /** Expanded type nodes of the current record type or the declared row type of values, every
    * parameter type and each type supplied to `none`, per appearance: the nodes of the shared
@@ -1721,6 +1722,9 @@ export class ExpressionWork {
   /** Rows an expand has formed, each counted as it is built. An expand that stops, at its size
    * bound or anywhere else, forms none, since it sizes the whole result before forming a row. */
   get expansions() { return this.#expansions; }
+  /** Summary rows placed in final order, one per request. Sizing, evaluation and ordering
+   * must all finish before any row is counted. */
+  get summaries() { return this.#summaries; }
 
   toJSON() {
     return {
@@ -1733,6 +1737,7 @@ export class ExpressionWork {
       pairs: this.#pairs,
       attachments: this.#attachments,
       expansions: this.#expansions,
+      summaries: this.#summaries,
       values: this.#values.toJSON(),
     };
   }
@@ -1747,6 +1752,7 @@ export class ExpressionWork {
   static pair(m: ExpressionWork): void { m.#pairs++; }
   static attachment(m: ExpressionWork): void { m.#attachments++; }
   static expansion(m: ExpressionWork): void { m.#expansions++; }
+  static summary(m: ExpressionWork): void { m.#summaries++; }
 }
 
 const BOOL: Ty = SCALARS[0]!;
@@ -2537,6 +2543,9 @@ const OTHER_INSTRUCTIONS = [
   "call",
 ] as const;
 
+/** Every instruction tag of 11 §3, including those handled by a separate checker. */
+const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", ...OTHER_INSTRUCTIONS];
+
 const checkedOperation = Symbol("checked operation");
 /** The right side of a match, join or attach: the mode of a match, the relation operand and its
  * key expression. Both keys have the type of root. */
@@ -2552,7 +2561,8 @@ interface Op {
   /** Declaration position of the (left) relation operand. */
   readonly at: number;
   readonly input: Ty;
-  /** The where predicate, the project row or the left key of a match, join or attach. */
+  /** The where predicate, the project row, the left key of a match, join or attach, or the
+   * expression whose Option, Set or List an expand opens. */
   readonly root: Node;
   readonly decls: Declarations;
   readonly result: Ty;
@@ -2561,7 +2571,8 @@ interface Op {
 let makeOperation: (op: Op) => CheckedOperation;
 let openOperation: (value: unknown) => Op;
 
-/** One checked where, project, match, join or attach operation with its declarations. Immutable. */
+/** One checked where, project, match, join, attach or expand operation with its declarations.
+ * Immutable. */
 export class CheckedOperation {
   readonly #op: Op;
   private constructor(token: typeof checkedOperation, op: Op) {
@@ -2644,6 +2655,7 @@ export function checkOperation(
     const tag: unknown = item[0];
     if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach" && tag !== "expand") {
       if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
+      if (tag === "summarize") throw new Unimplemented("checkOperation does not take summarize: use checkSummary");
       if (typeof tag === "string" && (OTHER_INSTRUCTIONS as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} instruction is not implemented`);
       }
@@ -2932,7 +2944,8 @@ function at<T>(rows: readonly T[], position: unknown): T {
 }
 
 /**
- * Runs a checked operation (docs/alg2/3-5-filter-project.md and docs/alg2/3-6-match.md). Every
+ * Runs a checked where, project, match, join, attach or expand operation
+ * (docs/alg2/3-5-filter-project.md, 3-6-match.md, 3-7-join.md, 3-8-attach.md and 3-10-expand.md). Every
  * binding is read once and checked against its whole declared type before any row is
  * evaluated, exactly as for runExpression with no current row: a fault gives invalid-binding.
  * Each expression runs once per distinct row of its operand in the value order. where keeps
@@ -3076,12 +3089,15 @@ function coalesce(
   return { output, contributors: Object.freeze(contributors.map((group) => Object.freeze(group))), total };
 }
 
-/** The keys and groups that match, join and attach share. */
-interface Keyed {
-  readonly leftKeys: readonly P[];
+/** Groups of equal keys for match, join, attach and summarize. */
+interface KeyGroups {
   readonly groupKeys: readonly P[];
   readonly sorted: readonly number[];
   readonly starts: readonly number[];
+}
+
+interface Keyed extends KeyGroups {
+  readonly leftKeys: readonly P[];
 }
 
 /**
@@ -3107,12 +3123,17 @@ function keyed(
   for (let j = 0; j < rightRows.length; j += 1) {
     rightKeys.push(evaluate(rowEnv(params, rightRows[j]!, xm, budget), right.root));
   }
-  // Stable, so each group lists its right positions in ascending order.
-  const sorted = mergeSort(rightKeys.map((_, j) => j), (i, j) => element(vm, keyTy, rightKeys[i]!, rightKeys[j]!, budget));
+  return { leftKeys: Object.freeze(leftKeys), ...groupPositions(vm, keyTy, rightKeys, budget) };
+}
+
+/** One index for keyed operations and summaries. Group g occupies sorted[starts[g]..starts[g+1]). */
+function groupPositions(vm: ValueWork, keyTy: Ty, keys: readonly P[], budget: RunBudget): KeyGroups {
+  // Stable, so each group lists its input positions in ascending order.
+  const sorted = mergeSort(keys.map((_, j) => j), (i, j) => element(vm, keyTy, keys[i]!, keys[j]!, budget));
   const groupKeys: P[] = [];
   const starts: number[] = [];
   for (let s = 0; s < sorted.length; s += 1) {
-    const k = rightKeys[sorted[s]!]!;
+    const k = keys[sorted[s]!]!;
     const last = groupKeys.length - 1;
     if (last >= 0 && element(vm, keyTy, groupKeys[last]!, k, budget) === 0) continue;
     groupKeys.push(k);
@@ -3120,7 +3141,6 @@ function keyed(
   }
   starts.push(sorted.length);
   return {
-    leftKeys: Object.freeze(leftKeys),
     groupKeys: Object.freeze(groupKeys),
     sorted: Object.freeze(sorted),
     starts: Object.freeze(starts),
@@ -3547,7 +3567,7 @@ export function checkValues(
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
     if (tag !== "values") {
-      if (typeof tag === "string" && (INSTRUCTIONS as readonly string[]).includes(tag)) {
+      if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
         throw new Unimplemented(`checkValues does not take ${tag}`);
       }
       throw new Invalid();
@@ -3577,9 +3597,6 @@ export function checkValues(
     throw error;
   }
 }
-
-/** Every instruction tag of 11 §3 other than values. */
-const INSTRUCTIONS = ["where", "project", "match", "join", "attach", "expand", ...OTHER_INSTRUCTIONS.filter((t) => t !== "values")] as const;
 
 const valuesRun = Symbol("values run");
 interface ValuesRan {
@@ -3679,6 +3696,461 @@ export function runValues(
       output: payload,
       contributors,
       resultNodes: total,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Count requested groups: spec/alg2/07-relations.md §§1, 4 and 6, 01 §1, 09 §§1–2 and 4 and
+// 11 §§1–3 under docs/alg2/3-11-count.md.
+//
+// checkSummary checks one `["summarize", [K], [A], E, reducers]` item whose reducers are all
+// `count`, against parameter declarations, before any argument exists. K names a relation
+// parameter of named records with exactly one field, key, of type T. A names a relation parameter,
+// possibly K itself. E is checked once with A's row as the current row and must have type T. K
+// supplies no current row. runSummary binds every parameter once, evaluates E once per distinct
+// row of A in input order, groups A by the whole typed key and emits one row per requested key,
+// with every count field set to the number of distinct A rows in its group, zero included, in the
+// order of the whole output row. The run keeps the checked item, the bound arguments, K, A, the
+// result and, for each result row, the position of its request in K and its complete group of A
+// positions, an empty group included. A position names a row of the set and role it belongs to.
+
+const checkedSummary = Symbol("checked summary");
+
+/** The other reducer tags of 11 §3. Their checks are outside this slice. */
+const OTHER_REDUCERS = ["collect", "list", "first", "sum", "mean"] as const;
+
+interface Summ {
+  readonly decls: Declarations;
+  /** Declaration positions of the domain K and of the grouped relation A. */
+  readonly domainAt: number;
+  readonly inputAt: number;
+  /** The key type T, borrowed from K's declaration. */
+  readonly key: Ty;
+  /** The grouping expression, with A's row as the current row. */
+  readonly root: Node;
+  /** Reducer names in declaration order. Each reducer is count. */
+  readonly reducers: readonly string[];
+  /** The payload position of key in the result row: the number of reducer names before "key". */
+  readonly keyAt: number;
+  /** Set of the result row: key T and one Number per reducer, fields in name order. */
+  readonly result: Ty;
+}
+let makeSummary: (summ: Summ) => CheckedSummary;
+let openSummary: (value: unknown) => Summ;
+
+export type CheckSummaryResult =
+  | { readonly ok: true; readonly summary: CheckedSummary }
+  | { readonly ok: false; readonly reason: "invalid-program" };
+export type RunSummaryResult =
+  | { readonly ok: true; readonly run: SummaryRun }
+  | { readonly ok: false; readonly reason: "invalid-binding" };
+
+/**
+ * The links of one summarize run, fresh on every call, indexed by result position.
+ * `requests[j]` is the position in K of the request behind result row j. `groups[j]` lists, in
+ * ascending order, the positions in A of every row whose key equals that request, empty when none
+ * does. One group serves every reducer of its row. `reducers` holds the names in declaration order.
+ */
+export interface SummaryLinks {
+  readonly kind: "summarize";
+  readonly reducers: string[];
+  readonly requests: number[];
+  readonly groups: number[][];
+}
+
+/** The retained requests and grouping index of one summarize run. */
+export interface SummaryStorage {
+  /** Requested keys: one per row of K and per result row. */
+  readonly requests: number;
+  /** Requests whose group is nonempty. */
+  readonly references: number;
+  /** Distinct keys among the rows of A, requested or not. */
+  readonly groups: number;
+  /** A positions stored across every group, requested or not: one per row of A. */
+  readonly positions: number;
+}
+
+/** One checked summarize item with its declarations. Immutable and reusable across runs. */
+export class CheckedSummary {
+  readonly #summ: Summ;
+  private constructor(token: typeof checkedSummary, summ: Summ) {
+    if (token !== checkedSummary) throw new TypeError("use checkSummary to construct a CheckedSummary");
+    this.#summ = summ;
+    Object.freeze(this);
+  }
+  static {
+    makeSummary = (summ) => new CheckedSummary(checkedSummary, summ);
+    openSummary = (value) => {
+      if (typeof value !== "object" || value === null || !(#summ in value)) {
+        throw new TypeError("expected a CheckedSummary from checkSummary");
+      }
+      return (value as CheckedSummary).#summ;
+    };
+  }
+  get kind(): "summarize" { return "summarize"; }
+  /** The relation parameter that supplies the requested keys. */
+  get domain(): string { return this.#summ.decls.names[this.#summ.domainAt]!; }
+  /** The relation parameter whose rows are grouped. It can be the domain. */
+  get operand(): string { return this.#summ.decls.names[this.#summ.inputAt]!; }
+  /** The reducer names in declaration order, in a fresh array. Field order is in summaryType. */
+  reducers(): string[] { return [...this.#summ.reducers]; }
+}
+
+/** A fresh copy of the inferred result type: Set of key T and one Number per reducer, in name order. */
+export function summaryType(summary: CheckedSummary): ValueType {
+  return showType(openSummary(summary).result);
+}
+
+/**
+ * Checks `["summarize", [K], [A], E, reducers]` (docs/alg2/3-11-count.md, "Check one summary").
+ * Every declaration is checked first, under the shared allowance of expanded type nodes. Then the
+ * tag and exact arity, K and A in order, each a relation parameter, then K's row: a named record
+ * of exactly one field, key, compared by charged Text comparison. E is checked once with A's
+ * declared row, under the allowances of checkOperation, and its type is compared with T under the
+ * same structural visits. Then the reducer count r: the result type costs K's type plus r nodes,
+ * checked against MAX_NODES before any entry is read or any array of that length exists. Each
+ * entry is `[name, ["count"]]`, name any Text, empty included, read in declaration order. The
+ * names are then sorted with a stable merge sort of charged Text comparisons, at most
+ * r⌈log2 r⌉, a repeat is found among r − 1 neighbours and "key" by binary search, so
+ * O(r log(r + 1)) comparisons, never a hash of caller Text. A fault gives invalid-program with no
+ * plan. Another instruction tag, an earlier-instruction operand, a deferred expression form or one
+ * of the other five reducer tags throws Unimplemented, at the first one read. Local limits throw
+ * ExecutionLimit. Host errors propagate.
+ */
+export function checkSummary(
+  item: unknown,
+  parameters: readonly ParameterDeclaration[],
+  meter: ExpressionWork = new ExpressionWork(),
+): CheckSummaryResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const b = new Build(ExpressionWork.valueMeter(meter));
+  try {
+    const decls = declarations(b, meter, parameters);
+    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
+    if (!Array.isArray(item)) throw new Invalid();
+    const length: number = item.length;
+    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+    const tag: unknown = item[0];
+    if (tag !== "summarize") {
+      if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
+        throw new Unimplemented(`checkSummary does not take ${tag}`);
+      }
+      throw new Invalid();
+    }
+    if (length !== 5) throw new Invalid();
+    const domainAt = relationOperand(b, meter, decls, item[1]);
+    const inputAt = relationOperand(b, meter, decls, item[2]);
+    // K: named records with exactly the field key. A tuple, a missing or an extra field is invalid.
+    const domainRow = (decls.types[domainAt] as { of: Ty }).of;
+    if (domainRow.k !== RECORD) throw new Invalid();
+    const kr = domainRow as Extract<Ty, { k: typeof RECORD }>;
+    if (kr.names.length !== 1) throw new Invalid();
+    ExpressionWork.lookup(meter);
+    if (compareText(b.m, kr.names[0]!, "key") !== 0) throw new Invalid();
+    const key = kr.types[0]!;
+    const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls);
+    const root = compile(c, item[3], 1);
+    if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
+    const reducers = reducerNames(c, typeNodes(decls.types[domainAt]!), item[4]);
+    const { names, keyAt } = resultNames(c, reducers);
+    const types: Ty[] = new Array(names.length).fill(NUMBER);
+    types[keyAt] = key;
+    const result: Ty = Object.freeze({
+      k: SET,
+      of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }),
+    });
+    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
+    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+    return {
+      ok: true,
+      summary: makeSummary(Object.freeze({ decls, domainAt, inputAt, key, root, reducers, keyAt, result })),
+    };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    throw error;
+  }
+}
+
+/**
+ * Read the reducer sequence: its length first, against the room left in the result type, then
+ * each entry once in declaration order. Returns the names in declaration order.
+ */
+function reducerNames(c: Compile, domainNodes: number, input: unknown): readonly string[] {
+  if (!Array.isArray(input)) throw new Invalid();
+  const count: number = input.length;
+  if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
+  // The result type is K's type with one Number node per reducer.
+  if (domainNodes + count > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+  const names: string[] = new Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const entry: unknown = input[i];
+    if (!Array.isArray(entry) || entry.length !== 2) throw new Invalid();
+    const name = c.b.text(entry[0]);
+    const reducer: unknown = entry[1];
+    if (!Array.isArray(reducer)) throw new Invalid();
+    const length: number = reducer.length;
+    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+    const tag: unknown = reducer[0];
+    if (tag === "count") {
+      if (length !== 1) throw new Invalid();
+    } else if (typeof tag === "string" && (OTHER_REDUCERS as readonly string[]).includes(tag)) {
+      throw new Unimplemented(`the ${tag} reducer is not implemented`);
+    } else {
+      throw new Invalid();
+    }
+    names[i] = name;
+  }
+  return Object.freeze(names);
+}
+
+/** The result field names in name order, "key" included, and the position of "key" among them.
+ * A repeated name or a reducer called "key" is invalid. */
+function resultNames(c: Compile, reducers: readonly string[]): { names: string[]; keyAt: number } {
+  const compare = (x: string, y: string): number => {
+    ExpressionWork.lookup(c.xm);
+    return compareText(c.b.m, x, y);
+  };
+  const order = mergeSort(reducers.map((_, i) => i), (i, j) => compare(reducers[i]!, reducers[j]!));
+  for (let s = 1; s < order.length; s += 1) {
+    if (compare(reducers[order[s - 1]!]!, reducers[order[s]!]!) === 0) throw new Invalid();
+  }
+  // The insertion point of "key", by binary search.
+  let lo = 0;
+  let hi = order.length;
+  while (lo < hi) {
+    const mid = lo + ((hi - lo) >> 1);
+    const k = compare("key", reducers[order[mid]!]!);
+    if (k === 0) throw new Invalid();
+    if (k < 0) hi = mid;
+    else lo = mid + 1;
+  }
+  const names: string[] = new Array(order.length + 1);
+  for (let s = 0; s < lo; s += 1) names[s] = reducers[order[s]!]!;
+  names[lo] = "key";
+  for (let s = lo; s < order.length; s += 1) names[s + 1] = reducers[order[s]!]!;
+  return { names, keyAt: lo };
+}
+
+const summaryRun = Symbol("summary run");
+interface SummRan {
+  readonly summ: Summ;
+  readonly summary: CheckedSummary;
+  /** The caller's immutable Values in name order. */
+  readonly bound: readonly Value[];
+  /** The rows of K and of A, in their own order. */
+  readonly domain: readonly P[];
+  readonly input: readonly P[];
+  readonly result: Value;
+  readonly output: readonly P[];
+  readonly resultNodes: number;
+  /** The grouping key of each A position. */
+  readonly inputKeys: readonly P[];
+  /** Every A position, ordered by key, then by position. Group g is the slice from starts[g] to
+   * starts[g + 1]. */
+  readonly sorted: readonly number[];
+  readonly starts: readonly number[];
+  /** The group each K position requested, or -1 for an empty group. */
+  readonly requested: readonly number[];
+  /** The K position behind each result position. */
+  readonly requests: readonly number[];
+}
+let makeSummaryRun: (ran: SummRan) => SummaryRun;
+
+/** One successful summarize run: the checked item, its bound arguments, K, A, its result and, for
+ * each result row, its request in K and its complete group in A. */
+export class SummaryRun {
+  readonly #ran: SummRan;
+  private constructor(token: typeof summaryRun, ran: SummRan) {
+    if (token !== summaryRun) throw new TypeError("use runSummary to construct a SummaryRun");
+    this.#ran = ran;
+    Object.freeze(this);
+  }
+  static {
+    makeSummaryRun = (ran) => new SummaryRun(summaryRun, ran);
+  }
+  get operation(): CheckedSummary { return this.#ran.summary; }
+  get kind(): "summarize" { return "summarize"; }
+  /** The checked result Set, usable unchanged as a relation argument of another run. */
+  get result(): Value { return this.#ran.result; }
+  /** The bound domain K. */
+  get domain(): Value { return this.#ran.bound[this.#ran.summ.domainAt]!; }
+  /** The bound grouped relation A. On a self summary it is K. */
+  get input(): Value { return this.#ran.bound[this.#ran.summ.inputAt]!; }
+  get domainSize(): number { return this.#ran.domain.length; }
+  get inputSize(): number { return this.#ran.input.length; }
+  get resultSize(): number { return this.#ran.output.length; }
+  /** Expanded type and payload nodes of the result Set, each count field per appearance. */
+  get resultNodes(): number { return this.#ran.resultNodes; }
+  /** Every bound argument in name order, in a fresh array. */
+  bindings(): [string, Value][] {
+    const { summ, bound } = this.#ran;
+    return bound.map((v, i) => [summ.decls.names[i]!, v]);
+  }
+  /** The reducer names in declaration order, in a fresh array. */
+  reducers(): string[] { return [...this.#ran.summ.reducers]; }
+  /** The result row at a zero-based position of the result. */
+  resultRow(position: number): Value {
+    const { summ, output } = this.#ran;
+    return construct((summ.result as { of: Ty }).of, at(output, position));
+  }
+  /** The row of K at a zero-based position of K. */
+  domainRow(position: number): Value {
+    const { summ, domain } = this.#ran;
+    return construct((summ.decls.types[summ.domainAt] as { of: Ty }).of, at(domain, position));
+  }
+  /** The row of A at a zero-based position of A. */
+  inputRow(position: number): Value {
+    const { summ, input } = this.#ran;
+    return construct((summ.decls.types[summ.inputAt] as { of: Ty }).of, at(input, position));
+  }
+  /** The typed key of one result row: its request, the key field of K. */
+  key(position: number): Value {
+    const r = this.#ran;
+    return construct(r.summ.key, (r.domain[at(r.requests, position)] as readonly P[])[0]!);
+  }
+  /** The typed key that E gave one row of A, requested or not. */
+  inputKey(position: number): Value {
+    const r = this.#ran;
+    return construct(r.summ.key, at(r.inputKeys, position));
+  }
+  /** The position in K of the request behind one result row. Reads no other row's link. */
+  request(position: number): number {
+    return at(this.#ran.requests, position);
+  }
+  /** The positions in A of the group of one result row, ascending, in a fresh array. Empty when
+   * no row of A has its key. Reads no other group. */
+  group(position: number): number[] {
+    const r = this.#ran;
+    return groupOf(r, r.requested[at(r.requests, position)]!);
+  }
+  links(): SummaryLinks {
+    const r = this.#ran;
+    return {
+      kind: "summarize",
+      reducers: [...r.summ.reducers],
+      requests: [...r.requests],
+      groups: r.requests.map((k) => groupOf(r, r.requested[k]!)),
+    };
+  }
+  /** Counts of the retained requests and grouping index. */
+  storage(): SummaryStorage {
+    const r = this.#ran;
+    let references = 0;
+    for (const g of r.requested) if (g >= 0) references += 1;
+    return { requests: r.requested.length, references, groups: r.starts.length - 1, positions: r.sorted.length };
+  }
+}
+
+function groupOf(r: SummRan, g: number): number[] {
+  return g < 0 ? [] : r.sorted.slice(r.starts[g]!, r.starts[g + 1]!);
+}
+
+/**
+ * Runs a checked summarize item (docs/alg2/3-11-count.md, "Run and follow the links"). Every
+ * binding is read once and checked against its whole declared type, unused ones included, before
+ * any work: a fault gives invalid-binding. Then the size of the whole result, from stored sizes
+ * only: for m requests and r reducers, the combined size of K plus (m + 1) × r, each count field
+ * charged on every appearance though one Number serves a row. It stops above MAX_NODES before E
+ * runs. E then runs once per row of A, in input order, even for an empty K or no reducers, under
+ * two fresh run allowances shared by every evaluation, the grouping sort, the lookup and the
+ * output order: MAX_OPERATION_STEPS executed occurrences and MAX_OPERATION_COMPONENTS comparison
+ * components. A stable merge sort orders the A positions by key, at most n⌈log2 n⌉ comparisons,
+ * and n − 1 more find the groups. K's rows ascend by key, so one merge walk finds every request's
+ * group in at most m + g comparisons. Each result row reuses its K key and holds one exact Number,
+ * the group size with denominator one, in every count field. With no reducers each result row is
+ * its K row. The rows are then ordered by the whole output row: unchanged when key is the first
+ * field, since K's keys are distinct, and otherwise by a stable merge sort of at most m⌈log2 m⌉
+ * comparisons, carrying each row's request along. A stop throws ExecutionLimit with no partial
+ * answer or links. Host errors propagate.
+ */
+export function runSummary(
+  summary: CheckedSummary,
+  bindings: readonly Binding[],
+  meter: ExpressionWork = new ExpressionWork(),
+): RunSummaryResult {
+  const summ = openSummary(summary);
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const vm = ExpressionWork.valueMeter(meter);
+  const refused = { ok: false, reason: "invalid-binding" } as const;
+  const supplied = readBindings(bindings, summ.decls);
+  if (supplied === undefined) return refused;
+  const bound: Value[] = new Array(summ.decls.names.length);
+  const params = placeBindings(vm, meter, summ.decls, supplied, bound);
+  if (params === undefined) return refused;
+  const domainTy = summ.decls.types[summ.domainAt]!;
+  const domain = params[summ.domainAt] as readonly P[];
+  const input = params[summ.inputAt] as readonly P[];
+  const r = summ.reducers.length;
+  const m = domain.length;
+  // K's stored size, plus r type nodes and r payload nodes per row. Before E runs.
+  const total = typeNodes(summ.result) + payloadNodes(domainTy, domain) + m * r;
+  resultLimit(total);
+  const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
+  const keyTy = summ.key;
+  const inputKeys: P[] = [];
+  for (let i = 0; i < input.length; i += 1) inputKeys.push(evaluate(rowEnv(params, input[i]!, meter, budget), summ.root));
+  const { sorted, starts, groupKeys } = groupPositions(vm, keyTy, inputKeys, budget);
+  // K's rows are distinct records of one field, so their keys ascend strictly. Walk both orders.
+  const requested: number[] = new Array(m);
+  let g = 0;
+  for (let i = 0; i < m; i += 1) {
+    const k = (domain[i] as readonly P[])[0]!;
+    requested[i] = -1;
+    while (g < groupKeys.length) {
+      const order = element(vm, keyTy, groupKeys[g]!, k, budget);
+      if (order > 0) break;
+      if (order === 0) {
+        requested[i] = g;
+        g += 1;
+        break;
+      }
+      g += 1;
+    }
+  }
+  // One row per request, in K order. No reducers: the K row itself.
+  const rowTy = (summ.result as { of: Ty }).of;
+  const rows: P[] = new Array(m);
+  for (let i = 0; i < m; i += 1) {
+    if (r === 0) {
+      rows[i] = domain[i]!;
+      continue;
+    }
+    const k = (domain[i] as readonly P[])[0]!;
+    const h = requested[i]!;
+    const size = BigInt(h < 0 ? 0 : starts[h + 1]! - starts[h]!);
+    const count: P = Object.freeze({ n: size, d: 1n, wn: width(size), wd: 1 });
+    const row: P[] = new Array(r + 1).fill(count);
+    row[summ.keyAt] = k;
+    Object.freeze(row);
+    payloadCounts.set(row, 1 + payloadNodes(keyTy, k) + r);
+    rows[i] = row;
+  }
+  const requests = summ.keyAt === 0
+    ? rows.map((_, i) => i)
+    : mergeSort(rows.map((_, i) => i), (i, j) => element(vm, rowTy, rows[i]!, rows[j]!, budget));
+  const output: P[] = new Array(m);
+  for (let j = 0; j < m; j += 1) {
+    output[j] = rows[requests[j]!]!;
+    ExpressionWork.summary(meter);
+  }
+  const { payload, result } = resultSet(summ.result, output, total);
+  return {
+    ok: true,
+    run: makeSummaryRun(Object.freeze({
+      summ,
+      summary,
+      bound: Object.freeze(bound),
+      domain,
+      input,
+      result,
+      output: payload,
+      resultNodes: total,
+      inputKeys: Object.freeze(inputKeys),
+      sorted,
+      starts,
+      requested: Object.freeze(requested),
+      requests: Object.freeze(requests),
     })),
   };
 }
