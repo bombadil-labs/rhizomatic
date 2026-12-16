@@ -20,7 +20,7 @@ const fx = checkFixture();
 const bx = checkBlobFixture(fx);
 const FIRST = "did:plc:controlfirstaaaaaaaaaaaa";
 const SECOND = "did:plc:controlsecondaaaaaaaaaaa";
-const session: Session = { handle: "control.test", did: FIRST, token: "control-token" };
+const session: Session = { account: "control", handle: "control.test", did: FIRST, token: "control-token" };
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 const LARGE_RAW = rawCid(bx.Large.key);
 const MARKED_RAW = rawCid(bx.Marked.key);

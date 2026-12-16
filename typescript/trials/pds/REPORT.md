@@ -1,4 +1,185 @@
-# Run report · trials 2.5 to 2.7
+# Run report · trials 2.5 to 2.8
+
+## 2.8 · Media handling
+
+Opus 5.5 recorded these runs on 2026-12-16 on Linux (WSL2, kernel
+6.18). The base is `alg2` at `05f7201a`. Versions, install, disk
+storage, namespace, identity stand-in, deadlines and secrets policy
+are those of 2.7. `npm ci --ignore-scripts` exited 0 with 404
+packages. better-sqlite3 was built offline as the README says, exit 0.
+`npm audit signatures` exited 0: 404 verified registry signatures and
+164 verified attestations. No new dependency and no witness change.
+The report holds no token, password, private key or raw account
+response. The DIDs belong to accounts destroyed with their runs.
+
+### The four 32,769-octet inputs
+
+Before any write, the default setting checked Large and Marked again
+(length, key, raw CID and record CID against the §5 literals) and
+built B and B-marked from the §2 recipe and §7. B's record equals
+`at/blob.cbor`. B-marked's record is that record with only the 32
+digest octets replaced. Every key, raw CID and record CID matched the
+published values. B and B-marked are standalone Text values that this
+witness cannot inspect yet. The trial checks them without the witness,
+never creates their records and never admits them as evidence.
+
+### Two settings, two runs each, from clean state
+
+`npm run trial -- --runs 2`: exit 0 in 10 s. All four settings passed
+and cleaned up: directory removed, no process left. describeServer
+reported 5,242,880 by default and 8,388,608 raised.
+
+| Setting | Checks | Requests after startup | Elapsed, service start |
+|---|---|---|---|
+| default | 47: the 38 of 2.7, plus media fixture and the eight below | 25, exactly the expected list | 2.5 s, 1.5 s; then 2.5 s, 1.5 s |
+| raised | 15, unchanged | 6, exactly the expected list | 2.4 s, 1.5 s; then 2.3 s, 1.5 s |
+
+The expected list now holds, for every request, the method,
+operation, member, account label, session flag, request media type,
+response ceiling, status and outcome. Both settings use it.
+
+### The six transfers, as observed
+
+The same in both runs. Each row is one request, in this order. Octets
+exclude headers. Every response had HTTP Content-Type
+`application/json; charset=utf-8` and a ceiling of 1 MiB. The JSON
+media type is the `mimeType` field inside the reply, kept apart from
+the HTTP field.
+
+| Account | Request (request type) | Status | Sent / received | `mimeType` in the reply | Reply SHA-256 | Trial decision |
+|---|---|---|---|---|---|---|
+| first | upload B (`application/octet-stream`) | 200 | 32,769 / 154 | `application/octet-stream` | `2166e931…338b62` | Probe only. No record. |
+| first | upload B-marked (`application/octet-stream`) | 200 | 32,769 / 147 | `application/dicom` | `0a4db657…b95f5f` | Probe only. No record. |
+| first | upload Marked through the writer (`application/octet-stream`) | 200 | 32,769 / 147 | `application/dicom` | `65a253b4…7887f0` | Writer refused the descriptor, `invalid-record`. No create. |
+| second | stage Large (`application/pdf`) | 200 | 32,769 / 145 | `application/pdf` | `62c75096…bb9c561` | Pending, outside the carrier. No record. |
+| second | upload Large through the writer (`application/octet-stream`) | 200 | 32,769 / 154 | `application/octet-stream` | `9d14ad7c…b36c1` | Exact descriptor. The one create follows. |
+| second | the writer's create for Large (`application/json`) | **400** | 356 / 144 | | | `InvalidMimeType`. Unresolved. |
+
+The create's message was `Referenced Mimetype does not match stored
+blob. Expected: application/pdf, Got: application/octet-stream`. The
+trial checks the error name and both types. No read, alternate
+descriptor, retry or metadata repair followed.
+
+For each upload the trial read the link, size, `$type` and `mimeType`
+with `JSON.parse`, apart from the writer's check. Each link was the
+member's raw CID, each size 32,769 and each `$type` `blob`. The trial
+also rebuilt the expected reply from the fixed raw CID and the
+predicted type in the 2.6 order and compared all octets. All five
+matched. Python reproduced the five digests from the same strings.
+The digest for the matching Large upload equals the 2.6 digest.
+
+### Outcomes, kept apart from format requirements
+
+We observed the following behavior on the pinned service.
+
+- The service detected `application/dicom` for both members with DICM
+  at octet 128, B-marked and Marked. It kept
+  `application/octet-stream` for B and Large.
+- In the second account the first upload stored `application/pdf`.
+  The later upload of the same octets reported the new request's
+  `application/octet-stream`. The create checked the stored type and
+  refused. This matches Astra's prediction from the pinned source.
+- A matched upload did not deliver a member. The selection writer
+  stopped. `delivered` was empty for Marked and for the second Large.
+- The service refused the second account’s create. With Proof alone
+  the reader still had a pending proof, no body, no signer, a null
+  author and no export. The original selection still gave K, author
+  true and the exact 32,970 octets (`efefd01f…2d583`) without another
+  request. No claim about path absence or inclusion.
+
+Under chapter 17 §1 and at-records §7, a descriptor with another
+media type makes that delivery unavailable. Only the exact descriptor
+permits the create.
+
+### Controls
+
+`npm run check` on Node 24.14.0: typecheck exit 0, 9 isolation tests
+and 102 HTTP tests passed, in 83 s. The 10 new controls of
+`test/media.test.ts` run through the trial's media paths with two
+separate dummy sessions. They check the account, member octets,
+request type, order and counts at the server, and the account,
+request type and ceiling in the request log.
+
+| Control | Observed |
+|---|---|
+| Expected reply and independent fields | The 2.6 order; a reordered reply gives the same fields; five malformed replies give none |
+| Marked, exact descriptor with fields reordered | Its prepared create follows at Marked's key with the first session. `delivered` is Marked. |
+| Marked, only the media type changed to `application/dicom` | `invalid-record`, no create. The expected-reply check passes. |
+| A wrong link with the same changed type | The expected-reply check fails. No create. |
+| A B reply that is not the prediction | The sequence stops after one request |
+| The three second-account requests | `application/pdf` upload, `application/octet-stream` upload, then createRecord with the prepared record at Large's key in the second repository, all in the second session. `InvalidMimeType` is the observed conflict and `delivered` is empty. The staged type is not in the record. |
+| A generic 400 | Not the observed conflict. Nothing delivered. |
+| `InvalidMimeType` naming `image/png` as stored | Not the observed conflict. Nothing delivered. |
+| A changed second upload descriptor (`application/pdf`) | No create: two requests only |
+| A staged reply that is not the prediction | Stops before the writer: one request |
+
+### Checks added during integration
+
+Astra overwrote the caller’s buffers as soon as each account’s
+sequence returned a promise. On `7791af3a` the first account sent
+only two of three requests and the second staged different bytes.
+Each sequence now copies its inputs before its first request. The
+two controls check the bytes seen by the server. The four copies
+add 131,076 octets of work to the default run.
+
+Three more controls change one field at a time. A different media
+type for B-marked stops the sequence before Marked. Changing only
+the error name or only the supplied type rules out the predicted
+conflict even when the service still returns HTTP 400.
+
+After the fix Astra repeated both settings twice. All four runs
+passed and cleaned up. A separate Python derivation reproduced
+the four members’ keys and CIDs and the five upload reply digests.
+The trial typecheck, 9 isolation tests and 107 HTTP tests passed.
+The full mutation baseline passed and all 15 changes failed their
+named controls. Both Node versions gave identical output for all
+101 portable cases.
+
+### Mutations
+
+`npm run mutations`: exit 0 in 26 s. The baseline copy passed all
+controls and each named control. All 15 mutants failed their named
+control. None timed out. Each ran outside the repository with
+`--max-old-space-size=512`, at most 4 workers and a 180-second
+timeout. The largest process used 237 MB resident. The checkout's
+sources hashed the same before and after.
+
+| Mutation | Named control that failed |
+|---|---|
+| The 13 of 2.5 to 2.7 | Their named controls, as before |
+| Count a matched upload as a successful write despite the refused create | A matching upload followed by InvalidMimeType leaves no delivered member |
+| Accept a generic 400 as the observed conflict | A generic 400 is not the observed conflict |
+
+### The ordinary witness
+
+Under `taskset -c 0-3`, with no witness edit:
+
+| Node | `npm ci` | `npm run check` | Claim runner on `claim.json` |
+|---|---|---|---|
+| v24.0.0 (npm 11.3.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, output SHA-256 prefix `1a248a8d94e08265` |
+| v24.14.0 (npm 11.9.0) | exit 0 | exit 0, 626 tests pass | exit 0, 101 rows, the same output |
+
+### Costs
+
+The six requests sent 163,845 upload octets and 356 create octets.
+They received 891 octets. Each took 6 to 12 ms. The two recoveries
+after them made no request. After the fix, the counters for each
+default run across 2.5 to 2.8 showed 17,800,562 octets framed,
+18,556,690 copied, 35,177,438 hashed and 17,474,333 retained.
+The reader decoded 33 bodies and ran 20 verifications.
+The raised counters are unchanged from 2.7. JSON replies stay at
+1 MiB, downloads at the selected lengths.
+
+### Limits
+
+- The expected-reply comparison depends on this service's field
+  order. It checks the experiment only. Chapter 17 accepts other
+  orders.
+- The second account's write stays unresolved. Recovery,
+  reconciliation, occupied paths and retries are deferred.
+- B and B-marked are probes. The service stored them as pending blobs
+  in the first account. The trial never reads them.
+- Inclusion stays `unproven`. Both accounts are on one host.
 
 ## 2.7 · Server size limits
 

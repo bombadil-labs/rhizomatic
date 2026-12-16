@@ -1,5 +1,6 @@
 // The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", the three of
-// docs/alg2/2-6-signed-blob.md and the six of docs/alg2/2-7-server-size.md. Each runs in a
+// docs/alg2/2-6-signed-blob.md, the six of docs/alg2/2-7-server-size.md and the two of
+// docs/alg2/2-8-media.md. Each runs in a
 // disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
 // checkout's witness by absolute URL, one exact text in the copy is replaced, and its named control runs
 // under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
@@ -119,6 +120,20 @@ const MUTATIONS: readonly Mutation[] = [
     to: "await getBlob(port, did, rawCid(key), ceiling, described.selected.name); const download = await getBlob(port, did, rawCid(key), ceiling, described.selected.name);",
     control: "a complete chunked Maximum passes with one getBlob and a ceiling of 8,388,608",
   },
+  {
+    name: "count a matched upload as a successful write despite the refused create",
+    file: "src/xrpc.ts",
+    from: '.filter((w) => (w.kind === "inline" ? w.ack : w.delivery.ack)?.status === "acknowledged") // MUTATION:upload-is-write',
+    to: '.filter((w) => (w.kind === "inline" ? w.ack.status === "acknowledged" : w.delivery.upload.status === "matched"))',
+    control: "a matching upload followed by InvalidMimeType leaves no delivered member",
+  },
+  {
+    name: "accept a generic 400 as the observed conflict",
+    file: "src/media.ts",
+    from: 'return ack.error === "InvalidMimeType" && ack.message === mimeMessage(stored, supplied); // MUTATION:generic-400',
+    to: "return true;",
+    control: "a generic 400 is not the observed conflict",
+  },
 ];
 
 function sourceDigest(): string {
@@ -188,7 +203,7 @@ for (const m of MUTATIONS) {
     ok &&= named && !result.timedOut;
     console.log(
       `mutant "${m.name}": ${named ? "KILLED" : "SURVIVED"} exit=${result.exit} timedOut=${result.timedOut}\n` +
-        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads)/.test(f)).join(" | ")}`,
+        `  failing controls: ${result.failed.filter((f) => !/^(create acknowledgments|body bounds|raw HTTP response|transport failures|reply and record|recovery keeps|upload descriptor|record before download|download|after a successful recovery|keep the selection intact|one selection writer|upload outcomes|Maximum downloads|upload replies|first account|second account)/.test(f)).join(" | ")}`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
