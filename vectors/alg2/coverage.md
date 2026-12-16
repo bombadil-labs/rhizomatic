@@ -243,6 +243,11 @@ The concatenation has no role in checking a response.
   `6dcf9a3d34fb7030f4743c15e9eedfe623c62f64cece4f64bb87f79242d50cb2`.
   Neither the old decision with the new rows nor the new
   decision with the old rows can establish this response.
+- In a separate deliberately misleading case, supply m
+  alongside the explicit empty answer and commitment for 17.
+  The empty response still passes individually. Here m
+  supports no row. Its delivery alone adds no edge and
+  implies no row under [04 §4](../../spec/alg2/04-coverage.md#4-deciding-a-request).
 
 ### The digest can agree with a bad row
 
@@ -277,7 +282,8 @@ All pass the individual check. The partial response fails
 the later consistency check in §4. B exposes position 1
 even when the response omits it. By contrast each edit below
 fails **individually**, even with a fresh receipt for the
-edited set. Keep the actual supporting bodies fixed.
+edited set. Keep the actual supporting bodies fixed unless
+varied.
 
 1. Attach B's key to [A's Header](typed-bytes.md#3-the-body-index)
    when asking for A. Or ask for B and attach B's key but
@@ -294,3 +300,28 @@ edited set. Keep the actual supporting bodies fixed.
    a verified row. A rejected candidate would supply no row
    when building an index. A delivered row claiming that
    candidate verified invalidates the response.
+5. Ask for A. Return B's key with B's Header and supply both
+   bodies. The 254-octet response has digest
+   `26ea770389e96e010224a0d58483d5d711e50fd05e86dd38fcdcdcb5a6dc71c5`.
+   The row agrees with itself and answers another question.
+6. Return P's row for A with its matching commitment. Omit A,
+   then supply only B. P still verifies over A's Ref. Neither
+   delivery holds A in this component.
+7. Ask for author K in history. Accept K observed by J and J
+   observed by K. K's observation S′ = [q, J, 11, []] reports
+   J's silence. The response has the one Header of S′.
+   Z′ = K's receipt [q, 2, D′] commits to it. P′ = J's
+   observation [q, K, 12, [Z′]]. Tokens are hex. Coverage is
+   complete with J silent. Without S′ among the supplied
+   candidates the response is `incomplete`. Supplying S′
+   there makes it pass.
+
+D′ is the response digest. The member of P′ is the Ref of Z′.
+
+| Item in case 7 | Octets | Ref or SHA-256 |
+|---|---:|---|
+| q | 94 | `f79507f848ea62fa7a9509d86c5eee7b35258990d1567064b654ea5c85bc619f` |
+| S′ | 249 | `2d8619a073fae7a9d66645182e63e9af1ae5647f9fd7a49d53a0a2819ffe3cbd` |
+| Response D′ | 254 | `4e800dd129fa3a7c8a018f44d86a44b8a1b062c6f7ed50ca28c532585626717d` |
+| Z′ | 244 | `b7b031534eff8b73918839db08451066a0db590cbaeb56e2708bea49d46e0a0b` |
+| P′ | 283 | `3fe97630138ec4f6c85d96816249fbad7abce3b4f3c50ebd3fce7f4e2b2b9256` |

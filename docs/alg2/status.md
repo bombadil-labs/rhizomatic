@@ -2907,7 +2907,7 @@ Assemble probe rows, compare encountered identities even
 on failed requests and check implied rows with indexed reads.
 Keep the Unit 3 exit unchanged.
 
-## 3.19 · Proposed for design review
+## 3.19 · Agreed for implementation
 
 [Individual response evidence](3-19-response.md) checks
 one supplied typed set against an established decision
@@ -2933,3 +2933,24 @@ The repeated-pointer case takes 73 fixed body octets plus
 fraction case 1,023 × 1,025 is one less than 1,024 squared.
 A power of two over an odd denominator needs no cancellation.
 The one remaining unit pays for the Header generation.
+
+**Design review.** Fable 5.2 reviewed `71159606` against
+`46a10682` in a fresh context. The sole reviewer agreed
+with the route and required three cases for agreement on
+the brief. All three and their named failures are now in
+[§6](../../vectors/alg2/coverage.md#6-what-backs-each-response-at-withdraw)
+and the brief, as requested. No further design round was
+required. Fable reproduced the Withdraw responses and
+compared the cutoff reduction with 20,000 small cases.
+
+Astra independently encoded B's matching key and Header,
+then the five items in the silent observer example. All
+six lengths and hashes agree. Checking P's signature over
+the Ref alone succeeds without A. A reader still needs A
+in this component. Conversely a body supplied only for
+coverage cannot support a row, even if its bytes match.
+
+The brief also fixes when to copy the response and asks
+for the verification bound and repeated fraction costs.
+An unused body beside a committed empty answer can expose
+an identity conflict but implies no rows on its own.

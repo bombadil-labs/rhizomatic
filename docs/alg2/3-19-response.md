@@ -1,6 +1,6 @@
 # 3.19 · What backs each row?
 
-**Proposed · awaits design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. At Withdraw the archive reports
 zero incoming corrections to n. Does the reader actually
 have that answer? At Restore which assertion supports the
@@ -92,11 +92,13 @@ Never advertise this intermediate result as a successful read.
 ## Work and ownership
 
 - Check handles first. Validate the candidate count before
-  reading entries. Take one stable copy per supplied view as
-  read, using its actual extent, including shared and offset
-  views. No repeat reads of caller slots. Process the bodies
-  for conflicts before checking coverage agreement, then the
-  response and rows. Host stops give no semantic outcome.
+  reading entries. Check the response size and copy a supplied
+  response before reading the first candidate. Take one
+  stable copy per supplied view as read, using its actual
+  extent, including shared and offset views. No repeat
+  reads of caller slots. Process the bodies for conflicts
+  before checking coverage agreement, then the response
+  and rows. Host stops give no semantic outcome.
 - Keep the [3.2](3-2-typed-bytes.md) response limits and
   existing assertion limits. Separately allow at most 4,096
   supplied body candidates and 16,777,216 total candidate
@@ -104,9 +106,12 @@ Never advertise this intermediate result as a successful read.
   length before copying. These private limits start afresh
   each call. Share one [fraction budget](2-1-fractions.md)
   across all candidate decodes and the typed response.
-  Prior coverage work is already done. A caller reusing a
-  meter keeps its previous charges. Compare checked fields
-  without charging fresh reductions or rebuilding each row.
+  A wide Number costs units in the body and again in each
+  copy in the rows. A body that fits on its own can stop a
+  pointers response. Prior coverage work is already done.
+  A caller reusing a meter keeps its previous charges.
+  Compare checked fields without charging fresh reductions
+  or rebuilding each row.
 - Index accepted bodies by Ref. Decode at most once per
   delivery. Compare with one representative at each address.
   Check time once per supporting body. Reduce the cutoffs
@@ -122,6 +127,8 @@ Never advertise this intermediate result as a successful read.
   costs. Count body decodes, hashes, proof checks, cutoffs,
   row checks and retained bodies by counters or probes.
   Include work on refusals, copies and costs outside meters.
+  Derive the upper bound on Proof verifications from the
+  node limit on paper, without bulk signing.
 
 ## Evidence for merge
 
@@ -181,8 +188,11 @@ Never advertise this intermediate result as a successful read.
    guard is removed. No artificial load.
 7. Show named failures for accepting missing as empty,
    ignoring q on an empty answer, relying on the digest
-   without checking the attached key, taking any matching
-   position, ignoring an omitted versus explicit context,
+   without checking the attached key, checking a row only
+   against its own attached key, taking a coverage body as
+   a row witness, accepting a verified proof without its body
+   in the component, taking any matching position, ignoring
+   an omitted versus explicit context,
    losing the External version, checking validity on the
    target, accepting a bad signature, requiring the author
    as proof signer, ignoring a conflict after a failed
