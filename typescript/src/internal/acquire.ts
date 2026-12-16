@@ -5,7 +5,7 @@ import {
   bindKeys, buildQuestion, makePrefix, MAX_REQUEST_OCTETS, PrefixBudget, prefixOctets, questionOctets, RequestWork,
   type ColumnPrefix, type Cutoff, type IndexName, type Request,
 } from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
+import { ExecutionLimit, type Work } from "../restricted.ts";
 import { isValue, setSize, ValueWork, type Value } from "../value.ts";
 import { AcquireWork } from "./acquire-work.ts";
 import { snapshotRoster, type Lookup, type RosterEntry } from "./coverage.ts";
@@ -42,7 +42,7 @@ export interface Column {
 }
 
 /** The functions of one column, each read once from the slot. A probe has no answer function. */
-interface Route {
+export interface Route {
   readonly pins: (q: Request) => unknown;
   readonly lookup: Lookup;
   readonly answer: ((q: Request) => unknown) | null;
@@ -51,7 +51,7 @@ interface Route {
 const isWellFormed = String.prototype.isWellFormed;
 
 // A proxy around an array can report a length that no actual array could have.
-function arrayLength(array: readonly unknown[]): number {
+export function arrayLength(array: readonly unknown[]): number {
   const n: unknown = array.length;
   if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
   return n;
@@ -60,6 +60,51 @@ function arrayLength(array: readonly unknown[]): number {
 function fn(value: unknown, what: string): (q: Request) => unknown {
   if (typeof value !== "function") throw new TypeError(`the ${what} must be a function`);
   return value as (q: Request) => unknown;
+}
+
+/**
+ * One own column entry, read once, in the order of 3.24: the name as Text, the coordinates,
+ * cutoffs and clock through makePrefix, then the pin function, the lookup and, only when the
+ * column must answer, the answer function. A column that never answers is never asked for it.
+ */
+export function readColumn(columns: readonly unknown[], j: number, at: bigint | null, budget: PrefixBudget, requests: RequestWork,
+  answers: boolean): { readonly name: string; readonly prefix: ColumnPrefix; readonly route: Route } {
+  if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
+  const raw: unknown = columns[j];
+  if (typeof raw !== "object" || raw === null) throw new TypeError("each column must be an object");
+  const column = raw as Record<string, unknown>;
+  const name: unknown = column.name;
+  if (typeof name !== "string" || !isWellFormed.call(name)) throw new TypeError("a column name must be well-formed Text");
+  const prefix = makePrefix(column, at, budget, requests);
+  const pins = fn(column.pins, "pin function");
+  const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
+  const answer = answers ? fn(column.answer, "answer function") : null;
+  return { name, prefix, route: Object.freeze({ pins, lookup, answer }) };
+}
+
+/** Equality on a sorted copy. The original order determines the routes. */
+export function distinctNames(names: readonly string[]): void {
+  const sorted = names.slice().sort();
+  for (let j = 1; j < sorted.length; j += 1) {
+    if (sorted[j] === sorted[j - 1]) throw new TypeError("component names must be distinct");
+  }
+}
+
+/** One pin call as a plain function with exactly q. The roster is owned and charged at once. */
+export function askPins(pins: (q: Request) => unknown, q: Request, work: Work, totals: Totals) {
+  const roster: unknown = pins(q);
+  return snapshotRoster(work, roster, totals);
+}
+
+/**
+ * One answer call as a plain function with exactly q. The response is copied before the
+ * candidates are read; the whole reply is owned before the next call. Nothing else is read.
+ */
+export function askAnswer(answer: (q: Request) => unknown, q: Request, work: Work, rw: ResponseWork, totals: Totals): Supplied {
+  const reply: unknown = answer(q);
+  if (typeof reply !== "object" || reply === null) throw new TypeError("a strict answer is an object with response and candidates");
+  const fields = reply as Record<string, unknown>;
+  return snapshotResponse(work, fields.response, () => fields.candidates, rw, totals);
 }
 
 export interface Acquisition {
@@ -104,27 +149,14 @@ export function prepare({ mode, index, keys, access, at, slot }: Acquisition, me
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];
   for (let j = 0; j < c; j += 1) {
-    if (!Object.hasOwn(slot, j)) throw new TypeError("a column is missing");
-    const raw: unknown = slot[j];
-    if (typeof raw !== "object" || raw === null) throw new TypeError("each column must be an object");
-    const column = raw as Record<string, unknown>;
-    const name: unknown = column.name;
-    if (typeof name !== "string" || !isWellFormed.call(name)) throw new TypeError("a column name must be well-formed Text");
     const cutoffsBefore = budget.cutoffs;
-    const prefix = makePrefix(column, at, budget, requests);
-    const pins = fn(column.pins, "pin function");
-    const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
-    const answer = mode === "strict" ? fn(column.answer, "answer function") : null;
-    names.push(name);
-    prefixes.push(prefix);
-    routes.push(Object.freeze({ pins, lookup, answer }));
-    AcquireWork.column(aw, budget.cutoffs - cutoffsBefore, prefixOctets(prefix));
+    const read = readColumn(slot, j, at, budget, requests, mode === "strict");
+    names.push(read.name);
+    prefixes.push(read.prefix);
+    routes.push(read.route);
+    AcquireWork.column(aw, budget.cutoffs - cutoffsBefore, prefixOctets(read.prefix));
   }
-  // Check equality on a sorted copy. The original order determines the routes.
-  const sorted = names.slice().sort();
-  for (let j = 1; j < c; j += 1) {
-    if (sorted[j] === sorted[j - 1]) throw new TypeError("component names must be distinct");
-  }
+  distinctNames(names);
 
   // Every q before any call out, at i × c + j. Each length is checked, then charged once.
   const questions: Request[] = [];
@@ -163,10 +195,8 @@ function gather(
   // Pass 1: the caller's pins, once per position.
   const rosters = new Array<ReturnType<typeof snapshotRoster>>(count);
   for (let d = 0; d < count; d += 1) {
-    const pins = routes[d % c]!.pins;
     AcquireWork.pin(aw);
-    const roster: unknown = pins(requests[d]!);
-    rosters[d] = snapshotRoster(work, roster, totals);
+    rosters[d] = askPins(routes[d % c]!.pins, requests[d]!, work, totals);
   }
 
   // Pass 2: a strict answer once per position. A probe never reaches an answer function.
@@ -176,10 +206,7 @@ function gather(
       const answer = routes[d % c]!.answer;
       if (answer === null) throw new TypeError("a strict column needs an answer function");
       AcquireWork.answer(aw);
-      const reply: unknown = answer(requests[d]!);
-      if (typeof reply !== "object" || reply === null) throw new TypeError("a strict answer is an object with response and candidates");
-      const fields = reply as Record<string, unknown>;
-      supplied[d] = snapshotResponse(work, fields.response, () => fields.candidates, rw, totals);
+      supplied[d] = askAnswer(answer, requests[d]!, work, rw, totals);
     }
   }
 

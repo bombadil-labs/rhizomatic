@@ -27,6 +27,9 @@ import type { IndividualResponse } from "./response.ts";
 import type { Acquisition } from "./internal/acquire.ts";
 import { runAcquisition, runImplied, runJoint, type Joint } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
+import { runSequence, type StepRun } from "./internal/sequence.ts";
+import type { IndexName } from "./request.ts";
+import type { Value } from "./value.ts";
 
 export { ImpliedWork } from "./internal/implied.ts";
 export {
@@ -89,6 +92,51 @@ export function compareAcquisition(input: Acquisition, meter: DemandsWork) {
   const { names, joint } = runAcquisition(input, meter);
   const result = seal(joint);
   return result.ok ? { ...result, names } : result;
+}
+
+/** One passed step of a sequence: its operation, slot names, Demands and the entry at each demand. */
+export interface SealedStep {
+  readonly mode: "probe" | "strict";
+  readonly index: IndexName;
+  readonly keys: Value;
+  readonly names: readonly string[];
+  readonly demands: Demands;
+  readonly entries: readonly number[];
+}
+
+export type SequenceComparison =
+  | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
+  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
+
+/**
+ * Acquire and compare a fixed sequence under one set of limits (docs/alg2/3-25-reuse.md). Each
+ * passed step becomes a genuine Demands in its own demand order. A probe use carries only the
+ * request and coverage of its entry, even after a strict use; a strict use also its response.
+ */
+export function compareSequence(at: bigint | null, columns: unknown, steps: unknown, meter: DemandsWork): SequenceComparison {
+  const run = runSequence(at, columns, steps, meter);
+  if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
+  if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
+  const probes = new Map<number, DemandEntry>();
+  const stricts = new Map<number, DemandEntry>();
+  const sealStep = (step: StepRun): SealedStep => {
+    const cache = step.mode === "probe" ? probes : stricts;
+    const demandEntries = step.uses.map((u) => {
+      let e = cache.get(u.entry);
+      if (e === undefined) {
+        if (step.mode === "probe") e = Object.freeze({ mode: "probe", request: u.request, coverage: u.coverage });
+        else if (u.response === null) throw new Error("a strict use holds a response");
+        else e = Object.freeze({ mode: "strict", request: u.request, coverage: u.coverage, response: u.response });
+        cache.set(u.entry, e);
+      }
+      return e;
+    });
+    return Object.freeze({
+      mode: step.mode, index: step.index, keys: step.keys, names: step.names,
+      demands: construct(Object.freeze(demandEntries)), entries: Object.freeze(step.uses.map((u) => u.entry)),
+    });
+  };
+  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(sealStep)) };
 }
 
 function seal(joint: Joint): DemandsResult {

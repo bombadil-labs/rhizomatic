@@ -7,14 +7,14 @@ import { isRequest, requestInventory, RequestWork, type Request } from "../reque
 import { ValueWork, type Value } from "../value.ts";
 import {
   CoverageWork, run as runCoverage, traverse,
-  type Disposition, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
+  type Disposition, type Encountered, type Entry, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
 } from "./coverage.ts";
 import { DemandsWork, snapshot, type Demand, type Snap } from "./demands.ts";
 import { Encounters } from "./identity.ts";
 import { implied, type Answer, type ImpliedWork } from "./implied.ts";
 import {
   check, decodeCandidates, ResponseWork, snapshotResponse,
-  type Accepted, type Outcome as ResponseOutcome, type State as ResponseState,
+  type Accepted, type Outcome as ResponseOutcome, type State as ResponseState, type Supplied,
 } from "./response.ts";
 import { LIMITS, type Limits, type Totals } from "./totals.ts";
 
@@ -352,90 +352,134 @@ function runSnaps(
 ): Joint {
   const cw = DemandsWork.coverageMeter(meter);
   const rw = DemandsWork.responseMeter(meter);
-  const work = ValueWork.budget(ResponseWork.valueMeter(rw));
-  const identity = new Encounters(work, label);
-  const inventories = new Map<string, Qualification>();
-  const requests = new RequestWork(ResponseWork.valueMeter(rw));
-  let disagreement = false;
+  const comparison = new Comparison(meter, label);
   const positions: Position[] = [];
 
   snaps.forEach((snap, i) => {
     const symbolic = traversal !== null && traversal.position === i ? traversal.label : null;
     // 3.18 at this position: its own call, cache and evidence; the joint totals.
-    const decision = traverse(snap.request, snap.entries, snap.lookup, cw, symbolic, totals);
-    let coverage: Position["coverage"];
-    if (decision.kind === "decided") {
-      const { disposition, qualification } = decision.state;
-      let handle: Coverage | null = null;
-      if (symbolic === null) {
-        CoverageWork.retain(cw, decision.retained);
-        handle = constructCoverage(decision.state);
-      }
-      coverage = { ok: true, disposition, qualification, coverage: handle };
-    } else {
-      coverage = { ok: false, reason: decision.kind };
-    }
-
-    // 3.19 at a strict position: every supplied candidate is decoded once under chapter 02,
-    // whatever happened to coverage; the response is checked only with sealed coverage.
-    let accepted: readonly Accepted[] = [];
-    let response: Position["response"] = null;
-    if (snap.mode === "strict") {
-      accepted = decodeCandidates(snap.supplied!.copies, rw);
-      if (coverage.ok && coverage.coverage !== null) {
-        const checked = check(snap.request, coverage.coverage, inspectCoverage(coverage.coverage),
-          snap.supplied!.input, accepted, rw, null);
-        if (checked.kind === "checked") {
-          ResponseWork.retain(rw, checked.state.bodies.length, checked.retained, checked.pointers);
-          response = { ok: true, response: constructResponse(checked.state) };
-        } else {
-          response = { ok: false, reason: checked.kind };
-        }
-      } else {
-        response = { ok: false, reason: "incomplete" };
-      }
-    }
-
-    // Encountered identity across all uses, this position's own included: the accepted bodies
-    // reached at demanded coverage addresses, then every accepted strict candidate.
-    const note = (b: { readonly ref: Uint8Array; readonly bytes: Uint8Array }) => {
-      const seen = identity.encounter(b.ref, b.bytes);
-      if (seen === "new") DemandsWork.address(meter);
-      else if (seen === "repeat") DemandsWork.repeat(meter);
-    };
-    for (const b of decision.encountered) note(b);
-    for (const a of accepted) note(a);
-
-    // Inventory qualification of every established decision, probes and unavailable included.
-    if (coverage.ok) {
-      const inventory = requestInventory(snap.request, requests);
-      const first = inventories.get(inventory);
-      if (first === undefined) {
-        inventories.set(inventory, coverage.qualification);
-        DemandsWork.inventory(meter);
-      } else if (first !== coverage.qualification) {
-        disagreement = true; // unknown (2) is a qualification like any other
-      }
-    }
-
-    positions.push(Object.freeze({ mode: snap.mode, request: snap.request, coverage, response }));
+    const decided = decideAt(snap.request, snap.entries, snap.lookup, cw, symbolic, totals);
+    // 3.19 at a strict position, whatever happened to coverage.
+    const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, rw) : null;
+    // Encountered identity across all uses: the reached coverage bodies, then the accepted candidates.
+    comparison.encounter(decided.encountered);
+    if (strict !== null) comparison.encounter(strict.accepted);
+    comparison.inventory(snap.request, decided.coverage);
+    positions.push(Object.freeze({ mode: snap.mode, request: snap.request, coverage: decided.coverage, response: strict?.response ?? null }));
   });
 
-  let conflict = identity.conflict;
-  let failed = disagreement;
-  for (const p of positions) {
-    if (!p.coverage.ok) {
-      failed = true;
-      if (p.coverage.reason === "identity-conflict") conflict = true;
-    }
-    if (p.response !== null && !p.response.ok) {
-      failed = true;
-      if (p.response.reason === "identity-conflict") conflict = true;
-    }
-  }
-  const outcome = conflict ? "identity-conflict" : failed ? "incomplete" : "passed";
+  const outcome = comparison.outcome(positions);
   // Never return handles from a symbolic experiment, including real ones at other positions.
   return { outcome, positions: label === null && traversal === null ? positions : [] };
+}
+
+/**
+ * The 3.18 decision at one position over an already snapshotted roster, with the bodies the
+ * traversal reached. A decision under a symbolic traversal label is never sealed.
+ */
+export function decideAt(
+  request: Request,
+  entries: readonly Entry[],
+  lookup: Lookup,
+  cw: CoverageWork,
+  symbolic: ((ref: Uint8Array) => Uint8Array) | null,
+  totals: Totals,
+): { readonly coverage: Position["coverage"]; readonly encountered: readonly Encountered[] } {
+  const decision = traverse(request, entries, lookup, cw, symbolic, totals);
+  if (decision.kind !== "decided") return { coverage: { ok: false, reason: decision.kind }, encountered: decision.encountered };
+  const { disposition, qualification } = decision.state;
+  let handle: Coverage | null = null;
+  if (symbolic === null) {
+    CoverageWork.retain(cw, decision.retained);
+    handle = constructCoverage(decision.state);
+  }
+  return { coverage: { ok: true, disposition, qualification, coverage: handle }, encountered: decision.encountered };
+}
+
+/**
+ * The 3.19 check of one strict position: every supplied candidate is decoded once under chapter
+ * 02, whatever happened to coverage; the response is checked only with sealed coverage, and is
+ * otherwise incomplete. The accepted candidates enter the joint comparison either way.
+ */
+export function checkAt(
+  request: Request,
+  coverage: Position["coverage"],
+  supplied: Supplied,
+  rw: ResponseWork,
+): { readonly accepted: readonly Accepted[]; readonly response: NonNullable<Position["response"]> } {
+  const accepted = decodeCandidates(supplied.copies, rw);
+  if (!coverage.ok || coverage.coverage === null) return { accepted, response: { ok: false, reason: "incomplete" } };
+  const checked = check(request, coverage.coverage, inspectCoverage(coverage.coverage), supplied.input, accepted, rw, null);
+  if (checked.kind !== "checked") return { accepted, response: { ok: false, reason: checked.kind } };
+  ResponseWork.retain(rw, checked.state.bodies.length, checked.retained, checked.pointers);
+  return { accepted, response: { ok: true, response: constructResponse(checked.state) } };
+}
+
+/**
+ * The joint comparison of 3.20 (04 §4): one identity index over every accepted body encountered
+ * and one inventory table over every established decision. One comparison may continue across
+ * several operations of one call; it never outlives the call.
+ */
+export class Comparison {
+  readonly #meter: DemandsWork;
+  readonly #identity: Encounters;
+  readonly #inventories = new Map<string, Qualification>();
+  readonly #requests: RequestWork;
+  #disagreement = false;
+
+  constructor(meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null) {
+    const rw = DemandsWork.responseMeter(meter);
+    this.#meter = meter;
+    this.#identity = new Encounters(ValueWork.budget(ResponseWork.valueMeter(rw)), label);
+    this.#requests = new RequestWork(ResponseWork.valueMeter(rw));
+  }
+
+  /** Whether two unequal bodies were encountered at one address so far. */
+  get conflict(): boolean { return this.#identity.conflict; }
+  /** Whether two established decisions disagreed on the qualification of one inventory so far. */
+  get disagreement(): boolean { return this.#disagreement; }
+
+  /** Compare accepted bodies at their checked Refs with the representative at each address. */
+  encounter(bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array }[]): void {
+    for (const b of bodies) {
+      const seen = this.#identity.encounter(b.ref, b.bytes);
+      if (seen === "new") DemandsWork.address(this.#meter);
+      else if (seen === "repeat") DemandsWork.repeat(this.#meter);
+    }
+  }
+
+  /** The inventory qualification of an established decision, probes and unavailable included. */
+  inventory(request: Request, coverage: Position["coverage"]): void {
+    if (!coverage.ok) return;
+    const inventory = requestInventory(request, this.#requests);
+    const first = this.#inventories.get(inventory);
+    if (first === undefined) {
+      this.#inventories.set(inventory, coverage.qualification);
+      DemandsWork.inventory(this.#meter);
+    } else if (first !== coverage.qualification) {
+      this.#disagreement = true; // unknown (2) is a qualification like any other
+    }
+  }
+
+  /**
+   * The outcome over the given uses: identity-conflict when any conflict was reached, otherwise
+   * incomplete for any failed use or inventory disagreement, otherwise passed.
+   */
+  outcome(uses: readonly Pick<Position, "coverage" | "response">[]): "passed" | Failure {
+    let conflict = this.#identity.conflict;
+    let failed = this.#disagreement;
+    for (const p of uses) {
+      if (!p.coverage.ok) {
+        failed = true;
+        if (p.coverage.reason === "identity-conflict") conflict = true;
+      }
+      if (p.response !== null && !p.response.ok) {
+        failed = true;
+        if (p.response.reason === "identity-conflict") conflict = true;
+      }
+    }
+    return conflict ? "identity-conflict" : failed ? "incomplete" : "passed";
+  }
 }
 
 // The implied-row test (3.21) over the sealed responses of a passed comparison.
