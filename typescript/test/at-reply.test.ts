@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { decodeAssertion, encodeAssertion, ExecutionLimit, MAX_POINTERS, type AssertionBody } from "../src/assertion.ts";
-import { checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
+import { boundedView, checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at-json.ts";
 import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at-reply.ts";
 import { encodeFile, receiveClaim, Work } from "../src/file.ts";
@@ -390,6 +390,11 @@ describe("values the record reader rejects (2-4-at-reply.md, evidence 4)", () =>
     assert.deepEqual(inspectJsonDelivery(delivery), { ok: false, stage: "carrier", reason: "invalid-record" });
   });
 
+  test("P and its matching CID under A's URI pass extraction, then fail the member key", () => {
+    const delivery = delivered(A_KEY, wrap(A_KEY, P_CID, P_V));
+    assert.equal(reason(checkJsonCarrier(delivery)), "member-mismatch");
+  });
+
   test("an empty CID on A and P's CID on A pass through unchanged to record-mismatch", () => {
     for (const cid of ["", P_CID]) {
       const delivery = delivered(A_KEY, wrap(A_KEY, cid, A_V));
@@ -492,16 +497,33 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     assert.ok(checkJsonCarrier({ ...delivery, blob: B }).ok);
   });
 
+  test("shadowed view properties cannot hide excess bytes or substitute a different reply", () => {
+    const oversized = new Uint8Array(MAX_REPLY + 1).fill(0x20);
+    oversized.set(utf8(A_REPLY));
+    Object.defineProperty(oversized, "length", { value: undefined });
+    const work = new Work();
+    assert.throws(() => read(A_KEY, oversized, work), ExecutionLimit);
+    assert.equal(work.framed, 0);
+
+    const original = utf8("!" + A_REPLY).subarray(1);
+    Object.defineProperties(original, {
+      buffer: { value: new ArrayBuffer(original.length) },
+      byteOffset: { value: 0 },
+    });
+    assert.equal(text(delivered(A_KEY, original).record), A_V);
+  });
+
   test("growth after the size check cannot change the reply extent", () => {
     const buffer = new SharedArrayBuffer(MAX_REPLY, { maxByteLength: MAX_REPLY + 1 });
     const reply = new Uint8Array(buffer).fill(0x20);
     reply.set(utf8(A_REPLY));
-    Object.defineProperty(reply, "length", { get() {
-      const length = buffer.byteLength;
-      if (length === MAX_REPLY) buffer.grow(MAX_REPLY + 1);
-      return length;
-    } });
-    assert.equal(text(delivered(A_KEY, reply).record), A_V);
+    // Grow the original length-tracking view after the adapter fixes its extent.
+    const view = boundedView(reply, 0, MAX_REPLY);
+    assert.ok(view);
+    buffer.grow(MAX_REPLY + 1);
+    assert.equal(view.length, MAX_REPLY);
+    assert.equal(boundedView(reply, 0, MAX_REPLY), null);
+    assert.equal(text(delivered(A_KEY, view).record), A_V);
     assert.equal(buffer.byteLength, MAX_REPLY + 1);
   });
 
@@ -591,6 +613,20 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
       () => encodeAssertion({ ...decoded.body, pointers: atLimit } as unknown as AssertionBody),
       /visited the first pointer/,
     );
+  });
+
+  test("a proxy cannot supply a negative or coercible pointer count to the writer", () => {
+    const decoded = decodeAssertion(A);
+    assert.ok(decoded.ok);
+    for (const length of [-1, 0.5, "0", { valueOf: () => 0 }]) {
+      const pointers: AssertionBody["pointers"] = new Proxy(decoded.body.pointers, {
+        get(target, name) {
+          if (name === "length") return length;
+          return Reflect.get(target, name);
+        },
+      });
+      assert.deepEqual(encodeAssertion({ ...decoded.body, pointers }), { ok: false, reason: "invalid-body" });
+    }
   });
 
   test("earlier checks still decide: truncation is invalid-encoding, a foreign generation unsupported", () => {

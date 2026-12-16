@@ -194,9 +194,13 @@ function matches(bytes: Uint8Array, at: number, constant: Uint8Array): boolean {
 // Fix the extent before any copy, even on a growable shared buffer. Use a plain
 // view so no caller-supplied subarray method can substitute bytes after hashing.
 export function boundedView(bytes: Uint8Array, min: number, max: number): Uint8Array | null {
-  const length = bytes.length;
+  // Read the typed array's own extent through the built-in getters. Shadowed
+  // properties could otherwise bypass the ceiling or redirect the view.
+  const length = Reflect.get(Uint8Array.prototype, "length", bytes);
   if (length < min || length > max) return null;
-  return new Uint8Array(bytes.buffer, bytes.byteOffset, length);
+  const buffer = Reflect.get(Uint8Array.prototype, "buffer", bytes);
+  const offset = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
+  return new Uint8Array(buffer, offset, length);
 }
 
 /** A layout read of the record: where M lies, or the blob digest and size. Null is invalid-record. */

@@ -138,7 +138,7 @@ export function encodeAssertion(body: AssertionBody, work: Work = new Work()): E
     if (!Array.isArray(pointers)) throw new Invalid();
     // Read the count once, bound it before visiting any pointer, and use only this count.
     const count = pointers.length;
-    if (count === 0) throw new Invalid();
+    if (!Number.isSafeInteger(count) || count < 1) throw new Invalid();
     checkPointerCount(count);
     out.head(4, count);
     for (let i = 0; i < count; i += 1) encodePointer(out, pointers[i], work);
