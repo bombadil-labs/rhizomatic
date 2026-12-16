@@ -1,6 +1,6 @@
 # 2.1 · Bound fraction checks before AT intake
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
+**Landed in [PR #283](https://github.com/bombadil-labs/rhizomatic/pull/283) · historical brief** of [unit 2](atproto.md#unit-2). One private TypeScript PR.
 A reader asks for A. An unrelated assertion in the delivery can force a
 long chain of large integer divisions before A is returned. Even one
 inline AT record can carry such a fraction. Limit that work wherever

@@ -913,3 +913,39 @@ typed value examples cannot yet complete standalone inspection.
 Set the budget scope for independent records. Keep an unfinished check
 distinct from a refusal, an absent record and a pending proof. A local
 arithmetic stop alone tells us nothing about what a server accepts.
+
+## 2.1 · Fraction budget landed
+
+[PR #283](https://github.com/bombadil-labs/rhizomatic/pull/283) merged
+at `1df19c0b`. Opus 5.5 implemented a common check for encoding and
+decoding. Each meter pays for both operand widths before division.
+A charge above the remaining budget stops the operation. The reader
+cannot report a refusal or partial result from that stop.
+
+Astra found that writing an observable counter could invoke a caller's
+setter between checking bytes and retaining them. Private counters fixed
+the problem. Fable 5.2 gave MERGE at `f965dbc5` after comparing 1,536
+bodies with an independent oracle. Astra compared 4,464 pairs with
+Python. Neither comparison found a difference. Resetting the meter
+per body failed 13 tests. Moving the charge after division survived
+Fable's mutations. On future reduction changes repeat the disposable
+probe that replaces the first remainder with a throw. A small valid
+pair must hit the throw. An over-budget pair must stop before it.
+
+Fable found that the private counters disappeared from JSON diagnostics.
+It requested no further round. Astra restored the ten fields in a
+snapshot and corrected a test title at `f5226d4f`. The new regression
+test failed before the fix. On the merged tree both Node 24.0.0 and
+24.14.0 passed 284 tests and the same 101 portable rows. Astra repeated
+the remainder probe. [TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49693681900/job/153073477613).
+The budget covers reduction alone. Decoding, memory and other request
+costs still matter.
+
+**What changes next.** Give each independent AT record its own meter.
+Keep a host stop separate from a failed record and an unavailable blob.
+Use the existing shared file budget when explicitly rechecking a whole
+delivery. Start with binary records and blobs. That is enough to test
+the exact file, both identities and out-of-order delivery offline.
+Separate JSON intake because preserving duplicate field names and
+numeric spellings needs its own checks before conversion to binary.
+Keep the local server trial after both representations.
