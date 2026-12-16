@@ -1,6 +1,7 @@
-# Trial 2.5 · Recover the inline claim through a disposable local PDS
+# Trials 2.5 and 2.6 · Recover signed claims through a disposable local PDS
 
-The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md).
+The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md)
+and [docs/alg2/2-6-signed-blob.md](../../../docs/alg2/2-6-signed-blob.md).
 This private package runs separately from the witness and its CI.
 It imports the witness from `../../src`. The witness does not import it.
 
@@ -8,21 +9,33 @@ One run writes P, then A, to a first repository, and A again to a
 second repository. Both repositories are on one unmodified
 @atproto/pds 0.7.1 on isolated loopback. The trial reads each record
 back with unauthenticated getRecord and recovers the 278-octet
-`claim.cbor` only from admitted reply bytes. The [run report](REPORT.md)
-holds the evidence.
+`claim.cbor` only from admitted reply bytes.
+
+Each run then carries the 2.6 selection in the first repository. It
+writes and reads Proof, the 167-octet detached proof over Large. It
+uploads the 32,769 octets of Large, checks the upload reply's
+descriptor against the prepared record and only then creates the
+record. It reads the record without bytes (`blob-unavailable`), makes
+one unauthenticated getBlob for the raw CID that the key fixes and
+recovers the 32,970-octet file from the two admitted reads alone.
+The [run report](REPORT.md) holds the evidence.
 
 ## What this shows and what it does not
 
 The trial shows that the actual service accepts, stores and returns
 the prepared records, with the expected keys and CIDs. It also shows
 that the existing reply, record, file and proof checks recover the
-fixture from those replies. The trial tests transport refusals against
-a local control server.
+fixture from those replies. For the blob, it shows that the service's
+upload descriptor equals the prepared one and that the bytes from one
+getBlob pass the record check. The trial tests transport refusals
+against a local control server.
 
 The trial does not show DID history, repository inclusion, recovery
 after a host outage or access by a live lab. Both repositories are on
 one host. The identity directory is a local stand-in. Inclusion stays
-`unproven` in every delivery.
+`unproven` in every delivery. The blob selection does not vary the
+service's upload limit or media detection, and it does not test a
+re-upload, an occupied key or reconciliation.
 
 ## Prerequisites
 
@@ -61,9 +74,9 @@ above, without the prebuild download. The protobufjs 7.6.6
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | The trial-specific typecheck: `src/`, `test/` and the witness modules they import |
-| `npm test` | The control table on isolated loopback, both host refusals and cleanup after timeouts or signals |
+| `npm test` | Both control tables on isolated loopback, both host refusals, and cleanup after timeouts, signals and a broken output pipe |
 | `npm run trial -- --runs 2` | Two independent runs from empty state. Add `--report <file>` for the full JSON |
-| `npm run mutations` | The four named mutations, each in a disposable copy outside the repository |
+| `npm run mutations` | The seven named mutations, each in a disposable copy outside the repository |
 
 `npm run trial` exits 0 only when every expected check ran and passed
 and every run cleaned up. `--hang --timeout-ms N` starts the services,
@@ -95,8 +108,19 @@ services and a private directory containing disposable secrets behind.
 
 For scripted interruption use `node --max-old-space-size=512 src/outer.ts --runs 2`
 and signal that process or its group. A signal sent only to npm can
-leave the runs active until their deadlines. Keep stdout open until
-exit. A closed pipe during a later run can leave its directory behind.
+leave the runs active until their deadlines, because npm does not pass
+it to the outer process.
+
+A failed write to stdout cancels the command like a signal. This
+happens when the reader of the output goes away (EPIPE). The outer
+process kills the live run's unshare, removes its directory, starts
+no further run and exits 1. It waits for each summary write to finish
+or fail before it starts the next run or chooses the exit code. So a
+pipe closed at the final summary of a passing run still gives exit 1.
+The process can find a closed pipe only when it writes: a run that
+started before the next write still runs to its end or its deadline,
+and is then cleaned up. With `--report <file>` the JSON report is
+still written.
 
 Before `src/inner.ts` starts any service, `src/isolation.ts` checks
 the network namespace of its own process. Every condition below must
@@ -121,14 +145,25 @@ The client counts the raw response from the first byte of the HTTP
 status line through the blank line that ends the headers. The limit
 is 16,384 octets including whitespace and line endings. It rejects a
 blank preamble, interim responses and protocol upgrades. It reads
-all fields so late encoding headers cannot disappear. Success requires
-a single JSON content type.
+all fields so late encoding headers cannot disappear. All successful
+responses except getBlob require a single JSON content type.
 
-The only transfer coding allowed is chunked. The 1 MiB body limit
+The only transfer coding allowed is chunked. The 1 MiB JSON response limit
 counts payload octets after dechunking. The client rejects a trailer
 declaration immediately and any received trailer fields at completion.
 Chunk framing and trailers lie outside the head and payload counters.
 The 10-second deadline covers the entire request.
+
+getBlob is the one other response kind. Success requires HTTP 200 and
+a single Content-Type of exactly `application/octet-stream` with no
+parameter. Every getBlob body, an error body included, is bounded to
+32,769 octets inclusive: a declared length above it fails before the
+body is read, and each chunk is counted before it is kept. A transfer
+failure (status, media type, coding, interruption or a limit) is kept
+apart from a completed body that fails the record check
+(`blob-mismatch`). The upload sends the member octets as
+`application/octet-stream` in the account's session. Its reply is a
+JSON reply under the 1 MiB limit.
 
 The namespace isolates the network only. The processes can still
 read and write the owner's files.
@@ -184,9 +219,10 @@ logged and ignored by the service.
 | `src/service.ts` | The PDS process |
 | `src/plc.ts` | The identity directory stand-in |
 | `src/http.ts` | The bounded transport of the HTTP boundary |
-| `src/xrpc.ts` | createAccount, createRecord, getRecord and explicit recovery |
-| `src/fixture.ts` | Checks the claim file and both prepared records before any write |
+| `src/xrpc.ts` | createAccount, createRecord, getRecord, uploadBlob, getBlob and explicit recovery |
+| `src/fixture.ts` | Checks the claim file, both prepared records, Large, Proof, Marked and the expected 2.6 file before any write |
 | `src/witness.ts` | The only module that names the witness or the vectors by path |
-| `test/controls.test.ts`, `test/control.ts` | The control table and its local server |
-| `test/isolation.test.ts` | Host refusals and cleanup after timeouts or signals |
-| `test/mutations.ts` | The four named mutations |
+| `test/controls.test.ts`, `test/control.ts` | The 2.5 control table and the local server |
+| `test/blob.test.ts` | The 2.6 control table: upload descriptors, records before download, downloads, and failures after a recovery |
+| `test/isolation.test.ts` | Host refusals and cleanup after timeouts, signals or a broken output pipe |
+| `test/mutations.ts` | The seven named mutations |

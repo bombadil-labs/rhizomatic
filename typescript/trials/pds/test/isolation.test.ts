@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -87,3 +87,99 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     }
   });
 }
+
+/** Host PIDs whose command line names `path`. */
+function naming(path: string): number[] {
+  const found: number[] = [];
+  for (const entry of readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      if (readFileSync(`/proc/${entry}/cmdline`, "utf8").includes(path)) found.push(Number(entry));
+    } catch {
+      // The process ended while being read.
+    }
+  }
+  return found;
+}
+
+/**
+ * Runs the outer Node process directly, in its own process group, with a private TMPDIR parent
+ * and a report file outside it. `close` decides when to close the read end of its stdout.
+ * Bounded: the group is killed in every case, and the parent is checked, then removed.
+ */
+async function brokenPipe(
+  args: readonly string[],
+  close: (output: string) => boolean,
+): Promise<{ code: number | null; output: string; results: { ok: boolean; hung: boolean; timedOut: boolean; cleanup: { removed: boolean; leftoverProcesses: number } }[]; parent: string[]; processes: number[] }> {
+  const parent = mkdtempSync(join(tmpdir(), "pds-pipe-"));
+  const reports = mkdtempSync(join(tmpdir(), "pds-pipe-report-"));
+  const reportPath = join(reports, "report.json");
+  const child = spawn(process.execPath, ["--max-old-space-size=512", src("outer.ts"), ...args, "--report", reportPath], {
+    env: { TMPDIR: parent },
+    detached: true,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  let output = "";
+  let closed = false;
+  const check = (): void => {
+    if (!closed && close(output)) {
+      closed = true;
+      child.stdout.destroy();
+    }
+  };
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    output += chunk;
+    check();
+  });
+  check();
+  try {
+    const [code] = (await once(child, "close")) as [number | null];
+    assert.ok(closed, "the reader closed its end");
+    const results = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, "utf8")) : [];
+    return { code, output, results, parent: readdirSync(parent), processes: naming(parent) };
+  } finally {
+    if (child.pid !== undefined) {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      }
+    }
+    rmSync(parent, { recursive: true, force: true });
+    rmSync(reports, { recursive: true, force: true });
+  }
+}
+
+test("a pipe broken before a later run cancels it, removes its directory and starts no further run", { timeout: 120_000 }, async () => {
+  // Close after the first summary. The second run's first write (HANGING) then fails.
+  const r = await brokenPipe(["--hang", "--runs", "3", "--timeout-ms", "15000"], (out) => /cleanup: [^\n]*\n/.test(out));
+  // Nothing of the cancelled run remains: no directory, no process.
+  assert.deepEqual(r.parent, [], "no run directory left behind");
+  assert.deepEqual(r.processes, [], "no process left behind");
+  assert.equal(r.code, 1);
+  assert.match(r.output, /run 1: FAIL .*timedOut=true .*hung=true/);
+  assert.equal(r.results.length, 2, "no third run");
+  assert.deepEqual([r.results[1]!.hung, r.results[1]!.timedOut], [true, false]);
+  for (const result of r.results) assert.deepEqual(result.cleanup, { removed: true, leftoverProcesses: 0 });
+});
+
+test("a pipe broken at the final summary of a passing run exits 1", { timeout: 120_000 }, async () => {
+  const r = await brokenPipe(["--runs", "1"], () => true);
+  assert.deepEqual(r.parent, [], "no run directory left behind");
+  assert.deepEqual(r.processes, [], "no process left behind");
+  assert.equal(r.code, 1, "an output failure is not a success");
+  assert.equal(r.output, "");
+  assert.equal(r.results.length, 1);
+  assert.equal(r.results[0]!.ok, true, "the run itself passed");
+  assert.deepEqual(r.results[0]!.cleanup, { removed: true, leftoverProcesses: 0 });
+});
+
+test("a broken first summary prevents a second service run", { timeout: 120_000 }, async () => {
+  const r = await brokenPipe(["--runs", "2"], () => true);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.parent, []);
+  assert.deepEqual(r.processes, []);
+  assert.equal(r.results.length, 1);
+  assert.equal(r.results[0]!.ok, true);
+  assert.deepEqual(r.results[0]!.cleanup, { removed: true, leftoverProcesses: 0 });
+});

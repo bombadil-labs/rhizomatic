@@ -10,6 +10,11 @@
 // read and write the owner's files.
 //
 // Prints a sanitized summary per run. Exits 0 only when every run passed and cleaned up.
+//
+// Output is part of the run. A failed write to stdout (a reader that went away: EPIPE) cancels
+// like a signal: the live run's unshare is killed, its directory is removed, no further run
+// starts and the exit code is 1. Each summary write completes, or fails, before the next run
+// starts and before the exit code is chosen.
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -79,6 +84,24 @@ interface RunResult {
   ok: boolean;
 }
 
+/** Cancellation from a signal or an output failure. Kept for the whole command. */
+const stopper = new AbortController();
+let outputFailed = false;
+
+/** Writes to stdout and waits for the write to finish. A failure cancels everything. */
+function output(text: string): Promise<boolean> {
+  if (outputFailed) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    process.stdout.write(text, (error) => {
+      if (error) {
+        outputFailed = true;
+        stopper.abort();
+      }
+      resolve(!error);
+    });
+  });
+}
+
 async function run(index: number, opts: Options, stop: AbortSignal): Promise<RunResult> {
   if (IP === undefined) throw new Error("ip(8) not found");
   const dir = mkdtempSync(join(tmpdir(), "rhizomatic-pds-trial-"));
@@ -94,7 +117,7 @@ async function run(index: number, opts: Options, stop: AbortSignal): Promise<Run
     // Only the REPORT line is kept; the bound keeps a misbehaving child from growing this.
     if (stdout.length < 4 * 1_048_576) stdout += chunk;
     // A test may interrupt the live services once both have started.
-    if (opts.hang && stdout === "HANGING\n") process.stdout.write("HANGING\n");
+    if (opts.hang && stdout === "HANGING\n") void output("HANGING\n");
   });
   let stderr = "";
   // A missing or unusable unshare emits error followed by close. Keep
@@ -189,21 +212,26 @@ async function main(): Promise<number> {
   const opts = options(process.argv.slice(2));
   const results: RunResult[] = [];
   // Keep the handlers installed through teardown and between runs.
-  const stop = new AbortController();
+  const stop = stopper;
   const interrupt = (): void => stop.abort();
+  // A write error is also emitted as an event; handle it here instead of crashing mid-run.
+  process.stdout.on("error", () => {
+    outputFailed = true;
+    stop.abort();
+  });
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   for (const signal of signals) process.on(signal, interrupt);
   try {
     for (let i = 1; i <= opts.runs && !stop.signal.aborted; i += 1) {
       const result = await run(i, opts, stop.signal);
       results.push(result);
-      process.stdout.write(`${summary(result)}\n`);
+      await output(`${summary(result)}\n`);
     }
   } finally {
     for (const signal of signals) process.off(signal, interrupt);
   }
   if (opts.reportPath !== null) writeFileSync(opts.reportPath, `${JSON.stringify(results, null, 2)}\n`);
-  return !stop.signal.aborted && results.every((r) => r.ok) ? 0 : 1;
+  return !outputFailed && !stop.signal.aborted && results.every((r) => r.ok) ? 0 : 1;
 }
 
 process.exitCode = await main();

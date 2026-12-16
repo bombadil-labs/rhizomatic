@@ -4,7 +4,8 @@
 // before starting any service.
 //
 // Order: the network check, the fixture check, fresh secrets, the identity directory stand-in,
-// the PDS, two accounts, then the selection of docs/alg2/2-5-local-pds.md steps 2–5. It prints
+// the PDS, two accounts, then the selection of docs/alg2/2-5-local-pds.md steps 2–5 and the blob
+// selection of docs/alg2/2-6-signed-blob.md steps 1–4 in the first account. It prints
 // one line `REPORT <json>` with no secret in it and exits 0 only when every expected check ran
 // and passed.
 
@@ -13,7 +14,7 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkFixture, K, type Fixture } from "./fixture.ts";
+import { checkBlobFixture, checkFixture, K, rawCid, type BlobFixture, type Fixture } from "./fixture.ts";
 import { request } from "./http.ts";
 import { checkIsolation } from "./isolation.ts";
 import { startDirectory, type Directory } from "./plc.ts";
@@ -21,9 +22,14 @@ import { Work } from "./witness.ts";
 import {
   createAccount,
   createRecord,
+  deliverBlob,
+  describeBlob,
+  downloadLog,
+  fetchBlob,
   readRecord,
   recover,
   strictCreate,
+  uploadLog,
   type Ack,
   type Read,
   type Recovery,
@@ -39,6 +45,7 @@ const EXPECTED_STRICT = "Unknown lexicon type: pub.rhizomatic.object2p1";
 export const EXPECTED_CHECKS = [
   "isolation",
   "fixture",
+  "blob fixture",
   "health",
   "accounts",
   "create P first",
@@ -54,6 +61,17 @@ export const EXPECTED_CHECKS = [
   "recover P + both A",
   "separate indexes",
   "strict control",
+  "create Proof",
+  "read Proof",
+  "recover Proof alone",
+  "upload Large",
+  "create Large",
+  "describe Large",
+  "recover Proof + described Large",
+  "download Large",
+  "recover Proof + Large",
+  "reorder and repeat",
+  "blob requests",
   "directory",
 ] as const;
 
@@ -178,6 +196,13 @@ function readReport(repo: string, name: string, read: Read): Read {
   return read;
 }
 
+function blobRead(repo: string, name: string, read: Read): Read {
+  const { member: _member, ...rest } = read as Read & { member?: Uint8Array };
+  // A read after a download is the recheck of the one described record: no second getRecord.
+  report.operations.push({ op: read.ok || read.downloaded ? "recheck with getBlob" : "getRecord", repo, member: name, ...rest });
+  return read;
+}
+
 function recoveryReport(label: string, recovery: Recovery): Recovery {
   report.recoveries.push({
     selection: label,
@@ -249,6 +274,88 @@ async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work):
   );
 }
 
+/**
+ * docs/alg2/2-6-signed-blob.md steps 1–4, in the first account: Proof first, then the upload of
+ * Large, its check, one create, the record without bytes and one download. Every recovery uses
+ * only admitted reads: never the upload, the prepared data, an earlier download or the expected file.
+ */
+async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promise<void> {
+  const exact = (r: Recovery): boolean =>
+    same(r.file, bx.file) && r.signers.length === 1 && r.signers[0] === K && r.author === true;
+  const pending = (r: Recovery): boolean =>
+    !r.body && r.signers.length === 0 && r.author === null && r.pending === 1 && r.file === null;
+
+  // Step 1: Proof, fetched before Large is uploaded. Proof alone is pending.
+  const proofAck = ackReport("first", "Proof", await createRecord(PDS_PORT, alpha, bx.Proof));
+  check("create Proof", proofAck.status === "acknowledged" && proofAck.cid === bx.Proof.cid);
+  const proof = readReport("first", "Proof", await readRecord(PDS_PORT, alpha.did, bx.Proof.key, work));
+  check("read Proof", proof.ok && proof.kind === "proof" && proof.cid === bx.Proof.cid && same(proof.member, bx.Proof.bytes));
+  check("recover Proof alone", pending(recoveryReport("Proof@first", recover([proof], bx.Large.key, work))));
+
+  // Step 2: the upload, its descriptor check, then one create only on a match.
+  const delivery = await deliverBlob(PDS_PORT, alpha, bx.Large, work);
+  const { upload } = delivery;
+  report.operations.push({ op: "uploadBlob", repo: "first", member: "Large", ...upload });
+  check(
+    "upload Large",
+    upload.status === "matched" && upload.sent === bx.Large.bytes.length,
+    upload.status === "matched" ? undefined : `${upload.status} ${upload.reason}`,
+  );
+  const ack = delivery.ack === null ? null : ackReport("first", "Large", delivery.ack);
+  check("create Large", ack !== null && ack.status === "acknowledged" && ack.cid === bx.Large.cid);
+
+  if (!report.checks.every((c) => c.ok)) throw new Error("Large was not delivered: no record read");
+
+  // Step 3: the record without bytes: blob-unavailable at the selected CID. Proof stays pending.
+  const described = await describeBlob(PDS_PORT, alpha.did, bx.Large.key, bx.Large.cid, work);
+  blobRead("first", "Large", described.read);
+  check(
+    "describe Large",
+    described.ok && described.delivery.cid === bx.Large.cid && described.delivery.did === alpha.did &&
+      !described.read.ok && described.read.reason === "blob-unavailable" && downloadLog.length === 0,
+  );
+  check(
+    "recover Proof + described Large",
+    pending(recoveryReport("Proof@first + Large@first described", recover([proof, described.read], bx.Large.key, work))),
+  );
+  // No earlier failure permits a blob request.
+  if (!described.ok || !report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no blob request");
+
+  // Step 4: one getBlob by the requested DID and the raw CID that the key fixes.
+  const large = blobRead("first", "Large", await fetchBlob(PDS_PORT, described, work));
+  const download = downloadLog[0];
+  report.operations.push({
+    op: "getBlob",
+    repo: "first",
+    member: "Large",
+    ...(download === undefined
+      ? {}
+      : download.ok
+        ? { ok: true, did: download.did, cid: download.cid, octets: download.bytes.length, sha256: sha256(download.bytes), meta: download.meta }
+        : { ...download }),
+  });
+  check(
+    "download Large",
+    large.ok && large.kind === "body" && large.cid === bx.Large.cid && large.did === alpha.did &&
+      large.blob !== null && large.blob.did === alpha.did && large.blob.cid === rawCid(bx.Large.key) &&
+      large.blob.octets === 32_769 && large.inclusion === "unproven",
+  );
+  const both = recoveryReport("Proof@first + Large@first", recover([proof, large], bx.Large.key, work));
+  check(
+    "recover Proof + Large",
+    exact(both) && both.sources.length === 2 && both.sources[1]?.blob?.cid === rawCid(bx.Large.key) && both.sources[1]?.blob?.did === alpha.did,
+  );
+  // Reordered and repeated admitted results, with no further request.
+  const reversed = recoveryReport("Large@first + Proof@first", recover([large, proof], bx.Large.key, work));
+  const repeated = recoveryReport("Proof + Large + Large + Proof", recover([proof, large, large, proof], bx.Large.key, work));
+  check("reorder and repeat", exact(reversed) && exact(repeated));
+  check(
+    "blob requests",
+    uploadLog.length === 1 && downloadLog.length === 1,
+    `uploads ${uploadLog.length}, downloads ${downloadLog.length}`,
+  );
+}
+
 async function main(): Promise<number> {
   const [dir, mode] = process.argv.slice(2);
   report.versions = {
@@ -274,6 +381,8 @@ async function main(): Promise<number> {
   try {
     const fx = checkFixture();
     check("fixture", true);
+    const bx = checkBlobFixture(fx);
+    check("blob fixture", true);
     directory = await startDirectory(DIRECTORY_PORT);
     child = startPds(dir);
     report.startupMs = await waitHealthy(child);
@@ -291,6 +400,7 @@ async function main(): Promise<number> {
     ];
     check("accounts", alpha.did !== beta.did && alpha.did.startsWith("did:plc:") && beta.did.startsWith("did:plc:"));
     await scenario(fx, alpha, beta, work);
+    await blobScenario(bx, alpha, work);
     report.directory = { ...directory.counts };
     check("directory", directory.counts.accepted === 2 && directory.counts.refused === 0);
   } catch (error) {

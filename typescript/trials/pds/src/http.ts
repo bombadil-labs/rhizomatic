@@ -7,6 +7,12 @@
 // fails before the body is read, and each chunk is counted before it is retained. Success is
 // HTTP 200 with application/json, optionally with a UTF-8 charset, and a complete body. The body
 // octets are returned as received, concatenated once, never parsed or reserialized here.
+//
+// Slice 2.6 (docs/alg2/2-6-signed-blob.md) adds one other response kind for com.atproto.sync.getBlob:
+// success is HTTP 200 with exactly application/octet-stream and no parameter, and every body,
+// including an error body, is bounded to MAX_BLOB_BODY octets inclusive. A request may also send
+// raw octets as application/octet-stream (uploadBlob). The head, deadline and coding rules are
+// the same for both kinds.
 
 import http from "node:http";
 
@@ -18,6 +24,20 @@ export const MAX_BODY = 1_048_576;
 export const MAX_HEADERS = 16_384;
 /** Absolute deadline per request in milliseconds. */
 export const DEADLINE_MS = 10_000;
+/** getBlob body ceiling in octets, inclusive: the one selected member of 2.6 is 32,769 octets. */
+export const MAX_BLOB_BODY = 32_769;
+/** The only media type of a blob request body and a blob response, without parameters. */
+export const OCTET_STREAM = "application/octet-stream";
+
+/** What a response must be: a JSON reply (1 MiB), or blob octets (MAX_BLOB_BODY). */
+export type Expect = "json" | "blob";
+
+/** Response metadata kept for the report. No body, no secret. */
+export interface Meta {
+  readonly contentType: readonly string[];
+  readonly contentLength: string | null;
+  readonly chunked: boolean;
+}
 
 export type TransportFailure =
   | "deadline"
@@ -42,6 +62,7 @@ export type Transport =
       readonly body: Uint8Array;
       /** Octets sent in the request body. */
       readonly sent: number;
+      readonly meta: Meta;
     }
   | {
       readonly ok: false;
@@ -51,6 +72,9 @@ export type Transport =
       /** A complete bounded body for a non-200 response, else null. */
       readonly body: Uint8Array | null;
       readonly sent: number;
+      /** Body octets received before the failure, when a response head arrived. */
+      readonly received: number | null;
+      readonly meta: Meta | null;
     };
 
 export interface Request {
@@ -58,8 +82,12 @@ export interface Request {
   readonly method: "GET" | "POST";
   /** Path and query, starting with /xrpc/. */
   readonly path: string;
-  /** Request body: JSON octets for a POST. */
+  /** Request body: JSON octets for a POST, or raw octets when bodyType is octet-stream. */
   readonly body?: Uint8Array;
+  /** The request body's media type. Default application/json. */
+  readonly bodyType?: "application/json" | typeof OCTET_STREAM;
+  /** The response kind. Default json. */
+  readonly expect?: Expect;
   /** A bearer token. Never logged. */
   readonly bearer?: string;
   /** Overrides for the controls only. */
@@ -73,16 +101,23 @@ export function jsonMedia(value: string | undefined): boolean {
   return value !== undefined && JSON_TYPE.test(value);
 }
 
+/** True when the media type is exactly application/octet-stream with no parameter. */
+export function blobMedia(value: string | undefined): boolean {
+  return value !== undefined && value.toLowerCase() === OCTET_STREAM;
+}
+
 /** One bounded request. Never throws for a network or protocol fault: it reports a failure. */
 export function request(req: Request): Promise<Transport> {
   const sent = req.body?.length ?? 0;
+  const blob = req.expect === "blob";
+  const maxBody = blob ? MAX_BLOB_BODY : MAX_BODY;
   const headers: Record<string, string> = {
-    accept: "application/json",
+    accept: blob ? OCTET_STREAM : "application/json",
     "accept-encoding": "identity",
     connection: "close",
   };
   if (req.body !== undefined) {
-    headers["content-type"] = "application/json";
+    headers["content-type"] = req.bodyType ?? "application/json";
     headers["content-length"] = String(req.body.length);
   }
   if (req.bearer !== undefined) headers["authorization"] = `Bearer ${req.bearer}`;
@@ -90,6 +125,8 @@ export function request(req: Request): Promise<Transport> {
   return new Promise((resolve) => {
     let settled = false;
     let status: number | null = null;
+    let meta: Meta | null = null;
+    let received: number | null = null;
     const finish = (result: Transport): void => {
       if (settled) return;
       settled = true;
@@ -98,7 +135,7 @@ export function request(req: Request): Promise<Transport> {
       resolve(result);
     };
     const fail = (failure: TransportFailure, body: Uint8Array | null = null): void =>
-      finish({ ok: false, failure, status, body, sent });
+      finish({ ok: false, failure, status, body, sent, received, meta });
 
     const outgoing = http.request({
       host: LOOPBACK,
@@ -151,21 +188,28 @@ export function request(req: Request): Promise<Transport> {
       if (settled) return;
       if (!headComplete) return fail("incomplete");
       status = res.statusCode ?? null;
+      meta = {
+        contentType: res.headersDistinct["content-type"] ?? [],
+        contentLength: res.headers["content-length"] ?? null,
+        chunked: res.headers["transfer-encoding"] !== undefined,
+      };
       const transfer = res.headers["transfer-encoding"];
       if (transfer !== undefined && transfer.toLowerCase() !== "chunked") return fail("transfer-encoding");
       if (res.headers["trailer"] !== undefined) return fail("trailers");
       const encoding = res.headers["content-encoding"];
       if (encoding !== undefined && encoding.trim().toLowerCase() !== "identity") return fail("content-encoding");
       const declared = res.headers["content-length"];
-      if (declared !== undefined && Number(declared) > MAX_BODY) return fail("declared-too-large");
+      if (declared !== undefined && Number(declared) > maxBody) return fail("declared-too-large");
 
       const chunks: Buffer[] = [];
-      let received = 0;
+      let count = 0;
+      received = 0;
       res.on("data", (chunk: Buffer) => {
         if (settled) return;
         // Count before retaining. The ceiling is inclusive.
-        received += chunk.length;
-        if (received > MAX_BODY) return fail("body-overflow"); // MUTATION:oversized-chunked
+        count += chunk.length;
+        received = count;
+        if (count > maxBody) return fail("body-overflow"); // MUTATION:oversized-chunked
         chunks.push(chunk);
       });
       res.on("aborted", () => fail("incomplete"));
@@ -174,11 +218,11 @@ export function request(req: Request): Promise<Transport> {
         if (settled) return;
         if (!res.complete) return fail("incomplete");
         if (res.rawTrailers.length !== 0) return fail("trailers");
-        const body = new Uint8Array(Buffer.concat(chunks, received));
+        const body = new Uint8Array(Buffer.concat(chunks, count));
         if (status !== 200) return fail("status", body);
         const types = res.headersDistinct["content-type"];
-        if (types?.length !== 1 || !jsonMedia(types[0])) return fail("media-type");
-        finish({ ok: true, status: 200, body, sent });
+        if (types?.length !== 1 || !(blob ? blobMedia(types[0]) : jsonMedia(types[0]))) return fail("media-type");
+        finish({ ok: true, status: 200, body, sent, meta: meta! });
       });
     });
     outgoing.end(req.body);
