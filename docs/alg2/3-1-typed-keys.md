@@ -1,6 +1,6 @@
 # 3.1 · Does this whole key belong to the set?
 
-**Proposed for [unit 3](../../ALG2.md#unit-3).** One private TypeScript PR.
+**Agreed for [unit 3](../../ALG2.md#unit-3).** One private TypeScript PR.
 Can a reader distinguish a build status and a desk verdict from
 a build verdict? Use supplied values only. The three fields must
 agree on one mapping. The same equality must later work for rows,
@@ -85,7 +85,9 @@ numerator by opposite denominator width products must fit 1,048,576
 units inclusive, using the same magnitude widths. This per-comparison
 guard is separate from the cumulative reduction budget. It covers
 pairs that are cheap to validate individually but expensive together.
-There is no aggregate comparison budget in this slice.
+There is no aggregate comparison budget in this slice. The input
+order may change which pairs a sort compares and whether it hits
+a local limit. Every successful permutation gives the same set.
 
 Limit a construction to 128 type levels and 65,536 expanded nodes
 inclusive. Count a scalar or Target as one type level. Each container

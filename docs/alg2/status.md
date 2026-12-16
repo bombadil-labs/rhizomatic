@@ -1433,3 +1433,19 @@ mapping must match every field together. A missing delivery must
 remain distinct from a checked empty set. The [first challenge](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary)
 exercises both distinctions and gives Unit 3 a concrete exit test.
 Keep the earlier signed claim and AT checks as regressions.
+
+## 3.1 · Typed keys and sets agreed
+
+Fable 5.2 reviewed `5db00651` against `dac1bd34` and agreed on the
+local close of Unit 2, the [first brief](3-1-typed-keys.md) and
+[comparison cases](../../vectors/alg2/values.md). Its independent
+model checked the mapping permutations, comparison cases and limits.
+
+The [Unit 3 exit](../../ALG2.md#unit-3) adopts both conditions for
+agreement. An extra build verdict can repeat ship without changing
+the answer, so check the contributing triples and unmatched sources
+before and after withdrawal. Run both pinned handoff rules across
+separate mapping and archive components. Check restoration after
+a correction to a correction and the exact refusal site when the
+archive response is withheld. These are unit goals. Only 3.1 is
+ready to build.

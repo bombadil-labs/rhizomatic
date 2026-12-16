@@ -30,7 +30,7 @@ neither mapping, even though each word appears somewhere. Start
 with equality of the whole key. Then show which mappings apply,
 what changes on withdrawal and when a missing response prevents
 an answer.
-[3.1 · Typed keys and sets](docs/alg2/3-1-typed-keys.md) awaits design review.
+[3.1 · Typed keys and sets](docs/alg2/3-1-typed-keys.md) is the agreed build brief.
 
 ## Units and slices
 
@@ -58,7 +58,8 @@ and [decision record](docs/alg2/status.md) separate from this plan.
   Use the [relation cases](vectors/alg2/relations.md) to get the first
   cross-schema match and expose the unmatched build verdict.
 - Then obtain those rows from named inputs. Distinguish an answered
-  miss from an unanswered question. Follow incoming corrections
+  miss from an unanswered question. Check [portable receipts](spec/alg2/06-receipts.md)
+  here and export the evidence in Unit 4. Follow incoming corrections
   across components, including corrections to corrections. Recheck
   the provisional standing calculation in this setting.
 - Run the rules from pinned bytes. Check the [lab policy](vectors/alg2/lab-authority.md)
@@ -66,10 +67,33 @@ and [decision record](docs/alg2/status.md) separate from this plan.
   stipulated snapshots. Keep enough evidence for Unit 4 to reconstruct
   how a row survived, disappeared or lost a contributor.
 
-**Unit exit.** With the two vocabularies above, return both ship and
-block, then only ship after the desk mapping is withdrawn. Withhold
-the required correction response and refuse incomplete. Require
-the same judgments under input permutation. Show the requests
+**Unit exit.** Check both examples. In the [two-tool case](spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary),
+report the exact (mapping, source, value) triples. The extra build
+verdict `b` also says ship, so the answer alone can hide a false match.
+
+| Mappings | Contributors | Unmatched among e, s, b | Answer |
+|---|---|---|---|
+| m and n | (m,e,ship), (n,s,block) | b | {ship, block} |
+| After withdrawing n | (m,e,ship) | s, b | {ship} |
+
+Withhold the incoming correction response for n and require `incomplete`.
+
+Run the [handoff](vectors/alg2/handoff.md#2-run-each-rule) from the
+pinned One and Two program bytes with the lab policy and stipulated
+snapshots. Keep M and archive A as separate components. Each nonempty
+set of mapping witnesses gives the one true verdict. The empty set
+gives no verdict.
+
+| Snapshot | One witnesses | Two witnesses |
+|---|---|---|
+| Start | {a,b} | {a,b} |
+| Withdraw | {a} | ∅ |
+| Restore | {a,b} | {a,b} |
+
+At Withdraw, withhold just A’s incoming negates response for n.
+Both rules must refuse `incomplete` at `instructions[24]`.
+
+Require the same judgments under input permutation. Show the requests
 and work for each run. Adding unreachable holdings must not add
 a scan. Explicit batch work pays for its supplied inputs. Keep
 explanation comparison and offline Replay in Unit 4.
