@@ -172,6 +172,32 @@ or a conflicting read permits no retry. If another writer wins the
 race, apply the same cases to the next observation. A known
 deliberate removal ends the old permission.
 
+### An unavailable blob at Large’s key
+
+Use Large and Proof from [§5](#5-signed-assertions-at-the-size-boundaries).
+Hold Proof and retain a separate earlier successful selection. Ask
+what the new delivery supplies. Start with Large’s exact record and
+an unavailable download. No case writes a record.
+
+| Observation or premise | Expected result |
+|---|---|
+| Continuing permission missing, or a deliberate removal known before dispatch | No re-upload under the old intent |
+| Authorized identical upload returns different metadata | Unresolved. No body |
+| Matching upload, no fresh record yet | Unresolved. No body |
+| Matching upload, fresh record cannot be checked | Unresolved. No body |
+| Matching upload, fresh record at the same key changes size to 32770 with the CID below | Conflicting occupant. No body |
+| Matching upload, same verified record, download still unavailable | Unresolved. No body |
+| Matching upload, same verified record, Marked returned instead | `blob-mismatch`. No body |
+| Matching upload, same verified record, exact Large downloaded | Satisfied. Verify K and recover the §5 file |
+
+Without the new body, Proof stays pending in this selection.
+The earlier verified file remains available as history. For the
+changed occupant replace the size octets `19 8001` by `19 8002`
+in Large’s 138-octet record. SHA-256 and base32 under chapter 17 §2
+give `bafyreicgnudr2fsdwxnwowhhopyp5xs5gqjdy3vzk743rqkzq3y5m4hgee`.
+The link still agrees with the key. Checking without the blob gives
+`blob-unavailable` even though the verified record CID has changed.
+
 ## 5. Signed assertions at the size boundaries
 
 These cases exercise [chapter 17](../../spec/alg2/17-at-records.md)
