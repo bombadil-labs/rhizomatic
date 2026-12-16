@@ -22,7 +22,7 @@ witness recovers the same signed file from binary and JSON AT records,
 including a body carried by blob. Next, check one complete getRecord
 reply offline. Preserve the raw record, match the requested path and
 bound the work before connecting a disposable server.
-No implementation brief is active while the next slice is in design.
+[2.4 · One bounded getRecord reply](docs/alg2/2-4-at-reply.md) is proposed for review.
 
 ## Units and slices
 
