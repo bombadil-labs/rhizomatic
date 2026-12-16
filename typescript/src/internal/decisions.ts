@@ -1,9 +1,15 @@
 // Only these entry points convert private traversal results into trusted handles. A caller
 // cannot supply decoded state, a candidate index or a constructor. The standalone and joint
 // checks share the same lower-level rules. Symbolic experiments never return handles.
-import { prepare, type Acquisition } from "./acquire.ts";
+import { askAnswer, askPins, prepare, type Acquisition } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
-import { isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
+import { buildQuestion, MAX_REQUEST_OCTETS, questionOctets, requestSuffix, isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
+import { ExecutionLimit } from "../restricted.ts";
+import {
+  DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, prepareSequence, questionIndex,
+  type Plan, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
+} from "./sequence.ts";
+import { SequenceWork } from "./sequence-work.ts";
 import { ValueWork, type Value } from "../value.ts";
 import {
   CoverageWork, run as runCoverage, traverse,
@@ -377,7 +383,7 @@ function runSnaps(
  * The 3.18 decision at one position over an already snapshotted roster, with the bodies the
  * traversal reached. A decision under a symbolic traversal label is never sealed.
  */
-export function decideAt(
+function decideAt(
   request: Request,
   entries: readonly Entry[],
   lookup: Lookup,
@@ -401,7 +407,7 @@ export function decideAt(
  * 02, whatever happened to coverage; the response is checked only with sealed coverage, and is
  * otherwise incomplete. The accepted candidates enter the joint comparison either way.
  */
-export function checkAt(
+function checkAt(
   request: Request,
   coverage: Position["coverage"],
   supplied: Supplied,
@@ -420,7 +426,7 @@ export function checkAt(
  * and one inventory table over every established decision. One comparison may continue across
  * several operations of one call; it never outlives the call.
  */
-export class Comparison {
+class Comparison {
   readonly #meter: DemandsWork;
   readonly #identity: Encounters;
   readonly #inventories = new Map<string, Qualification>();
@@ -505,4 +511,149 @@ export function runImplied(
     answers.push({ request, state });
   }
   return implied(answers, meter);
+}
+
+/**
+ * The run (3.25 §§3–6). Only the collision tests supply a label, which files encountered bodies
+ * at a symbolic address in the continuing identity comparison only; such a run returns only its
+ * outcome. Only the limit tests supply lower limits.
+ */
+export function runSequence(
+  at: unknown,
+  columns: unknown,
+  steps: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+): SequenceRun | { readonly outcome: "passed" } {
+  const sw = DemandsWork.sequenceMeter(meter);
+  const bounds = { ...LIMITS };
+  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
+    const n = limits.joint[k];
+    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
+    bounds[k] = n;
+  }
+  const useOctets = limits.useOctets;
+  if (!Number.isInteger(useOctets) || useOctets < 0 || useOctets > MAX_USE_OCTETS) throw new TypeError("a private limit can only be lowered");
+
+  const { plans, names, prefixes, routes, requests } = prepareSequence(at, columns, steps, meter);
+  const totals = DemandsWork.totals(meter, bounds);
+  const cw = DemandsWork.coverageMeter(meter);
+  const rw = DemandsWork.responseMeter(meter);
+  const work = ValueWork.budget(ResponseWork.valueMeter(rw));
+  const comparison = new Comparison(meter, label);
+  const intern = questionIndex(sw);
+  const entries: SequenceEntry[] = [];
+  const strict: SequenceEntry[] = []; // in order of first strict use
+  const done: { readonly plan: Plan; readonly uses: readonly SequenceEntry[] }[] = [];
+  let logical = 0;
+
+  for (let s = 0; s < plans.length; s += 1) {
+    const plan = plans[s]!;
+    SequenceWork.step(sw);
+
+    // Every question of this step, sized and built before its first callback: key order, then slot order.
+    const uses: SequenceEntry[] = [];
+    for (let i = 0; i < plan.k; i += 1) {
+      for (const column of plan.slot) {
+        const octets = questionOctets(prefixes[column]!, plan.binding, i, requests);
+        if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+        logical += octets;
+        if (logical > useOctets) throw new ExecutionLimit(`a sequence builds more than ${useOctets} octets of questions`);
+        SequenceWork.use(sw, octets);
+        const q = buildQuestion(prefixes[column]!, plan.binding, i, requests);
+        const question = requestSuffix(q, requests);
+        const number = intern(column, question, entries.length);
+        if (number < entries.length) {
+          SequenceWork.hit(sw);
+          uses.push(entries[number]!);
+          continue;
+        }
+        totals.demands(1);
+        totals.octets(octets); // each distinct q once in delivered octets
+        const entry: SequenceEntry = {
+          number, column, request: q, roster: null, supplied: null, coverage: null, response: null,
+        };
+        entries.push(entry);
+        SequenceWork.entry(sw);
+        uses.push(entry);
+      }
+    }
+
+    // The three passes of 3.24 in demand order, skipping work already done.
+    for (const e of uses) {
+      if (e.roster !== null) continue;
+      SequenceWork.pin(sw);
+      e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
+    }
+    if (plan.mode === "strict") {
+      for (const e of uses) {
+        if (e.supplied !== null) continue;
+        const answer = routes[e.column]!.answer;
+        if (answer === null) throw new Error("a column of a strict slot has an answer function");
+        SequenceWork.answer(sw);
+        e.supplied = askAnswer(answer, e.request, work, rw, totals);
+      }
+    }
+    let added = false;
+    for (const e of uses) {
+      if (e.coverage === null) {
+        // Coverage on first use only, through this column's own lookup.
+        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, cw, null, totals);
+        e.coverage = decided.coverage;
+        comparison.encounter(decided.encountered);
+        comparison.inventory(e.request, decided.coverage);
+      }
+      if (plan.mode === "strict" && e.response === null) {
+        // Candidates and response once, on first strict use, under the entry's original coverage.
+        const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
+        e.response = checked.response;
+        comparison.encounter(checked.accepted);
+        strict.push(e);
+        added = true;
+      }
+    }
+
+    // The joint outcome of this step: a reached conflict wins, then any failed use or disagreement.
+    const outcome = comparison.outcome(uses.map((e) => ({ coverage: e.coverage!, response: plan.mode === "strict" ? e.response : null })));
+    if (outcome !== "passed") {
+      SequenceWork.refuse(sw);
+      return { outcome, step: s };
+    }
+    // 3.21 over every distinct strict entry so far, once per step that adds a strict answer.
+    if (added) {
+      SequenceWork.rowCheck(sw, strict.length);
+      const answers = strict.map((e) => {
+        if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
+        return { request: e.request, response: e.response.response };
+      });
+      if (!runImplied(answers, SequenceWork.impliedMeter(sw))) {
+        SequenceWork.refuse(sw);
+        return { outcome: "incomplete", step: s };
+      }
+    }
+    done.push({ plan, uses });
+  }
+
+  // Never return handles from a symbolic experiment.
+  if (label !== null) return { outcome: "passed" };
+  return {
+    outcome: "passed",
+    entries: entries.length,
+    steps: done.map(({ plan, uses }) => Object.freeze({
+      mode: plan.mode,
+      index: plan.index,
+      keys: plan.keys,
+      names: Object.freeze(plan.slot.map((column) => names[column]!)),
+      uses: Object.freeze(uses.map((e): Use => {
+        if (e.coverage === null || !e.coverage.ok || e.coverage.coverage === null) throw new Error("a passed step holds sealed coverage");
+        let response: IndividualResponse | null = null;
+        if (plan.mode === "strict") {
+          if (e.response === null || !e.response.ok) throw new Error("a passed strict step holds checked responses");
+          response = e.response.response;
+        }
+        return Object.freeze({ entry: e.number, request: e.request, coverage: e.coverage.coverage, response });
+      })),
+    })),
+  };
 }

@@ -15,11 +15,13 @@ import { describe, test } from "node:test";
 import { acquire, type Column, type StrictAnswer } from "../src/acquire.ts";
 import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
 import { demandAt, demandCount, DemandsWork } from "../src/demands.ts";
-import { runSequence, type SequenceLimits } from "../src/internal/sequence.ts";
+import * as decisions from "../src/internal/decisions.ts";
+import { runSequence } from "../src/internal/decisions.ts";
+import type { SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { assembleReports, inspectReports, reportAt, reportsValue } from "../src/probe.ts";
 import { encodeRequest, isRequest, type Request } from "../src/request.ts";
-import { rowEvidence } from "../src/response.ts";
+import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
   acquireSequence, isSequence, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USES, type SequenceResult, type SequenceStep,
@@ -828,7 +830,20 @@ describe("reuse under one binding, distinct names, indexes and key types", () =>
     assert.deepEqual([sequenceSteps(none), sequenceEntries(none)], [0, 0]);
   });
 
-  test("long equal-length keys sharing a prefix: one hash per use, one whole comparison per hit", () => {
+  test("a shorter shared prefix splits an earlier branch without losing either descendant", () => {
+    const refs = ["00".repeat(32), "00".repeat(31) + "01", "01".repeat(32), "00".repeat(16) + "ff".repeat(16)];
+    const s0 = store();
+    for (const ref of refs) {
+      const q = lab("body", REF_KEY_T, refKey(ref));
+      offer(s0, q, stipulated(q, null), null);
+    }
+    const probe = (r: string[]) => step("probe", [0], keys(SCHEMA.ref, r.map(refK)), "body");
+    const steps = [...refs.map((r) => probe([r])), probe(refs)];
+    const s = seqOk(acquireSequence(null, [column("L", D_COORDS, s0, [])], steps));
+    assert.deepEqual(entriesOf(s), [[0], [1], [2], [3], [0, 1, 3, 2]]);
+  });
+
+  test("long equal-length keys sharing a prefix: each question octet compared at most once", () => {
     // Four locators of 4,096 octets equal but for their last letter, probed in three steps.
     const loc = (x: string) => "z".repeat(4_095) + x;
     const LETTERS = ["a", "b", "c", "d"];
@@ -845,10 +860,13 @@ describe("reuse under one binding, distinct names, indexes and key types", () =>
     // By hand: the question is the index Text and the key pair, 9 + 4 + 4,109 = 4,122 octets.
     const question = unhex(tx("location") + ar(LOCATION_KEY_T, locationKey(loc("a"), "at"))).length;
     const q = unhex(lab("location", LOCATION_KEY_T, locationKey(loc("a"), "at"))).length;
-    // The bound of the digest index: each use hashes its question once; only a hit compares, once.
+    // The second locator splits the first leaf at its last letter, just before the
+    // scheme. Two more locators compare only the common prefix. Each hit compares
+    // the prefix and the remaining span, reaching every octet exactly once.
+    const prefix = question - 1 - unhex(tx("at")).length;
     assert.deepEqual([meter.sequence.uses, meter.sequence.hits, meter.sequence.indexOctets], [12, 8, 12 * question]);
-    assert.deepEqual([meter.sequence.comparisons, meter.sequence.comparedOctets], [8, 8 * question]);
-    assert.ok(meter.sequence.comparisons <= meter.sequence.hits && meter.sequence.indexOctets <= meter.sequence.useOctets);
+    assert.deepEqual([meter.sequence.comparisons, meter.sequence.comparedOctets], [3 + 8 * 2, 3 * prefix + 1 + 8 * question]);
+    assert.ok(meter.sequence.comparedOctets <= meter.sequence.indexOctets && meter.sequence.indexOctets <= meter.sequence.useOctets);
     assert.equal(meter.sequence.useOctets, 12 * q);
   });
 });
@@ -863,6 +881,33 @@ describe("checks before any call out, ownership and errors", () => {
     lookup: () => { throw new Error("no lookup"); },
     answer: () => { throw new Error("no answer"); },
     ...extra,
+  });
+
+  test("only the runner can seal responses and coverage from snapshots", () => {
+    // A caller of checkAt could change the supplied bytes after it returned a checked handle.
+    for (const name of ["checkAt", "decideAt", "runSnaps"]) assert.equal(Object.hasOwn(decisions, name), false, name);
+  });
+
+  test("the reused response and supporting body keep their verified bytes after the caller clears both", () => {
+    const input = unhex(H);
+    const body = A.slice();
+    const L = { ...lab12().columns[0]!, answer: () => ({ response: input, candidates: [body] }) };
+    const s = seqOk(acquireSequence(null, [L], ops("H", "probe H", "H")));
+    input.fill(0);
+    body.fill(0);
+    for (const i of [0, 2]) {
+      const demand = demandAt(sequenceStep(s, i).demands, 0);
+      assert.ok(demand.mode === "strict");
+      const r = inspectResponse(demand.response);
+      assert.deepEqual(r.bytes, unhex(H));
+      assert.equal(sha(r.bytes), hex(r.digest));
+      assert.deepEqual(rowEvidence(demand.response, 0).body, A);
+    }
+  });
+
+  test("reject an unknown index before reading the keys", () => {
+    const bad = { ...op("H"), index: "unknown", get keys(): Value { throw new Error("keys read"); } };
+    assert.throws(() => acquireSequence(null, [quiet("L")], [bad as unknown as SequenceStep]), { name: "TypeError", message: /index/ });
   });
 
   test("the whole input is checked before callbacks: a bad last step or last column throws TypeError", () => {

@@ -25,9 +25,9 @@ import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
 import type { Acquisition } from "./internal/acquire.ts";
-import { runAcquisition, runImplied, runJoint, type Joint } from "./internal/decisions.ts";
+import { runAcquisition, runImplied, runJoint, runSequence, type Joint } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
-import { runSequence, type StepRun } from "./internal/sequence.ts";
+import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";
 

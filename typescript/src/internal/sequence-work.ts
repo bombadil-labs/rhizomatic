@@ -1,5 +1,5 @@
 // Counts for acquiring a fixed sequence of operations (docs/alg2/3-25-reuse.md). The sequence
-// itself is in ./sequence.ts and ../sequence.ts. Only those write these counts; no decision reads
+// itself is in ./sequence.ts and ./decisions.ts. Only those write these counts; no decision reads
 // them. The 3.20 joint totals, lookups, verifications and decodes stay on the DemandsWork meter.
 import { ImpliedWork } from "./implied.ts";
 
@@ -41,11 +41,11 @@ export class SequenceWork {
   get entries() { return this.#entries; }
   /** Uses that found an earlier entry. */
   get hits() { return this.#hits; }
-  /** Octets of index and key pair hashed to find an entry, one question per use. */
+  /** Octets of index and key pair copied to find an entry, one question per use. */
   get indexOctets() { return this.#indexOctets; }
-  /** Whole-question equality checks against an entry with the same digest. */
+  /** Prefix spans compared in the question index. */
   get comparisons() { return this.#comparisons; }
-  /** Octets of those checks. */
+  /** Octets compared across spans, at most the indexed octets. */
   get comparedOctets() { return this.#comparedOctets; }
   /** Calls of the caller's pin functions: one per entry, on its first use. */
   get pins() { return this.#pins; }
