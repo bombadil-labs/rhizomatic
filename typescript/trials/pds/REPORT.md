@@ -70,8 +70,7 @@ The digest for the matching Large upload equals the 2.6 digest.
 
 ### Outcomes, kept apart from format requirements
 
-These are observations of this pinned service. They are not format
-requirements.
+We observed the following behavior on the pinned service.
 
 - The service detected `application/dicom` for both members with DICM
   at octet 128, B-marked and Marked. It kept
@@ -82,15 +81,15 @@ requirements.
   refused. This matches Astra's prediction from the pinned source.
 - A matched upload did not deliver a member. The selection writer
   stopped. `delivered` was empty for Marked and for the second Large.
-- The second account received no Large record. The first account's
-  Proof alone stayed pending: no body, no signer, null author, no
-  export. The first account's original selection still gave K, author
+- The service refused the second account’s create. With Proof alone
+  the reader still had a pending proof, no body, no signer, a null
+  author and no export. The original selection still gave K, author
   true and the exact 32,970 octets (`efefd01f…2d583`) without another
   request. No claim about path absence or inclusion.
 
-The format requirement is that of chapter 17 §1 and at-records §7: a
-descriptor with another media type makes that delivery unavailable,
-and only the exact descriptor permits the create.
+Under chapter 17 §1 and at-records §7, a descriptor with another
+media type makes that delivery unavailable. Only the exact descriptor
+permits the create.
 
 ### Controls
 
@@ -113,6 +112,28 @@ request type and ceiling in the request log.
 | `InvalidMimeType` naming `image/png` as stored | Not the observed conflict. Nothing delivered. |
 | A changed second upload descriptor (`application/pdf`) | No create: two requests only |
 | A staged reply that is not the prediction | Stops before the writer: one request |
+
+### Checks added during integration
+
+Astra overwrote the caller’s buffers as soon as each account’s
+sequence returned a promise. On `7791af3a` the first account sent
+only two of three requests and the second staged different bytes.
+Each sequence now copies its inputs before its first request. The
+two controls check the bytes seen by the server. The four copies
+add 131,076 octets of work to the default run.
+
+Three more controls change one field at a time. A different media
+type for B-marked stops the sequence before Marked. Changing only
+the error name or only the supplied type rules out the predicted
+conflict even when the service still returns HTTP 400.
+
+After the fix Astra repeated both settings twice. All four runs
+passed and cleaned up. A separate Python derivation reproduced
+the four members’ keys and CIDs and the five upload reply digests.
+The trial typecheck, 9 isolation tests and 107 HTTP tests passed.
+The full mutation baseline passed and all 15 changes failed their
+named controls. Both Node versions gave identical output for all
+101 portable cases.
 
 ### Mutations
 
@@ -142,9 +163,10 @@ Under `taskset -c 0-3`, with no witness edit:
 
 The six requests sent 163,845 upload octets and 356 create octets.
 They received 891 octets. Each took 6 to 12 ms. The two recoveries
-after them made no request. Witness counters per default run
-(`Work`), all of 2.5 to 2.8: framed 17,800,562, copied 18,425,614,
-hashed 35,177,438, retained 17,474,333, bodies 33, verifications 20.
+after them made no request. After the fix, the counters for each
+default run across 2.5 to 2.8 showed 17,800,562 octets framed,
+18,556,690 copied, 35,177,438 hashed and 17,474,333 retained.
+The reader decoded 33 bodies and ran 20 verifications.
 The raised counters are unchanged from 2.7. JSON replies stay at
 1 MiB, downloads at the selected lengths.
 

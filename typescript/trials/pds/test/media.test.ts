@@ -155,6 +155,27 @@ describe("first account", () => {
     });
   });
 
+  test("the first account keeps all three inputs fixed while staging its requests", async () => {
+    await withControl(script([...probes, predicted(bx.Marked.rawCid, DICOM)]), async (port, seen) => {
+      const B = { ...mx.B, bytes: Buffer.from(mx.B.bytes) };
+      const BMarked = { ...mx.BMarked, bytes: Buffer.from(mx.BMarked.bytes) };
+      const marked = { ...bx.Marked, bytes: Buffer.from(bx.Marked.bytes) };
+      const result = mediaFirst(port, first, { B, BMarked }, marked, new Work());
+      for (const member of [B, BMarked, marked]) member.bytes.fill(0);
+      await result;
+      assert.equal(seen.length, 3);
+      assert.ok(seen[0]!.body.equals(mx.B.bytes) && seen[1]!.body.equals(mx.BMarked.bytes) && seen[2]!.body.equals(bx.Marked.bytes));
+    });
+  });
+
+  test("a different type on the second probe stops before Marked", async () => {
+    await withControl(script([probes[0]!, predicted(mx.BMarked.rawCid, OCTET_STREAM)]), async (port, seen) => {
+      const r = await mediaFirst(port, first, mx, bx.Marked, new Work());
+      assert.deepEqual([r.stopped, r.marked], ["B-marked", null]);
+      assert.equal(seen.length, 2);
+    });
+  });
+
   test("a probe reply that is not the prediction stops before the next request", async () => {
     await withControl(script([predicted(mx.B.rawCid, DICOM)]), async (port, seen) => {
       const r = await mediaFirst(port, first, mx, bx.Marked, new Work());
@@ -206,6 +227,33 @@ describe("second account", () => {
       );
     });
   });
+
+  test("staging and creating use the same bytes even if the caller overwrites its buffer", async () => {
+    await withControl(script([staged, matching], conflict(STAGED_PDF)), async (port, seen) => {
+      const bytes = Buffer.from(bx.Large.bytes);
+      const result = mediaSecond(port, second, { ...bx.Large, bytes }, new Work());
+      bytes.set(bx.Marked.bytes);
+      const r = await result;
+      assert.ok(seen[0]!.body.equals(bx.Large.bytes), "staged Large");
+      assert.ok(seen[1]!.body.equals(bx.Large.bytes), "uploaded Large");
+      assert.ok(mimeConflict(r.large!.ack, STAGED_PDF, OCTET_STREAM));
+    });
+  });
+
+  for (const [change, error, supplied] of [
+    ["only the error name", "InvalidRequest", OCTET_STREAM],
+    ["only the supplied type", "InvalidMimeType", "image/png"],
+  ] as const) {
+    test(`changing ${change} rules out the observed conflict`, async () => {
+      const response = json("400 Bad Request", JSON.stringify({ error, message: mimeMessage(STAGED_PDF, supplied) }));
+      await withControl(script([staged, matching], response), async (port) => {
+        const r = await mediaSecond(port, second, bx.Large, new Work());
+        assert.equal(r.large!.ack?.status, "unresolved");
+        assert.equal(mimeConflict(r.large!.ack, STAGED_PDF, OCTET_STREAM), false);
+        assert.deepEqual(r.large!.delivered, []);
+      });
+    });
+  }
 
   test("a generic 400 is not the observed conflict", async () => {
     const generic = json("400 Bad Request", '{"error":"InvalidRequest","message":"Invalid record"}');

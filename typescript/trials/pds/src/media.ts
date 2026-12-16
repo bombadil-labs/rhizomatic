@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { OCTET_STREAM, request, STAGED_PDF, type TransportFailure } from "./http.ts";
 import type { BlobMember, MediaFixture } from "./fixture.ts";
 import { delivered, writeSelection, type Ack, type SelectionWrite, type Session, type Upload } from "./xrpc.ts";
-import type { Work } from "./witness.ts";
+import { Work } from "./witness.ts";
 
 /** The media type that file-type 22.3.0 detects for DICM at octet 128. */
 export const DICOM = "application/dicom";
@@ -182,6 +182,14 @@ export function messageTypes(message: string | null): { stored: string; supplied
   return match === null ? null : { stored: match[1]!, supplied: match[2]! };
 }
 
+// Fix the entire sequence before the first await. A caller can reuse its buffers as soon as
+// the call returns a promise, even while the transport is still sending the first body.
+function snapshot<T extends { readonly bytes: Uint8Array }>(member: T, work: Work) {
+  const bytes = new Uint8Array(member.bytes);
+  Work.copy(work, bytes.length);
+  return { ...member, bytes };
+}
+
 export interface FirstMedia {
   readonly b: UploadObservation;
   /** Null when the run stopped before this request. */
@@ -196,13 +204,16 @@ export interface FirstMedia {
  * the selection writer. Stops at the first probe that is not the predicted reply.
  */
 export async function mediaFirst(port: number, first: Session, mx: MediaFixture, marked: BlobMember, work: Work): Promise<FirstMedia> {
-  const b = await probeUpload(port, first, mx.B, OCTET_STREAM, OCTET_STREAM);
-  if (!asPredicted(b, mx.B.rawCid)) return { b, bMarked: null, marked: null, stopped: "B" };
-  const bMarked = await probeUpload(port, first, mx.BMarked, OCTET_STREAM, DICOM);
-  if (!asPredicted(bMarked, mx.BMarked.rawCid)) return { b, bMarked, marked: null, stopped: "B-marked" };
-  const write = await writeSelection(port, first, [{ name: marked.name, bytes: marked.bytes }], work);
+  const plain = snapshot(mx.B, work);
+  const changed = snapshot(mx.BMarked, work);
+  const assertion = snapshot(marked, work);
+  const b = await probeUpload(port, first, plain, OCTET_STREAM, OCTET_STREAM);
+  if (!asPredicted(b, plain.rawCid)) return { b, bMarked: null, marked: null, stopped: "B" };
+  const bMarked = await probeUpload(port, first, changed, OCTET_STREAM, DICOM);
+  if (!asPredicted(bMarked, changed.rawCid)) return { b, bMarked, marked: null, stopped: "B-marked" };
+  const write = await writeSelection(port, first, [assertion], work);
   const w = write.writes[0];
-  const observation = w?.kind === "blob" ? observeWriter(first, marked, w.delivery.upload, DICOM) : null;
+  const observation = w?.kind === "blob" ? observeWriter(first, assertion, w.delivery.upload, DICOM) : null;
   return { b, bMarked, marked: { observation, write, delivered: delivered(write.writes) }, stopped: null };
 }
 
@@ -224,14 +235,15 @@ export interface SecondMedia {
  * upload is not the predicted reply.
  */
 export async function mediaSecond(port: number, second: Session, large: BlobMember, work: Work): Promise<SecondMedia> {
-  const staged = await probeUpload(port, second, large, STAGED_PDF, STAGED_PDF);
-  if (!asPredicted(staged, large.rawCid)) return { staged, large: null, stopped: "staged Large" };
-  const write = await writeSelection(port, second, [{ name: large.name, bytes: large.bytes }], work);
+  const body = snapshot(large, work);
+  const staged = await probeUpload(port, second, body, STAGED_PDF, STAGED_PDF);
+  if (!asPredicted(staged, body.rawCid)) return { staged, large: null, stopped: "staged Large" };
+  const write = await writeSelection(port, second, [body], work);
   const w = write.writes[0];
   return {
     staged,
     large: {
-      observation: w?.kind === "blob" ? observeWriter(second, large, w.delivery.upload, OCTET_STREAM) : null,
+      observation: w?.kind === "blob" ? observeWriter(second, body, w.delivery.upload, OCTET_STREAM) : null,
       write,
       ack: w?.kind === "blob" ? w.delivery.ack : null,
       delivered: delivered(write.writes),

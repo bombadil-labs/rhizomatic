@@ -8,7 +8,7 @@
 // length the request declared.
 //
 // Slice 2.8: the controls use separate dummy sessions. The server keeps which dummy session a
-// request carried: the token itself only when it is a control token (it starts with control-),
+// request carried: only a known dummy label for the corresponding Bearer header,
 // else the label <other>. No real credential reaches this server.
 
 import net from "node:net";
@@ -112,8 +112,10 @@ export function startControl(respond: Responder, options: ControlOptions = {}): 
 
 function dummy(authorization: string | null): string | null {
   if (authorization === null) return null;
-  const token = authorization.replace(/^Bearer /, "");
-  return token.startsWith("control-") ? token : "<other>";
+  for (const label of ["control-first", "control-second", "control-token"]) {
+    if (authorization === `Bearer ${label}`) return label;
+  }
+  return "<other>";
 }
 
 /** A complete response with Content-Length. */
