@@ -2,7 +2,7 @@
   "name": "rhizomatic-alg2-pds-trial",
   "version": "0.0.0",
   "private": true,
-  "description": "Slices 2.5 to 2.9: recover signed claims through a disposable local PDS. Not a package and not a client API.",
+  "description": "Slices 2.5 to 2.10: recover signed claims through a disposable local PDS. Not a package and not a client API.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
-    "test": "node --max-old-space-size=512 --test --test-concurrency=4 test/isolation.test.ts && /bin/sh test/controls.sh",
+    "test": "node --max-old-space-size=512 --test --test-concurrency=4 test/isolation.test.ts test/disk.test.ts && /bin/sh test/controls.sh",
     "check": "npm run typecheck && npm test",
     "mutations": "node --max-old-space-size=512 test/mutations.ts",
     "trial": "node --max-old-space-size=512 src/outer.ts"

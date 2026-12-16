@@ -21,10 +21,9 @@
 // starts and before the exit code is chosen.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { newRunDir, removeRunDir } from "./rundir.ts";
 
 const NODE_VERSION = "v24.14.0";
 const RUN_LIMIT_MS = 5 * 60_000;
@@ -112,7 +111,7 @@ function output(text: string): Promise<boolean> {
 
 async function run(index: number, setting: Setting, opts: Options, stop: AbortSignal): Promise<RunResult> {
   if (IP === undefined) throw new Error("ip(8) not found");
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-pds-trial-"));
+  const dir = newRunDir();
   const started = Date.now();
   const script = '"$0" link set lo up && exec "$1" --max-old-space-size=768 "$2" "$3" $4';
   const child = spawn(
@@ -170,8 +169,8 @@ async function run(index: number, setting: Setting, opts: Options, stop: AbortSi
     await new Promise((resolve) => setTimeout(resolve, 250));
     remaining = leftovers(dir);
   }
-  rmSync(dir, { recursive: true, force: true });
-  const removed = !existsSync(dir);
+  // Slice 2.10's held disk file lives inside this directory: this removal covers it.
+  const removed = removeRunDir(dir);
 
   const line = stdout.split("\n").find((l) => l.startsWith("REPORT "));
   let report: Record<string, unknown> | null = null;
