@@ -37,6 +37,11 @@ named the run directory. SIGTERM did not end unshare. The SIGKILL 5
 seconds later did. Then the directory was removed, and 0 processes
 remained. Exit 1, as the command requires for a timeout.
 
+Each of SIGINT, SIGTERM and SIGHUP interrupted the first of two
+requested runs after both services started. The command exited 1,
+removed the directory and reported zero remaining processes. It
+never started the second run.
+
 ## Two runs from empty state
 
 `npm run trial -- --runs 2`: exit 0. Both runs passed all 18 expected
@@ -59,6 +64,12 @@ matched.
 | getRecord | first | A | admitted body | 0 / 375 |
 | createRecord | second | A | acknowledged, same CID | 328 / 335 |
 | getRecord | second | A | admitted body, same member and CID | 0 / 375 |
+
+Astra repeated the two runs with body counters on account creation
+and the strict control. In each run the first account sent 111 octets
+and received 699. The second sent 113 and received 700. The strict
+request sent 464 and received 85. All transfer counts exclude HTTP
+headers and chunk framing.
 
 These are the SHA-256 digests of the raw getRecord bodies from run 1.
 Each reply names its own DID, so the digests change between runs.
@@ -115,9 +126,9 @@ verifications 6.
 
 ## Controls and mutations
 
-All 28 tests passed with exit 0. The 25 HTTP controls use the trial
-client and an isolated loopback server. The other three check direct
-host invocation of both entry points and forced timeout cleanup.
+All 39 tests passed with exit 0. The 33 HTTP controls use the trial
+client and an isolated loopback server. Six tests cover both direct
+host invocations, forced timeout cleanup and three interruptions.
 The deadline cases wait for the real 10-second deadline.
 
 Astra reproduced three false successes before the header fixes. The
@@ -127,13 +138,23 @@ controls now fail the transfer before delivery. A separate probe with
 a missing unshare executable left a temporary directory behind. After
 handling the launch error, the same probe exited 1 and removed it.
 
+Fable found that Node's parsed header limit missed raw bytes. At
+`7577f3cb` six controls admitted a delivery in error. A first fix
+still missed an oversized head after two blank lines. The revised
+client counts from the start of the status line and rejects a blank
+preamble. Fable also found that SIGHUP could leave the service running
+and SIGINT or SIGTERM could start a second run. The interruption
+tests exercise the full command.
+
 | Control | Observed |
 |---|---|
 | Acknowledgment with wrong URI, with wrong CID | `unresolved` with `wrong-uri` and with `wrong-cid`. 1 request each, no retry. |
 | Valid reply chunked without a length, padded to exactly 1,048,576 octets | The same A admitted |
 | One more octet: declared, oversized declared length, chunked, close-delimited | `declared-too-large` ×2, `body-overflow` ×2, no delivery |
 | Dripping body | `deadline` after about 10.0 s, 1 request |
-| Headers above 16 KiB | `header-overflow` |
+| Exactly 16 KiB through the last blank line, split across writes | A admitted |
+| One octet over, 900,000 spaces, 10,000 short fields or a single oversized value | `header-overflow` |
+| Blank preamble, repeated 103 responses, undeclared trailer, gzip before chunked | `invalid-head`, `interim`, `trailers`, `transfer-encoding`. No delivery. |
 | Short body, no response, redirect, wrong media type, gzip, 203 with valid bytes | `incomplete`, `deadline`, `status`, `media-type`, `content-encoding`, `status`. 1 request each, no follow-up. |
 | Half-quoted charset, two content types, late gzip header | Two media type failures and one content encoding failure |
 | Repeated `value`, wrong URI | Reply `unavailable` |
@@ -174,6 +195,9 @@ These ran in `typescript/` under `taskset -c 0-3`:
   about DID history, resolution or repository inclusion.
 - The namespace isolates the network only. The processes can read and
   write the owner's files.
+- SIGKILL of the outer process can prevent teardown. The HTTP limits
+  bound the initial head and the payload separately. Chunk framing
+  and rejected trailers have no separate raw byte count.
 - Blobs, upload limits, media detection, redirects to other hosts,
   occupied keys and retry are out of scope.
 - The trial and its controls ran only on Node 24.14.0, as the brief

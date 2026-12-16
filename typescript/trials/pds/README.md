@@ -61,14 +61,14 @@ above, without the prebuild download. The protobufjs 7.6.6
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | The trial-specific typecheck: `src/`, `test/` and the witness modules they import |
-| `npm test` | The control table on isolated loopback, both host refusals and the forced timeout cleanup |
+| `npm test` | The control table on isolated loopback, both host refusals and cleanup after timeouts or signals |
 | `npm run trial -- --runs 2` | Two independent runs from empty state. Add `--report <file>` for the full JSON |
 | `npm run mutations` | The four named mutations, each in a disposable copy outside the repository |
 
 `npm run trial` exits 0 only when every expected check ran and passed
 and every run cleaned up. `--hang --timeout-ms N` starts the services,
 holds them and lets the outer deadline kill the namespace. Use this
-only to show the cleanup after a forced timeout.
+only to test cleanup after a timeout or interruption.
 
 ## How a run is isolated
 
@@ -88,6 +88,11 @@ exits, the outer process checks for processes whose command lines still
 name the run directory, then deletes the directory. A failed launch
 also runs this cleanup.
 
+On SIGINT, SIGTERM or SIGHUP the outer process kills unshare, waits
+for cleanup and exits with failure without starting another run. It
+cannot catch SIGKILL. Killing the outer process that way can leave
+services and a private directory containing disposable secrets behind.
+
 Before `src/inner.ts` starts any service, `src/isolation.ts` checks
 the network namespace of its own process. Every condition below must
 hold:
@@ -105,9 +110,20 @@ the host.
 The PDS entry point repeats the isolation check before reading its
 settings. The scripted HTTP controls and their mutation runs start in
 fresh namespaces through `test/controls.sh` and check isolation before
-listening. The response parser enforces the 16 KiB header cap while
-reading all fields, so late encoding headers cannot disappear. A
-successful response requires a single JSON content type.
+listening.
+
+The client counts the raw response from the first byte of the HTTP
+status line through the blank line that ends the headers. The limit
+is 16,384 octets including whitespace and line endings. It rejects a
+blank preamble, interim responses and protocol upgrades. It reads
+all fields so late encoding headers cannot disappear. Success requires
+a single JSON content type.
+
+The only transfer coding allowed is chunked. The 1 MiB body limit
+counts payload octets after dechunking. The client rejects a trailer
+declaration immediately and any received trailer fields at completion.
+Chunk framing and trailers lie outside the head and payload counters.
+The 10-second deadline covers the entire request.
 
 The namespace isolates the network only. The processes can still
 read and write the owner's files.
@@ -167,5 +183,5 @@ logged and ignored by the service.
 | `src/fixture.ts` | Checks the claim file and both prepared records before any write |
 | `src/witness.ts` | The only module that names the witness or the vectors by path |
 | `test/controls.test.ts`, `test/control.ts` | The control table and its local server |
-| `test/isolation.test.ts` | The host refusal and the forced timeout cleanup |
+| `test/isolation.test.ts` | Host refusals and cleanup after timeouts or signals |
 | `test/mutations.ts` | The four named mutations |

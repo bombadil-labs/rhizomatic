@@ -69,7 +69,7 @@ const report: {
   isolation: unknown;
   startupMs: number | null;
   directory: unknown;
-  accounts: { name: string; did: string; handle: string }[];
+  accounts: { name: string; did: string; handle: string; sent: number; received: number }[];
   operations: unknown[];
   recoveries: unknown[];
   strict: unknown;
@@ -286,8 +286,8 @@ async function main(): Promise<number> {
     const alpha = await createAccount(PDS_PORT, "trialfirst");
     const beta = await createAccount(PDS_PORT, "trialsecond");
     report.accounts = [
-      { name: "first", did: alpha.did, handle: alpha.handle },
-      { name: "second", did: beta.did, handle: beta.handle },
+      { name: "first", did: alpha.did, handle: alpha.handle, sent: alpha.sent, received: alpha.received },
+      { name: "second", did: beta.did, handle: beta.handle, sent: beta.sent, received: beta.received },
     ];
     check("accounts", alpha.did !== beta.did && alpha.did.startsWith("did:plc:") && beta.did.startsWith("did:plc:"));
     await scenario(fx, alpha, beta, work);

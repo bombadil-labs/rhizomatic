@@ -79,7 +79,7 @@ interface RunResult {
   ok: boolean;
 }
 
-async function run(index: number, opts: Options): Promise<RunResult> {
+async function run(index: number, opts: Options, stop: AbortSignal): Promise<RunResult> {
   if (IP === undefined) throw new Error("ip(8) not found");
   const dir = mkdtempSync(join(tmpdir(), "rhizomatic-pds-trial-"));
   const started = Date.now();
@@ -93,6 +93,8 @@ async function run(index: number, opts: Options): Promise<RunResult> {
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     // Only the REPORT line is kept; the bound keeps a misbehaving child from growing this.
     if (stdout.length < 4 * 1_048_576) stdout += chunk;
+    // A test may interrupt the live services once both have started.
+    if (opts.hang && stdout === "HANGING\n") process.stdout.write("HANGING\n");
   });
   let stderr = "";
   // A missing or unusable unshare emits error followed by close. Keep
@@ -122,16 +124,14 @@ async function run(index: number, opts: Options): Promise<RunResult> {
   const onSignal = (): void => {
     child.kill("SIGKILL");
   };
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
+  stop.addEventListener("abort", onSignal, { once: true });
 
   const [exit, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve) =>
     child.once("close", (code, sig) => resolve([code, sig])),
   );
   clearTimeout(deadline);
   clearTimeout(killTimer);
-  process.off("SIGINT", onSignal);
-  process.off("SIGTERM", onSignal);
+  stop.removeEventListener("abort", onSignal);
 
   // Let the kernel finish tearing down the PID namespace, then clean up and look again.
   let remaining = leftovers(dir);
@@ -151,7 +151,7 @@ async function run(index: number, opts: Options): Promise<RunResult> {
       report = null;
     }
   }
-  const ok = exit === 0 && !timedOut && report?.["ok"] === true && removed && remaining.length === 0;
+  const ok = !stop.aborted && exit === 0 && !timedOut && report?.["ok"] === true && removed && remaining.length === 0;
   return {
     run: index,
     exit,
@@ -188,13 +188,22 @@ async function main(): Promise<number> {
   }
   const opts = options(process.argv.slice(2));
   const results: RunResult[] = [];
-  for (let i = 1; i <= opts.runs; i += 1) {
-    const result = await run(i, opts);
-    results.push(result);
-    process.stdout.write(`${summary(result)}\n`);
+  // Keep the handlers installed through teardown and between runs.
+  const stop = new AbortController();
+  const interrupt = (): void => stop.abort();
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  for (const signal of signals) process.on(signal, interrupt);
+  try {
+    for (let i = 1; i <= opts.runs && !stop.signal.aborted; i += 1) {
+      const result = await run(i, opts, stop.signal);
+      results.push(result);
+      process.stdout.write(`${summary(result)}\n`);
+    }
+  } finally {
+    for (const signal of signals) process.off(signal, interrupt);
   }
   if (opts.reportPath !== null) writeFileSync(opts.reportPath, `${JSON.stringify(results, null, 2)}\n`);
-  return results.every((r) => r.ok) ? 0 : 1;
+  return !stop.signal.aborted && results.every((r) => r.ok) ? 0 : 1;
 }
 
 process.exitCode = await main();

@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 import { describe, test } from "node:test";
 import { checkIsolation } from "../src/isolation.ts";
 import { checkFixture, K, type Member } from "../src/fixture.ts";
-import { DEADLINE_MS, MAX_BODY, request } from "../src/http.ts";
+import { DEADLINE_MS, MAX_BODY, MAX_HEADERS, request } from "../src/http.ts";
 import { createRecord, readRecord, recover, type Read, type Session } from "../src/xrpc.ts";
 import { COLLECTION } from "../src/witness.ts";
 import { chunk, chunkedHead, JSON_HEADERS, LAST_CHUNK, startControl, whole, type Responder } from "./control.ts";
@@ -147,6 +147,59 @@ describe("body bounds", () => {
       },
       async (port) => failed(await readRecord(port, FIRST, fx.A.key), "transport", "body-overflow"),
     );
+  });
+});
+
+describe("raw HTTP response boundaries", () => {
+  const valid = reply(FIRST, fx.A);
+  const prefix = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n";
+  const suffix = "Connection: close\r\n\r\n";
+  const head = (size: number) => {
+    const base = prefix + "X: ";
+    return base + " ".repeat(size - base.length - suffix.length - 3) + "x\r\n" + suffix;
+  };
+
+  test("exactly 16 KiB, with the final CRLF split over writes", async () => {
+    const bytes = head(MAX_HEADERS);
+    await withControl((_, s) => {
+      s.write(bytes.slice(0, -1));
+      setImmediate(() => s.end(bytes.slice(-1) + valid));
+    }, async (port) => {
+      const read = await readRecord(port, FIRST, fx.A.key);
+      assert.ok(read.ok);
+      assert.deepEqual(read.member, fx.A.bytes);
+    });
+  });
+
+  const cases = [
+    ["one byte over, including status line and blank line", head(MAX_HEADERS + 1), "header-overflow"],
+    ["leading spaces in field value", prefix + "X:" + " ".repeat(900_000) + "a\r\n" + suffix, "header-overflow"],
+    ["blank preamble before an oversized head", "\r\n\r\n" + head(MAX_HEADERS + 1), "invalid-head"],
+    ["many short fields", prefix + "a:\r\n".repeat(10_000) + suffix, "header-overflow"],
+    ["interim responses before a valid reply", "HTTP/1.1 103 Early Hints\r\n\r\n".repeat(5) + prefix + suffix, "interim"],
+  ] as const;
+  for (const [name, bytes, reason] of cases) {
+    test(name, async () => {
+      await withControl((_, s) => s.end(bytes + valid), async (port) => {
+        failed(await readRecord(port, FIRST, fx.A.key), "transport", reason);
+      });
+    });
+  }
+
+  test("unannounced trailers cannot supply a delivery", async () => {
+    await withControl((_, s) => {
+      s.write(chunkedHead());
+      s.write(chunk(Buffer.from(valid)));
+      s.end("0\r\nX:" + " ".repeat(200_000) + "a\r\n\r\n");
+    }, async (port) => failed(await readRecord(port, FIRST, fx.A.key), "transport", "trailers"));
+  });
+
+  test("a transfer coding before chunked is refused", async () => {
+    await withControl((_, s) => {
+      s.write(chunkedHead().toString().replace("chunked", "gzip, chunked"));
+      s.write(chunk(Buffer.from(valid)));
+      s.end(LAST_CHUNK);
+    }, async (port) => failed(await readRecord(port, FIRST, fx.A.key), "transport", "transfer-encoding"));
   });
 });
 

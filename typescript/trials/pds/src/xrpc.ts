@@ -58,11 +58,13 @@ const post = (port: number, nsid: string, body: unknown, bearer?: string): Promi
     ...(bearer === undefined ? {} : { bearer }),
   });
 
+type Transfer = { sent: number; received: number };
+
 /**
  * Creates one disposable account with a fresh random password. The handle is under the service's
  * own handle domain. Throws with the status and error code only: the response is never printed.
  */
-export async function createAccount(port: number, name: string): Promise<Session> {
+export async function createAccount(port: number, name: string): Promise<Session & Transfer> {
   const handle = `${name}.pds.test`;
   const password = randomBytes(24).toString("base64url");
   const result = await post(port, "com.atproto.server.createAccount", {
@@ -80,7 +82,7 @@ export async function createAccount(port: number, name: string): Promise<Session
   if (typeof did !== "string" || !did.startsWith("did:") || typeof token !== "string" || token === "") {
     throw new Error(`createAccount ${name}: the response lacks a DID or a session`);
   }
-  return { handle, did, token };
+  return { handle, did, token, sent: result.sent, received: result.body.length };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -169,7 +171,7 @@ export async function strictCreate(
   port: number,
   session: Session,
   member: Member,
-): Promise<{ httpStatus: number | null; failure: TransportFailure | null; error: string | null; message: string | null }> {
+): Promise<{ sent: number; received: number | null; httpStatus: number | null; failure: TransportFailure | null; error: string | null; message: string | null }> {
   const result = await request({
     port,
     method: "POST",
@@ -177,8 +179,9 @@ export async function strictCreate(
     body: createBody(session.did, member, true),
     bearer: session.token,
   });
-  if (result.ok) return { httpStatus: 200, failure: null, error: null, message: null };
-  return { httpStatus: result.status, failure: result.failure, ...xrpcError(result.body) };
+  const counts = { sent: result.sent, received: result.body?.length ?? null };
+  if (result.ok) return { ...counts, httpStatus: 200, failure: null, error: null, message: null };
+  return { ...counts, httpStatus: result.status, failure: result.failure, ...xrpcError(result.body) };
 }
 
 // ---------------------------------------------------------------------------------------------

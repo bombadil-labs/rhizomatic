@@ -22,6 +22,10 @@ export const DEADLINE_MS = 10_000;
 export type TransportFailure =
   | "deadline"
   | "header-overflow"
+  | "invalid-head"
+  | "interim"
+  | "trailers"
+  | "transfer-encoding"
   | "declared-too-large"
   | "body-overflow"
   | "incomplete"
@@ -107,9 +111,36 @@ export function request(req: Request): Promise<Transport> {
       insecureHTTPParser: false,
       setHost: true,
     });
-    // The byte cap bounds the entire head. Node's separate field count
-    // would silently discard late headers, including Content-Encoding.
+    // Node counts parsed field bytes and can discard late fields. Read every
+    // field, but first bound the raw status line, fields and ending CRLF CRLF.
     outgoing.maxHeadersCount = 0;
+    let headComplete = false;
+    outgoing.once("socket", (socket) => {
+      let octets = 0;
+      let lastFour = 0;
+      const countHead = (data: Buffer): void => {
+        for (const byte of data) {
+          if (++octets > MAX_HEADERS) return fail("header-overflow");
+          // Node skips leading blank lines. Require the status line to start
+          // immediately so a blank preamble cannot end the count early.
+          if (octets === 1 && byte !== 0x48 /* H in HTTP */) return fail("invalid-head");
+          lastFour = (lastFour << 8) | byte;
+          if (lastFour === 0x0d0a0d0a) {
+            headComplete = true;
+            socket.off("data", countHead);
+            return;
+          }
+        }
+      };
+      socket.prependListener("data", countHead);
+    });
+    // Exactly one head per connection. Never let an informational head
+    // consume the budget while leaving the final one unchecked.
+    outgoing.on("information", () => fail("interim"));
+    outgoing.on("upgrade", (_, socket) => {
+      socket.destroy();
+      fail("interim");
+    });
     // The absolute deadline covers connection, head and every body octet.
     const timer = setTimeout(() => fail("deadline"), req.deadlineMs ?? DEADLINE_MS);
 
@@ -117,7 +148,12 @@ export function request(req: Request): Promise<Transport> {
       fail(error.code === "HPE_HEADER_OVERFLOW" ? "header-overflow" : status === null ? "connection" : "incomplete");
     });
     outgoing.on("response", (res) => {
+      if (settled) return;
+      if (!headComplete) return fail("incomplete");
       status = res.statusCode ?? null;
+      const transfer = res.headers["transfer-encoding"];
+      if (transfer !== undefined && transfer.toLowerCase() !== "chunked") return fail("transfer-encoding");
+      if (res.headers["trailer"] !== undefined) return fail("trailers");
       const encoding = res.headers["content-encoding"];
       if (encoding !== undefined && encoding.trim().toLowerCase() !== "identity") return fail("content-encoding");
       const declared = res.headers["content-length"];
@@ -137,6 +173,7 @@ export function request(req: Request): Promise<Transport> {
       res.on("close", () => {
         if (settled) return;
         if (!res.complete) return fail("incomplete");
+        if (res.rawTrailers.length !== 0) return fail("trailers");
         const body = new Uint8Array(Buffer.concat(chunks, received));
         if (status !== 200) return fail("status", body);
         const types = res.headersDistinct["content-type"];
