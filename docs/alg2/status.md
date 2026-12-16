@@ -1241,3 +1241,41 @@ Count calls at the control server and log each request in the transport
 so a skipped upload or second download cannot pass unnoticed. Check the
 two settings separately and require both. The actual service behavior
 at the size boundary remains to be measured.
+
+## 2.7 · Exact exports and server size limits landed
+
+[PR #289](https://github.com/bombadil-labs/rhizomatic/pull/289) merged
+at `015164e2`. Opus 5.5 extended the [trial](../../typescript/trials/pds/REPORT.md).
+The writer sent nothing for a selection containing Over. With Maximum
+it received a complete HTTP 413 `PayloadTooLarge` at the default 5 MiB
+limit. At 8 MiB one download supplied all 8,388,608 bytes. No signer
+followed from that unsigned body. A failed extra proof or missing
+read now prevents exporting a smaller file as the selected claim,
+while preserving evidence that verified. This answers the partial
+transfer question in the [inventory](inventory.md) for these selections.
+
+Astra caught the writer using the caller’s changed buffer after an
+earlier request and the log missing requests still in flight. The
+writer now sends its checked snapshot and the transport logs at
+dispatch. Astra repeated both settings twice, checked the reply hashes
+independently and corrected the distinction between Over and a host
+refusal. A broad mutation run reached about 5.5 GiB resident in one
+worker. Run the full controls on the baseline, then the named test
+for each mutation. Fable 5.2 measured 25 seconds and about 265 MB in
+the largest process for the revised run.
+
+Fable gave MERGE at `9d6b2945`. It repeated all four service runs,
+9 isolation tests, 92 HTTP controls, 13 named mutations and 16 more
+of its own. Both Node versions passed 626 witness tests with identical
+output on the 101 portable cases. [TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49728161072/job/153187602908).
+Only controls showed interrupted uploads. A reset can hide a refusal.
+A generic 413 alone cannot say which service refused a transfer.
+Inclusion and recovery across hosts remain unproven.
+
+**What changes next.** Hold the size at 32,769 bytes. The locked
+detector recognized DICM in both Text samples. The locked server
+source also suggests a second upload can report a match while a
+pending blob still has its first media type. Test both with the
+earlier successful Large delivery as a control. Keep retry separate.
+Include the download ceiling in the service request check and show
+the setting argument in the launch example, as Fable noted.

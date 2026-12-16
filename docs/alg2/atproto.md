@@ -109,14 +109,17 @@ with validation left unset and refused strict validation. It also
 carried Large under default settings. The reader checked its descriptor
 and fetched the body once. Keep those checks as controls.
 
-Check the whole selection before writing. Also require the exact
-selection when exporting a signed claim. A failed extra proof can
-prevent that export while leaving a verified author visible.
-Test the size boundary next. A different upload limit can change
-the result even for identical bytes. Then test media handling at a
-fixed size, followed by interrupted delivery and retries.
+The writer checked the whole selection before writing. Over stopped
+it with zero requests. Maximum met a 413 at the 5 MiB default and
+round-tripped at the 8 MiB limit. A failed extra proof prevented
+an exact signed export while leaving the verified author visible.
 
-- Try upload limits below and at or above 8 MiB. Send application/octet-stream.
+Keep the size and service settings fixed for the media trial. Compare
+a changed upload response with a matching response followed by a failed
+write. Keep a separate outcome for each delivery. Then test recovery
+after interrupted delivery.
+
+- Send application/octet-stream for every carrier upload.
   In a copy of B, replace octets 128 through 131 (zero based) with ASCII DICM.
   Repeat with Large and Marked from §5 for an assertion.
   Recompute the identifiers. This is still valid Text. Check whether content

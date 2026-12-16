@@ -1,6 +1,6 @@
 # 2.7 · Which members fit this server?
 
-**Agreed for [unit 2](atproto.md#unit-2).** One private trial PR.
+**Landed in [PR #289](https://github.com/bombadil-labs/rhizomatic/pull/289) · historical brief** of [unit 2](atproto.md#unit-2). One private trial PR.
 Can a reader recover Maximum when the server allows 8 MiB, and tell
 why the same member did not travel under the default settings? Can
 an author detect an oversized selection before writing any of it?
