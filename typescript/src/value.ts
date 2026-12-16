@@ -827,6 +827,25 @@ export function sameType(a: Value, b: Value, meter: ValueWork = new ValueWork())
   return typeEqual(meter, open(a).type, open(b).type);
 }
 
+/** Whether x is a checked Value from this module. Reads no caller-defined property. */
+export function isValue(x: unknown): x is Value {
+  return typeof x === "object" && x !== null && isChecked(x);
+}
+
+/**
+ * Exact type equality between a checked value and a fully expanded type (docs/alg2/3-16-requests.md).
+ * A forged value throws TypeError first. The expected type is then checked and built once, under
+ * the 3.1 limits and charging its nodes; an invalid one throws TypeError. The comparison stops at
+ * the first difference, so its work is bounded by the expected type.
+ */
+export function hasType(value: Value, type: ValueType, meter: ValueWork = new ValueWork()): boolean {
+  const x = open(value);
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const want = expectedType(meter, type);
+  if (want === undefined) throw new TypeError("hasType needs a ValueType");
+  return typeEqual(meter, x.type, want);
+}
+
 /** One element comparison at a shared type. Different types are ill-typed. */
 export function compareValues(a: Value, b: Value, meter: ValueWork = new ValueWork()): CompareResult {
   const x = open(a);

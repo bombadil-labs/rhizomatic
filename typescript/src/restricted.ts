@@ -273,6 +273,11 @@ export class Reader {
     this.bytes = bytes;
   }
 
+  /** The offset of the next unread item. */
+  get position(): number {
+    return this.at;
+  }
+
   private argument(info: number): bigint {
     if (info < 24) return BigInt(info);
     const width = 1 << (info - 24);
