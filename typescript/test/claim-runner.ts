@@ -218,4 +218,4 @@ function main(argv: readonly string[]): number {
   return 0;
 }
 
-if (import.meta.main) process.exitCode = main(process.argv.slice(2));
+process.exitCode = main(process.argv.slice(2));

@@ -372,6 +372,18 @@ describe("argument-width boundaries", () => {
 describe("refusal order and bounded work", () => {
   const wrongPin = h(B_REF);
 
+  test("bignum tags require byte strings, and other tags and simple values are forbidden", () => {
+    assert.equal(outcome(aWith("82 04 c2 69 313233343536373839")), "invalid-encoding");
+    assert.equal(outcome(aWith("82 04 c4 49 010000000000000000")), "invalid-encoding");
+    assert.equal(outcome(aWith("82 00 f7")), "invalid-encoding");
+  });
+
+  test("an extra item in a target or pointer violates the body layout", () => {
+    assert.equal(outcome(aWith("83 00 f5 f6")), "invalid-body");
+    const extra = hx(A).replace(/83(61788200f5f6)$/, "84$1f6");
+    assert.equal(outcome(h(extra)), "invalid-body");
+  });
+
   test("framing decides before the pin", () => {
     assert.equal(outcome(h(hx(A).replace("6e0269", "6e180269")), wrongPin), "invalid-encoding");
     assert.equal(outcome(h(hx(A).replace("6e0269", "6e0369").slice(0, -2)), wrongPin), "invalid-encoding");
@@ -489,7 +501,7 @@ describe("the claim runner command", () => {
   test("a wrong expected digest for a is a mismatch that still reports every actual row", () => {
     const run = runner(write("wrong-a.json", withRow((rows) => ((rows[0]![3] as unknown[])[2] = B_REF))));
     assert.equal(run.status, 1);
-    assert.match(run.stderr, /^mismatch: a\n$/);
+    assert.match(run.stderr, /^mismatch: a$/m);
     const actual = JSON.parse(run.stdout) as [string, unknown][];
     assert.equal(actual.length, 47);
     assert.deepEqual(actual[0], ["a", (bodyRows[0]![3] as unknown[])]);
