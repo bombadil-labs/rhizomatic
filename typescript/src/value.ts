@@ -73,8 +73,6 @@ export class ValueWork {
   #components = 0;
   #octets = 0;
   #widths = 0;
-  /** The remaining component visits of one relational operation run, while one is active. */
-  #allowance: Visits | undefined;
 
   constructor(work: Work = new Work()) {
     if (!(work instanceof Work)) throw new TypeError("a ValueWork needs a Work");
@@ -119,23 +117,7 @@ export class ValueWork {
   static budget(m: ValueWork): Work { return m.#work; }
   static typeCheck(m: ValueWork): void { m.#typeChecks++; }
   static comparison(m: ValueWork): void { m.#comparisons++; }
-  /** One component visit. Under an operation's allowance, stop before the visit that would exceed it. */
-  static component(m: ValueWork): void {
-    const allowance = m.#allowance;
-    if (allowance !== undefined) {
-      if (allowance.left === 0) {
-        throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
-      }
-      allowance.left--;
-    }
-    m.#components++;
-  }
-  /** Install an allowance for the duration of one operation run. Returns the one it replaced. */
-  static allow(m: ValueWork, allowance: Visits | undefined): Visits | undefined {
-    const previous = m.#allowance;
-    m.#allowance = allowance;
-    return previous;
-  }
+  static component(m: ValueWork): void { m.#components++; }
   static octets(m: ValueWork, n: number): void { m.#octets += n; }
   static widths(m: ValueWork, n: number): void { m.#widths += n; }
 }
@@ -643,9 +625,9 @@ function typeLevels(ty: Ty): number {
 // ---------------------------------------------------------------------------------------------
 // The one order
 
-function element(m: ValueWork, ty: Ty, a: P, b: P): number {
+function element(m: ValueWork, ty: Ty, a: P, b: P, budget?: RunBudget): number {
   ValueWork.comparison(m);
-  return order(m, ty, a, b);
+  return order(m, ty, a, b, budget);
 }
 
 function sign(x: number | bigint): number {
@@ -653,7 +635,13 @@ function sign(x: number | bigint): number {
 }
 
 /** -1, 0 or 1 for two payloads of one type. Records compare in name order, tuples by position. */
-function order(m: ValueWork, ty: Ty, a: P, b: P): number {
+function order(m: ValueWork, ty: Ty, a: P, b: P, budget?: RunBudget): number {
+  if (budget !== undefined) {
+    if (budget.components === 0) {
+      throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
+    }
+    budget.components--;
+  }
   ValueWork.component(m);
   const k = ty.k;
   if (k < TARGET) return scalarOrder(m, k, a, b);
@@ -666,7 +654,7 @@ function order(m: ValueWork, ty: Ty, a: P, b: P): number {
     }
     case OPTION: {
       if (a === NONE || b === NONE) return a === b ? 0 : a === NONE ? -1 : 1;
-      return order(m, (ty as { of: Ty }).of, (a as Some).some, (b as Some).some);
+      return order(m, (ty as { of: Ty }).of, (a as Some).some, (b as Some).some, budget);
     }
     case LIST:
     case SET: {
@@ -675,7 +663,7 @@ function order(m: ValueWork, ty: Ty, a: P, b: P): number {
       const y = b as readonly P[];
       const n = Math.min(x.length, y.length);
       for (let i = 0; i < n; i += 1) {
-        const c = order(m, of, x[i]!, y[i]!);
+        const c = order(m, of, x[i]!, y[i]!, budget);
         if (c !== 0) return c;
       }
       return sign(x.length - y.length);
@@ -686,7 +674,7 @@ function order(m: ValueWork, ty: Ty, a: P, b: P): number {
       const x = a as readonly P[];
       const y = b as readonly P[];
       for (let i = 0; i < types.length; i += 1) {
-        const c = order(m, types[i]!, x[i]!, y[i]!);
+        const c = order(m, types[i]!, x[i]!, y[i]!, budget);
         if (c !== 0) return c;
       }
       return 0;
@@ -861,12 +849,12 @@ export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork())
 }
 
 /** The argument and the set elements already have the same checked type. */
-function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[]): boolean {
+function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[], budget?: RunBudget): boolean {
   let lo = 0;
   let hi = items.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
-    const c = element(meter, of, needle, items[mid]!);
+    const c = element(meter, of, needle, items[mid]!, budget);
     if (c === 0) return true;
     if (c < 0) hi = mid;
     else lo = mid + 1;
@@ -2233,7 +2221,7 @@ export function runExpression(
   if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
   const params = placeBindings(vm, meter, decls, supplied);
   if (params === undefined) return refused;
-  const env: Env = { row: current?.payload, params, locals: [], xm: meter, steps: undefined };
+  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
 
@@ -2287,14 +2275,19 @@ function placeBindings(
   return params as readonly P[];
 }
 
+/** Shared by every row and comparison of one operation. Meters only accumulate work. */
+interface RunBudget {
+  steps: number;
+  components: number;
+}
+
 interface Env {
   readonly row: P | undefined;
   readonly params: readonly P[];
   /** Payloads bound by the enclosing Some arms of this run, outermost first. */
   readonly locals: P[];
   readonly xm: ExpressionWork;
-  /** The remaining executed occurrences of one operation run, or undefined for a standalone run. */
-  readonly steps: Visits | undefined;
+  readonly budget: RunBudget | undefined;
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
@@ -2306,10 +2299,10 @@ function wrapped(env: Env, n: Node, operand: number): number {
 }
 
 function evaluate(env: Env, n: Node): P {
-  const steps = env.steps;
-  if (steps !== undefined) {
-    if (steps.left === 0) throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_STEPS} executed occurrences`);
-    steps.left--;
+  const budget = env.budget;
+  if (budget !== undefined) {
+    if (budget.steps === 0) throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_STEPS} executed occurrences`);
+    budget.steps--;
   }
   ExpressionWork.executed(env.xm);
   switch (n.op) {
@@ -2341,7 +2334,7 @@ function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const a = evaluate(env, left);
       const b = evaluate(env, right);
-      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b);
+      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b, budget);
       switch (n.at) {
         case 0: return c === 0;
         case 1: return c !== 0;
@@ -2355,7 +2348,7 @@ function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const x = evaluate(env, left);
       const items = evaluate(env, right) as readonly P[];
-      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items);
+      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items, budget);
     }
     case X_NOT:
       return !evaluate(env, n.kids[0]!);
@@ -2561,16 +2554,12 @@ function relationOperand(b: Build, xm: ExpressionWork, decls: Declarations, oper
   if (!Array.isArray(operand)) throw new Invalid();
   const length: number = operand.length;
   if (length === 2) {
-    const name: unknown = operand[0];
-    const label: unknown = operand[1];
-    if (typeof name === "string" && name !== "" && typeof label === "string") {
-      throw new Unimplemented("an earlier-instruction operand is not implemented");
-    }
-    throw new Invalid();
+    if (b.text(operand[0]) === "" || b.text(operand[1]) === "") throw new Invalid();
+    throw new Unimplemented("an earlier-instruction operand is not implemented");
   }
   if (length !== 1) throw new Invalid();
-  const name: unknown = operand[0];
-  if (typeof name !== "string") throw new Invalid();
+  const name = b.text(operand[0]);
+  if (name === "") throw new Invalid();
   const at = findName(b.m, decls.names, name, xm);
   // A value parameter never supplies a relation operand, even when its type is Set(R).
   if (at < 0 || decls.kinds[at] !== "relation") throw new Invalid();
@@ -2582,7 +2571,7 @@ let makeRun: (ran: Ran) => OperationRun;
 interface Ran {
   readonly op: Op;
   readonly operation: CheckedOperation;
-  /** The caller's immutable Values in declaration order. */
+  /** The caller's immutable Values in name order. */
   readonly values: readonly Value[];
   readonly input: readonly P[];
   readonly result: Value;
@@ -2617,7 +2606,7 @@ export class OperationRun {
   get resultSize(): number { return this.#ran.output.length; }
   /** Expanded type and payload nodes of the result Set, each distinct row's contents per appearance. */
   get resultNodes(): number { return this.#ran.resultNodes; }
-  /** Every bound argument by name, in declaration order, in a fresh array. */
+  /** Every bound argument in name order, in a fresh array. */
   bindings(): [string, Value][] {
     const { op, values } = this.#ran;
     return values.map((v, i) => [op.decls.names[i]!, v]);
@@ -2669,37 +2658,34 @@ export function runOperation(
   const params = placeBindings(vm, meter, op.decls, supplied, values);
   if (params === undefined) return refused;
   const input = params[op.at] as readonly P[];
-  const steps: Visits = { left: MAX_OPERATION_STEPS };
-  const previous = ValueWork.allow(vm, { left: MAX_OPERATION_COMPONENTS });
-  try {
-    const ran = op.kind === "where" ? where(op, params, input, meter, steps) : project(op, params, input, meter, steps);
-    return {
-      ok: true,
-      run: makeRun(Object.freeze({ ...ran, op, operation, values: Object.freeze(values), input })),
-    };
-  } finally {
-    ValueWork.allow(vm, previous);
-  }
+  // The Set itself needs a payload node, even when there are no rows to add.
+  resultLimit(typeNodes(op.result) + 1);
+  const budget: RunBudget = { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS };
+  const ran = op.kind === "where" ? where(op, params, input, meter, budget) : project(op, params, input, meter, budget);
+  return {
+    ok: true,
+    run: makeRun(Object.freeze({ ...ran, op, operation, values: Object.freeze(values), input })),
+  };
 }
 
 type Produced = Pick<Ran, "result" | "output" | "decisions" | "kept" | "contributors" | "resultNodes">;
 
-function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, steps: Visits): Env {
-  return { row, params, locals: [], xm, steps };
+function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
+  return { row, params, locals: [], xm, budget };
 }
 
 function resultLimit(total: number): void {
   if (total > MAX_NODES) throw new ExecutionLimit(`a result set exceeds ${MAX_NODES} expanded nodes`);
 }
 
-function where(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, steps: Visits): Produced {
+function where(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
   const rowTy = (op.input as { of: Ty }).of;
   const decisions: boolean[] = [];
   const kept: number[] = [];
   const output: P[] = [];
   let total = typeNodes(op.result) + 1;
   for (let i = 0; i < input.length; i += 1) {
-    const keep = evaluate(rowEnv(params, input[i]!, xm, steps), op.root) === true;
+    const keep = evaluate(rowEnv(params, input[i]!, xm, budget), op.root) === true;
     decisions.push(keep);
     if (!keep) continue;
     total += payloadNodes(rowTy, input[i]!);
@@ -2710,18 +2696,18 @@ function where(op: Op, params: readonly P[], input: readonly P[], xm: Expression
   return finish(op, output, total, { decisions: Object.freeze(decisions), kept: Object.freeze(kept), contributors: [] });
 }
 
-function project(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, steps: Visits): Produced {
+function project(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
   const rowTy = op.root.ty;
   const vm = ExpressionWork.valueMeter(xm);
   const rows: P[] = [];
-  for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, steps), op.root));
-  const order = mergeSort(rows.map((_, i) => i), (i, j) => element(vm, rowTy, rows[i]!, rows[j]!));
+  for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, budget), op.root));
+  const order = mergeSort(rows.map((_, i) => i), (i, j) => element(vm, rowTy, rows[i]!, rows[j]!, budget));
   const output: P[] = [];
   const contributors: number[][] = [];
   let total = typeNodes(op.result) + 1;
   for (const i of order) {
     const last = output.length - 1;
-    if (last >= 0 && element(vm, rowTy, output[last]!, rows[i]!) === 0) {
+    if (last >= 0 && element(vm, rowTy, output[last]!, rows[i]!, budget) === 0) {
       contributors[last]!.push(i);
       continue;
     }

@@ -495,6 +495,12 @@ describe("static refusals and bindings", () => {
     invalidProgram(where("A", lit(TRUE)), [["A", "relation", set(num)]], "a scalar row type");
   });
 
+  test("deferred operands still require two nonempty Text names", () => {
+    for (const operand of [["earlier", ""], ["", "rows"], ["\ud800", "rows"], ["earlier", "\udfff"]]) {
+      invalidProgram(["where", operand, lit(TRUE)], numDecls);
+    }
+  });
+
   test("other instructions, earlier-instruction operands and deferred forms are Unimplemented", () => {
     for (const tag of ["values", "union", "expand", "match", "join", "attach", "summarize", "walk", "read", "probe", "discover", "correct", "call"]) {
       assert.throws(() => checkOperation([tag, ["A"], lit(TRUE)], numDecls), Unimplemented, tag);
@@ -690,6 +696,23 @@ describe("work and local limits", () => {
     report(t, "where true over the empty Set of 65,533-Bool tuples", rm, r);
   });
 
+  test("even an empty projected Set needs a payload node beyond its schema", () => {
+    // R has 32,767 nodes. Set((R,R)) has 65,536 type nodes before its payload.
+    const relation = set(tuple(...Array<Ty>(32_766).fill(bool)));
+    const decls: ParameterDeclaration[] = [["A", "relation", relation]];
+    const empty: Binding[] = [["A", make(relation, [])]];
+    const tooLarge = checkedOp(project("A", tup(row, row)), decls);
+    invalidBinding(tooLarge, []);
+    assert.throws(() => runOperation(tooLarge, empty), ExecutionLimit);
+    // One more type node exceeds the schema limit at check time.
+    assert.throws(() => checkOperation(project("A", tup(row, row, lit(TRUE))), decls), ExecutionLimit);
+    const smaller = set(tuple(...Array<Ty>(32_765).fill(bool)));
+    const fits = checkedOp(project("A", tup(row, row, lit(TRUE))), [["A", "relation", smaller]]);
+    const result = ran(fits, [["A", make(smaller, [])]]);
+    assert.equal(result.resultNodes, 65_536);
+    assert.deepEqual(contributors(result), []);
+  });
+
   test("a one-field projection of a 65,529-flag parameter from two rows fits; 65,530 stops", (t) => {
     const op = checkedOp(project("A", rec(["f", param("p")])), idDecls([["p", "value", list(bool)]]));
     assert.deepEqual(operationType(op), set(record(["f", list(bool)])));
@@ -773,7 +796,7 @@ describe("work and local limits", () => {
     assert.equal(shared.values.components, 3 * MAX_OPERATION_COMPONENTS);
   });
 
-  test("project two rows: the evaluations spend every component visit and the coalescing compare stops", (t) => {
+  test("project two rows: the evaluations spend every component visit and sorting stops", (t) => {
     const decls = idDecls([["p", "value", list(bool)], ["q", "value", list(bool)]]);
     // 2^9 = 512 equalities per row, each 1,024 components: 524,288 per row, 1,048,576 for two.
     const op = checkedOp(project("A", rec(["b", doubled(bin("eq", param("p"), param("q")), 9)])), decls);
@@ -788,6 +811,31 @@ describe("work and local limits", () => {
     // One row needs no row comparison and fits.
     const one = ran(op, [["A", ids(1)], ["p", flags(1023)], ["q", flags(1023)]]);
     assert.deepEqual(contributors(one), [[0]]);
+  });
+
+  test("coalescing cannot spend the component visits already used by sorting", () => {
+    // Per row, 512 × 1,023 + 511 visits leave two visits for the entire sort.
+    const big = lit(flags(1022));
+    const small = lit(flags(510));
+    const predicate = bin("and", doubled(bin("eq", big, lit(flags(1022))), 9), bin("eq", small, lit(flags(510))));
+    const op = checkedOp(project("A", rec(["b", predicate])), idDecls());
+    const m = new ExpressionWork();
+    assert.throws(() => runOperation(op, [["A", ids(2)]], m), ExecutionLimit);
+    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    // Two sets of 513 equalities, one comparison to sort, one attempted to coalesce.
+    assert.equal(m.values.comparisons, 2 * 513 + 2);
+  });
+
+  test("membership uses the run allowance and a stopped run leaves the meter reusable", () => {
+    const member = bin("member", lit(flags(1023)),
+      lit(make(set(list(bool)), [Array.from({ length: 1023 }, () => B(true))])));
+    const op = checkedOp(where("A", member), idDecls());
+    const m = new ExpressionWork();
+    assert.throws(() => runOperation(op, [["A", ids(1025)]], m), ExecutionLimit);
+    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    assert.equal(compareValues(TRUE, TRUE, m.values).ok, true);
+    assert.equal(ran(op, [["A", ids(1)]], m).resultSize, 1);
+    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS + 1 + 1024);
   });
 
   test("standalone runExpression keeps no component allowance", () => {
