@@ -1,6 +1,6 @@
 # 3.11 · Which acts did the reader count?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. Count the supplied mapping acts for
 the question in [both lab rules](../../vectors/alg2/handoff.md#2-run-each-rule).
 Let a second reader find the acts, even when replacing one
@@ -93,7 +93,7 @@ Keep the result and its evidence relative to the supplied sets.
    through public calls. Hand translate instructions 27–29,
    substituting relation parameters for earlier results. Use
    the domain built in §15. The grouping expression checks six
-   occurrences and runs six per act. Confirm all nine standalone
+   occurrences and runs six per act. Confirm all ten standalone
    lengths and digests, schemas, groups, permutations and later
    traces. Reverse and repeat deliveries. Reuse plans, change
    arguments and inspected copies, check old runs again.
@@ -130,6 +130,7 @@ Keep the result and its evidence relative to the supplied sets.
 6. Show named failures for dropping an empty group, admitting
    an unrequested key, returning rows in K order regardless
    of field names, leaving links in K order after sorting,
+   exposing the inverse of the result-to-request positions,
    skipping grouping with no reducers, charging shared counts
    only once and resetting the allowance after E. Run each
    targeted test alone on the unchanged source first. Use

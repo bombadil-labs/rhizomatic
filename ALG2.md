@@ -24,7 +24,7 @@ empty answer. Only the first run records a selected None.
 Next, count the supplied acts for each requested question in
 [the handoff](vectors/alg2/handoff.md#2-run-each-rule). Preserve
 the group behind the count, even when it is empty.
-[3.11 · Count requested groups](docs/alg2/3-11-count.md) awaits design review.
+[3.11 · Count requested groups](docs/alg2/3-11-count.md) is agreed for implementation.
 
 ## Units and slices
 

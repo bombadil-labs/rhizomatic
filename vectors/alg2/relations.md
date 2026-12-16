@@ -826,6 +826,13 @@ order, with each group in ascending input position order.
 | "total", "" | "", key, total | (0,z,0), (1,y,1), (3,x,3) | 2,1,0 | [], [1], [0,2,3] |
 | none | key | (x), (y), (z) | 0,1,2 | [0,2,3], [1], [] |
 
+Now request w as well, with the one reducer "count". K has keys
+w, x, y, z in that order and A is unchanged. The result rows are
+(0,z), (1,w), (1,y), (3,x). Their positions in K are 3,0,2,1 and
+their groups in A are [], [4], [1], [0,2,3]. The tie at one
+falls to the key. Reading the positions in the other direction,
+from K to the result, gives 1,3,2,0 and attaches the wrong acts.
+
 Project A to (item,amount) first, with both fields named.
 In order, the projected rows come from [0], [1], [2,3], [4].
 Use "count" again. The x row now gives 2 and its group is
@@ -841,6 +848,7 @@ in A. The other two groups are unchanged.
 | Handoff 0 | 220 | `bea8cf441c2e5bb00e332a6fd9198aa66dbb7223ca5835c2119d61e941646d5d` |
 | Handoff without a request | 111 | `36ed627afec12e2969aaa7e351a0c30ee274b70d255cd2b584b37ef706a9ff48` |
 | "count" | 67 | `a0c23b3d49531baf2516c6c54f6613bb8be8324792f0f0057b34ab3cf562f80f` |
+| "count", w also requested | 73 | `46d5e71c69380a7497f678146bba366a8da3e3fb8fbe79a11348f9580f91ad3e` |
 | "total" | 67 | `aaf4bab514850e166b1f2ab56b74e4f63bc88e0a49cfe6e125233aff93e59011` |
 | "total", "" | 79 | `f13d090bf62af4046eeaf4a90e872f7b257ba2c0144f4d9391149558179b836a` |
 | No reducers | 50 | `212971b0064585b124fa17a096264c58bb77da8a9105960efc3c59e552646aa0` |

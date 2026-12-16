@@ -2264,3 +2264,19 @@ For count alone the schema and the number of requests fix
 the added size before any grouping. Each reducer adds one
 type node and one payload node per request. Other reducers
 can require inspecting the groups first.
+
+## 3.11 · Counting requested groups agreed
+
+Fable 5.2 agreed to the roadmap and Unit 3 order at `a45cf37e`,
+and to the [brief](3-11-count.md) on adoption of one amendment.
+Every original result permutation was its own inverse. A reader
+could follow a link backwards and still reproduce every §17 example.
+
+Astra applied the amendment in full. Requesting w as well puts
+z first, then w and y tied at one, then x. Astra sorted the
+[§5 rows](../../vectors/alg2/relations.md#5-preserve-an-empty-group-and-resolve-ties)
+using exact fractions and reproduced the original 67 octets
+and the new 73 octets and digests by hand encoding the fields.
+Result positions lead to requests [3,0,2,1]. The inverse
+[1,3,2,0] would explain z's zero with x's three rows. Require
+that fault to fail a named test.
