@@ -188,6 +188,16 @@ observation for A at n in that row. [Neither rule can decide](handoff.md#5-try-t
 from the remaining evidence. Changing the threshold alone
 preserves all 21 questions.
 
+### Change the revision
+
+At [Restore](handoff.md#2-run-each-rule), A adds m, which
+negates n. A's incoming negates request at **b** still has
+an empty answer with the first digest above. Change only
+A's revision from 01 to 02. The request still occupies
+113 octets. Its SHA-256 for transcription changes from
+`c9527e62…` to
+`391c91b3969b75cfb260e902c9a01e7aae9d8f4f1639a00ce083d1ef7afa5f63`.
+
 ### Change the key
 
 Keep A's coordinates and clock. For incoming use the same
@@ -210,6 +220,18 @@ For the first two the empty response has 126 octets and
 digest `d70fd52f899a680e857f219188af5c51cb77a5f82c12ec0152db99b596bb0bf4`.
 Adding the context field changes the schema. Changing its
 value preserves the schema and changes q.
+
+For target alone and context None without role see the
+[107- and 119-octet empty responses](typed-bytes.md#6-empty-incoming-results-with-different-key-schemas).
+For the remaining schemas use these hypothetical empty
+sets to check the type independently of the holdings.
+
+| Empty response | Octets | SHA-256 |
+|---|---:|---|
+| pointers | 104 | `5e34da3baeba06bc890376e7304737b53fcf09e08dbe3ffb78d88f2f82636616` |
+| author | 133 | `a608425052dbb92daa2ec47895bf6ce84fa4e5cffa25b7c9dce071a46631fb88` |
+| location | 117 | `969feef24da244a9b137072262329beec6a81d1794d754621b104f83f01e695d` |
+| all | 124 | `14573c207472f9e34d66782b399eb503cf6393babdbecefbba185f8cc3033407` |
 
 ### Change the clock
 

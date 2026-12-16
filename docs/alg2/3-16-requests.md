@@ -1,6 +1,6 @@
 # 3.16 · Which question did the archive answer?
 
-**Proposed · awaits design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Five questions in the withdrawal
 snapshot have the same empty incoming response. Reconstruct
 each question from the stated inputs and recover it from
@@ -56,7 +56,10 @@ and [handoff §§1, 2 and 4](../../vectors/alg2/handoff.md).
    in wire order (invalid-request). A framed but bad embedded
    pair or wrong key type gives invalid-request. Construct
    with the same binding and field checks, with the domain
-   supplied by the encoder. Refusals return only the reason.
+   supplied by the encoder. On construction reject a forged
+   key or meter first. Then check the binding and fields in
+   wire order. For each cutoff check its shape, then size,
+   then order. Refusals return only the reason.
    Forged handles, including a forged Value, are TypeError.
    Let unrelated host errors propagate.
 2. Follow [3.2](3-2-typed-bytes.md) for ownership and limits.
@@ -98,7 +101,8 @@ and [handoff §§1, 2 and 4](../../vectors/alg2/handoff.md).
    requests and the repeated header lookup. Confirm the
    three empty response digests at the eight indicated sites
    and the two added context cases. Check the complete result
-   type for every schema including pointers and location.
+   type and empty digest for every schema, including the
+   [two incoming cases](../../vectors/alg2/typed-bytes.md#6-empty-incoming-results-with-different-key-schemas).
    Use 3.2 to check H from [typed bytes](../../vectors/alg2/typed-bytes.md)
    against the §1 result type and refuse it at the proof type.
 2. Vary source, revision and boundary separately by one byte.

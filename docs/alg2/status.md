@@ -2676,3 +2676,21 @@ three fixed octets apiece plus the time. The time uses
 one octet 24 times, two 232 times and three 65,280 times.
 The whole request takes 393,029 octets. These ceilings
 belong only to the private witness.
+
+## 3.16 · Exact requests agreed
+
+Fable 5.2 independently reviewed `bf686e30` against
+`0897c2a2` and agreed to both the Unit 3 route and
+[3.16](3-16-requests.md) as the sole next build. Fable
+reproduced the request bytes, empty commitments and
+local boundaries with a separate encoder. The review
+covered design only.
+
+Astra also checked Fable's suggested additions against
+chapters 04–06. At Restore only one octet changes in A's
+incoming negates request at b. The empty response stays
+the same. [§4](../../vectors/alg2/receipts.md#4-which-question-did-the-archive-answer)
+now covers this change and the remaining empty schemas.
+The brief fixes construction order for API misuse and
+cutoff checks. Revisit the split between coverage evidence
+and reads after this slice lands.
