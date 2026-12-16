@@ -1066,3 +1066,34 @@ extraction and then fails record checking.
 Carry the streaming limit, HTTP status and content type into the local
 trial. Keep the trial isolated even if a service would relay a request
 for a DID it does not host. This agreement covers only offline work.
+
+## 2.4 · One bounded getRecord reply landed
+
+[PR #286](https://github.com/bombadil-labs/rhizomatic/pull/286) merged at
+`d5230c70`. Opus 5.5 added exact token extraction, charged invalid UTF-8
+and bounded pointer expansion. Astra found that a shadowed length could
+hide an oversized reply and a proxy supplying a negative pointer count
+could produce bytes the decoder refused. The reader now uses built-in
+view getters. The writer checks for a positive safe integer before
+applying the ceiling. Both regressions failed before the fixes.
+
+Fable 5.2 gave MERGE at `dd5ee8f7`. Its independent tokenizer agreed on
+119,987 whole replies. Astra checked 30,000 inner tokens on each runtime.
+All four required mutations failed named tests. Node 24.0.0 and 24.14.0
+passed 626 tests and all 101 portable cases.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49704576145/job/153109918405).
+
+The retained count covers the value bytes and excludes the decoded CID
+string, which can consume much of the reply limit. The growth tests
+exercise the bounded view directly. They miss a reader that snapshots
+the original input after bounding it. Neither review used a concurrent
+writer. An unsafe proxy count gives `invalid-body`. Real arrays cannot
+report that count.
+
+**What changes next.** The complete reply check starts after buffering.
+Enforce the limit during transfer and record actual response lengths
+independently of the witness counters. Try inline records first. This
+isolates server setup, unknown Lexicon handling and the reply shape from
+upload limits and media detection. Carry the [partial transfer and retry
+questions](inventory.md) forward to the later trial. Preserve the separate
+checks for each delivery. No archived bridge code or live identity is needed.

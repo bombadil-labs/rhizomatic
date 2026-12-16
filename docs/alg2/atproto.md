@@ -96,6 +96,12 @@ deleting a public record cannot recall copies other readers have made.
 
 Use the [chapter 17 cases](../../vectors/alg2/at-records.md) with disposable
 identities. Record the server version, settings and actual responses.
+Start with the inline claim and a repost. Isolate the server and all
+clients on loopback, including identity setup. A request for an
+unhosted DID must never reach an external AppView. Bound bytes while
+reading HTTP responses. Check status and media type before passing the
+original bytes to the reader. Test blob behavior separately once the
+inline path works.
 
 - Try a server without the Lexicon installed. Leave the optional validate
   flag unset, then compare with validation explicitly requested.
