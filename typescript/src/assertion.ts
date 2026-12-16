@@ -5,7 +5,9 @@
 // returned reason. A host limit or a misuse of the API throws and has no semantic result.
 
 import { createHash } from "node:crypto";
-import { equal, framed, Reader, stableBytes } from "./restricted.ts";
+import { equal, ExecutionLimit, framed, MAX_OCTETS, Reader, stableBytes, Work, Writer } from "./restricted.ts";
+
+export { ExecutionLimit } from "./restricted.ts";
 
 /** The only supported generation and profile. */
 export const GENERATION = 2;
@@ -59,15 +61,7 @@ export type DecodeResult =
   | { readonly ok: true; readonly body: AssertionBody; readonly ref: Uint8Array }
   | { readonly ok: false; readonly reason: DecodeRefusal };
 
-/** Execution stopped at a host limit. This is not a semantic outcome. */
-export class ExecutionLimit extends Error {
-  override name = "ExecutionLimit";
-}
-
 const DOMAIN = "rhizomatic.assertion";
-/** 02 §4: an encoding of at least 2^61 octets lies outside the SHA-256 message domain. */
-const MAX_OCTETS = 2 ** 61;
-const TWO_64 = 1n << 64n;
 const KINDS = [
   "bool",
   "number",
@@ -94,7 +88,6 @@ const TARGET_FIELDS: Readonly<Record<Target["kind"], readonly string[]>> = {
   external: ["kind", "locator", "scheme", "version"],
   occurrence: ["address", "kind", "position"],
 };
-const utf8 = new TextEncoder();
 
 // ---------------------------------------------------------------------------------------------
 // Encoding
@@ -247,67 +240,6 @@ function reduced(n: bigint, d: bigint): boolean {
   return a === 1n;
 }
 
-/** Collects output chunks and copies them once. Every chunk is a fresh copy of its source. */
-class Writer {
-  private readonly chunks: Uint8Array[] = [];
-  private size = 0;
-
-  private push(chunk: Uint8Array): this {
-    this.chunks.push(chunk);
-    this.size += chunk.length;
-    if (this.size >= MAX_OCTETS) throw new ExecutionLimit("the encoding reaches 2^61 octets");
-    return this;
-  }
-
-  /** A head with the shortest argument. */
-  head(major: number, argument: number | bigint): this {
-    const m = BigInt(argument);
-    const top = major << 5;
-    if (m < 24n) return this.push(Uint8Array.of(top | Number(m)));
-    const width = m < 0x100n ? 1 : m < 0x10000n ? 2 : m < 0x100000000n ? 4 : 8;
-    const chunk = new Uint8Array(1 + width);
-    chunk[0] = top | (24 + Math.log2(width));
-    for (let i = 0, v = m; i < width; i += 1, v >>= 8n) chunk[width - i] = Number(v & 0xffn);
-    return this.push(chunk);
-  }
-
-  simple(octet: number): this {
-    return this.push(Uint8Array.of(octet));
-  }
-
-  text(value: string): this {
-    const bytes = utf8.encode(value);
-    return this.head(3, bytes.length).push(bytes);
-  }
-
-  bstr(value: Uint8Array): this {
-    return this.head(2, value.length).push(new Uint8Array(value));
-  }
-
-  integer(z: bigint): this {
-    const negative = z < 0n;
-    const m = negative ? -1n - z : z;
-    if (m < TWO_64) return this.head(negative ? 1 : 0, m);
-    let hex = m.toString(16);
-    if (hex.length % 2 === 1) hex = `0${hex}`;
-    return this.push(Uint8Array.of(negative ? 0xc3 : 0xc2)).bstr(Buffer.from(hex, "hex"));
-  }
-
-  optionalInteger(z: bigint | null): this {
-    return z === null ? this.simple(0xf6) : this.integer(z);
-  }
-
-  finish(): Uint8Array {
-    const bytes = new Uint8Array(this.size);
-    let at = 0;
-    for (const chunk of this.chunks) {
-      bytes.set(chunk, at);
-      at += chunk.length;
-    }
-    return bytes;
-  }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Decoding
 
@@ -322,27 +254,59 @@ export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array): De
   if (expectedRef !== undefined && (!(expectedRef instanceof Uint8Array) || expectedRef.length !== 32)) {
     throw new TypeError("an expected Ref must be 32 octets");
   }
-  if (bytes.length >= MAX_OCTETS) throw new ExecutionLimit("the input reaches 2^61 octets");
+  checkSize(bytes);
   bytes = stableBytes(bytes);
   if (expectedRef !== undefined) expectedRef = stableBytes(expectedRef);
-  if (!framed(bytes)) return { ok: false, reason: "invalid-encoding" };
-
-  // The input is one well-framed item, so the reader below never runs past it.
-  const r = new Reader(bytes);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) {
-    return { ok: false, reason: "invalid-encoding" };
-  }
-  if (count < 3 || r.smallUint() !== GENERATION || r.textOrNull() !== PROFILE) {
-    return { ok: false, reason: "unsupported" };
-  }
-  const body = count === 8 ? readBody(r) : null;
-  if (body === null) return { ok: false, reason: "invalid-body" };
-  const ref = sha256(bytes);
-  if (expectedRef !== undefined && !equal(ref, expectedRef)) {
+  const head = readHead(bytes);
+  if (!head.ok || head.domain !== DOMAIN) return { ok: false, reason: "invalid-encoding" };
+  if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
+  const result = acceptBody(bytes, head.reader, head.count);
+  if (result.ok && expectedRef !== undefined && !equal(result.ref, expectedRef)) {
     return { ok: false, reason: "address-mismatch" };
   }
-  return { ok: true, body, ref };
+  return result;
+}
+
+/** 02 §4: an input of 2^61 octets or more is an execution limit, before any check. */
+export function checkSize(bytes: Uint8Array): void {
+  if (bytes.length >= MAX_OCTETS) throw new ExecutionLimit("the input reaches 2^61 octets");
+}
+
+export const ASSERTION_DOMAIN = DOMAIN;
+
+export type Head =
+  | { readonly ok: true; readonly domain: string; readonly count: number; readonly reader: Reader }
+  | { readonly ok: false };
+
+/**
+ * The first step shared by every domain: one well-framed item that is a nonempty array with a
+ * Text first. The reader is left just after the domain. Which domains are recognized is the
+ * caller's decision.
+ */
+export function readHead(bytes: Uint8Array, work: Work = new Work()): Head {
+  if (!framed(bytes, work)) return { ok: false };
+  // The input is one well-framed item, so the reader below never runs past it.
+  const reader = new Reader(bytes);
+  const count = reader.arrayHead();
+  const domain = count === null || count === 0 ? null : reader.textOrNull();
+  return domain === null ? { ok: false } : { ok: true, domain, count: count!, reader };
+}
+
+/** The second step: generation 2 and the exact profile, at positions 1 and 2. */
+export function bound(r: Reader, count: number): boolean {
+  return count >= 3 && r.smallUint() === GENERATION && r.textOrNull() === PROFILE;
+}
+
+/**
+ * The third and fourth steps for a framed assertion whose head and binding the reader has
+ * passed: the layout and values, then the Ref of the complete input. No expected Ref.
+ */
+export function acceptBody(bytes: Uint8Array, r: Reader, count: number, work: Work = new Work()): DecodeResult {
+  work.bodies += 1;
+  const body = count === 8 ? readBody(r) : null;
+  if (body === null) return { ok: false, reason: "invalid-body" };
+  work.hashed += bytes.length;
+  return { ok: true, body, ref: sha256(bytes) };
 }
 
 /** The fields after the binding, or null on the first layout or value violation. */
@@ -435,6 +399,6 @@ function readTarget(r: Reader): Target | null {
   }
 }
 
-function sha256(bytes: Uint8Array): Uint8Array {
+export function sha256(bytes: Uint8Array): Uint8Array {
   return new Uint8Array(createHash("sha256").update(bytes).digest());
 }

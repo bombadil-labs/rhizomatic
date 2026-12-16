@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const CORPUS = new URL("../../vectors/alg2/claim.json", import.meta.url);
+export const CORPUS = new URL("../../vectors/alg2/claim.json", import.meta.url);
 const RUNNER = fileURLToPath(new URL("./claim-runner.ts", import.meta.url));
 const CORPUS_SHA256 = "a4de0f9a17002963621f5f67d4ed2aae66331588e12c053a2ac8a1605c528ce7";
 const CORPUS_COUNTS = { body: 47, sign: 4, verify: 19, file: 19, export: 6, receive: 6 };

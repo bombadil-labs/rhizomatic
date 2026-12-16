@@ -1,7 +1,7 @@
 // Slice 1B.2 (docs/alg2/1b-2-proofs.md): sign and check one assertion.
 //
 // The corpus check projects the 70 body, sign and verify rows of vectors/alg2/claim.json and runs
-// the command on them. That is 70 cases out of 101, not the full suite. Expected octets below are
+// the command on them. file.test.ts runs the full suite of 101. Expected octets below are
 // transcribed from vectors/alg2/proofs.md, vectors/alg2/claim.md and the brief, never computed by
 // the witness. The two seeds are the published RFC 8032 §7.1 test seeds. SEED_X is disposable.
 
@@ -203,11 +203,17 @@ describe("the claim runner command with sign and verify rows", () => {
     );
   });
 
-  test("file, export and receive rows are refused anywhere in the suite", () => {
+  test("a file, export or receive row runs first or last among sign and verify rows", () => {
     for (const operation of ["file", "export", "receive"]) {
       const row = corpusRows.find(([, op]) => op === operation)!;
-      refused(`${operation}-last.json`, [...sliceRows, row], /outside slice 1B\.2/);
-      refused(`${operation}-first.json`, [row, ...sliceRows], /outside slice 1B\.2/);
+      for (const rows of [[...sliceRows, row], [row, ...sliceRows]]) {
+        const run = runner(write(`${operation}-mixed.json`, suite(rows)));
+        assert.equal(run.status, 0, `${operation}: ${run.stderr}`);
+        assert.deepEqual(
+          JSON.parse(run.stdout),
+          rows.map(([id, , , expected]) => [id, expected]),
+        );
+      }
     }
   });
 });
