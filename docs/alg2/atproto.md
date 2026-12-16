@@ -23,7 +23,10 @@ Reuse exact members. Keep the [inventory](inventory.md) questions about
 partial transfer and retry. The earlier bridge's unsigned conversion
 cannot establish who signed a claim. Preserve per-record outcomes.
 A failed record does not cancel a separate successful delivery.
-Program and Replay members still need their own checks in later units.
+The next carrier brief must cover the blob boundaries with assertions
+the witness can inspect. The existing typed value fixtures still need
+their own domain check, as do programs and Replay. Decide how to budget
+each record and report a host stop as an unfinished check.
 Repository proofs, synchronization, lab authorization and the live pilot
 belong to unit 5.
 

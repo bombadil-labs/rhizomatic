@@ -1,6 +1,6 @@
 # 2.1 · Bound fraction checks before AT intake
 
-**Proposed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
+**Agreed for [unit 2](atproto.md#unit-2).** One private TypeScript PR.
 A reader asks for A. An unrelated assertion in the delivery can force a
 long chain of large integer divisions before A is returned. Even one
 inline AT record can carry such a fraction. Limit that work wherever
@@ -22,7 +22,10 @@ semantic outcomes or portable cases.
 - Allow **1,048,576** units inclusive. This pays for a pair of 1,024-octet
   operands or many small pairs. The product accounts for both large
   operands and potentially long division chains. It deliberately
-  overcharges easy pairs. It estimates work without promising a runtime.
+  overcharges easy pairs. For example, 131,073 valid pairs with
+  eight-octet numerators and denominator 1 exceed this local budget
+  even in a body that fits the AT carrier. Report a host stop separately
+  from carrier limits. This estimate gives no wall-clock guarantee.
 - If the next charge exceeds what remains, throw the existing
   `ExecutionLimit` before doing the reduction. Keep earlier charges.
   Never round, skip the member, turn this into a refusal or return a
@@ -55,20 +58,29 @@ Let x = 2^8184 and F(0) = 0, F(1) = 1 with F(k+2) = F(k+1) + F(k).
 | (1, 0) | 0 | `invalid-body` |
 | (x, x+1) | 1,048,576 | Success, 2,133 octets, Ref below |
 | (x, x+2) | 1,048,576 | `invalid-body` |
+| (2^8192, 2^8192+2) | 1,050,625 requested | `ExecutionLimit`, zero spent, never `invalid-body` |
 | (F(12000), F(12001)) | 1,085,764 requested | `ExecutionLimit`, zero spent |
 
 The Ref for (x, x+1) is
 `3db4442c20a42522f6e06481229bfe1052a502ddd19344c1abba155c1ecf28c8`.
-Check both directions. The Fibonacci pair is coprime. Each operand has
+Check both directions. The over-budget pair with gcd 2 has two
+1,025-octet operands. Check the code as well as the outcome to confirm
+the limit precedes the first remainder.
+
+The Fibonacci pair is coprime. Each operand has
 1,042 octets. Its 2,169-octet body also exercises the stop through the
 proof and file operations above. Give the runner a valid first row and
 then this body. Expect exit 2 with no rows. With the same large target
 under generation 3, decoding gives `unsupported` and spends nothing.
 
-Append an (1,1) pointer after the exact-budget pair. Expect a stop with
+Append a (1,1) pointer after the exact-budget pair. Expect a stop with
 1,048,576 spent. Check the same boundary across two distinct members
-and across separate files while requesting an unrelated A. Two deliveries
-of the same (2^4088, x+1) body cost exactly the budget together. One
+of one file. Give the (1,1) body role "y" so that it sorts after the
+exact-budget body. Expect 1,048,576 spent. With role "x" it sorts first,
+and the stop leaves 1 spent. Across separate files, deliver the
+exact-budget body first. Request an unrelated A in the receive tests.
+
+Two deliveries of the same (2^4088, x+1) body cost exactly the budget together. One
 more unit stops the batch. A new independent call can still recover A.
 Use deterministic counters, never wall-clock thresholds.
 

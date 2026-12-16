@@ -895,3 +895,21 @@ journal formats. A real lab delivery still needs carrier checks,
 independent evidence for repository inclusion, source coverage and
 scoped lab authority. Ten other member domains, Replay and Rust parity
 remain outside this unit.
+
+## 2.1 · Fraction budget agreed
+
+Fable 5.2 agreed to the roadmap and the [unit 2](atproto.md#unit-2)
+sequence at `2cf8513f`. Astra adopted both conditions for agreement
+on the [fraction brief](2-1-fractions.md). In a sorted file the (1,1)
+member spends one unit first with role "x". With role "y" it follows
+the member that spends the whole budget. The over-budget unreduced
+pair must stop before division. Astra checked both orders, the exact
+Ref and the 2,135-octet example from the chapter 02 layout. These are
+local tests. The portable contract stays unchanged.
+
+Carry two questions into 2.2. Use assertion examples at the inline
+and blob boundaries, including the media detection trial. The existing
+typed value examples cannot yet complete standalone inspection.
+Set the budget scope for independent records. Keep an unfinished check
+distinct from a refusal, an absent record and a pending proof. A local
+arithmetic stop alone tells us nothing about what a server accepts.

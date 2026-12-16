@@ -21,8 +21,7 @@ have passed [design review](docs/alg2/validation.md). The private TypeScript
 witness can now recover an exact signed file even if the proof arrives
 first. It also has a provisional correction operation. Before the first
 AT record, bound the arithmetic a single member can ask of its reader.
-[2.1 · Bound fraction checks](docs/alg2/2-1-fractions.md) is in design review.
-Implementation waits for agreement.
+[2.1 · Bound fraction checks](docs/alg2/2-1-fractions.md) is the agreed build brief.
 
 ## Units and slices
 
