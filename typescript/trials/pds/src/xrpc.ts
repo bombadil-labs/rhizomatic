@@ -305,10 +305,10 @@ export async function readRecord(port: number, did: string, key: string, work: W
   }
   const body = result.body;
   const reply = readRecordReply(did, key, body, work);
-  if (!reply.ok) return log({ ok: false, did, key, stage: "reply", reason: reply.reason, replyOctets: body.length });
+  if (!reply.ok) return log({ ok: false, did, key, stage: "reply", reason: reply.reason, replyOctets: body.length, httpStatus: 200, error: null });
   const delivered = inspectJsonDelivery(reply.delivery, work);
   if (!delivered.ok) {
-    return log({ ok: false, did, key, stage: delivered.stage === "carrier" ? "record" : "member", reason: delivered.reason, replyOctets: body.length });
+    return log({ ok: false, did, key, stage: delivered.stage === "carrier" ? "record" : "member", reason: delivered.reason, replyOctets: body.length, httpStatus: 200, error: null });
   }
   return log({
     ok: true,

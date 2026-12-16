@@ -51,7 +51,7 @@ import {
 import { MAX_BODY, OCTET_STREAM, request, requestLog, STAGED_PDF, type Logged } from "./http.ts";
 import { asPredicted, createRow, DICOM, mediaFirst, mediaSecond, mimeConflict, type UploadObservation } from "./media.ts";
 import { checkIsolation } from "./isolation.ts";
-import { Clock, intend, publish, retry, stipulate, type Attempt, type Binding, type Settlement } from "./reconcile.ts";
+import { Clock, gate, intend, publish, retry, stipulate, type Attempt, type Binding, type Settlement } from "./reconcile.ts";
 import { startDirectory, type Directory } from "./plc.ts";
 import { COLLECTION, Work } from "./witness.ts";
 import {
@@ -815,7 +815,7 @@ function attemptReport(step: string, attempt: Attempt, note?: string): void {
     member: attempt.intended.name,
     location: { did: attempt.intended.did, collection: attempt.intended.collection, key: attempt.intended.key },
     intendedCid: attempt.intended.cid,
-    intendedOctets: attempt.intended.bytes.length,
+    intendedOctets: attempt.intended.octets,
     lastDispatch: attempt.lastDispatch,
     experimentLog: attempt.ack,
     publisherView: attempt.view,
@@ -875,13 +875,12 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
   // waits until the first publisher has settled.
   const stipulated = stipulate(secondA, clock);
   const vacancy = { did: alpha.did, collection: secondA.collection, key: secondA.key, at: clock.tick() };
-  let release: () => void = () => undefined;
-  const after = new Promise<void>((resolve) => (release = resolve));
-  const second = retry(PDS_PORT, resolve, alpha, stipulated.attempt, stipulated.settlement, { permission: "continuing", removal: "none", vacancy }, fx.A.bytes, clock, work, { after });
+  const premises = { permission: "continuing", removal: "none", vacancy } as const;
+  const planned = gate(stipulated.attempt, stipulated.settlement, premises, fx.A.bytes, work);
   attemptReport("second publisher: stipulated earlier dispatch", stipulated.attempt, "fixture premise: no request");
-  report.retry.push({ step: "second publisher: gate", premises: { permission: "continuing", removal: "none", vacancy, note: "fixture premise, established after the stipulated dispatch and before the first create of A" }, gate: second.gate });
-  check("gate second attempt", second.gate.allowed && second.result !== null && requestLog.length === before, JSON.stringify(second.gate));
-  if (second.result === null) throw new Error("the gate refused the second attempt");
+  report.retry.push({ step: "second publisher: gate", premises: { permission: "continuing", removal: "none", vacancy, note: "fixture premise, established after the stipulated dispatch and before the first create of A" }, gate: planned });
+  check("gate second attempt", planned.allowed && requestLog.length === before, JSON.stringify(planned));
+  if (!planned.allowed) throw new Error("the gate refused the second attempt");
 
   // 1. P, read P. The admitted proof alone is pending.
   const p = await publish(PDS_PORT, resolve, alpha, P, clock, work);
@@ -918,7 +917,7 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
     s1 === null ? "no read" : `${s1.outcome} ${s1.stage} ${s1.reason}`,
   );
   mark = snapshotWork(work);
-  const r1 = recoveryReport("2.9 P@first + A@first, first publisher's read", recover([pRead, s1?.read ?? pRead], A.key, work));
+  const r1 = recoveryReport("2.9 P@first + A@first, first publisher's read", recover(s1 === null ? [pRead] : [pRead, s1.read], A.key, work));
   report.retry.push({ step: "recover P + the first publisher's A", work: workDelta(mark, snapshotWork(work)) });
   check("recover P + A first", s1 !== null && exact(r1) && r1.sources.length === 2 && r1.sources.every((x) => x.did === alpha.did));
 
@@ -926,7 +925,8 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
   // Only after the first publisher's create was acknowledged in the log and settled by its read.
   if (!report.checks.every((c) => c.ok)) throw new Error("A was not settled: the second create is never sent");
   mark = snapshotWork(work);
-  release();
+  const second = retry(PDS_PORT, resolve, alpha, stipulated.attempt, stipulated.settlement, premises, fx.A.bytes, clock, work);
+  if (second.result === null) throw new Error("the gate refused the delayed create");
   const raced = await second.result;
   attemptReport("second publisher: create A at the occupied key", raced.attempt, "sent only after the first publisher settled");
   settlementReport("second publisher: reconcile A", raced.settlement, workDelta(mark, snapshotWork(work)));
@@ -945,7 +945,7 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
     s2 === null ? "no read" : `${s2.outcome} ${s2.stage} ${s2.reason}`,
   );
   mark = snapshotWork(work);
-  const r2 = recoveryReport("2.9 P@first + A@first, second publisher's read", recover([pRead, s2?.read ?? pRead], A.key, work));
+  const r2 = recoveryReport("2.9 P@first + A@first, second publisher's read", recover(s2 === null ? [pRead] : [pRead, s2.read], A.key, work));
   report.retry.push({ step: "recover P + the second publisher's A", work: workDelta(mark, snapshotWork(work)) });
   check("recover P + A second", s2 !== null && exact(r2) && r2.sources.length === 2);
 

@@ -27,6 +27,7 @@ import {
   publish,
   reconcile,
   retry,
+  stipulate,
   type Binding,
   type Intended,
   type Premises,
@@ -341,6 +342,7 @@ describe("the retry gate", () => {
     ["no continuing authorization", notFound, (_, c) => ({ ...both(c.tick()), permission: "ended" }), null, "no-permission"],
     ["a known removal", notFound, (_, c) => ({ ...both(c.tick()), removal: "known" }), null, "removed"],
     ["a vacancy predating the uncertain create", notFound, (last) => both(last - 1), null, "stale-vacancy"],
+    ["a vacancy equal to the dispatch tick", notFound, (last) => both(last), null, "stale-vacancy"],
     ["a satisfied read with both premises", json("200 OK", exactA), (_, c) => both(c.tick()), null, "satisfied"],
     ["a conflicting read with both premises", json("200 OK", reply(FIRST, fx.A.key, fx.P.cid, text(fx.P.json))), (_, c) => both(c.tick()), null, "conflict"],
   ];
@@ -370,13 +372,10 @@ describe("the retry gate", () => {
   test("an unresolved attempt with both premises: one exact create, acknowledged, and no further request", async () => {
     await attempt(notFound, async ({ s, clock, published }) => {
       const callerBytes = Buffer.from(fx.A.bytes);
-      let release: () => void = () => undefined;
-      const after = new Promise<void>((r) => (release = r));
-      const r = retry(s.writer.port, s.resolve, session, published.attempt, published.settlement!, both(clock.tick()), callerBytes, clock, new Work(), { after });
+      const r = retry(s.writer.port, s.resolve, session, published.attempt, published.settlement!, both(clock.tick()), callerBytes, clock);
       assert.deepEqual(r.gate, { allowed: true });
-      // The caller reuses its buffer before the delayed create: the snapshot is sent.
+      // The caller reuses its buffer while the create is in flight.
       callerBytes.fill(0);
-      release();
       const done = await r.result!;
       assert.equal(done.attempt.view.status, "acknowledged");
       assert.equal(done.settlement, null);
@@ -412,6 +411,67 @@ describe("the retry gate", () => {
       assert.ok(done.attempt.ack?.status === "unresolved" && done.attempt.ack.httpStatus === 500);
       exportsClaim(done.settlement!);
       assert.deepEqual([s.writer.seen.length, s.reader.seen.length], [2, 2]);
+    });
+  });
+
+  test("one retry is single use even when the first call is still pending", async () => {
+    await attempt(notFound, async ({ s, clock, published }) => {
+      const premises = both(clock.tick());
+      const send = () => retry(s.writer.port, s.resolve, session, published.attempt, published.settlement!, premises, fx.A.bytes, clock);
+      const first = send();
+      const second = send();
+      await Promise.all([first.result, second.result]);
+      assert.equal(s.writer.seen.length, 2, "one original dispatch and one retry");
+      assert.ok(first.gate.allowed && !second.gate.allowed && second.result === null);
+    });
+  });
+
+  test("an attempt cannot borrow another unresolved read at the same path", async () => {
+    await attempt(json("200 OK", exactA), async ({ s, clock, published }) => {
+      exportsClaim(published.settlement!);
+      const other = stipulate(intend(FIRST, fx.A), clock);
+      const r = retry(s.writer.port, s.resolve, session, published.attempt, other.settlement, both(clock.tick()), fx.A.bytes, clock);
+      await r.result;
+      assert.equal(s.writer.seen.length, 1);
+      assert.ok(!r.gate.allowed && r.result === null);
+    });
+  });
+
+  test("an unresolved retry may not retry again", async () => {
+    await withServices(occupied, notFound, async (s) => {
+      const clock = new Clock();
+      const original = stipulate(intend(FIRST, fx.A), clock);
+      const r = retry(s.writer.port, s.resolve, session, original.attempt, original.settlement, both(clock.tick()), fx.A.bytes, clock);
+      const done = await r.result!;
+      assert.equal(done.settlement?.outcome, "unresolved");
+      const another = retry(s.writer.port, s.resolve, session, done.attempt, done.settlement!, both(clock.tick()), fx.A.bytes, clock);
+      await another.result;
+      assert.deepEqual([s.writer.seen.length, s.reader.seen.length], [1, 1]);
+      assert.ok(!another.gate.allowed && another.result === null);
+    });
+  });
+
+  test("the intended snapshot survives buffer reuse while waiting to dispatch", async () => {
+    await attempt(notFound, async ({ s, clock, published }) => {
+      const premises = both(clock.tick());
+      assert.ok(gate(published.attempt, published.settlement!, premises, fx.A.bytes).allowed);
+      published.attempt.intended.json.fill(0);
+      published.attempt.intended.bytes.fill(0);
+      const r = retry(s.writer.port, s.resolve, session, published.attempt, published.settlement!, premises, fx.A.bytes, clock);
+      await r.result;
+      assertCreate(s.writer.seen[1]!);
+    });
+  });
+
+  test("known removal before dispatch ends a planned retry", async () => {
+    await attempt(notFound, async ({ s, clock, published }) => {
+      const premises = both(clock.tick());
+      assert.ok(gate(published.attempt, published.settlement!, premises, fx.A.bytes).allowed);
+      for (const current of [{ ...premises, removal: "known" } as const, premises]) {
+        const r = retry(s.writer.port, s.resolve, session, published.attempt, published.settlement!, current, fx.A.bytes, clock);
+        assert.equal(r.result, null);
+      }
+      assert.equal(s.writer.seen.length, 1);
     });
   });
 

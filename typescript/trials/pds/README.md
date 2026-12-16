@@ -63,8 +63,11 @@ The run creates and reads P. It creates A and keeps the service's
 matching acknowledgment in its own log, but withholds it from the
 publisher at the client boundary, a simulated loss. The publisher
 sees an uncertain write and settles it with one fresh getRecord.
-Then the second publisher sends the identical create body in the
-same session at the now occupied key. The service answers a complete
+The second publisher checks the retry conditions again at dispatch.
+Only the original unresolved attempt and its own read can use this
+retry, once. A known removal ends the old permission. The second
+publisher sends the identical create body in the same session at
+the now occupied key. The service answers a complete
 HTTP 500 `InternalServerError`, and that publisher settles its own
 attempt with its own fresh read. Each A read, combined separately
 with P, gives K alone, a true author and the 278 octets of

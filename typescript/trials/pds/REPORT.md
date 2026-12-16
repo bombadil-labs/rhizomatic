@@ -64,10 +64,9 @@ The same in both runs. Octets exclude headers. Every response had a
 | 5 | create A, second publisher | **500** | 328 / 65 | Complete error response, `InternalServerError`, message `Internal Server Error`. Request body SHA-256 equal to request 3's. Uncertain. |
 | 6 | getRecord A, second publisher | 200 | 0 / 375 | Satisfied by this read alone. The failed create stays in the report beside it. |
 
-The locked service answered the occupied key exactly as the brief
-predicted from its source. There was nothing to return to Astra. The
-500 alone proves neither occupancy nor delivery: only the fresh read
-settled the attempt. The measured lengths equal the brief's: 448 and
+The locked service answered the occupied key as predicted from its
+source. The 500 alone proves neither occupancy nor delivery. Only
+the fresh read settled the attempt. The measured lengths equal the brief's: 448 and
 328 create octets for a 32-character DID, and the compact getRecord
 spelling without padding at 494 and 375. Both A reads returned the
 same 375 octets (one SHA-256 per run), with the DID, key and record
@@ -79,7 +78,7 @@ with SHA-256 `29ee20fc…2a2bfa`. Both recoveries name the same two
 sources: P and A at the first account's DID. Inclusion stays
 `unproven`.
 
-### Calls, timings and work
+### Calls, timings and work on the initial build
 
 The six requests sent 1,104 octets and received 1,979. They took 3
 to 19 ms each. Each reconciliation read was charged under the same
@@ -158,6 +157,33 @@ after.
 | Treat RecordNotFound as vacancy | RecordNotFound after an uncertain create establishes no vacancy: zero writes |
 | Reuse the earlier A | Only exact A gives a file: RecordNotFound, a failed read and another occupant give none |
 | Skip the byte comparison | Unequal member bytes at the intended record CID conflict through the same decision |
+
+### Integration checks
+
+On `2e849d2f` Astra called retry twice while the first call was
+pending. The control server saw three creates including the original.
+A satisfied attempt could also borrow a separate unresolved read at
+the same path. A retry whose read failed could start another retry.
+Overwriting the exposed JSON buffer changed a delayed create.
+
+The trial now binds the original unresolved attempt to its own
+observation and clock. It checks the premises again at dispatch and
+consumes the retry before sending. It keeps the intended bytes private
+and returns copies. Six additional controls cover these four cases,
+a vacancy at the exact dispatch tick and a removal before dispatch.
+
+Astra repeated both settings twice. All runs passed and cleaned up.
+Rebuilding the create bodies and record replies for each DID in
+Python reproduced their SHA-256 digests. The service emitted data
+before $type in the returned record. Both recoveries reproduced the
+278-octet file. The measured interval from create through reconciliation
+now includes copies of the intended JSON and member. It counted 954
+octets copied for the first publisher and 1,032 for the second,
+including a second 78-octet comparison at retry dispatch. Both still
+hashed 274 octets in the carrier checks. The report separately hashes
+the HTTP bodies. The trial typecheck, 9 isolation tests and 151 HTTP
+controls passed. On this revision the full mutation baseline passed
+and all 19 mutants failed their named controls without timeouts.
 
 ### The ordinary witness
 

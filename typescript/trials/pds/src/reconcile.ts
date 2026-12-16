@@ -59,6 +59,7 @@ export class Clock {
 export interface Intended extends Member {
   readonly did: string;
   readonly collection: string;
+  readonly octets: number;
 }
 
 /**
@@ -71,7 +72,17 @@ export function intend(did: string, member: Member, work: Work = new Work()): In
   const prepared = prepareJsonRecord(bytes, work);
   if (!prepared.ok || prepared.blob !== null) throw new Error(`${member.name} is not an inline member`);
   if (prepared.key !== member.key || prepared.cid !== member.cid) throw new Error(`${member.name} is not the member it names`);
-  return { name: member.name, did, collection: COLLECTION, key: prepared.key, cid: prepared.cid, bytes, record: prepared.record, json: prepared.json };
+  // Readonly fields alone still expose writable typed arrays during a delayed retry.
+  const copy = (data: Uint8Array) => {
+    Work.copy(work, data.length);
+    return new Uint8Array(data);
+  };
+  return Object.freeze({
+    name: member.name, did, collection: COLLECTION, key: prepared.key, cid: prepared.cid, octets: bytes.length,
+    get bytes() { return copy(bytes); },
+    get record() { return copy(prepared.record); },
+    get json() { return copy(prepared.json); },
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -103,7 +114,7 @@ export interface Attempt {
  * reply is kept in the experiment's log and the publisher sees an uncertain write: the simulated
  * loss of a create response.
  */
-export async function dispatch(port: number, session: Session, intended: Intended, clock: Clock, options: { withhold?: boolean } = {}): Promise<Attempt> {
+async function dispatch(port: number, session: Session, intended: Intended, clock: Clock, options: { withhold?: boolean } = {}): Promise<Attempt> {
   if (session.did !== intended.did) throw new TypeError("a publisher writes only to its own repository");
   const lastDispatch = clock.tick();
   const ack = await createRecord(port, session, intended);
@@ -139,6 +150,7 @@ export function stipulate(intended: Intended, clock: Clock): { attempt: Attempt;
     replySha256: null,
     read,
   };
+  pending.set(attempt, { settlement, clock });
   return { attempt, settlement };
 }
 
@@ -268,7 +280,7 @@ export function decide(intended: Intended, observation: Observation, work: Work 
     return unresolved("reply", "wrong-location", { ...seen, cid: observation.cid });
   }
   // Compare the bytes even after digest equality.
-  Work.compare(work, intended.bytes.length);
+  Work.compare(work, intended.octets);
   if (!same(inspected.member, intended.bytes)) return conflict("bytes", "unequal-bytes", null); // MUTATION:skip-byte-compare
   return {
     ...base,
@@ -340,6 +352,10 @@ export async function reconcile(resolve: Binding, intended: Intended, work: Work
 // ---------------------------------------------------------------------------------------------
 // Publication: one create, then one read unless a matching acknowledgment reached the publisher
 
+// Only an unresolved original dispatch can authorize a retry. Keep its own observation
+// and clock together, even when two publishers use exactly the same path.
+const pending = new WeakMap<Attempt, { settlement: Settlement; clock: Clock }>();
+
 export interface Published {
   readonly attempt: Attempt;
   /** Null when the publisher saw a matching acknowledgment: nothing to reconcile. */
@@ -358,6 +374,17 @@ export async function publish(
   clock: Clock,
   work: Work = new Work(),
   options: { withhold?: boolean } = {},
+): Promise<Published> {
+  const initial = await sendOnce(port, resolve, session, intended, clock, work, options);
+  if (initial.settlement?.outcome === "unresolved") {
+    pending.set(initial.attempt, { settlement: initial.settlement, clock });
+  }
+  return initial;
+}
+
+async function sendOnce(
+  port: number, resolve: Binding, session: Session, intended: Intended, clock: Clock,
+  work: Work, options: { withhold?: boolean } = {},
 ): Promise<Published> {
   const attempt = await dispatch(port, session, intended, clock, options);
   if (attempt.view.status === "acknowledged") return { attempt, settlement: null };
@@ -392,6 +419,7 @@ export type GateRefusal =
   | "removed"
   | "no-permission"
   | "changed-bytes"
+  | "not-pending"
   | "no-vacancy"
   | "other-path"
   | "stale-vacancy";
@@ -410,10 +438,12 @@ export function gate(attempt: Attempt, settlement: Settlement, premises: Premise
   }
   // A satisfied or conflicting read ends the retry, whatever premises are supplied.
   if (settlement.outcome !== "unresolved") return { allowed: false, reason: settlement.outcome };
+  if (pending.get(attempt)?.settlement !== settlement) return { allowed: false, reason: "not-pending" };
   if (premises.removal !== "none") return { allowed: false, reason: "removed" };
   if (premises.permission !== "continuing") return { allowed: false, reason: "no-permission" };
-  Work.compare(work, Math.min(bytes.length, path.bytes.length));
-  if (!same(bytes, path.bytes)) return { allowed: false, reason: "changed-bytes" };
+  const original = path.bytes;
+  Work.compare(work, Math.min(bytes.length, original.length));
+  if (!same(bytes, original)) return { allowed: false, reason: "changed-bytes" };
   const vacancy = premises.vacancy; // MUTATION:notfound-vacancy
   if (vacancy === null) return { allowed: false, reason: "no-vacancy" };
   if (vacancy.did !== path.did || vacancy.collection !== path.collection || vacancy.key !== path.key) return { allowed: false, reason: "other-path" };
@@ -427,10 +457,7 @@ export interface Retry {
   readonly result: Promise<Published> | null;
 }
 
-/**
- * The gate decides now. When it allows, one create of the attempt's own snapshot follows after
- * `after` (so a race can be arranged), then at most one read through publish. Never repeated.
- */
+/** Check the premises at dispatch, even when a caller checked them earlier to plan a retry. */
 export function retry(
   port: number,
   resolve: Binding,
@@ -441,13 +468,14 @@ export function retry(
   bytes: Uint8Array,
   clock: Clock,
   work: Work = new Work(),
-  options: { after?: Promise<void> } = {},
 ): Retry {
   const decision = gate(attempt, settlement, premises, bytes, work);
-  if (!decision.allowed) return { gate: decision, result: null };
-  const result = (async () => {
-    await options.after;
-    return publish(port, resolve, session, attempt.intended, clock, work);
-  })();
-  return { gate: decision, result };
+  if (!decision.allowed) {
+    if (decision.reason === "removed" || decision.reason === "no-permission") pending.delete(attempt);
+    return { gate: decision, result: null };
+  }
+  if (pending.get(attempt)?.clock !== clock) throw new TypeError("retry requires the original clock");
+  // Consume before yielding. A second caller cannot race this create or retry it again.
+  pending.delete(attempt);
+  return { gate: decision, result: sendOnce(port, resolve, session, attempt.intended, clock, work) };
 }
