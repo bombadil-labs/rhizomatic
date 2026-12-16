@@ -1762,7 +1762,7 @@ export class ExpressionWork {
 }
 
 const BOOL: Ty = SCALARS[0]!;
-const NUMBER_CODE = 1;
+const NUMBER: Ty = SCALARS[1]!;
 
 // Node operations.
 const X_LITERAL = 0;
@@ -2218,8 +2218,8 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const left = compile(c, syntax[1], level + 1);
       const right = compile(c, syntax[2], level + 1);
-      if (left.ty.k !== NUMBER_CODE || right.ty.k !== NUMBER_CODE) throw new Invalid();
-      result = node(X_MUL, SCALARS[NUMBER_CODE]!, [left, right]);
+      if (left.ty.k !== NUMBER.k || right.ty.k !== NUMBER.k) throw new Invalid();
+      result = node(X_MUL, NUMBER, [left, right]);
       break;
     }
     default:
@@ -2793,9 +2793,6 @@ export function checkOperation(
   }
 }
 
-/** NUMBER is the type of a list position. */
-const NUMBER: Ty = SCALARS[1]!;
-
 /**
  * The result type of expand for row type R and the type of its expression: Set({left R, value T})
  * for Option(T) or Set(T), and Set({left R, position Number, value T}) for List(T). The names are
@@ -3045,8 +3042,9 @@ function at<T>(rows: readonly T[], position: unknown): T {
  * input order and then Set order or ascending position. The run has three
  * fresh allowances, MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS
  * comparison components and MAX_PRODUCT_UNITS multiplication units, whatever the meter has
- * already counted, shared by both sides, every row and all grouping and lookup. Each constructed row and the result Set keep the combined 65,536-node
- * limit. A stop throws ExecutionLimit with no partial answer or links. Host errors propagate.
+ * already counted, shared by both sides, every row and all grouping and lookup. Each constructed
+ * row and the result Set keep the combined 65,536-node limit. A stop throws ExecutionLimit with
+ * no partial answer or links. Host errors propagate.
  */
 export function runOperation(
   operation: CheckedOperation,
@@ -4137,9 +4135,10 @@ function groupOf(r: SummRan, g: number): number[] {
  * runs. E then runs once per row of A, in input order, even for an empty K or no reducers, under
  * three fresh run allowances shared by every evaluation, the grouping sort, the lookup and the
  * output order: MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison
- * components and MAX_PRODUCT_UNITS multiplication units. A stable merge sort orders the A positions by key, at most n⌈log2 n⌉ comparisons,
- * and n − 1 more find the groups. K's rows ascend by key, so one merge walk finds every request's
- * group in at most m + g comparisons. Each result row reuses its K key and holds one exact Number,
+ * components and MAX_PRODUCT_UNITS multiplication units. A stable merge sort orders the A
+ * positions by key in at most n⌈log2 n⌉ comparisons. At most n − 1 more find the groups.
+ * K's rows ascend by key, so one merge walk finds every request's group in at most m + g
+ * comparisons. Each result row reuses its K key and holds one exact Number,
  * the group size with denominator one, in every count field. With no reducers each result row is
  * its K row. The rows are then ordered by the whole output row: unchanged when key is the first
  * field, since K's keys are distinct, and otherwise by a stable merge sort of at most m⌈log2 m⌉

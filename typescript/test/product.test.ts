@@ -179,6 +179,10 @@ const PREDICATE = bin("gt", field(field(row, "left"), "value"), mul(lit(THOUSAND
 const WHERE_ITEM = ["where", ["pairs"], PREDICATE];
 const WHERE_DECLS: ParameterDeclaration[] = [["pairs", "relation", OVER]];
 
+// Bind the same checked plans to all six cases, including the two empty inputs to the filter.
+const JOIN = checkedOp(JOIN_ITEM, JOIN_DECLS);
+const WHERE = checkedOp(WHERE_ITEM, WHERE_DECLS);
+
 const D = 2n ** 54n;
 const A53 = 2n ** 53n;
 
@@ -199,7 +203,7 @@ const DIGEST = {
 // 82 n d. 800 is 19 0320 (3) and 1 is 01: 82 19 0320 01 is 5, so 35. 1000 is 19 03e8: also 35.
 // 125(D−1)/2^51: 125(2^54 − 1) < 2^61 needs a 1b and eight octets (9), 2^51 likewise (9): 1 + 18
 // is 19, so 49. 125(D+1) < 2^61 too: 49. 0 is 82 00 01 (3): 33. −2/15 is 82 21 0f (3): 33.
-// (A+1)/(A−1): both below 2^64, nine each: 49. The empty over is 29 + 196 type octets + 80.
+// (A+1)/(A−1): both below 2^64, nine each: 49. Empty over has a 29-octet prefix, a 196-octet type and one payload octet (hex 80).
 
 /** The expansions, the join and the filter of one row of the threshold table. */
 interface Threshold {
@@ -216,9 +220,11 @@ function threshold(elapsed: Target | undefined, seconds: Target): Threshold {
   const ms = ran(READ, [["pointers", make(READINGS, elapsed === undefined ? [] : [elapsedRow(elapsed)])]]);
   const cap = ran(READ, [["pointers", make(READINGS, [secondsRow(seconds)])]]);
   const joinWork = new ExpressionWork();
-  const pairs = ran(checkedOp(JOIN_ITEM, JOIN_DECLS), [["trusted", ms.result], ["cap", cap.result]], joinWork);
+  const pairs = ran(JOIN, [["trusted", ms.result], ["cap", cap.result]], joinWork);
   const whereWork = new ExpressionWork();
-  const over = ran(checkedOp(WHERE_ITEM, WHERE_DECLS), [["pairs", pairs.result]], whereWork);
+  const over = ran(WHERE, [["pairs", pairs.result]], whereWork);
+  assert.equal(joinWork.checked, 0);
+  assert.equal(whereWork.checked, 0);
   return { ms, cap, pairs, over, joinWork, whereWork };
 }
 
@@ -407,8 +413,12 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
       const counted = runSummary(s.summary, [["domain", domain.run.result], ["acts", matched.result], ...VALUE_ARGS]);
       assert.ok(counted.ok);
       same(counted.run.resultRow(0), make(COUNTS_TY, [["key", X_IN], ["total", N(v.total)]]));
+      assert.deepEqual(counted.run.group(0), range(v.total));
       for (const [at, kept] of [[1, v.one], [2, v.two]] as const) {
         const where = ran(checkedOp(["where", ["counts"], bin("ge", field(row, "total"), lit(Num(at)))], [["counts", "relation", set(COUNTS_TY)]]), [["counts", counted.run.result]]);
+        const decision = where.links();
+        assert.ok(decision.kind === "where");
+        assert.deepEqual(decision.decisions, [v.total >= at]);
         const final = ran(checkedOp(["match", ["acts"], ["enough"], QUESTION, field(row, "key"), "present"], [
           ["acts", "relation", set(ACT_TY)],
           ["enough", "relation", set(COUNTS_TY)],
@@ -419,6 +429,7 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
         // survivors: the same positions at every step, since every act asks one question.
         const fl = final.links();
         assert.ok(fl.kind === "match");
+        assert.deepEqual(fl.groups, range(v.total).map(() => v.total >= at ? 0 : null));
         if (kept.length > 0) {
           assert.deepEqual(fl.kept, counted.run.group(0));
           // Kept position j of the final match is row fl.kept[j] of the over match, which came from
@@ -711,6 +722,29 @@ describe("one product against the allowance", () => {
     assert.equal(m.executed, 3);
   });
 
+  test("grouping determines whether a product with a zero factor fits", () => {
+    const left = lit(L(32));
+    const right = lit(R(32));
+    const zero = lit(Num(0));
+    const m = new ExpressionWork();
+    stops(mul(mul(left, right), zero), m);
+    assert.equal(m.productUnits, 1_048_576);
+    // R × 0 costs 704 + 512 + 705·513. Then L × 0 costs 256 + 256 + 257·257.
+    const w = new ExpressionWork();
+    same(evaluate(mul(left, mul(right, zero)), w), Num(0));
+    assert.equal(w.productUnits, 704 + 512 + 705 * 513 + 256 + 256 + 257 * 257);
+  });
+
+  test("a full input validation meter leaves the multiplication allowance intact", () => {
+    const m = new ExpressionWork();
+    const x = X(1024);
+    assert.ok(makeValue(num, N(x, x + 1n), m.values).ok);
+    assert.equal(m.values.work.fractions, 1_048_576);
+    same(evaluate(mul(lit(Num(256)), lit(Num(1, 256))), m), Num(1));
+    assert.equal(m.productUnits, 13);
+    assert.equal(m.values.work.fractions, 1_048_576);
+  });
+
   test("a left stop never runs the right operand", () => {
     const m = new ExpressionWork();
     // The outer mul, the oversized mul and its two literals: four. The right literal never runs.
@@ -810,6 +844,24 @@ describe("many products: projection, match keys, values roots and summary keys",
     assert.equal(stop.productUnits, 1_048_576);
     assert.equal(stop.executed, 3 * 1025);
     report(t, "match 512/513", stop);
+  });
+
+  test("attach compares reduced keys and shares the allowance across sides", () => {
+    const decls: ParameterDeclaration[] = [["a", "relation", I_ROWS], ["b", "relation", I_ROWS]];
+    const i = field(row, "i");
+    const op = checkedOp(["attach", ["a"], ["b"], mul(i, lit(Num(1, 2))), mul(i, lit(Num(1, 3)))], decls);
+    const m = new ExpressionWork();
+    const r = ran(op, [["a", rowsOf(3)], ["b", rowsOf(4)]], m);
+    // 0/2 = 0/3, no multiple of 1/3 equals 1/2, and 2/2 = 3/3.
+    assert.deepEqual(range(3).map((j) => r.attachmentSources(j)), [[0, 0], [1, null], [2, 3]]);
+    assert.equal(m.productUnits, 7 * 6);
+
+    const full = mul(lit(L(32)), lit(R(32)));
+    const both = checkedOp(["attach", ["a"], ["b"], full, SMALL], decls);
+    const stop = new ExpressionWork();
+    assert.throws(() => runOperation(both, [["a", rowsOf(1)], ["b", rowsOf(1)]], stop), ExecutionLimit);
+    assert.equal(stop.productUnits, 1_048_576);
+    assert.equal(stop.attachments, 0);
   });
 
   test("values roots: 1,024 fit and coalesce; 1,025 stop with 1,048,576 spent", (t) => {
