@@ -15,8 +15,7 @@
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
-import { Unimplemented } from "./file.ts";
-import { ExecutionLimit, framed, Work } from "./restricted.ts";
+import { ExecutionLimit, framed, Unimplemented, Work } from "./restricted.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export const MAX_TYPE_LEVELS = 128;
@@ -395,17 +394,18 @@ function checkRecordType(b: Build, fields: unknown, level: number): Ty {
 }
 
 /** Search the checked schema in the same order used to sort its fields. */
-function fieldIndex(m: ValueWork, names: readonly string[], name: string): number {
+function findName(m: ValueWork, names: readonly string[], name: string, xm?: ExpressionWork): number {
   let lo = 0;
   let hi = names.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
+    if (xm !== undefined) ExpressionWork.lookup(xm);
     const c = compareText(m, name, names[mid]!);
     if (c === 0) return mid;
     if (c < 0) hi = mid;
     else lo = mid + 1;
   }
-  throw new Invalid();
+  return -1;
 }
 
 function checkValue(b: Build, ty: Ty, input: unknown): P {
@@ -470,8 +470,8 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
         if (!Array.isArray(pair)) throw new Invalid();
         b.enter(pair);
         if (pair.length !== 2) throw new Invalid();
-        const at = fieldIndex(b.m, r.names, b.text(pair[0]));
-        if (seen[at] === 1) throw new Invalid();
+        const at = findName(b.m, r.names, b.text(pair[0]));
+        if (at < 0 || seen[at] === 1) throw new Invalid();
         seen[at] = 1;
         out[at] = checkValue(b, r.types[at]!, pair[1]);
         b.leave(pair);
@@ -828,17 +828,21 @@ export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork())
   if (set.type.k !== SET) return { ok: false, reason: "ill-typed" };
   const of = (set.type as { of: Ty }).of;
   if (!typeEqual(meter, e.type, of)) return { ok: false, reason: "ill-typed" };
-  const items = set.payload as readonly P[];
+  return { ok: true, member: contains(meter, of, e.payload, set.payload as readonly P[]) };
+}
+
+/** The argument and the set elements already have the same checked type. */
+function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[]): boolean {
   let lo = 0;
   let hi = items.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
-    const c = element(meter, of, e.payload, items[mid]!);
-    if (c === 0) return { ok: true, member: true };
+    const c = element(meter, of, needle, items[mid]!);
+    if (c === 0) return true;
     if (c < 0) hi = mid;
     else lo = mid + 1;
   }
-  return { ok: true, member: false };
+  return false;
 }
 
 /**
@@ -1691,6 +1695,7 @@ export class ExpressionWork {
     };
   }
 
+  static valueMeter(m: ExpressionWork): ValueWork { return m.#values; }
   static checked(m: ExpressionWork): void { m.#checked++; }
   static executed(m: ExpressionWork): void { m.#executed++; }
   static lookup(m: ExpressionWork): void { m.#lookups++; }
@@ -1731,7 +1736,6 @@ interface Node {
 
 const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
 const DEFERRED = [
-  "local",
   "list",
   "set",
   "inject",
@@ -1795,21 +1799,6 @@ export function expressionType(expression: CheckedExpression): ValueType {
   return showType(openExpression(expression).root.ty);
 }
 
-/** Binary search of names sorted by unsigned UTF-8 order. -1 when absent. */
-function findName(xm: ExpressionWork, names: readonly string[], name: string): number {
-  let lo = 0;
-  let hi = names.length;
-  while (lo < hi) {
-    const mid = lo + ((hi - lo) >> 1);
-    ExpressionWork.lookup(xm);
-    const c = compareText(xm.values, name, names[mid]!);
-    if (c === 0) return mid;
-    if (c < 0) hi = mid;
-    else lo = mid + 1;
-  }
-  return -1;
-}
-
 function isRowType(ty: Ty): boolean {
   return ty.k === RECORD || ty.k === TUPLE;
 }
@@ -1830,7 +1819,7 @@ export function checkExpression(
   meter: ExpressionWork = new ExpressionWork(),
 ): CheckExpressionResult {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const b = new Build(meter.values);
+  const b = new Build(ExpressionWork.valueMeter(meter));
   try {
     let rowTy: Ty | undefined;
     if (row !== undefined) {
@@ -1850,13 +1839,11 @@ export function checkExpression(
 
 /** Read each declaration once, check it, then sort by name and refuse a repeated name. */
 function declarations(b: Build, xm: ExpressionWork, input: unknown): Declarations {
-  if (!Array.isArray(input)) throw new Invalid();
-  const count: number = input.length;
   // Each declaration's type takes at least one node of the shared allowance.
-  b.requireNodes(count);
+  const { items, count } = sequence(b, input);
   const read: { name: string; kind: ParameterKind; type: Ty }[] = [];
   for (let i = 0; i < count; i += 1) {
-    const entry: unknown = input[i];
+    const entry: unknown = items[i];
     if (!Array.isArray(entry)) throw new Invalid();
     b.enter(entry);
     if (entry.length !== 3) throw new Invalid();
@@ -1901,6 +1888,7 @@ class Compile {
 
   /** A supplied count of operands, each at least one occurrence, checked before any is read. */
   requireOccurrences(count: number): void {
+    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
     if (count > this.remaining) {
       throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_OCCURRENCES} occurrences`);
     }
@@ -1929,7 +1917,8 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
   ExpressionWork.checked(c.xm);
   c.path.add(syntax);
   const length: number = syntax.length;
-  const tag: unknown = length > 0 ? syntax[0] : undefined;
+  if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+  const tag: unknown = syntax[0];
   const arity = (n: number) => {
     if (length !== n) throw new Invalid();
   };
@@ -1957,7 +1946,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(2);
       const name: unknown = syntax[1];
       if (typeof name !== "string") throw new Invalid();
-      const at = findName(c.xm, c.decls.names, name);
+      const at = findName(c.b.m, c.decls.names, name, c.xm);
       if (at < 0 || c.decls.kinds[at] !== "value") throw new Invalid();
       result = node(X_PARAM, c.decls.types[at]!, [], at);
       break;
@@ -1976,7 +1965,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
         const name = c.b.text(pair[0]);
         if (i > 0) {
           ExpressionWork.lookup(c.xm);
-          if (compareText(c.xm.values, names[i - 1]!, name) >= 0) throw new Invalid();
+          if (compareText(c.b.m, names[i - 1]!, name) >= 0) throw new Invalid();
         }
         names.push(name);
         kids.push(compile(c, pair[1], level + 1));
@@ -2008,7 +1997,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       let fieldTy: Ty;
       if (ty.k === RECORD && typeof selector === "string") {
         const r = ty as Extract<Ty, { k: typeof RECORD }>;
-        at = findName(c.xm, r.names, selector);
+        at = findName(c.b.m, r.names, selector, c.xm);
         if (at < 0) throw new Invalid();
         fieldTy = r.types[at]!;
       } else if (ty.k === TUPLE && isPosition(selector)) {
@@ -2035,7 +2024,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const left = compile(c, syntax[1], level + 1);
       const right = compile(c, syntax[2], level + 1);
-      if (!typeEqual(c.xm.values, left.ty, right.ty)) throw new Invalid();
+      if (!typeEqual(c.b.m, left.ty, right.ty)) throw new Invalid();
       result = node(X_COMPARE, BOOL, [left, right], COMPARISONS.indexOf(tag));
       break;
     }
@@ -2043,7 +2032,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const left = compile(c, syntax[1], level + 1);
       const right = compile(c, syntax[2], level + 1);
-      if (right.ty.k !== SET || !typeEqual(c.xm.values, left.ty, (right.ty as { of: Ty }).of)) throw new Invalid();
+      if (right.ty.k !== SET || !typeEqual(c.b.m, left.ty, (right.ty as { of: Ty }).of)) throw new Invalid();
       result = node(X_MEMBER, BOOL, [left, right]);
       break;
     }
@@ -2068,12 +2057,12 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       const condition = compile(c, syntax[1], level + 1);
       const then = compile(c, syntax[2], level + 1);
       const otherwise = compile(c, syntax[3], level + 1);
-      if (condition.ty.k !== BOOL.k || !typeEqual(c.xm.values, then.ty, otherwise.ty)) throw new Invalid();
+      if (condition.ty.k !== BOOL.k || !typeEqual(c.b.m, then.ty, otherwise.ty)) throw new Invalid();
       result = node(X_IF, then.ty, [condition, then, otherwise]);
       break;
     }
     default:
-      if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag) && tag !== "local") {
+      if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} expression is not implemented`);
       }
       // "local" has no enclosing option case in this subset, so it is an unknown reference. The
@@ -2091,9 +2080,9 @@ function isPosition(selector: unknown): selector is number {
 }
 
 /**
- * Runs a checked expression (docs/alg2/3-3-row-keys.md, "Check, then run"). Every supplied Value
- * is opened first, so a forged handle is always a TypeError. Then the current row and every
- * binding are checked against the whole declared type: a missing, extra, duplicate, malformed
+ * Runs a checked expression (docs/alg2/3-3-row-keys.md, "Check, then run"). Refuse an excessive
+ * binding count before reading entries. A forged handle encountered during binding throws TypeError.
+ * Check the current row and every binding against the whole declared type. A missing, extra, duplicate, malformed
  * or mistyped binding, or a missing or extra current row, gives invalid-binding before any
  * evaluation. Evaluation is left to right. `and`, `or` and `if` evaluate only what they need.
  * A local limit throws ExecutionLimit without a value. Host errors propagate.
@@ -2106,13 +2095,13 @@ export function runExpression(
 ): RunExpressionResult {
   const { root, row: rowTy, decls } = openExpression(expression);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const vm = meter.values;
+  const vm = ExpressionWork.valueMeter(meter);
   const current = row === undefined ? undefined : open(row);
   if (!Array.isArray(bindings)) throw new TypeError("bindings must be a sequence of [name, Value]");
   const count: number = bindings.length;
   const refused = { ok: false, reason: "invalid-binding" } as const;
   // More entries than declarations always holds an extra or a duplicate binding.
-  if (count > decls.names.length) return refused;
+  if (!Number.isSafeInteger(count) || count < 0 || count > decls.names.length) return refused;
   let malformed = false;
   const supplied: { name: string; type: Ty; payload: P }[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -2131,7 +2120,7 @@ export function runExpression(
   if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
   const params: (P | undefined)[] = new Array(decls.names.length).fill(undefined);
   for (const s of supplied) {
-    const at = findName(meter, decls.names, s.name);
+    const at = findName(vm, decls.names, s.name, meter);
     if (at < 0 || params[at] !== undefined) return refused;
     if (!typeEqual(vm, decls.types[at]!, s.type)) return refused;
     params[at] = s.payload;
@@ -2178,7 +2167,7 @@ function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const a = evaluate(env, left);
       const b = evaluate(env, right);
-      const c = element(env.xm.values, left.ty, a, b);
+      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b);
       switch (n.at) {
         case 0: return c === 0;
         case 1: return c !== 0;
@@ -2192,16 +2181,7 @@ function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const x = evaluate(env, left);
       const items = evaluate(env, right) as readonly P[];
-      let lo = 0;
-      let hi = items.length;
-      while (lo < hi) {
-        const mid = lo + ((hi - lo) >> 1);
-        const c = element(env.xm.values, left.ty, x, items[mid]!);
-        if (c === 0) return true;
-        if (c < 0) hi = mid;
-        else lo = mid + 1;
-      }
-      return false;
+      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items);
     }
     case X_NOT:
       return !evaluate(env, n.kids[0]!);

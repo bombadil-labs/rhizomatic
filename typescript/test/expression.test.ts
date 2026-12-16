@@ -578,6 +578,44 @@ describe("declarations and bindings", () => {
     assert.throws(() => runExpression(e, undefined, hostileBindings as unknown as Binding[]), Boom);
   });
 
+  test("a supplied count must be a nonnegative safe integer before traversal", () => {
+    const plain = checked(lit(TRUE), undefined, []);
+    for (const length of [-1, NaN, 0.5, "0", {}, null]) {
+      const malformed = new Proxy([], {
+        get(_, key) {
+          if (key === "length") return length;
+          throw new Error("read a child of a malformed sequence");
+        },
+      });
+      invalidProgram(["tuple", malformed], undefined, []);
+      invalidProgram(["record", malformed], undefined, []);
+      invalidProgram(lit(TRUE), undefined, malformed);
+      assert.deepEqual(runExpression(plain, undefined, malformed), invalidBinding);
+    }
+  });
+
+  test("meter accessors cannot change syntax or bindings during a check or a run", () => {
+    const meter = new ExpressionWork();
+    const values = meter.values;
+    const args: Binding[] = [["x", TRUE]];
+    const syntax = bin("eq", param("x"), lit(TRUE));
+    const plan = checked(syntax, undefined, [["x", "value", bool]]);
+    let reads = 0;
+    Object.defineProperty(meter, "values", {
+      get() {
+        reads++;
+        syntax[0] = "ne";
+        args[0] = ["x", FALSE];
+        return values;
+      },
+    });
+    assert.deepEqual(shown(run(plan, undefined, args, meter)), B(true));
+    const again = checked(syntax, undefined, [["x", "value", bool]], meter);
+    assert.deepEqual(shown(run(again, undefined, [["x", TRUE]], meter)), B(true));
+    assert.equal(reads, 0);
+    assert.equal(values.comparisons, 2);
+  });
+
   test("mutation after checking and after running changes nothing", () => {
     const fields: [string, Ty][] = [["a", num], ["b", text]];
     const rowType: Ty = { kind: "record", fields };
@@ -671,6 +709,29 @@ describe("local limits", () => {
   test("127 nested negations fit and 128 stop", () => {
     assert.deepEqual(shown(run(checked(nots(127), undefined, []), undefined, [])), B(false));
     assert.throws(() => check(nots(128), undefined, []), ExecutionLimit);
+  });
+
+  test("a shallow expression can infer a type over 128 levels even in a skipped arm", () => {
+    let deep: Ty = bool;
+    for (let i = 0; i < 126; i++) deep = option(deep);
+    const value = lit(make(option(deep), none));
+    const tooDeep = tup(value);
+    // Selecting the field would yield the same type as value, but building its tuple exceeds the limit.
+    assert.throws(() => check(iff(lit(TRUE), value, field(tooDeep, 0)), undefined, []), ExecutionLimit);
+    const fits = tup(lit(make(deep, none)));
+    assert.deepEqual(shown(run(checked(fits, undefined, []), undefined, [])), [none]);
+  });
+
+  test("decoded and computed containers count every appearance in a new tuple", () => {
+    const keys = decoded(FULL);
+    const inner = run(checked(tup(lit(keys)), undefined, []), undefined, []);
+    const rm = new ExpressionWork();
+    const pair = checked(tup(lit(inner), lit(inner)), undefined, []);
+    const result = run(pair, undefined, [], rm);
+    // Each set has six type nodes, and 1 + 4 + 5 + 5 payload nodes.
+    // Each inner tuple adds one type and one payload node, as does the outer tuple.
+    assert.equal(rm.constructedNodes, 2 + 2 * (2 + 6 + 15));
+    assert.deepEqual(shown(result), [[shown(keys)], [shown(keys)]]);
   });
 
   test("and(E,E) fifteen times has 65,535 occurrences: one outer negation fits, two stop", (t) => {

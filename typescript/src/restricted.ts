@@ -6,6 +6,11 @@
 import { isUtf8 } from "node:buffer";
 import { isSharedArrayBuffer } from "node:util/types";
 
+/** A recognized form needs a check this witness does not implement. */
+export class Unimplemented extends Error {
+  override name = "Unimplemented";
+}
+
 /** Execution stopped at a host limit. This is not a semantic outcome. */
 export class ExecutionLimit extends Error {
   override name = "ExecutionLimit";
