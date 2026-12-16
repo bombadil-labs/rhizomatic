@@ -1,6 +1,6 @@
 # 3.17 · Did the archive report zero rows?
 
-**Proposed · awaits design review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Recover what the issuer and
 observer each claimed about the same question at Withdraw.
 Can a second reader distinguish a commitment to zero rows,
@@ -26,6 +26,7 @@ The shared cases are [receipts §§1–5](../../vectors/alg2/receipts.md),
   digests. Length suffices for the structural Key check.
 - For a receipt supply claimed author K, integer number
   qualification 0, 1 or 2 and a 32-octet digest or null.
+  Normalize a host qualification of `-0` to 0.
   Even 32 zero octets claim a complete response. Null
   reports unavailability. No receipt can encode silence.
 - For an observation supply claimed author J, issuer K,
@@ -99,7 +100,11 @@ The shared cases are [receipts §§1–5](../../vectors/alg2/receipts.md),
    Check lengths, hex, Refs, classifications, fields
    and exact reconstruction. Derive D from the typed
    empty set. Substitute M's question about n, keeping
-   D, and require a different receipt. Sign Z and P with
+   D, and require a different receipt. Decode the edited
+   observation that lists it for A. Compare the two
+   checked requests separately in the test. Check that
+   host qualifications `-0` and 0 produce identical bytes
+   and both inspect as 0. Sign Z and P with
    the public fixtures, check both proof lengths and
    hashes, verify authorship and find all four exact
    items in the withdrawal file. Test J co-signing Z

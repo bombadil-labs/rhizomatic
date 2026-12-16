@@ -2760,3 +2760,23 @@ checks on local limits. No bulk signing or resolution is
 needed. Carry forward the [inventory](inventory.md) cases for
 empty versus incomplete answers and the distinction between
 a claim, a signature and authority.
+
+## 3.17 · Receipt and observation bodies agreed
+
+Fable 5.2 independently reviewed `620779f6` against
+`4c7a9c68` and agreed to the Unit 3 route and
+[3.17](3-17-evidence.md) as the sole next build. The review
+reproduced the bodies, proof bytes and local bounds. A
+disposable decoder exercised recognition and failure order.
+
+Astra verified the suggested [member from another question](../../vectors/alg2/receipts.md#a-member-that-answers-another-question).
+M's receipt is in the withdrawal file. Substituting its
+Ref in P gives a well-formed observation whose member
+cannot establish coverage for A. The new cases also check
+each time separately and normalize a host qualification
+of negative zero.
+
+Keep the next coverage decision to one q. When components
+bring several requests together, compare qualifications
+across the same authorized inventory before time restrictions
+as required by [04 §4](../../spec/alg2/04-coverage.md#4-deciding-a-request).

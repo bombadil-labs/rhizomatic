@@ -269,7 +269,7 @@ Use the [two assertion forms](../../spec/alg2/06-receipts.md#2-two-ordinary-asse
 throughout. Embed all 113 octets of q as the first array item.
 Z and P have inner lengths 149 and 185. Each body and its
 detached author proof occurs once in the [withdrawal file](handoff/withdrawal.cbor).
-The other cases below are alternatives. Tokens are one octet
+The other rows in the table are alternatives. Tokens are one octet
 in hex and imply no order. In a member list a letter stands
 for the raw Ref payload of that body.
 
@@ -308,6 +308,20 @@ D and does not commit to this empty response.
 | Qualification 2 | 263 | `0d5f60c0e6b7a5fb967ce3012ce3ccb70da2c345375ac83c739a988868af2bb6` |
 | Answer of 32 zero octets | 263 | `49df1da641fafd6d8a6519a589841209187e9a67e4eaffc5b3786dfecc9035f5` |
 
+### A member that answers another question
+
+For M's incoming negates at n, replace A's source and revision
+in q with 4d and 02 (hex). Keep K, qualification 1 and D.
+This 263-octet receipt also appears in the withdrawal file.
+Its Ref is `0b8ba14f955cc1a5b3aa4d3da4f4c9cacbdf2a3c30aa1c8c563f8f71886ad563`.
+
+In an alternative history change only the member of P to
+this Ref. The resulting 302-octet body has Ref
+`718528d16f0b4d826e7c1d9b6cab7dbfa66629cb5f120e4c76c32e3dad94edd6`.
+It still has the form of an observation. Recognition does
+not resolve members. A reader who follows the Ref finds M's
+question where A's was required and cannot establish the set.
+
 ### When only the assertion survives
 
 Rebuild the enclosing byte string and body after each edit.
@@ -321,8 +335,9 @@ of evidence, even with a valid author proof.
 | J observes [q, K, 06, [Z,W]] | 336 | `97ce894b9cbf71dc4950bc588ebd1e9b181817ce1e508bff81492eece13338e8` |
 
 The same distinction holds for a second pointer, a present
-authored time, media "application/octet-stream", an incomplete
-inner array, qualification 3, an empty observation token or a
-31-octet member. By contrast, adding context "c" to the Bytes
-pointer violates the assertion rules themselves and gives
+authored, lower or upper time (each alone), media
+"application/octet-stream", an incomplete inner array,
+qualification 3, an empty observation token or a 31-octet
+member. Adding context "c" to the Bytes pointer violates
+the assertion rules themselves and gives
 `invalid-body`. Truncating the outer body gives `invalid-encoding`.
