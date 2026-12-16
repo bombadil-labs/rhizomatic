@@ -23,7 +23,7 @@ Changing the bindings changes the matches without changing the rule.
 Next, what happens when the mapped result can have different
 types? Keep three outcomes distinct. The row can miss the mapping,
 match with a non-Text result, or match with Text, even empty Text.
-[3.4 · Target variants and options](docs/alg2/3-4-target-options.md) awaits design review.
+[3.4 · Target variants and options](docs/alg2/3-4-target-options.md) is agreed for implementation.
 
 ## Units and slices
 

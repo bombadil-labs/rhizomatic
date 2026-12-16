@@ -1665,3 +1665,19 @@ first as a local inclusive limit. This allows sixteen complete
 65,536-node comparisons per check. Revisit it with real programs.
 Keep supplied types under one shared bound even when embedded
 in expressions. No new wire rule or change to the Unit 3 exit.
+
+## 3.4 · Target variants and options agreed
+
+Fable 5.2 agreed on the roadmap, the Unit 3 update and the
+[3.4 brief](3-4-target-options.md) at `230616b4` without conditions.
+Its independent checker, evaluator and encoder confirmed all 21
+decisions, five pairs, 11 invalid edits, scope examples and
+occurrence counts. It also reproduced the visit boundary on 3.3.
+
+Both "unmapped" and "non-text" can be actual Text results.
+Keep the typed answer for later use. The display alone loses
+information. Include Fable’s suggested checks for a local after
+an inner case returns, supplied Options, computed and supplied
+Targets and the None payload at the node limit. Clarify the two
+counters in the brief. The active binder scan is bounded in depth
+but can repeat long name comparisons. Ask for its cost in the PR.

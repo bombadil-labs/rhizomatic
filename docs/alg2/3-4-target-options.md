@@ -1,6 +1,6 @@
 # 3.4 · Did the mapping miss, or did the tool return a Bool?
 
-**Proposed for [Unit 3](../../ALG2.md#unit-3) · awaits design review.**
+**Agreed for [Unit 3](../../ALG2.md#unit-3) · current build brief.**
 One private TypeScript PR. A reader uses the same checked rule
 on rows from a tool that returns a Target. Keep a missing mapping,
 a match without Text and a match with Text distinct. Pass the
@@ -55,8 +55,9 @@ contents or Number reduction. Expose no live storage.
 Keep the [3.3 limits](3-3-row-keys.md#work-and-local-limits).
 Count each supplied T in `none` together with the current row type
 and parameter declarations against the same 65,536 expanded
-type nodes per check, including repeated appearances. Count the
-inferred Option wrapper in the inferred type. Check inferred
+type nodes per check, including repeated appearances. Report
+all these nodes in `declarationNodes`. Include the Option
+wrapper in the inferred type. Check inferred
 depth and size in every arm and constructed size on the chosen
 path. A tag, type argument or binder adds no expression occurrence.
 
@@ -64,9 +65,10 @@ Give each call of `checkExpression` a fresh allowance of 1,048,576
 type-node visits for structural equality across the whole check.
 Use the existing `typeChecks` counting rule. Count a root even
 on identity, then each visited child. Include comparisons of
-case arms. Stop before visit 1,048,577 with `ExecutionLimit`,
-no plan and no semantic outcome. Keep counters cumulative on
-a shared meter. Nested calls get their own allowances. Leave
+case arms. Reading a scalar tag or checking the outer constructor
+alone spends no structural visits. Stop before visit 1,048,577
+with `ExecutionLimit`, no plan and no semantic outcome. Keep
+counters cumulative on a shared meter. Nested calls get their own allowances. Leave
 ordinary value operations and run-time binding checks alone.
 This local guard bounds one measured cost. Report remaining
 costs, including aggregate Text work and repeated run-time
@@ -85,10 +87,14 @@ comparisons. No overall byte or elapsed-time guarantee.
    limits. Inject and extract an already checked x/(x+1) with
    x = 2^8184 and verify no extra reduction. Reject wrong tags,
    types, arities, implicit unwrapping and access through a tag test.
+   Compare injected Targets to constructed and decoded Targets.
+   Use `case` on the supplied ticket.area of t and u to distinguish
+   None from Some("").
 3. Exercise nested locals of equal and different types, including
    outer references from both inner arms, sibling reuse, a name
    shared with a field, invalid names, parameter collisions and
-   unbound references. Vary bindings between runs. Cover mutation
+   unbound references. Read the outer binding again after the
+   inner case returns. Vary bindings between runs. Cover mutation
    after checking, cycles, getters and host errors. Put the
    stopping Number comparison from 3.3 in either arm. Only the
    chosen arm runs. A bad binding wins before execution.
@@ -99,7 +105,9 @@ comparisons. No overall byte or elapsed-time guarantee.
    Wrapping a List(Bool) parameter of length 65,531 in Some or
    a one-item tuple costs 3 type and 65,533 payload nodes.
    One more element stops either run. Refuse an excessive binding
-   count with zero entry reads.
+   count with zero entry reads. For T a tuple of 65,533 Bools,
+   `none(T)` runs at exactly 65,536 nodes. With 65,534 Bools
+   the type still fits but constructing the value stops.
 5. Declare p and q separately as tuples of 1,023 Bools each.
    Double `eq(param(p),param(q))` ten times via shared `and(E,E)`.
    The 4,095 occurrences fit. The 1,024 equalities spend exactly
