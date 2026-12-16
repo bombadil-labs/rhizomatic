@@ -1,6 +1,6 @@
 # Unit 1B · Exchange one signed claim
 
-**Reviewed unit contract.** The [roadmap](../../ALG2.md) selects one
+**Landed · [exit record](status.md#1b3--signed-file-exchange-landed).** The [roadmap](../../ALG2.md) selects one
 implementation slice at a time. The earlier
 [combined packet](https://github.com/bombadil-labs/rhizomatic/blob/aa74f4b36a9148bdac1314296c700dbb591dffcc/docs/alg2/03-signed-claim.md)
 preserves the review history and exit checks. Its one-PR instruction and

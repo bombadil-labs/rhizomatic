@@ -1,6 +1,6 @@
 # 1B.3 · Exchange one signed claim
 
-**Agreed final slice of [unit 1B](03-signed-claim.md).** One TypeScript
+**Landed in [PR #282](https://github.com/bombadil-labs/rhizomatic/pull/282) · historical brief** of [unit 1B](03-signed-claim.md). One TypeScript
 PR to `alg2`. Send P alone, then A. A second reader
 must recover the exact [278-octet claim](../../vectors/alg2/files/claim.cbor)
 without the signing key, regardless of order or retries. Keep three

@@ -848,3 +848,50 @@ Fable's scratch framing check agreed with the existing scanner on
 file sizes and hashes using the original members and literal headers.
 Carry the extra envelope edits into the neutral export. This agreement
 covers the brief only. The unit exit still requires reviewed code.
+
+## 1B.3 · Signed file exchange landed
+
+[PR #282](https://github.com/bombadil-labs/rhizomatic/pull/282) merged
+at `cc7d0df3` with the reviewed tree of `c5b8cdad`.
+Opus 5.5 built the exchange. Astra found that reading a later entry
+could change an already checked body, and a failed delivery could touch
+the next file. Three new tests failed before the fix. Export now owns
+the checked bytes and receive stops at the first refusal. Assertions
+and files share the byte writer. Framing tracks outstanding items
+without keeping a stack of open arrays.
+
+**Unit 1B passed its [exit checks](03-signed-claim.md).** On Linux x64
+both Node 24.0.0 and 24.14.0 passed 241 tests. All six operations
+matched all 101 ordered [cases](../../vectors/alg2/claim.md) with
+identical command output. The inventory, malformed and altered suites,
+supplementary body and point checks, deferred domains, symbolic conflicts
+and exact export checks passed. [TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49689613381/job/153059645881).
+The second reader recovered the 278-octet file without a signing key.
+It can distinguish pending and failed proofs, a co-signer and the
+verified author. The duplicate batch test checked only the two relevant
+distinct proofs, without hashing a body again per proof.
+
+Astra checked 384 resolutions over all subsets of seven members.
+Fable 5.2 independently recommended merge after comparing 40,000 file
+inputs and 1,500 batches with separate models. All seven of its mutations
+failed tests. Neither the symbolic index test nor the shared-buffer
+checks exercise a real hash collision or concurrent writers.
+
+**What changes next.** Fable measured 21.7 seconds to check one
+64,086-octet body containing a fraction made of consecutive Fibonacci
+numbers. The file meter counted 18 items and one body. It missed the
+cost of Euclid's algorithm. This matters even for a requested claim
+whose own body is cheap. Receive must inspect the other delivered
+bodies too. Start unit 2 with a local budget for fraction checks,
+including aggregate work across a batch. A host stop establishes no
+semantic result. Keep the exact number language and the wire unchanged.
+
+Then reuse single-member inspection, proof verification and the exact
+file writer for [AT](atproto.md). Keep each record's outcome independent.
+The strict receive operation for one selected file batch cannot decide
+what a failed AT delivery says about another record. Keep the retry
+and partial-transfer cases from the [inventory](inventory.md). Defer
+journal formats. A real lab delivery still needs carrier checks,
+independent evidence for repository inclusion, source coverage and
+scoped lab authority. Ten other member domains, Replay and Rust parity
+remain outside this unit.
