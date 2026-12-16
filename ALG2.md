@@ -25,7 +25,7 @@ when no mapping matched? Check [typed bytes](spec/alg2/05-typed-bytes.md)
 before joining rows. A constructor can sort a set and drop repeats.
 A decoder must catch that same disorder or repetition on the wire.
 A missing delivery still supplies no answer.
-[3.2 · Typed bytes](docs/alg2/3-2-typed-bytes.md) awaits design review.
+[3.2 · Typed bytes](docs/alg2/3-2-typed-bytes.md) is the agreed build brief.
 
 ## Units and slices
 
@@ -41,7 +41,7 @@ and [decision record](docs/alg2/status.md) separate from this plan.
 | 1B · Exchange a signed claim · landed | [1B.1 Assertion bytes and Ref](docs/alg2/1b-1-assertion.md) → [1B.2 Signatures and authorship](docs/alg2/1b-2-proofs.md) → [1B.3 File exchange and evidence union](docs/alg2/1b-3-files.md) | Recover an exact signed claim after out-of-order delivery. Distinguish a co-signer, a missing body and a bad proof. |
 | [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) · landed locally | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → [2.3 AT JSON](docs/alg2/2-3-at-json.md) landed → [2.4 Bounded reply](docs/alg2/2-4-at-reply.md) landed → [2.5 Inline PDS trial](docs/alg2/2-5-local-pds.md) landed → [2.6 Signed claim with a blob](docs/alg2/2-6-signed-blob.md) landed → [2.7 Server size limits](docs/alg2/2-7-server-size.md) landed → [2.8 Media handling](docs/alg2/2-8-media.md) landed → [2.9 Inline reconciliation](docs/alg2/2-9-inline-retry.md) landed → [2.10 Blob repair](docs/alg2/2-10-blob-repair.md) landed | Recover the same file and signer evidence. Learn actual carrier limits early. |
 | 3 · Answer a bounded question | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → **3.2 Typed bytes** → expressions and relations → indexed reads and coverage → discovery and corrections → pinned programs and calls → lab policy | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
-| 4 · Explain, compare and replay | Observations and support changes → invocation and Basis → file member checks and exact offline export → recipient's policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
+| 4 · Explain, compare and replay | Observations and support changes → invocation and Basis → file and AT member checks and exact offline export → recipient's policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
 | 5 · Give each lab a store | Native references and path proofs → head selection and recovery → scoped lab authority → three-account pilot | Rebuild each lab's view and distinguish a correction, deletion, replacement and outage. |
 | 6 · Hand it to a stranger | Clean install and public guide → unaided trial → resolve failures → release decision | An independent reader meets the preview test below. |
 | 7 · Independent Rust witness | Isolated export → reproduce vectors → reconcile disagreements | Obtain byte agreement from the public contract alone. Then choose further work from observed demand. |

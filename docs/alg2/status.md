@@ -1500,3 +1500,20 @@ The [proposed brief](3-2-typed-bytes.md) uses a 16 MiB local item
 limit. This leaves room for chapter 17’s over-carrier case and
 makes output expansion testable without approaching a host limit.
 The separate member dispatch work remains open.
+
+## 3.2 · Typed bytes agreed
+
+Fable 5.2 agreed on the roadmap at `58033e53` and on the
+[brief](3-2-typed-bytes.md) once the expectation check was pinned.
+A caller’s getter can change the input between decoding and hashing.
+Check and copy the expectation first, then take the input, and
+compare the types only after validating the whole item. This fixes
+both which bytes supply the digest and which failure comes first.
+Astra verified the 31-octet Bool example with hashlib and sha256sum.
+The [refusal cases](../../vectors/alg2/typed-bytes.md#5-refusals)
+also cover five more malformed schema and payload shapes.
+
+Keep the 16 MiB ceiling per form. When reconstructing standalone
+responses from pairs, allow for the extra 28 octets or report a
+host stop. Until Unit 4 a typed member can still interrupt a whole
+file inspection or claim batch with a capability error.

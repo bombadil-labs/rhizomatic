@@ -128,6 +128,11 @@ two remaining items. Where given, supply the expected type separately. Start afr
 | 01 82 02 04 | Unreduced fraction | invalid-value |
 | 0a 82 00 00 | Integer in a Bool target | invalid-value |
 | 10 80 | Unknown type code 16 | invalid-value |
+| 0b 80 | Bare Option constructor | invalid-value |
+| 82 00 00 f4 | Bool type given as an array | invalid-value |
+| 81 0b 80 | Missing Option child type | invalid-value |
+| 82 0b 00 82 f4 f4 | Two payloads under Some | invalid-value |
+| 01 83 01 01 01 | Tagged Target payload under Number | invalid-value |
 | 82 0d 02 80 | Expected Set(Number) | type-mismatch |
 | 82 0d 01 81 82 18 00 01 | Nonminimal integer | invalid-encoding |
 

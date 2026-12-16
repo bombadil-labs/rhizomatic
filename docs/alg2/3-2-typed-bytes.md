@@ -1,6 +1,6 @@
 # 3.2 · Can another reader recover the same keys?
 
-**Proposed for [unit 3](../../ALG2.md#unit-3).** One private TypeScript PR.
+**Agreed for [unit 3](../../ALG2.md#unit-3).** One private TypeScript PR.
 Send the set from [3.1](3-1-typed-keys.md). A recipient checks
 the exact spelling, recovers the same membership answers and
 can distinguish a typed empty response from one empty row.
@@ -17,7 +17,8 @@ bytes and digests come from the [shared cases](../../vectors/alg2/typed-bytes.md
   For unchecked input use makeValue first. Its `invalid-value` ends
   the operation. Derive the encoding entirely from the checked type
   and contents. Do no further sorting, deduplication or reduction.
-  A caller passing a forged checked value gets TypeError.
+  A caller passing a forged checked value gets TypeError. Keep the
+  unchecked constructor and live payload buffers private.
 - Decode standalone bytes to a checked Value and SHA-256 of the
   supplied bytes. Optionally take an expected 3.1 ValueType. Use
   the whole type, including under None and every empty collection.
@@ -45,7 +46,10 @@ There is no input value for an omitted response.
 
 ## Acceptance and cost
 
-1. For a standalone input check full framing and literal domain,
+1. Check and copy any expected type before reading or snapshotting
+   the input. Its TypeError or ExecutionLimit comes first. Compare
+   it only after the item passes, and report `type-mismatch` last.
+   For a standalone input check full framing and literal domain,
    then binding, then arity, schema and payload, then expected
    type, exactly as [05 §4](../../spec/alg2/05-typed-bytes.md#4-conformance).
    For the isolated pair require one complete restricted item
@@ -62,16 +66,18 @@ There is no input value for an omitted response.
    each payload node once and each fraction reduction once. A
    separate expected schema has its own depth and node allowance.
    Bound counts before allocating or descending. Finish restricted
-   framing before applying typed limits. A local stop supplies
-   neither a smaller value nor a digest.
+   framing before applying typed limits to the wire item. A local
+   stop supplies neither a smaller value nor a digest.
 4. Use a local **16,777,216 octet inclusive** limit per input
    or output item, standalone or pair. This keeps even the valid
    [over-carrier Text](../../vectors/alg2/at-records.md#2-inline-and-blob-boundaries)
    in reach. Check the input extent before copying or parsing.
    Bound expanded output before allocating it. Include every
-   repeat, header and wrapper. A checked list can reuse one large
+   repeat, header and wrapper. For a negative integer z measure
+   the CBOR argument −1−z. A checked list can reuse one large
    string or byte view thousands of times. Stop before materializing
-   all those copies. This private ceiling sets no wire rule.
+   all those copies. This private ceiling sets no wire rule. A pair
+   gains 28 octets in standalone form and may then exceed the limit.
 5. Keep the existing Work counters and ValueWork usable. Show
    supplied and emitted sizes, bytes hashed, type and value nodes,
    depth, adjacent comparisons, text and byte work and integer
@@ -99,9 +105,17 @@ There is no input value for an omitted response.
   under an empty container. Check a wrong domain, a one-item
   array holding only the domain, a wrong binding with bad arity,
   a trailing item and nonminimal framing despite a wrong expected
-  type. Corrupt a
-  pair at each check. Confirm the returned value and digest
-  survive later mutation of buffer inputs.
+  type. Corrupt a pair at each check. Zero octets give
+  `invalid-encoding`. Missing input gives TypeError.
+- For both decoders, start with Bool false. Reading the expected
+  type’s kind changes the input’s last octet from f4 to f5 and
+  returns "bool". Require true. The standalone result must have
+  digest `958692e999b07ebf350401bc08bd16c6187a45b35dc3e94add549655991cd6b5`.
+  Mutating the input again afterwards leaves the result unchanged.
+  With truncated input, an invalid expectation gives TypeError.
+  An expectation of 128 Options around Bool gives ExecutionLimit.
+  With a valid but different expectation the truncation still gives
+  `invalid-encoding`.
 - For adjacent checks use 4,096 increasing Time values in a set.
   Require 4,095 element comparisons. Swapping the first two
   values or duplicating the first stops at one comparison.
