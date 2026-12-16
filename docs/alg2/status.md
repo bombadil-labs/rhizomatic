@@ -714,3 +714,18 @@ The review checked the contract without using a project implementation.
 Runner failures, the TypeScript dependency choice, resource limits,
 conflicting addresses, CI and Rust agreement remain untested for 1B.
 Implementation and archive removal remain paused.
+
+## Iterative build · 1B.1
+
+Myk authorized the build on a rolling basis. [ALG2.md](../../ALG2.md)
+is the single plan. Fable 5.2 challenges the roadmap, unit and active
+slice. Opus 5.5 builds that slice after agreement. Astra and a fresh
+reviewer check the PR. Record the outcome, surprises and changes of
+direction here before selecting the next slice.
+
+The accepted unit 1B contract stands. Its earlier combined build brief
+is historical. The first [slice](1b-1-assertion.md) isolates the
+assertion and its Ref so we can check canonical identity before adding
+signatures. Astra counted the body cases directly from the reviewed
+corpus. The other 54 rows remain required at unit exit. The revised
+roadmap and first slice await Fable's decisions.
