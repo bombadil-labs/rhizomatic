@@ -1097,3 +1097,29 @@ isolates server setup, unknown Lexicon handling and the reply shape from
 upload limits and media detection. Carry the [partial transfer and retry
 questions](inventory.md) forward to the later trial. Preserve the separate
 checks for each delivery. No archived bridge code or live identity is needed.
+
+## 2.5 · Local PDS inline round trip agreed
+
+Fable 5.2 agreed to the roadmap and unit split at `163dd9e2`.
+Its conditional agreement on the [trial brief](2-5-local-pds.md)
+applies with the four amendments in `9d9a7858`.
+
+The two repositories return identical A bytes. After a successful first
+recovery, fail the repost read and check that the second selection
+stays pending. Require source DIDs and test reuse of the earlier A.
+Check the unknown Lexicon message in a working session. A generic
+client error could hide a wrong record key. Exercise a slow stream
+against an absolute deadline and reject excessive response headers.
+
+Astra received HTTP 200 from the health endpoint of @atproto/pds 0.7.1
+on Node 24.14.0 over isolated loopback. No account or record was created.
+In a separate timeout probe, the child at PID 1 outlasted the initial
+termination signal. A forced stop with unshare's kill-child option
+left no visible process in the temporary network namespace. The outer
+process removed its temporary directory. Require the inner command to
+verify network isolation before starting services. The namespace does
+not restrict access to the owner's files.
+
+The trial has two repositories on one host. It cannot demonstrate
+recovery after a host outage. Leave upload limits, media detection,
+redirects and occupied keys to later work.
