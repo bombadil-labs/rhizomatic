@@ -1517,3 +1517,41 @@ Keep the 16 MiB ceiling per form. When reconstructing standalone
 responses from pairs, allow for the extra 28 octets or report a
 host stop. Until Unit 4 a typed member can still interrupt a whole
 file inspection or claim batch with a capability error.
+
+## 3.2 · The answer carries its type
+
+[PR #294](https://github.com/bombadil-labs/rhizomatic/pull/294)
+merged as `e468234d`. The tree matches reviewed head `d5dbdc90`.
+The private TypeScript witness checks standalone values and embedded
+pairs. It hashes the entire standalone form, including the type.
+All 24 author orders give the same 127 octets for the mapping set.
+The empty set still needs 63 octets. A decoder rejects disorder
+and repeats. A digest alone cannot establish coverage.
+
+Opus 5.5 built the codec. Astra reproduced a change to the input
+through a caller’s meter accessor between decoding and hashing.
+It paired false with the digest of true. Use private counter access
+throughout the operation. Charge integer widths even when a later
+denominator fails. Three new tests failed on the first build.
+A separate Python encoder agreed on 2,112 cases on both runtimes.
+
+Fable 5.2 gave MERGE after checking 120,216 cases per runtime
+against an independent model. All 837 tests and the 101 portable
+claim cases passed on Node 24.0.0 and 24.14.0.
+[TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49757152959/job/153282701968).
+The final expectation comparison does count type checks. The
+encoder’s sizing pass remains unmetered. Swapping the expectation
+check and snapshot survived the ordinary view test. Fable verified
+the correct result on shared input too. Repeat the getter test
+on shared storage next time the codec tests change.
+
+**What changes next.** We can exchange keys, but the caller still
+has to construct each one. Start expressions with a reusable row
+test against this exact set. Make schema errors visible without
+rows, resolve selectors once and keep the input values checked.
+A complete copy or revalidation of a set at each probe would undo
+the bounded lookup in 3.1. This carries forward the
+[inventory’s](inventory.md) questions about typed references and
+query cost. Keep arithmetic, opening collections and matching
+two relations separate until we know what this first test costs.
+Program bytes, coverage and the Unit 3 exit stay where they are.

@@ -1,6 +1,6 @@
 # 3.2 · Can another reader recover the same keys?
 
-**Agreed for [unit 3](../../ALG2.md#unit-3).** One private TypeScript PR.
+**Landed in [PR #294](https://github.com/bombadil-labs/rhizomatic/pull/294) · historical brief** of [unit 3](../../ALG2.md#unit-3). One private TypeScript PR.
 Send the set from [3.1](3-1-typed-keys.md). A recipient checks
 the exact spelling, recovers the same membership answers and
 can distinguish a typed empty response from one empty row.
