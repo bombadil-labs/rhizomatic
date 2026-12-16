@@ -22,7 +22,7 @@ recovered the same 278-octet file with the body from either repository
 on one disposable PDS. The proof arrived first. Only the verified body
 and proof together established authorship. Next, try the smallest body
 that needs a blob. A reader must now check two responses for one member.
-No build brief is active while we review the next step.
+[2.6 · Signed claim with a blob](docs/alg2/2-6-signed-blob.md) awaits design review.
 
 ## Units and slices
 
