@@ -451,12 +451,6 @@ describe("forms", () => {
     const deferred: unknown[][] = [
       ["list", bool, []],
       ["set", bool, []],
-      ["inject", 0, lit(TRUE)],
-      ["is", 0, lit(make(target, T("x")))],
-      ["extract", 0, lit(make(target, T("x")))],
-      ["none", bool],
-      ["some", lit(TRUE)],
-      ["case", lit(make(option(bool), none)), lit(TRUE), "x", lit(TRUE)],
       ["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))],
       ["occurrence", lit(TRUE), lit(TRUE)],
       ["add", lit(TRUE), lit(TRUE)],
@@ -465,8 +459,8 @@ describe("forms", () => {
       ["div", lit(TRUE), lit(TRUE)],
     ];
     for (const e of deferred) assert.throws(() => check(e, undefined, []), Unimplemented, String(e[0]));
-    assert.throws(() => check(not(["some", lit(TRUE)]), undefined, []), Unimplemented, "nested");
-    invalidProgram(bin("and", ["nope"], ["some", lit(TRUE)]), undefined, [], "the first fault decides");
+    assert.throws(() => check(not(["prefix", lit(TRUE), lit(TRUE)]), undefined, []), Unimplemented, "nested");
+    invalidProgram(bin("and", ["nope"], ["prefix", lit(TRUE), lit(TRUE)]), undefined, [], "the first fault decides");
   });
 
   test("shared subexpressions are legal; cycles are invalid-program", () => {
