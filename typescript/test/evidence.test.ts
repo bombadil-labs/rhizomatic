@@ -589,6 +589,7 @@ describe("ownership, shared storage, offsets and single reads", () => {
     const r = decoded(input, "observation");
     assert.ok(r.kind === "observation");
     input.fill(0);
+    assert.equal(hex(r.bytes), hex(P));
     const { observation } = r;
     for (const b of [r.bytes, r.ref, observation.author, observation.issuer, observation.token, ...observation.members]) {
       const others: string[] = [r.bytes, r.ref, observation.author, observation.issuer, observation.token, ...observation.members]

@@ -26,14 +26,37 @@ import {
   MAX_FOLLOWED,
   MAX_ROSTER,
   type RosterEntry,
-  symbolicOutcome,
 } from "../src/coverage.ts";
+import { run as traverse } from "../src/internal/coverage.ts";
 import { EvidenceWork } from "../src/evidence.ts";
 import { verifyProof } from "../src/proof.ts";
 import { decodeRequest, type Request, RequestWork } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 
 // ---------------------------------------------------------------------------------------------
+/**
+ * A private test seam for symbolic collisions (docs/alg2/3-18-coverage.md, evidence 3), like the
+ * file index. It runs the same resolution and traversal, but each accepted candidate is filed at
+ * label(its recomputed Ref) instead of being checked against the demanded Ref. SHA-256 still
+ * computes every Ref and every proof is still checked against the real Ref. It returns only the
+ * name of the outcome: no Coverage, no evidence and nothing a caller could present as checked.
+ */
+function symbolicOutcome(
+  request: Request,
+  roster: readonly RosterEntry[],
+  lookup: Lookup,
+  label: (ref: Uint8Array) => Uint8Array,
+  meter: CoverageWork = new CoverageWork(),
+): "complete" | "unavailable" | "incomplete" | "identity-conflict" {
+  if (typeof label !== "function") throw new TypeError("the label must be a function");
+  const outcome = traverse(request, roster, lookup, meter, (ref) => {
+    const symbol: unknown = label(new Uint8Array(ref));
+    if (!(symbol instanceof Uint8Array) || symbol.length !== 32) throw new TypeError("a label must be 32 octets");
+    return new Uint8Array(symbol as Uint8Array);
+  });
+  return outcome.kind === "decided" ? outcome.state.disposition : outcome.kind;
+}
+
 // A hand encoder (02 §1). Hex strings in, hex strings out.
 
 const clean = (s: string) => s.replace(/\s+/g, "");
@@ -879,6 +902,32 @@ describe("order, repetition, ownership and reentry", () => {
     }
   });
 
+  test("a lookup receives no private call as its receiver", () => {
+    const rec = recorder(deliver([P, Z, SJ]));
+    const result = decideCoverage(qa, roster(), function (this: unknown, ref) {
+      assert.equal(this, undefined);
+      return rec.lookup(ref);
+    });
+    assert.deepEqual(summary(result), expected);
+    assert.deepEqual(rec.calls, [sha(SJ), sha(P), z]);
+  });
+
+  test("invalid array lengths cannot cancel other deliveries or hide a roster", () => {
+    for (const length of [-1, NaN, 0.5, "1", { valueOf: () => 1 }]) {
+      const invalid = new Proxy([], {
+        get(_, key) {
+          if (key === "length") return length;
+          assert.fail("entry read before validating the length");
+        },
+      });
+      const never = () => assert.fail("lookup before validating the roster");
+      assert.throws(() => decideCoverage(qa, invalid, never), TypeError);
+      for (const bad of [{ bodies: invalid, proofs: [] }, { bodies: [], proofs: invalid }]) {
+        assert.throws(() => decideCoverage(qa, roster(), () => bad), TypeError);
+      }
+    }
+  });
+
   test("a reused meter accumulates; a fresh call gets fresh limits and its own cache", () => {
     const m = new CoverageWork();
     const held = deliver([P, Z, SJ]);
@@ -989,6 +1038,12 @@ describe("symbolic collisions and the reached addresses", () => {
     assert.deepEqual(run([entry(K, [J, P])], lone, []), { outcome: "incomplete", calls: [sha(P), z] });
   });
 
+  test("a symbolic label alone cannot make a different signed observation answer a pin", () => {
+    const held = deliver([W]);
+    held.set(sha(P), { bodies: [T], proofs: [author(T)] });
+    assert.deepEqual(run([entry(K, [J, P])], held, [[T, sha(P)]]), { outcome: "incomplete", calls: [sha(P)] });
+  });
+
   test("Both pinned, W withheld and a collision at Z: the failure at W does not hide it", () => {
     const held = collideAt(deliver([BOTH, Z]), z, ZJ);
     assert.deepEqual(run([entry(K, [J, BOTH])], held, [[ZJ, z]]), { outcome: "identity-conflict", calls: [sha(BOTH), w, z] });
@@ -1036,6 +1091,14 @@ describe("symbolic collisions and the reached addresses", () => {
 // Evidence 4: work
 
 describe("work", () => {
+  test("body hashes exclude malformed and repeated bytes but include wrong addresses", () => {
+    const held = deliver([P, Z]);
+    held.get(z)!.bodies.push(unhex("00"), Z.subarray(0, 100), Z, W);
+    const m = new CoverageWork();
+    assert.ok(decide([entry(K, [J, P])], held, qa, m).result.ok);
+    assert.deepEqual([m.hashes, m.work.hashed, m.ignored, m.repeats], [3, P.length + Z.length + W.length, 3, 1]);
+  });
+
   test("P and Z alone: 2 lookups, 2 body hashes, 2 verifications and 899 candidate octets", () => {
     const m = new CoverageWork();
     const { result } = decide([entry(K, [J, P])], deliver([P, Z]), qa, m);
