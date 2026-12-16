@@ -26,6 +26,7 @@ import {
   inspectValue,
   makeValue,
   MAX_ARITHMETIC_UNITS,
+  MAX_CHECK_VISITS,
   MAX_EXPRESSION_OCCURRENCES,
   MAX_NODES,
   MAX_OPERATION_STEPS,
@@ -712,6 +713,42 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     assert.equal(sm.executed, 0);
   });
 
+  const flags = (n: number): Ty => ({ kind: "tuple", items: new Array<Ty>(n).fill(bool) });
+  const relations: ParameterDeclaration[] = [
+    ["K", "relation", set(record(["key", bool]))],
+    ["A", "relation", set(record())],
+  ];
+
+  test("declarations and both numeric terms share the supplied type allowance", () => {
+    // The relations use 3 + 2 nodes. Each appearance of the same none type uses 32,765.
+    const v = caseOf(["none", flags(32_764)], lit(ZERO), "x", lit(ONE));
+    const plan = item([["s", sumOf(v)], ["m", meanOf(v)]], lit(TRUE));
+    const decls: ParameterDeclaration[] = [...relations, ["last", "value", bool]];
+    const m = new ExpressionWork();
+    assert.ok(checkSummary(plan, decls, m).ok);
+    assert.equal(m.declarationNodes, MAX_NODES);
+    assert.throws(() => checkSummary(plan, [...decls, ["extra", "value", bool]]), ExecutionLimit);
+  });
+
+  test("the grouping key and both numeric terms share the structural visit allowance", () => {
+    // E uses 1,021 visits plus one to check the key type. Each V uses 512 × 1,023
+    // visits for equalities and one to compare its arms. Together they use 1,048,576.
+    const decls = (n: number): ParameterDeclaration[] => [
+      ...relations, ["a", "value", flags(n)], ["b", "value", flags(n)],
+      ["p", "value", flags(1_022)], ["q", "value", flags(1_022)],
+    ];
+    const e = bin("eq", ["param", "a"], ["param", "b"]);
+    let condition = bin("eq", ["param", "p"], ["param", "q"]);
+    for (let i = 0; i < 9; i += 1) condition = and(condition, condition);
+    const v = ifThen(condition, lit(ZERO), lit(ONE));
+    const plan = item([["s", sumOf(v)], ["m", meanOf(v)]], e);
+    const m = new ExpressionWork();
+    assert.ok(checkSummary(plan, decls(1_020), m).ok);
+    assert.equal(m.values.typeChecks, MAX_CHECK_VISITS);
+    assert.throws(() => checkSummary(plan, decls(1_021), m), ExecutionLimit);
+    assert.equal(m.values.typeChecks, 2 * MAX_CHECK_VISITS);
+  });
+
   test("an over-budget term only on an unrequested row never runs", () => {
     // w's amount has a 1,023-octet numerator: its square costs 1023 · 1023 + 1 + 2046 · 2 =
     // 1,050,622 units, above the allowance.
@@ -966,6 +1003,21 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     const m = new ExpressionWork();
     assert.throws(() => runSummary(s, [["K", make(set(record(["key", bool])), [[["key", B(false)]], [["key", B(true)]]])], ["A", A]], m), ExecutionLimit);
     assert.equal(m.arithmeticUnits, 721_662);
+  });
+
+  test("requests run in K order even when the first input belongs to the last request", () => {
+    // A starts with true's [F,G], which alone spends the full allowance. K asks for
+    // false first, so [G,−G,F] completes before the addition for true stops.
+    const input = set(record(["id", num], ["k", bool], ["v", num]));
+    const keys = set(record(["key", bool]));
+    const a = make(input, [F, G, G, neg(G), F].map((q, i) => [["id", N(i)], ["k", B(i < 2)], ["v", N(...q)]]));
+    const k = make(keys, [[["key", B(true)]], [["key", B(false)]]]);
+    const s = checked(summarize("K", "A", field(row, "k"), [["s", sumOf(V)]]),
+      [["A", "relation", input], ["K", "relation", keys]]);
+    const m = new ExpressionWork();
+    assert.throws(() => runSummary(s, [["K", k], ["A", a]], m), ExecutionLimit);
+    assert.equal(m.arithmeticUnits, 721_662);
+    assert.equal(m.executed, 5 * 2 + 5 * 2);
   });
 
   test("[F,G′,−G] stops on the first addition before V runs on the last row", () => {

@@ -1874,11 +1874,9 @@ function isRowType(ty: Ty): boolean {
 }
 
 /**
- * Checks one expression of the 3.3 subset, the seven 3.4 forms and the arithmetic of 3.12 and 3.13
- * (docs/alg2/3-3-row-keys.md, "Check, then run", docs/alg2/3-4-target-options.md,
- * docs/alg2/3-12-product.md and docs/alg2/3-13-sensors.md). The sum and mean reducers of
- * docs/alg2/3-14-means.md are not expressions: checkSummary checks their operands with this same
- * compiler, each as its own root. The current record type and the
+ * Checks a row expression, including Target and Option forms and exact arithmetic (slices
+ * 3.3, 3.4, 3.12 and 3.13). checkSummary uses this compiler for each reducer operand.
+ * The current record type and the
  * declarations are checked first, in order, under one shared allowance of expanded type nodes
  * that each type supplied to `none` also draws on. Then the tree is checked depth first, left
  * to right, each node after its operands. A case requires an Option operand before its arms are
@@ -3905,21 +3903,13 @@ export function runValues(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Count requested groups: spec/alg2/07-relations.md §§1, 4 and 6, 01 §1, 09 §§1–2 and 4 and
-// 11 §§1–3 under docs/alg2/3-11-count.md. Sum and mean their numeric terms: the same sections,
-// 05 §2, 10 §2 and 11 §§2–3 under docs/alg2/3-14-means.md.
+// Count, sum and mean over requested groups (spec/alg2/07-relations.md §§1, 4 and 6,
+// docs/alg2/3-11-count.md and docs/alg2/3-14-means.md).
 //
-// checkSummary checks one `["summarize", [K], [A], E, reducers]` item whose reducers are `count`,
-// `["sum", V]` or `["mean", V]`, against parameter declarations, before any argument exists. K names a relation
-// parameter of named records with exactly one field, key, of type T. A names a relation parameter,
-// possibly K itself. E is checked once with A's row as the current row and must have type T. K
-// supplies no current row. runSummary binds every parameter once, evaluates E once per distinct
-// row of A in input order, groups A by the whole typed key and emits one row per requested key,
-// with every count field set to the number of distinct A rows in its group, zero included, every
-// sum field to Some of the exact sum of V over the group and every mean field to Some of that sum
-// divided by the group size, None for an empty group, in the order of the whole output row. The run keeps the checked item, the bound arguments, K, A, the
-// result and, for each result row, the position of its request in K and its complete group of A
-// positions, an empty group included. A position names a row of the set and role it belongs to.
+// K supplies the requested keys. Only A supplies the current row for the grouping expression
+// and reducer operands. The run retains the checked item, bindings, K, A and the result.
+// After ordering the result by whole row, each row still points back to its request in K
+// and the complete group of positions in A, including an empty group.
 
 const checkedSummary = Symbol("checked summary");
 
@@ -4029,7 +4019,7 @@ export function summaryType(summary: CheckedSummary): ValueType {
  * tag and exact arity, K and A in order, each a relation parameter, then K's row: a named record
  * of exactly one field, key, compared by charged Text comparison. E is checked once with A's
  * declared row, under the allowances of checkOperation, and its type is compared with T under the
- * same structural visits. Then the reducer count r: the result type costs K's type plus r nodes,
+ * same structural visits. For r reducers the result type costs at least K's type plus r nodes,
  * checked against MAX_NODES before any entry is read or any array of that length exists. Each
  * entry is `[name, ["count"]]`, `[name, ["sum", V]]` or `[name, ["mean", V]]`, name any Text,
  * empty included, read in declaration order: its shape, name, tag and arity first, then for sum or
@@ -4145,9 +4135,6 @@ function reducerEntries(
       // The Option around the Number, before V is read.
       nodes += 1;
       if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
-      // A fresh local scope: every binder pushed by E or an earlier V has been popped.
-      c.binders.length = 0;
-      c.binderTypes.length = 0;
       const term = compile(c, reducer[1], 1);
       if (term.ty.k !== NUMBER.k) throw new Invalid();
       terms[i] = term;
