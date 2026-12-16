@@ -2561,3 +2561,29 @@ author set in [§1](../../vectors/alg2/relations.md#1-use-a-published-result-as-
 Then take list and first together for explicit orders and
 whole-row ties. The Unit 3 exit stays fixed. Full Basis,
 aggregate Text, byte and comparison costs remain open.
+
+## 3.15 · Proposed · Which acts support each collected finding?
+
+[The brief](3-15-collect.md) takes collect on supplied rows.
+The [new cases](../../vectors/alg2/relations.md#21-which-acts-support-each-collected-finding)
+change one method's evidence while a second method has the
+same findings. Replacing e2 with e3 changes no position.
+Adding e4 shifts the position of e6 without changing its
+finding. A reader has to resolve positions within each run.
+After projection merges the two sets, both copies contribute.
+An equal set received on its own supplies no act history.
+
+Astra derived the tables and seven digests with a separate
+Python encoder using chapter 05, also checking the empty-reading
+case of §20. The 202 octets comprise 29 of prefix, 24
+of schema and 149 of payload. Add has five participating
+rows. Its summary keeps five producer positions for four
+elements across three requests. The second collect doubles
+the producer count. The output size alone cannot bound these
+links. Each producer costs at least one executed occurrence.
+
+The proposed limit charges the container before evaluation
+and each distinct element after grouping within that field.
+A result row can hold equal sets in two fields. Each costs
+its full expanded size. Take the new order test from the
+3.14 review here, before adding explicit order expressions.

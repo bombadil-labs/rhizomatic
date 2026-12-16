@@ -1127,3 +1127,96 @@ reducers now read different expressions on the same group.
 | Whole rows | 99 | `349f9c3d165fd637c42a760cd225736d26bab862ef5203610118fc24a1079ae8` |
 | After projection | 99 | `32034c4469de941c73a2a17f2eb6b23f70d3253d97667364ba5c7727d39bc628` |
 | Two different expressions | 113 | `79457ee4d64e511a971bc367970706f55cc772e011365863d1d9c125a48228cd` |
+
+## 21. Which acts support each collected finding?
+
+Use the [same-collection case](#same-collection-different-contributors)
+from §6 with a second method and a requested empty group.
+The supplied rows make no claim about authorship or coverage.
+Use one-octet Entities m, n, o and p (6d through 70 hex).
+For these synthetic Ref values repeat one octet 32 times.
+Use 01 through 07 hex for e1 through e7 and 11 and 22 hex
+for f1 and f2 respectively.
+
+Request K = {(key = m), (key = n), (key = o)}. In A the
+fields in name order are act Ref, finding Ref and method Entity.
+Start with the following five rows in whole-row order.
+
+| act | finding | method |
+|---|---|---|
+| e1 | f1 | m |
+| e2 | f2 | m |
+| e5 | f2 | n |
+| e6 | f1 | n |
+| e7 | f1 | p |
+
+In Replace, substitute e3 for e2 on the second row. In Add,
+start from Replace and add (e4,f2,m). Also deliver this new
+row twice and reverse delivery. The resulting input set is
+still Add. All positions below start at zero.
+
+### Same rows, different support
+
+Group by row.method and declare findings = collect(row.finding).
+The result fields in order are findings Set(Ref) and key Entity.
+For Start, Replace and Add the rows are ({},o), ({f1,f2},m)
+and ({f1,f2},n). Their positions in K are 2,0,1. Only the last
+two result rows have elements. No request reaches e7.
+
+| State | Key | Group in A | Producers of f1 in A | Producers of f2 in A |
+|---|---|---|---|---|
+| Start | m | [0,1] | [0] | [1] |
+| Replace | m | [0,1] | [0] | [1] |
+| Add | m | [0,1,2] | [0] | [1,2] |
+| Start or Replace | n | [2,3] | [3] | [2] |
+| Add | n | [3,4] | [4] | [3] |
+
+The group for o is always empty. Expand row.findings.
+The four rows in order have (left.key,value) equal to
+(m,f1), (m,f2), (n,f1), (n,f2). Each left is the entire
+summary row. The input ranges are [0,0), [0,2), [2,4).
+For (m,f2), position 1 in Start resolves to e2 and position 1
+in Replace to e3. In Add both e3 and e4 contribute. For
+(n,f1) the position changes while the producer stays e6.
+
+Separately on Add declare sources = collect(row.act) first,
+then findings as above. The fields are findings, key, sources.
+The rows still sort by keys o, m, n after comparing findings.
+Their sources are {}, {e1,e3,e4}, {e5,e6}. Each source has
+one producer at its own position in A. In m's row, element
+1 of sources comes from [1] and element 1 of findings comes
+from [1,2].
+
+### Follow both copies
+
+Return to findings alone. Project each summary row to
+{findings = row.findings}. The rows holding {} and {f1,f2}
+have contributors [0] and [1,2] in the summary. Expand
+row.findings after this projection. The two output rows
+hold f1 then f2. Follow both copies behind the nonempty set.
+
+| State | Positions in A for f1 | For f2 | Acts for f1 | Acts for f2 |
+|---|---|---|---|---|
+| Start | [0,3] | [1,2] | e1,e6 | e2,e5 |
+| Replace | [0,3] | [1,2] | e1,e6 | e3,e5 |
+| Add | [0,4] | [1,2,3] | e1,e6 | e3,e4,e5 |
+
+An unrelated supplied copy of the same projected set expands
+to the same bytes. Without the producing runs its explanation
+ends at the supplied rows. Equality alone gives no link.
+
+With A empty and the original K, the summaries are ({},m),
+({},n), ({},o). With K empty and Add as A there are no result
+rows. Omitting either argument fails binding.
+
+### Standalone results
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Findings, all three states | 202 | `880aabecc4582e4453a5780444e94d300b957a25dd7753145c4f2b5e15e59333` |
+| Direct expansion | 499 | `89addc49a9e1b42c4bc09654b232547a77d84d9fec2a0657a2d5c9b618034e6c` |
+| Project to findings | 120 | `76ee2a4c5ec4293359cd76d3e969bb32776906d3a86520575e611303d473df07` |
+| Expansion after projection | 275 | `bffdaa0c09edde74869fad457a8db9fa937d2ea7493681e0d5b10b74eb741e95` |
+| Both collections on Add | 387 | `da4931f78f50dccf97077ed835ca65904d2ce9ecb280c30c500f14b6bd059180` |
+| Findings with A empty | 66 | `1c035b78430574c5c8badd1bf9b138838fa242fc873b0d7e4883036f0fd67235` |
+| Findings with K empty | 54 | `3fb1a8107da0391558b155dd2f68ed387a4e3839d66819e7b92744874f1f00e4` |
