@@ -6079,7 +6079,7 @@ none. Keep both decisions, the call and the earlier proof
 links through selection and refusal. The Unit 3 exit and
 the later work on ordered reducers stay unchanged.
 
-## 3.46 · Proposed handoff run
+## 3.46 · Design and agreement on the handoff run
 
 [Brief](3-46-handoff.md) and
 [program bytes §13](../../vectors/alg2/program-bytes.md#13-which-withdrawal-changed-the-alert).
@@ -6137,3 +6137,25 @@ result used as a seed and one indexed for every pair.
   in the brief. These were separate runs. Program checking,
   permission, mixed inspection and execution together
   on the original pins remain to be built.
+
+**Agreement.** Fable 5.2 alone reviewed `fd2819bf` and
+`3fe9a3f3` against `0ab434fa` in fresh context. Fable
+agreed to the roadmap, Unit 3 record and order, and to
+3.46 with program bytes §13 as the sole next build.
+No required changes or further round. Fable and the
+builder Opus 5.5 share a model family.
+
+Fable derived the pins, eight concatenations and nine
+standing results independently. A disposable prototype
+ran One, Two and Trace and withheld each answer singly
+across all three snapshots, 62 cases per original root.
+It also ran a child twice with a narrower second binding.
+The prototype left namespace checking, known seed
+reservation, the combined allowance and mixed inspection
+to the build. The unmodified suite passed on Node 24.14.0.
+
+Record the consequence of losing any archive answer,
+including 17 when the reader has judged n → b. Keep
+the rule's two passes in order even on a deferred form.
+After landing, reconsider when to run the two-tool exit
+case in light of the dependencies it actually needs.

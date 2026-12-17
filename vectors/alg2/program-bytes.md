@@ -1142,7 +1142,11 @@ Deny the correction's key flows instead. Even signed alone
 refuses invalid-binding at 24 before the first request.
 
 For the original programs with either output selected at Withdraw,
-withhold the response at 8. Both stop at 18. Withhold 20 instead.
+withholding any one archive response (15–20) gives incomplete at
+24. Without 17 the reader can judge n → b but cannot establish
+whether n stands.
+
+Withhold only the response at 8. Both stop at 18. Withhold 20 instead.
 Both still visit a, never visit n and refuse incomplete at 24.
 Withhold just 16. M still witnesses n → b. Neither test needs
 matching. Both visit n before refusing incomplete at 24. Withhold

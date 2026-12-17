@@ -1,6 +1,6 @@
 # 3.46 · Run One and Two through the withdrawal
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the original
 4,311-octet programs with their pinned policy. Why does
 One keep its verdict while Two loses it? Why do the same
@@ -45,12 +45,16 @@ Read [04 §§1–5](../../spec/alg2/04-coverage.md),
    later declarations. No shadowing, nested correction forms
    or capture from outside a predicate. Keep the exact test
    order, fallback, site kinds and requirements.
-3. Stop locally with Unimplemented on reaching exists or
-   correlate in a program rule, before resolving their
-   relation operands. Connecting those sites to earlier
-   producers, including several ports of one call, is
-   a separate step. Preserve all four forms on supplied
-   rules. Keep other existing local stops. Never convert
+3. During the first pass, reject a nested correction
+   form. On reaching exists or correlate in a test,
+   stop locally with Unimplemented before resolving
+   its relation operand. A fault already found still
+   wins. A type error in an earlier test that only the
+   second pass can detect has yet to be checked.
+   Connecting those sites to earlier producers, including
+   several ports of one call, is a separate step.
+   Preserve all four forms on supplied rules. Keep
+   other existing local stops. Never convert
    a local stop into a semantic refusal. Reject unknown
    forms and malformed supported declarations, including
    unused ones, as invalid-program at their declaration
