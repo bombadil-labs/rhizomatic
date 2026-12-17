@@ -26,8 +26,8 @@ import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
 import type { Acquisition } from "./internal/acquire.ts";
 import {
-  runAcquisition, runCorrect, runDiscover, runDiscoverParts, runFollow, runImplied, runJoint, runSequence,
-  type CorrectionPair, type CorrectionRun, type Fallback, type Joint, type Position,
+  runAcquisition, runCorrect, runDiscover, runDiscoverParts, runEndpoints, runFollow, runImplied, runJoint, runSequence,
+  type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type Joint, type Position,
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 import type { StepRun } from "./internal/sequence.ts";
@@ -251,6 +251,20 @@ export interface SealedCorrection {
   readonly rule: BoundRule | null;
   readonly judgments: readonly RuleJudgment[] | null;
   readonly dispositions: readonly Fallback[] | null;
+  /** Under H and P routes (3.34): the endpoint Demands, reads and field reads by pair; otherwise null. */
+  readonly endpoints: SealedEndpoints | null;
+}
+
+/** The endpoint part of a passed correction with endpoints (docs/alg2/3-34-acquire-endpoints.md). */
+export interface SealedEndpoints {
+  /** Every column name in array order, and the column positions of each slot. */
+  readonly columns: readonly string[];
+  readonly slots: EndpointRun["slots"];
+  /** The endpoint demands in endpoint demand order: read i owns first_i..first_i + width_i. */
+  readonly demands: Demands;
+  readonly reads: readonly EndpointRead[];
+  /** By decided pair in encounter order, four entries: each field's read in name order, or -1. */
+  readonly fields: Int32Array;
 }
 
 export type CorrectionComparison =
@@ -275,19 +289,34 @@ export function compareFollow(seeds: unknown, roles: unknown, rule: unknown, at:
   return sealCorrection(run);
 }
 
-function sealCorrection(run: CorrectionRun | { readonly outcome: "passed" }): CorrectionComparison {
+/**
+ * The same with explicit columns and the slots S, H and P (docs/alg2/3-34-acquire-endpoints.md).
+ * The rule handle first; then the endpoint reads of every witnessed pair share one comparison
+ * with the incoming demands. Only a passed run seals its two Demands, incoming and endpoint.
+ */
+export function compareEndpoints(
+  seeds: unknown, roles: unknown, rule: unknown, at: unknown, columns: unknown, S: unknown, H: unknown, P: unknown, meter: DemandsWork,
+): CorrectionComparison {
+  return sealCorrection(runEndpoints(seeds, roles, rule, at, columns, S, H, P, meter));
+}
+
+function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" }): CorrectionComparison {
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];
   for (const v of run.visits) {
     for (const p of v.positions) entries.push(strictEntry(p));
   }
+  const e = run.endpoints;
+  const endpoints: SealedEndpoints | null = e === undefined ? null : Object.freeze({
+    columns: e.names, slots: e.slots, demands: construct(Object.freeze(e.positions.map(strictEntry))), reads: e.reads, fields: e.fields,
+  });
   return {
     ok: true,
     correction: Object.freeze({
       seeds: run.seeds, roles: run.roles, fallback: run.fallback, names: run.names,
       visits: Object.freeze(run.visits.map((v) => v.ref)), pairs: run.pairs, demands: construct(Object.freeze(entries)),
-      rule: run.rule, judgments: run.judgments, dispositions: run.dispositions,
+      rule: run.rule, judgments: run.judgments, dispositions: run.dispositions, endpoints,
     }),
   };
 }

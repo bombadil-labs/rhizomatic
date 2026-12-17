@@ -177,3 +177,85 @@ export function walkLinks(seeds: readonly string[], links: (name: string) => rea
   }
   return { visits, occurrences };
 }
+
+/** The local ceiling on entries of one slot of a correction with endpoints, inclusive. */
+export const MAX_SLOT_POSITIONS = 1_024;
+
+/**
+ * One slot of a correction with endpoints (docs/alg2/3-34-acquire-endpoints.md): an array of
+ * distinct zero-based positions in the column array, nonempty. The length is read once and checked
+ * before any entry; each own entry is read once and checked before use. Holes, inherited entries,
+ * repeats and positions outside the columns throw TypeError.
+ */
+function readSlot(slot: unknown, columns: number, what: string): readonly number[] {
+  if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
+  const w = arrayLength(slot);
+  if (w > MAX_SLOT_POSITIONS) throw new ExecutionLimit(`${what} has more than ${MAX_SLOT_POSITIONS} entries`);
+  if (w === 0) throw new TypeError(`${what} names at least one column`);
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (let x = 0; x < w; x += 1) {
+    if (!Object.hasOwn(slot, x)) throw new TypeError(`an entry of ${what} is missing`);
+    const v: unknown = slot[x];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= columns) {
+      throw new TypeError(`an entry of ${what} must be a position in the column array`);
+    }
+    if (seen.has(v)) throw new TypeError(`${what} names each column once`);
+    seen.add(v);
+    out.push(v === 0 ? 0 : v);
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * The whole input of correct(D, S, roles, H, P, rule) before any call out (3.34 item 1), after the
+ * rule handle: the D and roles handles, the meter, the exact schemas and the clock, then the column
+ * count, the slots S, H and P in that order, the seed reservation s × r × |S| and each column once
+ * in array order, its answer function only when a slot references it, then distinct names. Every
+ * check runs even for an empty operand, zero roles or an endpoint-free plan.
+ */
+export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, columns: unknown, slotS: unknown, slotH: unknown, slotP: unknown,
+  meter: DemandsWork, totals: (dw: DemandsWork) => Totals, meterOf: (m: DemandsWork) => DiscoverWork) {
+  if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
+  if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
+  const dw = meterOf(meter); // the private brand before reading caller fields
+  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
+  if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the seeds must be a Set({ref Ref})");
+  if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
+  DiscoverWork.call(dw);
+  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
+
+  // The column count, then the three slots in order, each length before its entries.
+  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
+  const c = arrayLength(columns);
+  if (c > MAX_DISCOVERY_COLUMNS) throw new ExecutionLimit(`a correction has more than ${MAX_DISCOVERY_COLUMNS} columns`);
+  const S = readSlot(slotS, c, "the slot S");
+  const H = readSlot(slotH, c, "the slot H");
+  const P = readSlot(slotP, c, "the slot P");
+
+  // The seed reservation before any column entry: each seed's incoming demands in S.
+  const s = setSize(seeds);
+  const r = setSize(roles);
+  const t = totals(meter);
+  const seedProduct = s * r * S.length; // each factor bounded by a Set or slot limit: exact below 2^53
+  t.demands(seedProduct);
+  DiscoverWork.reserve(dw, seedProduct);
+
+  // Each own column once, in array order. Only a referenced column is asked for its answer function.
+  const referenced = new Set<number>([...S, ...H, ...P]);
+  const requests = new RequestWork(vw);
+  const budget = new PrefixBudget();
+  const names: string[] = [];
+  const prefixes: ColumnPrefix[] = [];
+  const routes: Route[] = [];
+  for (let j = 0; j < c; j += 1) {
+    const cutoffsBefore = budget.cutoffs;
+    const read = readColumn(columns, j, at as bigint | null, budget, requests, referenced.has(j));
+    names.push(read.name);
+    prefixes.push(read.prefix);
+    routes.push(read.route);
+    DiscoverWork.column(dw, budget.cutoffs - cutoffsBefore, prefixOctets(read.prefix));
+  }
+  distinctNames(names);
+  return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, requests, totals: t, dw };
+}
