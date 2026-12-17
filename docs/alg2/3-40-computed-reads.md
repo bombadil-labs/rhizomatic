@@ -1,6 +1,6 @@
 # 3.40 · Which mappings earn a second lookup?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #332](https://github.com/bombadil-labs/rhizomatic/pull/332) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Which two occurrences
 caused the reader to ask for a particular proof? Why does
 an empty proof answer let the reader finish when an empty

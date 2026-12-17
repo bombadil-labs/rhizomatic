@@ -5380,3 +5380,63 @@ and operations needed before the full handoff. The
 brief adds a computed read followed by a read whose
 key count is already known. One available use must
 stop the first read before any callback.
+
+## 3.40 · Reading computed keys landed
+
+[PR #332](https://github.com/bombadil-labs/rhizomatic/pull/332)
+landed as `d43ca152` on `fed239e8`. Its tree `74ecd20b`
+matches reviewed head `d279af98`. Only private TypeScript
+source and tests changed. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50037975169).
+
+- The [runner](3-40-computed-reads.md) runs instructions
+  12–22 of One and Two inside the [§8 program](../../vectors/alg2/program-bytes.md#8-which-mappings-earn-a-second-lookup).
+  The last read needs a header again for a different
+  reason. Its local demand can move while the shared
+  question number stays fixed. A committed empty proof
+  can drop one result. An empty header that contradicts
+  the incoming rows stops the program before proofs.
+- Opus 5.5 built `013a295c` and reported 23 isolated
+  fault probes caught, two by assembly checks. Astra
+  got a genuine sequence of 73 invented entries from
+  an exported session constructor without a request.
+  An empty key Set could also exceed the node ceiling
+  by its payload node. Both tests failed before the
+  fixes. Incremental entry and sealing now require a
+  private key held by the runner. There is no constructor
+  registration. Keep that boundary across calls.
+- On each of Node 24.0.0 and 24.14.0 Astra checked
+  all 49 deliveries in all 15 orders of nonempty output
+  selections. The model reused test encoders and signed
+  stores. 154 passed. At instructions 1, 6 and 7 the
+  counts of first stops were 315, 168 and 98. Selecting
+  found alone avoids every header and proof failure.
+- Fable 5.2 alone recommended merge on `d279af98` in
+  fresh context. Reviewer and builder share a model
+  family. Fable reproduced §8 with a separate encoder,
+  compared 2,400 random programs per version against
+  the previous fixed sequence and caught 12 faults on
+  24.14.0. The comparison used body and proof reads.
+  The guard adds cyclic imports. Fable tried each source
+  module first on both versions. Initialization and the
+  guard held. Keep the guard out of module initialization
+  and update the old sequence constructor diagnostic
+  when touching it. Peak heap remains unmeasured.
+  Astra and Fable each confirmed typecheck, 2,998 tests
+  and 101 claims on both versions.
+
+**Order after 3.40.** One continuing comparison can now
+take a key as soon as an instruction computes it. This
+removes the need to predict a child's keys. Both handoff
+programs start with the same two instructions. A single
+lab slot suffices to run those two with the actual policy.
+Keep that slot unchanged across calls for now. Check the
+import closure and exercise it in the same slice so a
+reader can trace an actual child result. A checked child
+can be shared while its arguments, demands and results
+differ at every use. Bound the number of instances before
+expanding them.
+
+Then add the other bindings and operations, including
+the shared M in maps and changes. Correction discovery
+must join the same comparison at instruction 24. Keep
+the Unit 3 exit unchanged.
