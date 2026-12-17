@@ -1338,7 +1338,7 @@ export interface EndpointLimits {
  *    even when a failed sibling blocks matching;
  * 3. for each witnessed pair, each selected field in name order finds or reserves the read of its
  *    exact (index, Ref), reserving the slot width once per new read; then, under a rule with a
- *    pointer site, the pair finds or reserves the one pointers(n) read in S of its exact source n,
+ *    pointer or correlate site, the pair finds or reserves the one pointers(n) read in S of its exact source n,
  *    one use per pair whatever its sites, roles or prospects;
  * 4. one batch of the new endpoint reads' demands, in first use then slot order, followed by the
  *    new source reads' demands, in first pair encounter then S order, all built and charged before
@@ -1464,7 +1464,7 @@ export function runEndpoints(
         }
         used[e] = k;
       }
-      // One pointers(n) use per pair under a rule with any pointer site, hidden ones included.
+      // One pointers(n) use per pair under a rule with any pointer or correlate site, hidden ones included.
       let source = -1;
       if (session.pointers) {
         const key = latin1(open.source);

@@ -94,7 +94,8 @@
 // demand its read, size and row bound, the misses, one union row per received endpoint row, four
 // entries per pair, R + 1 use bounds and two entries per use, and the column names and slots.
 //
-// correctEndpoints also takes rules with pointer sites (docs/alg2/3-36-acquire-pointers.md). Under
+// correctEndpoints also takes rules with pointer or correlate sites (docs/alg2/3-36-acquire-pointers.md,
+// 3-38-correlate.md). Under
 // such a rule, hidden sites included, every witnessed pair (n, t) finds or reserves the one strict
 // pointers(n) read in S of its exact source n, one use per pair whatever its sites, roles or
 // prospects, after its endpoint fields. Source reads are numbered on first use; read i owns |S|
@@ -850,7 +851,7 @@ export interface CorrectionSourceFields {
   readonly demands: Demands;
   /** Distinct pointers(n) reads in S, numbered on first use; none for a rule without pointer. */
   readonly reads: number;
-  /** Source uses of decided pairs: one per decisions row under a rule with a pointer site. */
+  /** Source uses of decided pairs: one per decisions row under a rule with a pointer or correlate site. */
   readonly uses: number;
 }
 
@@ -865,7 +866,7 @@ export interface CorrectionSourceReadFields {
   /** The read's source demands are first..first + count, in S order. */
   readonly first: number;
   readonly count: number;
-  /** Union rows: the source rows that a pointer site indexes. */
+  /** Union rows: the source rows that a pointer or correlate site indexes. */
   readonly rows: number;
 }
 

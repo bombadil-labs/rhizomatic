@@ -1044,7 +1044,7 @@ describe("checking operands, arguments and binders", () => {
     assert.deepEqual(bindRule(PLAN19, [["K", keyValue(K)], ["grants", NO_KEYS]]), { ok: false, reason: "invalid-binding" });
   });
 
-  test("no correction form inside E, F or the predicate; exists never inside matching or pointer; correlate waits in a test", () => {
+  test("no correction form inside E, F or the predicate; exists never inside matching or pointer; an earlier-instruction operand of correlate waits", () => {
     const forms = [M(lit(TRUE)), Pt(lit(TRUE)), TEST0, ["correlate", ["grants"], lit(TRUE), lit(TRUE), lit(TRUE)]];
     for (const form of forms) {
       invalid([[[EX(form, lit(TRUE), lit(TRUE)), "ignore"]], "dispute"]);
@@ -1054,9 +1054,10 @@ describe("checking operands, arguments and binders", () => {
     }
     invalid([[[M(TEST0), "ignore"]], "dispute"]);
     invalid([[[Pt(TEST0), "ignore"]], "dispute"]);
-    // The early deferral of correlate, even after an earlier type fault and beside exists.
+    // docs/alg2/3-38-correlate.md implements correlate. Its earlier-instruction operand still defers
+    // early, even after an earlier type fault and beside exists.
     const fault = eq(lit(TRUE), lit(num(1n)));
-    deferred([[[fault, "ignore"], [and(TEST0, ["correlate", ["grants"], lit(TRUE), lit(TRUE), lit(TRUE)]), "ignore"]], "dispute"]);
+    deferred([[[fault, "ignore"], [and(TEST0, ["correlate", ["prior", "rows"], lit(TRUE), lit(TRUE), lit(TRUE)]), "ignore"]], "dispute"]);
   });
 
   test("an outer binder is reserved and unreadable in each argument; disjoint arguments may reuse a name", () => {
