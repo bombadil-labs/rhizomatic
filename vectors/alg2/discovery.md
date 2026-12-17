@@ -1689,3 +1689,118 @@ pointers(c), suppress twice and reach the conflict.
 With real addresses refuse incomplete. Withhold
 R's empty pointers(c) instead. Both pairs are
 blocked and the conflict stays hidden.
+
+## 19. Which earlier rows support this decision?
+
+Use [the two paths of §8](#two-roles-and-two-paths)
+and [the slots of §16](#16-which-endpoint-requests-survive-a-blocked-path).
+Start with f, both roles and S in order L,R. Use K and J
+from [the proof cases](proofs.md#three-positive-proofs).
+Bind the Key parameter "K" to K. Bind the relation
+parameter "grants" to G. Its rows have fields ref Ref,
+sourceSigners Set(Key) and target Ref. Here is the whole
+input in typed order. Row numbers start at zero.
+
+| G | ref | sourceSigners | target |
+|---:|---|---|---|
+| 0 | f | {K} | d |
+| 1 | b | {J} | f |
+| 2 | a | {J} | f |
+| 3 | a | {J,K} | f |
+| 4 | a | {K} | f |
+| 5 | c | {J} | b |
+| 6 | c | {K} | a |
+
+Apply [08 §4](../../spec/alg2/08-discovery.md#4-one-decision-per-pair)
+and [11 §4](../../spec/alg2/11-program-bytes.md#4-correction-rules).
+Each test has one exists form over ["grants"]. E reads the
+pair itself, F the grant itself. In the predicate g and pair
+are fields of the current row. Each dot is one field selection.
+
+| Test | E | F | Predicate | Outer expression | Disposition |
+|---:|---|---|---|---|---|
+| 0 | source | ref | and(eq(g.target, pair.target), member(param("K"), g.sourceSigners)) | exists | suppress |
+| 1 | target | target | eq(g.ref, pair.source) | and(literal false, exists) | ignore |
+
+Fallback dispute. Neither test asks for proofs. Both tests
+retain the complete group and all hits, even behind false.
+These lists use positions in G. The final column addresses
+the decisions relation after standing.
+
+| Pair | Group 0 | Hits 0 | Group 1 | Hits 1 | Decision |
+|---|---|---|---|---|---:|
+| a → f | [2,3,4] | [3,4] | [1,2,3,4] | [2,3,4] | 3 |
+| b → f | [1] | [] | [1,2,3,4] | [1] | 0 |
+| c → a | [5,6] | [6] | [6] | [6] | 4 |
+| c → b | [5,6] | [] | [5] | [5] | 2 |
+| d → c | [] | [] | [] | [] | 1 |
+
+All five pairs are admitted. Visit f,a,b,c,d. Keep the
+[seven occurrences and ten links](#six-links-to-one-decision).
+At c → b one grant names b and another contains K.
+Neither does both. At d → c the requested keys d and c
+both miss. Grant 0 belongs to neither lookup at any pair.
+
+Test 0 wins at a → f and c → a. The others use the
+fallback. The dispute from d leaves c standing, so c
+suppresses a. The suppression by a is ineffective. Only
+b disputes f and f survives. Causes rows address d,a,f,c,b
+in order. Reversing S visits b before a. All three output
+relations and all per-pair groups and hits stay fixed.
+
+Use standalone [chapter 05 values](../../spec/alg2/05-typed-bytes.md).
+For the ten requested keys concatenate Ref values in the
+table's pair order, test 0 then test 1 for each pair.
+The predicate row has fields g and pair. The pair has
+only source and target.
+
+| Value | Octets | SHA-256 |
+|---|---:|---|
+| G | 830 | `29a11b31c1457e3ecdcc09f54567955cc1f54505db0292c2d099bd65090b337a` |
+| Ten requested keys | 640 | `19814dd8ea3f05d5952a5158054aacea18726c167b92b3de4738ce4c673112f9` |
+| Predicate row with G[3] at a → f | 306 | `4dda5a60958da3d8753ff61a81eb2f56628023783400e93ff6fe8ba099d70e53` |
+| Survivors | 76 | `7db8d023bc5a5265aca3c875f54e2fd42e105363c0e55aa0fc17533c2990cb1a` |
+| Causes | 394 | `b337eadc9769f94f557929ee7500de2320ad8792f4e56f2d645cf0e257062583` |
+| Decisions | 471 | `d6891ad7d0ed66af74a90741cf767e01761a1a8ef31385f1f5ac69bb6724a131` |
+
+### Losing a witness or changing the decision
+
+- Remove row 3. At a → f the only hit in test 0 is
+  now [3], the former row 4. All outputs stay fixed.
+  Remove that grant too. Now a disputes f ineffectively.
+  Decisions change. Causes and survivors stay fixed.
+- Restore G and bind "K" to J. Both a and b suppress f.
+  c disputes a and suppresses b. Only a's suppression
+  acts. No seed survives.
+- With G empty both requested keys at each pair have
+  empty groups. All five disputes act as in §11.
+- Return to G and K. Replace the outer expression in
+  test 1 by its exists form alone. At b → f test 1
+  now wins. Never visit b. The path through a still
+  reaches c and d. At d → c neither test wins. Add b
+  as a seed and c → b becomes a candidate again,
+  with test 1 winning there too.
+
+### Which missing answer matters?
+
+Return to the original rule, G and K. In each case put
+the [two note bodies of §8](#a-conflict-behind-an-omission)
+only at R's incoming quotes request at a. Identify their
+Refs only for the symbolic comparison. Leave commitments
+in place for withheld responses. Start each case afresh.
+
+| Change | Visit a | Real addresses | Symbolic comparison |
+|---|---|---|---|
+| Withhold L's incoming quotes at f | yes | incomplete | identity-conflict |
+| Same, add a last test matching(literal false) to ignore | no | incomplete | incomplete |
+| Withhold L's proof at a | yes | success | identity-conflict |
+| Same, replace g.sourceSigners by pair.sourceSigners | no | incomplete | incomplete |
+| Keep that replacement, supply all answers, change L's qualification only for proof at a to 2 with fresh evidence | yes | incomplete | identity-conflict |
+
+R still supplies a when L's incoming answer fails. A rule
+depending only on grants can decide that pair. With the
+extra matching test the failed sibling blocks the visit's
+judgments. In the third case no proof question is asked.
+The replacement requires both proof answers even when
+a grant is missing. A disagreement between individually
+valid answers leaves the path open.

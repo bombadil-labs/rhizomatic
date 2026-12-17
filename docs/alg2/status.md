@@ -4922,3 +4922,45 @@ the store schedule alone. Moving that selection to
 the pair can add a proof request. Settle this before
 one source pointer and one earlier row must jointly
 satisfy a predicate. The Unit 3 exit stays unchanged.
+
+## 3.37 · Proposed tests on supplied relations
+
+[The brief](3-37-earlier-rows.md) connects the keyed
+groups of 3.6 to the rule sessions of 3.31 and 3.36.
+Each exists site has its own key expressions and
+relation binding. A session can build that index once
+and use it for every judgment. No additional store
+operation is needed to read a relation parameter.
+Selecting a field on the pair itself can still require
+a store, even in a predicate with no rows to test.
+
+In [discovery §19](../../vectors/alg2/discovery.md#19-which-earlier-rows-support-this-decision)
+the same two grants apply to c at both targets. One
+names b and the other includes K. Combining them
+would suppress b and lose its dispute at f. At a → f
+one witness can disappear without changing any output.
+Losing both changes an ineffective decision while
+leaving survivors and direct causes fixed.
+
+Astra used a separate Python encoder and recursive
+standing calculation. For each of the 128 subsets of G,
+f survives 80 times with K and 24 with J. There are two
+distinct survivors relations, seven causes relations
+and ten decisions relations across the 256 runs.
+In a disposable export the landed 3.6 match supplied
+both groups for every pair. A small driver applied the
+first predicate and sent the dispositions to 3.28.
+On Node 24.0.0 and 24.14.0 all 2,560 groups and all
+three output digests per case agreed with the model.
+The second outer expression is always false. These
+checks do not exercise the proposed compiler, site
+evidence or acquisition under loss.
+
+By hand the tests have 18 and 14 occurrences. The
+first predicate takes eight steps on each of eight
+rows and five more on the six with the right target.
+The second takes seven on each of ten rows. The
+skipped exists leaf costs nothing but its witnesses
+still cost those 70 steps. Add 15 outer steps and
+48 for both sets of keys. Rebuilding both indexes
+for each of five pairs would spend 112 more steps.
