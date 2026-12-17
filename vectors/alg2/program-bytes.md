@@ -739,3 +739,110 @@ Each variation starts afresh.
   slots[1] before any request. Also omit q and the
   first fault moves to parameters[0]. An additional
   binding of an unknown slot moves it to root.
+
+## 11. Which keys may reach a narrower store?
+
+A parent can see b and n. Its last call returns only n.
+Can that child still learn the key of b? Who had to allow
+the disclosure? Use [§10](#10-one-store-in-two-slots),
+[authority across calls](programs.md#4-authority-across-calls)
+and [immediate parent positions](invocations.md#2-pass-one-narrowed-source).
+Count paths in call instruction ordinals, starting at zero.
+
+### Give the child the keys
+
+Keep Compare and Parent from §10 byte for byte. Use Parent's
+pin and exact interface for P and F below. Add this root,
+Window, using the same prefix, q, I and H as §10.
+
+    [["q","relation",I]]
+    [["lab","indexed"],["engineering","indexed"],["catalog","indexed"]]
+    [["pair",P,F]]
+    [["h",["read","catalog","body",["q"]]],
+     ["ids",["project",["h","rows"],["field",["row"],"key"]]],
+     ["ask",["call","pair",[["q","relation",["ids","rows"]]],
+             [["lab","lab"],["engineering","engineering"],
+              ["maps","catalog"],["changes","catalog"]],
+             ["viaMaps","viaChanges","allChanges"]]]]
+    [["original",H,["h","rows"]],["limited",H,["ask","viaChanges"]]]
+
+Window occupies 1,017 octets with pin
+`c390d557fd84853b3ba22ab81fa6b917f770c69f6cb19a60f1a07941f4694006`.
+Supply q with b and n. Use history and the Withdraw
+bindings, with lab = R, engineering = E, catalog = (A,M).
+Authorize the closure, all resulting slots, combinations,
+restrictions, argument disclosures, key flows and reuse.
+For this exercise use the fixed trust choice (54,08)
+in hex for all components, K as issuer and J as observer.
+Request both outputs. Apply these restrictions in the
+notation of [13 §2](../../spec/alg2/13-invocations.md#restrictions-at-calls).
+
+    [[[2],2,[[1]]],
+     [[2],3,[[1,"D",h'03',[]]]],
+     [[2,1],1,[[0,"D",h'03',[]]]]]
+
+Boundary 03 of M excludes b and admits n. Establish it
+as a proper narrowing of 01. D keeps source 4d, revision
+02, no cutoffs and M's trust choice. Give it fresh
+complete receipts with qualification 1 and observations
+with token 01, signed as in [06 §2](../../spec/alg2/06-receipts.md#2-two-ordinary-assertions).
+Use the empty H at b and the n-only H at n. Supply n
+again as a witness there. Use the §10 evidence for A
+and M. Never use a receipt for M to cover D.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| D body b | 89 | `33b3d3a04014241bba41df634a33c3f7776a181705ba0793739b29f6a017000f` |
+| D body n | 89 | `b611d303ae7b7df2a04c62e869c18b63a9a398bb1bdce04c1b6d80cfbc090475` |
+| D observation Refs, b then n | 64 | `632805dd9b0ccb202c750825aa680cbf651a5987cb0d711513afa05361b49ee7` |
+| All questions | 534 | `e00ba71ae6406a84d4381149ef2bd09e6dc143037b0d695477928eae11ffaa21` |
+| All responses | 1,143 | `2b86159432973a202a5f1a254ccb3a8a1b59376a7506110df37ad8e1897912f5` |
+
+Concatenate without framing in first-use order. The first
+four questions are 18,8,19,10. The final two go to D.
+
+### Follow the decision to disclose
+
+| Read | Slot | Components | Entry numbers | Local misses | Rows by Ref |
+|---|---|---|---|---|---|
+| 0 | catalog | A,M | 0,1,2,3 | 0,2 | b,n |
+| 2/0/0 | look | M | 1,3 | — | b,n |
+| 2/0/2 | check | D | 4,5 | 0 | n |
+| 2/1/0 | look | D | 4,5 | 0 | n |
+| 2/1/2 | check | D | 5 | — | n |
+
+- Original is §10's 372-octet H. Limited is its 251-octet
+  n-only relation. The two arguments passed by Parent
+  both contain b and n. Even the second Compare, with D
+  in both slots, receives b from Window's ids. Its first
+  read sends b to D. Its second read sends only n.
+- Entry 5 has three uses. At 2/0/2 and 2/1/0 follow D
+  through changes to position 1 of catalog. At 2/1/2
+  follow D to position 0 of maps, then M to position 1
+  of catalog. These are two different derivations of
+  one component. All three uses lead to its one answer.
+
+Start each change from the original inputs.
+
+| Change | Outcome |
+|---|---|
+| Select limited alone | All five reads, only limited returned |
+| Select original alone | Only read 0, no call entered |
+| Withhold D's empty answer at b | incomplete at 2/0/2, even for limited alone |
+| Also keep M unchanged at changes by using [[1]] there | incomplete at 2/1/2 |
+| Remove the restriction at 2/1 only | Same outputs, last read uses entry 3 at M |
+| Use parent position 1 at 2/1 instead of 0 | invalid-binding at instructions[2]/instructions[1]/slots[1] |
+| Remove only the restriction on maps | Same fault, since position 0 now names A |
+| Remove the restriction on maps and use position 1 at 2/1 | Same outputs as the original run. Read 2/0/0 uses entries 0,1,2,3 with misses 0,2. The last use of D now derives from position 1 of maps |
+| Change D's source, revision or trust alone | invalid-binding at instructions[2]/slots[3] |
+| Deny the transfer of ids to Parent | invalid-binding at instructions[2] |
+| Deny the second transfer of q to Compare | invalid-binding at instructions[2]/instructions[1] |
+| Deny sending keys at the second Compare's last read | invalid-binding at instructions[2]/instructions[1]/instructions[2] |
+
+All binding failures above hold even with original alone,
+before any question leaves Window. Combine the last two
+denials and the call fails first. Add a denial at 2/0/2
+and that earlier read now wins. Add a restriction naming
+a call through instruction 1 of Window, which is a projection,
+and the fault moves to root. At the valid path [2,1] a
+restriction for slot 2 belongs to the call at 2/1.

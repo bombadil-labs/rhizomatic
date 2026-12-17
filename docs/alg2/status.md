@@ -5711,3 +5711,50 @@ A parent can still give the child an argument from a
 wider scope, so check that disclosure independently.
 Keep the remaining handoff operations and Unit 3 exit
 in the [roadmap](../../ALG2.md#unit-3).
+
+## 3.43 · Proposed restrictions and disclosure checks
+
+The [next brief](3-43-restrictions.md) uses
+[Window](../../vectors/alg2/program-bytes.md#11-which-keys-may-reach-a-narrower-store).
+Window passes b and n to Parent. Parent sends both to a
+child whose slots exclude b. A reader must be able to
+see that disclosure even when the output contains only
+n. Denying it also blocks a selection that skips the call.
+
+- Keep the caller responsible for establishing scope
+  containment and the meaning of its trust choices.
+  Ask for a decision at every declared site. The example
+  needs one execution decision, eleven slots (3 + 4 + 2 + 2),
+  three argument transfers and five key flows. There are
+  only four instances, including the root. Original alone
+  needs all twenty decisions and one read.
+- The added root projects ids from the union of A and M.
+  Each narrower slot retains a position in its immediate
+  parent. Entry 5 serves three uses. The last one derives
+  from maps at position 0, the others from catalog via
+  changes. Replacing the last 0 with catalog's 1 would
+  try to pass a nonexistent component.
+- Astra's separate encoder reconstructed the §10 pins,
+  the new 1,017-octet root, both new questions and the
+  two pins using b, n and the stipulated coverage. Eleven
+  uses cost 979 logical octets. Six questions, six answers,
+  six receipts and observations, twelve proofs, b and two
+  deliveries of n give 534 + 1,143 + 6 × (239 + 278 +
+  334) + 178 + 234 = 7,195 octets. Two checked projections
+  visit 2 + 2 + 1 rows at two occurrences each. The
+  operand row counts by instance are 6 + 4 + 6 + 4.
+- Independently keep M or narrow to D at changes and
+  at the last check. Request original only or both
+  labels. For each of the eight cases withhold any
+  subset of six answers. Of 512 assignments, 480 stop
+  at the root read. Of the other 32, six stop at 2/0/2,
+  three at 2/1/2 and 23 pass. The five cases that
+  never ask D each pass all four remaining assignments.
+- A disposable patch of `b3018165` supplied the chosen
+  lists at the two call levels. On Node 24.0.0 and
+  24.14.0, the signed runs agreed on those 512 outcomes,
+  request order and result bytes, and the full run
+  matched the counts and entries. This exercised the
+  landed runner with known bindings. The new authority
+  checks, rejection order, ownership and inspection
+  still need implementation and review.
