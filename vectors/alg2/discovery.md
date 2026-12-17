@@ -1004,3 +1004,140 @@ target = a and M(U), otherwise dispute. Keep c → a ignored
 and c → b effective. Both decisions lead to c's causes row.
 Reversing the slot encounters the effective pair first.
 Keep both judgments even when c was already reached.
+
+## 14. Which endpoints does the whole rule need?
+
+Use the group a → f in [§12](#12-must-the-same-occurrence-satisfy-both-conditions)
+and the keys K and J from [the proof cases](proofs.md#three-positive-proofs).
+Here H and P are independent of S. Take their complete
+answers as given. H can include f even though neither
+component of S holds it. A complete miss in H supplies
+None. A complete miss in P supplies an empty set. Neither
+can stand in for a missing response.
+
+A Header is the [chapter 04 record](../../spec/alg2/04-coverage.md#2-the-exact-question),
+with its own Ref, generation 2, profile preview.1, the
+body's claimed author and three absent times. Use the
+[chapter 05](../../spec/alg2/05-typed-bytes.md) spelling,
+including [2,1] for generation. Each signer set contains
+the distinct keys from the corresponding proofs. The
+order of the two keys is J,K.
+
+### A co-signer and a missing header
+
+Use [verified self-retraction](../../spec/alg2/08-discovery.md#example-policy-for-verified-self-retraction)
+with the following exact tests. Write case(x, y, h, z)
+for the chapter 11 option case on x, returning y on None
+and binding h in z on Some. In this table SH, TH and SS
+select sourceHeader, targetHeader and sourceSigners
+directly on the current pair. Use Bool literals for true
+and false and field selections on the local headers.
+
+| Test | Condition | Disposition |
+|---:|---|---|
+| 0 | case(SH, true, s, case(TH, true, t, not member(s.author, SS))) | ignore |
+| 1 | case(SH, false, s, case(TH, false, t, s.author = t.author)) | suppress |
+
+Fallback dispute. The pair fields in order are source,
+sourceHeader, sourceSigners, target and targetHeader.
+There is no targetSigners field. Even when SH is None
+both TH and SS are required. The two cases can reuse
+the names s and t across tests.
+
+Start with both headers present and SS = {J,K}. Change
+one input per row from that start. For the last row
+replace K by J as the claimed author of a and keep its
+four pointers. The new 247-octet body has Ref
+`751700459872c7bc4e67ecf821c1a18040291b8a0b9dea889141db0a7921316a`.
+Use that Ref throughout the pair, source header and group.
+The new source has both signatures. Digest each standalone
+pair value, without the group.
+
+| Change | Tests 0,1 | Winner | Decision | Octets | SHA-256 |
+|---|---|---|---|---:|---|
+| None | false,true | 1 | suppress | 558 | `ffcf17bce42792fbeee4d1bdd646574a10ac3a6191bc1978bf33fb44830aaefc` |
+| SS = {J} | true,true | 0 | ignore | 524 | `a8feead24dac8f12c335b41e11852d21ba38e55874c6a93c2884f71776bffcf6` |
+| SS empty | true,true | 0 | ignore | 490 | `eab3c6cf6c6e5f66887a4a5e823f792c50d8c75d0da21635c9c41004ffce6977` |
+| SH absent | true,false | 0 | ignore | 473 | `26db671f0bd5e4f2744e6277ad57657d5c5d6e634a5ba971527b6ce8b577e265` |
+| TH absent | true,false | 0 | ignore | 473 | `b84c4d53e63e7f8937da95f3d1fb3f12e0a14957c95e62a9f604fb3c25c84f2d` |
+| Source by J | false,false | fallback | dispute | 558 | `2ee55557ced78122426df469cf140c2c3c78fe0e8e930ccfc1970c251b7b2817` |
+
+For both sources vary header presence independently and
+use each of {}, {J}, {K}, {J,K} for SS. Of 32 judgments,
+28 ignore, two suppress and two dispute. In two of the
+ignored cases test 1 is also true.
+
+### A later test changes the first test's type
+
+Return to the original a. Keep the two tests and fallback
+above. Insert test 0 before them and test 3 after them.
+The old tests now have indices 1 and 2.
+
+- Test 0 ignores if the whole current row equals the
+  value parameter expected.
+- Test 3 disputes on true or M(Q and member(J, pair.targetSigners)).
+  As in §12, M is matching and Q is p.role = "quotes".
+  Use a Key literal for J and a direct field selection
+  on the pair field of the predicate row.
+
+Only the skipped operand in test 3 names targetSigners.
+This fixes the type of expected and of the current row
+even in test 0. Add targetSigners Set(Key) last. In W,
+supply both headers, source signers {J,K} and target
+signers {J}. In W0 change only the target set to empty.
+
+| Standalone value | Octets | SHA-256 |
+|---|---:|---|
+| W | 611 | `e1bcaf061d269961ad6a70c6110b9eb768d852164469684896c27a9191c4c1b8` |
+| W0 | 577 | `778ea3199ae5b6da91508307e05501b50a218a726cf1c443f1e68bc9cc94e3eb` |
+| Environment for group index 2 with W | 756 | `fed560d080f99e26afe38e5691a8abd2265ec9dcb93bae9e7003595f524c1bf7` |
+
+| Pair | expected | Test results in order | Winner | Decision | Witnesses of M |
+|---|---|---|---:|---|---|
+| W | W | true,false,true,true | 0 | ignore | [2] |
+| W0 | W | false,false,true,true | 2 | suppress | [] |
+| W | W0 | false,false,true,true | 2 | suppress | [2] |
+| W0 | W0 | true,false,true,true | 0 | ignore | [] |
+
+Remove test 3 while keeping expected declared at the
+type of W. Require invalid-program. The whole row no
+longer has that type. Declare expected at the five-field
+type instead and the shortened rule checks. Restoring
+test 3 now makes it invalid again.
+
+### Direct selections and aliases
+
+Use the [selection rule of chapter 11](../../spec/alg2/11-program-bytes.md#4-correction-rules).
+Write R for the current pair row in a test. The following
+cases use a Bool condition, ignore on true and fallback
+dispute. No other fields are selected unless stated.
+
+- Compare sourceSigners on (if true then R else R) to
+  the empty Set(Key) literal. Require invalid-program.
+  Add a later test comparing R.sourceSigners directly to
+  itself. Both tests now check. At {J,K} require false,true
+  with winner 1. Reverse the tests and require true,false
+  with winner 0. Repeat through a local bound to R in
+  the Some arm of a case on Some(R).
+- Inside M the current row has fields p and pair. Selecting
+  targetHeader on the pair field adds it. Selecting it on
+  the current row itself or on p is invalid-program. A
+  field on an option local bound to a Header belongs to
+  that Header.
+- Compare a field named sourceSigners on a constructed
+  record or value parameter to itself. Keep only source
+  and target on the pair. Also put a direct selection on
+  R inside a constructed field. That selection counts.
+
+For each subset of the four endpoints, compare every
+selected field to itself in a separate test. Start with
+a whole-row equality against expected at exactly that
+subset's type. Use the corresponding fields of W. Repeat
+with the selections inside M on the predicate's pair.
+Every equality passes. Each M has witnesses [0,1,2].
+Give sourceHeader, sourceSigners, targetHeader and
+targetSigners weights 1, 2, 4 and 8 respectively. In
+order of total weight 0 through 15 concatenate the
+sixteen standalone pair values without separators.
+The 5,840 octets have SHA-256
+`977319a057e7035954ba315051e52f412fa599288b44c3832d9cbed771f9c7e1`.

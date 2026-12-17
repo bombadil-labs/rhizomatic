@@ -4301,3 +4301,46 @@ the links to proof rows and completed misses. A missing
 input can block a decision even when its test would lose.
 The same question may serve several pairs. Retain every
 use. The Unit 3 exit stays the same.
+
+## 3.32 · Design and agreement
+
+**Proposed for review.** [Resolve the whole rule's pair
+type](3-32-endpoints.md) with [discovery §14](../../vectors/alg2/discovery.md#14-which-endpoints-does-the-whole-rule-need).
+Test 0 compares the whole pair with expected. Only a
+skipped operand in test 3 selects targetSigners. Removing
+that test makes the original comparison ill-typed.
+Keeping it and changing the target set can change the
+winner. No request is issued by this step.
+
+- Astra wrote a separate Python encoder from chapters 02
+  and 05. It reproduced f, a, the narrow pair and the last
+  environment of §12. Changing a's author to J changes
+  its Ref and leaves its length at 247 octets. The
+  verified self-retraction pair takes 29 + 219 + 310
+  octets. W takes 29 + 237 + 345. Across the sixteen
+  subsets the two headers each add 176 octets when
+  present and the two signer sets add 87 and 53.
+  Thus 16 × 119 + 8 × (352 + 87 + 53) = 5,840.
+- Vary the two source authors, both header presences and
+  both signer memberships. Only four of 32 cases have
+  both headers and the author's signature. Two suppress
+  and two dispute. With both headers claiming K, an
+  empty signer set and {J} both pass the second test.
+  In each case the first wins and ignores.
+- The landed ordinary evaluator on Node 24.0.0 and
+  24.14.0 agreed on all 32 outcomes and execution counts
+  and compared all sixteen rows with parameters. Astra
+  ran the last predicate separately on W's environments
+  and put a false literal in place of the skipped matching
+  leaf. The four outer tests and predicate check 44 nodes.
+  Execution takes 3 + 23 + 2 steps outside and 6 + 6 + 11
+  inside. W compares in 1 + 2 + 9 + 3 + 9 + 2 = 26
+  components. Two comparisons and the four individual
+  fields give 52 + 23 = 75. This checks the expected
+  values. Whole-rule resolution, binding and judgment
+  on those rows await the build.
+- A new pass over the caller's arrays could type different
+  syntax from the syntax that selected the fields. Keep
+  one bounded snapshot per appearance. An endpoint rule
+  must stop before any store call on the older traversal
+  until H and P have actual routes.
