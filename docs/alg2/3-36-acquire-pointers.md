@@ -1,6 +1,6 @@
 # 3.36 · Which decisions depend on this source read?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader follow one
 source answer to two different judgments? Which stores
 supplied the occurrence behind each kind of hit? When
@@ -144,7 +144,8 @@ route can seal caller-supplied evidence links.
    callbacks and phases, every hit, miss, contributor,
    use and inverse, shared handles, decisions and output
    bytes. Follow both index 2 hits to the actual stores
-   and authored positions. Reverse S, H and P separately.
+   and authored positions. Assert demand and local row
+   numbers on both paths. Reverse S, H and P separately.
    Run quotes alone. Arm routes to throw during inspection.
 
    | Count | expected W | expected W0 |
@@ -186,7 +187,9 @@ route can seal caller-supplied evidence links.
 5. Probe the following faults separately. For each pass
    one named small test alone on unchanged code, fail it
    alone on the mutant, restore from a saved copy and
-   compare. Report the failure mode.
+   compare. Report the failure mode. For the wrong slot
+   check callback order or contributor positions. The
+   two slots in §18 contain the same names.
 
    - Ask about t instead of n. Use the proof slot for
      pointers. Ask for every seed. Skip a hidden pointer

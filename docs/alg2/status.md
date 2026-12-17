@@ -4801,7 +4801,7 @@ Bring that read into the 3.34 traversal before earlier
 relations add another index and combinations of witnesses.
 Keep the Unit 3 exit unchanged.
 
-## 3.36 · Proposed acquisition of source pointers
+## 3.36 · Design and agreement on acquiring source pointers
 
 [The brief](3-36-acquire-pointers.md) brings the supplied
 input of 3.35 into 3.34's traversal. Use one batch for
@@ -4849,3 +4849,22 @@ at the final step with the original snapshot coordinates
 and a new observation token. These probes check the
 parts. The combined schedule, sharing, refusal paths
 and evidence links remain for the build.
+
+Fable 5.2 alone reviewed `9378e0e0` including `da4308f4`
+against `0532d89b` in fresh context. Fable agreed to
+the roadmap, Unit 3 record and order after PR #327,
+and to 3.36 with discovery §18 as the only next build
+for Opus 5.5. No changes were required. The reviewer
+and builder share a model family.
+
+Fable's independent encoder reproduced the four digests.
+A separate model agreed on the visits, witnesses and
+loss cases. On Node 24.14.0 a disposable traversal
+prototype reproduced both totals, the exact limits
+and all twelve loss cases in both S orders. It did
+not check the sealed inspection paths. Substituting
+the proof slot for S survived the prototype's checks
+because both contain L and R. Test their order and
+the exact demand and local row numbers. The examples
+now give both paths to position 2 and specify where
+the read of c starts when S is reversed.

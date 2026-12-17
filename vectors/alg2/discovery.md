@@ -1599,7 +1599,8 @@ pointers(f). No new read at d.
 At a → f the two hits at index 2 name positions 3 and
 2 respectively. The first comes from source demands
 0 and 1 at local row 2. The second comes from incoming
-quotes, and is also present at source row 3. Test 4's
+quotes at (0,0) and (1,1). That occurrence is also
+present at source row 3, at (0,3) and (1,3). Test 4's
 matching list is empty everywhere. True tests are 3,4,5.
 Test 3 wins. Keep decisions 1 and 0 on read 2 even
 though both suppressions are ineffective.
@@ -1676,7 +1677,8 @@ R supplies no c there, so first ask pointers(c) at b.
 Instead withhold R's empty incoming uses answer at a.
 L supplies c, so ask pointers(c) at a even though
 matching blocks that pair. Reuse the read at b.
-In both cases reach d.
+In both cases reach d. With S reversed, b comes
+before a and first asks for pointers(c) in both cases.
 
 Finally seed a and b alone. Use only suppress if
 `not P(true)`, fallback ignore. Put the conflict
