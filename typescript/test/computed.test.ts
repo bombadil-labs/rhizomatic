@@ -16,7 +16,7 @@ import { ExecutionLimit, FRACTION_BUDGET, Unimplemented, Work } from "../src/res
 import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
-import { decodeValue, encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
+import { checkValues, decodeValue, encodeValue, makeValue, ProgramType, type Value, type ValueType } from "../src/value.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import {
@@ -1281,4 +1281,43 @@ describe("small named faults", () => {
     Work.chargeFraction(m.work, FRACTION_BUDGET - m0.work.fractions + 1, 1);
     assert.throws(() => runProgram(two, args(), ["one", "two"], null, slotFor(), m), ExecutionLimit);
   });
+});
+
+test("a caller cannot seal invented steps or open an unfinished program comparison", async () => {
+  const sessions = await import("../src/internal/session.ts");
+  const decisions = await import("../src/internal/decisions.ts");
+  const demands = await import("../src/demands.ts");
+  const sequences = await import("../src/sequence.ts");
+  assert.equal("SequenceSession" in sessions || "Stepper" in decisions, false);
+  assert.equal("provideDemands" in sessions || "provideSequence" in sessions, false);
+  const impostor = Symbol("program execution");
+  const meter = new ProgramWork().demands;
+  assert.throws(() => sequences.sealProgramSequence(impostor, { entries: 73, steps: [] }), TypeError);
+  assert.throws(() => demands.programStepSealer(impostor), TypeError);
+  assert.throws(() => sessions.beginSequence(impostor, null, [], 0, 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
+  const trap = new Proxy([], { get() { assert.fail("read columns"); } });
+  assert.throws(() => decisions.startSequence(impostor, null, trap, 0, 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
+});
+
+test("a checked values type may need one more node for the empty key Set", () => {
+  // The type alone fits. Wrapping this as a genuine Value would take 65,537 nodes.
+  const row = { kind: "tuple", items: new Array(65_534).fill({ kind: "bool" }) };
+  const checked = checkValues(["values", row, []], []);
+  assert.ok(checked.ok);
+  assert.throws(() => ProgramType.ofValues(checked.values).emptySet(), ExecutionLimit);
+});
+
+test("a read checks an inferred key schema without expanding it into a new type", () => {
+  const projections = Array.from({ length: 10 }, (_, i) =>
+    decl.ins("p" + i, I_.project(i ? opd("p" + (i - 1), "rows") : opd("q"), X.tuple(X.row, X.row))));
+  const bytes = program({
+    params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
+    instructions: [...projections, decl.ins("h", I_.read("s", "body", opd("p9", "rows")))],
+    outputs: [decl.out("o", I_T, opd("q"))],
+  });
+  const meter = new ProgramWork();
+  assert.equal(refusal(checkProgram(unhex(bytes), meter)), `invalid-program ${site("instructions", 10)}`);
+  // The inferred type has 3 × 2^10 nodes. Only the explicit parameter and the
+  // bounded key schema need constructing before rejecting this unused read.
+  assert.ok(meter.value.typeNodes < 32);
 });

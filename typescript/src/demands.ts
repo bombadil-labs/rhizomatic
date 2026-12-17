@@ -31,7 +31,8 @@ import {
   type SourceRead,
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
-import { provideDemands, stepSealer } from "./internal/session.ts";
+import { requireProgramKey } from "./internal/program.ts";
+import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { BoundRule, RuleJudgment, Value } from "./value.ts";
 
@@ -64,7 +65,6 @@ export class Demands {
   }
   static {
     construct = (entries) => new Demands(sealed, entries);
-    provideDemands(construct);
     open = (demands) => {
       if (typeof demands !== "object" || demands === null || !(#entries in demands)) {
         throw new TypeError("expected Demands from compareDemands");
@@ -109,6 +109,39 @@ export interface SealedStep {
   readonly entries: readonly number[];
 }
 
+/**
+ * Seals passed steps of one call into genuine Demands. A probe use carries only the request and
+ * coverage of its entry, even after a strict use; a strict use also its response. Entries used
+ * again share one DemandEntry across steps.
+ */
+function stepSealer(): (step: StepRun) => SealedStep {
+  const probes = new Map<number, DemandEntry>();
+  const stricts = new Map<number, DemandEntry>();
+  return (step) => {
+    const cache = step.mode === "probe" ? probes : stricts;
+    const demandEntries = step.uses.map((u) => {
+      let e = cache.get(u.entry);
+      if (e === undefined) {
+        if (step.mode === "probe") e = Object.freeze({ mode: "probe", request: u.request, coverage: u.coverage });
+        else if (u.response === null) throw new Error("a strict use holds a response");
+        else e = Object.freeze({ mode: "strict", request: u.request, coverage: u.coverage, response: u.response });
+        cache.set(u.entry, e);
+      }
+      return e;
+    });
+    return Object.freeze({
+      mode: step.mode, index: step.index, keys: step.keys, names: step.names,
+      demands: construct(Object.freeze(demandEntries)), entries: Object.freeze(step.uses.map((u) => u.entry)),
+    });
+  };
+}
+
+/** Only the program runner can seal steps incrementally. */
+export function programStepSealer(key: unknown): (step: StepRun) => SealedStep {
+  requireProgramKey(key);
+  return stepSealer();
+}
+
 export type SequenceComparison =
   | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
@@ -122,7 +155,7 @@ export function compareSequence(at: bigint | null, columns: unknown, steps: unkn
   const run = runSequence(at, columns, steps, meter);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
   if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
-  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(stepSealer(construct))) };
+  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(stepSealer())) };
 }
 
 /** A passed whole discovery: its operands, names, visit order and Demands in visit order. */

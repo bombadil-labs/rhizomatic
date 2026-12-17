@@ -21,6 +21,13 @@ import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
 
+// Only execute can start a continuing comparison or seal its results. The modules that
+// check this key call the guard only at run time, never during module initialization.
+const programKey = Symbol("program execution");
+export function requireProgramKey(key: unknown): void {
+  if (key !== programKey) throw new TypeError("only program execution can use a continuing sequence");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Limits
 
@@ -785,7 +792,7 @@ function execute(
     } });
   }
   const dm = ProgramWork.demandMeter(meter);
-  const session = beginSequence(clock as bigint | null, slotColumns, demandedReads, known, dm, label, sequenceLimits);
+  const session = beginSequence(programKey, clock as bigint | null, slotColumns, demandedReads, known, dm, label, sequenceLimits);
 
   // Each marked instruction once, in declaration order, on the actual checked results.
   const runs: (InstructionRun | null)[] = new Array(n).fill(null);

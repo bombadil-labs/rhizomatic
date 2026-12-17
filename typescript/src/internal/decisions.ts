@@ -9,9 +9,10 @@ import {
 } from "../request.ts";
 import { ExecutionLimit, type Work } from "../restricted.ts";
 import {
-  DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, MAX_USES, prepareSequence, questionIndex,
+  DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, MAX_USES, prepareSequence, prepareStepwise, questionIndex,
   type Plan, type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
+import { requireProgramKey } from "./program.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import {
   citingRefs, endpointUnion, incomingPointer, incomingRefKeys, incomingTargetKeys, judgmentDisposition, MAX_NODES,
@@ -550,7 +551,7 @@ export type StepOutcome =
  * entries numbered by first use across the whole call. After a refusal, a local stop or a host
  * exception the stepper takes no further step.
  */
-export class Stepper {
+class Stepper {
   readonly #columns: SequenceColumns;
   readonly #meter: DemandsWork;
   readonly #sw: SequenceWork;
@@ -711,24 +712,23 @@ export class Stepper {
 }
 
 /**
- * A stepper over already checked columns (docs/alg2/3-40-computed-reads.md). The caller has
- * reserved `reserved` logical uses. Only the collision tests supply a label, which files bodies at
- * a symbolic address in the continuing identity comparison only; such a caller returns no handle.
- * Only the limit tests supply lower limits.
+ * Snapshot the limits and the whole slot before the first program request. Only the program
+ * runner may continue a comparison across steps. It discards all handles on symbolic runs.
  */
 export function startSequence(
-  columns: SequenceColumns,
-  meter: DemandsWork,
+  key: unknown,
+  at: bigint | null,
+  columns: readonly unknown[],
+  count: number,
   reserved: number,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
-): Stepper {
-  return Stepper.start(columns, meter, label, sequenceBounds(limits), reserved);
-}
-
-/** The checked private limits, for a caller that reserves uses before reading columns. */
-export function sequenceUseLimit(limits: SequenceLimits): number {
-  return sequenceBounds(limits).uses;
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  limits: SequenceLimits,
+) {
+  requireProgramKey(key);
+  const bounds = sequenceBounds(limits);
+  const prepared = prepareStepwise(at, columns, count, reserved, meter, bounds.uses);
+  return { names: prepared.names, stepper: Stepper.start(prepared, meter, label, bounds, reserved) };
 }
 
 /**

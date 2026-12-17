@@ -3149,7 +3149,9 @@ export class ProgramType {
    * (docs/alg2/3-40-computed-reads.md). Null for a type other than Set.
    */
   emptySet(): Value | null {
-    return this.#type.k === SET ? construct(this.#type, EMPTY_SET) : null;
+    if (this.#type.k !== SET) return null;
+    resultLimit(typeNodes(this.#type) + 1); // Include the payload even for a zero-row values item.
+    return construct(this.#type, EMPTY_SET);
   }
 
   inspect(): ValueType { return showType(this.#type); }

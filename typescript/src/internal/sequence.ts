@@ -154,7 +154,7 @@ export interface SequenceColumns {
  * Every column in array order as in 3.24, each length, field and own entry read once. Only a
  * column in `answering` is asked for its answer function. Then the names must be distinct.
  */
-export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, meter: DemandsWork): SequenceColumns {
+function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, meter: DemandsWork): SequenceColumns {
   const sw = DemandsWork.sequenceMeter(meter);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   const requests = new RequestWork(vw);
