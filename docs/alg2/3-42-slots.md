@@ -1,6 +1,6 @@
 # 3.42 · When does a second slot need another answer?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Give the runner
 the four source slots of the handoff. Why can one answer
 from M serve two slots? When is A's empty answer essential,
@@ -51,7 +51,8 @@ and [3.41](3-41-calls.md). Keep the fixed
    previous run entry on zero or one root slot, even
    when a child has several. Preserve its binding faults.
    Stop locally with Unimplemented for a multi-slot root
-   given only the old shorthand.
+   given only the old shorthand. Do so after checking
+   for unresolved imports and before binding.
 4. The caller fixes generation 2, preview.1 and a common
    clock. It has established each component's scope,
    coordinates, trust and routes, resolved any external
@@ -73,8 +74,11 @@ and [3.41](3-41-calls.md). Keep the fixed
    invalid-binding at the slot. A safe integer outside
    the table names an undefined column. A malformed
    host shape or leaf other than a safe integer throws
-   TypeError.
-6. Keep 09 §4 order. With well-shaped inputs an unknown
+   TypeError. Treat negative zero as position 0 and
+   report it as 0 on inspection.
+6. Snapshot and shape-check every assignment before
+   deciding any binding fault. Keep 09 §4 order.
+   With well-shaped inputs an unknown
    assignment name, excess argument or invalid selection
    fails at root. Check parameters in declaration order,
    then root slots in declaration order, including unused
@@ -196,6 +200,8 @@ and [3.41](3-41-calls.md). Keep the fixed
    pointers step with no questions on a completed miss.
    Share one caller slot across two child slots. Swap
    mappings through two levels with nonlexical names.
+   Read in the middle program too, so the second swap
+   cannot hide an error in the first.
    Include a no-read child and repeat a direct parent
    read in a child. Change qualification across slots.
    Exercise the [3.41 conflict](3-41-calls.md#evidence-for-merge)
@@ -205,7 +211,8 @@ and [3.41](3-41-calls.md). Keep the fixed
 4. Check a wrong second interface, later slot collision,
    malformed, missing, extra, repeated, reversed and
    out-of-scope mappings, an unknown read slot and all
-   on an indexed slot. Check the in-scope [binding faults](../../vectors/alg2/programs.md#4-authority-across-calls)
+   on an indexed slot. Try a case binder that repeats
+   the second slot's name. Check the in-scope [binding faults](../../vectors/alg2/programs.md#4-authority-across-calls)
    and their precedence, including duplicate assignments,
    bad later branches, an unused slot, a shared subtree,
    a cycle and the zero-slot case. Check own entries,
@@ -213,7 +220,10 @@ and [3.41](3-41-calls.md). Keep the fixed
    forged handles and meters, bad positions, changed
    inspection copies, nested runs and rebinding on one
    meter. Include an unused column whose answer getter
-   throws and a malformed last column.
+   throws and a malformed last column. Check negative
+   zero, a malformed later union with an earlier missing
+   argument and the old shorthand on a multi-slot root
+   with and without unresolved imports.
 5. Check exact fits and the first excess for the new
    limits, including 64 slots in an interface and body.
    Use lowered limits for small probes. With empty keys

@@ -5596,7 +5596,7 @@ on the wider binding cannot answer for a narrower scope.
 Keep the remaining handoff operations and the Unit 3 exit
 in the [roadmap](../../ALG2.md#unit-3).
 
-## 3.42 · Proposed sharing across indexed slots
+## 3.42 · Design and agreement on sharing across indexed slots
 
 The [next brief](3-42-slots.md) uses the exact four slot
 declarations of One and Two. Its [two calls](../../vectors/alg2/program-bytes.md#10-one-store-in-two-slots)
@@ -5646,3 +5646,20 @@ to need A's answer about b.
   programs, validate unions or exercise the proposed
   inspection links. The instruction and operand counts
   above are hand derivations.
+
+**Agreement.** Fable 5.2 alone reviewed `47f9742d` and
+`57a0e5fe` against `c8ad4aca` in fresh context and agreed
+to the roadmap, order and brief. A separate encoder
+reproduced §10. A disposable runner with already flattened
+slots reproduced the two calls, the split holdings, the
+81 assignments in each order and the two-name contradiction
+at 1/0. Union validation, ownership and inspection remain
+for the build. The reviewer and Opus 5.5 share a model
+family.
+
+We took all five optional suggestions. Check the old
+shorthand after unresolved imports and before binding.
+Check assignment shapes before deciding binding faults.
+Inspect position zero consistently even for negative zero.
+Read in the middle of two swaps and exercise a binder
+that collides with the second slot.
