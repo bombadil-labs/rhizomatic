@@ -5967,3 +5967,76 @@ export function judgmentPair(judgment: RuleJudgment): Value {
 export function judgmentRule(judgment: RuleJudgment): BoundRule {
   return openJudgment(judgment).rule;
 }
+
+// ---------------------------------------------------------------------------------------------
+// One rule during exploration (docs/alg2/3-31-follow.md). A correction borrows the Pointer payloads
+// of its checked incoming rows and judges each pair with one allowance for the whole instruction.
+// The rows were checked against their bodies (3.19), so each group already has the 3.30 shape: one
+// source, target Ref(t), a nonempty role, None or nonempty context and a position below the body
+// ceiling. The caller supplies one row per distinct position in increasing order. Nothing here
+// decodes, copies a payload or validates the group again.
+
+/** A borrowed Pointer payload of a checked incoming response row. Opaque outside this module. */
+export type BorrowedPointer = { readonly __borrowedPointer: never };
+/** One allowance of steps, comparison components and arithmetic units for all judgments of a call. */
+export type RuleAllowance = { readonly __ruleAllowance: never };
+
+/** What exploration needs from a bound rule, read once: whether any test matches, and the fallback. */
+export interface RuleStatics {
+  readonly matching: boolean;
+  readonly fallback: RuleDisposition;
+}
+
+/** The static requirements of a bound rule. TypeError for anything but a BoundRule. */
+export function boundStatics(rule: unknown): RuleStatics {
+  const plan = openBound(rule).plan;
+  return Object.freeze({ matching: plan.base[plan.base.length - 1]! > 0, fallback: plan.fallback });
+}
+
+/** A fresh allowance for one call under lowered private limits. TypeError for anything else. */
+export function ruleAllowance(limits: unknown): RuleAllowance {
+  return ruleBudget(limits) as unknown as RuleAllowance;
+}
+
+/** The Pointer payloads of a checked incoming response by local row, borrowed, not copied. */
+export function incomingPointers(response: Value, meter: ValueWork): readonly BorrowedPointer[] {
+  const s = open(response);
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  if (!isIncomingResponse(meter, s.type)) throw new TypeError("expected a Set of {key, value Pointer}");
+  return (s.payload as readonly (readonly P[])[]).map((row) => row[1] as unknown as BorrowedPointer);
+}
+
+/**
+ * Judges one pair on borrowed rows under the call's shared allowance. The pair is the source and
+ * Ref target of the first entry. Each entry counts once. A stop throws ExecutionLimit and the
+ * allowance stays spent.
+ */
+export function judgeBorrowed(
+  rule: BoundRule,
+  group: readonly BorrowedPointer[],
+  meter: RuleWork,
+  allowance: RuleAllowance,
+): RuleJudgment {
+  const bound = openBound(rule);
+  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  if (group.length === 0) throw new Error("a witnessed pair has at least one occurrence");
+  const payloads = group as unknown as readonly (readonly P[])[];
+  const first = payloads[0]!;
+  const pairPayload: P = Object.freeze<P[]>([first[2]!, (first[4] as Tgt).p]);
+  const values: Value[] = [];
+  for (const p of payloads) {
+    RuleWork.entry(meter);
+    values.push(construct(POINTER_TY, p));
+  }
+  const budget = allowance as unknown as RunBudget;
+  const { outcomes, winner, hits } = judge(bound.plan, bound.params, pairPayload, payloads, meter, budget);
+  return makeJudgment(Object.freeze({
+    bound, rule, pair: construct(PAIR_TY, pairPayload), group: Object.freeze(values), outcomes, winner, hits,
+  }));
+}
+
+/** The selected disposition of a judgment, without copying its tests. */
+export function judgmentDisposition(judgment: RuleJudgment): RuleDisposition {
+  const j = openJudgment(judgment);
+  return j.winner < 0 ? j.bound.plan.fallback : j.bound.plan.dispositions[j.winner]!;
+}

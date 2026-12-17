@@ -13,7 +13,11 @@ import {
   type Plan, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import { citingRefs, incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs, ValueWork, type Value } from "../value.ts";
+import {
+  boundStatics, citingRefs, incomingPointers, incomingRefKeys, incomingTargetKeys, judgeBorrowed, judgmentDisposition, pointersKeys,
+  RULE_LIMITS, ruleAllowance, seedRefs, ValueWork,
+  type BorrowedPointer, type BoundRule, type RuleAllowance, type RuleJudgment, type RuleStatics, type Value,
+} from "../value.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, sortPositions } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { CorrectWork } from "./correct-work.ts";
@@ -1033,6 +1037,10 @@ export type CorrectionRun =
     readonly visits: readonly DiscoveryVisit[];
     /** Pairs in order of first encounter: visit order, then demand order, then local row order. */
     readonly pairs: readonly CorrectionPair[];
+    /** Under a bound rule the rule, and by pair its judgment and selected disposition; otherwise null. */
+    readonly rule: BoundRule | null;
+    readonly judgments: readonly RuleJudgment[] | null;
+    readonly dispositions: readonly Fallback[] | null;
   }
   | { readonly outcome: Failure };
 
@@ -1139,5 +1147,152 @@ export function runCorrect(
       links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
     });
   });
-  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done) };
+  return {
+    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done),
+    rule: null, judgments: null, dispositions: null,
+  };
+}
+
+// Correction under a bound rule (3.31): the same queue, demands, checks and passes, judging each
+// pair once with the 3.30 evaluator.
+
+/** A pair of one visit under a bound rule, before its positions are sorted. */
+interface FollowGroup {
+  readonly source: Uint8Array;
+  /** Authored position to its index in `found`. */
+  readonly index: Map<number, number>;
+  /** Distinct positions in order of first encounter. */
+  readonly found: number[];
+  /** By found index, the (demand, local row) links in demand then row order. */
+  readonly links: number[][];
+  /** By found index, the borrowed Pointer of its first row. */
+  readonly pointers: BorrowedPointer[];
+}
+
+/** The rule state of one call: the handle, what it needs, its meter and one shared allowance. */
+interface Rules {
+  readonly rule: BoundRule;
+  readonly statics: RuleStatics;
+  readonly allowance: RuleAllowance;
+  readonly judgments: RuleJudgment[];
+  readonly dispositions: Fallback[];
+}
+
+/**
+ * One visit under a bound rule (3.31 §§2–5). With a matching form anywhere, a single failed request
+ * at this target blocks the visit: no grouping, sort, judgment or new edge. Otherwise group the rows
+ * of the individually valid responses by source in first encounter order, one Pointer per distinct
+ * authored position, every (demand, local row) kept. Sort every group, then judge each once in
+ * encounter order. Dispute and suppress offer the source to the queue; ignore never does.
+ */
+function followPairs(
+  x: Traverse, cw: CorrectWork, rules: Rules, visit: number, base: number, positions: readonly Position[], frontier: Frontier,
+  pairs: CorrectionPair[],
+): void {
+  if (rules.statics.matching) {
+    for (const p of positions) {
+      if (p.response === null || !p.response.ok) {
+        CorrectWork.block(cw);
+        return;
+      }
+    }
+  }
+  const vw = ResponseWork.valueMeter(x.rw);
+  const index = new Map<string, number>(); // this visit's groups by source; t is the visit
+  const groups: FollowGroup[] = [];
+  for (let d = 0; d < positions.length; d += 1) {
+    const p = positions[d]!;
+    if (p.response === null || !p.response.ok) continue;
+    const state = openResponse(p.response.response);
+    const rows = state.rows;
+    DiscoverWork.receive(x.dw, rows.length);
+    let borrowed: readonly BorrowedPointer[] | null = null;
+    for (let row = 0; row < rows.length; row += 1) {
+      const kept = rows[row]!;
+      const at = kept.position;
+      if (at === null) throw new Error("an incoming row keeps its verified position");
+      const ref = state.bodies[kept.body]!.ref;
+      const key = latin1(ref);
+      let e = index.get(key);
+      if (e === undefined) {
+        e = groups.length;
+        index.set(key, e);
+        groups.push({ source: new Uint8Array(ref), index: new Map(), found: [], links: [], pointers: [] });
+      }
+      const g = groups[e]!;
+      let o = g.index.get(at);
+      if (o === undefined) {
+        o = g.found.length;
+        g.index.set(at, o);
+        g.found.push(at);
+        g.links.push([]);
+        borrowed ??= incomingPointers(state.value, vw);
+        g.pointers.push(borrowed[row]!);
+        CorrectWork.occurrence(cw);
+      }
+      g.links[o]!.push(base + d, row);
+      CorrectWork.link(cw);
+    }
+  }
+  // Sort every eligible group once, then judge in encounter order.
+  const sorted = groups.map((g) => sortPositions(g.found, x.dw));
+  const meter = CorrectWork.ruleMeter(cw);
+  for (let e = 0; e < groups.length; e += 1) {
+    const g = groups[e]!;
+    const order = sorted[e]!;
+    const at = order.map((z) => g.index.get(z)!);
+    const judgment = judgeBorrowed(rules.rule, at.map((o) => g.pointers[o]!), meter, rules.allowance);
+    CorrectWork.judgment(cw);
+    const disposition = judgmentDisposition(judgment);
+    const follow = disposition !== "ignore";
+    CorrectWork.pair(cw, follow);
+    rules.judgments.push(judgment);
+    rules.dispositions.push(disposition);
+    pairs.push(Object.freeze({
+      visit, source: g.source, positions: Object.freeze(order), links: Object.freeze(at.map((o) => Object.freeze(g.links[o]!))),
+    }));
+    // Decide once; never wait for standing to choose the next request.
+    if (follow) frontier.encounter(g.source);
+  }
+}
+
+/**
+ * The run (3.31 §§1–5): correct under a bound 3.30 rule over one strict slot. The rule handle is
+ * checked before anything else, then the preflight of discover. Labels and lower limits as in
+ * runCorrect; only private tests lower the rule allowance. Standing is not judged here.
+ */
+export function runFollow(
+  seeds: unknown,
+  roles: unknown,
+  rule: unknown,
+  at: unknown,
+  slot: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: Limits = LIMITS,
+  ruleLimits: unknown = RULE_LIMITS,
+): CorrectionRun | { readonly outcome: "passed" } {
+  const statics = boundStatics(rule);
+  const allowance = ruleAllowance(ruleLimits);
+  const bounds = boundsOf(limits);
+  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds), "whole",
+    (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
+  const cw = DemandsWork.correctMeter(meter);
+  CorrectWork.call(cw);
+  CorrectWork.ruleCall(cw);
+  const rules: Rules = { rule: rule as BoundRule, statics, allowance, judgments: [], dispositions: [] };
+  const pairs: CorrectionPair[] = [];
+  const x = traverseOf(plan, meter, label);
+  const result = walkWhole(plan, x, (step, positions, frontier, visit) => {
+    followPairs(step, cw, rules, visit, visit * plan.r * plan.c, positions, frontier, pairs);
+  });
+  if (result.outcome !== "passed") {
+    CorrectWork.refuse(cw);
+    return result;
+  }
+  if (label !== null) return { outcome: "passed" };
+  return {
+    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(pairs),
+    rule: rules.rule, judgments: Object.freeze(rules.judgments), dispositions: Object.freeze(rules.dispositions),
+  };
 }

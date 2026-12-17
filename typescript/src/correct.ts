@@ -36,6 +36,23 @@
 // and to its occurrence within that group. Follow a link with demandAt and rowEvidence to q, the
 // receipt evidence, the containing body and the authored position. Every lookup is by index.
 //
+// correctByRule (docs/alg2/3-31-follow.md) takes a bound 3.30 rule in place of the fallback and
+// checks that handle before the slot. Same queue, demands, reservations, passes and refusals. At
+// each target t, after the identity check of the visit, the rows of the individually valid
+// responses form one group per source n in first encounter order: one borrowed Pointer per
+// distinct authored position, every (demand, local row) kept. If any test of the rule has a
+// matching form, one failed request at t blocks the visit: no grouping, sort, judgment or edge,
+// and the run later refuses. A rule without one judges every witnessed pair despite a failed
+// sibling. Every group is sorted once, then each pair is judged once in encounter order by the
+// 3.30 evaluator, the same rule at every depth; dispute and suppress offer n to the queue. Standing
+// uses each selected disposition. The run also keeps the rule and, by decisions row, the exact
+// judgment: its group index x is occurrence x of that row. A constant call keeps null for both.
+// One allowance of 1,048,576 steps, comparison components and arithmetic units covers every
+// judgment of one call, nested calls included; judgments are counted on the CorrectWork's own
+// RuleWork. Outside the meters: per pair a 32-octet source copy, a position map, the open link
+// lists, the borrowed Pointer list, the sort's two arrays, one Pointer Value wrapper per entry and
+// one pair Value; per response with a new position one array of borrowed row payloads.
+//
 // Work: the traversal and its checks are discover's, counted on a separate DiscoverWork; pairs,
 // occurrences, links, the join to the decisions rows and retained positions on the CorrectWork;
 // standing on its own StandingWork over the shared ValueWork. Apart from those checks and standing,
@@ -45,13 +62,13 @@
 // of the per-visit pair index and of the join, the groups supplied to standing and the two Refs
 // that standingDecision copies for each decisions row during the join.
 
-import { compareCorrection, demandAt, demandCount, DemandsWork, type Demands } from "./demands.ts";
+import { compareCorrection, compareFollow, demandAt, demandCount, DemandsWork, type CorrectionComparison, type Demands } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
 import { CorrectWork } from "./internal/correct-work.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { standingDecision, standing, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";
-import { setSize, type Value } from "./value.ts";
+import { setSize, type BoundRule, type RuleJudgment, type Value } from "./value.ts";
 import type { Contribution } from "./discover.ts";
 
 export { CorrectWork } from "./internal/correct-work.ts";
@@ -61,6 +78,10 @@ interface State {
   readonly candidates: Value;
   readonly roles: Value;
   readonly fallback: Fallback;
+  /** The bound rule of a 3.31 call, null for a constant call. */
+  readonly rule: BoundRule | null;
+  /** By pair, the retained 3.30 judgment of a 3.31 call; null for a constant call. */
+  readonly judgments: readonly RuleJudgment[] | null;
   readonly names: readonly string[];
   readonly visits: readonly Uint8Array[];
   readonly roleCount: number;
@@ -92,7 +113,10 @@ interface State {
 export interface CorrectionFields {
   readonly candidates: Value;
   readonly roles: Value;
+  /** The constant fallback, or the declared fallback of the bound rule. */
   readonly fallback: Fallback;
+  /** The bound rule of correctByRule, even with no decisions; null for a constant call. */
+  readonly rule: BoundRule | null;
   /** The component names in slot order. */
   readonly names: string[];
   /** The checked strict demands in visit order: follow a demand with demandAt. */
@@ -176,7 +200,35 @@ export function correct(
   slot: readonly Column[],
   meter: DemandsWork = new DemandsWork(),
 ): CorrectionResult {
-  const compared = compareCorrection(candidates, roles, fallback, at, slot, meter);
+  return finish(compareCorrection(candidates, roles, fallback, at, slot, meter), meter);
+}
+
+/**
+ * Corrects D under a bound 3.30 rule (docs/alg2/3-31-follow.md): the same arguments as correct with
+ * the rule in place of the fallback. The handle is checked before the slot is read, even with empty
+ * D or roles. The same queue, demands, checks and passes as correct. At each target the rows of the
+ * individually valid responses form one group per source in first encounter order, one Pointer per
+ * distinct authored position in numeric order. If any test has a matching form, a single failed
+ * request at the target blocks the visit: no judgment and no new edge there, and the run refuses
+ * later. Otherwise each pair is judged once, in encounter order, with the same rule at every depth;
+ * dispute and suppress offer the source to the queue. Standing uses each selected disposition. One
+ * allowance of steps, comparison components and arithmetic units covers every judgment of the call.
+ * A passed run also keeps the rule and, by decisions row, the exact judgment, whose group index is
+ * the occurrence index of correctionOccurrences and correctionRow.
+ */
+export function correctByRule(
+  candidates: Value,
+  roles: Value,
+  rule: BoundRule,
+  at: bigint | null,
+  slot: readonly Column[],
+  meter: DemandsWork = new DemandsWork(),
+): CorrectionResult {
+  return finish(compareFollow(candidates, roles, rule, at, slot, meter), meter);
+}
+
+/** Links, standing and the sealed run of a passed traversal, shared by both entry points. */
+function finish(compared: CorrectionComparison, meter: DemandsWork): CorrectionResult {
   if (!compared.ok) return compared;
   const k = compared.correction;
   const cw = DemandsWork.correctMeter(meter);
@@ -235,7 +287,11 @@ export function correct(
   // One local group per reached target, empty at leaves; the source of each pair in encounter order.
   const groups = new Map<string, DecidedPair[]>();
   for (const ref of k.visits) groups.set(latin1(ref), []);
-  for (const pair of pairs) groups.get(latin1(k.visits[pair.visit]!))!.push({ source: pair.source, disposition: k.fallback });
+  for (let e = 0; e < P; e += 1) {
+    const pair = pairs[e]!;
+    const disposition = k.dispositions === null ? k.fallback : k.dispositions[e]!;
+    groups.get(latin1(k.visits[pair.visit]!))!.push({ source: pair.source, disposition });
+  }
   const lookup = (target: Uint8Array): readonly DecidedPair[] => {
     CorrectWork.groups(cw, 1);
     const g = groups.get(latin1(target));
@@ -271,11 +327,14 @@ export function correct(
   // Per visit a Ref; per component a name reference; per demand a size; misses; row bounds; per pair its row,
   // its bounds and per row its pair; per occurrence its position, pair and bounds; two per link and
   // one occurrence per received row.
-  CorrectWork.retain(cw, v + c + count + missCount + (count + 1) + P + (P + 1) + P + O + O + (O + 1) + 2 * L + L);
+  // Under a bound rule also the rule and one judgment per pair.
+  const ruled = k.rule === null ? 0 : 1 + P;
+  CorrectWork.retain(cw, v + c + count + missCount + (count + 1) + P + (P + 1) + P + O + O + (O + 1) + 2 * L + L + ruled);
   return {
     ok: true,
     run: construct(Object.freeze({
-      candidates: k.seeds, roles: k.roles, fallback: k.fallback, names: k.names, visits: k.visits, roleCount: r, components: c,
+      candidates: k.seeds, roles: k.roles, fallback: k.fallback, rule: k.rule, judgments: k.judgments,
+      names: k.names, visits: k.visits, roleCount: r, components: c,
       demands: k.demands, standing: run, sizes, misses, rowStart, rowOcc, pairRow, rowPair, occStart, occPos, occPair, linkStart,
       linkDemand, linkRow,
     })),
@@ -296,6 +355,7 @@ export function inspectCorrection(run: Correction): CorrectionFields {
     candidates: s.candidates,
     roles: s.roles,
     fallback: s.fallback,
+    rule: s.rule,
     names: s.names.slice(),
     demands: s.demands,
     standing: s.standing,
@@ -368,4 +428,15 @@ export function correctionRow(run: Correction, demand: number, row: number): Cor
   const o = s.rowOcc[s.rowStart[d]! + x]!;
   const e = s.occPair[o]!;
   return Object.freeze({ decision: s.pairRow[e]!, occurrence: o - s.occStart[e]!, position: s.occPos[o]! });
+}
+
+/**
+ * The retained 3.30 judgment of a decisions row under a bound rule, with its pair, group, test
+ * Bools, winner and witnesses: inspect it with ./value.ts. Group index x is occurrence x of the
+ * same row. Null at every valid row of a constant call. A bad position throws RangeError.
+ */
+export function correctionJudgment(run: Correction, decision: number): RuleJudgment | null {
+  const s = open(run);
+  const e = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
+  return s.judgments === null ? null : s.judgments[e]!;
 }
