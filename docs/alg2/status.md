@@ -5712,7 +5712,7 @@ wider scope, so check that disclosure independently.
 Keep the remaining handoff operations and Unit 3 exit
 in the [roadmap](../../ALG2.md#unit-3).
 
-## 3.43 · Proposed restrictions and disclosure checks
+## 3.43 · Design and agreement on restrictions and disclosure checks
 
 The [next brief](3-43-restrictions.md) uses
 [Window](../../vectors/alg2/program-bytes.md#11-which-keys-may-reach-a-narrower-store).
@@ -5758,3 +5758,24 @@ n. Denying it also blocks a selection that skips the call.
   landed runner with known bindings. The new authority
   checks, rejection order, ownership and inspection
   still need implementation and review.
+
+**Agreement.** Fable 5.2 alone reviewed `0631917f` and
+`e569a8d3` against `b3018165` in fresh context. Fable
+agreed to the roadmap and order and required an evidence
+change for the brief. We adopted it as sufficient without
+another round. Opus 5.5 and Fable share a model family.
+
+A lookup keyed only by site could approve (A,M) while
+the runner used D. Require the exact inputs of all twenty
+decisions in order, including the restricted columns,
+immediate parent positions and effective read slots.
+Test each mismatch on its own. Fable's independent encoder
+and binding model reproduced §11. A separate scratch
+runner with supplied lists reproduced the 512 outcomes.
+
+We also clarified empty argument lists, column identity
+during decisions and the limit of the one-name table.
+A history prefix here costs 39 octets. The two M to D
+comparisons each charge 39 + 39 + 4, so 164 fits and
+163 stops. Explicit batch permissions remain open for
+the later work on batch reads. Neither handoff uses them.

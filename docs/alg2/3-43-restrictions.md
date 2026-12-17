@@ -1,6 +1,6 @@
 # 3.43 · What may a child learn?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Check declared
 access before running a pinned program. Which parent
 component authorized a narrower read? Can the child learn
@@ -73,6 +73,8 @@ their existing callers with established permissions.
    preflight before calling any source route. The new
    entry may check column metadata before binding and
    defer checking route fields until after binding.
+   Keep the column objects whose metadata was checked.
+   Never fetch them again from the supplied table.
 5. The caller supplies decisions already established
    for this exact run, including the chosen material,
    inputs, scopes, trust choices, order and flows.
@@ -119,7 +121,8 @@ rights follow from this entry.
    Visit instructions in order. At each call require
    one decision covering disclosure of **all** arguments,
    including unused parameters, computed relations and
-   value expressions. A denial belongs to that call.
+   value expressions. Require the decision even for
+   a call with no arguments. A denial belongs to that call.
    Then check the child there before the next sibling.
    At each read require one decision covering the flow
    of its keys to **every** component, including keys
@@ -223,6 +226,11 @@ rights follow from this entry.
 1. Derive §11 before using the witness. Reproduce all
    bytes and the entire table. Check original alone,
    limited alone and both orders of both outputs.
+   Record the input of every decision. Compare all
+   twenty in order with a hand-derived list of kind,
+   call path, ordinal, effective columns and parent
+   positions. Make one lookup permit only those exact
+   inputs. Check the effective local slot at each read.
    Trace entry 5 both ways through the two derivations
    and the argument containing b through both calls.
    Original alone binds the same four declared instances
@@ -240,6 +248,8 @@ rights follow from this entry.
    |---|---:|
    | Programs / declared instances / entered instances | 3 / 4 / 4 |
    | Execution / slot / argument / key decisions | 1 / 11 / 3 / 5 |
+   | Restrictions / path ordinals / retained members | 3 / 4 / 3 |
+   | Trust octets over five columns / comparison octets | 10 / 164 |
    | Checked / executed expression occurrences | 4 / 10 |
    | Instructions executed / operand rows | 11 / 20 |
    | Reads / summed widths / uses | 5 / 6 / 11 |
@@ -252,7 +262,12 @@ rights follow from this entry.
    including Inspect's undemanded pointers key, Echo's
    unused argument, an unauthorized combination, missing
    time mode, override, independent miss and absent child
-   coverage. Deny the value argument of a [policy call](../../vectors/alg2/program-bytes.md#9-the-same-policy-at-two-call-sites).
+   coverage. Two columns defining Lab differently are
+   host misuse in 3.42. For the child slot refusal use
+   [i,j] with j the parent column itself. Distinguish
+   this case from the same-name boundary change in §4,
+   which the table cannot represent.
+   Deny the value argument of a [policy call](../../vectors/alg2/program-bytes.md#9-the-same-policy-at-two-call-sites).
    Check [invocation E](../../vectors/alg2/invocations.md#2-pass-one-narrowed-source)
    at the binding level with no reads. Include revision
    drift, inherited trust, no-op retention and the
@@ -276,12 +291,14 @@ rights follow from this entry.
    earlier replies and arrays, altered decision inputs,
    byte views, exceptions, forged handles and meters,
    invalid positions, re-entry, reuse and fresh inspection
-   copies. Arm all decision and data functions during
-   inspection, including the older accessors. Check exact
-   fits and one over with lowered bounds for each new
-   limit. Mix known and computed keys across calls with
-   a width reduced by a restriction. Preserve the old
-   preflight and limits on earlier entries.
+   copies. Replace a table entry during a decision and
+   require the original column's route. Arm all decision
+   and data functions during inspection, including the
+   older accessors. Check exact fits and one over with
+   lowered bounds for each new limit. Mix known and
+   computed keys across calls with a width reduced by
+   a restriction. Preserve the old preflight and limits
+   on earlier entries.
 5. Give each fault a small named test. Run it alone green
    then alone red on a disposable mutant. Restore from
    a saved copy and byte-compare each time.
@@ -295,6 +312,9 @@ rights follow from this entry.
      alone. Ignore a changed revision or trust choice
      (test each). Append the parent's cutoffs. Discard
      the chosen parent. Pass an unapproved combination.
+   - Give a slot decision the columns or positions from
+     before its restriction. Test each fault separately.
+     Give a key decision the caller's slot.
    - Filter the argument by the child's boundary. Ask a
      store before a later denial. Borrow a parent's
      coverage. Reuse one site's permission at another.
