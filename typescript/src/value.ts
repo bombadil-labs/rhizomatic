@@ -3128,6 +3128,11 @@ export class ProgramType {
     return new ProgramType(programTypeToken, open(value).type);
   }
 
+  static ofValues(values: CheckedValues): ProgramType {
+    // As in 3.9, room for the result and its Set payload node is checked when the item runs.
+    return new ProgramType(programTypeToken, openValues(values).result);
+  }
+
   static ofOperation(operation: CheckedOperation): ProgramType {
     const type = openOperation(operation).result;
     resultLimit(typeNodes(type) + 1); // Even the empty result needs its Set node.
@@ -3136,6 +3141,17 @@ export class ProgramType {
 
   matches(value: Value, meter: ValueWork): boolean {
     return typeEqual(meter, this.#type, open(value).type);
+  }
+
+  /**
+   * The empty Set of this checked Set type, sharing the checked tree: no expansion, whatever the
+   * size of the type. A key schema test on it compares against the bounded index schemas only
+   * (docs/alg2/3-40-computed-reads.md). Null for a type other than Set.
+   */
+  emptySet(): Value | null {
+    if (this.#type.k !== SET) return null;
+    resultLimit(typeNodes(this.#type) + 1); // Include the payload even for a zero-row values item.
+    return construct(this.#type, EMPTY_SET);
   }
 
   inspect(): ValueType { return showType(this.#type); }
@@ -3191,6 +3207,22 @@ export function operationParameters(operation: CheckedOperation, meter: Expressi
   }
   const out: string[] = [];
   for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(op.decls.names[i]!);
+  return out;
+}
+
+/** The distinct value parameter names a checked values item reads, in Text order. */
+export function valuesParameters(values: CheckedValues, meter: ExpressionWork): string[] {
+  const vals = openValues(values);
+  const seen = new Uint8Array(vals.decls.names.length);
+  const stack: Node[] = [...vals.roots];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    ExpressionWork.lookup(meter);
+    if (n.op === X_PARAM) seen[n.at] = 1;
+    for (const k of n.kids) stack.push(k);
+  }
+  const out: string[] = [];
+  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(vals.decls.names[i]!);
   return out;
 }
 
@@ -4118,9 +4150,34 @@ export function checkValues(
   meter: ExpressionWork = new ExpressionWork(),
 ): CheckValuesResult {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  return checkValuesIn(item, parameters, meter, undefined);
+}
+
+/**
+ * checkValues for one values instruction of a program (docs/alg2/3-40-computed-reads.md). Only
+ * value parameters are declared: no relation operand supplies a row. The row type R and every
+ * embedded literal and type item stay in the decoded tree until the checker reaches them, and
+ * a binder must also avoid the whole local namespace, as for checkProgramOperation.
+ */
+export function checkProgramValues(
+  item: unknown,
+  parameters: readonly ProgramDeclaration[],
+  context: ProgramContext,
+  meter: ExpressionWork,
+): CheckValuesResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  return checkValuesIn(item, parameters, meter, openContext(context));
+}
+
+function checkValuesIn(
+  item: unknown,
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
+  meter: ExpressionWork,
+  context: ProgramState | undefined,
+): CheckValuesResult {
   const b = new Build(ExpressionWork.valueMeter(meter));
   try {
-    const decls = declarations(b, meter, parameters);
+    const decls = declarations(b, meter, parameters, context !== undefined);
     if (!Array.isArray(item)) throw new Invalid();
     const length: number = item.length;
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
@@ -4132,7 +4189,13 @@ export function checkValues(
       throw new Invalid();
     }
     if (length !== 3) throw new Invalid();
-    const row = checkType(b, item[1], 1);
+    let rowInput: unknown = item[1];
+    if (context !== undefined) {
+      // A program supplies the type item itself, read under the strict wire rules.
+      rowInput = context.type(rowInput);
+      if (rowInput === null) throw new Invalid();
+    }
+    const row = checkType(b, rowInput, 1);
     ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
     if (!isRowType(row)) throw new Invalid();
     const result: Ty = Object.freeze({ k: SET, of: row });
@@ -4143,6 +4206,7 @@ export function checkValues(
     const count: number = rows.length;
     // One allowance of occurrences, visits and supplied type nodes for the whole sequence.
     const c = new Compile(b, meter, undefined, decls);
+    c.context = context;
     c.requireOccurrences(count);
     const roots: Node[] = [];
     for (let i = 0; i < count; i += 1) {

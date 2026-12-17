@@ -31,6 +31,7 @@
 
 import { compareSequence, type Demands, DemandsWork } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
+import { requireProgramKey } from "./internal/program.ts";
 import type { SequenceStep } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";
@@ -88,6 +89,12 @@ export class Sequence {
       return (sequence as Sequence).#state;
     };
   }
+}
+
+/** A program reaches this point only after every demanded instruction has passed. */
+export function sealProgramSequence(key: unknown, state: State): Sequence {
+  requireProgramKey(key);
+  return construct(state);
 }
 
 export function isSequence(x: unknown): x is Sequence {

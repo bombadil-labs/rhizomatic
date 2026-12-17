@@ -1,21 +1,32 @@
 // Check and run one pinned program from its bytes (spec/alg2/09-programs.md, 11-program-bytes.md
-// §§1–3 and 6) under the local policy of docs/alg2/3-39-policy.md. ../program.ts holds the public
-// entry points. The inspection functions live with the private state so no export can expose
-// a plan's mutable bytes or indexes. Only tests lower the limits.
+// §§1–3 and 6) under the local policies of docs/alg2/3-39-policy.md and 3-40-computed-reads.md.
+// ../program.ts holds the public entry points. The inspection functions live with the private
+// state so no export can expose a plan's mutable bytes or indexes. Only tests lower the limits
+// or run a symbolic experiment, which returns no handle.
 
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { isIndexName, keySetResponseType, type IndexName } from "../request.ts";
 import { ExecutionLimit, framed, Unimplemented, Work } from "../restricted.ts";
-import { acquireSequence, MAX_SEQUENCE_COLUMNS, sequenceStep, type Sequence, type SequenceStep } from "../sequence.ts";
+import { MAX_SEQUENCE_COLUMNS, type Sequence } from "../sequence.ts";
 import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
-  checkProgramOperation, decodeValuePair, ExpressionWork, isValue, makeProgramContext, makeValue,
-  operationParameters, ProgramType, readTypeItem, runOperation, setSize,
-  type CheckedOperation, type MatchMode, type OperationRun, type ParameterKind, type ProgramDeclaration, type Value, type ValueType,
+  checkProgramOperation, checkProgramValues, decodeValuePair, ExpressionWork, isValue, makeProgramContext, makeValue,
+  operationParameters, ProgramType, readTypeItem, runOperation, runValues, setSize, valuesParameters,
+  type CheckedOperation, type CheckedValues, type MatchMode, type OperationRun, type ParameterKind, type ProgramDeclaration,
+  type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
 import type { Column } from "./acquire.ts";
 import { ProgramWork } from "./program-work.ts";
+import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
+import { beginSequence } from "./session.ts";
+
+// Only execute can start a continuing comparison or seal its results. The modules that
+// check this key call the guard only at run time, never during module initialization.
+const programKey = Symbol("program execution");
+export function requireProgramKey(key: unknown): void {
+  if (key !== programKey) throw new TypeError("only program execution can use a continuing sequence");
+}
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -29,7 +40,7 @@ export interface ProgramLimits {
   readonly parameters: number;
   readonly instructions: number;
   readonly outputs: number;
-  /** Strict reads at the start of the instructions. */
+  /** Read declarations, unused ones included. */
   readonly reads: number;
   /** Argument entries and selected labels of one run, each. */
   readonly arguments: number;
@@ -82,7 +93,7 @@ export type OperandLink =
   | { readonly kind: "parameter"; readonly parameter: number }
   | { readonly kind: "instruction"; readonly instruction: number; readonly label: "rows" };
 
-export type Operation = "read" | "where" | "project" | "match";
+export type Operation = "read" | "values" | "where" | "project" | "match";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
 export interface ExpressionSpan {
@@ -118,6 +129,8 @@ interface Instruction {
   /** A where, project or match: the checked operation and the private binding name of each operand. */
   readonly checkedOperation: CheckedOperation | null;
   readonly bindingNames: readonly string[];
+  /** A values item: its checked row expressions. */
+  readonly checkedValues: CheckedValues | null;
 }
 
 interface Output {
@@ -164,6 +177,7 @@ interface InstructionRun {
   readonly read: StrictRead | null;
   readonly step: number | null;
   readonly operation: OperationRun | null;
+  readonly values: ValuesRun | null;
   /** Expression occurrences executed by this instruction. */
   readonly executed: number;
 }
@@ -296,7 +310,7 @@ const ROOT: Site = Object.freeze([]);
 const at = (section: Section, ordinal: number): Site => Object.freeze([Object.freeze([section, ordinal] as const)]);
 
 /** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["values", "union", "expand", "join", "attach", "summarize", "walk", "probe", "discover", "correct", "call"]);
+const DEFERRED = new Set(["union", "expand", "join", "attach", "summarize", "walk", "probe", "discover", "correct", "call"]);
 
 const isName = (x: unknown): x is string => typeof x === "string" && x !== "";
 
@@ -463,7 +477,6 @@ function checkTree(
     link.kind === "parameter" ? parameters[link.parameter]!.checked : checked[link.instruction]!.result;
   const linkName = (link: OperandLink): string =>
     link.kind === "parameter" ? parameters[link.parameter]!.name : checked[link.instruction]!.name;
-  let readsOpen = true;
   let reads = 0;
   for (let k = 0; k < instructions!.length; k += 1) {
     const site = at("instructions", k);
@@ -477,12 +490,12 @@ function checkTree(
     const tag = op[0];
     let instruction: Instruction;
     if (tag === "read") {
-      if (!readsOpen) throw new Unimplemented("a read after another operation is not implemented");
       reads += 1;
-      if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} initial reads`);
+      if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads`);
       instruction = checkRead(op, name, site);
+    } else if (tag === "values") {
+      instruction = checkValuesItem(op, name, site);
     } else if (tag === "where" || tag === "project" || tag === "match") {
-      readsOpen = false;
       instruction = checkPure(op, tag, name, site);
     } else if (DEFERRED.has(tag)) {
       throw new Unimplemented(`the ${tag} instruction is not implemented`);
@@ -501,13 +514,38 @@ function checkTree(
     // Only a batch slot can use the all index; batch slots stop above.
     if (index === "all") throw new Fault(site);
     const link = operand(keys, site, earlier);
-    if (link.kind !== "parameter") throw new Unimplemented("a read with computed keys is not implemented");
-    const result = keySetResponseType(index, parameters[link.parameter]!.empty!, vm);
+    // The exact key schema against the operand's checked type: a parameter's or an earlier
+    // result's, shared and never expanded. Only the bounded index schemas are compared.
+    const keyType = link.kind === "parameter" ? parameters[link.parameter]!.empty! : linkType(link).emptySet();
+    if (keyType === null) throw new Error("a relation operand has a Set type");
+    const result = keySetResponseType(index, keyType, vm);
     if (result === null) throw new Fault(site);
     return Object.freeze({
       name, operation: "read", index, mode: null, slot: 0, operands: Object.freeze([link]), parameters: Object.freeze([]),
       result: ProgramType.ofValue(emptyOf(result)), expressions: Object.freeze([]), checked: 0, checkedOperation: null,
-      bindingNames: Object.freeze([]),
+      bindingNames: Object.freeze([]), checkedValues: null,
+    }) satisfies Instruction;
+  }
+
+  function checkValuesItem(op: unknown[], name: string, site: Site): Instruction {
+    // Only the value parameters are declared: no relation operand supplies a row.
+    const decls: ProgramDeclaration[] = valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
+    const start = ExpressionWork.checkedCount(xm);
+    const result = checkProgramValues(op, decls, context, xm);
+    if (!result.ok) throw new Fault(site);
+    const used = valuesParameters(result.values, xm);
+    ProgramWork.references(meter, used.length);
+    const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
+    const rows = op[2] as unknown[];
+    return Object.freeze({
+      name, operation: "values", index: null, mode: null, slot: null, operands: Object.freeze([]), parameters: Object.freeze(positions),
+      result: ProgramType.ofValues(result.values),
+      expressions: Object.freeze(rows.map((row, i) => {
+        const span = spans.get(row as object)!;
+        return Object.freeze({ path: Object.freeze([2, i]), start: span[0], end: span[1] });
+      })),
+      checked: ExpressionWork.checkedCount(xm) - start, checkedOperation: null, bindingNames: Object.freeze([]),
+      checkedValues: result.values,
     }) satisfies Instruction;
   }
 
@@ -545,6 +583,7 @@ function checkTree(
         return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
       })),
       checked: ExpressionWork.checkedCount(xm) - start, checkedOperation: result.operation, bindingNames: Object.freeze(names),
+      checkedValues: null,
     }) satisfies Instruction;
   }
 
@@ -614,7 +653,42 @@ export function runProgramWith(
   columns: unknown,
   meter: unknown,
   limits: ProgramLimits,
+  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
 ): RunProgramResult {
+  const r = execute(plan, args, selection, clock, columns, meter, limits, sequenceLimits, null);
+  if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
+  return r as RunProgramResult;
+}
+
+/**
+ * A collision experiment of the tests only: the label files bodies at a symbolic address in the
+ * continuing identity comparison only. The run returns its outcome and never a handle.
+ */
+export function runSymbolic(
+  plan: unknown,
+  args: unknown,
+  selection: unknown,
+  clock: unknown,
+  columns: unknown,
+  label: (ref: Uint8Array) => Uint8Array,
+  meter: unknown = new ProgramWork(),
+): { readonly ok: true } | { readonly ok: false; readonly reason: "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site } {
+  if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
+  const r = execute(plan, args, selection, clock, columns, meter, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+  return r.ok ? { ok: true } : r;
+}
+
+function execute(
+  plan: unknown,
+  args: unknown,
+  selection: unknown,
+  clock: unknown,
+  columns: unknown,
+  meter: unknown,
+  limits: ProgramLimits,
+  sequenceLimits: SequenceLimits,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+): RunProgramResult | { readonly ok: true; readonly run: null } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   const s = openPlan(plan);
@@ -697,22 +771,19 @@ export function runProgramWith(
     }
   }
 
-  // One sequence of strict steps for every marked read, each over the whole slot in order.
-  const slotPositions = Object.freeze(Array.from({ length: width }, (_, j) => j));
-  const steps: SequenceStep[] = [];
-  const stepInstructions: number[] = [];
+  // The demanded reads, each over the whole slot in order. The logical uses of a read on parameter
+  // keys are known now; a read on computed keys reserves its own when reached.
+  let demandedReads = 0;
+  let known = 0;
   for (let k = 0; k < n; k += 1) {
     const ins = s.instructions[k]!;
     if (marked[k] !== 1 || ins.operation !== "read") continue;
-    const operand = ins.operands[0]!;
-    if (operand.kind !== "parameter") throw new Error("a checked read requires a parameter");
-    const keys = values[operand.parameter]!;
-    steps.push(Object.freeze({ mode: "strict", access: "indexed", index: ins.index!, keys, slot: slotPositions }));
-    stepInstructions.push(k);
+    demandedReads += 1;
+    const link = ins.operands[0]!;
+    if (link.kind === "parameter") known += setSize(values[link.parameter]!) * width;
   }
-  ProgramWork.steps(meter, steps.length);
-  // The width is already fixed. Let sequence preflight snapshot each column completely
-  // before a getter for the next entry can change its coordinates or routes.
+  // The width is already fixed. Let the preflight snapshot each column completely before a
+  // getter for the next entry can change its coordinates or routes.
   const slotColumns = new Array<Column>(width);
   for (let j = 0; j < width; j += 1) {
     Object.defineProperty(slotColumns, j, { get() {
@@ -720,36 +791,54 @@ export function runProgramWith(
       return columns[j];
     } });
   }
-  const acquired = acquireSequence(clock as bigint | null, slotColumns, steps, ProgramWork.demandMeter(meter));
-  if (!acquired.ok) return refuse(acquired.reason, at("instructions", stepInstructions[acquired.step]!));
-  const sequence = acquired.sequence;
+  const dm = ProgramWork.demandMeter(meter);
+  const session = beginSequence(programKey, clock as bigint | null, slotColumns, demandedReads, known, dm, label, sequenceLimits);
 
+  // Each marked instruction once, in declaration order, on the actual checked results.
   const runs: (InstructionRun | null)[] = new Array(n).fill(null);
-  for (let t = 0; t < steps.length; t += 1) {
-    const k = stepInstructions[t]!;
-    const f = sequenceStep(sequence, t);
-    const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, ProgramWork.demandMeter(meter));
-    ProgramWork.assembly(meter);
-    if (!assembled.ok) return refuse("incomplete", at("instructions", k));
-    ProgramWork.execute(meter);
-    runs[k] = Object.freeze({ value: strictValue(assembled.read), read: assembled.read, step: t, operation: null, executed: 0 });
-  }
+  const stepInstructions: number[] = [];
   const valueOf = (link: OperandLink): Value =>
     link.kind === "parameter" ? values[link.parameter]! : runs[link.instruction]!.value;
   const xm = ProgramWork.expressionMeter(meter);
+  const valueBindings = (): (readonly [string, Value])[] => s.valueParameters.map((i) => [s.parameters[i]!.name, values[i]!] as const);
   for (let k = 0; k < n; k += 1) {
     const ins = s.instructions[k]!;
-    if (marked[k] !== 1 || ins.operation === "read") continue;
-    const bindings: (readonly [string, Value])[] = s.valueParameters.map((i) => [s.parameters[i]!.name, values[i]!] as const);
+    if (marked[k] !== 1) continue;
+    if (ins.operation === "read") {
+      const link = ins.operands[0]!;
+      ProgramWork.steps(meter, 1);
+      const stepped = session.step(ins.index!, valueOf(link), link.kind === "parameter");
+      if (!stepped.ok) return refuse(stepped.reason, at("instructions", k));
+      const t = stepInstructions.length;
+      stepInstructions.push(k);
+      const f = stepped.step;
+      const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, dm);
+      ProgramWork.assembly(meter);
+      if (!assembled.ok) return refuse("incomplete", at("instructions", k));
+      ProgramWork.execute(meter);
+      runs[k] = Object.freeze({ value: strictValue(assembled.read), read: assembled.read, step: t, operation: null, values: null, executed: 0 });
+      continue;
+    }
+    const start = ExpressionWork.executedCount(xm);
+    if (ins.operation === "values") {
+      const ran = runValues(ins.checkedValues!, valueBindings(), xm);
+      if (!ran.ok) throw new Error("a checked values item refused its checked bindings");
+      ProgramWork.execute(meter);
+      runs[k] = Object.freeze({ value: ran.run.result, read: null, step: null, operation: null, values: ran.run, executed: ExpressionWork.executedCount(xm) - start });
+      continue;
+    }
+    const bindings = valueBindings();
     const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
     const count = self ? 1 : ins.operands.length;
     for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
-    const start = ExpressionWork.executedCount(xm);
     const ran = runOperation(ins.checkedOperation!, bindings, xm);
     if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
     ProgramWork.execute(meter);
-    runs[k] = Object.freeze({ value: ran.run.result, read: null, step: null, operation: ran.run, executed: ExpressionWork.executedCount(xm) - start });
+    runs[k] = Object.freeze({ value: ran.run.result, read: null, step: null, operation: ran.run, values: null, executed: ExpressionWork.executedCount(xm) - start });
   }
+  // Never return a handle from a symbolic experiment.
+  if (label !== null) return { ok: true, run: null };
+  const sequence = session.seal();
 
   const results = selectedOutputs.map((o) => {
     const value = valueOf(s.outputs[o]!.operand);
@@ -758,7 +847,7 @@ export function runProgramWith(
   });
   let links = 0;
   for (let k = 0; k < n; k += 1) if (runs[k] !== null) links += 1 + s.instructions[k]!.operands.length;
-  ProgramWork.retain(meter, links + steps.length + results.length);
+  ProgramWork.retain(meter, links + stepInstructions.length + results.length);
   return {
     ok: true,
     run: constructRun(Object.freeze({
@@ -929,8 +1018,10 @@ export type InstructionRunFields =
     /** A read's strict read and sequence step. */
     readonly read: StrictRead | null;
     readonly step: number | null;
-    /** An operation's run with its row links. */
+    /** A where, project or match: its run with its row links. */
     readonly operation: OperationRun | null;
+    /** A values item: its run with the expression positions behind each result row. */
+    readonly values: ValuesRun | null;
     /** Expression occurrences executed. */
     readonly occurrences: number;
   };
@@ -940,7 +1031,7 @@ export function runInstruction(run: Run, instruction: number): InstructionRunFie
   const r = openRun(run);
   const x = r.instructions[position(instruction, r.instructions.length, "an instruction")];
   if (x === null || x === undefined) return { executed: false };
-  return { executed: true, value: x.value, read: x.read, step: x.step, operation: x.operation, occurrences: x.executed };
+  return { executed: true, value: x.value, read: x.read, step: x.step, operation: x.operation, values: x.values, occurrences: x.executed };
 }
 
 /** The value an operand of an executed instruction received: an argument or an earlier result. */

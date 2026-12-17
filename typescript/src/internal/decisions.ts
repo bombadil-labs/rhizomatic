@@ -9,9 +9,10 @@ import {
 } from "../request.ts";
 import { ExecutionLimit, type Work } from "../restricted.ts";
 import {
-  DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, prepareSequence, questionIndex,
-  type Plan, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
+  DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, MAX_USES, prepareSequence, prepareStepwise, questionIndex,
+  type Plan, type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
+import { requireProgramKey } from "./program.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import {
   citingRefs, endpointUnion, incomingPointer, incomingRefKeys, incomingTargetKeys, judgmentDisposition, MAX_NODES,
@@ -523,20 +524,8 @@ export function runImplied(
   return implied(answers, meter);
 }
 
-/**
- * The run (3.25 §§3–6). Only the collision tests supply a label, which files encountered bodies
- * at a symbolic address in the continuing identity comparison only; such a run returns only its
- * outcome. Only the limit tests supply lower limits.
- */
-export function runSequence(
-  at: unknown,
-  columns: unknown,
-  steps: unknown,
-  meter: DemandsWork,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
-): SequenceRun | { readonly outcome: "passed" } {
-  const sw = DemandsWork.sequenceMeter(meter);
+/** The private limits of one sequence call, checked; none can be raised. */
+function sequenceBounds(limits: SequenceLimits): { readonly joint: Limits; readonly useOctets: number; readonly uses: number } {
   const bounds = { ...LIMITS };
   for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
     const n = limits.joint[k];
@@ -545,21 +534,85 @@ export function runSequence(
   }
   const useOctets = limits.useOctets;
   if (!Number.isInteger(useOctets) || useOctets < 0 || useOctets > MAX_USE_OCTETS) throw new TypeError("a private limit can only be lowered");
+  const uses = limits.uses ?? MAX_USES;
+  if (!Number.isInteger(uses) || uses < 0 || uses > MAX_USES) throw new TypeError("a private limit can only be lowered");
+  return { joint: bounds, useOctets, uses };
+}
 
-  const { plans, names, prefixes, routes, requests } = prepareSequence(at, columns, steps, meter);
-  const totals = DemandsWork.totals(meter, bounds);
-  const cw = DemandsWork.coverageMeter(meter);
-  const rw = DemandsWork.responseMeter(meter);
-  const work = ValueWork.budget(ResponseWork.valueMeter(rw));
-  const comparison = new Comparison(meter, label);
-  const intern = questionIndex(sw);
-  const entries: SequenceEntry[] = [];
-  const strict: SequenceEntry[] = []; // in order of first strict use
-  const done: { readonly plan: Plan; readonly uses: readonly SequenceEntry[] }[] = [];
-  let logical = 0;
+/** The outcome of one step of a stepper. A passed step carries its uses in local demand order. */
+export type StepOutcome =
+  | { readonly outcome: "passed"; readonly uses: readonly Use[] }
+  | { readonly outcome: Failure };
 
-  for (let s = 0; s < plans.length; s += 1) {
-    const plan = plans[s]!;
+/**
+ * One continuing 3.25 comparison whose steps can arrive one at a time: one question index, one
+ * identity and inventory comparison, one set of joint totals, one logical octet and use allowance
+ * and the cumulative implied-row test, all private and alive for one call only. Each step uses
+ * entries numbered by first use across the whole call. After a refusal, a local stop or a host
+ * exception the stepper takes no further step.
+ */
+class Stepper {
+  readonly #columns: SequenceColumns;
+  readonly #meter: DemandsWork;
+  readonly #sw: SequenceWork;
+  readonly #totals: Totals;
+  readonly #comparison: Comparison;
+  readonly #intern: ReturnType<typeof questionIndex>;
+  readonly #entries: SequenceEntry[] = [];
+  readonly #strict: SequenceEntry[] = []; // in order of first strict use
+  readonly #useOctets: number;
+  readonly #maxUses: number;
+  #logical = 0;
+  #uses: number;
+  #open = true;
+
+  /** Only startSequence makes one. */
+  private constructor(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
+    bounds: ReturnType<typeof sequenceBounds>, reserved: number) {
+    this.#columns = columns;
+    this.#meter = meter;
+    this.#sw = DemandsWork.sequenceMeter(meter);
+    this.#totals = DemandsWork.totals(meter, bounds.joint);
+    this.#comparison = new Comparison(meter, label);
+    this.#intern = questionIndex(this.#sw);
+    this.#useOctets = bounds.useOctets;
+    this.#maxUses = bounds.uses;
+    this.#uses = reserved;
+  }
+
+  static start(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
+    bounds: ReturnType<typeof sequenceBounds>, reserved: number): Stepper {
+    return new Stepper(columns, meter, label, bounds, reserved);
+  }
+
+  /** The distinct (column, q) entries so far. */
+  get entries(): number { return this.#entries.length; }
+
+  /**
+   * Reserve the logical uses of a step whose keys only became known now, before any callback
+   * for that step. A reservation that exceeds the use limit throws ExecutionLimit.
+   */
+  reserve(uses: number): void {
+    if (!this.#open) throw new Error("a closed stepper takes no further step");
+    this.#uses += uses;
+    if (this.#uses > this.#maxUses) {
+      this.#open = false;
+      throw new ExecutionLimit(`a sequence has more than ${this.#maxUses} uses`);
+    }
+  }
+
+  /** One step of the continuing comparison (3.25 §§3–6). */
+  step(plan: Plan): StepOutcome {
+    if (!this.#open) throw new Error("a closed stepper takes no further step");
+    this.#open = false; // reopened only when this step passes
+    const { prefixes, routes, requests } = this.#columns;
+    const sw = this.#sw;
+    const totals = this.#totals;
+    const entries = this.#entries;
+    const comparison = this.#comparison;
+    const cw = DemandsWork.coverageMeter(this.#meter);
+    const rw = DemandsWork.responseMeter(this.#meter);
+    const work = ValueWork.budget(ResponseWork.valueMeter(rw));
     SequenceWork.step(sw);
 
     // Every question of this step, sized and built before its first callback: key order, then slot order.
@@ -568,12 +621,12 @@ export function runSequence(
       for (const column of plan.slot) {
         const octets = questionOctets(prefixes[column]!, plan.binding, i, requests);
         if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-        logical += octets;
-        if (logical > useOctets) throw new ExecutionLimit(`a sequence builds more than ${useOctets} octets of questions`);
+        this.#logical += octets;
+        if (this.#logical > this.#useOctets) throw new ExecutionLimit(`a sequence builds more than ${this.#useOctets} octets of questions`);
         SequenceWork.use(sw, octets);
         const q = buildQuestion(prefixes[column]!, plan.binding, i, requests);
         const question = requestSuffix(q, requests);
-        const number = intern(column, question, entries.length);
+        const number = this.#intern(column, question, entries.length);
         if (number < entries.length) {
           SequenceWork.hit(sw);
           uses.push(entries[number]!);
@@ -619,7 +672,7 @@ export function runSequence(
         const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
         e.response = checked.response;
         comparison.encounter(checked.accepted);
-        strict.push(e);
+        this.#strict.push(e);
         added = true;
       }
     }
@@ -628,33 +681,23 @@ export function runSequence(
     const outcome = comparison.outcome(uses.map((e) => ({ coverage: e.coverage!, response: plan.mode === "strict" ? e.response : null })));
     if (outcome !== "passed") {
       SequenceWork.refuse(sw);
-      return { outcome, step: s };
+      return { outcome };
     }
     // 3.21 over every distinct strict entry so far, once per step that adds a strict answer.
     if (added) {
-      SequenceWork.rowCheck(sw, strict.length);
-      const answers = strict.map((e) => {
+      SequenceWork.rowCheck(sw, this.#strict.length);
+      const answers = this.#strict.map((e) => {
         if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
         return { request: e.request, response: e.response.response };
       });
       if (!runImplied(answers, SequenceWork.impliedMeter(sw))) {
         SequenceWork.refuse(sw);
-        return { outcome: "incomplete", step: s };
+        return { outcome: "incomplete" };
       }
     }
-    done.push({ plan, uses });
-  }
-
-  // Never return handles from a symbolic experiment.
-  if (label !== null) return { outcome: "passed" };
-  return {
-    outcome: "passed",
-    entries: entries.length,
-    steps: done.map(({ plan, uses }) => Object.freeze({
-      mode: plan.mode,
-      index: plan.index,
-      keys: plan.keys,
-      names: Object.freeze(plan.slot.map((column) => names[column]!)),
+    this.#open = true;
+    return {
+      outcome: "passed",
       uses: Object.freeze(uses.map((e): Use => {
         if (e.coverage === null || !e.coverage.ok || e.coverage.coverage === null) throw new Error("a passed step holds sealed coverage");
         let response: IndividualResponse | null = null;
@@ -664,6 +707,66 @@ export function runSequence(
         }
         return Object.freeze({ entry: e.number, request: e.request, coverage: e.coverage.coverage, response });
       })),
+    };
+  }
+}
+
+/**
+ * Snapshot the limits and the whole slot before the first program request. Only the program
+ * runner may continue a comparison across steps. It discards all handles on symbolic runs.
+ */
+export function startSequence(
+  key: unknown,
+  at: bigint | null,
+  columns: readonly unknown[],
+  count: number,
+  reserved: number,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  limits: SequenceLimits,
+) {
+  requireProgramKey(key);
+  const bounds = sequenceBounds(limits);
+  const prepared = prepareStepwise(at, columns, count, reserved, meter, bounds.uses);
+  return { names: prepared.names, stepper: Stepper.start(prepared, meter, label, bounds, reserved) };
+}
+
+/**
+ * The run (3.25 §§3–6). Only the collision tests supply a label, which files encountered bodies
+ * at a symbolic address in the continuing identity comparison only; such a run returns only its
+ * outcome. Only the limit tests supply lower limits.
+ */
+export function runSequence(
+  at: unknown,
+  columns: unknown,
+  steps: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+): SequenceRun | { readonly outcome: "passed" } {
+  DemandsWork.sequenceMeter(meter);
+  const bounds = sequenceBounds(limits);
+  const prepared = prepareSequence(at, columns, steps, meter, bounds.uses);
+  const stepper = Stepper.start(prepared, meter, label, bounds, 0);
+  const done: { readonly plan: Plan; readonly uses: readonly Use[] }[] = [];
+  for (let s = 0; s < prepared.plans.length; s += 1) {
+    const plan = prepared.plans[s]!;
+    const stepped = stepper.step(plan);
+    if (stepped.outcome !== "passed") return { outcome: stepped.outcome, step: s };
+    done.push({ plan, uses: stepped.uses });
+  }
+
+  // Never return handles from a symbolic experiment.
+  if (label !== null) return { outcome: "passed" };
+  return {
+    outcome: "passed",
+    entries: stepper.entries,
+    steps: done.map(({ plan, uses }) => Object.freeze({
+      mode: plan.mode,
+      index: plan.index,
+      keys: plan.keys,
+      names: Object.freeze(plan.slot.map((column) => prepared.names[column]!)),
+      uses,
     })),
   };
 }

@@ -31,6 +31,7 @@ import {
   type SourceRead,
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
+import { requireProgramKey } from "./internal/program.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { BoundRule, RuleJudgment, Value } from "./value.ts";
@@ -108,22 +109,15 @@ export interface SealedStep {
   readonly entries: readonly number[];
 }
 
-export type SequenceComparison =
-  | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
-
 /**
- * Acquire and compare a fixed sequence under one set of limits (docs/alg2/3-25-reuse.md). Each
- * passed step becomes a genuine Demands in its own demand order. A probe use carries only the
- * request and coverage of its entry, even after a strict use; a strict use also its response.
+ * Seals passed steps of one call into genuine Demands. A probe use carries only the request and
+ * coverage of its entry, even after a strict use; a strict use also its response. Entries used
+ * again share one DemandEntry across steps.
  */
-export function compareSequence(at: bigint | null, columns: unknown, steps: unknown, meter: DemandsWork): SequenceComparison {
-  const run = runSequence(at, columns, steps, meter);
-  if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
-  if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
+function stepSealer(): (step: StepRun) => SealedStep {
   const probes = new Map<number, DemandEntry>();
   const stricts = new Map<number, DemandEntry>();
-  const sealStep = (step: StepRun): SealedStep => {
+  return (step) => {
     const cache = step.mode === "probe" ? probes : stricts;
     const demandEntries = step.uses.map((u) => {
       let e = cache.get(u.entry);
@@ -140,7 +134,28 @@ export function compareSequence(at: bigint | null, columns: unknown, steps: unkn
       demands: construct(Object.freeze(demandEntries)), entries: Object.freeze(step.uses.map((u) => u.entry)),
     });
   };
-  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(sealStep)) };
+}
+
+/** Only the program runner can seal steps incrementally. */
+export function programStepSealer(key: unknown): (step: StepRun) => SealedStep {
+  requireProgramKey(key);
+  return stepSealer();
+}
+
+export type SequenceComparison =
+  | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
+  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
+
+/**
+ * Acquire and compare a fixed sequence under one set of limits (docs/alg2/3-25-reuse.md). Each
+ * passed step becomes a genuine Demands in its own demand order. A probe use carries only the
+ * request and coverage of its entry, even after a strict use; a strict use also its response.
+ */
+export function compareSequence(at: bigint | null, columns: unknown, steps: unknown, meter: DemandsWork): SequenceComparison {
+  const run = runSequence(at, columns, steps, meter);
+  if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
+  if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
+  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(stepSealer())) };
 }
 
 /** A passed whole discovery: its operands, names, visit order and Demands in visit order. */
