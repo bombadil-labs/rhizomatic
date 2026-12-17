@@ -187,7 +187,7 @@ export interface SequenceColumns {
  * Every column in array order as in 3.24, each length, field and own entry read once. Only a
  * column in `answering` is asked for its answer function. Then the names must be distinct.
  */
-function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, meter: DemandsWork): SequenceColumns {
+export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, meter: DemandsWork): SequenceColumns {
   const sw = DemandsWork.sequenceMeter(meter);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   const requests = new RequestWork(vw);
@@ -216,6 +216,8 @@ export interface SequenceEntry {
   supplied: Supplied | null;
   coverage: Position["coverage"] | null;
   response: Position["response"];
+  /** The one Position of a strict entry once its response is checked, shared by every later use. */
+  position: Position | null;
 }
 
 // A compressed prefix tree per column. Each edge compares a span of one question,

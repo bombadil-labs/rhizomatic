@@ -1,0 +1,337 @@
+// One comparison across supplied reads and corrections (docs/alg2/3-45-shared-evidence.md), the
+// runner behind ../shared.ts. Only this module holds the key that starts its stepper, seals its
+// steps and finishes its corrections. The stepper, the question index, the identity and inventory
+// comparison, the joint totals and the logical allowances are those of 3.25 and 3.40
+// (./decisions.ts); a correction reuses the traversal of correctEndpoints (traverseEndpoints).
+import type { Correction } from "../correct.ts";
+import { finishShared } from "../correct.ts";
+import { sharedSealer, type Demands } from "../demands.ts";
+import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../request.ts";
+import { ExecutionLimit } from "../restricted.ts";
+import { assembleStrict, type StrictRead } from "../strict.ts";
+import {
+  hasType, isValue, MAX_NODES, RULE_LIMITS, requireBoundRule, RuleAllowance, setSize, startSourceRule, type BoundRule, type Value, type ValueType,
+} from "../value.ts";
+import { arrayLength } from "./acquire.ts";
+import { CorrectWork } from "./correct-work.ts";
+import {
+  sequenceBounds, startSharedStepper, traverseEndpoints, type Acquirer, type Failure, type UseKind,
+} from "./decisions.ts";
+import { DemandsWork } from "./demands.ts";
+import { DiscoverWork } from "./discover-work.ts";
+import { ResponseWork } from "./response.ts";
+import { DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, readColumns, type SequenceLimits } from "./sequence.ts";
+import { SequenceWork } from "./sequence-work.ts";
+
+const sharedKey = Symbol("shared reads and corrections");
+export function requireSharedKey(key: unknown): void {
+  if (key !== sharedKey) throw new TypeError("only a run of supplied reads and corrections can use this step");
+}
+
+/** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
+export interface SharedRead {
+  readonly kind: "read";
+  readonly index: IndexName;
+  readonly keys: Value;
+  readonly slot: readonly number[];
+}
+
+/** A correction: checked D and roles, a bound rule and the slots S, H and P of table positions. */
+export interface SharedCorrection {
+  readonly kind: "correct";
+  readonly candidates: Value;
+  readonly roles: Value;
+  readonly rule: BoundRule;
+  readonly S: readonly number[];
+  readonly H: readonly number[];
+  readonly P: readonly number[];
+}
+
+export type SharedStep = SharedRead | SharedCorrection;
+
+/** The private limits of one run. Only tests lower them; none can be raised. */
+export interface SharedLimits {
+  readonly sequence: SequenceLimits;
+  /** One allowance of rule steps, comparison components and arithmetic units across corrections. */
+  readonly rule: unknown;
+  /** Expanded nodes of one resolved pair, MAX_NODES at most. */
+  readonly pairNodes: number;
+}
+
+export const DEFAULT_SHARED_LIMITS: SharedLimits = Object.freeze({ sequence: DEFAULT_SEQUENCE_LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES });
+
+const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
+const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
+
+type ReadPlan = {
+  readonly kind: "read";
+  readonly index: IndexName;
+  readonly keys: Value;
+  readonly binding: KeyBinding;
+  readonly k: number;
+  readonly slot: readonly number[];
+};
+type CorrectionPlan = {
+  readonly kind: "correct";
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly rule: BoundRule;
+  readonly s: number;
+  readonly r: number;
+  readonly S: readonly number[];
+  readonly H: readonly number[];
+  readonly P: readonly number[];
+};
+
+/**
+ * One slot of a step: the length, then the summed widths, then (through `uses`) the logical uses it
+ * fixes, before its entries; nonempty, distinct table positions, each own entry read once.
+ */
+function readSlot(slot: unknown, c: number, what: string, total: { widths: number; uses: number }, bounds: { widths: number; uses: number },
+  uses: (w: number) => number): readonly number[] {
+  if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
+  const w = arrayLength(slot);
+  total.widths += w;
+  if (total.widths > bounds.widths) throw new ExecutionLimit(`a run has more than ${bounds.widths} slot entries`);
+  total.uses += uses(w);
+  if (total.uses > bounds.uses) throw new ExecutionLimit(`a run has more than ${bounds.uses} uses`);
+  if (w === 0) throw new TypeError(`${what} names at least one column`);
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (let x = 0; x < w; x += 1) {
+    if (!Object.hasOwn(slot, x)) throw new TypeError(`an entry of ${what} is missing`);
+    const v: unknown = slot[x];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= c) throw new TypeError(`an entry of ${what} must be a position in the column array`);
+    if (seen.has(v)) throw new TypeError(`${what} names each column once`);
+    seen.add(v);
+    out.push(v === 0 ? 0 : v);
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * The whole input before any column entry (3.45 "Supplied operations" 2 and 3): the meter, the
+ * clock, the column and step array lengths, then each step in order, then each column once in
+ * table order, its answer function exactly when some slot names it, then distinct names. Every
+ * field, length and own entry is read once per appearance and owned here.
+ */
+function prepare(at: unknown, columns: unknown, steps: unknown, meter: DemandsWork, bounds: ReturnType<typeof sequenceBounds>) {
+  const sw = DemandsWork.sequenceMeter(meter); // the private brand before reading caller fields
+  SequenceWork.call(sw);
+  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
+  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
+  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
+  const c = arrayLength(columns);
+  if (c > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`a run has more than ${MAX_SEQUENCE_COLUMNS} columns`);
+  if (!Array.isArray(steps)) throw new TypeError("the steps must be an array");
+  const n = arrayLength(steps);
+  if (n > bounds.steps) throw new ExecutionLimit(`a run has more than ${bounds.steps} steps`);
+
+  const plans: (ReadPlan | CorrectionPlan)[] = [];
+  const answering = new Set<number>();
+  const total = { widths: 0, uses: 0 };
+  for (let s = 0; s < n; s += 1) {
+    if (!Object.hasOwn(steps, s)) throw new TypeError("a step is missing");
+    const raw: unknown = steps[s];
+    if (typeof raw !== "object" || raw === null) throw new TypeError("each step must be an object");
+    const step = raw as Record<string, unknown>;
+    const kind: unknown = step.kind;
+    if (kind === "read") {
+      const index: unknown = step.index;
+      if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
+      const keys: unknown = step.keys;
+      const binding = bindKeys(index, keys as Value, vw);
+      if (binding === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
+      if (index === "all") throw new TypeError("an indexed read cannot use the all index");
+      const k = setSize(keys as Value);
+      const slot = readSlot(step.slot, c, "a read slot", total, bounds, (w) => k * w);
+      for (const j of slot) answering.add(j);
+      plans.push(Object.freeze({ kind, index, keys: keys as Value, binding, k, slot }));
+    } else if (kind === "correct") {
+      const rule: unknown = step.rule;
+      requireBoundRule(rule);
+      const seeds: unknown = step.candidates;
+      const roles: unknown = step.roles;
+      if (!isValue(seeds)) throw new TypeError("the candidates must be a checked Value");
+      if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
+      if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the candidates must be a Set({ref Ref})");
+      if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
+      const sz = setSize(seeds);
+      const r = setSize(roles);
+      // S fixes the incoming uses of every seed; H and P cost their widths only.
+      const S = readSlot(step.S, c, "the slot S", total, bounds, (w) => sz * r * w);
+      const H = readSlot(step.H, c, "the slot H", total, bounds, () => 0);
+      const P = readSlot(step.P, c, "the slot P", total, bounds, () => 0);
+      for (const j of [...S, ...H, ...P]) answering.add(j);
+      plans.push(Object.freeze({ kind, seeds, roles, rule: rule as BoundRule, s: sz, r, S, H, P }));
+    } else {
+      throw new TypeError("a step is a read or a correction");
+    }
+  }
+  SequenceWork.widths(sw, total.widths);
+  return { plans, reserved: total.uses, ...readColumns(at as bigint | null, columns, c, answering, meter) };
+}
+
+/** One passed read: its operation, slot names and positions, local Demands and strict result. */
+export interface ReadState {
+  readonly kind: "read";
+  readonly index: IndexName;
+  readonly keys: Value;
+  readonly slot: readonly number[];
+  readonly names: readonly string[];
+  readonly demands: Demands;
+  readonly read: StrictRead;
+  /** The entry at each local demand. */
+  readonly entries: Uint32Array;
+}
+
+/** One passed correction: the genuine Correction, its slots and the entry at each local demand by kind. */
+export interface CorrectionState {
+  readonly kind: "correct";
+  readonly correction: Correction;
+  readonly S: readonly number[];
+  readonly H: readonly number[];
+  readonly P: readonly number[];
+  readonly incoming: Uint32Array;
+  readonly endpoint: Uint32Array;
+  readonly source: Uint32Array;
+}
+
+/** One distinct (column, q) entry of a passed run. */
+export interface EntryState {
+  readonly column: number;
+  readonly entry: import("../demands.ts").DemandEntry;
+}
+
+/** A passed run: steps in the original order, the column names, entries and every use in order. */
+export interface SharedState {
+  readonly names: readonly string[];
+  readonly steps: readonly (ReadState | CorrectionState)[];
+  readonly entries: readonly EntryState[];
+  /** Use u was step useStep[u], kind useKind[u], local demand useDemand[u] and entry useEntry[u], in the order asked. */
+  readonly useStep: Uint8Array;
+  readonly useKind: Uint8Array;
+  readonly useDemand: Uint32Array;
+  readonly useEntry: Uint32Array;
+  /** Entry e's uses are entryUses[entryStart[e]..entryStart[e + 1]], in the order asked. */
+  readonly entryStart: Uint32Array;
+  readonly entryUses: Uint32Array;
+}
+
+export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source"]);
+
+export type SharedRun =
+  | { readonly ok: true; readonly state: SharedState | null }
+  | { readonly ok: false; readonly reason: Failure | "cycle"; readonly step: number };
+
+/**
+ * The run. Only the collision tests supply a label, which files encountered bodies at a symbolic
+ * address in the continuing identity comparison only; such a run assembles nothing, judges no
+ * standing and returns only its outcome and site. Only the limit tests supply lower limits.
+ */
+export function runShared(
+  at: unknown,
+  columns: unknown,
+  steps: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: SharedLimits = DEFAULT_SHARED_LIMITS,
+): SharedRun {
+  DemandsWork.sequenceMeter(meter);
+  const bounds = sequenceBounds(limits.sequence);
+  const pairNodes = limits.pairNodes;
+  if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
+  const allowance = new RuleAllowance(limits.rule);
+  const prepared = prepare(at, columns, steps, meter, bounds);
+  const stepper = startSharedStepper(sharedKey, prepared, meter, label, bounds, prepared.reserved);
+  const sealer = sharedSealer(sharedKey);
+  const cw = DemandsWork.correctMeter(meter);
+  const done: (ReadState | CorrectionState)[] = [];
+  const fail = (reason: Failure | "cycle", step: number): SharedRun => ({ ok: false, reason, step });
+
+  for (let s = 0; s < prepared.plans.length; s += 1) {
+    const plan = prepared.plans[s]!;
+    if (plan.kind === "read") {
+      // One batch in key then slot order, then strict assembly of the passed step.
+      const stepped = stepper.step({ mode: "strict", index: plan.index, keys: plan.keys, binding: plan.binding, k: plan.k, slot: plan.slot });
+      if (stepped.outcome !== "passed") return fail(stepped.outcome, s);
+      if (label !== null) continue;
+      const names = Object.freeze(plan.slot.map((j) => prepared.names[j]!));
+      const sealed = sealer.step({ mode: "strict", index: plan.index, keys: plan.keys, names, uses: stepped.uses });
+      const assembled = assembleStrict(plan.index, plan.keys, names, sealed.demands, meter);
+      if (!assembled.ok) return fail(assembled.reason, s);
+      done.push(Object.freeze({
+        kind: "read", index: plan.index, keys: plan.keys, slot: plan.slot, names, demands: sealed.demands, read: assembled.read,
+        entries: Uint32Array.from(sealed.entries),
+      }));
+      continue;
+    }
+
+    // A correction: its own frontier, read indexes and rule session; the run's entries, comparison and totals.
+    stepper.open();
+    const session = startSourceRule(plan.rule, allowance);
+    const dw = CorrectWork.traversalMeter(cw);
+    DiscoverWork.call(dw);
+    DiscoverWork.reserve(dw, plan.s * plan.r * plan.S.length);
+    const acquirer: Acquirer = {
+      x: stepper.traverse(dw),
+      target: (n) => stepper.reserve(n),
+      read: (w) => stepper.reserve(w),
+      ask: (parts) => stepper.ask(parts),
+    };
+    const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r: plan.r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names, dw },
+      session, acquirer, pairNodes, meter);
+    if (run.outcome !== "passed") {
+      stepper.refuse();
+      return fail(run.outcome, s);
+    }
+    // Once per step adding entries, 3.21 over every distinct entry so far.
+    if (!stepper.rows()) {
+      DiscoverWork.refuse(dw);
+      CorrectWork.refuse(cw);
+      stepper.refuse();
+      return fail("incomplete", s);
+    }
+    if (label === null) {
+      const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
+      const finished = finishShared(sharedKey, sealer.correction(run, numberOf), meter);
+      if (!finished.ok) {
+        stepper.refuse();
+        return fail(finished.reason, s);
+      }
+      done.push(Object.freeze({
+        kind: "correct", correction: finished.run, S: plan.S, H: plan.H, P: plan.P,
+        incoming: Uint32Array.from(run.visits.flatMap((v) => v.positions.map(numberOf))),
+        endpoint: Uint32Array.from(run.endpoints.positions.map(numberOf)),
+        source: Uint32Array.from(run.endpoints.sources.positions.map(numberOf)),
+      }));
+    }
+    stepper.close();
+  }
+
+  // Never return handles from a symbolic experiment.
+  if (label !== null) return { ok: true, state: null };
+
+  // Every use in the order asked, and the uses of each entry by one stable counting pass.
+  const log = stepper.log;
+  const U = log.entry.length;
+  const E = stepper.entries;
+  const entryStart = new Uint32Array(E + 1);
+  for (const e of log.entry) entryStart[e + 1] = entryStart[e + 1]! + 1;
+  for (let e = 0; e < E; e += 1) entryStart[e + 1] = entryStart[e + 1]! + entryStart[e]!;
+  const entryUses = new Uint32Array(U);
+  const fill = entryStart.slice(0, E);
+  for (let u = 0; u < U; u += 1) entryUses[fill[log.entry[u]!]!++] = u;
+  const entries = stepper.table.map((e): EntryState => {
+    if (e.position === null) throw new Error("a passed run holds a checked Position for every entry");
+    return Object.freeze({ column: e.column, entry: sealer.entry(e.number, e.position) });
+  });
+  return {
+    ok: true,
+    state: Object.freeze({
+      names: prepared.names, steps: Object.freeze(done), entries: Object.freeze(entries),
+      useStep: Uint8Array.from(log.step), useKind: Uint8Array.from(log.kind.map((k) => KINDS.indexOf(k))),
+      useDemand: Uint32Array.from(log.demand), useEntry: Uint32Array.from(log.entry), entryStart, entryUses,
+    }),
+  };
+}
