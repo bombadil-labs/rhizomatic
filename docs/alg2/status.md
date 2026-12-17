@@ -4988,3 +4988,63 @@ paths and gives comparison bounds for the landed index.
 After combining pointers with earlier rows, reassess
 whether the pinned exit programs can run before the
 ordered reducers.
+
+## 3.37 · Tests on supplied relations landed
+
+[PR #329](https://github.com/bombadil-labs/rhizomatic/pull/329)
+landed as `b8cabb9d` on `3bf9515d`. Its tree `b114a3d7`
+matches reviewed head `0bfa9ad7`. Only private TypeScript
+source and tests changed. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50004769637).
+
+- The [rule evaluator](3-37-earlier-rows.md) indexes the
+  supplied rows once for each site in a session. A key
+  that missed keeps its typed value. A group that failed
+  keeps every rejected row. Both judgments by c use
+  grants 5 and 6 and only the one at a finds a witness.
+  The five judgments cost 227 steps together and 339
+  separately. Reusing an index still requires testing
+  the group for each pair.
+- Opus 5.5 built `f6b2054e` and reported all 22 faults
+  caught. Chapter 01 §1 settles the question about tuple
+  rows. Each tuple is a record with positional fields.
+  Astra added a test with nonadjacent group members and
+  a test stopping inside E before any F evaluation.
+  Both mutations failed by assertion.
+- Astra compared signed runs with a separate Python
+  model on all 128 grant subsets and both keys. The
+  driver varied route and S order by subset. On each
+  Node version the 256 runs agreed on visits, requests
+  by count, group and hit positions, requested keys,
+  all three output digests and 33,536 steps in total.
+  It reused the tests' signed routes.
+- Fable 5.2 alone reviewed the head in fresh context
+  and recommended merge without required changes. Fable
+  and Opus share a model family. Fable reproduced the
+  six digests and compared 4,800 judgments on 400 rules
+  per version with a separate model. All agreed. The
+  random runs used supplied inputs. Fable caught 26
+  mutations by assertion. Two comments still count two
+  site kinds. Update them when adding the next kind.
+- Astra and Fable each confirmed typecheck, 2,788 tests
+  and 101 claims on Node 24.0.0 and 24.14.0. Neither
+  measured peak memory per call. The reviewer reported
+  removing temporary claim directories by a shared
+  prefix. Astra's runs had finished. All 189 affected
+  tests passed again under a private temporary directory
+  on 24.14.0. Use a private TMPDIR for probes and remove
+  only the exact directory created for that run.
+
+**Order after 3.37.** Combine one source pointer with
+one earlier row next. The two existing indexes answer
+different questions. At a given source, the pointer
+position can determine which grants apply. One list
+of numbers can no longer identify the witnesses.
+
+Astra decoded the pinned lab policy and One and Two
+from the shared vectors. The policy has six instructions.
+Each handoff program has 32, including one call, one
+correction and one summary using count alone. None of
+the three uses list or first. Move the pinned runs
+ahead of ordered reducers. Prove the request schedule
+and first failing instruction across calls sooner.
+Keep the remaining forms and the Unit 3 exit unchanged.

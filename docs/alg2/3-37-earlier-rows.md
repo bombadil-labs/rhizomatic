@@ -1,6 +1,6 @@
 # 3.37 · Which earlier rows support this decision?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #329](https://github.com/bombadil-labs/rhizomatic/pull/329) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader distinguish a key
 that missed from a group whose rows all failed? Why can
 two judgments over the same grants disagree? When does
