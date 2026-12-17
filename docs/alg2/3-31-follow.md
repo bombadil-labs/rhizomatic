@@ -1,6 +1,6 @@
 # 3.31 · Which answers let the reader follow a correction?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #323](https://github.com/bombadil-labs/rhizomatic/pull/323) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can another reader explain
 why two bindings that both remove f ask different questions,
 trace a witness to every contributing store and tell when

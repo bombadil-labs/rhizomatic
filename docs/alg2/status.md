@@ -4251,3 +4251,53 @@ The brief takes up all four notes. Count a blocked visit
 even without rows. On a known conflict stop before judging
 that visit. Return null for rule and judgment on constant
 calls and preserve their sort counts on refusal.
+
+## 3.31 · Following corrections under a bound rule landed
+
+[PR #323](https://github.com/bombadil-labs/rhizomatic/pull/323)
+landed at `0be1f763`. Tree `b5ee2d5e` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49964446549)
+`054e81be` against `3871a113`. Both readers lose f. Under
+"uses" the dispute on a → f leads to four questions about a.
+Under "quotes" the first test ignores the pair. All six
+contributions remain visible even when no visit follows.
+
+- Opus 5.5 implemented the traversal, judgments and links.
+  All 21 named faults were caught on both Node versions at
+  the builder commit, five by guards or exceptions.
+- At `dae7a317` Astra changed a checked response through
+  a borrowed Ref and obtained a judgment with a repeated
+  position. Both helpers exposed unchecked internals.
+  The integrated path borrows a checked Pointer Value,
+  validates the group and keeps the allowance private.
+  Both correction paths share grouping and ordering.
+  A mutation that corrupted a Ref on first access escaped
+  a comparison against a copy taken too late. Compare to
+  independent bytes. All eleven integration probes then
+  failed by assertion on Node 24.14.0.
+- Astra compared the 375 deliveries above under four rules
+  with a separate Python model. Signed runs using the test
+  fixtures and a symbolic conflict at a agreed on all 1,500
+  outcomes, requests, judgments and blocked counts. There
+  were 567 conflicts, 919 incomplete runs and 14 successes.
+- Fable 5.2 alone reviewed the integrated head in fresh
+  context and recommended merge. A separate model agreed on
+  4,000 signed graphs with up to six bodies. Another 1,200
+  constant calls matched the base, including original counts.
+  All 26 reviewer mutants were caught on 24.14.0, eight
+  through guards or exceptions. The large case relies on
+  the committed test with 16,381 links. No heap measurement.
+- Both Astra and Fable checked types, 2,474 private tests
+  and 101 unchanged claims on Node 24.0.0 and 24.14.0.
+  Opus and Fable share a model family.
+
+**Order after 3.31.** A later test can determine the type
+seen by an earlier one. Resolve that type before checking
+any test. First judge on supplied endpoint values, with
+no question about delivery or proof validity. Otherwise
+a wrong signer set could come from the type checker, a
+projection or a store. Then acquire those values and keep
+the links to proof rows and completed misses. A missing
+input can block a decision even when its test would lose.
+The same question may serve several pairs. Retain every
+use. The Unit 3 exit stays the same.
