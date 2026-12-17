@@ -712,7 +712,8 @@ describe("program bytes §5: refusals and order", () => {
   test("other local stops: a batch slot, a second slot, probe, union and a scalar component; a later read and values now check (3.40)", () => {
     const withSlots = (slots: string[]) => program({ params: P_PARAMS, slots, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("f", "rows"))] });
     assert.throws(() => checkProgram(unhex(withSlots([decl.slot("s", "batch")]))), Unimplemented);
-    assert.throws(() => checkProgram(unhex(withSlots([decl.slot("s"), decl.slot("t")]))), Unimplemented);
+    // Obsolete deferral (3.42): a second indexed slot.
+    assert.equal(check(withSlots([decl.slot("s"), decl.slot("t")])), "ok");
     assert.equal(check(withSlots([decl.slot("s", "BATCH")])), `invalid-program ${site("slots", 0)}`);
     const later = program({
       params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],

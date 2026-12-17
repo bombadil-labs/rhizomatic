@@ -1,6 +1,6 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
-// §§1–3 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md and
-// 3-41-calls.md. ../program.ts holds the public entry points. The inspection functions live with
+// §§1–3 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
+// 3-41-calls.md and 3-42-slots.md. ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
 
@@ -64,6 +64,14 @@ export interface ProgramLimits {
   readonly occurrences: number;
   /** Operand rows of one run: every relation operand position of every marked instruction. */
   readonly operandRows: number;
+  /** Slot declarations of a body, and of an expected interface. */
+  readonly slots: number;
+  /** Named root assignments of one run. */
+  readonly assignments: number;
+  /** Raw members of every union array of one run, each nested array one member of its parent, counted per appearance. */
+  readonly members: number;
+  /** Nesting levels of one union, the root array at level one. */
+  readonly depth: number;
 }
 
 export const PROGRAM_LIMITS: ProgramLimits = Object.freeze({
@@ -83,6 +91,10 @@ export const PROGRAM_LIMITS: ProgramLimits = Object.freeze({
   instances: 256,
   occurrences: 67_108_864,
   operandRows: 8_388_608,
+  slots: 64,
+  assignments: 128,
+  members: 1_024,
+  depth: 128,
 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. */
@@ -185,7 +197,7 @@ interface CallFields {
   readonly import: number;
   /** In the imported parameter order. */
   readonly arguments: readonly CallArgument[];
-  /** For each imported slot in order: its name and the caller slot position it maps to. */
+  /** For each imported slot in child declaration order: its name and the caller slot ordinal it maps to. */
   readonly sources: readonly { readonly child: string; readonly caller: number }[];
   /** Selected port positions in the imported port order, ascending. */
   readonly selected: readonly number[];
@@ -198,7 +210,7 @@ interface Instruction {
   readonly operation: Operation;
   readonly index: IndexName | null;
   readonly mode: MatchMode | null;
-  /** The slot position a read uses. */
+  /** The local slot ordinal a read uses. */
   readonly slot: number | null;
   /** In operand order; a self match keeps both positions; a call lists its relation arguments in order. */
   readonly operands: readonly Link[];
@@ -228,11 +240,13 @@ interface PlanState {
   readonly bytes: Uint8Array;
   readonly pin: Uint8Array;
   readonly parameters: readonly Parameter[];
-  readonly slot: { readonly name: string; readonly mode: "indexed" } | null;
+  /** The indexed slots in declaration order. */
+  readonly slots: readonly { readonly name: string; readonly mode: "indexed" }[];
   readonly imports: readonly ImportDecl[];
   readonly instructions: readonly Instruction[];
   readonly outputs: readonly Output[];
   readonly parameterIndex: ReadonlyMap<string, number>;
+  readonly slotIndex: ReadonlyMap<string, number>;
   readonly outputIndex: ReadonlyMap<string, number>;
   readonly valueParameters: readonly number[];
 }
@@ -323,6 +337,8 @@ interface InstanceState {
   readonly children: readonly number[];
   /** The requested results in declaration order. */
   readonly results: readonly { readonly label: string; readonly output: number; readonly value: Value }[];
+  /** The flattened binding of each local slot, linked to its immediate mapping. */
+  readonly slots: readonly SlotBinding[];
 }
 
 interface RunState {
@@ -332,6 +348,12 @@ interface RunState {
   readonly sequence: Sequence;
   /** The instance and instruction of each step. */
   readonly steps: readonly (readonly [instance: number, instruction: number])[];
+  /** The key count of each step. */
+  readonly stepKeys: readonly number[];
+  /** The component name of each table column, in table order. */
+  readonly names: readonly string[];
+  /** Each distinct entry by number: its global column and every (step, demand) use in order. */
+  readonly entries: readonly { readonly column: number; readonly uses: readonly (readonly [step: number, demand: number])[] }[];
 }
 
 const sealedRun = Symbol("program run");
@@ -517,6 +539,7 @@ function checkTree(
   const [params, slots, imports, instructions, outputs] = sections as unknown[][];
   if (outputs!.length === 0) throw new Fault(ROOT);
   if (params!.length > limits.parameters) throw new ExecutionLimit(`a program exceeds ${limits.parameters} parameters`);
+  if (slots!.length > limits.slots) throw new ExecutionLimit(`a program exceeds ${limits.slots} slots`);
   if (imports!.length > limits.imports) throw new ExecutionLimit(`a program exceeds ${limits.imports} imports`);
   if (instructions!.length > limits.instructions) throw new ExecutionLimit(`a program exceeds ${limits.instructions} instructions`);
   if (outputs!.length > limits.outputs) throw new ExecutionLimit(`a program exceeds ${limits.outputs} outputs`);
@@ -591,7 +614,10 @@ function checkTree(
     parameters.push(p);
   }
 
-  let slot: PlanState["slot"] = null;
+  // Every slot in declaration order, unused ones included. A read and a call resolve a slot name
+  // to its local ordinal.
+  const slotDecls: { readonly name: string; readonly mode: "indexed" }[] = [];
+  const slotIndex = new Map<string, number>();
   for (let j = 0; j < slots!.length; j += 1) {
     const site = at("slots", j);
     ProgramWork.declaration(meter);
@@ -602,8 +628,8 @@ function checkTree(
     declare(name, site);
     if (mode !== "indexed" && mode !== "batch") throw new Fault(site);
     if (mode === "batch") throw new Unimplemented("a batch slot is not implemented");
-    if (j > 0) throw new Unimplemented("more than one slot is not implemented");
-    slot = Object.freeze({ name, mode });
+    slotIndex.set(name, j);
+    slotDecls.push(Object.freeze({ name, mode }));
   }
 
   /** An expected interface (11 §1): exact entry forms, kinds, modes and types, distinct names, at least one port. */
@@ -612,6 +638,7 @@ function checkTree(
     const [ps, ss, os] = iface as [unknown, unknown, unknown];
     if (!Array.isArray(ps) || !Array.isArray(ss) || !Array.isArray(os)) throw new Fault(site);
     if (ps.length > limits.parameters) throw new ExecutionLimit(`an interface exceeds ${limits.parameters} parameters`);
+    if (ss.length > limits.slots) throw new ExecutionLimit(`an interface exceeds ${limits.slots} slots`);
     if (os.length > limits.outputs) throw new ExecutionLimit(`an interface exceeds ${limits.outputs} ports`);
     const names = new Map<string, true>();
     const distinct = (name: string) => {
@@ -672,7 +699,6 @@ function checkTree(
     const decl: ImportDecl = Object.freeze({ name, pin: pin.slice(), iface: expected });
     // Resolve and compare before any local stop on the interface, then stop, then descend.
     const target = hook === null ? -1 : hook.resolve(k, decl);
-    if (expected.slots.length > 1) throw new Unimplemented("an import with more than one slot is not implemented");
     if (expected.slots.some((s) => s.mode === "batch")) throw new Unimplemented("an import with a batch slot is not implemented");
     if (hook !== null) hook.descend(k, target);
     importDecls.push(decl);
@@ -684,7 +710,7 @@ function checkTree(
   // form [name, operation] declares its name, whatever its operation. Any other entry declares
   // nothing here and still faults at its own position, so the earliest fault decides.
   const namespace: string[] = [...parameters.map((p) => p.name)];
-  if (slot !== null) namespace.push(slot.name);
+  for (const d of slotDecls) namespace.push(d.name);
   for (const d of importDecls) namespace.push(d.name);
   for (const e of instructions!) {
     if (Array.isArray(e) && e.length === 2 && isName(e[0])) namespace.push(e[0]);
@@ -766,7 +792,8 @@ function checkTree(
   function checkRead(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 4) throw new Fault(site);
     const [, source, index, keys] = op;
-    if (slot === null || source !== slot.name) throw new Fault(site);
+    const ordinal = typeof source === "string" ? slotIndex.get(source) : undefined;
+    if (ordinal === undefined) throw new Fault(site);
     if (!isIndexName(index)) throw new Fault(site);
     // Only a batch slot can use the all index; batch slots stop above.
     if (index === "all") throw new Fault(site);
@@ -778,7 +805,7 @@ function checkTree(
     const result = keySetResponseType(index, keyType, vm);
     if (result === null) throw new Fault(site);
     return Object.freeze({
-      ...base(name, "read"), index, slot: 0, operands: Object.freeze([link]), parameters: Object.freeze([]),
+      ...base(name, "read"), index, slot: ordinal, operands: Object.freeze([link]), parameters: Object.freeze([]),
       result: ProgramType.ofValue(emptyOf(result)), expressions: Object.freeze([]), checked: 0,
     }) satisfies Instruction;
   }
@@ -886,6 +913,8 @@ function checkTree(
         name: formal.name, kind: formal.kind, link: null, expression: result.expression, span, parameters: Object.freeze(positions), checked: n,
       }));
     }
+    // Exactly one mapping per child slot, by name in child declaration order. Each right side
+    // names a declared caller slot, which can supply several child slots.
     if (!Array.isArray(sources) || sources.length !== iface.slots.length) throw new Fault(site);
     const mapped: { child: string; caller: number }[] = [];
     for (let j = 0; j < sources.length; j += 1) {
@@ -894,8 +923,9 @@ function checkTree(
       const childSlot = iface.slots[j]!;
       if (entry[0] !== childSlot.name) throw new Fault(site);
       // An indexed caller slot supplies an indexed child slot; batch interfaces stopped at the import.
-      if (slot === null || entry[1] !== slot.name) throw new Fault(site);
-      mapped.push(Object.freeze({ child: childSlot.name, caller: 0 }));
+      const caller = typeof entry[1] === "string" ? slotIndex.get(entry[1]) : undefined;
+      if (caller === undefined) throw new Fault(site);
+      mapped.push(Object.freeze({ child: childSlot.name, caller }));
     }
     if (!Array.isArray(selected) || selected.length === 0) throw new Fault(site);
     const positions: number[] = [];
@@ -954,11 +984,12 @@ function checkTree(
       bytes: owned,
       pin: knownPin ?? hashOnce(owned, meter),
       parameters: Object.freeze(parameters),
-      slot,
+      slots: Object.freeze(slotDecls),
       imports: Object.freeze(importDecls),
       instructions: Object.freeze(checked),
       outputs: Object.freeze(out),
       parameterIndex,
+      slotIndex,
       outputIndex,
       valueParameters: Object.freeze(valueParameters),
     }),
@@ -1301,6 +1332,16 @@ function* ownEntries(array: unknown, limit: number, what: string): Generator<unk
   }
 }
 
+/** A union: a nonempty array of zero-based table positions or further unions. [i] is a singleton. */
+export type Union = readonly (number | Union)[];
+/** One named root assignment: a root slot name and its ordered union. */
+export type Assignment = readonly [slot: string, union: Union];
+
+/** The root binding of one run: the old shorthand of one flattened slot, or a table and named assignments. */
+type Binding =
+  | { readonly kind: "columns"; readonly columns: unknown }
+  | { readonly kind: "table"; readonly table: unknown; readonly assignments: unknown };
+
 export function runProgramWith(
   plan: unknown,
   args: unknown,
@@ -1311,10 +1352,30 @@ export function runProgramWith(
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, columns, meter, limits, sequenceLimits, null);
+  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, meter, limits, sequenceLimits, null);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
+
+export function runSlotsWith(
+  plan: unknown,
+  args: unknown,
+  selection: unknown,
+  clock: unknown,
+  table: unknown,
+  assignments: unknown,
+  meter: unknown,
+  limits: ProgramLimits,
+  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+): RunProgramResult {
+  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, meter, limits, sequenceLimits, null);
+  if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
+  return r as RunProgramResult;
+}
+
+type SymbolicResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site };
 
 /**
  * A collision experiment of the tests only: the label files bodies at a symbolic address in the
@@ -1328,13 +1389,114 @@ export function runSymbolic(
   columns: unknown,
   label: (ref: Uint8Array) => Uint8Array,
   meter: unknown = new ProgramWork(),
-): { readonly ok: true } | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site } {
+): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, columns, meter, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, meter, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
   return r.ok ? { ok: true } : r;
 }
 
-/** One call instance being prepared: its body, demand marks, children and the origin of each relation parameter. */
+/** The same experiment through the general entry: a table and named root assignments. */
+export function runSymbolicSlots(
+  plan: unknown,
+  args: unknown,
+  selection: unknown,
+  clock: unknown,
+  table: unknown,
+  assignments: unknown,
+  label: (ref: Uint8Array) => Uint8Array,
+  meter: unknown = new ProgramWork(),
+): SymbolicResult {
+  if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
+  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, meter, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+  return r.ok ? { ok: true } : r;
+}
+
+/**
+ * The flattened binding of one local slot of an instance: the caller slot ordinal it was mapped
+ * from (-1 at the root), the root slot it derives from and its global column positions in slot
+ * order. A mapping passes the caller's frozen column list itself, never a copy.
+ */
+interface SlotBinding {
+  readonly caller: number;
+  readonly root: number;
+  readonly columns: readonly number[];
+}
+
+/** One snapshotted root assignment: its name and, unless invalid, its flattened columns. */
+interface Assigned {
+  readonly name: string;
+  readonly invalid: boolean;
+  readonly columns: readonly number[];
+}
+
+/**
+ * Snapshot and shape-check every assignment before any binding fault is decided. Each length
+ * and own entry is read once per appearance; a shared subarray is walked again at each appearance.
+ * Counts are bounded before entries are read: the assignments, then each array's raw members
+ * against the run total, then its depth. A union keeps the first occurrence of each column within
+ * its own slot, walking left to right depth first, and still visits every branch. An active cycle
+ * (an array on its own path, found at the back edge without descending), an empty array at any
+ * depth or a safe integer outside the table marks the assignment invalid. A malformed shape,
+ * a hole, an inherited entry or a leaf other than a safe integer throws TypeError. Negative zero
+ * is position 0.
+ */
+function snapshotAssignments(assignments: unknown, width: number, meter: ProgramWork, limits: ProgramLimits): Assigned[] {
+  if (!Array.isArray(assignments)) throw new TypeError("the assignments must be an array");
+  const n = arrayLength(assignments);
+  if (n > limits.assignments) throw new ExecutionLimit(`a run exceeds ${limits.assignments} root assignments`);
+  let members = 0;
+  const out: Assigned[] = [];
+  for (let i = 0; i < n; i += 1) {
+    if (!Object.hasOwn(assignments, i)) throw new TypeError("the assignments have a missing entry");
+    const entry: unknown = assignments[i];
+    ProgramWork.assignment(meter);
+    if (!Array.isArray(entry) || arrayLength(entry) !== 2) throw new TypeError("an assignment is a [slot, union] pair");
+    if (!Object.hasOwn(entry, 0)) throw new TypeError("an assignment is missing its slot name");
+    const name: unknown = entry[0];
+    if (!Object.hasOwn(entry, 1)) throw new TypeError("an assignment is missing its union");
+    const union: unknown = entry[1];
+    if (typeof name !== "string") throw new TypeError("an assignment names its slot by Text");
+    if (!Array.isArray(union)) throw new TypeError("a union is an array");
+    let invalid = false;
+    const seen = new Set<number>();
+    const flat: number[] = [];
+    const active = new Set<object>();
+    const walk = (array: readonly unknown[], level: number): void => {
+      if (level > limits.depth) throw new ExecutionLimit(`a union exceeds ${limits.depth} levels`);
+      const length = arrayLength(array);
+      if (length > limits.members - members) throw new ExecutionLimit(`a run exceeds ${limits.members} union members`);
+      members += length;
+      ProgramWork.members(meter, length);
+      if (length === 0) invalid = true;
+      active.add(array);
+      for (let j = 0; j < length; j += 1) {
+        if (!Object.hasOwn(array, j)) throw new TypeError("a union has a missing entry");
+        const x: unknown = array[j];
+        if (Array.isArray(x)) {
+          // A back edge closes an active cycle: no descent. A completed subtree can recur.
+          if (active.has(x)) invalid = true;
+          else walk(x, level + 1);
+        } else if (typeof x === "number" && Number.isSafeInteger(x)) {
+          const c = x === 0 ? 0 : x;
+          if (c < 0 || c >= width) invalid = true;
+          else if (!seen.has(c)) {
+            seen.add(c);
+            flat.push(c);
+          }
+        } else {
+          throw new TypeError("a union member is a safe integer position or a union");
+        }
+      }
+      active.delete(array);
+    };
+    walk(union, 1);
+    ProgramWork.flattened(meter, flat.length);
+    out.push({ name, invalid, columns: Object.freeze(flat) });
+  }
+  return out;
+}
+
+/** One call instance being prepared: its body, demand marks, children, slot bindings and the origin of each relation parameter. */
 interface Prepared {
   readonly body: number;
   readonly parent: number;
@@ -1345,6 +1507,8 @@ interface Prepared {
   readonly children: number[];
   /** For each parameter: the root relation parameter it forwards unchanged, or -1. */
   readonly origins: Int32Array;
+  /** For each local slot in declaration order. */
+  readonly slots: readonly SlotBinding[];
 }
 
 function execute(
@@ -1352,7 +1516,7 @@ function execute(
   args: unknown,
   selection: unknown,
   clock: unknown,
-  columns: unknown,
+  binding: Binding,
   meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits,
@@ -1392,9 +1556,12 @@ function execute(
     if (typeof label !== "string") throw new TypeError("a selected label is Text");
     labels.push(label);
   }
-  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
+  const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
+  if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
   const width = arrayLength(columns);
   if (width > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`the columns exceed ${MAX_SEQUENCE_COLUMNS} entries`);
+  // Every assignment is snapshotted and shape-checked before any binding fault is decided.
+  const assigned = binding.kind === "table" ? snapshotAssignments(binding.assignments, width, meter, limits) : null;
 
   const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete", site: Site): RunProgramResult => {
     ProgramWork.runRefusal(meter);
@@ -1403,8 +1570,11 @@ function execute(
 
   // A standalone plan with imports has no resolved children: as with every child missing.
   if (graph === null && s.imports.length > 0) return refuse("invalid-program", at("imports", 0));
+  // The old shorthand binds at most one root slot.
+  if (assigned === null && s.slots.length > 1) throw new Unimplemented("a root with several slots needs named assignments");
 
-  // Binding in 09 §4 order: the root, then each parameter in declaration order, then the slot.
+  // Binding in 09 §4 order: the root, then each parameter in declaration order, then each root
+  // slot in declaration order, unused ones included.
   const selected = new Uint8Array(s.outputs.length);
   let rootFault = labels.length === 0;
   for (const label of labels) {
@@ -1423,12 +1593,35 @@ function execute(
     counts[i]! += 1;
     bound[i] = a.value;
   }
-  if (s.slot === null && width > 0) rootFault = true;
+  // The assignments of each root slot, by name; an unknown name belongs to the root.
+  const bySlot: Assigned[][] = s.slots.map(() => []);
+  if (assigned === null) {
+    if (s.slots.length === 0 && width > 0) rootFault = true;
+  } else {
+    for (const a of assigned) {
+      const j = s.slotIndex.get(a.name);
+      if (j === undefined) rootFault = true;
+      else bySlot[j]!.push(a);
+    }
+  }
   if (rootFault) return refuse("invalid-binding", ROOT);
   for (let i = 0; i < s.parameters.length; i += 1) {
     if (counts[i] !== 1 || !s.parameters[i]!.checked.matches(bound[i]!, ProgramWork.valueMeter(meter))) return refuse("invalid-binding", at("parameters", i));
   }
-  if (s.slot !== null && width === 0) return refuse("invalid-binding", at("slots", 0));
+  const rootSlots: SlotBinding[] = [];
+  for (let j = 0; j < s.slots.length; j += 1) {
+    let flat: readonly number[];
+    if (assigned === null) {
+      // The old shorthand: the whole column array is the sole slot, in array order.
+      if (width === 0) return refuse("invalid-binding", at("slots", 0));
+      flat = Object.freeze(Array.from({ length: width }, (_, c) => c));
+    } else {
+      const mine = bySlot[j]!;
+      if (mine.length !== 1 || mine[0]!.invalid) return refuse("invalid-binding", at("slots", j));
+      flat = mine[0]!.columns;
+    }
+    rootSlots.push(Object.freeze({ caller: -1, root: j, columns: flat }));
+  }
   const rootArgs = bound as Value[];
 
   // Bound expansion before allocating any instance: add child sizes per call, saturating.
@@ -1452,14 +1645,18 @@ function execute(
 
   // Demand per instance, back from its requested outputs: the root's selection or the call's
   // selected ports. A demanded call demands every argument producer and all its selected ports.
+  // Each mapped child slot links to its immediate caller's binding, passed unchanged.
   const prepared: Prepared[] = [];
-  const instantiate = (b: number, parent: number, call: number, path: readonly number[], requested: readonly number[], origins: Int32Array): number => {
+  const instantiate = (
+    b: number, parent: number, call: number, path: readonly number[], requested: readonly number[], origins: Int32Array,
+    slots: readonly SlotBinding[],
+  ): number => {
     const id = prepared.length;
     const st = bodies[b]!.state;
     const n = st.instructions.length;
     const marked = new Uint8Array(n);
     const children: number[] = new Array(n).fill(-1);
-    prepared.push({ body: b, parent, call, path, requested, marked, children, origins });
+    prepared.push({ body: b, parent, call, path, requested, marked, children, origins, slots });
     for (const o of requested) {
       const link = st.outputs[o]!.operand;
       ProgramWork.edge(meter);
@@ -1481,7 +1678,12 @@ function execute(
       c.arguments.forEach((a, j) => {
         if (a.link !== null && a.link.kind === "parameter") childOrigins[j] = origins[a.link.parameter]!;
       });
-      children[k] = instantiate(target, id, k, Object.freeze([...path, k]), c.selected, childOrigins);
+      const childSlots = Object.freeze(c.sources.map((m) => {
+        const from = slots[m.caller]!;
+        return Object.freeze({ caller: m.caller, root: from.root, columns: from.columns });
+      }));
+      ProgramWork.mappings(meter, childSlots.length);
+      children[k] = instantiate(target, id, k, Object.freeze([...path, k]), c.selected, childOrigins, childSlots);
     }
     return id;
   };
@@ -1491,35 +1693,43 @@ function execute(
   });
   const requestedRoot: number[] = [];
   for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) requestedRoot.push(o);
-  instantiate(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot), rootOrigins);
+  instantiate(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot), rootOrigins, Object.freeze(rootSlots));
   ProgramWork.instances(meter, prepared.length);
 
-  // The demanded reads of every instance, each over the whole slot in order. The logical uses of
-  // a read on keys forwarded unchanged from a root argument are known now; a read on computed
-  // keys, an instruction's or a call's port, reserves its own when reached.
+  // The demanded reads of every instance, each over its own flattened slot. Before any callback
+  // reserve each read's actual width, even on empty keys or a repeated slot, and the logical uses
+  // of those on keys forwarded unchanged from a root argument; a read on computed keys, an
+  // instruction's or a call's port, reserves its own uses when reached. Only a column used by a
+  // demanded read is asked for its answer function.
   let demandedReads = 0;
+  let widths = 0;
   let known = 0;
+  const answering = new Set<number>();
   for (const p of prepared) {
     const st = bodies[p.body]!.state;
     for (let k = 0; k < st.instructions.length; k += 1) {
       const ins = st.instructions[k]!;
       if (p.marked[k] !== 1 || ins.operation !== "read") continue;
       demandedReads += 1;
+      const slot = p.slots[ins.slot!]!.columns;
+      widths += slot.length;
+      for (const c of slot) answering.add(c);
       const link = ins.operands[0]!;
-      if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) known += setSize(rootArgs[p.origins[link.parameter]!]!) * width;
+      if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) known += setSize(rootArgs[p.origins[link.parameter]!]!) * slot.length;
     }
   }
+  ProgramWork.widths(meter, widths);
   // The width is already fixed. Let the preflight snapshot each column completely before a
   // getter for the next entry can change its coordinates or routes.
-  const slotColumns = new Array<Column>(width);
+  const tableColumns = new Array<Column>(width);
   for (let j = 0; j < width; j += 1) {
-    Object.defineProperty(slotColumns, j, { get() {
+    Object.defineProperty(tableColumns, j, { get() {
       if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
-      return columns[j];
+      return (columns as unknown[])[j];
     } });
   }
   const dm = ProgramWork.demandMeter(meter);
-  const session = beginSequence(programKey, clock as bigint | null, slotColumns, demandedReads, known, dm, label, sequenceLimits);
+  const session = beginSequence(programKey, clock as bigint | null, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits);
 
   // Run-wide totals, local to this run even on a shared meter.
   let rows = 0;
@@ -1531,6 +1741,10 @@ function execute(
   };
   const instances: (InstanceState | null)[] = new Array(prepared.length).fill(null);
   const steps: (readonly [number, number])[] = [];
+  const stepKeys: number[] = [];
+  /** The global column and every (step, demand) use of each entry, by entry number. */
+  const entryColumns: number[] = [];
+  const entryUses: (readonly [number, number])[][] = [];
   type Failure = { readonly reason: "identity-conflict" | "incomplete"; readonly site: Site };
 
   /** Each marked instruction once, in declaration order, a call evaluated in place. */
@@ -1555,11 +1769,22 @@ function execute(
         chargeRows(setSize(keys));
         ProgramWork.steps(meter, 1);
         const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
-        const stepped = session.step(ins.index!, keys, forwarded);
+        const slot = p.slots[ins.slot!]!.columns;
+        const stepped = session.step(ins.index!, keys, forwarded, slot);
         if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
         const t = steps.length;
         steps.push(Object.freeze([id, k] as const));
+        stepKeys.push(setSize(keys));
         const f = stepped.step;
+        const c = slot.length;
+        for (let d = 0; d < f.entries.length; d += 1) {
+          const e = f.entries[d]!;
+          if (e === entryUses.length) {
+            entryUses.push([]);
+            entryColumns.push(slot[d % c]!);
+          }
+          entryUses[e]!.push(Object.freeze([t, d] as const));
+        }
         const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, dm);
         ProgramWork.assembly(meter);
         if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
@@ -1634,7 +1859,7 @@ function execute(
     instances[id] = Object.freeze({
       body: p.body, plan: body.plan, state: st, parent: p.parent, call: p.call, path: p.path,
       arguments: Object.freeze(values.slice()), requested: p.requested, instructions: Object.freeze(runs),
-      children: Object.freeze(p.children.slice()), results: Object.freeze(results),
+      children: Object.freeze(p.children.slice()), results: Object.freeze(results), slots: p.slots,
     });
     return null;
   };
@@ -1657,6 +1882,10 @@ function execute(
     links += inst.results.length + (inst.parent >= 0 ? 1 : 0);
   }
   ProgramWork.retain(meter, links + steps.length);
+  // The entry index for inspection: one column link per entry and one link per use.
+  let uses = 0;
+  for (const u of entryUses) uses += u.length;
+  ProgramWork.entryLinks(meter, entryColumns.length + uses);
   return {
     ok: true,
     run: constructRun(Object.freeze({
@@ -1665,6 +1894,9 @@ function execute(
       instances: Object.freeze(sealed),
       sequence,
       steps: Object.freeze(steps),
+      stepKeys: Object.freeze(stepKeys),
+      names: session.names,
+      entries: Object.freeze(entryColumns.map((column, e) => Object.freeze({ column, uses: Object.freeze(entryUses[e]!) }))),
     })),
   };
 }
@@ -1720,7 +1952,7 @@ export function programInterface(plan: Plan): ProgramInterface {
   const s = openPlan(plan);
   return {
     parameters: s.parameters.map((p) => ({ name: p.name, kind: p.kind, type: copyType(p.type) })),
-    slots: s.slot === null ? [] : [{ name: s.slot.name, mode: s.slot.mode }],
+    slots: s.slots.map((x) => ({ name: x.name, mode: x.mode })),
     outputs: s.outputs.map((o) => ({ name: o.name, type: copyType(o.type) })),
   };
 }
@@ -1734,7 +1966,7 @@ export function programImportCount(plan: Plan): number {
 export function programCounts(plan: Plan): { parameters: number; slots: number; instructions: number; outputs: number } {
   const s = openPlan(plan);
   return {
-    parameters: s.parameters.length, slots: s.slot === null ? 0 : 1,
+    parameters: s.parameters.length, slots: s.slots.length,
     instructions: s.instructions.length, outputs: s.outputs.length,
   };
 }
@@ -1767,8 +1999,10 @@ export interface CallFieldsView {
   readonly import: number;
   /** In the imported parameter order: a relation operand, or a value expression's span at [2,i,2]. */
   readonly arguments: { readonly name: string; readonly kind: ParameterKind; readonly operand: OperandLink | null; readonly expression: ExpressionSpan | null; readonly parameters: number[] }[];
-  /** [child slot, caller slot] in the imported slot order. */
+  /** [child slot, caller slot] names in the child's slot declaration order. */
   readonly sources: [string, string][];
+  /** The caller slot ordinal of each mapping, in the same order. */
+  readonly callers: number[];
   /** The selected labels in port order and their exact types. */
   readonly labels: string[];
   readonly results: ValueType[];
@@ -1819,7 +2053,8 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
         name: a.name, kind: a.kind, operand: a.link === null ? null : copyLink(a.link),
         expression: a.span === null ? null : { path: a.span.path.slice(), start: a.span.start, end: a.span.end }, parameters: a.parameters.slice(),
       })),
-      sources: c.sources.map((x) => [x.child, s.slot!.name]),
+      sources: c.sources.map((x) => [x.child, s.slots[x.caller]!.name]),
+      callers: c.sources.map((x) => x.caller),
       labels: c.labels.slice(),
       results: c.results.map((t) => t.inspect()),
     },
@@ -2038,7 +2273,7 @@ export function runInstance(run: Run, instance: number): InstanceFields {
   if (inst.parent >= 0) {
     const parent = r.instances[inst.parent]!;
     const c = parent.state.instructions[inst.call]!.call!;
-    sources = c.sources.map((x) => [x.child, parent.state.slot!.name]);
+    sources = c.sources.map((x) => [x.child, parent.state.slots[x.caller]!.name]);
   }
   return {
     plan: inst.plan,
@@ -2071,4 +2306,75 @@ export function runInstanceAt(run: Run, path: readonly number[]): number {
     id = runChild(run, id, path[i] as number);
   }
   return id;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Slots, steps and entries (docs/alg2/3-42-slots.md). Each answer is a direct lookup by position.
+
+/** The number of local slots of an executed instance, unused ones included. */
+export function runSlots(run: Run, instance: number): number {
+  return instanceOf(openRun(run), instance).slots.length;
+}
+
+export interface SlotFields {
+  /** The local slot name; the requested position is its declaration ordinal. */
+  readonly name: string;
+  /** The immediate mapping at the call that entered this instance, or null at the root. */
+  readonly mapping: { readonly parent: number; readonly call: number; readonly caller: number; readonly callerName: string } | null;
+  /** The root slot this binding derives from, by ordinal and name. */
+  readonly root: number;
+  readonly rootName: string;
+  /** The flattened components: global table positions in slot order, and their names. */
+  readonly components: number[];
+  readonly names: string[];
+}
+
+/** One local slot of an executed instance: its mapping, root slot and ordered components. Fresh copies. */
+export function runSlot(run: Run, instance: number, slot: number): SlotFields {
+  const r = openRun(run);
+  const inst = instanceOf(r, instance);
+  const b = inst.slots[position(slot, inst.slots.length, "a slot")]!;
+  const parent = inst.parent >= 0 ? r.instances[inst.parent]! : null;
+  return {
+    name: inst.state.slots[slot]!.name,
+    mapping: parent === null ? null : { parent: inst.parent, call: inst.call, caller: b.caller, callerName: parent.state.slots[b.caller]!.name },
+    root: b.root,
+    rootName: r.instances[0]!.state.slots[b.root]!.name,
+    components: b.columns.slice(),
+    names: b.columns.map((c) => r.names[c]!),
+  };
+}
+
+/** The local slot ordinal behind a zero-based sequence step: its read's slot within its instance. */
+export function runStepSlot(run: Run, step: number): number {
+  const r = openRun(run);
+  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  return r.instances[instance]!.state.instructions[instruction]!.slot!;
+}
+
+/** The global table position behind one local demand of a step: demand i × c + j uses slot column j. */
+export function runStepColumn(run: Run, step: number, demand: number): number {
+  const r = openRun(run);
+  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  const inst = r.instances[instance]!;
+  const slot = inst.slots[inst.state.instructions[instruction]!.slot!]!.columns;
+  const keys = r.stepKeys[step]!;
+  return slot[position(demand, keys * slot.length, "a demand") % slot.length]!;
+}
+
+/** The component names of the table, in table order. A fresh copy. */
+export function runColumns(run: Run): string[] {
+  return openRun(run).names.slice();
+}
+
+/** The number of distinct entries, numbered by first use. */
+export function runEntries(run: Run): number {
+  return openRun(run).entries.length;
+}
+
+/** One entry: its global table column and every (step, demand) use in order. Fresh copies. */
+export function runEntry(run: Run, entry: number): { readonly column: number; readonly name: string; readonly uses: [step: number, demand: number][] } {
+  const r = openRun(run);
+  const e = r.entries[position(entry, r.entries.length, "an entry")]!;
+  return { column: e.column, name: r.names[e.column]!, uses: e.uses.map(([t, d]) => [t, d]) };
 }

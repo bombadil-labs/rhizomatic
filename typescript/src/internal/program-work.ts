@@ -54,6 +54,12 @@ export class ProgramWork {
   #valueArguments = 0;
   #relationArguments = 0;
   #operandRows = 0;
+  #assignments = 0;
+  #members = 0;
+  #flattened = 0;
+  #mappings = 0;
+  #widths = 0;
+  #entryLinks = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
     if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a ProgramWork needs a ValueWork");
@@ -156,6 +162,18 @@ export class ProgramWork {
   get relationArguments() { return this.#relationArguments; }
   /** Operand rows charged before each operation: read keys, operation operands and relation arguments. */
   get operandRows() { return this.#operandRows; }
+  /** Root assignment entries read. */
+  get assignments() { return this.#assignments; }
+  /** Raw union members read, every nested array one member of its parent, each appearance counted. */
+  get members() { return this.#members; }
+  /** Columns kept in the flattened root assignments, after removing repeats within each slot. */
+  get flattened() { return this.#flattened; }
+  /** Mapping links of entered children: one per mapped child slot. */
+  get mappings() { return this.#mappings; }
+  /** Actual slot widths summed over the demanded reads, reserved before any callback. */
+  get widths() { return this.#widths; }
+  /** Links of the entry index retained by successful runs: one column per distinct entry and one per use. */
+  get entryLinks() { return this.#entryLinks; }
 
   toJSON() {
     return {
@@ -199,6 +217,12 @@ export class ProgramWork {
       valueArguments: this.#valueArguments,
       relationArguments: this.#relationArguments,
       operandRows: this.#operandRows,
+      assignments: this.#assignments,
+      members: this.#members,
+      flattened: this.#flattened,
+      mappings: this.#mappings,
+      widths: this.#widths,
+      entryLinks: this.#entryLinks,
       work: this.work.toJSON(),
       expressions: this.#expressions.toJSON(),
     };
@@ -245,4 +269,10 @@ export class ProgramWork {
   static valueArgument(m: ProgramWork): void { m.#valueArguments++; }
   static relationArgument(m: ProgramWork): void { m.#relationArguments++; }
   static operandRows(m: ProgramWork, n: number): void { m.#operandRows += n; }
+  static assignment(m: ProgramWork): void { m.#assignments++; }
+  static members(m: ProgramWork, n: number): void { m.#members += n; }
+  static flattened(m: ProgramWork, n: number): void { m.#flattened += n; }
+  static mappings(m: ProgramWork, n: number): void { m.#mappings += n; }
+  static widths(m: ProgramWork, n: number): void { m.#widths += n; }
+  static entryLinks(m: ProgramWork, n: number): void { m.#entryLinks += n; }
 }

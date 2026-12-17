@@ -9,7 +9,7 @@ import {
 } from "../request.ts";
 import { ExecutionLimit, type Work } from "../restricted.ts";
 import {
-  DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, MAX_USES, prepareSequence, prepareStepwise, questionIndex,
+  DEFAULT_SEQUENCE_LIMITS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS, MAX_USES, prepareSequence, prepareStepwise, questionIndex,
   type Plan, type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
 import { requireProgramKey } from "./program.ts";
@@ -525,7 +525,9 @@ export function runImplied(
 }
 
 /** The private limits of one sequence call, checked; none can be raised. */
-function sequenceBounds(limits: SequenceLimits): { readonly joint: Limits; readonly useOctets: number; readonly uses: number } {
+function sequenceBounds(limits: SequenceLimits): {
+  readonly joint: Limits; readonly useOctets: number; readonly uses: number; readonly steps: number; readonly widths: number;
+} {
   const bounds = { ...LIMITS };
   for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
     const n = limits.joint[k];
@@ -536,7 +538,11 @@ function sequenceBounds(limits: SequenceLimits): { readonly joint: Limits; reado
   if (!Number.isInteger(useOctets) || useOctets < 0 || useOctets > MAX_USE_OCTETS) throw new TypeError("a private limit can only be lowered");
   const uses = limits.uses ?? MAX_USES;
   if (!Number.isInteger(uses) || uses < 0 || uses > MAX_USES) throw new TypeError("a private limit can only be lowered");
-  return { joint: bounds, useOctets, uses };
+  const steps = limits.steps ?? MAX_STEPS;
+  if (!Number.isInteger(steps) || steps < 0 || steps > MAX_STEPS) throw new TypeError("a private limit can only be lowered");
+  const widths = limits.widths ?? MAX_SLOT_ENTRIES;
+  if (!Number.isInteger(widths) || widths < 0 || widths > MAX_SLOT_ENTRIES) throw new TypeError("a private limit can only be lowered");
+  return { joint: bounds, useOctets, uses, steps, widths };
 }
 
 /** The outcome of one step of a stepper. A passed step carries its uses in local demand order. */
@@ -720,6 +726,8 @@ export function startSequence(
   at: bigint | null,
   columns: readonly unknown[],
   count: number,
+  widths: number,
+  answering: ReadonlySet<number>,
   reserved: number,
   meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
@@ -727,7 +735,7 @@ export function startSequence(
 ) {
   requireProgramKey(key);
   const bounds = sequenceBounds(limits);
-  const prepared = prepareStepwise(at, columns, count, reserved, meter, bounds.uses);
+  const prepared = prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds);
   return { names: prepared.names, stepper: Stepper.start(prepared, meter, label, bounds, reserved) };
 }
 
