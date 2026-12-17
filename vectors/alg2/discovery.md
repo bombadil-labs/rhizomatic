@@ -586,6 +586,25 @@ The new ignore is decision 6. The suppressor of d
 links to decision 9. Withhold y's group. Fork now refuses
 `incomplete` and Changed still succeeds.
 
+### Following a decision that had no effect
+
+Read the lists in causes row order. Within each list the
+decision positions ascend. The last column is in decision
+order. A null means the source was never reached.
+
+| Case | Decisions by causes row | Source causes row by decision |
+|---|---|---|
+| Start | [], [] | none |
+| Withdraw | [], [], [0] | 1 |
+| Restore | [], [0], [], [1] | 3, 0 |
+| Fork | [4,6], [], [], [], [0,7], [9], [2], [1,3,5,8,10] | 5,1,1,6,6,null,5,6,2,2,3 |
+| Changed | [4,7], [], [], [0,8], [10], [2], [1,3,5,6,9] | 4,1,1,5,5,null,null,4,5,2,2 |
+
+At Restore b leads to decision 0, whose source row 3 falls
+by decision 1. The row for a leads to no decision. In Fork
+f has one ignored pair whose source stands and one
+suppression whose source is suppressed.
+
 ### Refusals and alternatives
 
 - Seed d alone. Have n suppress d and d dispute n.
@@ -593,9 +612,10 @@ links to decision 9. Withhold y's group. Fork now refuses
   Only n stands and there are no survivors. Both decisions
   remain, including the ineffective ignore.
 - Instead ignore n → d. Even a self-dispute at n now
-  has no effect. Only d is reached and stands. Add n
-  as a seed and refuse `cycle`. Withhold a group at
-  an additional seed too and refuse `incomplete`.
+  has no effect. Only d is reached and stands. Keep the
+  self-dispute, add n as a seed and refuse `cycle`.
+  Withhold a group at an additional seed too and refuse
+  `incomplete`.
 - Ignore a self-loop at the only seed. Keep one decision
   and one empty causes row, and the seed survives.
   Dispute or suppress instead and refuse `cycle`.

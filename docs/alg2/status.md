@@ -3850,9 +3850,11 @@ matters for corrections. Several positions and stores
 can establish one pair, and the reader's decision on that
 pair can later prove ineffective. The provisional witness
 has no ignored pairs or typed decision relation. Recheck
-standing and links from direct causes to decisions on a
-supplied graph first. This also lets us test cycles without
-constructing mutually dependent hashes. Then acquire groups
+standing on a supplied graph first. Link each direct cause
+to its decision, each target to all its decisions and each
+decision to its source if reached. This also lets us test
+cycles without constructing mutually dependent hashes.
+Then acquire groups
 under constant rules. A constant ignore can cut off a branch
 that ordinary discovery would follow, so running discovery
 first and filtering its rows would ask too much. Add rules
@@ -3876,8 +3878,9 @@ direct cause elements. Changed has seven targets, eleven
 decisions and six elements. Both give just f. The loss of
 one suppressor at d moves the other link from decision 8
 to decision 9. At Restore in the handoff, n's decision
-about b remains and its effect disappears. Ordering causes
-by target would point the reader at the wrong evidence.
+about b remains and its effect disappears. At Withdraw
+and in Fork, ordering causes by target would point the
+reader at the wrong evidence.
 
 Astra derived the rows with a Python model that closes
 over admitted pairs, then recursively checks every source
@@ -3899,3 +3902,23 @@ constructor fit 16,382 empty causes rows at 65,536 and
 13,105 decision rows at 65,532. Adding one cause element
 or one decision stopped. These checks cover values only.
 The standing step and its links remain to be built.
+
+**Design review.** Fable 5.2 alone reviewed `b9dd7954`
+against `321f5705` in a fresh context. Fable agreed to
+the roadmap and Unit 3 order and conditioned agreement
+to 3.28 on one amendment. Fable independently reproduced
+the eighteen encodings, provisional cases and small graph
+counts and checked the two construction limits.
+
+Adopt the amendment in full. Direct causes alone leave
+both b and a at Restore with no links. A reader needs
+to follow b to decision 0, then to n at causes row 3,
+then to decision 1. Keep every target's decision list
+and a source row or null per decision. In Fork n's ignore
+still leads to a standing source. The ignore by q has
+no reached source. The brief now tests both cases and
+the loss of an ineffective decision. Astra rederived
+all five lists of lists and the corresponding source
+positions from the graph inputs and handoff Refs.
+The three result schemas and all published bytes stand.
+This satisfies the review without another round.

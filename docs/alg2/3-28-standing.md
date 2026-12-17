@@ -1,6 +1,6 @@
 # 3.28 · Which corrections still act?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Start and Restore have the same
 survivors. Can a second reader explain why b stands at
 Restore, distinguish a disputed correction from a suppressed
@@ -65,7 +65,13 @@ are needed here.
    D, the three relations and, by causes row, the target,
    standing and links from each field's elements in order
    to zero-based decisions rows. Include every direct link
-   exactly once. A consumer must be able to read one target
+   exactly once. By causes row also list every decisions
+   row for that target in ascending order, including ignored
+   and ineffective pairs. By decisions row expose its four
+   fields and the causes row of its source, or null if the
+   source was never reached. The source of an ignored pair
+   has a row if it was reached another way.
+   A consumer must be able to read one target
    and its links without scanning other rows or either full
    relation. The two Refs of a decision identify the pair
    for later attachment of its witnesses. No copied paths
@@ -81,6 +87,9 @@ are needed here.
    or offset storage. Later lookups and inspection copies
    cannot change retained data. Propagate host exceptions.
    Keep nested calls independent, including on one meter.
+   If a null disposition precedes a malformed entry in
+   the same group, either an early incomplete or a TypeError
+   is allowed. Leave that combination out of the tests.
 
 ## Work and bounds
 
@@ -89,8 +98,10 @@ the ordered results, work and space are linear in reached
 Refs and supplied pairs with expected constant-time lookup
 on fixed-width keys. Never enumerate paths. Count lookups,
 pairs, admitted edges, vertices judged, edge visits during
-judgment, effective pairs and retained cause links. State
-what is counted. Keep order and construction work visible
+judgment, effective pairs and retained cause, decision and
+source links. The two extra indexes use P decision positions
+and P source positions including nulls for P pairs.
+State what is counted. Keep order and construction work visible
 separately, including the Value meter. An indexed pass over
 the ordered results suffices for links. Never rescan a whole
 relation per cause. Bound extra sorting by O(N log(N+1))
@@ -117,7 +128,9 @@ overrides. These are witness limits only.
 1. Derive the [§10](../../vectors/alg2/discovery.md#10-which-corrections-still-act)
    results, ordering, links, lengths and digests independently
    before running the witness. Check full bytes and all links
-   including the reversed groups, Fork and Changed. Check
+   including the reversed groups, Fork and Changed. Trace
+   b at Restore to the ineffective decision and through
+   its source to the effective one. Compare with a. Check
    empty D and nonempty D with all groups empty. Check
    [§§3–5](../../vectors/alg2/discovery.md#3-a-withdrawal-across-three-repositories)
    after decisions, including n ignored at d but disputing e
@@ -168,6 +181,9 @@ overrides. These are witness limits only.
    lose a second effective suppressor, let a dispute block a
    source's own suppression, include standing noncandidates
    in survivors, drop empty causes, link by input order,
+   omit an ineffective or ignored decision from its target's
+   list, give an unreached source a row, return null for the
+   source of an ignored pair that was reached another way,
    conflate a missing leaf with an empty group, return cycle
    before checking completeness, disregard a dispute-only
    cycle, revisit a shared source, reset the pair ceiling
