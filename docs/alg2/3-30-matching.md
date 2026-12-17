@@ -1,6 +1,6 @@
 # 3.30 · Which occurrences satisfied each test?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a second reader tell when
 two conditions need the same occurrence, distinguish a
 winning test from an equal fallback, and recover every
@@ -47,6 +47,9 @@ rule first could lose a branch or ask unauthorized questions.
    selections on the pair as defined in 11 §4. A selection
    on a constructed record adds no endpoint. This interface
    checks only rules with the fixed pair type above.
+   An earlier type fault can hide a later endpoint selection.
+   Here `invalid-program` says nothing about the same rule
+   under the wider pair type of 11 §4.
 4. Bind the plan once to checked Values by name as in 3.3.
    Require exactly the declared bindings with their whole
    types, even unused ones. Only value parameters can occur
@@ -87,8 +90,9 @@ rule first could lose a branch or ask unauthorized questions.
   fallback, every test Bool, and by (test, form) its Bool
   and ordered list of satisfying group indices. Index back
   to any supplied Pointer, including a miss. Keep parameter
-  Values recoverable by declaration position. Use direct
-  links without evaluating or scanning unrelated entries.
+  Values recoverable by position in the checked declarations,
+  which are in name order. Use direct links without evaluating
+  or scanning unrelated entries.
   The next slice will link these same indices to 3.29's
   contributing stores and local rows.
 - Read caller fields and entries once per appearance. Require
@@ -141,8 +145,10 @@ octets of already checked inputs.
    shared syntax array at both sites of test 4. For a → f
    check 58 expression occurrences once and 21 predicate
    runs per judgment. Expect 132, 127 and 122 executed
-   occurrences in binding order. Include every §5 matching
-   case, with the added source test and its fallback.
+   occurrences in binding order. For b → f with "uses" expect
+   seven predicate runs and 50 executed occurrences. Include
+   every §5 matching case, with the added source test and
+   its fallback.
 2. Use both inner fields. Check p.ref against pair.source
    and the extracted Ref of p.target against pair.target,
    with swapped endpoints as controls. Check a whole pair

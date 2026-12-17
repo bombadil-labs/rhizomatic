@@ -4095,7 +4095,7 @@ Keep the Unit 3 exit unchanged.
 
 ## 3.30 · Design and agreement
 
-**Proposed for review.** [Test one supplied matching
+**Agreed.** [Test one supplied matching
 group](3-30-matching.md) against an ordered rule. Use
 [discovery §12](../../vectors/alg2/discovery.md#12-must-the-same-occurrence-satisfy-both-conditions).
 In a → f three authored positions give six contributions.
@@ -4136,3 +4136,22 @@ visiting pairs. A static indication that the rule needs
 the group will let the next slice decide when a failed
 sibling prevents further requests. Keep that part and
 the shared budget across visits for the next review.
+
+**Design review.** Fable 5.2 alone reviewed `d86d4d64`
+against `8016b403` in fresh context. Fable agreed to the
+roadmap, Unit 3 order and 3.30 as the sole next build.
+An independent encoder reproduced all four §12 digests.
+Fable reproduced the 340 cases and tried the scope, depth,
+step and witness cases on a disposable prototype on Node
+24.0.0 and 24.14.0. Host inputs, split comparison and
+arithmetic allowances and retained handles await the build.
+
+Adopt the three clarifications. The fixed pair can fail
+an equality check against a wider parameter before a later
+test asks for sourceSigners. Resolve the whole rule's pair
+type before checking expressions when endpoints arrive.
+Use checked declaration order by name for inspecting
+bindings. For b → f with "uses", six simple predicates
+spend 30 steps. The conjunction stops after the first
+operand for six steps. The outer tests spend 1 + 2 + 2 +
+6 + 3 steps, giving 50 in all.
