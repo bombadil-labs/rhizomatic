@@ -1821,8 +1821,12 @@ const X_SUB = 20;
 const X_DIV = 21;
 /** Time minus Time: `sub` with two Time operands. */
 const X_ELAPSED = 22;
-/** A matching form of a correction rule: the Bool of its site, computed before the test runs. */
-const X_MATCHING = 23;
+/** A matching or pointer form of a correction rule: the Bool of its site, computed before the
+ * test runs (docs/alg2/3-30-matching.md, docs/alg2/3-35-source-pointers.md). */
+const X_RULE_SITE = 23;
+/** Site kinds of a correction rule, in the flat site order of a plan. */
+const MATCHING_SITE = 0;
+const POINTER_SITE = 1;
 
 /** One checked occurrence. Every field is fixed while checking. */
 interface Node {
@@ -1980,13 +1984,15 @@ class Compile {
   binders: string[] = [];
   binderTypes: Ty[] = [];
   /** In a correction rule (docs/alg2/3-30-matching.md), the predicates of the current test's
-   * matching forms in tree order. Undefined outside a rule, where matching is not an expression. */
+   * matching and pointer forms in tree order. Undefined outside a rule. */
   sites: Node[] | undefined = undefined;
-  /** Inside a matching predicate, where no correction form can occur. */
+  /** Site kinds across all tests in order, indexed by the plan's offsets. */
+  readonly kinds: number[] = [];
+  /** Inside a matching or pointer predicate, where no correction form can occur. */
   inPredicate = false;
   /** The option binders active outside the current predicate: not readable there, and reserved. */
   reserved: readonly string[] = [];
-  /** In a correction rule, the current row of a matching predicate: {p Pointer, pair} with the
+  /** In a correction rule, the current row of either predicate: {p Pointer, pair} with the
    * rule's resolved pair type (docs/alg2/3-32-endpoints.md). */
   env: Ty | undefined = undefined;
   readonly path = new Set<object>();
@@ -2051,7 +2057,7 @@ function findBinder(c: Compile, name: string): number {
   return -1;
 }
 
-/** Whether an option binder outside the current matching predicate has this name. One name
+/** Whether an option binder outside the current rule predicate has this name. One name
  * comparison per reserved binder scanned. Outside a predicate there are none. */
 function isReserved(c: Compile, name: string): boolean {
   for (let i = c.reserved.length - 1; i >= 0; i -= 1) {
@@ -2276,7 +2282,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       const absent = compile(c, syntax[2], level + 1);
       const name = localName(c, syntax[3]);
       // A binder never shadows a parameter, used or not and of either kind, an active binder or,
-      // inside a matching predicate, a binder outside it.
+      // inside a rule predicate, a binder outside it.
       if (findName(c.b.m, c.decls.names, name, c.xm) >= 0 || findBinder(c, name) >= 0 || isReserved(c, name)) {
         throw new Invalid();
       }
@@ -2318,8 +2324,10 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       }
       break;
     }
-    case "matching": {
-      // Only in a test of a rule, never inside a predicate (11 §4, docs/alg2/3-30-matching.md).
+    case "matching":
+    case "pointer": {
+      // Only in a test of a rule, never inside a predicate (11 §4, docs/alg2/3-30-matching.md and
+      // docs/alg2/3-35-source-pointers.md). Both see the same record {p Pointer, pair}.
       if (c.sites === undefined || c.inPredicate) throw new Invalid();
       arity(2);
       // The predicate sees the record {p, pair} and the value parameters. The outer binders stay
@@ -2337,14 +2345,15 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       c.binders = outer.binders;
       c.binderTypes = outer.types;
       if (predicate.ty.k !== BOOL.k) throw new Invalid();
-      result = node(X_MATCHING, BOOL, [], c.sites.length);
+      result = node(X_RULE_SITE, BOOL, [], c.sites.length);
       c.sites.push(predicate);
+      c.kinds.push(tag === "pointer" ? POINTER_SITE : MATCHING_SITE);
       break;
     }
-    case "pointer":
     case "exists":
     case "correlate":
-      // The other correction forms of 11 §4 wait in a test. Nowhere else are they expressions.
+      // The two correction forms of 11 §4 with an earlier row wait in a test. Nowhere else are
+      // they expressions.
       if (c.sites !== undefined && !c.inPredicate) throw new Unimplemented(`the ${tag} correction form is not implemented`);
       throw new Invalid();
     default:
@@ -2485,7 +2494,7 @@ interface Env {
   readonly budget: RunBudget | undefined;
   /** The arithmetic allowance of this public run: the operation budget itself when there is one. */
   readonly arithmetic: ArithmeticBudget;
-  /** In a test of a correction rule, whether each of its matching sites has a witness. */
+  /** In a test of a correction rule, whether each of its sites has a witness. */
   readonly matches?: readonly boolean[];
 }
 
@@ -2630,8 +2639,8 @@ function evaluate(env: Env, n: Node): P {
       const b = evaluate(env, n.kids[1]!) as Int;
       return elapsed(env, a, b);
     }
-    case X_MATCHING:
-      // One leaf. Its predicate already ran on every group entry before this test.
+    case X_RULE_SITE:
+      // One leaf. Its predicate already ran on every entry of its input before this test.
       return env.matches![n.at]!;
     default:
       throw new Error("unreachable expression code");
@@ -5452,13 +5461,13 @@ export function buildPointerUnion(empty: Value, responses: readonly Value[], met
 // plus each of sourceHeader, sourceSigners, targetHeader and targetSigners that some test or
 // predicate selects directly on the pair. Each test E is a Bool on that pair record, and may use
 // ["matching", predicate] wherever a Bool can occur. A predicate is a Bool on {p Pointer, pair}.
-// bindRule binds the
-// checked plan to checked Values once. judgeRule takes the bound rule, a pair and the complete
-// matching group of one ordered pair, checks the whole group, then runs every test in order. Before
-// a test runs, each of its matching predicates runs once on every group entry, in tree order, and
-// keeps every satisfying group index. The test reads only whether each list is nonempty. Every E
-// runs, even after the first true one. The judgment keeps the bound rule, the pair, the group, every
-// test Bool, the winner or the fallback, and the witnesses of every site.
+// ["pointer", predicate] has the same environment and runs on the rows of a prepared pointers(source)
+// input (docs/alg2/3-35-source-pointers.md). bindRule binds the checked plan to checked Values
+// once. Both judgment calls check the whole incoming group. judgeWithSource also takes the
+// prepared input when needed. judgeRule and the traversals refuse rules that require it.
+// Before each test, run every predicate on its own input and retain all satisfying indices.
+// Each reached site reads whether its list is nonempty. Run every test, even after a winner.
+// Retain the bound rule, pair, inputs, test outcomes, winner or fallback and witnesses.
 
 /** The three dispositions of a correction rule (08 §3). */
 export type RuleDisposition = "ignore" | "dispute" | "suppress";
@@ -5482,7 +5491,7 @@ const ENDPOINT_TYPES: readonly Ty[] = Object.freeze([
   optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }), optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }),
 ]);
 
-/** The fixed shape of one of the sixteen pair types (11 §4): its record, the matching predicate's
+/** The fixed shape of one of the sixteen pair types (11 §4): its record, the rule predicate's
  * current row {p Pointer, pair}, the selected endpoint names in field order and payload positions. */
 interface PairShape {
   /** Endpoint weights summed: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
@@ -5551,13 +5560,14 @@ export class RuleWork {
   get expressions() { return this.#expressions; }
   /** Tests read while checking, or tests whose expression ran while judging. */
   get tests() { return this.#tests; }
-  /** Matching forms checked, or sites whose predicate ran over the whole group while judging. */
+  /** Matching and pointer forms checked, or sites whose predicate ran over its whole input while
+   * judging: the group for matching, the source rows for pointer. */
   get sites() { return this.#sites; }
   /** Group entries read and validated. */
   get entries() { return this.#entries; }
-  /** Predicate runs: one per site and group entry. */
+  /** Predicate runs: one per matching site and group entry, and one per pointer site and source row. */
   get predicateRuns() { return this.#runs; }
-  /** Satisfying group indices retained, summed over every site. */
+  /** Satisfying group or source indices retained, summed over every site. */
   get hits() { return this.#hits; }
   /** Syntax occurrences read by the resolution pass before typing, each shared input per
    * appearance (docs/alg2/3-32-endpoints.md). Typing counts its own checked occurrences. */
@@ -5600,9 +5610,9 @@ export interface RuleFields {
   readonly tests: number;
   readonly dispositions: RuleDisposition[];
   readonly fallback: RuleDisposition;
-  /** Matching forms of each test, unreachable ones included. */
+  /** Matching and pointer forms of each test, unreachable ones included. */
   readonly sites: number[];
-  /** Whether any test has a matching form. */
+  /** Whether any test has a matching form. A pointer form never sets it: see ruleNeeds. */
   readonly matching: boolean;
   /** The declared parameter names in name order: the positions of ruleParameter. */
   readonly parameters: string[];
@@ -5613,10 +5623,16 @@ interface RulePlan {
   /** Each test's E in test order. */
   readonly roots: readonly Node[];
   readonly dispositions: readonly RuleDisposition[];
-  /** Each test's matching predicates in tree order. */
+  /** Each test's matching and pointer predicates in tree order. */
   readonly sites: readonly (readonly Node[])[];
   /** The first site of each test in the judgment's flat site array, then the total. */
   readonly base: readonly number[];
+  /** The kind of each site in that flat order: MATCHING_SITE or POINTER_SITE. */
+  readonly kinds: Uint8Array;
+  /** Whether any site, reachable or not, is a matching form: the rule needs the incoming group. */
+  readonly matching: boolean;
+  /** Whether any site, reachable or not, is a pointer form: the rule needs pointers(source). */
+  readonly pointers: boolean;
   readonly fallback: RuleDisposition;
   /** The pair type resolved from the whole rule before typing. */
   readonly shape: PairShape;
@@ -5660,13 +5676,13 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
  * private snapshot: each test [E, disposition] left to right, E before its disposition, then the
  * fallback. It inspects every test, arm and predicate, checks shapes, levels and occurrence counts,
  * reads and checks each type supplied to `none`, and throws Unimplemented at a deferred expression
- * form or, in a test, at one of the other three correction forms. It collects every explicit
- * endpoint selection: field(row, name) in a test and field(field(row, "pair"), name) in a matching
+ * form or, in a test, at exists or correlate. It collects every explicit
+ * endpoint selection: field(row, name) in a test and field(field(row, "pair"), name) inside either
  * predicate. Those fields join source and target in the pair type of the whole rule (11 §4). Then
- * typing checks each test's E from the snapshot in test order: Bool on that pair, each matching
+ * typing checks each test's E from the snapshot in test order: Bool on that pair, each inner
  * predicate Bool on {p Pointer, pair}. No syntax is read twice. One allowance per rule of
  * MAX_EXPRESSION_OCCURRENCES occurrences, MAX_DECLARATION_NODES declaration nodes and
- * MAX_CHECK_VISITS structural visits; the internal row types draw on none. A matching form counts one
+ * MAX_CHECK_VISITS structural visits. Internal row types draw on none. Either form counts one
  * level and its predicate begins at the next level, under MAX_EXPRESSION_LEVELS from each E at one.
  * More than MAX_RULE_TESTS tests stop before any is read. A fault gives invalid-program. Local
  * limits throw ExecutionLimit. Host errors propagate. Nothing executes.
@@ -5725,6 +5741,8 @@ export function checkRule(
       sites.push(own);
       base.push(base[i]! + own.length);
     }
+    // Both requirements are fixed here, by direct flags, so no later reader walks a tree again.
+    const flat = Uint8Array.from(c.kinds);
     return {
       ok: true,
       plan: makeRule(Object.freeze({
@@ -5733,6 +5751,9 @@ export function checkRule(
         dispositions: Object.freeze(dispositions),
         sites: Object.freeze(sites),
         base: Object.freeze(base),
+        kinds: flat,
+        matching: flat.includes(MATCHING_SITE),
+        pointers: flat.includes(POINTER_SITE),
         fallback,
         shape,
       })),
@@ -5786,9 +5807,9 @@ function endpointWeight(selector: unknown): number {
 /**
  * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5).
  * The same level, cycle, occurrence and arity checks as typing, in the same order per node. Each
- * index is read once. A deferred form, or a correction form in a test, stops with Unimplemented
+ * index is read once. A deferred expression or a test using exists or correlate stops with Unimplemented
  * before typing, since it could hide a selection. Records an explicit endpoint selection on the
- * pair: field(row, name) in a test, field(field(row, "pair"), name) in a matching predicate.
+ * pair: field(row, name) in a test, field(field(row, "pair"), name) inside either predicate.
  */
 function resolve(r: Resolve, syntax: unknown, level: number, inPredicate: boolean): Snap {
   if (level > MAX_EXPRESSION_LEVELS) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_LEVELS} levels`);
@@ -5924,15 +5945,16 @@ function resolve(r: Resolve, syntax: unknown, level: number, inPredicate: boolea
       break;
     }
     case "matching":
-      // Only in a test, never inside a predicate (11 §4).
+    case "pointer":
+      // Only in a test, never inside a predicate (11 §4). Both predicates see the same pair.
       if (inPredicate) throw new Invalid();
       arity(2);
       out = [tag, resolve(r, syntax[1], level + 1, true)];
       break;
-    case "pointer":
     case "exists":
     case "correlate":
-      // The other correction forms wait in a test. Inside a predicate they are never expressions.
+      // The two forms with an earlier row wait in a test. Inside a predicate they are never
+      // expressions.
       if (!inPredicate) throw new Unimplemented(`the ${tag} correction form is not implemented`);
       throw new Invalid();
     default:
@@ -5965,12 +5987,41 @@ export function inspectRule(plan: CheckedRule): RuleFields {
     dispositions: [...p.dispositions],
     fallback: p.fallback,
     sites: p.sites.map((s) => s.length),
-    matching: p.base[p.base.length - 1]! > 0,
+    matching: p.matching,
     parameters: [...p.decls.names],
   };
 }
 
-/** One test's disposition and matching count, without reading any other test. */
+/** The two kinds of correction site (docs/alg2/3-35-source-pointers.md). */
+export type SiteKind = "matching" | "pointer";
+const SITE_KINDS: readonly SiteKind[] = Object.freeze(["matching", "pointer"]);
+
+/** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */
+export interface RuleNeeds {
+  /** A matching site anywhere, hidden ones included: the complete incoming group. */
+  readonly matching: boolean;
+  /** A pointer site anywhere, hidden ones included: one prepared pointers(source) input. */
+  readonly pointers: boolean;
+}
+
+/** Both requirements, read from two flags fixed while checking. No tree or test is walked. */
+export function ruleNeeds(plan: CheckedRule): RuleNeeds {
+  const p = openRule(plan);
+  return { matching: p.matching, pointers: p.pointers };
+}
+
+/** The kind of one site by test and zero-based site in tree order. Bad positions throw RangeError. */
+export function ruleSite(plan: CheckedRule, test: number, site: number): SiteKind {
+  const p = openRule(plan);
+  return siteKind(p, test, site);
+}
+
+function siteKind(p: RulePlan, test: number, site: number): SiteKind {
+  at(at(p.sites, test), site);
+  return SITE_KINDS[p.kinds[p.base[test]! + site]!]!;
+}
+
+/** One test's disposition and site count of both kinds, without reading any other test. */
 export function ruleTest(plan: CheckedRule, test: number): { readonly disposition: RuleDisposition; readonly sites: number } {
   const p = openRule(plan);
   const disposition = at(p.dispositions, test);
@@ -6067,6 +6118,8 @@ interface Judged {
   readonly rule: BoundRule;
   readonly pair: Value;
   readonly group: readonly Value[];
+  /** The prepared pointers(source) input exactly when the rule has a pointer site, else null. */
+  readonly source: SourcePointers | null;
   readonly outcomes: readonly boolean[];
   /** The first true test, or -1 for the fallback. */
   readonly winner: number;
@@ -6108,7 +6161,8 @@ export interface JudgmentFields {
   readonly entries: number;
 }
 
-/** One matching site of one test: its Bool and its satisfying group indices in group order. */
+/** One site of one test: its Bool and its satisfying indices in input order, group entries for a
+ * matching site and typed source rows for a pointer site (judgmentSiteKind tells which). */
 export interface SiteFields {
   readonly matched: boolean;
   readonly witnesses: number[];
@@ -6129,7 +6183,8 @@ export interface SiteFields {
  * runs once on every entry, then E runs once. Every test runs. The first true test selects its
  * disposition, or the fallback acts. One fresh allowance per call of steps, comparison components
  * and arithmetic units, shared by every predicate run and every E. A stop throws ExecutionLimit
- * with no judgment. Host errors propagate.
+ * with no judgment. Host errors propagate. A rule with a pointer form throws Unimplemented right
+ * after the handle check: use judgeWithSource.
  */
 export function judgeRule(
   rule: BoundRule,
@@ -6139,16 +6194,60 @@ export function judgeRule(
   limits: RuleLimits = RULE_LIMITS,
 ): RuleJudgment {
   const bound = openBound(rule);
+  // This call has no source input. A rule with a pointer site stops before the meter, the limits,
+  // the pair or the group is read (docs/alg2/3-35-source-pointers.md).
+  refusePointers(bound);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits));
+  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), null);
+}
+
+/** The older entry points have no source input: a rule needing one stops with Unimplemented. */
+function refusePointers(bound: Bound): void {
+  if (bound.plan.pointers) {
+    throw new Unimplemented("a rule with a pointer form needs a prepared source input: use judgeWithSource");
+  }
+}
+
+/**
+ * Judges one ordered pair as judgeRule does, with a prepared pointers(source) input
+ * (docs/alg2/3-35-source-pointers.md, items 4 to 6). Pass the input exactly when the rule has a
+ * pointer site, hidden ones included, and null otherwise: a missing or extra input is TypeError.
+ * Checks, in order: the rule handle, the meter, the limits, the input handle, the pair with its
+ * headers, the input's Ref against pair.source (even for an empty input), then the whole nonempty
+ * incoming group in increasing authored position order, even with no matching site. Nothing runs
+ * before every check passes. Neither input is filled from the other or compared with it.
+ *
+ * Then for each test in order, every site in tree order runs its predicate on {p, pair}: a matching
+ * site on every group entry, a pointer site on every source row in typed row order, p bound to the
+ * row's Pointer. Every satisfying index is kept. An empty input gives false and no hits. Then E
+ * runs, reading only whether each site has a hit. Every test runs. One fresh allowance per call of
+ * steps, comparison components and arithmetic units covers every predicate run of both kinds and
+ * every E. A stop throws ExecutionLimit with no judgment. Host errors propagate.
+ */
+export function judgeWithSource(
+  rule: BoundRule,
+  pair: Value,
+  group: readonly Value[],
+  source: SourcePointers | null,
+  meter: RuleWork = new RuleWork(),
+  limits: RuleLimits = RULE_LIMITS,
+): RuleJudgment {
+  const bound = openBound(rule);
+  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), source);
 }
 
 // Both supplied pairs and pairs built during traversal must pass the same header and group checks.
 function judgeResolved(
   bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], meter: RuleWork, budget: RunBudget,
+  source: SourcePointers | null,
 ): RuleJudgment {
   const xm = RuleWork.expressionMeter(meter);
   const vm = ExpressionWork.valueMeter(xm);
+  if (bound.plan.pointers !== (source !== null)) {
+    throw new TypeError("supply a prepared source input exactly when the rule has a pointer form");
+  }
+  const s = source === null ? null : openSource(source);
   const p = open(pair);
   const shape = bound.plan.shape;
   if (!typeEqual(vm, shape.ty, p.type)) throw new TypeError("the pair must have exactly the rule's resolved pair type");
@@ -6162,18 +6261,24 @@ function judgeResolved(
       throw new TypeError(`the ${ENDPOINTS[end === 0 ? 0 : 2]} ref is not the pair's ${end === 0 ? "source" : "target"}`);
     }
   }
-  return judgeGroup(bound, rule, pair, group, meter, budget);
+  // The prepared input answers pointers(n) for exactly n = pair.source, even when it is empty.
+  if (s !== null && element(vm, D_REF, s.address, fields[0]!) !== 0) {
+    throw new TypeError("the source input is for another Ref than the pair's source");
+  }
+  return judgeGroup(bound, rule, pair, group, meter, budget, source, s);
 }
 
 // An incoming group determines its own pair. Standalone callers supply a pair to check against.
 // Both paths check every entry before running a test. Validation never spends the expression budget.
 function judgeGroup(
   bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, meter: RuleWork, budget: RunBudget,
+  source: SourcePointers | null = null, s: SourceState | null = null,
 ): RuleJudgment {
   const vm = ExpressionWork.valueMeter(RuleWork.expressionMeter(meter));
   const { pair, values, payloads } = readGroup(vm, meter, supplied, bound.plan.shape, group);
-  const { outcomes, winner, hits } = judge(bound.plan, bound.params, open(pair).payload, payloads, meter, budget);
-  return makeJudgment(Object.freeze({ bound, rule, pair, group: values, outcomes, winner, hits }));
+  const rows = s === null ? null : s.pointers;
+  const { outcomes, winner, hits } = judge(bound.plan, bound.params, open(pair).payload, payloads, rows, meter, budget);
+  return makeJudgment(Object.freeze({ bound, rule, pair, group: values, source, outcomes, winner, hits }));
 }
 
 /** Read and check the whole group once. Each entry is read once and kept as the caller's Value. */
@@ -6244,21 +6349,30 @@ function judge(
   params: readonly P[],
   pair: P,
   entries: readonly (readonly P[])[],
+  sources: readonly (readonly P[])[] | null,
   meter: RuleWork,
   budget: RunBudget,
 ): { outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[] } {
   const xm = RuleWork.expressionMeter(meter);
+  // One environment per group entry and one per source row, each built once per judgment and
+  // shared by every site of its kind. A pointer site never sees the group, nor a matching site
+  // the source rows.
   const envs: P[] = entries.map((p): P => Object.freeze<P[]>([p, pair]));
+  const rows: P[] | null = sources === null ? null : sources.map((p): P => Object.freeze<P[]>([p, pair]));
   const outcomes: boolean[] = [];
   const hits: (readonly number[])[] = [];
   let winner = -1;
   for (let t = 0; t < plan.roots.length; t += 1) {
     const matches: boolean[] = [];
+    let flat = plan.base[t]!;
     for (const predicate of plan.sites[t]!) {
+      const pointer = plan.kinds[flat++] === POINTER_SITE;
+      if (pointer && rows === null) throw new Error("a pointer site runs only with a checked source input");
+      const domain = pointer ? rows! : envs;
       const found: number[] = [];
-      for (let i = 0; i < envs.length; i += 1) {
+      for (let i = 0; i < domain.length; i += 1) {
         RuleWork.run(meter);
-        const env: Env = { row: envs[i], params, locals: [], xm, budget, arithmetic: budget };
+        const env: Env = { row: domain[i], params, locals: [], xm, budget, arithmetic: budget };
         if (evaluate(env, predicate) === true) {
           found.push(i);
           RuleWork.hit(meter);
@@ -6292,7 +6406,7 @@ export function judgmentTest(judgment: RuleJudgment, test: number): boolean {
   return at(openJudgment(judgment).outcomes, test);
 }
 
-/** One site's Bool and witnesses, by test and zero-based matching form in tree order. */
+/** One site's Bool and witnesses, by test and zero-based site of either kind in tree order. */
 export function judgmentSite(judgment: RuleJudgment, test: number, site: number): SiteFields {
   const j = openJudgment(judgment);
   const plan = j.bound.plan;
@@ -6307,6 +6421,16 @@ export function judgmentEntry(judgment: RuleJudgment, index: number): Value {
   return at(openJudgment(judgment).group, index);
 }
 
+/** The kind of one site by test and zero-based site in tree order, read from the plan. */
+export function judgmentSiteKind(judgment: RuleJudgment, test: number, site: number): SiteKind {
+  return siteKind(openJudgment(judgment).bound.plan, test, site);
+}
+
+/** The prepared source input this judgment used, or null when its rule has no pointer site. */
+export function judgmentSource(judgment: RuleJudgment): SourcePointers | null {
+  return openJudgment(judgment).source;
+}
+
 /** The supplied pair Value. */
 export function judgmentPair(judgment: RuleJudgment): Value {
   return openJudgment(judgment).pair;
@@ -6315,6 +6439,175 @@ export function judgmentPair(judgment: RuleJudgment): Value {
 /** The bound rule this judgment used: its plan and, through ruleParameter, its Values. */
 export function judgmentRule(judgment: RuleJudgment): BoundRule {
   return openJudgment(judgment).rule;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A prepared pointers(source) input (docs/alg2/3-35-source-pointers.md, item 3). The caller supplies
+// the actual pointers(n) rows as one checked Value of the 04 §2 response type. Coverage, evidence
+// and the later joint consistency check belong to the caller. One preparation checks every row
+// once and keeps the caller's Values for all judgments with pair.source = n.
+
+/** The pointers response row of 04 §2: {key {ref Ref}, value Pointer}. */
+const POINTERS_ROW_TY = recordTy(["key", "value"], [SEED_TY, POINTER_TY]);
+const POINTERS_RESPONSE_TY: Ty = Object.freeze({ k: SET, of: POINTERS_ROW_TY });
+/** Target variants that may carry a Some context (01 §2): Entity, Ref and Occurrence. */
+const CONTEXT_VARIANTS: readonly number[] = Object.freeze([5, REF_VARIANT, OCCURRENCE_VARIANT]);
+
+/**
+ * Counts for source preparation, kept apart from rule checking and judgment. Ref comparisons also
+ * reach the nested ValueWork as ordinary element comparisons. The meter only accumulates.
+ */
+export class SourceWork {
+  readonly #values: ValueWork;
+  #preparations = 0;
+  #rows = 0;
+
+  constructor(values: ValueWork = new ValueWork()) {
+    if (!(values instanceof ValueWork) || !Work.isWork(ValueWork.budget(values))) {
+      throw new TypeError("a SourceWork needs a genuine ValueWork");
+    }
+    this.#values = values;
+  }
+
+  /** Element comparisons, components and octets of the Ref comparisons. */
+  get values() { return this.#values; }
+  /** Preparations whose Ref and Set passed their type checks, counted before any row is read. */
+  get preparations() { return this.#preparations; }
+  /** Source rows read and checked, each exactly once per preparation. */
+  get rows() { return this.#rows; }
+
+  toJSON() {
+    return { preparations: this.#preparations, rows: this.#rows, values: this.#values.toJSON() };
+  }
+
+  static valueMeter(m: SourceWork): ValueWork { return m.#values; }
+  static prepare(m: SourceWork): void { m.#preparations++; }
+  static row(m: SourceWork): void { m.#rows++; }
+  /** Whether x carries this class's private fields. Reads no caller-defined property. */
+  static is(x: unknown): x is SourceWork {
+    return typeof x === "object" && x !== null && #preparations in x;
+  }
+}
+
+interface SourceState {
+  /** The caller's checked Ref n. */
+  readonly ref: Value;
+  /** n's borrowed payload. */
+  readonly address: Uint8Array;
+  /** The caller's checked Set, kept as supplied. */
+  readonly rows: Value;
+  /** The Set's row payloads {key, value} in typed row order, borrowed. */
+  readonly payloads: readonly (readonly P[])[];
+  /** Each row's borrowed Pointer payload, in the same order. */
+  readonly pointers: readonly (readonly P[])[];
+}
+
+const sourceToken = Symbol("prepared source input");
+let makeSource: (state: SourceState) => SourcePointers;
+let openSource: (x: unknown) => SourceState;
+
+/** One checked pointers(n) answer, reusable by every judgment of a pair with source n. */
+export class SourcePointers {
+  readonly #state: SourceState;
+  private constructor(token: typeof sourceToken, state: SourceState) {
+    if (token !== sourceToken) throw new TypeError("use prepareSource to construct a SourcePointers");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    makeSource = (state) => new SourcePointers(sourceToken, state);
+    openSource = (x) => {
+      if (typeof x !== "object" || x === null || !(#state in x)) {
+        throw new TypeError("expected a SourcePointers from prepareSource");
+      }
+      return (x as SourcePointers).#state;
+    };
+  }
+}
+
+/**
+ * Prepares one source input from a checked Ref n and a checked Value of exactly the pointers
+ * response type Set({key {ref Ref}, value Pointer}) (04 §2). The empty Set is an ordinary input and
+ * keeps its Ref. In one pass over the rows in typed row order: each key.ref and value.ref is n, the
+ * role is nonempty, the position is an integer from 0 to MAX_GROUP_POSITION and appears once in
+ * the input, whatever its context, and a Some context is nonempty Text on an Entity, Ref or
+ * Occurrence target (01 §2). Every valid role and target is accepted, and gaps between positions.
+ * Rows are never sorted by position. Any fault throws TypeError and returns nothing.
+ *
+ * Outside the counts: two exact type checks, one temporary bitmap of 65,536 bits (8,192 octets) for
+ * the position check, and one retained Pointer reference per row. The row array itself belongs to
+ * the supplied Set.
+ */
+export function prepareSource(ref: Value, rows: Value, meter: SourceWork = new SourceWork()): SourcePointers {
+  if (!SourceWork.is(meter)) throw new TypeError("the meter must be a SourceWork");
+  const vm = SourceWork.valueMeter(meter);
+  const r = open(ref);
+  if (!typeEqual(vm, D_REF, r.type)) throw new TypeError("the source must be a checked Ref");
+  const set = open(rows);
+  if (!typeEqual(vm, POINTERS_RESPONSE_TY, set.type)) {
+    throw new TypeError("the rows must be a Set({key {ref Ref}, value Pointer})");
+  }
+  SourceWork.prepare(meter);
+  const address = r.payload as Uint8Array;
+  const payloads = set.payload as readonly (readonly P[])[];
+  const pointers: (readonly P[])[] = [];
+  const seen = new Uint8Array((MAX_GROUP_POSITION + 1) >>> 3);
+  for (const row of payloads) {
+    SourceWork.row(meter);
+    const key = row[0] as readonly P[];
+    const value = row[1] as readonly P[];
+    if (element(vm, D_REF, key[0]!, address) !== 0) throw new TypeError("a source row's key is not {ref n}");
+    const [context, position, owner, role, target] = value;
+    if (element(vm, D_REF, owner!, address) !== 0) throw new TypeError("a source Pointer is not at n");
+    if (role === "") throw new TypeError("a source Pointer has an empty role");
+    const n = position as Num;
+    if (n.d !== 1n || n.n < 0n || n.n > BigInt(MAX_GROUP_POSITION)) {
+      throw new TypeError(`a source position is not an integer from 0 to ${MAX_GROUP_POSITION}`);
+    }
+    const z = Number(n.n);
+    const bit = 1 << (z & 7);
+    if ((seen[z >>> 3]! & bit) !== 0) throw new TypeError("a source position appears twice");
+    seen[z >>> 3] = seen[z >>> 3]! | bit;
+    if (context !== NONE) {
+      if ((context as Some).some === "") throw new TypeError("a source Pointer has Some empty context");
+      if (!CONTEXT_VARIANTS.includes((target as Tgt).v)) {
+        throw new TypeError("a context needs an Entity, Ref or Occurrence target");
+      }
+    }
+    pointers.push(value);
+  }
+  return makeSource(Object.freeze({ ref, address, rows, payloads, pointers: Object.freeze(pointers) }));
+}
+
+export function isSourcePointers(x: unknown): x is SourcePointers {
+  try {
+    openSource(x);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What a prepared input shows: the caller's Ref and Set, and the row count. */
+export interface SourceFields {
+  readonly ref: Value;
+  readonly rows: Value;
+  readonly count: number;
+}
+
+export function inspectSource(source: SourcePointers): SourceFields {
+  const s = openSource(source);
+  return { ref: s.ref, rows: s.rows, count: s.payloads.length };
+}
+
+/** The Pointer of one source row by zero-based typed row index, hit or miss. */
+export function sourcePointer(source: SourcePointers, index: number): Value {
+  return construct(POINTER_TY, at(openSource(source).pointers, index));
+}
+
+/** One whole row {key, value} of the supplied Set by zero-based typed row index. */
+export function sourceRow(source: SourcePointers, index: number): Value {
+  return construct(POINTERS_ROW_TY, at(openSource(source).payloads, index));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -6336,11 +6629,13 @@ export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   if (bound.plan.shape.mask !== 0) {
     throw new Unimplemented(`a rule selecting ${bound.plan.shape.endpoints.join(", ")} needs endpoint evidence, which is not implemented`);
   }
+  // This path also lacks a pointers(n) read (docs/alg2/3-35-source-pointers.md).
+  refusePointers(bound);
   const handle = rule as BoundRule;
   const budget = ruleBudget(limits);
   return Object.freeze({
     rule: handle,
-    matching: bound.plan.base[bound.plan.base.length - 1]! > 0,
+    matching: bound.plan.matching,
     fallback: bound.plan.fallback,
     judge(group: readonly Value[], meter: RuleWork): RuleJudgment {
       return judgeGroup(bound, handle, null, group, meter, budget);
@@ -6740,6 +7035,9 @@ function copyEndpointRef(ref: Uint8Array): Uint8Array {
  */
 export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
+  // 3.34 acquires no pointers(n): a rule with a pointer site stops before any slot or limit is read
+  // (docs/alg2/3-35-source-pointers.md).
+  refusePointers(bound);
   const handle = rule as BoundRule;
   const budget = ruleBudget(limits);
   const shape = bound.plan.shape;
@@ -6747,7 +7045,7 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
     rule: handle,
     /** Endpoint weights: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
     mask: shape.mask,
-    matching: bound.plan.base[bound.plan.base.length - 1]! > 0,
+    matching: bound.plan.matching,
     fallback: bound.plan.fallback,
     /**
      * The resolved pair of exactly the plan's type from the source and target Ref payloads and
@@ -6786,7 +7084,7 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
      * own endpoint, then the whole group is checked against the pair, then every test runs.
      */
     judge(pair: Value, group: readonly Value[], meter: RuleWork): RuleJudgment {
-      return judgeResolved(bound, handle, pair, group, meter, budget);
+      return judgeResolved(bound, handle, pair, group, meter, budget, null);
     },
   });
 }

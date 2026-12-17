@@ -519,9 +519,10 @@ describe("checking a rule", () => {
     invalid(one(M(M(lit(TRUE)))));
     invalid(one(M(and(lit(TRUE), M(lit(TRUE))))));
   });
-  test("the other three correction forms wait in a test and are invalid inside a predicate", () => {
+  test("the other three correction forms are invalid inside a predicate; exists and correlate wait in a test", () => {
+    // docs/alg2/3-35-source-pointers.md implements pointer in a test; it stays invalid inside one.
     for (const tag of ["pointer", "exists", "correlate"]) {
-      assert.throws(() => checkRule(one([tag, lit(TRUE)]), []), Unimplemented);
+      if (tag !== "pointer") assert.throws(() => checkRule(one([tag, lit(TRUE)]), []), Unimplemented);
       invalid(one(M([tag, lit(TRUE)])));
       invalid(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
     }
