@@ -6167,7 +6167,7 @@ landed at `2bfebdca` on `34994460`. Tree `71b82858` equals
 reviewed head `d8ebfd69`. Only private TypeScript source and
 tests changed. Both [original roots](../../vectors/alg2/program-bytes.md#13-which-withdrawal-changed-the-alert)
 now run from their bytes with the pinned policy. At Withdraw
-both find a standing. One alerts and Two rejects the count at 28.
+both keep only a. One alerts and Two rejects the count at 28.
 At Restore m suppresses n. The suppressed n still has a decision
 against b, now ineffective. Without archive answer 17 a reader
 can judge the pair yet cannot establish that n stands. Both
@@ -6210,3 +6210,66 @@ the producer positions behind each distinct answer matter more
 in this case than the ordering of alternatives. Keep the program
 grant forms and ordered reducers on the route. This changes
 the order only. Both exit examples and the later preview bar stand.
+
+## 3.47 · Proposed two-tool run
+
+[Connect](../../vectors/alg2/two-tools.md) puts the reader
+in charge of a dictionary between two shipped tools. Engineering
+and Support have separate records, signing keys and stores. The
+curator's dictionary is also signed data. At 05 two mappings
+connect the same Engineering act to ship. The program counts
+three contributing rows for two values. At 06 a repeated context
+prevents a proposed mapping from legitimizing the build verdict.
+At 09 the source falls while its mapping stands.
+
+**Derivation.** Astra wrote the 40 instruction items from
+chapter 11 and encoded the 5,779 octets with a separate Python
+encoder. A model generated the Refs, author proofs, expected
+rows, question batches, responses and coverage from the tables.
+Changing the contributor layout to include both Entities exposed
+a stale position in the model's value projection. Value is at
+5, with root at 3. The cost of the skipped destination check at
+17 is six occurrences per other role. These changes to the
+derivation leave the result sets block and ship, ship alone and
+the requested empty set at 01–03.
+
+- At 01–03 write M for the number of standing mappings
+  (2,1,0), F for compatible filings (3,2,0) and T for final
+  links (2,1,0). Count 241 ordinary expression occurrences
+  and two 46-occurrence rules. Walking ordinary expressions
+  over the reached rows gives 851, 492 and 89 steps. Both
+  tests run even after a winner. On each verified retraction
+  they cost 23 and 19 steps. Count 167, 101 and 27 operand
+  rows, counting each operand role.
+- At 14, 18, 22, 23 and 24 charge 7 + 20M, 14 + 33M,
+  25 + 21M, 38 + 33M and 51 + 45M result nodes. At 31
+  charge 23 + 41F. A filing has context and its companion
+  pointer has none. At 33, 34 and 39 charge 30 + 27T,
+  32 + 29T and 15 + T. The last formula uses distinct values
+  only and needs adjustment at 05. The first three totals
+  are 776, 526 and 235.
+- Count six reads and two corrections. The catalog uses
+  four single reads and three correction positions. The
+  tools use two double reads and six correction positions.
+  First uses alone supply physical costs. Each checked
+  response adds four coverage items and the distinct bodies
+  behind its rows. At 02 both the header and proof of n
+  have already been paid for. At 03 the last two steps
+  need no requests.
+
+**Feasibility.** In a disposable export of `2bfebdca`,
+Astra allowed collect through the existing program summary
+check. The test used Python's signed deliveries and the
+landed column adapters. Node 24.14.0 matched both result
+bytes, use indices and physical answer order for all nine
+cases. It refused at the predicted declaration for each of
+the 55 single omissions in 01–03. The combined step and
+node totals fitted exactly in all three cases. One short
+on either stopped. At 01 a node limit of 773 stopped before
+grouping with 837 steps spent. Node 24.0.0 matched the
+selected results, instruction, width and entry link counts
+in 24 runs with reordered inputs and both orders of the tools slot.
+The prototype used neither new inspection code nor a second
+evaluator. The [proposed build](3-47-two-tools.md) must still
+prove the element links, limits, refusal traces and sensitivity
+to a wrong policy. No witness changes are included here.
