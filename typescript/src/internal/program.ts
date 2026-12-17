@@ -10,9 +10,9 @@ import { ExecutionLimit, framed, Unimplemented, Work } from "../restricted.ts";
 import { acquireSequence, MAX_SEQUENCE_COLUMNS, sequenceStep, type Sequence, type SequenceStep } from "../sequence.ts";
 import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
-  checkProgramOperation, decodeValuePair, ExpressionWork, hasType, isValue, makeProgramContext, makeValue,
-  operationParameters, operationType, readTypeItem, runOperation, sameType, setSize,
-  type CheckedOperation, type MatchMode, type OperationRun, type ParameterDeclaration, type ParameterKind, type Value, type ValueType,
+  checkProgramOperation, decodeValuePair, ExpressionWork, isValue, makeProgramContext, makeValue,
+  operationParameters, ProgramType, readTypeItem, runOperation, setSize,
+  type CheckedOperation, type MatchMode, type OperationRun, type ParameterKind, type ProgramDeclaration, type Value, type ValueType,
 } from "../value.ts";
 import type { Column } from "./acquire.ts";
 import { ProgramWork } from "./program-work.ts";
@@ -95,6 +95,7 @@ interface Parameter {
   readonly name: string;
   readonly kind: ParameterKind;
   readonly type: ValueType;
+  readonly checked: ProgramType;
   /** A relation parameter's empty Set, the witness of its type. */
   readonly empty: Value | null;
 }
@@ -110,8 +111,7 @@ interface Instruction {
   readonly operands: readonly OperandLink[];
   /** The positions of the value parameters the instruction reads, ascending. */
   readonly parameters: readonly number[];
-  readonly result: ValueType;
-  readonly empty: Value;
+  readonly result: ProgramType;
   readonly expressions: readonly ExpressionSpan[];
   /** Expression occurrences the instruction checked. */
   readonly checked: number;
@@ -409,7 +409,8 @@ function checkTree(
       valueParameters.push(i);
     }
     parameterIndex.set(name, i);
-    parameters.push(Object.freeze({ name, kind, type, empty }));
+    const checkedType = empty === null ? ProgramType.fromType(type, vm) : ProgramType.ofValue(empty);
+    parameters.push(Object.freeze({ name, kind, type, empty, checked: checkedType }));
   }
 
   let slot: PlanState["slot"] = null;
@@ -458,10 +459,8 @@ function checkTree(
 
   const checked: Instruction[] = [];
   const earlier = new Map<string, number>();
-  const linkType = (link: OperandLink): ValueType =>
-    link.kind === "parameter" ? parameters[link.parameter]!.type : checked[link.instruction]!.result;
-  const linkEmpty = (link: OperandLink): Value =>
-    link.kind === "parameter" ? parameters[link.parameter]!.empty! : checked[link.instruction]!.empty;
+  const linkType = (link: OperandLink): ProgramType =>
+    link.kind === "parameter" ? parameters[link.parameter]!.checked : checked[link.instruction]!.result;
   const linkName = (link: OperandLink): string =>
     link.kind === "parameter" ? parameters[link.parameter]!.name : checked[link.instruction]!.name;
   let readsOpen = true;
@@ -501,16 +500,13 @@ function checkTree(
     if (!isIndexName(index)) throw new Fault(site);
     // Only a batch slot can use the all index; batch slots stop above.
     if (index === "all") throw new Fault(site);
-    if (Array.isArray(keys) && keys.length === 2 && isName(keys[0]) && isName(keys[1])) {
-      throw new Unimplemented("a read with computed keys is not implemented");
-    }
     const link = operand(keys, site, earlier);
-    if (link.kind !== "parameter") throw new Fault(site);
+    if (link.kind !== "parameter") throw new Unimplemented("a read with computed keys is not implemented");
     const result = keySetResponseType(index, parameters[link.parameter]!.empty!, vm);
     if (result === null) throw new Fault(site);
     return Object.freeze({
       name, operation: "read", index, mode: null, slot: 0, operands: Object.freeze([link]), parameters: Object.freeze([]),
-      result, empty: emptyOf(result), expressions: Object.freeze([]), checked: 0, checkedOperation: null,
+      result: ProgramType.ofValue(emptyOf(result)), expressions: Object.freeze([]), checked: 0, checkedOperation: null,
       bindingNames: Object.freeze([]),
     }) satisfies Instruction;
   }
@@ -528,7 +524,7 @@ function checkTree(
     // Each operand becomes a declared relation under the name of its parameter or producing
     // instruction: distinct local names, never a value parameter, so no caller reference can
     // reach it except through the operand itself.
-    const decls: ParameterDeclaration[] = valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.type] as const);
+    const decls: ProgramDeclaration[] = valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
     const names = links.map(linkName);
     // A self match declares its one relation once and keeps both operand positions.
     const distinct = paired && names[0] === names[1] ? 1 : links.length;
@@ -540,11 +536,10 @@ function checkTree(
     const used = operationParameters(result.operation, xm);
     ProgramWork.references(meter, used.length);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
-    const type = operationType(result.operation);
     const paths = paired ? [3, 4] : [2];
     return Object.freeze({
       name, operation: tag, index: null, mode, slot: null, operands: Object.freeze(links), parameters: Object.freeze(positions),
-      result: type, empty: emptyOf(type),
+      result: ProgramType.ofOperation(result.operation),
       expressions: Object.freeze(paths.map((p) => {
         const span = spans.get(op[p] as object)!;
         return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
@@ -567,7 +562,7 @@ function checkTree(
     const type = typeOf(typeItem);
     if (type === null || type.kind !== "set") throw new Fault(site);
     const link = operand(x, site, earlier);
-    if (!sameType(emptyOf(type), linkEmpty(link), vm)) throw new Fault(site);
+    if (!linkType(link).matches(emptyOf(type), vm)) throw new Fault(site);
     outputIndex.set(label, o);
     out.push(Object.freeze({ name: label, type, operand: link }));
   }
@@ -677,7 +672,7 @@ export function runProgramWith(
   if (s.slot === null && width > 0) rootFault = true;
   if (rootFault) return refuse("invalid-binding", ROOT);
   for (let i = 0; i < s.parameters.length; i += 1) {
-    if (counts[i] !== 1 || !hasType(bound[i]!, s.parameters[i]!.type, ProgramWork.valueMeter(meter))) return refuse("invalid-binding", at("parameters", i));
+    if (counts[i] !== 1 || !s.parameters[i]!.checked.matches(bound[i]!, ProgramWork.valueMeter(meter))) return refuse("invalid-binding", at("parameters", i));
   }
   if (s.slot !== null && width === 0) return refuse("invalid-binding", at("slots", 0));
   const values = bound as Value[];
@@ -874,7 +869,7 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
     slot: ins.slot,
     operands: ins.operands.map(copyLink),
     parameters: ins.parameters.slice(),
-    result: copyType(ins.result),
+    result: ins.result.inspect(),
     expressions: ins.expressions.map((e) => ({ path: e.path.slice(), start: e.start, end: e.end })),
     checked: ins.checked,
   };

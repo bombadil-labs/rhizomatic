@@ -1961,7 +1961,7 @@ export function checkExpression(
 }
 
 /** Read each declaration once, check it, then sort by name and refuse a repeated name. */
-function declarations(b: Build, xm: ExpressionWork, input: unknown): Declarations {
+function declarations(b: Build, xm: ExpressionWork, input: unknown, program = false): Declarations {
   // Each declaration's type takes at least one node of the shared allowance.
   const { items, count } = sequence(b, input);
   const read: { name: string; kind: ParameterKind; type: Ty }[] = [];
@@ -1974,7 +1974,16 @@ function declarations(b: Build, xm: ExpressionWork, input: unknown): Declaration
     if (name === "") throw new Invalid();
     const kind: unknown = entry[1];
     if (kind !== "value" && kind !== "relation") throw new Invalid();
-    const type = checkType(b, entry[2], 1);
+    let type: Ty;
+    if (program) {
+      // A shared input still occupies its full expanded size in this operation's allowance.
+      type = openProgramType(entry[2]);
+      const size = typeNodes(type);
+      b.requireNodes(size);
+      b.remaining -= size;
+    } else {
+      type = checkType(b, entry[2], 1);
+    }
     if (kind === "relation" && !(type.k === SET && isRowType((type as { of: Ty }).of))) throw new Invalid();
     b.leave(entry);
     read.push({ name, kind, type });
@@ -3087,6 +3096,53 @@ export function makeProgramContext(
   return makeContext(Object.freeze({ literal, type, names: Object.freeze(sorted) }));
 }
 
+// A projection can double the expanded size of a type with just two row expressions.
+// Keep the checked tree shared between instructions. Only inspection expands an inferred
+// result into a caller-owned ValueType. Ordinary operation inputs still go through checkType.
+const programTypeToken = Symbol("ProgramType");
+let openProgramType: (value: unknown) => Ty;
+
+export class ProgramType {
+  readonly #type: Ty;
+
+  private constructor(token: typeof programTypeToken, type: Ty) {
+    if (token !== programTypeToken) throw new TypeError("expected a checked program type");
+    this.#type = type;
+    Object.freeze(this);
+  }
+
+  static {
+    openProgramType = (value) => {
+      if (typeof value !== "object" || value === null || !(#type in value)) throw new TypeError("expected a ProgramType");
+      return value.#type;
+    };
+  }
+
+  static fromType(type: ValueType, meter: ValueWork): ProgramType {
+    const checked = expectedType(meter, type);
+    if (checked === undefined) throw new TypeError("expected a ValueType");
+    return new ProgramType(programTypeToken, checked);
+  }
+
+  static ofValue(value: Value): ProgramType {
+    return new ProgramType(programTypeToken, open(value).type);
+  }
+
+  static ofOperation(operation: CheckedOperation): ProgramType {
+    const type = openOperation(operation).result;
+    resultLimit(typeNodes(type) + 1); // Even the empty result needs its Set node.
+    return new ProgramType(programTypeToken, type);
+  }
+
+  matches(value: Value, meter: ValueWork): boolean {
+    return typeEqual(meter, this.#type, open(value).type);
+  }
+
+  inspect(): ValueType { return showType(this.#type); }
+}
+
+export type ProgramDeclaration = readonly [name: string, kind: ParameterKind, type: ProgramType];
+
 /**
  * checkOperation for one where, project or match instruction of a program. The caller has
  * already replaced each relation operand by a declared relation of its own, so earlier results
@@ -3095,7 +3151,7 @@ export function makeProgramContext(
  */
 export function checkProgramOperation(
   item: unknown,
-  parameters: readonly ParameterDeclaration[],
+  parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
   meter: ExpressionWork,
 ): CheckOperationResult {
@@ -3140,13 +3196,13 @@ export function operationParameters(operation: CheckedOperation, meter: Expressi
 
 function checkOperationIn(
   item: unknown,
-  parameters: readonly ParameterDeclaration[],
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckOperationResult {
   const b = new Build(ExpressionWork.valueMeter(meter));
   try {
-    const decls = declarations(b, meter, parameters);
+    const decls = declarations(b, meter, parameters, context !== undefined);
     ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
     if (!Array.isArray(item)) throw new Invalid();
     const length: number = item.length;

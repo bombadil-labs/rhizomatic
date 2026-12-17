@@ -19,7 +19,9 @@ import { rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
-import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
+import {
+  checkProgramOperation, decodeValue, encodeValue, ExpressionWork, makeProgramContext, makeValue, ProgramType, Value, type ValueType,
+} from "../src/value.ts";
 import {
   checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, ProgramWork,
   runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction,
@@ -1246,4 +1248,67 @@ test("bignum literals keep the sign and magnitude from their original spans", ()
   const plan = checked(onR(I_.where(opd("r"), test)));
   assert.deepEqual(out(runProgram(plan, [["r", R_ARG(ar(ar("f5")))]], ["keep"], null, [])), [["keep", pub("P, true row")]]);
   assert.equal(check(onR(I_.where(opd("r"), ar(tx("field"), X.row, "c249010000000000000000")))), `invalid-program ${site("instructions", 0)}`);
+});
+
+describe("shared instruction types", () => {
+  // The Set starts with three type nodes. Replacing a row by a tuple of two copies
+  // doubles that count, including the Set node, at each projection.
+  const chain = (n: number) => Array.from({ length: n }, (_, i) =>
+    decl.ins("p" + i, I_.project(i ? opd("p" + (i - 1), "rows") : opd("r"), X.tuple(X.row, X.row))));
+  const withChain = (instructions: string[]) => program({
+    params: P_PARAMS, instructions, outputs: [decl.out("o", OK_T, opd("r"))],
+  });
+  test("the program adapter accepts only genuine checked types", () => {
+    const meter = new ExpressionWork();
+    const context = makeProgramContext([], () => null, () => null, meter);
+    const type = ProgramType.ofValue(R_ARG("80"));
+    const check = (t: ProgramType) => checkProgramOperation(["project", ["r"], ["row"]], [["r", "relation", t]], context, meter);
+    assert.ok(check(type).ok);
+    assert.throws(() => check(Object.create(ProgramType.prototype)), TypeError);
+    assert.throws(() => check(new Proxy(type, {})), TypeError);
+    assert.throws(() => Reflect.construct(ProgramType, [Symbol(), {}]), TypeError);
+  });
+  test("later instructions share checked types and charge all their expanded nodes", () => {
+    const meter = new ProgramWork();
+    const ins = chain(6);
+    for (let i = 6; i < 12; i++) ins.push(decl.ins("p" + i, I_.where(opd("p" + (i - 1), "rows"), X.literal("00", "f5"))));
+    const plan = checked(withChain(ins), meter);
+    assert.equal(meter.expressions.declarationNodes, 3 * (63 + 6 * 64));
+    // Only explicit types and literals need building. Even one expanded filter input costs 192.
+    assert.equal(meter.value.typeNodes, 2 * (3 + 3) + 6);
+    const result = programInstruction(plan, 11).result;
+    assert.deepEqual(result, programInstruction(plan, 5).result);
+    if (result.kind !== "set" || result.of.kind !== "tuple") assert.fail();
+    (result.of.items as ValueType[]).pop();
+    assert.notDeepEqual(result, programInstruction(plan, 11).result);
+  });
+  test("the inferred type must leave room for the empty Set payload", () => {
+    // Set({}) has two type nodes. Fifteen doublings use all 65,536 before any payload.
+    const t = ar("0d", rec());
+    const doubling = (n: number) => program({
+      params: [decl.param("r", "relation", t)], instructions: chain(n), outputs: [decl.out("o", t, opd("r"))],
+    });
+    checked(doubling(14));
+    assert.throws(() => checked(doubling(15)), /result set exceeds 65536 expanded nodes/);
+  });
+  test("two shared types still exceed the declaration limit together", () => {
+    const k = X.literal("00", "f5");
+    // 49,152 + 24,576 expanded nodes, each separately within the limit.
+    const match = I_.match(opd("p13", "rows"), opd("p12", "rows"), k, k, "present");
+    assert.throws(() => checked(withChain([...chain(14), decl.ins("m", match)])), /construction exceeds 65536 expanded nodes/);
+  });
+});
+
+test("invalid read references refuse at the read before computed keys are deferred", () => {
+  const read = (keys: string) => program({
+    params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
+    instructions: [decl.ins("h", I_.read("s", "body", opd("q"))), decl.ins("p", I_.read("s", "proof", keys)),
+      decl.ins("later", I_.read("s", "body", opd("q")))],
+    outputs: [decl.out("o", H_T, opd("h", "rows"))],
+  });
+  for (const name of ["p", "q", "later", "missing"]) {
+    assert.equal(check(read(opd(name, "rows"))), `invalid-program ${site("instructions", 1)}`);
+  }
+  assert.equal(check(read(opd("h", "nope"))), `invalid-program ${site("instructions", 1)}`);
+  assert.throws(() => check(read(opd("h", "rows"))), Unimplemented);
 });
