@@ -1008,3 +1008,142 @@ Run each change separately with the full allow input.
   signed alone runs just 12–22, returning b,a. The
   whole program still checks and all declared flows
   still require permission.
+
+## 13. Which withdrawal changed the alert?
+
+Run the original [One](handoff/one.cbor) and [Two](handoff/two.cbor)
+at Start, Withdraw and Restore. Use [handoff §§1–2 and 4](handoff.md)
+with the accepted pins, choices, inputs and holdings there. Take
+verdicts and support as ordinary outputs. Supply the checked roster
+value of edition 01. Use history. Keep the question and output
+orders below separate from transport and file order.
+
+The only changed octet between the roots is 3633, the threshold
+at 28. Neither program has an allow argument. Through instruction
+22 take the derivation of §12. At 23 construct the singleton role
+negates. Instruction 24 takes d = b,a in Ref order and the roles
+from 23. It uses changes, the ordered union (M,A), three times.
+
+### Follow the decisions
+
+Use the [nine typed results](discovery.md#bytes-of-each-result)
+for Start, Withdraw and Restore and the [standing links](discovery.md#a-withdrawal-loses-its-effect).
+Every pair has one occurrence at position 0. The two tests give
+false,true. Both claimed authors are J and the correcting
+assertion has J's proof. Test 1 selects suppress in each case.
+Which source stands depends on the rest of the graph.
+
+| Snapshot | Visits | Effective suppression | At 25 | Count at 27 | Pass at 28 in One / Two | Support in One / Two |
+|---|---|---|---|---:|---|---|
+| Start | b,a | none | b,a | 2 | yes / yes | b,a / b,a |
+| Withdraw | b,a,n | n → b | a | 1 | yes / no | a / empty |
+| Restore | b,a,n,m | m → n | b,a | 2 | yes / yes | b,a / b,a |
+
+Use the §12 bytes for counts, support and verdicts. At Withdraw
+both programs retain the same surviving act a. Two rejects the
+count, so its empty verdict says nothing about whether a survived.
+At Restore follow cause row 3 to decision 1. Decision 0 still
+records the suppression of b, now ineffective. Projecting away
+the two witnesses at 31 again gives one verdict with contributors
+[0,1]. Support alone skips 31. Verdicts alone still needs 30.
+
+### The questions in execution order
+
+Use [coverage §6](coverage.md#6-what-backs-each-response-at-withdraw)
+numbers as templates. Replace revisions, rows and signed coverage
+as in handoff §4 at each snapshot. At Start, 13 is empty. At
+Restore, 17 has m at position 0. Add the following questions at
+Restore only. Use the same negates key shape with context omitted.
+
+| Number | Component | Index and key | Row witness |
+|---:|---|---|---|
+| 21 | M | body m | empty |
+| 22 | A | body m | m |
+| 23 | M | proof m | empty |
+| 24 | A | proof m | m with J's proof |
+| 25 | M | incoming negates m | empty |
+| 26 | A | incoming negates m | empty |
+
+Each line below gives one batch. Count steps, demands, rows and
+entries from zero. The first seven steps use the same ten questions
+as §12. All further batches belong to step 7 at instruction 24.
+
+| Site or visit | Questions in demand order | Entry numbers at Withdraw and Restore |
+|---|---|---|
+| 1/0 | 0 | 0 |
+| 1/1 | 1 | 1 |
+| 2 | 2 | 2 |
+| 7 | 3 | 3 |
+| 13 | 5,4 | 4,5 |
+| 18 | 8,6 | 6,7 |
+| 19 | 9,7 | 8,9 |
+| b incoming | 13,16 | 10,11 |
+| n → b fields | 10,19,11,20,8,18 | 12,13,14,15,6,16 |
+| a incoming | 12,15 | 17,18 |
+| n incoming | 14,17 | 19,20 |
+| m → n fields, Restore only | 21,22,23,24 | 21,22,23,24 |
+| m incoming, Restore only | 25,26 | 25,26 |
+
+At Start skip the field batch at b and finish at a with entries
+12,13. At Withdraw and Restore the second use of entry 6 is
+endpoint demand 4. M already supplied b's header to 18. A must
+still supply its own empty response at entry 16.
+
+At Restore follow both decisions in both directions.
+
+- For n → b, incoming demand 0 row 0 comes from entry 10.
+  The signer comes from read 1, endpoint demand 2 row 0,
+  entry 14. Demand 3 at entry 15 is a completed miss.
+- For m → n, incoming demand 5 row 0 comes from entry 20.
+  The signer comes from read 4, endpoint demand 9 row 0,
+  entry 24. Demand 8 at entry 23 is a completed miss.
+- The target header for m → n comes from **read 0**, also
+  the source header for n → b. Its M row is endpoint
+  demand 0 row 0 at entry 12. Its A miss is entry 13.
+  The two fields share a read inside the correction.
+  There is no second pair of demands for that header.
+
+Hash concatenations without separators. Uses includes the repeated
+8. Entries takes each q once on first use. Responses takes the
+corresponding standalone typed answers in entry order.
+
+| Snapshot and sequence | Octets | SHA-256 |
+|---|---:|---|
+| Start uses and entries | 1,430 | `e6a43883313300afcd9d81865ffe9ddc1042dd06ea152f3507db524447bb4ca2` |
+| Start responses | 3,708 | `a7bb4d428dc382b7a77aa7356aa0edf438e6835edfe024c7260d624305e4d623` |
+| Withdraw uses | 2,192 | `c325c45e47a773667703e9cbc7b2351d6488c18b6f63b1a7466dad5e2957c818` |
+| Withdraw entries | 2,103 | `a73f44287bc2290e1b63e4e397be14193de86c51bdfc21c0b6a785e3bb564b7e` |
+| Withdraw responses | 5,032 | `b665358e9f0621a758b1b5b9634e690a8aa5aa5f9f1f00f4c16a5eff8d4b8f7e` |
+| Restore uses | 2,776 | `aa2d303dacc32bcab9a2be325948dfde0ade7c5ee6898f51159cb517daee3022` |
+| Restore entries | 2,687 | `94e0419c05613fc215e193065da944c527561c87b57d4599a556e55acaf62e01` |
+| Restore responses | 6,226 | `c3f157f044eaddf183c4c1c7290fe423fc9a00f386a23512d2e15b755a116399` |
+
+### Select an explanation
+
+Make Trace from One by appending four output declarations. Use
+each operand's exact result type. Supply the pin directly and
+authorize the new outputs. The 4,528 octets have SHA-256
+`06360b43f95315fd384c236d769bd7464c292c589204df04a1a120743826000a`.
+
+| Label | Operand |
+|---|---|
+| signed | `["d","rows"]` |
+| survivors | `["standing","survivors"]` |
+| causes | `["standing","causes"]` |
+| decisions | `["standing","decisions"]` |
+
+Select signed alone. Only 12–22 run. Select any one of the
+last three alone. Exactly 12–24 run, including the full correction.
+The policy call stays idle in both cases. The authorization
+checks still cover it and the correction. At Withdraw, omit
+only A's observation for 17. Signed still gives b,a. Each of
+the last three selections now refuses incomplete at 24.
+Deny the correction's key flows instead. Even signed alone
+refuses invalid-binding at 24 before the first request.
+
+For the original programs with either output selected at Withdraw,
+withhold the response at 8. Both stop at 18. Withhold 20 instead.
+Both still visit a, never visit n and refuse incomplete at 24.
+Withhold just 16. M still witnesses n → b. Neither test needs
+matching. Both visit n before refusing incomplete at 24. Withhold
+the response at 1 instead. Both refuse at 1/1 in the policy.

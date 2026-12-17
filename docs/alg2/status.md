@@ -6049,7 +6049,7 @@ withheld answer would block.
   preserved standalone limit access and tested separate
   resets of steps, comparison and arithmetic. A model
   using the signed fixtures agreed on 480 runs, including
-  279 first refusals. The 201 passes had 5,413 uses,
+  279 first refusals. Across the grid Astra counted 5,413 uses,
   1,704 reuses, 317 judgments and 738 cumulative checks.
 - Fable 5.2 reviewed that head independently and agreed to
   merge. Its 250 cases included 187 passes and 18 symbolic
@@ -6062,8 +6062,8 @@ withheld answer would block.
   the occurrence and signer rows both ways with the
   routes armed. Of 17 faults, two that swapped row
   contributors only on the shared path escaped the
-  new tests. The common code passes those probes in the
-  standalone suites. Keep the exact row links in the
+  new tests. The standalone suites caught the same swaps when
+  applied to the common code. Keep the exact row links in the
   program tests. Astra and Fable each checked types,
   3,502 tests and 101 claims on Node 24.0.0 and 24.14.0.
   Claim output agreed (`1a248a8d…6433d`).
@@ -6078,3 +6078,62 @@ both outputs, yet Restore has two decisions and Start has
 none. Keep both decisions, the call and the earlier proof
 links through selection and refusal. The Unit 3 exit and
 the later work on ordered reducers stay unchanged.
+
+## 3.46 · Proposed handoff run
+
+[Brief](3-46-handoff.md) and
+[program bytes §13](../../vectors/alg2/program-bytes.md#13-which-withdrawal-changed-the-alert).
+Run the pinned roots through the correction. Their D and
+roles are earlier instruction results. Neither test needs
+an earlier relation inside the rule. Leave that dependency
+for the next step. Keep the distinction between an earlier
+result used as a seed and one indexed for every pair.
+
+- Astra decoded the two roots, policy and Withdraw file
+  with a separate Python codec. The two root programs differ
+  only at the threshold octet 3633. Appending the
+  four outputs to One gives Trace. The nine result
+  digests derived from the edges match discovery §10.
+- Take the Withdraw response pairs from the Basis.
+  Rebuild each request from its coordinates, index and key.
+  The 21 receipt bodies and 21 observations rebuilt from
+  the responses and test choices match the file. Change
+  M's revision and remove n for Start. For Restore change
+  A's revision and supply m, including its proof in the
+  one proof row. Use new coverage on every changed q.
+- The first seven reads have ten entries. At b the six
+  field demands add five entries when n is present. At
+  Restore the second pair uses the same header of n
+  in another field. Only four further field demands
+  remain. This explains why the run has one global
+  reuse even though both headers serve twice.
+- Delivery counts in entry order include each question
+  once, each committed response, one receipt and one
+  observation, their two signatures and the needed
+  assertion bodies. Count an author proof within its
+  row. Each extra correction contributes three body
+  deliveries of 117 octets each.
+
+  | Snapshot | q | Responses | Receipts | Observations | Signatures | Bodies |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Start | 1,430 | 3,708 | 3,530 | 4,076 | 4,676 | 2,168 |
+  | Withdraw | 2,103 | 5,032 | 5,253 | 6,072 | 7,014 | 2,519 |
+  | Restore | 2,687 | 6,226 | 6,737 | 7,790 | 9,018 | 2,870 |
+
+- The root checks 162 ordinary occurrences and two rule
+  tests of 16 and 13. Add 37 ordinary occurrences for
+  the policy. With both headers present, each judgment
+  executes 14 and 11. For ordinary work take §12 with
+  allow equal to the survivors. Remove one row expression
+  per d and allow row at 24. Execute the two occurrences
+  at 23. Replace the match's operands with d and roles.
+- In an isolated export on Node 24.0.0 and 24.14.0,
+  Astra used the existing signer and routes with the
+  independently assembled inputs. Seven supplied reads
+  and one correction gave the predicted orders, standing,
+  work and delivery totals at all three snapshots. Passing
+  those survivors to At1 and At2 gave all six expected
+  support and verdict results and the adjusted costs
+  in the brief. These were separate runs. Program checking,
+  permission, mixed inspection and execution together
+  on the original pins remain to be built.
