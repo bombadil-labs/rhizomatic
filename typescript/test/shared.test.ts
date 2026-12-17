@@ -27,6 +27,7 @@ import { inspectStanding, standingDecision } from "../src/standing.ts";
 import { strictValue } from "../src/strict.ts";
 import { encodeValue, inspectJudgment, type Value } from "../src/value.ts";
 import { section } from "./slots-fixture.ts";
+import { guarded } from "./threshold-fixture.ts";
 import {
   BATCHES, BODY0, callsFor, clean, columnsOf, deliveredOf, ENTRIES, FIRST, fourSteps, hex, instruction24, ma, mb, n, OUT1, OUT3, PROOF2,
   published, QUESTION, sha, unhex, USES, withdraw, type Call,
@@ -110,7 +111,12 @@ describe("§21 in the original order", () => {
     const lab = withdraw();
     const log: Call[] = [];
     const meter = new DemandsWork();
-    const run = ok(acquireShared(null, columnsOf(lab, log), fourSteps(), meter));
+    let armed = false;
+    const columns = columnsOf(lab, log).map((c) => guarded(c, () => {
+      if (armed) assert.fail("store callback during inspection");
+    }));
+    const run = ok(acquireShared(null, columns, fourSteps(), meter));
+    armed = true;
 
     // Callbacks: each batch asks only its new entries: pins, answers, then lookups.
     const seen = new Set<number>();
@@ -214,5 +220,28 @@ describe("§21 in the original order", () => {
     assert.deepEqual([meter.correct.judgments, meter.correct.rules.expressions.executed], [2, 50]);
     assert.equal(sharedSteps(run), 4);
     assert.equal(sharedDemands(run, 1, "endpoint"), 6);
+    assert.deepEqual(log, expected);
+  });
+
+  test("A serves only the proof slot and its completed miss is required", () => {
+    const step = fourSteps()[1]!;
+    assert.ok(step.kind === "correct");
+    const correction = { ...step, S: [0], H: [0], P: [0, 1] };
+    const lab = withdraw();
+    const log: Call[] = [];
+    const run = ok(acquireShared(null, columnsOf(lab, log), [correction]));
+    // At b, only the signer lookup asks both M and A. Follow n after visiting a.
+    const batches = [[13], [10, 11, 20, 8], [12], [14]];
+    assert.deepEqual(log, batches.flatMap((qs) => callsFor(qs, lab.evidence)));
+    const c = correctionAt(run, 0);
+    assert.deepEqual(outputsOf(c), OUT1);
+    const entry = sharedEntry(run, 0, "endpoint", 2);
+    assert.equal(sharedEntryFields(run, entry).name, "A");
+    assert.equal(correctionReadOf(c, 2).rows, 0);
+    assert.deepEqual(sharedUses(run, entry), [{ step: 0, kind: "endpoint", demand: 2 }]);
+
+    const missing = withdraw({ withhold: [20] });
+    assert.deepEqual(acquireShared(null, columnsOf(missing, []), [correction]),
+      { ok: false, reason: "incomplete", step: 0 });
   });
 });
