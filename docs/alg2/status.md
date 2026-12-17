@@ -5663,3 +5663,51 @@ Check assignment shapes before deciding binding faults.
 Inspect position zero consistently even for negative zero.
 Read in the middle of two swaps and exercise a binder
 that collides with the second slot.
+
+## 3.42 · Shared stores across indexed slots landed
+
+[PR #334](https://github.com/bombadil-labs/rhizomatic/pull/334)
+landed at `b3018165` on `daf13856`. The tree `059cef1f`
+equals the reviewed head `887bd518`. The
+[TypeScript job](https://github.com/bombadil-labs/rhizomatic/actions/runs/50107310472/job/154494660734)
+passed. Only private TypeScript source and tests changed.
+
+- Opus 5.5 built `d0e5949d` and reported 25 named faults
+  caught. The two calls use four answers twelve times.
+  A name can serve both slots. Two names for the same
+  coordinates require two routes and one consistency check.
+- Astra found that even a run about to stop for excess
+  steps could scan one wide binding for each read across
+  256 instances. In `887bd518` the runner counts every
+  width but visits at most 1,024 positions to find the
+  routes. Eight targeted faults failed alone on Node
+  24.14.0, one by tripping the unused route.
+- Astra ran the model above against the full runner with
+  signed routes from the tests. Each union order gives
+  one selection of out, three of back and three of both.
+  Of 1,134 runs per version, 242 passed. The stops were
+  360 at 0/0, 88 at 0/2 and 444 at 1/0. Another 400
+  generated runs included 180 passes and 12 stops at 1/2.
+  The model agreed on requests, refusals, result bytes,
+  widths, misses and links.
+- Fable 5.2 alone recommended merge in fresh context.
+  Its encoder reproduced §10 and its model agreed on
+  150 two-level graphs. All 33 mutations failed, 18 in
+  isolation. The armed inspection test covers the new
+  accessors. Older ones have separate coverage. In the
+  test comment read five raw members for the original
+  binding, as the assertion says. Reviewer and builder
+  share a model family. Astra and Fable confirmed typecheck,
+  3,206 tests and the unchanged 101 claims on Node 24.0.0
+  and 24.14.0. Peak heap at the ceilings remains unmeasured.
+
+**Order after 3.42.** A step's slot already tells us
+which stores must answer. A map of executed steps cannot
+tell us what an unused call was allowed to receive.
+Validate the whole declared call tree before selecting
+work. Preserve the explicit derivation of a narrower
+scope even when two parents could have passed it on.
+A parent can still give the child an argument from a
+wider scope, so check that disclosure independently.
+Keep the remaining handoff operations and Unit 3 exit
+in the [roadmap](../../ALG2.md#unit-3).

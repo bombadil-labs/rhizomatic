@@ -1,6 +1,6 @@
 # 3.42 · When does a second slot need another answer?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #334](https://github.com/bombadil-labs/rhizomatic/pull/334) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Give the runner
 the four source slots of the handoff. Why can one answer
 from M serve two slots? When is A's empty answer essential,
