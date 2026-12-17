@@ -162,7 +162,7 @@ describe("program bytes §8: the checked plan", () => {
     const plan = checked(SECTION8, meter);
     assert.equal(hex(programPin(plan)), "7d695490646524fc1c9f62ea07bc144127e0bc00e9d93609bb87795210b052aa");
     assert.equal(hex(programBytes(plan)), clean(SECTION8));
-    assert.deepEqual(programCounts(plan), { parameters: 2, slots: 1, imports: 0, instructions: 12, outputs: 3 });
+    assert.deepEqual(programCounts(plan), { parameters: 2, slots: 1, instructions: 12, outputs: 3 });
     const iface = programInterface(plan);
     assert.deepEqual(iface.parameters.map((p) => [p.name, p.kind]), [["report", "value"], ["budget", "value"]]);
     assert.deepEqual(iface.slots, [{ name: "maps", mode: "indexed" }]);

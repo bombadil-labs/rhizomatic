@@ -12,8 +12,8 @@ import { MAX_SEQUENCE_COLUMNS, type Sequence } from "../sequence.ts";
 import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
   checkProgramExpression, checkProgramOperation, checkProgramValues, decodeValuePair, expressionHasType, expressionParameters,
-  ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, ProgramType, readTypeItem, runExpression, runOperation,
-  runValues, setSize, valuesParameters,
+  ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, programEvaluator, ProgramType, readTypeItem,
+  setSize, valuesParameters,
   type CheckedExpression, type CheckedOperation, type CheckedValues, type MatchMode, type OperationRun, type ParameterKind,
   type ProgramDeclaration, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
@@ -1202,7 +1202,7 @@ function resolve(
 /**
  * The actual interface of a child, extracted once per body: its parameter and slot sections and
  * the [name, type] of each output, or null when a section is not an array or an entry lacks the
- * exact form of 11 §1. An output whose operand is malformed but well shaped still has a port.
+ * exact form of 11 §1. Resolve names only after the interface matches.
  */
 function childInterface(entry: Resolved, work: Work): readonly Uint8Array[] | null {
   if (entry.iface !== undefined) return entry.iface;
@@ -1218,7 +1218,11 @@ function childInterface(entry: Resolved, work: Work): readonly Uint8Array[] | nu
   if (!Array.isArray(ps) || !Array.isArray(ss) || !Array.isArray(os)) return none();
   for (const e of ps) if (!Array.isArray(e) || e.length !== 3) return none();
   for (const e of ss) if (!Array.isArray(e) || e.length !== 2) return none();
-  for (const e of os) if (!Array.isArray(e) || e.length !== 3) return none();
+  for (const e of os) {
+    if (!Array.isArray(e) || e.length !== 3) return none();
+    const operand: unknown = e[2];
+    if (!Array.isArray(operand) || (operand.length !== 1 && operand.length !== 2) || !operand.every(isName)) return none();
+  }
   const section = (x: object) => {
     const [a, b] = spans.get(x)!;
     return bytes.subarray(a, b);
@@ -1518,18 +1522,12 @@ function execute(
 
   // Run-wide totals, local to this run even on a shared meter.
   let rows = 0;
-  let occurrences = 0;
+  const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences);
   const chargeRows = (n: number) => {
     ProgramWork.operandRows(meter, n);
     if (n > limits.operandRows - rows) throw new ExecutionLimit(`a run exceeds ${limits.operandRows} operand rows`);
     rows += n;
   };
-  const chargeOccurrences = (n: number) => {
-    if (n > limits.occurrences - occurrences) throw new ExecutionLimit(`a run exceeds ${limits.occurrences} executed expression occurrences`);
-    occurrences += n;
-  };
-
-  const xm = ProgramWork.expressionMeter(meter);
   const instances: (InstanceState | null)[] = new Array(prepared.length).fill(null);
   const steps: (readonly [number, number])[] = [];
   type Failure = { readonly reason: "identity-conflict" | "incomplete"; readonly site: Site };
@@ -1585,11 +1583,10 @@ function execute(
             bound.push(valueOf(a.link));
             continue;
           }
-          const start = ExpressionWork.executedCount(xm);
-          const r = runExpression(a.expression!, undefined, valueBindings(), xm);
+          const start = evaluator.remaining;
+          const r = evaluator.argument(a.expression!, valueBindings());
           if (!r.ok) throw new Error("a checked argument refused its checked bindings");
-          const used = ExpressionWork.executedCount(xm) - start;
-          chargeOccurrences(used);
+          const used = start - evaluator.remaining;
           spent += used;
           ProgramWork.valueArgument(meter);
           bound.push(r.value);
@@ -1605,12 +1602,11 @@ function execute(
         });
         continue;
       }
-      const start = ExpressionWork.executedCount(xm);
+      const start = evaluator.remaining;
       if (ins.operation === "values") {
-        const ran = runValues(ins.checkedValues!, valueBindings(), xm);
+        const ran = evaluator.values(ins.checkedValues!, valueBindings());
         if (!ran.ok) throw new Error("a checked values item refused its checked bindings");
-        const used = ExpressionWork.executedCount(xm) - start;
-        chargeOccurrences(used);
+        const used = start - evaluator.remaining;
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: ran.run.result, read: null, step: null, operation: null, values: ran.run, child: -1, arguments: null, ports: null, executed: used,
@@ -1624,10 +1620,9 @@ function execute(
       const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
       const count = self ? 1 : ins.operands.length;
       for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
-      const ran = runOperation(ins.checkedOperation!, bindings, xm);
+      const ran = evaluator.operation(ins.checkedOperation!, bindings);
       if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
-      const used = ExpressionWork.executedCount(xm) - start;
-      chargeOccurrences(used);
+      const used = start - evaluator.remaining;
       ProgramWork.execute(meter);
       runs[k] = Object.freeze({
         value: ran.run.result, read: null, step: null, operation: ran.run, values: null, child: -1, arguments: null, ports: null, executed: used,
@@ -1729,11 +1724,16 @@ export function programInterface(plan: Plan): ProgramInterface {
   };
 }
 
-/** The number of declarations in each section. */
-export function programCounts(plan: Plan): { parameters: number; slots: number; imports: number; instructions: number; outputs: number } {
+/** Number of imports, separate to preserve the original programCounts result. */
+export function programImportCount(plan: Plan): number {
+  return openPlan(plan).imports.length;
+}
+
+/** Counts for parameters, slots, instructions and outputs. */
+export function programCounts(plan: Plan): { parameters: number; slots: number; instructions: number; outputs: number } {
   const s = openPlan(plan);
   return {
-    parameters: s.parameters.length, slots: s.slot === null ? 0 : 1, imports: s.imports.length,
+    parameters: s.parameters.length, slots: s.slot === null ? 0 : 1,
     instructions: s.instructions.length, outputs: s.outputs.length,
   };
 }

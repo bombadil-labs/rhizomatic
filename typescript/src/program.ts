@@ -66,7 +66,7 @@ import { ProgramWork } from "./internal/program-work.ts";
 export { ProgramWork } from "./internal/program-work.ts";
 export {
   PROGRAM_LIMITS, ProgramGraph, ProgramPlan, ProgramRun,
-  programBytes, programPin, programInterface, programCounts, programImport, programInstruction, programOutput,
+  programBytes, programPin, programInterface, programCounts, programImport, programImportCount, programInstruction, programOutput,
   graphPrograms, graphProgram, graphImport,
   runPlan, runGraph, runArgument, runSelection, runResults, runResult, runInstruction, runOperand, runSequence, runStepInstruction,
   runStepInstance, runInstances, runInstance, runInstanceAt, runChild, runCall, runInstanceInstruction, runInstanceOperand,

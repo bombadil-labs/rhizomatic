@@ -210,7 +210,7 @@ describe("program bytes §7: the policy on O1, one checked plan for three editio
   test("the plan: pin, interface, every instruction, expression span and output, by hand", () => {
     assert.equal(hex(programPin(plan)), TABLE[5]![3]);
     assert.equal(hex(programBytes(plan)), clean(POLICY));
-    assert.deepEqual(programCounts(plan), { parameters: 2, slots: 1, imports: 0, instructions: 6, outputs: 2 });
+    assert.deepEqual(programCounts(plan), { parameters: 2, slots: 1, instructions: 6, outputs: 2 });
     const iface = programInterface(plan);
     assert.deepEqual(iface.parameters.map((p) => [p.name, p.kind]), [["q", "relation"], ["g", "value"]]);
     assert.deepEqual(iface.slots, [{ name: "s", mode: "indexed" }]);

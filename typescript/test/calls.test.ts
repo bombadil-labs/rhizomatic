@@ -17,7 +17,7 @@ import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
 import { decodeValue, encodeValue, type Value } from "../src/value.ts";
 import {
-  checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programInstruction, programPin, ProgramWork,
+  checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, ProgramWork,
   resolveProgram, runCall, runChild, runGraph, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstances,
   runInstruction, runPlan, runProgram, runResults, runSequence, runStepInstance, runStepInstruction,
   type ProgramGraph, type ProgramRun, type ResolveProgramResult, type RunProgramResult,
@@ -148,6 +148,8 @@ describe("program bytes §2: the parents of P and Q", () => {
     assert.equal(hex(programPin(graphProgram(gp, 0))), sha(PARENT_P));
     assert.equal(graphImport(gp, 0, 0), 1);
     assert.equal(hex(programPin(graphProgram(gp, 1))), PIN_P);
+    assert.equal(programImportCount(graphProgram(gp, 0)), 1);
+    assert.equal(programImportCount(graphProgram(gp, 1)), 0);
     const f = programImport(graphProgram(gp, 0), 0);
     assert.deepEqual([f.name, hex(f.pin), f.parameters.map((p) => p.name), f.slots, f.ports.map((p) => p.name)], ["p", PIN_P, ["r"], [], ["keep"]]);
   });
@@ -238,6 +240,14 @@ describe("program bytes §§5–6: refusals at resolution", () => {
     const missing = clean(program({ params: P_PARAMS, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("missing", "rows"))] }));
     const p2 = parentOf(sha(missing));
     assert.equal(refusal(resolveIn(p2, [p2, missing])), `invalid-program ${path(["imports", 0], ["outputs", 0])}`);
+  });
+  test("a malformed relation operand leaves no child interface even with three output items", () => {
+    for (const bad of ["f6", "80", ar(tx("")), ar(tx("f"), "f6"), ar(tx("f"), tx("rows"), tx("extra"))]) {
+      const child = clean(program({ params: P_PARAMS, outputs: [decl.out("keep", OK_T, bad)] }));
+      const parent = parentOf(sha(child));
+      assert.equal(check(child), `invalid-program ${at("outputs", 0)}`);
+      assert.equal(refusal(resolveIn(parent, [parent, child])), `invalid-program ${at("imports", 0)}`);
+    }
   });
   test("§6: a generation 3 import then a truncated one: framing every reachable item comes first", () => {
     const g3 = gen3(PROGRAM_P);
@@ -1274,6 +1284,19 @@ describe("run limits across instances", () => {
     ran(runProgramWith(graphOf(single[3]!, single.slice(0, 3)), [["r", EMPTY()]], ["o"], null, [], ms, limited({ instances: 4 })));
     assert.equal(ms.declaredInstances, 4);
   });
+  test("the run stops before the first excess node in values, an argument or a child operation", () => {
+    const g = graphOf(TWICE, [POLICY]);
+    // obs spends two steps. The first argument spends one, then the first policy spends 37.
+    // The second argument is step 41. Its policy projects the last verdict at step 78.
+    for (const occurrences of [0, 1, 2, 3, 40, 41, 77]) {
+      const m = new ProgramWork();
+      const log: Call[] = [];
+      assert.throws(() => runProgramWith(g, twiceArgs(1, 2), ["before", "after"], null,
+        R(withdrawStore(), log), m, limited({ occurrences })), /executed expression occurrences/);
+      assert.equal(m.expressions.executed, occurrences);
+      assert.deepEqual(log, occurrences < 3 ? [] : [...callsAt(Q0), ...callsAt(Q1)]);
+    }
+  });
   test("run-wide expression occurrences and operand rows across two calls: exact fits and one beyond", () => {
     const proj = clean(program({
       params: [decl.param("q", "relation", I_T)],
@@ -1293,7 +1316,9 @@ describe("run limits across instances", () => {
     const m = new ProgramWork();
     assert.equal(refusal(runWith({ occurrences: 6, operandRows: 4 }, m)), "ok");
     assert.deepEqual([m.expressions.executed, m.operandRows], [6, 4]);
-    assert.throws(() => runWith({ occurrences: 5 }), /5 executed expression occurrences/);
+    const stopped = new ProgramWork();
+    assert.throws(() => runWith({ occurrences: 5 }, stopped), /5 executed expression occurrences/);
+    assert.equal(stopped.expressions.executed, 5);
     assert.throws(() => runWith({ operandRows: 3 }), /3 operand rows/);
     // Totals stay local to a run on a shared meter: a second run fits the same bounds.
     assert.equal(refusal(runWith({ occurrences: 6, operandRows: 4 }, m)), "ok");
