@@ -1141,3 +1141,157 @@ order of total weight 0 through 15 concatenate the
 sixteen standalone pair values without separators.
 The 5,840 octets have SHA-256
 `977319a057e7035954ba315051e52f412fa599288b44c3832d9cbed771f9c7e1`.
+
+## 15. Which proofs support one signer?
+
+Use [chapter 08 §4](../../spec/alg2/08-discovery.md#4-one-decision-per-pair)
+on fixed, complete reads. First isolate the fields. A and
+B are the [assertion byte cases](assertion-bytes.md). X
+is a Ref of 32 octets each 80 hex. These examples supply
+ordered pairs to check their inputs. They assert no
+citation between A and B. The final case uses an actual
+matching group.
+
+### Three keys in two slots
+
+Use history and no cutoffs. Each component has its ASCII
+name as source, revision and boundary each 01 hex. For
+each read the keys in Ref order are B, X, A. Demand
+positions start at zero separately in each slot and run
+across a row before moving to the next key. Each dash
+means a complete empty response.
+
+| Key | H East | H West | P Zed | P Alpha | P Mirror |
+|---|---|---|---|---|---|
+| B | – | B | – | Q | – |
+| X | – | – | – | – | – |
+| A | A | A | P, P2 | C, P | C, P2 |
+
+H asks body, P asks proof. In the cells P and P2 are the
+two [proofs by K](proofs.md#point-checks-in-complete-proofs)
+on A. C is J's co-signature, Q is K's proof on B. Supply
+the body in each component answering with a row. This is
+[coverage §10](coverage.md#two-signatures-by-one-key)
+with X inserted. B's three present times are −1, 0 and
+10 microseconds in authored, lower and upper order.
+
+| Field input | Union row | Evidence | (demand, local row) |
+|---|---:|---|---|
+| H at B | 0 | Header B | (1,0) |
+| H at A | 1 | Header A | (4,0), (5,0) |
+| P at B, element 0 K | 0 | Q | (1,0) |
+| P at A, element 0 J | 1 | C | (7,0), (8,0) |
+| P at A, element 1 K | 2 | P | (6,0), (7,1) |
+| P at A, element 1 K | 3 | P2 | (6,1), (8,1) |
+
+The three H ranges are [0,1), [1,1), [1,2), with misses
+0, 2, 3. P gives [0,1), [1,1), [1,4), with misses 0, 2,
+3, 4, 5. X gives None and {}. Only X gives both. The
+empty ranges still identify different questions from B
+and A. A key outside the three has no answer here.
+
+Select all four fields. Number the key positions within
+each read. The field order below omits the two plain Refs.
+
+| Pair | sourceHeader | sourceSigners | targetHeader | targetSigners |
+|---|---|---|---|---|
+| A → B | H[2] | P[2] | H[0] | P[0] |
+| B → X | H[0] | P[0] | H[1] | P[1] |
+| A → A | H[2] | P[2] | H[2] | P[2] |
+
+P[2] means key position 2 in the proof read. Both
+uses on the symbolic self-pair lead
+to the same proofs. K on the two sides of A → B leads to
+different proofs. Reverse each slot, moving every response
+with its name. Change each demand d to
+`floor(d/c) × c + c − 1 − (d mod c)` for that slot's
+width c. Keep local rows, union rows and projected values.
+
+Now keep the full H read but ask P only at B and A.
+Use A → B. The source header still uses H[2]. The
+source signers now use P[1]. Their six contributions
+have the original positions of coverage §10. The pair
+bytes stay fixed. If P asked only at B, the source
+signers would be unknown.
+
+### Lose a copy, a proof or a signer
+
+Start from the original table for each change. Advance
+the revision of each changed component and issue fresh
+evidence. Keep all other holdings.
+
+1. Remove P from Zed. The union stays fixed. Row 2 now
+   has (7,1) alone. Row 3 has (6,0) and (8,1). Position
+   (6,0) once supplied P and now supplies P2.
+2. Remove P2 from Zed and Mirror. The union loses row 3.
+   Element 1 at A still gives K, now from row 2 alone.
+   All three pairs stay byte-identical.
+3. Remove C from Alpha and Mirror. Row 0 stays Q. P and
+   P2 move to 1 and 2 with groups [(6,0),(7,0)] and
+   [(6,1),(8,0)]. A now has only K, at element 0.
+4. Withhold Alpha's empty X response. The proof read
+   refuses incomplete. Separately, withhold A's body
+   from Zed's answer at A. Require the same refusal.
+   Neither the H read nor another P component can repair it.
+5. Give Mirror the same coordinates as Zed, under a
+   separate name and pins. Their original answers at A
+   disagree by omission. Require incomplete. With the
+   same P and P2 answers on both, keep both copies of
+   both proofs. Alpha still supplies C.
+
+### Standalone values
+
+Each digest covers one [chapter 05 value](../../spec/alg2/05-typed-bytes.md).
+The last three rows refer to changes 2 and 3.
+
+| Value | Octets | SHA-256 |
+|---|---:|---|
+| Keys B, X, A | 146 | `9a437a5ed680458941e44a5a3f03f792c0cf2ab5df5bae7674dc73b6fe454ceb` |
+| H union | 375 | `8ab1b3e9b2c4c464fada2a0444bdf802a531c6832b968edbdc21b667ad8b54c5` |
+| P union | 1250 | `115cf21b5fd919f4cbdea83f3d5491dcac55304191f55453c291de5a3b5fcf91` |
+| Header option at B | 194 | `f38ccf4cb6a05cff22497483141599f758df84bc8a50152d6b07268ba3a8ac58` |
+| Header option at X | 106 | `f15e70b8325d80ad8b242f412885b730b00fdb318e89167d7b50d318f8a00a78` |
+| Header option at A | 191 | `5695c4e471fc60421a730a2ef596d4ded36c117811e427762fcb41fab1b97ced` |
+| Signers at B | 67 | `4e180ff565e479ba36d677c85ff6657a07a4493fcf7db324399b318eaf2a3ea7` |
+| Signers at X | 33 | `2bd570ecc15c6368c27e62e31f4cf11faf259a4004136b53fd1a1074cae07888` |
+| Signers at A | 101 | `7dc3dd99731783aa813f9650c7a7478163c98089859b053b14136c5012ba5b37` |
+| A → B | 614 | `0be64ad760b38416df4345a15d998a561d2ccaeb463ead611740c7022cda1fb0` |
+| B → X | 461 | `c5b1ebeefad59fd14687a7ddf260423250e4d33662e3c1a2a14132c2779cdd9d` |
+| A → A | 645 | `c40bdf6ea61a4db05de58d69bb8c21e83cae0cc0496c4e34e625fe07b10e6573` |
+| P union without P2 | 958 | `44c373913e0ef29d66ac52744e3d88eb0918c3545c1f4f872a96eee10e1a21c0` |
+| P union without C | 958 | `a8b769faae1f101ce08abb496491accf54307c82fd742a1f8421f8351e0df0d9` |
+| A → B without C | 580 | `53ddbb732752be5b9613d04fc45ba2aa29145db7dd0365f91654be8d976a09d5` |
+
+### A field used only behind a true disjunction
+
+Now take [a and f](#two-roles-and-two-paths) and
+[the rules of §14](#14-which-endpoints-does-the-whole-rule-need).
+Use the same five distinct sources as above. Each proof
+is the deterministic [chapter 03 signature](../../spec/alg2/03-proofs.md#2-producing-a-proof)
+by the indicated fixture key. Both H components hold both
+headers. Read f then a. In P use these complete answers.
+
+| Key | Zed | Alpha | Mirror |
+|---|---|---|---|
+| f | – | J | – |
+| a | K | J, K | J |
+
+This supplies W. The target signer leads to union row 0
+and (1,0). Source J leads to row 1 with (4,0),(5,0) and
+source K to row 2 with (3,0),(4,1). The two J signatures
+are on different bodies. With a fresh Alpha revision
+removing the signature on f, its explicit miss supplies
+W0. All three components miss at f. Source J now leads
+to row 0. Withhold Alpha's response there instead and
+there is no W0. The fourth test still needs that input
+even when the first test would win.
+
+For the five-field rule of §14 ask P only at a. Both
+headers and the source signers suffice. This gives the
+558-octet pair. With only J signing a it gives the
+524-octet pair. Now omit a from both H components under
+new revisions and restore both signers in P. Require
+the 473-octet pair with sourceHeader absent. P still
+requires the body of a wherever a proof is returned.
+Keep the slots separate even though they concern the
+same Ref.

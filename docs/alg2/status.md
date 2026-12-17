@@ -4421,3 +4421,56 @@ already distinguishable from a missing response. Then
 acquire endpoints during exploration. A failed input can
 block only the pairs that require it. A later inconsistency
 cannot prune the graph. Keep the Unit 3 exit unchanged.
+
+## 3.33 · Proposed design
+
+[Project endpoint fields](3-33-endpoint-rows.md) with
+[discovery §15](../../vectors/alg2/discovery.md#15-which-proofs-support-one-signer).
+Use existing strict reads and the plan's selected fields.
+A key with a complete miss keeps all its component answers.
+A key outside K has no answer. Keep links from every field
+use to its own read and key, then through every contributing
+row to the component evidence. An equal Key at the other
+end of a pair can have entirely different support.
+
+- Astra wrote a separate Python encoder from chapters
+  03 and 05 and the published bodies and proofs. The
+  original proof union reproduces the 1,250 octets and
+  digest of coverage §10. Dropping either P2 or C costs
+  292 octets. Only dropping C changes the signer set.
+  The 614-octet A → B has the same schema as W with
+  three extra time payloads. B → X takes 614 − 85
+  − 2 × 34 = 461 octets. It loses the untimed header
+  and two signer elements.
+- For A, each of C, P and P2 can occur in any subset
+  of three stores. A proof in the union has seven
+  possible distributions. Of 512 cases, 343 give
+  all three proofs, 98 give C and one K proof, 49
+  give both K proofs alone, 21 give one proof and
+  one gives none. The landed signed comparison and
+  strict assembly on Node 24.14.0 agreed on all signer
+  groups and proof contributions. Within this profile
+  the signer occupies the same 32 octets before the
+  signature. Sorting whole proof rows already puts
+  equal signers together at one Ref.
+- In a disposable export on Node 24.0.0 and 24.14.0,
+  Astra used the witness test encoder and signer for
+  fresh receipts, observations and endpoint proofs.
+  Two fixed steps and strict assembly gave the stated
+  links and misses. Withholding the empty Alpha answer
+  at X or A's body at Zed refused at step 1. Rebuilding
+  from inspection copies reproduced all fifteen byte
+  strings and the five a → f inputs. Projecting each
+  full pair as the sole row of a Set costs two more
+  nodes than the pair. Subtracting those two gave
+  60, 50, 58 and 59.
+- For a proof read the Set and row types cost eight
+  nodes together. The Set payload costs one and each
+  row seven. At most 9,361 distinct rows fit. A full
+  pair has 31 type nodes and at most 3 + 24 + 2
+  payload nodes before counting signer elements.
+  Even two uses of 9,361 elements fit. This bound
+  applies to the fixed reads here. Recursive acquisition
+  must consider its own limits. The scratch projection
+  used copies and rebuilt sets. Sharing, safe handles,
+  direct inspection and the work counts await the build.
