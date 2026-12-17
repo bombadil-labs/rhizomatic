@@ -4194,3 +4194,38 @@ bound for one pair would multiply by the graph size.
 Keep the endpoint fields with the work that resolves the
 pair type across all tests, ahead of source pointers and
 earlier rows. The Unit 3 exit stays the same.
+
+## 3.31 · Design and agreement
+
+**Proposed for review.** [Follow corrections under a bound
+rule](3-31-follow.md) with [discovery §13](../../vectors/alg2/discovery.md#13-which-answers-let-the-reader-follow-a-correction).
+The same seed falls under both bindings. Switching wanted
+to "quotes" removes the visit to a, its four questions and
+one judgment at a. The ignored decision on a → f still
+keeps every occurrence and all six links.
+
+- Astra wrote a separate Python encoder and evaluator for
+  §§8 and 13. Rebuilding the requests, observations, receipts
+  and responses reproduced §8's three hashes. The shorter
+  run uses 20,418 octets, down from 25,178. The first rule
+  application takes 132 steps with "uses" and 127 with
+  "quotes". The totals are 132 + 50 + 3 × 55 and
+  127 + 55 + 2 × 50. With the slot reversed the visits
+  to a and b change order only in the longer run.
+- On Node 24.0.0 and 24.14.0 Astra fed the derived groups
+  to 3.30 and the resulting decisions to 3.28. All witness
+  lists, winners, step counts and output bytes agreed.
+  Subtracting two validation comparisons per occurrence
+  leaves 74 − 14 and 62 − 12 expression components.
+  This checks the two ends of the proposed operation.
+  Signed acquisition, reach and shared budgets await the build.
+- At f vary each response independently over failure and
+  every subset of its rows. The four requests give
+  3 × 5 × 5 × 5 = 375 deliveries. Enumerating the rule
+  choices gives 351 visits to a under P, 126 under H,
+  90 under S and none under T. By hand P misses a in
+  2 × 3 × 2 × 2 cases. H needs four answers, leaving
+  128 combinations, two without a. S needs a quote from
+  at least one store and a use from either, giving
+  3 × 2 × 15. T needs both properties at one position.
+  These counts concern reach before consistency.

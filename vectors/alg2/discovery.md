@@ -879,3 +879,128 @@ or binding x again in its predicate gives invalid-program,
 even here. Use a distinct inner name and read x only in
 the outer Some arm outside M. This passes checking.
 The same inner name may be used at disjoint sites.
+
+## 13. Which answers let the reader follow a correction?
+
+Use [the two roles and two paths](#two-roles-and-two-paths)
+with the [five ordered tests](#a-rule-with-seven-matching-tests-inside-five-conditions)
+at **every** reached target. Keep the roles quotes and uses
+in both runs. Only the binding of wanted changes. Use §8's
+evidence and schedule, including visits with only misses.
+Count positions within each pair from zero in authored order.
+
+### The same loss with different evidence
+
+With "uses" visit f,a,b,c,d. With "quotes" visit f,b,c,d.
+In both runs b suppresses f, d suppresses c and the sole seed
+f falls. The survivors are empty. Only the first run records
+a dispute against f. In the second, a → f is ignored and a
+has no causes row. Seeing c's citation of a in its body
+cannot add the unasked question at a.
+
+| Pair | Winning test under uses | Decisions row under uses | Winning test under quotes | Decisions row under quotes |
+|---|---:|---:|---:|---:|
+| a → f | 1 | 0 | 0 | 0 |
+| b → f | 2 | 3 | 2 | 2 |
+| c → a | 2 | 2 | absent | absent |
+| c → b | 2 | 1 | 2 | 1 |
+| d → c | 2 | 4 | 2 | 3 |
+
+The two decisions by c under "uses" and its one under
+"quotes" are ineffective. In the first run the causes rows
+are b,d,a,c,f. The last row leads to decisions 0 and 3.
+In the second they are b,d,f,c. Row 2 leads to decisions
+0 and 2, with only 2 effective.
+
+- For a → f use all six links from [§11](#six-links-to-one-decision).
+  Under "uses" test 1's second form has witness 2, so it
+  leads to (0,0) and (1,1). Under "quotes" all seven forms
+  lead to that occurrence. Even the ignored decision keeps
+  the two uses occurrences with their four contributions.
+- For b → f only M(Q) hits with "uses". With "quotes"
+  all four separate M(U) forms also hit. Each hit leads to
+  (1,0). At c → a, c → b and d → c only the four separate
+  M(U) forms hit with "uses". No form hits there with
+  "quotes". For c → b witness index 0 leads to authored
+  position 1.
+- With "uses" require the twenty demands of §8. With
+  "quotes" remove the four about a. The last two links
+  c → b and d → c are now (6,0) and (11,0). Of sixteen
+  demands ten miss. Reverse the slot in each run. Visit
+  f,b,a,c,d with "uses" and f,b,c,d with "quotes". Trace
+  back to the same stores, questions and local rows.
+
+Concatenate as in §8 with L first. For the three output
+relations hash each standalone Set as in §10.
+
+| Binding | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| quotes | Questions | 1,776 | `ac3a3cf74725baa44c6bb010191f208be5172e356331d6854ce7844fd34c3fa4` |
+| quotes | Pins | 512 | `a13ef02520799191e703ecb90b213eb4d7d6a3142cda446a415e74be98c17745` |
+| quotes | Responses | 2,947 | `78907941ad4905489546ab83b692fc97e950c14c6693ff50671413cb31356a80` |
+| both | Survivors | 41 | `9e33819608f6e29b2504c5bb86cc5da9daac19758760cab103b1aff04c7bec6b` |
+| uses | Causes | 360 | `755683abc5991a625ae878171b7d8009da36897bd823b9170b59cecdf03506e4` |
+| uses | Decisions | 473 | `f9002b8b08055f4f22216ac3f97945cdd8251a2a3c070a4c5642997d75528fc4` |
+| quotes | Causes | 289 | `06cb4fb103287805a4f74c23de995fc8d7a57168a42715312f649e511bda0509` |
+| quotes | Decisions | 393 | `2a697a2f52eded3a77f609d75fb85cc9070c22d7f67184dc903b9127b6f98fee` |
+
+### A missing answer and a committed omission
+
+Start again at f with both roles. Use wanted = "uses".
+Each rule below has fallback ignore. The letters name rules
+only in this example.
+
+- P suppresses if source = a.
+- H has P's test, then disputes if false and M(Q).
+- S disputes if M(U) and M(C).
+- T disputes if M(U and C).
+
+At R's quotes request about **a** supply the two extra
+note bodies from [§8](#a-conflict-behind-an-omission).
+Identify their Refs only for the identity comparison.
+The conflict is reached exactly when a is visited.
+In each edit keep the other answers. Commit anew to an
+edited response with fresh signed evidence. A withheld
+response keeps its original commitment.
+
+| Change at f | P visits a | H visits a | S visits a | T visits a |
+|---|---|---|---|---|
+| None | yes | yes | yes | no |
+| Withhold L's quotes response | yes | no | no | no |
+| Withhold R's uses response | yes | no | no | no |
+| Commit to an empty L quotes answer | yes | yes | yes | no |
+| Also omit a from R's quotes answer, keeping b | yes | yes | no | no |
+| Instead change only L's qualification for quotes | yes | yes | yes | no |
+
+A yes gives identity-conflict. A no gives incomplete on
+an edited row and succeeds on the unedited row. With real
+distinct Refs every edit gives incomplete and the original
+passes. H needs the entire group even when test 0 wins.
+A signed empty answer lets the rule run. The missing
+implied row is a later contradiction. With a omitted from
+both quotes answers, S cannot borrow position 2 from the
+body supplied for uses. Change L's qualification from 1
+to 2 in the final row. This disagrees with L's uses report
+but leaves each response individually valid.
+
+Withhold L's quotes response again and add a as a seed.
+Every rule reaches the conflict. Separately place the
+conflicting notes on the failed request itself. Every rule
+refuses identity-conflict there, even with f alone.
+
+### One failed visit cannot close another path
+
+Return to the five tests with "uses". Put the conflict at
+d as in §8. Withhold R's **empty** quotes answer about a.
+This blocks c → a despite L's uses response. Continue at b.
+Its group reaches c and then d. Also withhold R's empty
+quotes answer about b. The conflict is now unreachable
+and the outcome is incomplete. Add c as a seed and the
+conflict is reached again. Repeat with the slot reversed.
+With real distinct Refs all three runs give incomplete.
+
+Finally use the intact graph with no conflict. Ignore if
+target = a and M(U), otherwise dispute. Keep c → a ignored
+and c → b effective. Both decisions lead to c's causes row.
+Reversing the slot encounters the effective pair first.
+Keep both judgments even when c was already reached.
