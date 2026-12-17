@@ -497,10 +497,16 @@ describe("discovery §14: direct selections and aliases", () => {
     }
   });
 
-  test("a later pointer form selecting sourceSigners stops with Unimplemented in either order; inside matching it is invalid", () => {
+  test("a later pointer form selecting sourceSigners makes the indirect use check in either order; inside matching it is invalid", () => {
+    // docs/alg2/3-35-source-pointers.md replaces the 3.32 deferral of pointer. A selection hidden in a
+    // still deferred form stays Unimplemented below, with exists and correlate.
     const pointer = ["pointer", self(pairSel(SS))];
-    assert.throws(() => checkRule([[[indirect, "ignore"], [pointer, "ignore"]], "dispute"], []), Unimplemented);
-    assert.throws(() => checkRule([[[pointer, "ignore"], [indirect, "ignore"]], "dispute"], []), Unimplemented);
+    assert.deepEqual(rulePair(plan([[[indirect, "ignore"], [pointer, "ignore"]], "dispute"])).endpoints, [SS]);
+    assert.deepEqual(rulePair(plan([[[pointer, "ignore"], [indirect, "ignore"]], "dispute"])).endpoints, [SS]);
+    for (const tag of ["exists", "correlate"]) {
+      assert.throws(() => checkRule([[[indirect, "ignore"], [[tag, self(pairSel(SS))], "ignore"]], "dispute"], []), Unimplemented);
+      assert.throws(() => checkRule([[[[tag, self(pairSel(SS))], "ignore"], [indirect, "ignore"]], "dispute"], []), Unimplemented);
+    }
     invalid([[[indirect, "ignore"]], "dispute"]);
     invalid([[[indirect, "ignore"], [M(pointer), "ignore"]], "dispute"]);
     invalid([[[direct, "ignore"], [M(pointer), "ignore"]], "dispute"]);
@@ -871,8 +877,9 @@ describe("faults", () => {
   test("fault: let a rule needing endpoints enter 3.31", () => {
     assert.throws(() => startRule(bind(plan(one(self(sel(SS)))))), Unimplemented);
   });
-  test("fault: postpone a deferred pointer form until ordinary typing", () => {
+  test("fault: postpone a deferred correction form until ordinary typing", () => {
+    // pointer is no longer deferred (docs/alg2/3-35-source-pointers.md); exists keeps the regression.
     const indirect = eq(field(ifThen(lit(TRUE), row, row), SS), lit(NO_KEYS));
-    assert.throws(() => checkRule([[[indirect, "ignore"], [["pointer", self(pairSel(SS))], "ignore"]], "dispute"], []), Unimplemented);
+    assert.throws(() => checkRule([[[indirect, "ignore"], [["exists", self(pairSel(SS))], "ignore"]], "dispute"], []), Unimplemented);
   });
 });
