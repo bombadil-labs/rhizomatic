@@ -1294,9 +1294,9 @@ test("a caller cannot seal invented steps or open an unfinished program comparis
   const meter = new ProgramWork().demands;
   assert.throws(() => sequences.sealProgramSequence(impostor, { entries: 73, steps: [] }), TypeError);
   assert.throws(() => demands.programStepSealer(impostor), TypeError);
-  assert.throws(() => sessions.beginSequence(impostor, null, [], 0, 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
+  assert.throws(() => sessions.beginSequence(impostor, null, [], 0, 0, new Set(), 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
   const trap = new Proxy([], { get() { assert.fail("read columns"); } });
-  assert.throws(() => decisions.startSequence(impostor, null, trap, 0, 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
+  assert.throws(() => decisions.startSequence(impostor, null, trap, 0, 0, new Set(), 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
 });
 
 test("a checked values type may need one more node for the empty key Set", () => {

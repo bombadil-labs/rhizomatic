@@ -40,6 +40,10 @@ export interface SequenceLimits {
   readonly useOctets: number;
   /** Logical uses summed over steps; MAX_USES when absent. */
   readonly uses?: number;
+  /** Strict steps of a program run; MAX_STEPS when absent. */
+  readonly steps?: number;
+  /** Actual slot widths summed over the steps of a program run; MAX_SLOT_ENTRIES when absent. */
+  readonly widths?: number;
 }
 
 export const DEFAULT_SEQUENCE_LIMITS: SequenceLimits = Object.freeze({ joint: LIMITS, useOctets: MAX_USE_OCTETS });
@@ -119,26 +123,25 @@ export function prepareSequence(at: unknown, columns: unknown, steps: unknown, m
 }
 
 /**
- * A stepwise sequence whose later keys are not yet known (docs/alg2/3-40-computed-reads.md): the
- * number of strict steps the caller will run, each over the whole column array in order, and the
- * logical uses already known. Each step reserves the slot width, so `steps × c` slot entries,
- * and the known uses are reserved here, before any column is read or route called. Only a column
- * array used by at least one step is asked for its answer functions; with no step this is the
- * preflight of an empty sequence.
+ * A stepwise sequence whose later keys are not yet known (docs/alg2/3-40-computed-reads.md and
+ * 3-42-slots.md): the number of strict steps the caller will run, the sum of their actual slot
+ * widths, the column positions some step's slot uses and the logical uses already known. The
+ * steps, widths and known uses are reserved here, before any column is read or route called.
+ * Every column is read and checked in array order; only a column in `answering` is asked for its
+ * answer function. With no step this is the preflight of an empty sequence.
  */
-export function prepareStepwise(at: unknown, columns: unknown, steps: number, reserved: number, meter: DemandsWork, maxUses: number): SequenceColumns {
+export function prepareStepwise(at: unknown, columns: unknown, steps: number, widths: number, answering: ReadonlySet<number>,
+  reserved: number, meter: DemandsWork, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
   const sw = DemandsWork.sequenceMeter(meter);
   SequenceWork.call(sw);
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
   if (c > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`a sequence has more than ${MAX_SEQUENCE_COLUMNS} columns`);
-  if (steps > MAX_STEPS) throw new ExecutionLimit(`a sequence has more than ${MAX_STEPS} steps`);
-  if (steps * c > MAX_SLOT_ENTRIES) throw new ExecutionLimit(`a sequence has more than ${MAX_SLOT_ENTRIES} slot entries`);
-  if (reserved > maxUses) throw new ExecutionLimit(`a sequence has more than ${maxUses} uses`);
-  if (steps > 0 && c === 0) throw new TypeError("a slot names at least one column");
-  const answering = new Set<number>();
-  if (steps > 0) for (let j = 0; j < c; j += 1) answering.add(j);
+  if (steps > bounds.steps) throw new ExecutionLimit(`a sequence has more than ${bounds.steps} steps`);
+  if (widths > bounds.widths) throw new ExecutionLimit(`a sequence has more than ${bounds.widths} slot entries`);
+  if (reserved > bounds.uses) throw new ExecutionLimit(`a sequence has more than ${bounds.uses} uses`);
+  for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
   return readColumns(at as bigint | null, columns, c, answering, meter);
 }
 

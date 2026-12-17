@@ -1,4 +1,5 @@
-// A 3.25 sequence whose later keys become known one step at a time (docs/alg2/3-40-computed-reads.md).
+// A 3.25 sequence whose later keys become known one step at a time (docs/alg2/3-40-computed-reads.md),
+// each step over its own slot of table columns (docs/alg2/3-42-slots.md).
 // Only ./program.ts runs one. The fixed sequence of ../sequence.ts and this session share the same
 // stepper (./decisions.ts) and the same step sealing, so one comparison, one question index, one
 // set of joint totals and one use and octet allowance continue across every step of a call.
@@ -26,26 +27,33 @@ export function beginSequence(
   at: bigint | null,
   columns: readonly unknown[],
   count: number,
+  widths: number,
+  answering: ReadonlySet<number>,
   reserved: number,
   meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   limits: SequenceLimits,
 ) {
   requireProgramKey(key);
-  const { names, stepper } = startSequence(key, at, columns, count, reserved, meter, label, limits);
+  const { names, stepper } = startSequence(key, at, columns, count, widths, answering, reserved, meter, label, limits);
   const sealStep = programStepSealer(key);
-  const slot = Object.freeze(names.map((_, j) => j));
   const steps: SealedStep[] = [];
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   return {
-    step(index: IndexName, keys: Value, known: boolean): SessionStep {
+    /** The table's column names, in table order. */
+    names,
+    /**
+     * One strict step over a slot: its flattened global column positions in slot order. Uses on
+     * keys not known at the start are reserved here, before the first callback of this step.
+     */
+    step(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): SessionStep {
       const binding = bindKeys(index, keys, vw);
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");
       const k = setSize(keys);
       if (!known) stepper.reserve(k * slot.length);
       const result = stepper.step({ mode: "strict", index, keys, binding, k, slot });
       if (result.outcome !== "passed") return { ok: false, reason: result.outcome };
-      const step = sealStep({ mode: "strict", index, keys, names, uses: result.uses });
+      const step = sealStep({ mode: "strict", index, keys, names: Object.freeze(slot.map((c) => names[c]!)), uses: result.uses });
       steps.push(step);
       return { ok: true, step };
     },

@@ -159,7 +159,7 @@ describe("program bytes §2: the parents of P and Q", () => {
     assert.equal(c.operation, "call");
     assert.deepEqual(c.call, {
       import: 0, arguments: [{ name: "r", kind: "relation", operand: { kind: "parameter", parameter: 0 }, expression: null, parameters: [] }],
-      sources: [], labels: ["keep"], results: [c.result],
+      sources: [], callers: [], labels: ["keep"], results: [c.result],
     });
     assert.deepEqual(c.operands, [{ kind: "parameter", parameter: 0 }]);
   });
@@ -1075,10 +1075,14 @@ describe("call faults, each at the call", () => {
     const r2 = caller({ imports: [imp("C", sha(reuse), CI)] });
     assert.equal(refusal(resolveIn(r2, [r2, reuse])), "ok");
   });
-  test("an import with two slots or a batch slot stops locally after its interface is checked; in a resolution after the comparison", () => {
+  test("an import with a batch slot stops locally after its interface is checked; in a resolution after the comparison", () => {
     const two = iface(CHILD_PARAMS, [decl.slot("cat"), decl.slot("dog")], [port("y", OK_T)]);
     const batch = iface(CHILD_PARAMS, [decl.slot("cat", "batch")], [port("y", OK_T)]);
-    for (const i of [two, batch]) {
+    // Obsolete deferral (3.42): an import with two indexed slots checks.
+    const withTwo = clean(program({ params: P_PARAMS, imports: [imp("C", "22".repeat(32), two)], outputs: [decl.out("o", OK_T, opd("r"))] }));
+    assert.equal(check(withTwo), "ok");
+    assert.equal(refusal(resolveIn(withTwo, [withTwo])), `invalid-program ${at("imports", 0)}`);
+    for (const i of [batch]) {
       const root = clean(program({ params: P_PARAMS, imports: [imp("C", "22".repeat(32), i)], outputs: [decl.out("o", OK_T, opd("r"))] }));
       assert.throws(() => checkProgram(unhex(root)), Unimplemented);
       // Missing child: the comparison fails first.
