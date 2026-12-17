@@ -1,6 +1,6 @@
 # 3.35 · Which pointer did the rule inspect?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a pointer that never created
 a correction decide it? Can a second reader tell which
 occurrence each index names, even in a skipped operand?
@@ -135,18 +135,21 @@ ExecutionLimit for a local ceiling. Return no partial handle.
    P(U) list. Run the two single-role cases. Supply each
    subset in the second table. Keep M(C) even when P(O)
    fails. With just quotes and an empty source Set
-   every test loses. Require a null winner.
+   every test loses. Require a null winner. Check the
+   separate negation rule on the empty and full Sets.
+   Distinguish a winning test with no hits from fallback.
 2. At d and e of §5 reuse one prepared n. Compare the
    matching and source policies. Then use a source
    predicate comparing p.target with a parameter of type
    Target. Rebind from Ref(d) to Ref(e) on the same plan.
    Also compare extract(6, p.target) to Some(pair.target).
    Expect [4] at d and [0] at e on the same source input.
-   Check one preparation,
-   fresh runs and unchanged earlier results.
+   Check one preparation, fresh runs and unchanged
+   earlier results.
 3. Repeat §14's sixteen subsets with direct selections
-   inside pointer on the four rows of a. Include the
-   concatenation digest. A later pointer selecting
+   inside pointer on the four rows of a. Each such site
+   has witnesses [0,1,2,3]. Include the concatenation
+   digest. A later pointer selecting
    sourceSigners makes the indirect comparison in §14
    check in either test order. Without that selection
    require invalid-program. Try a constructed field,
@@ -180,9 +183,8 @@ ExecutionLimit for a local ceiling. Return no partial handle.
    - Feed the matching group to pointer. Feed the source
      rows to matching. Filter source rows by roles seen
      in the group. Sort source rows by position. Return
-     authored
-     positions as source indices. Merge sites sharing
-     syntax. Stop on the first hit. Skip a hidden site.
+     authored positions as source indices. Merge sites
+     sharing syntax. Stop on the first hit. Skip a hidden site.
    - Let pointer set the matching flag. Miss a hidden
      source requirement. Ignore a later endpoint selection
      inside pointer. Capture an outer binder. Permit

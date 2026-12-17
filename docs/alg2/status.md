@@ -4686,7 +4686,7 @@ check which paths a failed read blocks. Earlier relations
 add keyed groups and combinations after that. Keep the
 Unit 3 exit unchanged.
 
-## 3.35 · Proposed tests on supplied source pointers
+## 3.35 · Design and agreement on supplied source pointers
 
 [Brief](3-35-source-pointers.md) and [discovery §17](../../vectors/alg2/discovery.md#17-which-pointer-did-the-rule-inspect).
 At a → f the two hits in the winning test both say 2.
@@ -4731,3 +4731,24 @@ key left in the rows.
   the existing test constructors. It leaves resolution,
   scope, input checks, shared allowances and retention
   in the integrated rule evaluator to the build.
+
+**Design review.** Fable 5.2 alone reviewed `7f26a1df`
+against `969a1a5a` in fresh context. Fable agreed to the
+roadmap and Unit 3 order and to 3.35 with discovery §17
+as the sole next build. No required changes or further
+round. Keep this step before source acquisition. The
+[delegated grant](../../vectors/alg2/discovery.md#6-a-grant-must-fit-one-withdrawal)
+will need the source's scope pointer alongside an earlier
+row. Neither Unit 3 exit example requires that whole test.
+
+Fable's independent encoder and evaluator reproduced
+the five §17 values, the §12 pair and environments,
+the main counts and the 112 judgments. A disposable
+prototype on Node 24.14.0 confirmed the limits on
+steps, components, arithmetic and levels. It omitted
+input validation, sealed links, combined endpoint
+selection and the stops on older paths. No suite or
+mutations in this review. The brief now gives the
+four source indices for §14's equalities. The added
+negation case shows how an empty Set can select
+suppression while a missing response blocks judgment.

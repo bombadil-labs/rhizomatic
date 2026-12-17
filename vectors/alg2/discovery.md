@@ -1532,9 +1532,13 @@ higher conflict.
 | 3 | 2,3 | 2 | [0] | [] | [0] |
 | empty | 3 | 3 | [] | [] | [] |
 
-Even in the last row M(C) has [2]. An absent required
-response is a different case. The pair gets no judgment,
-even if the other store supplies all four rows.
+Even in the last row M(C) has [2]. On the same a → f
+pair try a separate rule with just one test. Suppress
+if `not P(C)`, otherwise ignore. On the empty Set P(C)
+has [] and test 0 wins. On the full Set P(C) has [3]
+and the fallback acts. If either store withholds its
+required response the pair gets no judgment, even if
+the other supplies all four rows.
 
 Use [chapter 05 standalone values](../../spec/alg2/05-typed-bytes.md).
 Hash the keyed Sets themselves before any projection.
