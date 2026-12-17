@@ -6140,7 +6140,13 @@ export function judgeRule(
 ): RuleJudgment {
   const bound = openBound(rule);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  const budget = ruleBudget(limits);
+  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits));
+}
+
+// Both supplied pairs and pairs built during traversal must pass the same header and group checks.
+function judgeResolved(
+  bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], meter: RuleWork, budget: RunBudget,
+): RuleJudgment {
   const xm = RuleWork.expressionMeter(meter);
   const vm = ExpressionWork.valueMeter(xm);
   const p = open(pair);
@@ -6694,4 +6700,93 @@ export function endpointPair(
   const uses = keys.filter((x) => x >= 0).length;
   EndpointWork.assembled(meter, nodes, 2 * uses);
   return { pair: construct(shape.ty, payload), keys: Object.freeze(keys) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Endpoint fields during correction discovery (docs/alg2/3-34-acquire-endpoints.md). The traversal
+// in ./internal/decisions.ts reads each distinct (index, Ref) once in H or P, forms its one-key union
+// and projection with the helpers above and judges each eligible pair on its exact resolved pair.
+
+/** The body or proof response type for the key {ref Ref}, with no rows. */
+function endpointEmpty(index: "body" | "proof"): Value {
+  return construct(index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, Object.freeze([]));
+}
+
+/**
+ * The one-key union of the c individually valid component responses of one endpoint read, by
+ * buildUnion over the single key {ref = Ref(address)}: the same merge, links, row order and node
+ * limit as a strict read, without the implied-row test, which the instruction runs once over all
+ * of its demands. Each response must be a checked Set of the index's response type for that key.
+ */
+export function endpointUnion(
+  index: "body" | "proof", address: Uint8Array, responses: readonly Value[], width: number, meter: ValueWork, work: StrictWork,
+): BuiltUnion {
+  if (index !== "body" && index !== "proof") throw new TypeError("only a body or proof read supplies endpoint fields");
+  return buildUnion(pointersKeys(address, meter), endpointEmpty(index), responses, width, meter, work);
+}
+
+function copyEndpointRef(ref: Uint8Array): Uint8Array {
+  if (!isUint8Array(ref) || Reflect.get(Uint8Array.prototype, "length", ref) !== 32) {
+    throw new TypeError("a Ref address is 32 octets");
+  }
+  return new Uint8Array(ref);
+}
+
+/**
+ * One correction instruction with routes to H and P (docs/alg2/3-34-acquire-endpoints.md): any
+ * genuine bound rule, endpoints selected or not. One private allowance of steps, comparison
+ * components and arithmetic units covers every judgment of the call, as in startRule. The plan's
+ * mask and endpoint names are read once from the checked plan.
+ */
+export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) {
+  const bound = openBound(rule);
+  const handle = rule as BoundRule;
+  const budget = ruleBudget(limits);
+  const shape = bound.plan.shape;
+  return Object.freeze({
+    rule: handle,
+    /** Endpoint weights: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
+    mask: shape.mask,
+    matching: bound.plan.base[bound.plan.base.length - 1]! > 0,
+    fallback: bound.plan.fallback,
+    /**
+     * The resolved pair of exactly the plan's type from the source and target Ref payloads and
+     * one projected field Value per selected endpoint, null for the others. The Values are borrowed
+     * as they are; two uses of one read share its payload. Each must have its field type. A result
+     * above `limit` expanded nodes, MAX_NODES at most, throws ExecutionLimit.
+     */
+    pair(source: Uint8Array, target: Uint8Array, fields: readonly (Value | null)[], meter: EndpointWork, limit: number = MAX_NODES): Value {
+      if (!EndpointWork.is(meter)) throw new TypeError("the meter must be an EndpointWork");
+      if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_NODES) throw new TypeError("a private limit can only be lowered");
+      // A direct caller can change either buffer, even from a field getter. A judgment retains
+      // the pair as a checked Value, so it cannot share mutable Refs with the traversal either.
+      if (!Array.isArray(fields)) throw new TypeError("expected projected fields");
+      const from = copyEndpointRef(source);
+      const to = copyEndpointRef(target);
+      const vm = EndpointWork.valueMeter(meter);
+      const payload: P[] = [from];
+      for (let e = 0; e < 4; e += 1) {
+        if (e === 2) payload.push(to);
+        if ((shape.mask & (1 << e)) === 0) continue;
+        const x = Object.hasOwn(fields, e) ? fields[e] : null;
+        if (x === null || x === undefined) throw new TypeError(`${ENDPOINTS[e]} needs its field Value`);
+        const v = open(x);
+        if (!typeEqual(vm, ENDPOINT_TYPES[e]!, v.type)) throw new TypeError(`${ENDPOINTS[e]} needs a Value of its field type`);
+        payload.push(v.payload);
+        EndpointWork.use(meter);
+      }
+      Object.freeze(payload);
+      const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
+      if (nodes > limit) throw new ExecutionLimit(`a resolved pair exceeds ${limit} expanded nodes`);
+      EndpointWork.assembled(meter, nodes, 0);
+      return construct(shape.ty, payload);
+    },
+    /**
+     * Judges one pair as judgeRule does, on the shared allowance: each present header names its
+     * own endpoint, then the whole group is checked against the pair, then every test runs.
+     */
+    judge(pair: Value, group: readonly Value[], meter: RuleWork): RuleJudgment {
+      return judgeResolved(bound, handle, pair, group, meter, budget);
+    },
+  });
 }

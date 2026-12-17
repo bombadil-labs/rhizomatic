@@ -61,14 +61,49 @@
 // pair. Temporary copies outside the counters: one 32-octet source per pair, the fixed-width keys
 // of the per-visit pair index and of the join, the groups supplied to standing and the two Refs
 // that standingDecision copies for each decisions row during the join.
+//
+// correctEndpoints (docs/alg2/3-34-acquire-endpoints.md) takes D, the roles, any bound rule, the
+// clock, an array of 3.24 columns and three slots S, H and P of column positions, and asks for the
+// selected endpoint fields of every witnessed pair during exploration. The incoming queue,
+// numbering, grouping and refusals are 3.31's, except that the rows of a visit blocked by matching
+// are still grouped. For each witnessed pair in encounter order, each selected field in name order
+// finds or reserves the one strict read of its exact (index, Ref): body in H, proof in P. Reads are
+// numbered on first use; read i owns its slot width of endpoint demands, numbered separately from
+// the incoming ones and concatenated read by read. Each visit asks one further batch of only its
+// new reads, built and charged before its first callback, after its incoming batch. A read is
+// complete when every component response passed individually; its one-key union (buildUnion) and
+// projection (projectEndpoints) are formed once. A failed read stays failed for every later use,
+// never retried. A pair is judged on its exact resolved pair unless one of its reads failed or,
+// under a rule with matching, an incoming request at its target failed. Neither an inventory
+// disagreement nor a provable omission blocks a pair; one comparison across S, H, P and all visits
+// refuses them at the end, then one implied-row check runs over every incoming and endpoint demand
+// together, then standing. A passed run also keeps, by read, its index, Ref, demand range, union
+// and projection; by endpoint demand its read, size and the union row of each received row; the
+// completed endpoint misses; by decisions row the read of each selected field; and by read every
+// use as (decisions row, field) in encounter then field order.
+//
+// Work of correctEndpoints, beyond 3.31's: the endpoint batches on CorrectWork.endpoints, the
+// unions on CorrectWork.unions, projections and resolved pairs on CorrectWork.fields, and reads,
+// uses, reuse, failed reads and blocked pairs on CorrectWork. Outside the counters: one fixed-width
+// 33-character key per use for the read index; one Int32Array of four entries per witnessed pair;
+// per new read a temporary slice of its positions and an array of its response Values; one
+// boundary array of two entries per projection; the temporary list of all positions handed to the
+// implied-row check; per pair a four-entry field array, two 32-octet Ref copies and field type checks;
+// and, while sealing, linear passes over reads, endpoint demands, received rows and uses. Retained
+// beyond 3.31: per read its index, Ref, union and projection, R + 1 demand bounds, per endpoint
+// demand its read, size and row bound, the misses, one union row per received endpoint row, four
+// entries per pair, R + 1 use bounds and two entries per use, and the column names and slots.
 
-import { compareCorrection, compareFollow, demandAt, demandCount, DemandsWork, type CorrectionComparison, type Demands } from "./demands.ts";
+import {
+  compareCorrection, compareEndpoints, compareFollow, demandAt, demandCount, DemandsWork, type CorrectionComparison, type Demands,
+  type SealedCorrection,
+} from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
 import { CorrectWork } from "./internal/correct-work.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { standingDecision, standing, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";
-import { setSize, type BoundRule, type RuleJudgment, type Value } from "./value.ts";
+import { setSize, type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type Value } from "./value.ts";
 import type { Contribution } from "./discover.ts";
 
 export { CorrectWork } from "./internal/correct-work.ts";
@@ -107,6 +142,36 @@ interface State {
   readonly linkStart: Uint32Array;
   readonly linkDemand: Uint32Array;
   readonly linkRow: Uint32Array;
+  /** The endpoint state of correctEndpoints, null for the other entry points. */
+  readonly ends: Ends | null;
+}
+
+/** The endpoint state of a passed correctEndpoints run (docs/alg2/3-34-acquire-endpoints.md). */
+interface Ends {
+  readonly columns: readonly string[];
+  readonly S: readonly number[];
+  readonly H: readonly number[];
+  readonly P: readonly number[];
+  readonly demands: Demands;
+  readonly index: readonly ("body" | "proof")[];
+  readonly refs: readonly Uint8Array[];
+  /** Read i owns endpoint demands first[i]..first[i + 1]. */
+  readonly first: Uint32Array;
+  readonly unions: readonly BuiltUnion[];
+  readonly projections: readonly EndpointProjection[];
+  /** The read of each endpoint demand. */
+  readonly demandRead: Uint32Array;
+  /** Endpoint demand d's received rows are rowUnion[rowStart[d]..rowStart[d + 1]], by local row: each its union row. */
+  readonly sizes: Uint32Array;
+  readonly rowStart: Uint32Array;
+  readonly rowUnion: Uint32Array;
+  readonly misses: Uint32Array;
+  /** By pair in encounter order, four entries: the read of each field in name order, or -1. */
+  readonly fieldRead: Int32Array;
+  /** Read i's uses are useStart[i]..useStart[i + 1]: each its decisions row and field, in encounter then field order. */
+  readonly useStart: Uint32Array;
+  readonly useDecision: Uint32Array;
+  readonly useField: Uint8Array;
 }
 
 /** The retained inputs, handles and sizes. Values and handles are immutable. */
@@ -227,7 +292,33 @@ export function correctByRule(
   return finish(compareFollow(candidates, roles, rule, at, slot, meter), meter);
 }
 
-/** Links, standing and the sealed run of a passed traversal, shared by both entry points. */
+/**
+ * Corrects D under a bound rule with explicit S, H and P (docs/alg2/3-34-acquire-endpoints.md): the
+ * candidates, roles, rule, the common clock, an array of 3.24 columns, the three slots as arrays of
+ * distinct zero-based column positions, and an optional DemandsWork. The rule handle is checked
+ * first, then the inputs as in correctByRule, then the column count, the slots S, H and P in order,
+ * the seed reservation and every column in array order, its answer function only when referenced,
+ * then distinct names. Every check finishes before any callback. Each witnessed pair asks for the
+ * selected fields of its rule through one strict read per distinct (index, Ref), shared across uses
+ * and visits, never retried. A pair is judged unless one of its reads failed or, under a rule with
+ * matching, an incoming request at its target failed. Inspect the endpoint reads, demands, unions,
+ * fields and uses with the correctionRead family below.
+ */
+export function correctEndpoints(
+  candidates: Value,
+  roles: Value,
+  rule: BoundRule,
+  at: bigint | null,
+  columns: readonly Column[],
+  S: readonly number[],
+  H: readonly number[],
+  P: readonly number[],
+  meter: DemandsWork = new DemandsWork(),
+): CorrectionResult {
+  return finish(compareEndpoints(candidates, roles, rule, at, columns, S, H, P, meter), meter);
+}
+
+/** Links, standing and the sealed run of a passed traversal, shared by all entry points. */
 function finish(compared: CorrectionComparison, meter: DemandsWork): CorrectionResult {
   if (!compared.ok) return compared;
   const k = compared.correction;
@@ -323,6 +414,8 @@ function finish(compared: CorrectionComparison, meter: DemandsWork): CorrectionR
   }
   CorrectWork.joined(cw, P);
 
+  const ends = k.endpoints === null ? null : endpointState(k, pairRow, cw);
+
   const v = k.visits.length;
   // Per visit a Ref; per component a name reference; per demand a size; misses; row bounds; per pair its row,
   // its bounds and per row its pair; per occurrence its position, pair and bounds; two per link and
@@ -336,9 +429,87 @@ function finish(compared: CorrectionComparison, meter: DemandsWork): CorrectionR
       candidates: k.seeds, roles: k.roles, fallback: k.fallback, rule: k.rule, judgments: k.judgments,
       names: k.names, visits: k.visits, roleCount: r, components: c,
       demands: k.demands, standing: run, sizes, misses, rowStart, rowOcc, pairRow, rowPair, occStart, occPos, occPair, linkStart,
-      linkDemand, linkRow,
+      linkDemand, linkRow, ends,
     })),
   };
+}
+
+/**
+ * The retained endpoint state: per read its index, Ref, demand bounds, union and projection; per
+ * endpoint demand its read, size and the union row of each received row; the completed misses; by
+ * pair the read of each field; and per read its uses by decisions row and field, in encounter then
+ * field order. Linear in reads, endpoint demands, received rows, pairs and uses.
+ */
+function endpointState(k: SealedCorrection, pairRow: Uint32Array, cw: CorrectWork): Ends {
+  const e = k.endpoints!;
+  const R = e.reads.length;
+  const D = demandCount(e.demands);
+  const first = new Uint32Array(R + 1);
+  const demandRead = new Uint32Array(D);
+  for (let i = 0; i < R; i += 1) {
+    const read = e.reads[i]!;
+    if (read.complete !== true || read.union === null || read.projection === null) throw new Error("a passed run holds complete reads");
+    if (read.first !== first[i]) throw new Error("reads own consecutive demands");
+    first[i + 1] = read.first + read.width;
+    for (let d = read.first; d < read.first + read.width; d += 1) demandRead[d] = i;
+  }
+  if (first[R] !== D) throw new Error("every endpoint demand belongs to one read");
+  const sizes = new Uint32Array(D);
+  const rowStart = new Uint32Array(D + 1);
+  let missCount = 0;
+  for (let i = 0; i < R; i += 1) {
+    const u = e.reads[i]!.union!;
+    for (let j = 0; j < e.reads[i]!.width; j += 1) {
+      const d = first[i]! + j;
+      sizes[d] = u.sizes[j]!;
+      if (sizes[d] === 0) missCount += 1;
+    }
+  }
+  for (let d = 0; d < D; d += 1) rowStart[d + 1] = rowStart[d]! + sizes[d]!;
+  const misses = new Uint32Array(missCount);
+  for (let d = 0, t = 0; d < D; d += 1) if (sizes[d] === 0) misses[t++] = d;
+  // The reverse link of every received row: the contributor pairs of the read's union.
+  const rowUnion = new Uint32Array(rowStart[D]!);
+  for (let i = 0; i < R; i += 1) {
+    const u = e.reads[i]!.union!;
+    for (let row = 0; row + 1 < u.starts.length; row += 1) {
+      for (let x = u.starts[row]!; x < u.starts[row + 1]!; x += 1) rowUnion[rowStart[first[i]! + u.demands[x]!]! + u.rows[x]!] = row;
+    }
+  }
+  // Uses per read in encounter then field order, by counting.
+  const fieldRead = e.fields;
+  const P = pairRow.length;
+  if (fieldRead.length !== 4 * P) throw new Error("four field entries per decided pair");
+  const useStart = new Uint32Array(R + 1);
+  for (let x = 0; x < fieldRead.length; x += 1) {
+    const i = fieldRead[x]!;
+    if (i >= 0) useStart[i + 1] = useStart[i + 1]! + 1;
+  }
+  for (let i = 0; i < R; i += 1) useStart[i + 1] = useStart[i + 1]! + useStart[i]!;
+  const U = useStart[R]!;
+  const useDecision = new Uint32Array(U);
+  const useField = new Uint8Array(U);
+  const fill = useStart.slice(0, R);
+  for (let x = 0; x < fieldRead.length; x += 1) {
+    const i = fieldRead[x]!;
+    if (i < 0) continue;
+    const at = fill[i]!++;
+    useDecision[at] = pairRow[x >> 2]!;
+    useField[at] = x & 3;
+  }
+  const S = e.slots.S;
+  const H = e.slots.H;
+  const Pp = e.slots.P;
+  // Per read an index, a Ref and its union and projection; R + 1 bounds; per demand its read, size and row bound; the
+  // misses; per received row its union row; four per pair; R + 1 use bounds and two per use; the column names and slots.
+  CorrectWork.retain(cw, 4 * R + (R + 1) + 2 * D + (D + 1) + missCount + rowStart[D]! + 4 * P + (R + 1) + 2 * U
+    + e.columns.length + S.length + H.length + Pp.length);
+  return Object.freeze({
+    columns: e.columns, S, H, P: Pp, demands: e.demands,
+    index: Object.freeze(e.reads.map((x) => x.index)), refs: Object.freeze(e.reads.map((x) => x.ref)), first,
+    unions: Object.freeze(e.reads.map((x) => x.union!)), projections: Object.freeze(e.reads.map((x) => x.projection!)),
+    demandRead, sizes, rowStart, rowUnion, misses, fieldRead, useStart, useDecision, useField,
+  });
 }
 
 function position(x: unknown, length: number, what: string): number {
@@ -439,4 +610,171 @@ export function correctionJudgment(run: Correction, decision: number): RuleJudgm
   const s = open(run);
   const e = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
   return s.judgments === null ? null : s.judgments[e]!;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Endpoint reads of correctEndpoints (docs/alg2/3-34-acquire-endpoints.md). Every lookup is by
+// index into the retained arrays: no graph search, evaluation, sort or verification.
+
+const FIELD_NAMES = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"] as const);
+export type EndpointFieldName = (typeof FIELD_NAMES)[number];
+
+/** The endpoint inputs and handles of a correctEndpoints run. Arrays are fresh. */
+export interface CorrectionEndpointFields {
+  /** Every column name in array order. */
+  readonly columns: string[];
+  /** The column positions of each slot, in slot order. */
+  readonly S: number[];
+  readonly H: number[];
+  readonly P: number[];
+  /** The endpoint demands, numbered separately from the incoming ones: follow one with demandAt. */
+  readonly demands: Demands;
+  /** Distinct endpoint reads, numbered on first use. */
+  readonly reads: number;
+  /** Field uses of decided pairs. */
+  readonly uses: number;
+}
+
+/** What one endpoint read shows: its index and Ref, its projected field, its union and its demands. */
+export interface CorrectionReadFields {
+  readonly index: "body" | "proof";
+  /** A fresh copy of the Ref asked about. */
+  readonly ref: Uint8Array;
+  /** Option(Header) for body, Set(Key) of the distinct signers for proof. */
+  readonly value: Value;
+  /** The checked one-key union of the read's component responses. */
+  readonly union: Value;
+  /** The read's endpoint demands are first..first + count, in its slot order. */
+  readonly first: number;
+  readonly count: number;
+  /** Union rows and projected elements: one per present Header, one per distinct signer. */
+  readonly rows: number;
+  readonly elements: number;
+}
+
+/** What one endpoint demand asked: its read, its component within that read's slot and its response size. */
+export interface CorrectionReadDemand {
+  readonly read: number;
+  readonly component: number;
+  readonly rows: number;
+}
+
+/** Where a received endpoint row leads: its read, the union row and that row's element. */
+export interface CorrectionReadRow {
+  readonly read: number;
+  readonly row: number;
+  readonly element: number;
+}
+
+/** One selected field of a decisions row: its name and its read. */
+export interface CorrectionFieldUse {
+  readonly name: EndpointFieldName;
+  readonly read: number;
+}
+
+/** One use of a read: its decisions row and field name. */
+export interface CorrectionReadUse {
+  readonly decision: number;
+  readonly name: EndpointFieldName;
+}
+
+function ends(run: Correction): Ends {
+  const e = open(run).ends;
+  if (e === null) throw new TypeError("expected a Correction from correctEndpoints");
+  return e;
+}
+
+/** The endpoint inputs of a correctEndpoints run, or null for a run of correct or correctByRule. */
+export function correctionEndpoints(run: Correction): CorrectionEndpointFields | null {
+  const s = open(run);
+  const e = s.ends;
+  if (e === null) return null;
+  return {
+    columns: e.columns.slice(), S: e.S.slice(), H: e.H.slice(), P: e.P.slice(), demands: e.demands,
+    reads: e.refs.length, uses: e.useDecision.length,
+  };
+}
+
+/** One read by its number. */
+export function correctionRead(run: Correction, read: number): CorrectionReadFields {
+  const e = ends(run);
+  const i = position(read, e.refs.length, "a read");
+  const pr = e.projections[i]!;
+  return Object.freeze({
+    index: e.index[i]!, ref: new Uint8Array(e.refs[i]!), value: pr.values[0]!, union: e.unions[i]!.value,
+    first: e.first[i]!, count: e.first[i + 1]! - e.first[i]!, rows: e.unions[i]!.starts.length - 1, elements: pr.elementKeys.length,
+  });
+}
+
+/** The read and component of an endpoint demand, with the size of its own response. */
+export function correctionReadOf(run: Correction, demand: number): CorrectionReadDemand {
+  const e = ends(run);
+  const d = position(demand, e.sizes.length, "an endpoint demand");
+  const i = e.demandRead[d]!;
+  return Object.freeze({ read: i, component: d - e.first[i]!, rows: e.sizes[d]! });
+}
+
+/** The completed endpoint misses: every endpoint demand with an explicit empty response, ascending. */
+export function correctionReadMisses(run: Correction): number[] {
+  return Array.from(ends(run).misses);
+}
+
+/** The contributors of one union row of a read, as (endpoint demand, local row) in demand order. */
+export function correctionReadContributors(run: Correction, read: number, row: number): Contribution[] {
+  const e = ends(run);
+  const i = position(read, e.refs.length, "a read");
+  const u = e.unions[i]!;
+  const r = position(row, u.starts.length - 1, "a union row");
+  const out: Contribution[] = [];
+  for (let x = u.starts[r]!; x < u.starts[r + 1]!; x += 1) out.push(Object.freeze({ demand: e.first[i]! + u.demands[x]!, row: u.rows[x]! }));
+  return out;
+}
+
+/** The union rows behind one element of a read's field, in increasing order. */
+export function correctionElementRows(run: Correction, read: number, element: number): number[] {
+  const e = ends(run);
+  const pr = e.projections[position(read, e.refs.length, "a read")]!;
+  const g = position(element, pr.elementKeys.length, "an element");
+  const out: number[] = [];
+  for (let r = pr.elementRows[g]!; r < pr.elementRows[g + 1]!; r += 1) out.push(r);
+  return out;
+}
+
+/** The element of one union row of a read. */
+export function correctionRowElement(run: Correction, read: number, row: number): number {
+  const e = ends(run);
+  const pr = e.projections[position(read, e.refs.length, "a read")]!;
+  return pr.rowElements[position(row, pr.rowElements.length, "a union row")]!;
+}
+
+/** Where the received row at a local position of an endpoint demand leads: its read, union row and element. */
+export function correctionReadRow(run: Correction, demand: number, row: number): CorrectionReadRow {
+  const e = ends(run);
+  const d = position(demand, e.sizes.length, "an endpoint demand");
+  const x = position(row, e.sizes[d]!, "a local row");
+  const i = e.demandRead[d]!;
+  const u = e.rowUnion[e.rowStart[d]! + x]!;
+  return Object.freeze({ read: i, row: u, element: e.projections[i]!.rowElements[u]! });
+}
+
+/** The selected fields of a decisions row in name order, each with its read. Empty for an endpoint-free rule. */
+export function correctionFields(run: Correction, decision: number): CorrectionFieldUse[] {
+  const s = open(run);
+  const p = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
+  if (s.ends === null) return [];
+  const out: CorrectionFieldUse[] = [];
+  for (let f = 0; f < 4; f += 1) {
+    const i = s.ends.fieldRead[4 * p + f]!;
+    if (i >= 0) out.push(Object.freeze({ name: FIELD_NAMES[f]!, read: i }));
+  }
+  return out;
+}
+
+/** Every use of a read as (decisions row, field), in pair encounter then field order. */
+export function correctionReadUses(run: Correction, read: number): CorrectionReadUse[] {
+  const e = ends(run);
+  const i = position(read, e.refs.length, "a read");
+  const out: CorrectionReadUse[] = [];
+  for (let x = e.useStart[i]!; x < e.useStart[i + 1]!; x += 1) out.push(Object.freeze({ decision: e.useDecision[x]!, name: FIELD_NAMES[e.useField[x]!]! }));
+  return out;
 }

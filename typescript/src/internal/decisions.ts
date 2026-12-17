@@ -14,10 +14,11 @@ import {
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import {
-  citingRefs, incomingPointer, incomingRefKeys, incomingTargetKeys, judgmentDisposition, pointersKeys,
-  RULE_LIMITS, seedRefs, startRule, ValueWork, type BoundRule, type RuleJudgment, type Value,
+  citingRefs, endpointUnion, incomingPointer, incomingRefKeys, incomingTargetKeys, judgmentDisposition, MAX_NODES,
+  pointersKeys, projectEndpoints, RULE_LIMITS, seedRefs, startEndpointRule, startRule, ValueWork,
+  type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type Value,
 } from "../value.ts";
-import { demandsPerRef, Frontier, prepareDiscovery, sortPositions } from "./discover.ts";
+import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints, sortPositions } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {
@@ -1242,4 +1243,286 @@ export function runFollow(
     outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(pairs),
     fallback: session.fallback, rule: session.rule, judgments: Object.freeze(rules.judgments), dispositions: Object.freeze(rules.dispositions),
   };
+}
+
+// Correction with endpoint reads (3.34): one rule, explicit S, H and P, the queue of 3.31 and one
+// further batch of new endpoint reads per visit.
+
+/** The endpoint fields in name order: 0 sourceHeader, 1 sourceSigners, 2 targetHeader, 3 targetSigners. */
+const FIELD_INDEX: readonly ("body" | "proof")[] = Object.freeze(["body", "proof", "body", "proof"]);
+
+/**
+ * One distinct endpoint read: its index and Ref, its component demands first..first + width in
+ * endpoint demand order, and once its batch has finished either its union and projection or a
+ * failure. Two reads never share a demand, even at equal q in two columns.
+ */
+export interface EndpointRead {
+  readonly index: "body" | "proof";
+  readonly ref: Uint8Array;
+  readonly first: number;
+  readonly width: number;
+  /** Null until the read's batch finishes, then whether every component response passed. */
+  complete: boolean | null;
+  union: BuiltUnion | null;
+  projection: EndpointProjection | null;
+}
+
+/** The endpoint state of a passed correction with endpoints. */
+export interface EndpointRun {
+  /** The global column positions of H and P, and of S, in slot order. */
+  readonly slots: { readonly S: readonly number[]; readonly H: readonly number[]; readonly P: readonly number[] };
+  /** Every endpoint demand in endpoint demand order. */
+  readonly positions: readonly Position[];
+  readonly reads: readonly EndpointRead[];
+  /** By decided pair, 4 entries: the read of each endpoint field in name order, or -1. */
+  readonly fields: Int32Array;
+  /** Every column name in array order. */
+  readonly names: readonly string[];
+}
+
+/** A witnessed pair with its open group and its four reads, -1 where unselected. */
+interface WitnessedPair {
+  readonly open: OpenPair;
+  readonly reads: Int32Array;
+}
+
+/** Private limits of the endpoint run, for tests that lower them. */
+export interface EndpointLimits {
+  readonly joint: Limits;
+  readonly rule: unknown;
+  /** Expanded nodes of one resolved pair, MAX_NODES at most. */
+  readonly pairNodes: number;
+}
+
+/**
+ * The run (3.34 §§1–6): correct(D, S, roles, H, P, rule) with an explicit column array and three
+ * slots of column positions. The rule handle is checked first, then the preflight of
+ * prepareEndpoints. At each reached t, in visit order:
+ *
+ * 1. the incoming batch in S (role order, then S order), three passes; a known identity
+ *    conflict refuses here;
+ * 2. the rows of every individually valid response grouped by source in first encounter order,
+ *    even when a failed sibling blocks matching;
+ * 3. for each witnessed pair, each selected field in name order finds or reserves the read of its
+ *    exact (index, Ref), reserving the slot width once per new read;
+ * 4. one batch of the new reads' demands, in first use then slot order, built and charged before
+ *    its first callback, three passes; a known identity conflict refuses here;
+ * 5. each new read with every component response individually valid gets its one-key union and
+ *    projection once; any failed component fails the read for good;
+ * 6. each pair in encounter order is judged on its exact resolved pair and sorted group unless a
+ *    read it uses failed or, under a rule with matching, an incoming request at t failed.
+ *
+ * Then any failed demand or inventory disagreement refuses incomplete, then one implied-row check
+ * over all incoming and endpoint demands. Standing is the caller's. Labels and lower limits as in
+ * runFollow.
+ */
+export function runEndpoints(
+  seeds: unknown,
+  roles: unknown,
+  rule: unknown,
+  at: unknown,
+  columns: unknown,
+  slotS: unknown,
+  slotH: unknown,
+  slotP: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: EndpointLimits = { joint: LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES },
+): (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" } {
+  const session = startEndpointRule(rule, limits.rule);
+  const bounds = boundsOf(limits.joint);
+  const pairNodes = limits.pairNodes;
+  if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
+  const plan = prepareEndpoints(seeds, roles, at, columns, slotS, slotH, slotP, meter, (m) => DemandsWork.totals(m, bounds),
+    (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
+  const cw = DemandsWork.correctMeter(meter);
+  CorrectWork.call(cw);
+  CorrectWork.ruleCall(cw);
+  CorrectWork.endpointCall(cw);
+  const { r, S, H, P, totals } = plan;
+  const rw = DemandsWork.responseMeter(meter);
+  const vw = ResponseWork.valueMeter(rw);
+  const comparison = new Comparison(meter, label);
+  // One Traverse per meter of batches; both address the whole column array.
+  const xs: Traverse = {
+    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals, dw: plan.dw,
+    cw: DemandsWork.coverageMeter(meter), rw, work: ValueWork.budget(vw), comparison,
+  };
+  const xe: Traverse = { ...xs, dw: CorrectWork.endpointMeter(cw) };
+  const sw = CorrectWork.unionMeter(cw);
+  const ew = CorrectWork.fieldMeter(cw);
+  const ruleMeter = CorrectWork.ruleMeter(cw);
+  const refuse = (outcome: Failure) => {
+    DiscoverWork.refuse(plan.dw);
+    CorrectWork.refuse(cw);
+    return { outcome };
+  };
+
+  const visits: DiscoveryVisit[] = [];
+  const endpointPositions: Position[] = [];
+  const reads: EndpointRead[] = [];
+  const readIndex = new Map<string, number>(); // fixed width: one index octet and the 32-octet Ref
+  const decided: CorrectionPair[] = [];
+  const judgments: RuleJudgment[] = [];
+  const dispositions: Fallback[] = [];
+  const decidedReads: number[] = [];
+  const perVisit = r * S.length;
+  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
+    totals.demands(perVisit);
+    DiscoverWork.reserve(plan.dw, perVisit);
+  }, plan.dw);
+  let failed = false;
+
+  for (let t = frontier.next(); t !== null; t = frontier.next()) {
+    DiscoverWork.visit(plan.dw);
+    const visit = visits.length;
+    const base = visit * perVisit;
+
+    // 1. The incoming batch: every q of this Ref, role order then S order, before its first callback.
+    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, vw), vw);
+    if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
+    const incomingBatch = newBatch();
+    slotBatch(xs, binding, r, S, incomingBatch);
+    const incoming = askBatch(xs, incomingBatch);
+    visits.push(Object.freeze({ ref: t, positions: Object.freeze(incoming) }));
+    if (comparison.outcome(incoming) === "identity-conflict") return refuse("identity-conflict");
+    // Only an individual failure blocks: an inventory disagreement so far is a later inconsistency.
+    const incomingFailed = incoming.some(failedAt);
+    if (incomingFailed) failed = true;
+
+    // 2. Every individually valid row, grouped by source, even when matching will block this visit.
+    const groups: OpenPair[] = [];
+    groupPairs(xs, cw, visit, base, incoming, groups);
+
+    // 3. The selected fields of every witnessed pair, in encounter then name order.
+    const witnessed: WitnessedPair[] = [];
+    const fresh: number[] = [];
+    for (const open of groups) {
+      const used = new Int32Array([-1, -1, -1, -1]);
+      for (let e = 0; e < 4; e += 1) {
+        if ((session.mask & (1 << e)) === 0) continue;
+        const index = FIELD_INDEX[e]!;
+        const ref = e < 2 ? open.source : t;
+        const key = (index === "body" ? "b" : "p") + latin1(ref);
+        let k = readIndex.get(key);
+        CorrectWork.use(cw, k !== undefined);
+        if (k === undefined) {
+          const width = index === "body" ? H.length : P.length;
+          totals.demands(width); // the slot width once per new read, before building its questions
+          k = reads.length;
+          const first = reads.length === 0 ? 0 : reads[k - 1]!.first + reads[k - 1]!.width;
+          reads.push({ index, ref, first, width, complete: null, union: null, projection: null });
+          readIndex.set(key, k);
+          fresh.push(k);
+          CorrectWork.read(cw, width);
+        }
+        used[e] = k;
+      }
+      witnessed.push({ open, reads: used });
+    }
+
+    // 4. One batch of the new reads, first use then slot order, built and charged before its first callback.
+    if (fresh.length > 0) {
+      const batch = newBatch();
+      for (const k of fresh) {
+        const read = reads[k]!;
+        const keys = bindKeys(read.index, pointersKeys(read.ref, vw), vw);
+        if (keys === null) throw new Error("an endpoint key has an exact key schema");
+        slotBatch(xe, keys, 1, read.index === "body" ? H : P, batch);
+      }
+      const asked = askBatch(xe, batch);
+      for (const p of asked) endpointPositions.push(p);
+      if (comparison.outcome(asked) === "identity-conflict") return refuse("identity-conflict");
+      if (asked.some(failedAt)) failed = true;
+
+      // 5. Union and projection once per complete read; a failed component fails the read for good.
+      for (const k of fresh) {
+        const read = reads[k]!;
+        const own = endpointPositions.slice(read.first, read.first + read.width);
+        if (own.some(failedAt)) {
+          read.complete = false;
+          CorrectWork.failedRead(cw);
+          continue;
+        }
+        const responses = own.map((p) => {
+          if (p.response === null || !p.response.ok) throw new Error("a complete read holds checked responses");
+          return openResponse(p.response.response).value;
+        });
+        const union = endpointUnion(read.index, read.ref, responses, read.width, vw, sw);
+        read.union = union;
+        read.projection = projectEndpoints(read.index, union.value, [0, union.starts.length - 1], ew);
+        read.complete = true;
+        CorrectWork.projected(cw);
+      }
+    }
+
+    // 6. Judge each eligible pair once in encounter order on its exact resolved pair.
+    const blockedVisit = session.matching && incomingFailed;
+    if (blockedVisit) CorrectWork.block(cw);
+    for (const w of witnessed) {
+      let eligible = !blockedVisit;
+      for (let e = 0; e < 4 && eligible; e += 1) {
+        const k = w.reads[e]!;
+        if (k >= 0 && reads[k]!.complete !== true) eligible = false;
+      }
+      if (!eligible) {
+        CorrectWork.blockedPair(cw);
+        continue;
+      }
+      const pair = orderedPair(w.open, xs.dw);
+      const pointers = pair.links.map((links) => {
+        const response = incoming[links[0]! - base]!.response;
+        if (!response?.ok) throw new Error("a contributor must have a valid response");
+        return incomingPointer(openResponse(response.response).value, links[1]!, vw);
+      });
+      const fields: (Value | null)[] = [null, null, null, null];
+      for (let e = 0; e < 4; e += 1) {
+        const k = w.reads[e]!;
+        if (k >= 0) fields[e] = reads[k]!.projection!.values[0]!;
+      }
+      const resolved = session.pair(pair.source, t, fields, ew, pairNodes);
+      const judgment = session.judge(resolved, pointers, ruleMeter);
+      CorrectWork.judgment(cw);
+      const disposition = judgmentDisposition(judgment);
+      const follow = disposition !== "ignore";
+      CorrectWork.pair(cw, follow);
+      judgments.push(judgment);
+      dispositions.push(disposition);
+      decided.push(pair);
+      for (let e = 0; e < 4; e += 1) decidedReads.push(w.reads[e]!);
+      if (follow) frontier.encounter(pair.source);
+    }
+  }
+  if (failed || comparison.disagreement) return refuse("incomplete");
+
+  // 3.21 once over every distinct incoming and endpoint demand together, skipped for none.
+  const all = [...visits.flatMap((v) => v.positions), ...endpointPositions];
+  if (!closureRows(xs, all)) return refuse("incomplete");
+  if (label !== null) return { outcome: "passed" };
+  return {
+    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: Object.freeze(S.map((j) => plan.names[j]!)), visits: Object.freeze(visits),
+    pairs: Object.freeze(decided), fallback: session.fallback, rule: session.rule, judgments: Object.freeze(judgments),
+    dispositions: Object.freeze(dispositions),
+    endpoints: Object.freeze({
+      slots: Object.freeze({ S, H, P }), positions: Object.freeze(endpointPositions), reads: Object.freeze(reads), fields: Int32Array.from(decidedReads),
+      names: plan.names,
+    }),
+  };
+}
+
+/** Whether one strict position failed individually: its coverage or its response. */
+const failedAt = (p: Position): boolean => !p.coverage.ok || p.response === null || !p.response.ok;
+
+/** Size, charge and build q for every key, then every slot column in slot order, with global column positions. */
+function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonly number[], out: Batch): void {
+  for (let j = 0; j < keys; j += 1) {
+    for (const k of slot) {
+      const octets = questionOctets(x.prefixes[k]!, binding, j, x.requests);
+      if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+      x.totals.octets(octets);
+      out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.requests));
+      out.columns.push(k);
+      DiscoverWork.question(x.dw, octets);
+    }
+  }
 }

@@ -8,20 +8,37 @@
 // discoverParts, so neither discovery mode changes its counts. Under a bound rule the judgments have
 // their own RuleWork, with an ExpressionWork on the same ValueWork: entries, tests, sites, predicate
 // runs, hits and executed occurrences, apart from traversal and standing. A constant call never
-// writes it, nor the judgment and blocked-visit counts. Its counters keep their meanings with
-// two exceptions: `marks` counts one lookup in the keyed visited set per followed pair (dispute or
-// suppress), not per received row, and `received` counts rows entering grouping, once each. A blocked
-// visit skips grouping. The standing step has its own StandingWork on the same ValueWork, so one
-// Value meter and one fraction allowance cover the whole call.
+// writes it, nor the judgment and blocked-visit counts. For corrections, the traversal meter
+// counts one mark per followed pair (dispute or suppress) and one received row per row entering
+// grouping. Only 3.31 skips grouping at a blocked visit. The standing step has its own
+// StandingWork on the same ValueWork, so one Value meter and fraction allowance cover the call.
+//
+// A correction with endpoints (docs/alg2/3-34-acquire-endpoints.md) keeps its endpoint batches on a
+// second DiscoverWork (questions, their octets, pins and answers), the one-key unions on a StrictWork
+// and the projections and resolved pairs on an EndpointWork, all on the same ValueWork. Reads, uses,
+// reuse, failed reads and blocked pairs are counted here. Its `received` counts every row grouped,
+// at a visit blocked by matching too, and `blocked` the visits that matching blocked.
 import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";
 import { StandingWork } from "./standing-work.ts";
-import { ExpressionWork, RuleWork, type ValueWork } from "../value.ts";
+import { StrictWork } from "./strict.ts";
+import { EndpointWork, ExpressionWork, RuleWork, type ValueWork } from "../value.ts";
 
 export class CorrectWork {
   readonly #traversal = new DiscoverWork(new ImpliedWork());
   readonly #standing: StandingWork;
   readonly #rules: RuleWork;
+  readonly #endpoints = new DiscoverWork(new ImpliedWork());
+  readonly #unions = new StrictWork();
+  readonly #fields: EndpointWork;
+  #endpointCalls = 0;
+  #endpointDemands = 0;
+  #reads = 0;
+  #uses = 0;
+  #reuses = 0;
+  #failedReads = 0;
+  #blockedPairs = 0;
+  #projected = 0;
   #calls = 0;
   #ruleCalls = 0;
   #judgments = 0;
@@ -39,7 +56,31 @@ export class CorrectWork {
   constructor(values: ValueWork) {
     this.#standing = new StandingWork(values);
     this.#rules = new RuleWork(new ExpressionWork(values));
+    this.#fields = new EndpointWork(values);
   }
+
+  /** The endpoint batches of 3.34 calls: questions, their octets, pins and answers. */
+  get endpoints() { return this.#endpoints; }
+  /** The one-key unions of complete endpoint reads: received rows, merges, rows, nodes and links. */
+  get unions() { return this.#unions; }
+  /** Projections of complete endpoint reads and resolved pairs: keys, rows, elements, uses and nodes. */
+  get fields() { return this.#fields; }
+  /** Calls with H and P routes that passed the preflight. */
+  get endpointCalls() { return this.#endpointCalls; }
+  /** Endpoint component demands reserved and asked: the slot width of each distinct read. */
+  get endpointDemands() { return this.#endpointDemands; }
+  /** Distinct (index, Ref) endpoint reads, each asked once per call. */
+  get reads() { return this.#reads; }
+  /** Field uses: one per selected field of every witnessed pair, blocked pairs included. */
+  get uses() { return this.#uses; }
+  /** Of those, the uses that found an earlier read of the call. */
+  get reuses() { return this.#reuses; }
+  /** Reads with at least one component response that failed individually, each once. */
+  get failedReads() { return this.#failedReads; }
+  /** Witnessed pairs left undecided by a failed read or a visit blocked by matching, each once. */
+  get blockedPairs() { return this.#blockedPairs; }
+  /** Complete reads given their union and projection, each once. */
+  get projected() { return this.#projected; }
 
   /** Visits, questions, pins, answers, received rows, the closure check and position sorts. */
   get traversal() { return this.#traversal; }
@@ -92,6 +133,17 @@ export class CorrectWork {
       ruleCalls: this.#ruleCalls,
       judgments: this.#judgments,
       blocked: this.#blocked,
+      endpointCalls: this.#endpointCalls,
+      endpointDemands: this.#endpointDemands,
+      reads: this.#reads,
+      uses: this.#uses,
+      reuses: this.#reuses,
+      failedReads: this.#failedReads,
+      blockedPairs: this.#blockedPairs,
+      projected: this.#projected,
+      endpoints: this.#endpoints.toJSON(),
+      unions: this.#unions.toJSON(),
+      fields: this.#fields.toJSON(),
       rules: this.#rules.toJSON(),
       traversal: this.#traversal.toJSON(),
       standing: this.#standing.toJSON(),
@@ -101,6 +153,21 @@ export class CorrectWork {
   // Private fields throughout: a caller can shadow the public getters. Each static method throws
   // TypeError for anything but a CorrectWork.
   static traversalMeter(m: CorrectWork): DiscoverWork { return m.#traversal; }
+  static endpointMeter(m: CorrectWork): DiscoverWork { return m.#endpoints; }
+  static unionMeter(m: CorrectWork): StrictWork { return m.#unions; }
+  static fieldMeter(m: CorrectWork): EndpointWork { return m.#fields; }
+  static endpointCall(m: CorrectWork): void { m.#endpointCalls++; }
+  static read(m: CorrectWork, width: number): void {
+    m.#reads++;
+    m.#endpointDemands += width;
+  }
+  static use(m: CorrectWork, reused: boolean): void {
+    m.#uses++;
+    if (reused) m.#reuses++;
+  }
+  static failedRead(m: CorrectWork): void { m.#failedReads++; }
+  static blockedPair(m: CorrectWork): void { m.#blockedPairs++; }
+  static projected(m: CorrectWork): void { m.#projected++; }
   static standingMeter(m: CorrectWork): StandingWork { return m.#standing; }
   static call(m: CorrectWork): void { m.#calls++; }
   static ruleCall(m: CorrectWork): void { m.#ruleCalls++; }
