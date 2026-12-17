@@ -1,6 +1,6 @@
 # 3.45 · One comparison across reads and corrections
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run supplied
 strict reads and corrections in order. Which uses of
 b's header and n's proof share an answer? Why can the
@@ -35,7 +35,8 @@ and [14 §2](../../spec/alg2/14-basis.md#2-the-request-table).
 2. Use [3.25](3-25-reuse.md) preflight. Check the meter,
    clock and arrays, then every step in order, before any
    column entry. Validate the index and exact keys or
-   the rule handle and exact seed and role types. Check
+   the rule handle and exact seed and role types. An
+   indexed read of `all` throws TypeError. Check
    each slot in order, S then H then P even when unused.
    Each is a nonempty list of distinct table positions.
    Slots may overlap, differ in width or repeat in full.
@@ -188,12 +189,20 @@ and [14 §2](../../spec/alg2/14-basis.md#2-the-request-table).
    answer alone. Verify exact callback prefixes, no retry
    or later step and refusal alone. Exercise the note
    conflict across steps with real and symbolic addresses.
-   Include a qualification that contradicts an earlier
-   read only when a correction runs, a conflict on a
-   failed reply,
-   a matching-dependent block and a changed boundary.
-   An equal-coordinate alias with a contradictory miss
-   must be asked and compared in both step orders.
+   Withhold 18 and 19 separately in place of 20. Both
+   changes block the pair and hide the conflict. Withhold
+   the response at 17 while still delivering its candidates.
+   The symbolic conflict there must win.
+
+   Separately, use only question 6 at step 0, with fresh
+   evidence changing its qualification to unknown. Keep
+   the original step 1. Each passes alone. Together they
+   refuse incomplete at step 1, after asking 14 and 17.
+   Assert both requests. Include a matching-dependent
+   block and a changed boundary. An equal-coordinate
+   alias with a contradictory miss must be asked and
+   compared in both step orders. Check cycles at the
+   standing layer with the existing graph cases.
 3. Around a correction from discovery §18 or §20 read
    incoming and pointers keys it also needs. Trace both
    kinds of witness to the shared entries. Repeat the

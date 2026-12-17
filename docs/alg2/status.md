@@ -5962,7 +5962,7 @@ Settle that boundary on supplied inputs first, then
 run the original instructions with their own bindings
 and permission checks. Keep the Unit 3 exit unchanged.
 
-## 3.45 · Proposed comparison across reads and corrections
+## 3.45 · Design and agreement on shared evidence
 
 [Brief](3-45-shared-evidence.md) and
 [discovery §21](../../vectors/alg2/discovery.md#21-which-answer-served-both-the-reader-and-the-withdrawal).
@@ -6011,3 +6011,24 @@ instruction is needed and who can learn its keys.
   All 24 complete deliveries passed. This model
   considers withholding alone, with no disagreement
   or symbolic conflict.
+
+**Agreement.** Fable 5.2 alone reviewed `ec050f6e` and
+`6e51ffc7` against `e882f798` in fresh context. Fable
+agreed on the roadmap, Unit 3 record and order, and on
+3.45 with discovery §21 as the sole next build. No
+required changes or further round. Opus 5.5 and Fable
+share a model family.
+
+Fable independently reproduced the twelve sizes and
+digests, the request order and both dispositions. The
+withholding model agreed over all 393,216 cases. Fable
+also confirmed the standalone traces, the fixed sequence
+counts and the 3,419 tests, types and 101 claims on
+Node 24.14.0. The mixed path remains to be built.
+
+Keep the indexed restriction explicit. Exercise both
+missing headers as well as the missing proof. A failed
+response can still deliver a candidate showing a conflict.
+For an inventory disagreement check the questions at n.
+The same final refusal can hide an incorrect early stop.
+Keep the cycle check at the standing layer.
