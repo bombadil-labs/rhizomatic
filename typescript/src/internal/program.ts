@@ -1,20 +1,21 @@
-// Check and run one pinned program from its bytes (spec/alg2/09-programs.md, 11-program-bytes.md
-// §§1–3 and 6) under the local policies of docs/alg2/3-39-policy.md and 3-40-computed-reads.md.
-// ../program.ts holds the public entry points. The inspection functions live with the private
-// state so no export can expose a plan's mutable bytes or indexes. Only tests lower the limits
-// or run a symbolic experiment, which returns no handle.
+// Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
+// §§1–3 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md and
+// 3-41-calls.md. ../program.ts holds the public entry points. The inspection functions live with
+// the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
+// the limits or run a symbolic experiment, which returns no handle.
 
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { isIndexName, keySetResponseType, type IndexName } from "../request.ts";
-import { ExecutionLimit, framed, Unimplemented, Work } from "../restricted.ts";
+import { compareBytes, ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "../restricted.ts";
 import { MAX_SEQUENCE_COLUMNS, type Sequence } from "../sequence.ts";
 import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
-  checkProgramOperation, checkProgramValues, decodeValuePair, ExpressionWork, isValue, makeProgramContext, makeValue,
-  operationParameters, ProgramType, readTypeItem, runOperation, runValues, setSize, valuesParameters,
-  type CheckedOperation, type CheckedValues, type MatchMode, type OperationRun, type ParameterKind, type ProgramDeclaration,
-  type Value, type ValuesRun, type ValueType,
+  checkProgramExpression, checkProgramOperation, checkProgramValues, decodeValuePair, expressionHasType, expressionParameters,
+  ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, ProgramType, readTypeItem, runExpression, runOperation,
+  runValues, setSize, valuesParameters,
+  type CheckedExpression, type CheckedOperation, type CheckedValues, type MatchMode, type OperationRun, type ParameterKind,
+  type ProgramDeclaration, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
 import type { Column } from "./acquire.ts";
 import { ProgramWork } from "./program-work.ts";
@@ -31,20 +32,38 @@ export function requireProgramKey(key: unknown): void {
 // ---------------------------------------------------------------------------------------------
 // Limits
 
-/** The local ceilings of one check or run, inclusive. A private execution policy, not a wire rule. */
+/** The local ceilings of one check, resolution or run, inclusive. A private execution policy, not a wire rule. */
 export interface ProgramLimits {
   /** Program octets, checked on the real extent before copying. */
   readonly octets: number;
-  /** Framed items, checked before the syntax tree is built. */
+  /** Framed items of one body, checked before the syntax tree is built. */
   readonly items: number;
+  /** Parameters of a body, and of an expected interface. */
   readonly parameters: number;
   readonly instructions: number;
+  /** Outputs of a body, and ports of an expected interface. */
   readonly outputs: number;
   /** Read declarations, unused ones included. */
   readonly reads: number;
   /** Argument entries and selected labels of one run, each. */
   readonly arguments: number;
   readonly selection: number;
+  /** Import declarations of one body. */
+  readonly imports: number;
+  /** Distinct pins looked up by one resolution, the root included. */
+  readonly lookups: number;
+  /** Candidate views returned to one resolution, summed over its lookups. */
+  readonly views: number;
+  /** Supplied octets copied by one resolution, every candidate copy counted. */
+  readonly supplied: number;
+  /** Framed program items summed over the distinct matching bodies of one resolution. */
+  readonly framed: number;
+  /** Declared call instances of one run, the root and unused call sites included. */
+  readonly instances: number;
+  /** Executed expression occurrences of one run, over every instance, value arguments included. */
+  readonly occurrences: number;
+  /** Operand rows of one run: every relation operand position of every marked instruction. */
+  readonly operandRows: number;
 }
 
 export const PROGRAM_LIMITS: ProgramLimits = Object.freeze({
@@ -56,6 +75,14 @@ export const PROGRAM_LIMITS: ProgramLimits = Object.freeze({
   reads: 16,
   arguments: 128,
   selection: 128,
+  imports: 64,
+  lookups: 256,
+  views: 256,
+  supplied: 16_777_216,
+  framed: 65_536,
+  instances: 256,
+  occurrences: 67_108_864,
+  operandRows: 8_388_608,
 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. */
@@ -84,16 +111,26 @@ export type CheckProgramResult =
   | { readonly ok: false; readonly reason: "invalid-encoding" }
   | { readonly ok: false; readonly reason: "unsupported" | "invalid-program"; readonly site: Site };
 
+export type ResolveProgramResult =
+  | { readonly ok: true; readonly graph: ProgramGraph }
+  | { readonly ok: false; readonly reason: "invalid-encoding" }
+  | { readonly ok: false; readonly reason: "unsupported" | "invalid-program"; readonly site: Site };
+
 export type RunProgramResult =
   | { readonly ok: true; readonly run: ProgramRun }
-  | { readonly ok: false; readonly reason: "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site };
+  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site };
 
-/** A relation operand: a relation parameter, or the rows of an earlier instruction. */
+/** A relation operand: a relation parameter, or one result of an earlier instruction ("rows" or a selected port of a call). */
 export type OperandLink =
   | { readonly kind: "parameter"; readonly parameter: number }
-  | { readonly kind: "instruction"; readonly instruction: number; readonly label: "rows" };
+  | { readonly kind: "instruction"; readonly instruction: number; readonly label: string };
 
-export type Operation = "read" | "values" | "where" | "project" | "match";
+/** The checked link: for an instruction also the position of its label among the producer's results. */
+type Link =
+  | { readonly kind: "parameter"; readonly parameter: number }
+  | { readonly kind: "instruction"; readonly instruction: number; readonly label: string; readonly port: number };
+
+export type Operation = "read" | "values" | "where" | "project" | "match" | "call";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
 export interface ExpressionSpan {
@@ -111,6 +148,51 @@ interface Parameter {
   readonly empty: Value | null;
 }
 
+interface Port {
+  readonly name: string;
+  readonly type: ValueType;
+  readonly checked: ProgramType;
+}
+
+/** An expected interface written into an import: its checked entries and the octet spans of its three sequences. */
+interface ExpectedInterface {
+  readonly parameters: readonly Parameter[];
+  readonly slots: readonly { readonly name: string; readonly mode: "indexed" | "batch" }[];
+  readonly ports: readonly Port[];
+  readonly spans: readonly (readonly [number, number])[];
+}
+
+interface ImportDecl {
+  readonly name: string;
+  readonly pin: Uint8Array;
+  readonly iface: ExpectedInterface;
+}
+
+interface CallArgument {
+  readonly name: string;
+  readonly kind: ParameterKind;
+  /** A relation argument's operand. */
+  readonly link: Link | null;
+  /** A value argument's checked expression and its span at [2,i,2]. */
+  readonly expression: CheckedExpression | null;
+  readonly span: ExpressionSpan | null;
+  /** Value parameter positions the expression reads, ascending. */
+  readonly parameters: readonly number[];
+  readonly checked: number;
+}
+
+interface CallFields {
+  readonly import: number;
+  /** In the imported parameter order. */
+  readonly arguments: readonly CallArgument[];
+  /** For each imported slot in order: its name and the caller slot position it maps to. */
+  readonly sources: readonly { readonly child: string; readonly caller: number }[];
+  /** Selected port positions in the imported port order, ascending. */
+  readonly selected: readonly number[];
+  readonly labels: readonly string[];
+  readonly results: readonly ProgramType[];
+}
+
 interface Instruction {
   readonly name: string;
   readonly operation: Operation;
@@ -118,10 +200,11 @@ interface Instruction {
   readonly mode: MatchMode | null;
   /** The slot position a read uses. */
   readonly slot: number | null;
-  /** In operand order; a self match keeps both positions. */
-  readonly operands: readonly OperandLink[];
+  /** In operand order; a self match keeps both positions; a call lists its relation arguments in order. */
+  readonly operands: readonly Link[];
   /** The positions of the value parameters the instruction reads, ascending. */
   readonly parameters: readonly number[];
+  /** The rows of a non-call instruction; the first selected port of a call. */
   readonly result: ProgramType;
   readonly expressions: readonly ExpressionSpan[];
   /** Expression occurrences the instruction checked. */
@@ -131,12 +214,14 @@ interface Instruction {
   readonly bindingNames: readonly string[];
   /** A values item: its checked row expressions. */
   readonly checkedValues: CheckedValues | null;
+  /** A call: its import, mappings and selection. */
+  readonly call: CallFields | null;
 }
 
 interface Output {
   readonly name: string;
   readonly type: ValueType;
-  readonly operand: OperandLink;
+  readonly operand: Link;
 }
 
 interface PlanState {
@@ -144,6 +229,7 @@ interface PlanState {
   readonly pin: Uint8Array;
   readonly parameters: readonly Parameter[];
   readonly slot: { readonly name: string; readonly mode: "indexed" } | null;
+  readonly imports: readonly ImportDecl[];
   readonly instructions: readonly Instruction[];
   readonly outputs: readonly Output[];
   readonly parameterIndex: ReadonlyMap<string, number>;
@@ -154,6 +240,7 @@ interface PlanState {
 const sealedPlan = Symbol("checked program");
 let constructPlan: (state: PlanState) => ProgramPlan;
 let openPlan: (plan: unknown) => PlanState;
+let isPlan: (x: unknown) => boolean;
 
 /** One checked program: its owned bytes, pin and checked declarations. Immutable. */
 export class ProgramPlan {
@@ -165,36 +252,86 @@ export class ProgramPlan {
   }
   static {
     constructPlan = (state) => new ProgramPlan(sealedPlan, state);
+    isPlan = (x) => typeof x === "object" && x !== null && #state in x;
     openPlan = (plan) => {
-      if (typeof plan !== "object" || plan === null || !(#state in plan)) throw new TypeError("expected a ProgramPlan from checkProgram");
+      if (!isPlan(plan)) throw new TypeError("expected a ProgramPlan from checkProgram");
       return (plan as ProgramPlan).#state;
     };
   }
 }
 
+/** One checked body of a resolved graph and the body each of its imports resolved to. */
+interface Body {
+  readonly plan: ProgramPlan;
+  readonly state: PlanState;
+  readonly targets: readonly number[];
+}
+
+interface GraphState {
+  /** Bodies in order of first visit; the root is 0. */
+  readonly bodies: readonly Body[];
+}
+
+const sealedGraph = Symbol("resolved program");
+let constructGraph: (state: GraphState) => ProgramGraph;
+let openGraph: (graph: unknown) => GraphState | null;
+
+/** One resolved and checked import graph under a root pin. Immutable. */
+export class ProgramGraph {
+  readonly #state: GraphState;
+  private constructor(token: typeof sealedGraph, state: GraphState) {
+    if (token !== sealedGraph) throw new TypeError("only resolveProgram produces a ProgramGraph");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructGraph = (state) => new ProgramGraph(sealedGraph, state);
+    openGraph = (graph) => (typeof graph === "object" && graph !== null && #state in graph ? (graph as ProgramGraph).#state : null);
+  }
+}
+
 interface InstructionRun {
-  readonly value: Value;
+  /** Rows of a non-call instruction; null for a call. */
+  readonly value: Value | null;
   readonly read: StrictRead | null;
   readonly step: number | null;
   readonly operation: OperationRun | null;
   readonly values: ValuesRun | null;
-  /** Expression occurrences executed by this instruction. */
+  /** A call: its child instance, its bound arguments in imported order and its selected results in port order. */
+  readonly child: number;
+  readonly arguments: readonly Value[] | null;
+  readonly ports: readonly Value[] | null;
+  /** Expression occurrences executed by this instruction, value arguments included. */
   readonly executed: number;
+}
+
+interface InstanceState {
+  readonly body: number;
+  readonly plan: ProgramPlan;
+  readonly state: PlanState;
+  /** The parent instance and its call instruction, or -1 at the root. */
+  readonly parent: number;
+  readonly call: number;
+  /** The call instruction positions from the root. */
+  readonly path: readonly number[];
+  /** The bound argument at each parameter position. */
+  readonly arguments: readonly Value[];
+  /** The demanded output positions, ascending: the root's selection or the call's selected ports. */
+  readonly requested: readonly number[];
+  readonly instructions: readonly (InstructionRun | null)[];
+  /** The child instance of each call instruction, or -1. */
+  readonly children: readonly number[];
+  /** The requested results in declaration order. */
+  readonly results: readonly { readonly label: string; readonly output: number; readonly value: Value }[];
 }
 
 interface RunState {
   readonly plan: ProgramPlan;
-  readonly state: PlanState;
-  /** The bound argument at each parameter position. */
-  readonly arguments: readonly Value[];
-  /** The selected output positions, ascending. */
-  readonly selected: readonly number[];
-  readonly instructions: readonly (InstructionRun | null)[];
+  readonly graph: ProgramGraph | null;
+  readonly instances: readonly InstanceState[];
   readonly sequence: Sequence;
-  /** The instruction of each step. */
-  readonly stepInstructions: readonly number[];
-  /** The selected results in declaration order. */
-  readonly results: readonly { readonly label: string; readonly output: number; readonly value: Value }[];
+  /** The instance and instruction of each step. */
+  readonly steps: readonly (readonly [instance: number, instruction: number])[];
 }
 
 const sealedRun = Symbol("program run");
@@ -293,7 +430,7 @@ function decodeTree(bytes: Uint8Array): { root: unknown; spans: WeakMap<object, 
 }
 
 // ---------------------------------------------------------------------------------------------
-// Checking
+// Checking one body
 
 /** A program fault at one site, thrown inside a check and caught at the boundary. */
 class Fault {
@@ -308,11 +445,25 @@ const GENERATION = 2;
 const PROFILE = "preview.1";
 const ROOT: Site = Object.freeze([]);
 const at = (section: Section, ordinal: number): Site => Object.freeze([Object.freeze([section, ordinal] as const)]);
+const prefixed = (section: Section, ordinal: number, site: Site): Site =>
+  Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
 /** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["union", "expand", "join", "attach", "summarize", "walk", "probe", "discover", "correct", "call"]);
+const DEFERRED = new Set(["union", "expand", "join", "attach", "summarize", "walk", "probe", "discover", "correct"]);
 
 const isName = (x: unknown): x is string => typeof x === "string" && x !== "";
+const isPin = (x: unknown): x is Uint8Array => x instanceof Uint8Array && x.length === 32;
+
+/**
+ * The resolution of a body's imports during a resolved check. A standalone check has none: it
+ * checks each expected interface and stops locally at an interface it cannot run.
+ */
+interface ImportHook {
+  /** Resolve one import's pin and compare the child's interface with the expected one; the target body. */
+  resolve(k: number, decl: ImportDecl): number;
+  /** Check the target body at its first visit, its faults prefixed by the import. */
+  descend(k: number, target: number): void;
+}
 
 export function checkProgramWith(bytes: unknown, meter: unknown, limits: ProgramLimits): CheckProgramResult {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
@@ -341,7 +492,7 @@ export function checkProgramWith(bytes: unknown, meter: unknown, limits: Program
   if (!Array.isArray(root) || root.length === 0 || root[0] !== DOMAIN) return refuse({ ok: false, reason: "invalid-encoding" });
   if (root.length < 3 || root[1] !== GENERATION || root[2] !== PROFILE) return refuse({ ok: false, reason: "unsupported", site: ROOT });
   try {
-    const state = checkTree(root, owned, tree.spans, meter, limits);
+    const { state } = checkTree(root, owned, tree.spans, null, meter, limits, null);
     ProgramWork.accept(meter);
     return { ok: true, plan: constructPlan(state) };
   } catch (error) {
@@ -354,9 +505,11 @@ function checkTree(
   root: unknown[],
   owned: Uint8Array,
   spans: WeakMap<object, readonly [number, number]>,
+  knownPin: Uint8Array | null,
   meter: ProgramWork,
   limits: ProgramLimits,
-): PlanState {
+  hook: ImportHook | null,
+): { state: PlanState; targets: number[] } {
   // The program root first: exact arity, five section arrays and at least one output.
   if (root.length !== 8) throw new Fault(ROOT);
   const sections = root.slice(3) as unknown[];
@@ -364,6 +517,7 @@ function checkTree(
   const [params, slots, imports, instructions, outputs] = sections as unknown[][];
   if (outputs!.length === 0) throw new Fault(ROOT);
   if (params!.length > limits.parameters) throw new ExecutionLimit(`a program exceeds ${limits.parameters} parameters`);
+  if (imports!.length > limits.imports) throw new ExecutionLimit(`a program exceeds ${limits.imports} imports`);
   if (instructions!.length > limits.instructions) throw new ExecutionLimit(`a program exceeds ${limits.instructions} instructions`);
   if (outputs!.length > limits.outputs) throw new ExecutionLimit(`a program exceeds ${limits.outputs} outputs`);
 
@@ -392,6 +546,21 @@ function checkTree(
     if (!made.ok) throw new Error("a checked Set type has an empty value");
     return made.value;
   };
+  /** One [name, kind, type] parameter entry, or null for any violation of its form. */
+  const parameterOf = (e: unknown): Parameter | null => {
+    if (!Array.isArray(e) || e.length !== 3) return null;
+    const [name, kind, typeItem] = e as [unknown, unknown, unknown];
+    if (!isName(name) || (kind !== "value" && kind !== "relation")) return null;
+    const type = typeOf(typeItem);
+    if (type === null) return null;
+    let empty: Value | null = null;
+    if (kind === "relation") {
+      if (type.kind !== "set" || (type.of.kind !== "record" && type.of.kind !== "tuple")) return null;
+      empty = emptyOf(type);
+    }
+    const checkedType = empty === null ? ProgramType.fromType(type, vm) : ProgramType.ofValue(empty);
+    return Object.freeze({ name, kind, type, empty, checked: checkedType });
+  };
 
   // One local namespace: parameters, slots, imports and instructions.
   const local = new Map<string, true>();
@@ -409,22 +578,14 @@ function checkTree(
     ProgramWork.declaration(meter);
     const e = params![i];
     if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
-    const [name, kind, typeItem] = e as [unknown, unknown, unknown];
+    const name = e[0];
     if (!isName(name)) throw new Fault(site);
     declare(name, site);
-    if (kind !== "value" && kind !== "relation") throw new Fault(site);
-    const type = typeOf(typeItem);
-    if (type === null) throw new Fault(site);
-    let empty: Value | null = null;
-    if (kind === "relation") {
-      if (type.kind !== "set" || (type.of.kind !== "record" && type.of.kind !== "tuple")) throw new Fault(site);
-      empty = emptyOf(type);
-    } else {
-      valueParameters.push(i);
-    }
+    const p = parameterOf(e);
+    if (p === null) throw new Fault(site);
+    if (p.kind === "value") valueParameters.push(i);
     parameterIndex.set(name, i);
-    const checkedType = empty === null ? ProgramType.fromType(type, vm) : ProgramType.ofValue(empty);
-    parameters.push(Object.freeze({ name, kind, type, empty, checked: checkedType }));
+    parameters.push(p);
   }
 
   let slot: PlanState["slot"] = null;
@@ -442,9 +603,78 @@ function checkTree(
     slot = Object.freeze({ name, mode });
   }
 
-  if (imports!.length > 0) {
+  /** An expected interface (11 §1): exact entry forms, kinds, modes and types, distinct names, at least one port. */
+  const checkInterface = (iface: unknown, site: Site): ExpectedInterface => {
+    if (!Array.isArray(iface) || iface.length !== 3) throw new Fault(site);
+    const [ps, ss, os] = iface as [unknown, unknown, unknown];
+    if (!Array.isArray(ps) || !Array.isArray(ss) || !Array.isArray(os)) throw new Fault(site);
+    if (ps.length > limits.parameters) throw new ExecutionLimit(`an interface exceeds ${limits.parameters} parameters`);
+    if (os.length > limits.outputs) throw new ExecutionLimit(`an interface exceeds ${limits.outputs} ports`);
+    const names = new Map<string, true>();
+    const distinct = (name: string) => {
+      ProgramWork.name(meter);
+      if (names.has(name)) throw new Fault(site);
+      names.set(name, true);
+    };
+    const formals: Parameter[] = [];
+    for (const e of ps) {
+      const p = parameterOf(e);
+      if (p === null) throw new Fault(site);
+      distinct(p.name);
+      formals.push(p);
+    }
+    const childSlots: { name: string; mode: "indexed" | "batch" }[] = [];
+    for (const e of ss) {
+      if (!Array.isArray(e) || e.length !== 2) throw new Fault(site);
+      const [name, mode] = e as [unknown, unknown];
+      if (!isName(name) || (mode !== "indexed" && mode !== "batch")) throw new Fault(site);
+      distinct(name);
+      childSlots.push(Object.freeze({ name, mode }));
+    }
+    if (os.length === 0) throw new Fault(site);
+    const labels = new Map<string, true>();
+    const ports: Port[] = [];
+    for (const e of os) {
+      if (!Array.isArray(e) || e.length !== 2) throw new Fault(site);
+      const [name, typeItem] = e as [unknown, unknown];
+      if (!isName(name)) throw new Fault(site);
+      ProgramWork.name(meter);
+      if (labels.has(name)) throw new Fault(site);
+      labels.set(name, true);
+      const type = typeOf(typeItem);
+      if (type === null || type.kind !== "set") throw new Fault(site);
+      ports.push(Object.freeze({ name, type, checked: ProgramType.ofValue(emptyOf(type)) }));
+    }
+    return Object.freeze({
+      parameters: Object.freeze(formals),
+      slots: Object.freeze(childSlots),
+      ports: Object.freeze(ports),
+      spans: Object.freeze([spans.get(ps)!, spans.get(ss)!, spans.get(os)!]),
+    });
+  };
+
+  const importDecls: ImportDecl[] = [];
+  const importIndex = new Map<string, number>();
+  const targets: number[] = [];
+  for (let k = 0; k < imports!.length; k += 1) {
+    const site = at("imports", k);
     ProgramWork.declaration(meter);
-    throw new Unimplemented("imports are not implemented");
+    const e = imports![k];
+    if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
+    const [name, pin, iface] = e as [unknown, unknown, unknown];
+    if (!isName(name)) throw new Fault(site);
+    declare(name, site);
+    if (!isPin(pin)) throw new Fault(site);
+    const expected = checkInterface(iface, site);
+    const decl: ImportDecl = Object.freeze({ name, pin: pin.slice(), iface: expected });
+    // Resolve and compare before any local stop on the interface, then stop, then descend.
+    const target = hook === null ? -1 : hook.resolve(k, decl);
+    if (expected.slots.length > 1) throw new Unimplemented("an import with more than one slot is not implemented");
+    if (expected.slots.some((s) => s.mode === "batch")) throw new Unimplemented("an import with a batch slot is not implemented");
+    if (hook !== null) hook.descend(k, target);
+    importDecls.push(decl);
+    importIndex.set(name, k);
+    targets.push(target);
   }
 
   // Look ahead once for every instruction name a binder must avoid: each entry with the exact
@@ -452,12 +682,17 @@ function checkTree(
   // nothing here and still faults at its own position, so the earliest fault decides.
   const namespace: string[] = [...parameters.map((p) => p.name)];
   if (slot !== null) namespace.push(slot.name);
+  for (const d of importDecls) namespace.push(d.name);
   for (const e of instructions!) {
     if (Array.isArray(e) && e.length === 2 && isName(e[0])) namespace.push(e[0]);
   }
   const context = makeProgramContext(namespace, literalOf, typeOf, xm);
+  const valueDecls = (): ProgramDeclaration[] =>
+    valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
 
-  const operand = (x: unknown, site: Site, earlier: ReadonlyMap<string, number>): OperandLink => {
+  const checked: Instruction[] = [];
+  const earlier = new Map<string, number>();
+  const operand = (x: unknown, site: Site): Link => {
     ProgramWork.operand(meter);
     if (!Array.isArray(x)) throw new Fault(site);
     if (x.length === 1) {
@@ -467,16 +702,29 @@ function checkTree(
     }
     if (x.length !== 2) throw new Fault(site);
     const k = isName(x[0]) ? earlier.get(x[0]) : undefined;
-    if (k === undefined || x[1] !== "rows") throw new Fault(site);
-    return Object.freeze({ kind: "instruction", instruction: k, label: "rows" });
+    if (k === undefined) throw new Fault(site);
+    const label: unknown = x[1];
+    const call = checked[k]!.call;
+    if (call === null) {
+      if (label !== "rows") throw new Fault(site);
+      return Object.freeze({ kind: "instruction", instruction: k, label: "rows", port: 0 });
+    }
+    // A call's results are exactly its selected labels: check the link by producer and label.
+    const port = typeof label === "string" ? call.labels.indexOf(label) : -1;
+    if (port < 0) throw new Fault(site);
+    return Object.freeze({ kind: "instruction", instruction: k, label: call.labels[port]!, port });
   };
-
-  const checked: Instruction[] = [];
-  const earlier = new Map<string, number>();
-  const linkType = (link: OperandLink): ProgramType =>
-    link.kind === "parameter" ? parameters[link.parameter]!.checked : checked[link.instruction]!.result;
-  const linkName = (link: OperandLink): string =>
+  const linkType = (link: Link): ProgramType => {
+    if (link.kind === "parameter") return parameters[link.parameter]!.checked;
+    const producer = checked[link.instruction]!;
+    return producer.call === null ? producer.result : producer.call.results[link.port]!;
+  };
+  const sameLink = (a: Link, b: Link): boolean =>
+    a.kind === "parameter" ? b.kind === "parameter" && a.parameter === b.parameter
+      : b.kind === "instruction" && a.instruction === b.instruction && a.port === b.port;
+  const linkName = (link: Link): string =>
     link.kind === "parameter" ? parameters[link.parameter]!.name : checked[link.instruction]!.name;
+
   let reads = 0;
   for (let k = 0; k < instructions!.length; k += 1) {
     const site = at("instructions", k);
@@ -497,6 +745,8 @@ function checkTree(
       instruction = checkValuesItem(op, name, site);
     } else if (tag === "where" || tag === "project" || tag === "match") {
       instruction = checkPure(op, tag, name, site);
+    } else if (tag === "call") {
+      instruction = checkCall(op, name, site);
     } else if (DEFERRED.has(tag)) {
       throw new Unimplemented(`the ${tag} instruction is not implemented`);
     } else {
@@ -506,6 +756,10 @@ function checkTree(
     earlier.set(name, k);
   }
 
+  function base(name: string, operation: Operation): Omit<Instruction, "operands" | "parameters" | "result" | "expressions" | "checked"> {
+    return { name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: Object.freeze([]), checkedValues: null, call: null };
+  }
+
   function checkRead(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 4) throw new Fault(site);
     const [, source, index, keys] = op;
@@ -513,7 +767,7 @@ function checkTree(
     if (!isIndexName(index)) throw new Fault(site);
     // Only a batch slot can use the all index; batch slots stop above.
     if (index === "all") throw new Fault(site);
-    const link = operand(keys, site, earlier);
+    const link = operand(keys, site);
     // The exact key schema against the operand's checked type: a parameter's or an earlier
     // result's, shared and never expanded. Only the bounded index schemas are compared.
     const keyType = link.kind === "parameter" ? parameters[link.parameter]!.empty! : linkType(link).emptySet();
@@ -521,31 +775,28 @@ function checkTree(
     const result = keySetResponseType(index, keyType, vm);
     if (result === null) throw new Fault(site);
     return Object.freeze({
-      name, operation: "read", index, mode: null, slot: 0, operands: Object.freeze([link]), parameters: Object.freeze([]),
-      result: ProgramType.ofValue(emptyOf(result)), expressions: Object.freeze([]), checked: 0, checkedOperation: null,
-      bindingNames: Object.freeze([]), checkedValues: null,
+      ...base(name, "read"), index, slot: 0, operands: Object.freeze([link]), parameters: Object.freeze([]),
+      result: ProgramType.ofValue(emptyOf(result)), expressions: Object.freeze([]), checked: 0,
     }) satisfies Instruction;
   }
 
   function checkValuesItem(op: unknown[], name: string, site: Site): Instruction {
     // Only the value parameters are declared: no relation operand supplies a row.
-    const decls: ProgramDeclaration[] = valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
     const start = ExpressionWork.checkedCount(xm);
-    const result = checkProgramValues(op, decls, context, xm);
+    const result = checkProgramValues(op, valueDecls(), context, xm);
     if (!result.ok) throw new Fault(site);
     const used = valuesParameters(result.values, xm);
     ProgramWork.references(meter, used.length);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const rows = op[2] as unknown[];
     return Object.freeze({
-      name, operation: "values", index: null, mode: null, slot: null, operands: Object.freeze([]), parameters: Object.freeze(positions),
+      ...base(name, "values"), operands: Object.freeze([]), parameters: Object.freeze(positions),
       result: ProgramType.ofValues(result.values),
       expressions: Object.freeze(rows.map((row, i) => {
         const span = spans.get(row as object)!;
         return Object.freeze({ path: Object.freeze([2, i]), start: span[0], end: span[1] });
       })),
-      checked: ExpressionWork.checkedCount(xm) - start, checkedOperation: null, bindingNames: Object.freeze([]),
-      checkedValues: result.values,
+      checked: ExpressionWork.checkedCount(xm) - start, checkedValues: result.values,
     }) satisfies Instruction;
   }
 
@@ -557,15 +808,17 @@ function checkTree(
       if (op[5] !== "present" && op[5] !== "absent") throw new Fault(site);
       mode = op[5];
     }
-    const links = [operand(op[1], site, earlier)];
-    if (paired) links.push(operand(op[2], site, earlier));
-    // Each operand becomes a declared relation under the name of its parameter or producing
-    // instruction: distinct local names, never a value parameter, so no caller reference can
-    // reach it except through the operand itself.
-    const decls: ProgramDeclaration[] = valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
-    const names = links.map(linkName);
+    const links = [operand(op[1], site)];
+    if (paired) links.push(operand(op[2], site));
+    // Each operand becomes a declared relation under a private local name that no value
+    // parameter carries: its parameter's or producer's name. Two different results of one call
+    // take the producer's name and this instruction's own name, so neither label is conflated.
     // A self match declares its one relation once and keeps both operand positions.
-    const distinct = paired && names[0] === names[1] ? 1 : links.length;
+    const decls = valueDecls();
+    const self = paired && sameLink(links[0]!, links[1]!);
+    const names = links.map(linkName);
+    if (paired && !self && names[0] === names[1]) names[1] = name;
+    const distinct = self ? 1 : links.length;
     for (let j = 0; j < distinct; j += 1) decls.push([names[j]!, "relation", linkType(links[j]!)]);
     const item = paired ? [tag, [names[0]], [names[1]], op[3], op[4], op[5]] : [tag, [names[0]], op[2]];
     const start = ExpressionWork.checkedCount(xm);
@@ -576,14 +829,101 @@ function checkTree(
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const paths = paired ? [3, 4] : [2];
     return Object.freeze({
-      name, operation: tag, index: null, mode, slot: null, operands: Object.freeze(links), parameters: Object.freeze(positions),
+      ...base(name, tag), mode, operands: Object.freeze(links), parameters: Object.freeze(positions),
       result: ProgramType.ofOperation(result.operation),
       expressions: Object.freeze(paths.map((p) => {
         const span = spans.get(op[p] as object)!;
         return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
       })),
       checked: ExpressionWork.checkedCount(xm) - start, checkedOperation: result.operation, bindingNames: Object.freeze(names),
-      checkedValues: null,
+    }) satisfies Instruction;
+  }
+
+  /** 09 §3 and 11 §3: exactly one argument per formal, every slot mapped, a nonempty ordered selection. */
+  function checkCall(op: unknown[], name: string, site: Site): Instruction {
+    if (op.length !== 5) throw new Fault(site);
+    const [, importName, args, sources, selected] = op;
+    const i = isName(importName) ? importIndex.get(importName) : undefined;
+    if (i === undefined) throw new Fault(site);
+    const iface = importDecls[i]!.iface;
+    if (!Array.isArray(args) || args.length !== iface.parameters.length) throw new Fault(site);
+    const callArgs: CallArgument[] = [];
+    const operands: Link[] = [];
+    const expressions: ExpressionSpan[] = [];
+    const used = new Set<number>();
+    let occurrences = 0;
+    for (let j = 0; j < args.length; j += 1) {
+      const formal = iface.parameters[j]!;
+      const entry: unknown = args[j];
+      if (!Array.isArray(entry) || entry.length !== 3) throw new Fault(site);
+      ProgramWork.argumentCheck(meter);
+      if (entry[0] !== formal.name || entry[1] !== formal.kind) throw new Fault(site);
+      const x: unknown = entry[2];
+      if (formal.kind === "relation") {
+        const link = operand(x, site);
+        if (!linkType(link).matches(formal.empty!, vm)) throw new Fault(site);
+        operands.push(link);
+        callArgs.push(Object.freeze({ name: formal.name, kind: formal.kind, link, expression: null, span: null, parameters: Object.freeze([]), checked: 0 }));
+        continue;
+      }
+      // A value argument: an expression with no current row in the caller, under its own allowances.
+      const start = ExpressionWork.checkedCount(xm);
+      const result = checkProgramExpression(x, valueDecls(), context, xm);
+      if (!result.ok || !expressionHasType(result.expression, formal.checked, vm)) throw new Fault(site);
+      const n = ExpressionWork.checkedCount(xm) - start;
+      occurrences += n;
+      const names = expressionParameters(result.expression, xm);
+      ProgramWork.references(meter, names.length);
+      const positions = names.map((p) => parameterIndex.get(p)!).sort((a, b) => a - b);
+      for (const p of positions) used.add(p);
+      const s = spans.get(x as object)!;
+      const span = Object.freeze({ path: Object.freeze([2, j, 2]), start: s[0], end: s[1] });
+      expressions.push(span);
+      callArgs.push(Object.freeze({
+        name: formal.name, kind: formal.kind, link: null, expression: result.expression, span, parameters: Object.freeze(positions), checked: n,
+      }));
+    }
+    if (!Array.isArray(sources) || sources.length !== iface.slots.length) throw new Fault(site);
+    const mapped: { child: string; caller: number }[] = [];
+    for (let j = 0; j < sources.length; j += 1) {
+      const entry: unknown = sources[j];
+      if (!Array.isArray(entry) || entry.length !== 2) throw new Fault(site);
+      const childSlot = iface.slots[j]!;
+      if (entry[0] !== childSlot.name) throw new Fault(site);
+      // An indexed caller slot supplies an indexed child slot; batch interfaces stopped at the import.
+      if (slot === null || entry[1] !== slot.name) throw new Fault(site);
+      mapped.push(Object.freeze({ child: childSlot.name, caller: 0 }));
+    }
+    if (!Array.isArray(selected) || selected.length === 0) throw new Fault(site);
+    const positions: number[] = [];
+    let last = -1;
+    for (const label of selected) {
+      if (!isName(label)) throw new Fault(site);
+      let p = -1;
+      for (let o = last + 1; o < iface.ports.length; o += 1) {
+        ProgramWork.name(meter);
+        if (iface.ports[o]!.name === label) {
+          p = o;
+          break;
+        }
+      }
+      // Unknown, repeated or out of the imported port order.
+      if (p < 0) throw new Fault(site);
+      positions.push(p);
+      last = p;
+    }
+    const results = positions.map((p) => iface.ports[p]!.checked);
+    return Object.freeze({
+      ...base(name, "call"), operands: Object.freeze(operands), parameters: Object.freeze([...used].sort((a, b) => a - b)),
+      result: results[0]!, expressions: Object.freeze(expressions), checked: occurrences,
+      call: Object.freeze({
+        import: i,
+        arguments: Object.freeze(callArgs),
+        sources: Object.freeze(mapped),
+        selected: Object.freeze(positions),
+        labels: Object.freeze(positions.map((p) => iface.ports[p]!.name)),
+        results: Object.freeze(results),
+      }),
     }) satisfies Instruction;
   }
 
@@ -600,29 +940,340 @@ function checkTree(
     if (outputIndex.has(label)) throw new Fault(site);
     const type = typeOf(typeItem);
     if (type === null || type.kind !== "set") throw new Fault(site);
-    const link = operand(x, site, earlier);
+    const link = operand(x, site);
     if (!linkType(link).matches(emptyOf(type), vm)) throw new Fault(site);
     outputIndex.set(label, o);
     out.push(Object.freeze({ name: label, type, operand: link }));
   }
 
-  return Object.freeze({
-    bytes: owned,
-    pin: hashOnce(owned, meter),
-    parameters: Object.freeze(parameters),
-    slot,
-    instructions: Object.freeze(checked),
-    outputs: Object.freeze(out),
-    parameterIndex,
-    outputIndex,
-    valueParameters: Object.freeze(valueParameters),
-  });
+  return {
+    state: Object.freeze({
+      bytes: owned,
+      pin: knownPin ?? hashOnce(owned, meter),
+      parameters: Object.freeze(parameters),
+      slot,
+      imports: Object.freeze(importDecls),
+      instructions: Object.freeze(checked),
+      outputs: Object.freeze(out),
+      parameterIndex,
+      outputIndex,
+      valueParameters: Object.freeze(valueParameters),
+    }),
+    targets,
+  };
 }
 
 /** The program pin: SHA-256 of exactly the accepted octets, once. */
 function hashOnce(bytes: Uint8Array, meter: ProgramWork): Uint8Array {
   Work.hash(ProgramWork.budget(meter), bytes.length);
   return sha256(bytes);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Resolving a root pin against a supplied table (11 §6, 09 §4 phases 1 and 2)
+
+/** One reached pin: no resolution, or the single matching item, framed once and decoded once. */
+interface Resolved {
+  readonly pin: Uint8Array;
+  readonly status: "missing" | "nonunique" | "mismatched" | "matching";
+  readonly bytes: Uint8Array | null;
+  /** Framing outcome and tree, filled by the first pass. */
+  encoded: boolean;
+  tree: ReturnType<typeof decodeTree> | null;
+  /** The child interface octets, extracted once on the first edge that compares it, or null when it has none. */
+  iface: readonly Uint8Array[] | null | undefined;
+  /** The checked body index, or -1 before its first structural visit. */
+  body: number;
+  active: boolean;
+}
+
+class EncodingFault {}
+
+/** Own entries of a host array, each read once. A hole or inherited entry throws TypeError. */
+function hostArray(array: unknown, what: string): { readonly n: number; readonly get: (i: number) => unknown } {
+  if (!Array.isArray(array)) throw new TypeError(`${what} must be an array`);
+  const n = arrayLength(array);
+  return {
+    n,
+    get(i: number) {
+      if (!Object.hasOwn(array, i)) throw new TypeError(`${what} has a missing entry`);
+      return array[i];
+    },
+  };
+}
+
+/**
+ * Resolve a root pin against a supplied table, then check the closure. `lookup` is called once
+ * per reached pin, on a fresh copy of the pin, and returns the candidate views for that pin. Only
+ * tests supply `pinOf` for a symbolic experiment: it replaces SHA-256 when matching candidates,
+ * and such a resolution never returns a graph.
+ */
+function resolve(
+  rootPin: unknown,
+  lookup: unknown,
+  meter: unknown,
+  limits: ProgramLimits,
+  pinOf: ((bytes: Uint8Array) => Uint8Array) | null,
+): ResolveProgramResult | { readonly ok: true; readonly graph: null } {
+  if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
+  if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
+  if (!isUint8Array(rootPin) || Reflect.get(Uint8Array.prototype, "length", rootPin) !== 32) throw new TypeError("the root pin is a 32-octet Uint8Array");
+  if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
+  // Snapshot the root pin before any callback.
+  const root = new Uint8Array(new Uint8Array(Reflect.get(Uint8Array.prototype, "buffer", rootPin), Reflect.get(Uint8Array.prototype, "byteOffset", rootPin), 32));
+  ProgramWork.resolution(meter);
+  const work = ProgramWork.budget(meter);
+  const table = new Map<string, Resolved>();
+  let views = 0;
+  let supplied = 0;
+  let framedItems = 0;
+  const key = (pin: Uint8Array) => Buffer.from(pin.buffer, pin.byteOffset, 32).toString("latin1");
+
+  /** One lookup per distinct pin, missing ones included. Counts before entries, extents before copies. */
+  const fetch = (pin: Uint8Array): Resolved => {
+    const k = key(pin);
+    const known = table.get(k);
+    if (known !== undefined) return known;
+    if (table.size >= limits.lookups) throw new ExecutionLimit(`a resolution exceeds ${limits.lookups} pin lookups`);
+    ProgramWork.lookup(meter);
+    const answer: unknown = Reflect.apply(lookup as (pin: Uint8Array) => unknown, undefined, [pin.slice()]);
+    const entries = hostArray(answer, "a lookup answer");
+    if (entries.n > limits.views - views) throw new ExecutionLimit(`a resolution exceeds ${limits.views} candidate views`);
+    views += entries.n;
+    const copies: Uint8Array[] = [];
+    for (let i = 0; i < entries.n; i += 1) {
+      const view = entries.get(i);
+      if (!isUint8Array(view)) throw new TypeError("a candidate is a Uint8Array");
+      const length: number = Reflect.get(Uint8Array.prototype, "length", view);
+      if (length > limits.supplied - supplied) throw new ExecutionLimit(`a resolution exceeds ${limits.supplied} supplied octets`);
+      supplied += length;
+      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", view);
+      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", view);
+      copies.push(new Uint8Array(new Uint8Array(buffer, offset, length)));
+      Work.copy(work, length);
+      ProgramWork.view(meter, length);
+    }
+    // Collapse equal copies; any unequal pair leaves the pin nonunique. Never pick a winner.
+    let status: Resolved["status"] = copies.length === 0 ? "missing" : "matching";
+    for (let i = 1; i < copies.length && status === "matching"; i += 1) {
+      const a = copies[0]!;
+      const b = copies[i]!;
+      if (a.length !== b.length || compareBytes(a, b, work) !== 0) status = "nonunique";
+    }
+    if (status === "matching") {
+      const bytes = copies[0]!;
+      let digest: Uint8Array;
+      if (pinOf === null) {
+        Work.hash(work, bytes.length);
+        digest = sha256(bytes);
+      } else {
+        digest = pinOf(bytes.slice());
+      }
+      if (digest.length !== 32 || compareBytes(digest, pin, work) !== 0) status = "mismatched";
+    }
+    const entry: Resolved = {
+      pin, status, bytes: status === "matching" ? copies[0]! : null,
+      encoded: false, tree: null, iface: undefined, body: -1, active: false,
+    };
+    table.set(k, entry);
+    return entry;
+  };
+
+  // Pass 1: frame every uniquely matching reachable item, finding imports structurally, then
+  // judge each profile. Descend only through supported prefixes, each pin once, in import order.
+  let profileSite: Site | null = null;
+  const visited = new Set<string>();
+  const trail: number[] = [];
+  const visit = (pin: Uint8Array): void => {
+    const entry = fetch(pin);
+    if (entry.status !== "matching") return;
+    const bytes = entry.bytes!;
+    if (bytes.length > limits.octets) throw new ExecutionLimit(`a program exceeds ${limits.octets} octets`);
+    const before = Work.itemCount(work);
+    const ok = framed(bytes, work);
+    const items = Work.itemCount(work) - before;
+    if (!ok) throw new EncodingFault();
+    if (items > limits.items) throw new ExecutionLimit(`a program exceeds ${limits.items} framed items`);
+    if (items > limits.framed - framedItems) throw new ExecutionLimit(`a resolution exceeds ${limits.framed} framed items`);
+    framedItems += items;
+    ProgramWork.framedBody(meter);
+    const tree = decodeTree(bytes);
+    ProgramWork.syntax(meter, tree.items);
+    const top = tree.root;
+    if (!Array.isArray(top) || top.length === 0 || top[0] !== DOMAIN) throw new EncodingFault();
+    entry.encoded = true;
+    entry.tree = tree;
+    if (top.length < 3 || top[1] !== GENERATION || top[2] !== PROFILE) {
+      if (profileSite === null) profileSite = Object.freeze(trail.map((i) => Object.freeze(["imports", i] as const)));
+      return;
+    }
+    const section: unknown = top[5];
+    if (!Array.isArray(section)) return;
+    for (let i = 0; i < section.length; i += 1) {
+      const e: unknown = section[i];
+      // Only the second item of an entry array can supply a pin, whatever the rest of the entry.
+      if (!Array.isArray(e) || e.length < 2 || !isPin(e[1])) continue;
+      const k = key(e[1]);
+      if (visited.has(k)) continue;
+      visited.add(k);
+      trail.push(i);
+      visit(e[1].slice());
+      trail.pop();
+    }
+  };
+  try {
+    visited.add(key(root));
+    visit(root);
+  } catch (error) {
+    if (error instanceof EncodingFault) {
+      ProgramWork.resolutionRefusal(meter);
+      return { ok: false, reason: "invalid-encoding" };
+    }
+    throw error;
+  }
+  if (profileSite !== null) {
+    ProgramWork.resolutionRefusal(meter);
+    return { ok: false, reason: "unsupported", site: profileSite };
+  }
+
+  // Pass 2: structure in declaration order, each body once at its first visit, each edge compared.
+  // A body takes its position when first visited, so the root is 0.
+  const bodies: (Body | null)[] = [];
+  const checkBody = (entry: Resolved): void => {
+    entry.active = true;
+    entry.body = bodies.length;
+    bodies.push(null);
+    const tree = entry.tree!;
+    const resolvedChildren: Resolved[] = [];
+    const hook: ImportHook = {
+      resolve(k, decl) {
+        const child = fetch(decl.pin);
+        ProgramWork.importEdge(meter);
+        if (child.status !== "matching") throw new Fault(at("imports", k));
+        const actual = childInterface(child, work);
+        if (actual === null) throw new Fault(at("imports", k));
+        const parentBytes = entry.bytes!;
+        for (let s = 0; s < 3; s += 1) {
+          const [a, b] = decl.iface.spans[s]!;
+          const x = actual[s]!;
+          // Lengths before octets.
+          if (b - a !== x.length || compareBytes(parentBytes.subarray(a, b), x, work) !== 0) throw new Fault(at("imports", k));
+        }
+        resolvedChildren.push(child);
+        return resolvedChildren.length - 1;
+      },
+      descend(k, target) {
+        const child = resolvedChildren[target]!;
+        // An import naming a program on the active path closes a cycle there.
+        if (child.active) throw new Fault(at("imports", k));
+        // A body checked earlier is not checked again, nor its subgraph expanded.
+        if (child.body >= 0) return;
+        try {
+          checkBody(child);
+        } catch (error) {
+          if (error instanceof Fault) throw new Fault(prefixed("imports", k, error.site));
+          throw error;
+        }
+      },
+    };
+    ProgramWork.bodyChecked(meter);
+    const { state, targets } = checkTree(tree.root as unknown[], entry.bytes!, tree.spans, entry.pin, meter, limits, hook);
+    entry.active = false;
+    const plan = constructPlan(state);
+    bodies[entry.body] = { plan, state, targets: Object.freeze(targets.map((t) => resolvedChildren[t]!.body)) };
+  };
+  try {
+    const top = fetch(root);
+    if (top.status !== "matching") throw new Fault(ROOT);
+    checkBody(top);
+  } catch (error) {
+    if (error instanceof Fault) {
+      ProgramWork.resolutionRefusal(meter);
+      return { ok: false, reason: "invalid-program", site: error.site };
+    }
+    throw error;
+  }
+  if (pinOf !== null) return { ok: true, graph: null };
+  const sealedBodies = bodies.map((b) => Object.freeze(b!));
+  ProgramWork.resolved(meter, sealedBodies.length);
+  return { ok: true, graph: constructGraph(Object.freeze({ bodies: Object.freeze(sealedBodies) })) };
+}
+
+/**
+ * The actual interface of a child, extracted once per body: its parameter and slot sections and
+ * the [name, type] of each output, or null when a section is not an array or an entry lacks the
+ * exact form of 11 §1. An output whose operand is malformed but well shaped still has a port.
+ */
+function childInterface(entry: Resolved, work: Work): readonly Uint8Array[] | null {
+  if (entry.iface !== undefined) return entry.iface;
+  const { root, spans } = entry.tree!;
+  const bytes = entry.bytes!;
+  const top = root as unknown[];
+  const none = (): null => {
+    entry.iface = null;
+    return null;
+  };
+  if (top.length < 8) return none();
+  const [ps, ss, os] = [top[3], top[4], top[7]];
+  if (!Array.isArray(ps) || !Array.isArray(ss) || !Array.isArray(os)) return none();
+  for (const e of ps) if (!Array.isArray(e) || e.length !== 3) return none();
+  for (const e of ss) if (!Array.isArray(e) || e.length !== 2) return none();
+  for (const e of os) if (!Array.isArray(e) || e.length !== 3) return none();
+  const section = (x: object) => {
+    const [a, b] = spans.get(x)!;
+    return bytes.subarray(a, b);
+  };
+  // Each port is [name, type]: a two-item array header and the first two items of the output.
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  const head = arrayHead(os.length);
+  parts.push(head);
+  length += head.length;
+  for (const e of os) {
+    const [a] = spans.get(e as object)!;
+    const first = a + 1; // a three-item array has a one-octet header
+    const end = itemEnd(bytes, itemEnd(bytes, first)!)!;
+    parts.push(Uint8Array.of(0x82), bytes.subarray(first, end));
+    length += 1 + end - first;
+  }
+  const ports = new Uint8Array(length);
+  let o = 0;
+  for (const p of parts) {
+    ports.set(p, o);
+    o += p.length;
+  }
+  Work.copy(work, length);
+  entry.iface = Object.freeze([section(ps), section(ss), ports]);
+  return entry.iface;
+}
+
+/** The canonical head of a definite array of n items (02 §1). */
+function arrayHead(n: number): Uint8Array {
+  if (n < 24) return Uint8Array.of(0x80 | n);
+  if (n < 0x100) return Uint8Array.of(0x98, n);
+  if (n < 0x10000) return Uint8Array.of(0x99, n >> 8, n & 0xff);
+  return Uint8Array.of(0x9a, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff);
+}
+
+export function resolveProgramWith(rootPin: unknown, lookup: unknown, meter: unknown, limits: ProgramLimits): ResolveProgramResult {
+  const r = resolve(rootPin, lookup, meter, limits, null);
+  if (r.ok && r.graph === null) throw new Error("a nonsymbolic resolution returns its graph");
+  return r as ResolveProgramResult;
+}
+
+/**
+ * A resolution experiment of the tests only: `pinOf` stands in for SHA-256 when matching, so
+ * symbolic pins can form an import cycle. It returns the outcome and never a graph.
+ */
+export function resolveSymbolic(
+  rootPin: unknown,
+  lookup: unknown,
+  pinOf: (bytes: Uint8Array) => Uint8Array,
+  meter: unknown = new ProgramWork(),
+): { readonly ok: true } | { readonly ok: false; readonly reason: "invalid-encoding" } | { readonly ok: false; readonly reason: "unsupported" | "invalid-program"; readonly site: Site } {
+  if (typeof pinOf !== "function") throw new TypeError("a symbolic resolution needs a pin function");
+  const r = resolve(rootPin, lookup, meter, PROGRAM_LIMITS, pinOf);
+  return r.ok ? { ok: true } : r;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -672,10 +1323,23 @@ export function runSymbolic(
   columns: unknown,
   label: (ref: Uint8Array) => Uint8Array,
   meter: unknown = new ProgramWork(),
-): { readonly ok: true } | { readonly ok: false; readonly reason: "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site } {
+): { readonly ok: true } | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site } {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
   const r = execute(plan, args, selection, clock, columns, meter, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
   return r.ok ? { ok: true } : r;
+}
+
+/** One call instance being prepared: its body, demand marks, children and the origin of each relation parameter. */
+interface Prepared {
+  readonly body: number;
+  readonly parent: number;
+  readonly call: number;
+  readonly path: readonly number[];
+  readonly requested: readonly number[];
+  readonly marked: Uint8Array;
+  readonly children: number[];
+  /** For each parameter: the root relation parameter it forwards unchanged, or -1. */
+  readonly origins: Int32Array;
 }
 
 function execute(
@@ -691,7 +1355,15 @@ function execute(
 ): RunProgramResult | { readonly ok: true; readonly run: null } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
-  const s = openPlan(plan);
+  const graph = openGraph(plan);
+  let bodies: readonly Body[];
+  if (graph !== null) {
+    bodies = graph.bodies;
+  } else {
+    const s = openPlan(plan);
+    bodies = [{ plan: plan as ProgramPlan, state: s, targets: [] }];
+  }
+  const s = bodies[0]!.state;
   ProgramWork.run(meter);
   if (clock !== null && typeof clock !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
@@ -719,10 +1391,13 @@ function execute(
   const width = arrayLength(columns);
   if (width > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`the columns exceed ${MAX_SEQUENCE_COLUMNS} entries`);
 
-  const refuse = (reason: "invalid-binding" | "identity-conflict" | "incomplete", site: Site): RunProgramResult => {
+  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete", site: Site): RunProgramResult => {
     ProgramWork.runRefusal(meter);
     return { ok: false, reason, site };
   };
+
+  // A standalone plan with imports has no resolved children: as with every child missing.
+  if (graph === null && s.imports.length > 0) return refuse("invalid-program", at("imports", 0));
 
   // Binding in 09 §4 order: the root, then each parameter in declaration order, then the slot.
   const selected = new Uint8Array(s.outputs.length);
@@ -749,38 +1424,85 @@ function execute(
     if (counts[i] !== 1 || !s.parameters[i]!.checked.matches(bound[i]!, ProgramWork.valueMeter(meter))) return refuse("invalid-binding", at("parameters", i));
   }
   if (s.slot !== null && width === 0) return refuse("invalid-binding", at("slots", 0));
-  const values = bound as Value[];
+  const rootArgs = bound as Value[];
 
-  // Demand: back from the selected outputs through every relation operand, each producer once.
-  const n = s.instructions.length;
-  const marked = new Uint8Array(n);
-  const selectedOutputs: number[] = [];
-  for (let o = 0; o < s.outputs.length; o += 1) {
-    if (selected[o] !== 1) continue;
-    selectedOutputs.push(o);
-    const link = s.outputs[o]!.operand;
-    ProgramWork.edge(meter);
-    if (link.kind === "instruction") marked[link.instruction] = 1;
-  }
-  for (let k = n - 1; k >= 0; k -= 1) {
-    if (marked[k] !== 1) continue;
-    ProgramWork.mark(meter);
-    for (const link of s.instructions[k]!.operands) {
+  // Bound expansion before allocating any instance: add child sizes per call, saturating.
+  const ceiling = limits.instances;
+  const sizes = new Int32Array(bodies.length).fill(-1);
+  const size = (b: number): number => {
+    const known = sizes[b]!;
+    if (known >= 0) return known;
+    const body = bodies[b]!;
+    let n = 1;
+    for (const ins of body.state.instructions) {
+      if (ins.call === null) continue;
+      n = Math.min(ceiling + 1, n + size(body.targets[ins.call.import]!));
+    }
+    sizes[b] = n;
+    return n;
+  };
+  const declared = size(0);
+  ProgramWork.declaredInstances(meter, declared);
+  if (declared > ceiling) throw new ExecutionLimit(`a run exceeds ${ceiling} call instances`);
+
+  // Demand per instance, back from its requested outputs: the root's selection or the call's
+  // selected ports. A demanded call demands every argument producer and all its selected ports.
+  const prepared: Prepared[] = [];
+  const instantiate = (b: number, parent: number, call: number, path: readonly number[], requested: readonly number[], origins: Int32Array): number => {
+    const id = prepared.length;
+    const st = bodies[b]!.state;
+    const n = st.instructions.length;
+    const marked = new Uint8Array(n);
+    const children: number[] = new Array(n).fill(-1);
+    prepared.push({ body: b, parent, call, path, requested, marked, children, origins });
+    for (const o of requested) {
+      const link = st.outputs[o]!.operand;
       ProgramWork.edge(meter);
       if (link.kind === "instruction") marked[link.instruction] = 1;
     }
-  }
+    for (let k = n - 1; k >= 0; k -= 1) {
+      if (marked[k] !== 1) continue;
+      ProgramWork.mark(meter);
+      for (const link of st.instructions[k]!.operands) {
+        ProgramWork.edge(meter);
+        if (link.kind === "instruction") marked[link.instruction] = 1;
+      }
+    }
+    for (let k = 0; k < n; k += 1) {
+      const c = st.instructions[k]!.call;
+      if (marked[k] !== 1 || c === null) continue;
+      const target = bodies[b]!.targets[c.import]!;
+      const childOrigins = new Int32Array(c.arguments.length).fill(-1);
+      c.arguments.forEach((a, j) => {
+        if (a.link !== null && a.link.kind === "parameter") childOrigins[j] = origins[a.link.parameter]!;
+      });
+      children[k] = instantiate(target, id, k, Object.freeze([...path, k]), c.selected, childOrigins);
+    }
+    return id;
+  };
+  const rootOrigins = new Int32Array(s.parameters.length).fill(-1);
+  s.parameters.forEach((p, i) => {
+    if (p.kind === "relation") rootOrigins[i] = i;
+  });
+  const requestedRoot: number[] = [];
+  for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) requestedRoot.push(o);
+  instantiate(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot), rootOrigins);
+  ProgramWork.instances(meter, prepared.length);
 
-  // The demanded reads, each over the whole slot in order. The logical uses of a read on parameter
-  // keys are known now; a read on computed keys reserves its own when reached.
+  // The demanded reads of every instance, each over the whole slot in order. The logical uses of
+  // a read on keys forwarded unchanged from a root argument are known now; a read on computed
+  // keys, an instruction's or a call's port, reserves its own when reached.
   let demandedReads = 0;
   let known = 0;
-  for (let k = 0; k < n; k += 1) {
-    const ins = s.instructions[k]!;
-    if (marked[k] !== 1 || ins.operation !== "read") continue;
-    demandedReads += 1;
-    const link = ins.operands[0]!;
-    if (link.kind === "parameter") known += setSize(values[link.parameter]!) * width;
+  for (const p of prepared) {
+    const st = bodies[p.body]!.state;
+    for (let k = 0; k < st.instructions.length; k += 1) {
+      const ins = st.instructions[k]!;
+      if (p.marked[k] !== 1 || ins.operation !== "read") continue;
+      demandedReads += 1;
+      const link = ins.operands[0]!;
+      if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) known += setSize(rootArgs[p.origins[link.parameter]!]!) * width;
+    }
   }
   // The width is already fixed. Let the preflight snapshot each column completely before a
   // getter for the next entry can change its coordinates or routes.
@@ -794,71 +1516,159 @@ function execute(
   const dm = ProgramWork.demandMeter(meter);
   const session = beginSequence(programKey, clock as bigint | null, slotColumns, demandedReads, known, dm, label, sequenceLimits);
 
-  // Each marked instruction once, in declaration order, on the actual checked results.
-  const runs: (InstructionRun | null)[] = new Array(n).fill(null);
-  const stepInstructions: number[] = [];
-  const valueOf = (link: OperandLink): Value =>
-    link.kind === "parameter" ? values[link.parameter]! : runs[link.instruction]!.value;
+  // Run-wide totals, local to this run even on a shared meter.
+  let rows = 0;
+  let occurrences = 0;
+  const chargeRows = (n: number) => {
+    ProgramWork.operandRows(meter, n);
+    if (n > limits.operandRows - rows) throw new ExecutionLimit(`a run exceeds ${limits.operandRows} operand rows`);
+    rows += n;
+  };
+  const chargeOccurrences = (n: number) => {
+    if (n > limits.occurrences - occurrences) throw new ExecutionLimit(`a run exceeds ${limits.occurrences} executed expression occurrences`);
+    occurrences += n;
+  };
+
   const xm = ProgramWork.expressionMeter(meter);
-  const valueBindings = (): (readonly [string, Value])[] => s.valueParameters.map((i) => [s.parameters[i]!.name, values[i]!] as const);
-  for (let k = 0; k < n; k += 1) {
-    const ins = s.instructions[k]!;
-    if (marked[k] !== 1) continue;
-    if (ins.operation === "read") {
-      const link = ins.operands[0]!;
-      ProgramWork.steps(meter, 1);
-      const stepped = session.step(ins.index!, valueOf(link), link.kind === "parameter");
-      if (!stepped.ok) return refuse(stepped.reason, at("instructions", k));
-      const t = stepInstructions.length;
-      stepInstructions.push(k);
-      const f = stepped.step;
-      const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, dm);
-      ProgramWork.assembly(meter);
-      if (!assembled.ok) return refuse("incomplete", at("instructions", k));
+  const instances: (InstanceState | null)[] = new Array(prepared.length).fill(null);
+  const steps: (readonly [number, number])[] = [];
+  type Failure = { readonly reason: "identity-conflict" | "incomplete"; readonly site: Site };
+
+  /** Each marked instruction once, in declaration order, a call evaluated in place. */
+  const run = (id: number, values: readonly Value[]): Failure | null => {
+    const p = prepared[id]!;
+    const body = bodies[p.body]!;
+    const st = body.state;
+    const n = st.instructions.length;
+    const runs: (InstructionRun | null)[] = new Array(n).fill(null);
+    const valueOf = (link: Link): Value => {
+      if (link.kind === "parameter") return values[link.parameter]!;
+      const r = runs[link.instruction]!;
+      return r.ports === null ? r.value! : r.ports[link.port]!;
+    };
+    const valueBindings = (): (readonly [string, Value])[] => st.valueParameters.map((i) => [st.parameters[i]!.name, values[i]!] as const);
+    for (let k = 0; k < n; k += 1) {
+      const ins = st.instructions[k]!;
+      if (p.marked[k] !== 1) continue;
+      if (ins.operation === "read") {
+        const link = ins.operands[0]!;
+        const keys = valueOf(link);
+        chargeRows(setSize(keys));
+        ProgramWork.steps(meter, 1);
+        const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
+        const stepped = session.step(ins.index!, keys, forwarded);
+        if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+        const t = steps.length;
+        steps.push(Object.freeze([id, k] as const));
+        const f = stepped.step;
+        const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, dm);
+        ProgramWork.assembly(meter);
+        if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
+        ProgramWork.execute(meter);
+        runs[k] = Object.freeze({
+          value: strictValue(assembled.read), read: assembled.read, step: t, operation: null, values: null,
+          child: -1, arguments: null, ports: null, executed: 0,
+        });
+        continue;
+      }
+      if (ins.operation === "call") {
+        const c = ins.call!;
+        let relations = 0;
+        for (const link of ins.operands) relations += setSize(valueOf(link));
+        chargeRows(relations);
+        // Value arguments once each, in order, before the child runs.
+        let spent = 0;
+        const bound: Value[] = [];
+        for (const a of c.arguments) {
+          if (a.link !== null) {
+            ProgramWork.relationArgument(meter);
+            bound.push(valueOf(a.link));
+            continue;
+          }
+          const start = ExpressionWork.executedCount(xm);
+          const r = runExpression(a.expression!, undefined, valueBindings(), xm);
+          if (!r.ok) throw new Error("a checked argument refused its checked bindings");
+          const used = ExpressionWork.executedCount(xm) - start;
+          chargeOccurrences(used);
+          spent += used;
+          ProgramWork.valueArgument(meter);
+          bound.push(r.value);
+        }
+        const child = p.children[k]!;
+        const failed = run(child, bound);
+        if (failed !== null) return { reason: failed.reason, site: prefixed("instructions", k, failed.site) };
+        const results = instances[child]!.results;
+        ProgramWork.execute(meter);
+        runs[k] = Object.freeze({
+          value: null, read: null, step: null, operation: null, values: null,
+          child, arguments: Object.freeze(bound), ports: Object.freeze(results.map((x) => x.value)), executed: spent,
+        });
+        continue;
+      }
+      const start = ExpressionWork.executedCount(xm);
+      if (ins.operation === "values") {
+        const ran = runValues(ins.checkedValues!, valueBindings(), xm);
+        if (!ran.ok) throw new Error("a checked values item refused its checked bindings");
+        const used = ExpressionWork.executedCount(xm) - start;
+        chargeOccurrences(used);
+        ProgramWork.execute(meter);
+        runs[k] = Object.freeze({
+          value: ran.run.result, read: null, step: null, operation: null, values: ran.run, child: -1, arguments: null, ports: null, executed: used,
+        });
+        continue;
+      }
+      let operandRows = 0;
+      for (const link of ins.operands) operandRows += setSize(valueOf(link));
+      chargeRows(operandRows);
+      const bindings = valueBindings();
+      const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
+      const count = self ? 1 : ins.operands.length;
+      for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
+      const ran = runOperation(ins.checkedOperation!, bindings, xm);
+      if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
+      const used = ExpressionWork.executedCount(xm) - start;
+      chargeOccurrences(used);
       ProgramWork.execute(meter);
-      runs[k] = Object.freeze({ value: strictValue(assembled.read), read: assembled.read, step: t, operation: null, values: null, executed: 0 });
-      continue;
+      runs[k] = Object.freeze({
+        value: ran.run.result, read: null, step: null, operation: ran.run, values: null, child: -1, arguments: null, ports: null, executed: used,
+      });
     }
-    const start = ExpressionWork.executedCount(xm);
-    if (ins.operation === "values") {
-      const ran = runValues(ins.checkedValues!, valueBindings(), xm);
-      if (!ran.ok) throw new Error("a checked values item refused its checked bindings");
-      ProgramWork.execute(meter);
-      runs[k] = Object.freeze({ value: ran.run.result, read: null, step: null, operation: null, values: ran.run, executed: ExpressionWork.executedCount(xm) - start });
-      continue;
-    }
-    const bindings = valueBindings();
-    const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
-    const count = self ? 1 : ins.operands.length;
-    for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
-    const ran = runOperation(ins.checkedOperation!, bindings, xm);
-    if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
-    ProgramWork.execute(meter);
-    runs[k] = Object.freeze({ value: ran.run.result, read: null, step: null, operation: ran.run, values: null, executed: ExpressionWork.executedCount(xm) - start });
-  }
+    const results = p.requested.map((o) => Object.freeze({ label: st.outputs[o]!.name, output: o, value: valueOf(st.outputs[o]!.operand) }));
+    ProgramWork.executedInstance(meter);
+    instances[id] = Object.freeze({
+      body: p.body, plan: body.plan, state: st, parent: p.parent, call: p.call, path: p.path,
+      arguments: Object.freeze(values.slice()), requested: p.requested, instructions: Object.freeze(runs),
+      children: Object.freeze(p.children.slice()), results: Object.freeze(results),
+    });
+    return null;
+  };
+  const failed = run(0, rootArgs);
+  if (failed !== null) return refuse(failed.reason, failed.site);
   // Never return a handle from a symbolic experiment.
   if (label !== null) return { ok: true, run: null };
   const sequence = session.seal();
 
-  const results = selectedOutputs.map((o) => {
-    const value = valueOf(s.outputs[o]!.operand);
-    ProgramWork.result(meter, setSize(value));
-    return Object.freeze({ label: s.outputs[o]!.name, output: o, value });
-  });
+  const sealed = instances as InstanceState[];
+  for (const x of sealed[0]!.results) ProgramWork.result(meter, setSize(x.value));
   let links = 0;
-  for (let k = 0; k < n; k += 1) if (runs[k] !== null) links += 1 + s.instructions[k]!.operands.length;
-  ProgramWork.retain(meter, links + stepInstructions.length + results.length);
+  for (const inst of sealed) {
+    for (let k = 0; k < inst.instructions.length; k += 1) {
+      const r = inst.instructions[k];
+      if (r === null || r === undefined) continue;
+      const ins = inst.state.instructions[k]!;
+      links += 1 + ins.operands.length + (ins.call === null ? 0 : 1 + ins.call.arguments.length);
+    }
+    links += inst.results.length + (inst.parent >= 0 ? 1 : 0);
+  }
+  ProgramWork.retain(meter, links + steps.length);
   return {
     ok: true,
     run: constructRun(Object.freeze({
-      plan: plan as ProgramPlan,
-      state: s,
-      arguments: Object.freeze(values.slice()),
-      selected: Object.freeze(selectedOutputs),
-      instructions: Object.freeze(runs),
+      plan: bodies[0]!.plan,
+      graph: graph === null ? null : (plan as ProgramGraph),
+      instances: Object.freeze(sealed),
       sequence,
-      stepInstructions: Object.freeze(stepInstructions),
-      results: Object.freeze(results),
+      steps: Object.freeze(steps),
     })),
   };
 }
@@ -890,7 +1700,7 @@ function copyType(t: ValueType): ValueType {
   }
 }
 
-const copyLink = (l: OperandLink): OperandLink =>
+const copyLink = (l: Link): OperandLink =>
   l.kind === "parameter" ? { kind: "parameter", parameter: l.parameter } : { kind: "instruction", instruction: l.instruction, label: l.label };
 
 /** A fresh copy of the exact accepted octets. */
@@ -920,9 +1730,47 @@ export function programInterface(plan: Plan): ProgramInterface {
 }
 
 /** The number of declarations in each section. */
-export function programCounts(plan: Plan): { parameters: number; slots: number; instructions: number; outputs: number } {
+export function programCounts(plan: Plan): { parameters: number; slots: number; imports: number; instructions: number; outputs: number } {
   const s = openPlan(plan);
-  return { parameters: s.parameters.length, slots: s.slot === null ? 0 : 1, instructions: s.instructions.length, outputs: s.outputs.length };
+  return {
+    parameters: s.parameters.length, slots: s.slot === null ? 0 : 1, imports: s.imports.length,
+    instructions: s.instructions.length, outputs: s.outputs.length,
+  };
+}
+
+export interface ImportFields {
+  readonly name: string;
+  /** A fresh copy of the pinned 32 octets. */
+  readonly pin: Uint8Array;
+  /** The expected interface written into the import. */
+  readonly parameters: { readonly name: string; readonly kind: ParameterKind; readonly type: ValueType }[];
+  readonly slots: { readonly name: string; readonly mode: "indexed" | "batch" }[];
+  readonly ports: { readonly name: string; readonly type: ValueType }[];
+}
+
+/** One import by declaration position, with its expected interface. Fresh copies. */
+export function programImport(plan: Plan, k: number): ImportFields {
+  const s = openPlan(plan);
+  const d = s.imports[position(k, s.imports.length, "an import")]!;
+  return {
+    name: d.name,
+    pin: d.pin.slice(),
+    parameters: d.iface.parameters.map((p) => ({ name: p.name, kind: p.kind, type: copyType(p.type) })),
+    slots: d.iface.slots.map((x) => ({ name: x.name, mode: x.mode })),
+    ports: d.iface.ports.map((p) => ({ name: p.name, type: copyType(p.type) })),
+  };
+}
+
+export interface CallFieldsView {
+  /** The import's declaration position. */
+  readonly import: number;
+  /** In the imported parameter order: a relation operand, or a value expression's span at [2,i,2]. */
+  readonly arguments: { readonly name: string; readonly kind: ParameterKind; readonly operand: OperandLink | null; readonly expression: ExpressionSpan | null; readonly parameters: number[] }[];
+  /** [child slot, caller slot] in the imported slot order. */
+  readonly sources: [string, string][];
+  /** The selected labels in port order and their exact types. */
+  readonly labels: string[];
+  readonly results: ValueType[];
 }
 
 export interface InstructionFields {
@@ -934,22 +1782,25 @@ export interface InstructionFields {
   readonly mode: MatchMode | null;
   /** A read's slot position, otherwise null. */
   readonly slot: number | null;
-  /** Relation operands in operand order; a self match lists the same operand twice. */
+  /** Relation operands in operand order; a self match lists the same operand twice; a call its relation arguments. */
   readonly operands: OperandLink[];
   /** The positions of the value parameters the instruction reads, ascending. */
   readonly parameters: number[];
-  /** The exact result type of its rows. */
+  /** The exact result type of its rows, or of a call's first selected label. */
   readonly result: ValueType;
   /** Each expression's array path from the operation item and its octets in the program bytes. */
   readonly expressions: ExpressionSpan[];
   /** Expression occurrences checked. */
   readonly checked: number;
+  /** A call's import, arguments, sources and selection, otherwise null. */
+  readonly call: CallFieldsView | null;
 }
 
 /** One instruction by declaration position. */
 export function programInstruction(plan: Plan, instruction: number): InstructionFields {
   const s = openPlan(plan);
   const ins = s.instructions[position(instruction, s.instructions.length, "an instruction")]!;
+  const c = ins.call;
   return {
     name: ins.name,
     operation: ins.operation,
@@ -961,6 +1812,16 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
     result: ins.result.inspect(),
     expressions: ins.expressions.map((e) => ({ path: e.path.slice(), start: e.start, end: e.end })),
     checked: ins.checked,
+    call: c === null ? null : {
+      import: c.import,
+      arguments: c.arguments.map((a) => ({
+        name: a.name, kind: a.kind, operand: a.link === null ? null : copyLink(a.link),
+        expression: a.span === null ? null : { path: a.span.path.slice(), start: a.span.start, end: a.span.end }, parameters: a.parameters.slice(),
+      })),
+      sources: c.sources.map((x) => [x.child, s.slot!.name]),
+      labels: c.labels.slice(),
+      results: c.results.map((t) => t.inspect()),
+    },
   };
 }
 
@@ -972,23 +1833,56 @@ export function programOutput(plan: Plan, output: number): { readonly name: stri
 }
 
 // ---------------------------------------------------------------------------------------------
+// The graph
+
+const graphState = (graph: unknown): GraphState => {
+  const g = openGraph(graph);
+  if (g === null) throw new TypeError("expected a ProgramGraph from resolveProgram");
+  return g;
+};
+
+/** The number of distinct checked bodies, the root first. */
+export function graphPrograms(graph: ProgramGraph): number {
+  return graphState(graph).bodies.length;
+}
+
+/** One checked body by its position in order of first visit; 0 is the root. */
+export function graphProgram(graph: ProgramGraph, body: number): ProgramPlan {
+  const g = graphState(graph);
+  return g.bodies[position(body, g.bodies.length, "a body")]!.plan;
+}
+
+/** The body an import of a body resolved to. */
+export function graphImport(graph: ProgramGraph, body: number, k: number): number {
+  const g = graphState(graph);
+  const b = g.bodies[position(body, g.bodies.length, "a body")]!;
+  return b.targets[position(k, b.targets.length, "an import")]!;
+}
+
+// ---------------------------------------------------------------------------------------------
 // The run
 
-/** The plan the run used. */
+/** The plan the run used: the root program. */
 export function runPlan(run: Run): Plan {
   return openRun(run).plan;
 }
 
-/** The bound argument at a parameter position. */
+/** The resolved graph the run used, or null for a standalone plan. */
+export function runGraph(run: Run): ProgramGraph | null {
+  return openRun(run).graph;
+}
+
+const rootOf = (run: Run) => openRun(run).instances[0]!;
+
+/** The bound argument at a parameter position of the root. */
 export function runArgument(run: Run, parameter: number): Value {
-  const r = openRun(run);
+  const r = rootOf(run);
   return r.arguments[position(parameter, r.arguments.length, "a parameter")]!;
 }
 
 /** The selected labels in declaration order. */
 export function runSelection(run: Run): string[] {
-  const r = openRun(run);
-  return r.selected.map((o) => r.state.outputs[o]!.name);
+  return rootOf(run).results.map((x) => x.label);
 }
 
 export interface RunResult {
@@ -1000,12 +1894,12 @@ export interface RunResult {
 
 /** The selected results in declaration order, each with its label and output position. */
 export function runResults(run: Run): RunResult[] {
-  return openRun(run).results.map((x) => ({ label: x.label, output: x.output, value: x.value }));
+  return rootOf(run).results.map((x) => ({ label: x.label, output: x.output, value: x.value }));
 }
 
 /** One result by its zero-based index in runResults. */
 export function runResult(run: Run, index: number): RunResult {
-  const r = openRun(run);
+  const r = rootOf(run);
   const x = r.results[position(index, r.results.length, "a result")]!;
   return { label: x.label, output: x.output, value: x.value };
 }
@@ -1026,22 +1920,73 @@ export type InstructionRunFields =
     readonly occurrences: number;
   };
 
-/** One instruction by declaration position: skipped, or executed with its Value and evidence. */
-export function runInstruction(run: Run, instruction: number): InstructionRunFields {
-  const r = openRun(run);
-  const x = r.instructions[position(instruction, r.instructions.length, "an instruction")];
-  if (x === null || x === undefined) return { executed: false };
-  return { executed: true, value: x.value, read: x.read, step: x.step, operation: x.operation, values: x.values, occurrences: x.executed };
+export type CallRunFields = {
+  readonly executed: true;
+  /** The child instance this call executed. */
+  readonly child: number;
+  /** The bound arguments in imported parameter order. */
+  readonly arguments: Value[];
+  /** The selected labels in port order and the result of each, including one the caller never uses. */
+  readonly ports: { readonly label: string; readonly value: Value }[];
+  /** Expression occurrences of its value arguments. */
+  readonly occurrences: number;
+};
+
+function instanceOf(r: RunState, instance: unknown): InstanceState {
+  return r.instances[position(instance, r.instances.length, "an instance")]!;
 }
 
-/** The value an operand of an executed instruction received: an argument or an earlier result. */
+function rowsFields(x: InstructionRun): InstructionRunFields {
+  return { executed: true, value: x.value!, read: x.read, step: x.step, operation: x.operation, values: x.values, occurrences: x.executed };
+}
+
+/** One root instruction by declaration position: skipped, or executed with its Value and evidence. A call has no single value: use runCall. */
+export function runInstruction(run: Run, instruction: number): InstructionRunFields {
+  return runInstanceInstruction(run, 0, instruction);
+}
+
+/** One instruction of an instance, other than a call. */
+export function runInstanceInstruction(run: Run, instance: number, instruction: number): InstructionRunFields {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const x = inst.instructions[k];
+  if (x === null || x === undefined) return { executed: false };
+  if (x.ports !== null) throw new RangeError("a call has one result per selected label: use runCall");
+  return rowsFields(x);
+}
+
+/** One call instruction of an instance: skipped, or its child, bound arguments and selected results. */
+export function runCall(run: Run, instance: number, instruction: number): { readonly executed: false } | CallRunFields {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const c = inst.state.instructions[k]!.call;
+  if (c === null) throw new RangeError("the instruction is not a call");
+  const x = inst.instructions[k];
+  if (x === null || x === undefined) return { executed: false };
+  return {
+    executed: true,
+    child: x.child,
+    arguments: x.arguments!.slice(),
+    ports: x.ports!.map((value, i) => ({ label: c.labels[i]!, value })),
+    occurrences: x.executed,
+  };
+}
+
+/** The value an operand of an executed root instruction received: an argument or an earlier result. */
 export function runOperand(run: Run, instruction: number, operand: number): Value {
-  const r = openRun(run);
-  const k = position(instruction, r.instructions.length, "an instruction");
-  if (r.instructions[k] === null) throw new RangeError("the instruction did not run");
-  const links = r.state.instructions[k]!.operands;
+  return runInstanceOperand(run, 0, instruction, operand);
+}
+
+/** The value an operand of an executed instruction of an instance received. */
+export function runInstanceOperand(run: Run, instance: number, instruction: number, operand: number): Value {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  if (inst.instructions[k] === null) throw new RangeError("the instruction did not run");
+  const links = inst.state.instructions[k]!.operands;
   const link = links[position(operand, links.length, "an operand")]!;
-  return link.kind === "parameter" ? r.arguments[link.parameter]! : r.instructions[link.instruction]!.value;
+  if (link.kind === "parameter") return inst.arguments[link.parameter]!;
+  const r = inst.instructions[link.instruction]!;
+  return r.ports === null ? r.value! : r.ports[link.port]!;
 }
 
 /** The passed sequence of strict steps, possibly empty. */
@@ -1049,8 +1994,80 @@ export function runSequence(run: Run): Sequence {
   return openRun(run).sequence;
 }
 
-/** The instruction behind a zero-based sequence step. */
+/** The instruction behind a zero-based sequence step, within its instance. */
 export function runStepInstruction(run: Run, step: number): number {
   const r = openRun(run);
-  return r.stepInstructions[position(step, r.stepInstructions.length, "a step")]!;
+  return r.steps[position(step, r.steps.length, "a step")]![1];
+}
+
+/** The instance behind a zero-based sequence step. */
+export function runStepInstance(run: Run, step: number): number {
+  const r = openRun(run);
+  return r.steps[position(step, r.steps.length, "a step")]![0];
+}
+
+/** The number of executed instances, the root included, numbered in execution order. */
+export function runInstances(run: Run): number {
+  return openRun(run).instances.length;
+}
+
+export interface InstanceFields {
+  /** The checked program of this instance. Instances of one body share it. */
+  readonly plan: ProgramPlan;
+  /** The parent instance and the call instruction there, or null at the root. */
+  readonly parent: number | null;
+  readonly call: number | null;
+  /** The call instruction positions from the root. */
+  readonly path: number[];
+  /** The bound arguments by parameter position. */
+  readonly arguments: Value[];
+  /** [child slot, caller slot] names of the call, in slot order; empty at the root. */
+  readonly sources: [string, string][];
+  /** The requested output labels in declaration order: the root's selection or the call's selected labels. */
+  readonly requested: string[];
+  /** The requested results in declaration order. */
+  readonly results: RunResult[];
+}
+
+/** One executed instance by number. */
+export function runInstance(run: Run, instance: number): InstanceFields {
+  const r = openRun(run);
+  const inst = instanceOf(r, instance);
+  let sources: [string, string][] = [];
+  if (inst.parent >= 0) {
+    const parent = r.instances[inst.parent]!;
+    const c = parent.state.instructions[inst.call]!.call!;
+    sources = c.sources.map((x) => [x.child, parent.state.slot!.name]);
+  }
+  return {
+    plan: inst.plan,
+    parent: inst.parent < 0 ? null : inst.parent,
+    call: inst.call < 0 ? null : inst.call,
+    path: inst.path.slice(),
+    arguments: inst.arguments.slice(),
+    sources,
+    requested: inst.results.map((x) => x.label),
+    results: inst.results.map((x) => ({ label: x.label, output: x.output, value: x.value })),
+  };
+}
+
+/** The child instance of an executed call of an instance. */
+export function runChild(run: Run, instance: number, instruction: number): number {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const child = inst.children[k]!;
+  if (child < 0) throw new RangeError("the instruction is not an executed call");
+  return child;
+}
+
+/** The instance at a path of call instruction positions from the root, walked one call at a time. */
+export function runInstanceAt(run: Run, path: readonly number[]): number {
+  if (!Array.isArray(path)) throw new TypeError("a path is an array of instruction positions");
+  const n = arrayLength(path);
+  let id = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (!Object.hasOwn(path, i)) throw new TypeError("a path has a missing entry");
+    id = runChild(run, id, path[i] as number);
+  }
+  return id;
 }

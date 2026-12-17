@@ -3210,6 +3210,55 @@ export function operationParameters(operation: CheckedOperation, meter: Expressi
   return out;
 }
 
+/**
+ * checkExpression for one value argument of a call in a program (docs/alg2/3-41-calls.md): no
+ * current row, only the caller's value parameters declared, the program's resolvers and whole local
+ * namespace, under the landed standalone allowances of one expression check. Invalid-program, or a
+ * checked expression whose type the caller compares with the formal's.
+ */
+export function checkProgramExpression(
+  syntax: unknown,
+  parameters: readonly ProgramDeclaration[],
+  context: ProgramContext,
+  meter: ExpressionWork,
+): CheckExpressionResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const state = openContext(context);
+  const b = new Build(ExpressionWork.valueMeter(meter));
+  try {
+    const decls = declarations(b, meter, parameters, true);
+    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
+    const c = new Compile(b, meter, undefined, decls);
+    c.context = state;
+    const root = compile(c, syntax, 1);
+    return { ok: true, expression: makeExpression(root, undefined, decls) };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    throw error;
+  }
+}
+
+/** Whether a checked expression has exactly a checked program type, sharing both trees. */
+export function expressionHasType(expression: CheckedExpression, type: ProgramType, meter: ValueWork): boolean {
+  return typeEqual(meter, openExpression(expression).root.ty, openProgramType(type));
+}
+
+/** The distinct value parameter names a checked expression reads, in Text order. */
+export function expressionParameters(expression: CheckedExpression, meter: ExpressionWork): string[] {
+  const x = openExpression(expression);
+  const seen = new Uint8Array(x.decls.names.length);
+  const stack: Node[] = [x.root];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    ExpressionWork.lookup(meter);
+    if (n.op === X_PARAM) seen[n.at] = 1;
+    for (const k of n.kids) stack.push(k);
+  }
+  const out: string[] = [];
+  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(x.decls.names[i]!);
+  return out;
+}
+
 /** The distinct value parameter names a checked values item reads, in Text order. */
 export function valuesParameters(values: CheckedValues, meter: ExpressionWork): string[] {
   const vals = openValues(values);
