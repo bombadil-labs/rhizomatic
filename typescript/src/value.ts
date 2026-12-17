@@ -5080,6 +5080,7 @@ const ROLE_TY = recordTy(["role"], [D_TEXT]);
 const INCOMING_REF_KEY_TY = recordTy(["role", "target"], [D_TEXT, D_TARGET]);
 const KEYS_TY: Ty = Object.freeze({ k: SET, of: INCOMING_REF_KEY_TY });
 const REF_VARIANT = 6;
+const OCCURRENCE_VARIANT = 9;
 
 function setOf(m: ValueWork, value: { readonly type: Ty }, of: Ty): boolean {
   return value.type.k === SET && typeEqual(m, (value.type as { of: Ty }).of, of);
@@ -5099,19 +5100,52 @@ export function seedRefs(seeds: Value, meter: ValueWork): Uint8Array[] {
  * Set is built directly from the checked roles with no sort or validation.
  */
 export function incomingRefKeys(roles: Value, address: Uint8Array, meter: ValueWork): Value {
+  return incomingTargetKeys(roles, address, null, meter);
+}
+
+/**
+ * The incoming keys at one target of a reached Ref (docs/alg2/3-27-parts.md): {role, target} for
+ * each role of a checked Set({role Text}), in role order, with the tagged target Ref(address) for
+ * a null position or Occurrence(address, position) for a position, a nonnegative safe integer.
+ * The target is fixed, so role order is the key order and no sort or validation is needed.
+ */
+export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | null, meter: ValueWork): Value {
   const s = open(roles);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (!setOf(meter, s, ROLE_TY)) throw new TypeError("the roles must be a Set({role Text})");
   if (!isUint8Array(address) || Reflect.get(Uint8Array.prototype, "length", address) !== 32) {
     throw new TypeError("a Ref address is 32 octets");
   }
+  if (position !== null && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0)) {
+    throw new TypeError("a position is a nonnegative safe integer");
+  }
   const input = s.payload as readonly (readonly P[])[];
   // A direct call can exceed the Set limit even though discovery reserves at most 1,024 demands.
   const total = typeNodes(KEYS_TY) + 1 + 3 * input.length;
   resultLimit(total);
-  const target = Object.freeze({ v: REF_VARIANT, p: new Uint8Array(address) });
+  let target: Tgt;
+  if (position === null) {
+    target = Object.freeze({ v: REF_VARIANT, p: new Uint8Array(address) });
+  } else {
+    const z = BigInt(position);
+    const w = width(z);
+    ValueWork.widths(meter, w);
+    const occ: Occ = Object.freeze({ address: new Uint8Array(address), position: Object.freeze({ z, w }) });
+    target = Object.freeze({ v: OCCURRENCE_VARIANT, p: occ });
+  }
   const rows = input.map((row) => Object.freeze<P[]>([row[0]!, target]));
   return resultSet(KEYS_TY, rows, total).result;
+}
+
+/** The single key {ref = Ref(address)} of a pointers request, as a checked Set({ref Ref}). */
+export function pointersKeys(address: Uint8Array, meter: ValueWork): Value {
+  ValueWork.budget(meter); // Check the private brand even though the fixed schema needs no type comparison.
+  if (!isUint8Array(address) || Reflect.get(Uint8Array.prototype, "length", address) !== 32) {
+    throw new TypeError("a Ref address is 32 octets");
+  }
+  const ty: Ty = Object.freeze({ k: SET, of: SEED_TY });
+  const rows = [Object.freeze<P[]>([new Uint8Array(address)])];
+  return resultSet(ty, rows, reachedNodes(1)).result;
 }
 
 /**

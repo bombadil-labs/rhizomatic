@@ -1,17 +1,20 @@
 // Only these entry points convert private traversal results into trusted handles. A caller
 // cannot supply decoded state, a candidate index or a constructor. The standalone and joint
 // checks share the same lower-level rules. Symbolic experiments never return handles.
-import { askAnswer, askPins, prepare, type Acquisition } from "./acquire.ts";
+import { askAnswer, askPins, prepare, type Acquisition, type Route } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
-import { bindKeys, buildQuestion, MAX_REQUEST_OCTETS, questionOctets, requestSuffix, isRequest, requestInventory, RequestWork, type Request } from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
+import {
+  bindKeys, buildQuestion, MAX_REQUEST_OCTETS, questionOctets, requestSuffix, isRequest, requestInventory, RequestWork,
+  type ColumnPrefix, type KeyBinding, type Request,
+} from "../request.ts";
+import { ExecutionLimit, type Work } from "../restricted.ts";
 import {
   DEFAULT_SEQUENCE_LIMITS, MAX_USE_OCTETS, prepareSequence, questionIndex,
   type Plan, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import { citingRefs, incomingRefKeys, seedRefs, ValueWork, type Value } from "../value.ts";
-import { Frontier, prepareDiscovery } from "./discover.ts";
+import { citingRefs, incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs, ValueWork, type Value } from "../value.ts";
+import { demandsPerRef, Frontier, prepareDiscovery, sortPositions } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import {
   CoverageWork, run as runCoverage, traverse,
@@ -660,7 +663,7 @@ export function runSequence(
   };
 }
 
-// Whole discovery (3.26): one instruction over a queue of reached Refs.
+// Discovery (3.26 whole, 3.27 whole-and-parts): one instruction over a queue of reached Refs.
 
 /** One visit: the reached Ref and its r × c checked positions in (role, component) order. */
 export interface DiscoveryVisit {
@@ -679,6 +682,116 @@ export type DiscoveryRun =
   }
   | { readonly outcome: Failure };
 
+/** The checked inputs and shared state of one discovery call. */
+interface Traverse {
+  readonly c: number;
+  readonly prefixes: readonly ColumnPrefix[];
+  readonly routes: readonly Route[];
+  readonly requests: RequestWork;
+  readonly totals: Totals;
+  readonly dw: DiscoverWork;
+  readonly cw: CoverageWork;
+  readonly rw: ResponseWork;
+  readonly work: Work;
+  readonly comparison: Comparison;
+}
+
+function boundsOf(limits: Limits): Limits {
+  const bounds = { ...LIMITS };
+  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
+    const n = limits[k];
+    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
+    bounds[k] = n;
+  }
+  return bounds;
+}
+
+function traverseOf(plan: ReturnType<typeof prepareDiscovery>, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null): Traverse {
+  const rw = DemandsWork.responseMeter(meter);
+  return {
+    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals: plan.totals,
+    dw: DemandsWork.discoverMeter(meter), cw: DemandsWork.coverageMeter(meter), rw,
+    work: ValueWork.budget(ResponseWork.valueMeter(rw)), comparison: new Comparison(meter, label),
+  };
+}
+
+/** The questions of one batch in demand order, with the slot column of each. */
+interface Batch {
+  readonly questions: Request[];
+  readonly columns: number[];
+}
+const newBatch = (): Batch => ({ questions: [], columns: [] });
+
+/**
+ * Size, charge and build q for every key of the binding in key order, then every column in slot
+ * order, appending to the batch. No callback runs here.
+ */
+function buildBatch(x: Traverse, binding: KeyBinding, keys: number, out: Batch): void {
+  for (let j = 0; j < keys; j += 1) {
+    for (let k = 0; k < x.c; k += 1) {
+      const octets = questionOctets(x.prefixes[k]!, binding, j, x.requests);
+      if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+      x.totals.octets(octets);
+      out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.requests));
+      out.columns.push(k);
+      DiscoverWork.question(x.dw, octets);
+    }
+  }
+}
+
+/**
+ * The three passes of 3.24 over one batch of already built questions: all pins, then all
+ * answers, then evidence and the 3.19 check in demand order, each use entering the comparison.
+ */
+function askBatch(x: Traverse, batch: Batch): Position[] {
+  const { questions, columns } = batch;
+  const rosters: Entry[][] = [];
+  for (let d = 0; d < questions.length; d += 1) {
+    DiscoverWork.pin(x.dw);
+    rosters.push(askPins(x.routes[columns[d]!]!.pins, questions[d]!, x.work, x.totals));
+  }
+  const supplied: Supplied[] = [];
+  for (let d = 0; d < questions.length; d += 1) {
+    const answer = x.routes[columns[d]!]!.answer;
+    if (answer === null) throw new Error("a discovery column has an answer function");
+    DiscoverWork.answer(x.dw);
+    supplied.push(askAnswer(answer, questions[d]!, x.work, x.rw, x.totals));
+  }
+  const positions: Position[] = [];
+  for (let d = 0; d < questions.length; d += 1) {
+    const decided = decideAt(questions[d]!, rosters[d]!, x.routes[columns[d]!]!.lookup, x.cw, null, x.totals);
+    const strict = checkAt(questions[d]!, decided.coverage, supplied[d]!, x.rw);
+    x.comparison.encounter(decided.encountered);
+    x.comparison.encounter(strict.accepted);
+    x.comparison.inventory(questions[d]!, decided.coverage);
+    positions.push(Object.freeze({ mode: "strict", request: questions[d]!, coverage: decided.coverage, response: strict.response }));
+  }
+  return positions;
+}
+
+/** Feed the citing Ref of each row of each individually valid incoming response, in order. */
+function explore(x: Traverse, positions: readonly Position[], frontier: Frontier): void {
+  const vw = ResponseWork.valueMeter(x.rw);
+  for (const p of positions) {
+    if (p.response === null || !p.response.ok) continue;
+    const refs = citingRefs(openResponse(p.response.response).value, vw);
+    DiscoverWork.receive(x.dw, refs.length);
+    for (const ref of refs) frontier.encounter(ref);
+  }
+}
+
+/** 3.21 once over every strict demand of the closure, skipped for none. */
+function closureRows(x: Traverse, positions: readonly Position[]): boolean {
+  const strict: { request: Request; response: IndividualResponse }[] = [];
+  for (const p of positions) {
+    if (p.response === null || !p.response.ok) throw new Error("a passed closure holds checked responses");
+    strict.push({ request: p.request, response: p.response.response });
+  }
+  if (strict.length === 0) return true;
+  DiscoverWork.rowCheck(x.dw, strict.length);
+  return runImplied(strict, DiscoverWork.impliedMeter(x.dw));
+}
+
 /**
  * The run (3.26 §§3–5). Only the collision tests supply a label, which files encountered bodies at
  * a symbolic address in the continuing identity comparison only; such a run returns only its
@@ -693,20 +806,12 @@ export function runDiscover(
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: Limits = LIMITS,
 ): DiscoveryRun | { readonly outcome: "passed" } {
-  const bounds = { ...LIMITS };
-  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
-    const n = limits[k];
-    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    bounds[k] = n;
-  }
+  const bounds = boundsOf(limits);
   const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds));
-  const { r, c, prefixes, routes, requests, totals } = plan;
-  const dw = DemandsWork.discoverMeter(meter);
-  const cw = DemandsWork.coverageMeter(meter);
-  const rw = DemandsWork.responseMeter(meter);
-  const vw = ResponseWork.valueMeter(rw);
-  const work = ValueWork.budget(vw);
-  const comparison = new Comparison(meter, label);
+  const { r, c, totals } = plan;
+  const x = traverseOf(plan, meter, label);
+  const { dw } = x;
+  const vw = ResponseWork.valueMeter(x.rw);
   const refuse = (outcome: Failure) => {
     DiscoverWork.refuse(dw);
     return { outcome };
@@ -724,70 +829,165 @@ export function runDiscover(
     // Every q of this Ref, sized and built before its first callback: role order, then slot order.
     const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, vw), vw);
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
-    const questions: Request[] = [];
-    for (let j = 0; j < r; j += 1) {
-      for (let k = 0; k < c; k += 1) {
-        const octets = questionOctets(prefixes[k]!, binding, j, requests);
-        if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-        totals.octets(octets);
-        questions.push(buildQuestion(prefixes[k]!, binding, j, requests));
-        DiscoverWork.question(dw, octets);
-      }
-    }
-
-    // The three passes of 3.24 for this Ref, each in demand order. Position d uses column d mod c.
-    const rosters: Entry[][] = [];
-    for (let d = 0; d < questions.length; d += 1) {
-      DiscoverWork.pin(dw);
-      rosters.push(askPins(routes[d % c]!.pins, questions[d]!, work, totals));
-    }
-    const supplied: Supplied[] = [];
-    for (let d = 0; d < questions.length; d += 1) {
-      const answer = routes[d % c]!.answer;
-      if (answer === null) throw new Error("a discovery column has an answer function");
-      DiscoverWork.answer(dw);
-      supplied.push(askAnswer(answer, questions[d]!, work, rw, totals));
-    }
-    const positions: Position[] = [];
-    for (let d = 0; d < questions.length; d += 1) {
-      const decided = decideAt(questions[d]!, rosters[d]!, routes[d % c]!.lookup, cw, null, totals);
-      const strict = checkAt(questions[d]!, decided.coverage, supplied[d]!, rw);
-      comparison.encounter(decided.encountered);
-      comparison.encounter(strict.accepted);
-      comparison.inventory(questions[d]!, decided.coverage);
-      positions.push(Object.freeze({ mode: "strict", request: questions[d]!, coverage: decided.coverage, response: strict.response }));
-    }
+    const batch = newBatch();
+    buildBatch(x, binding, r, batch);
+    // The three passes of 3.24 for this Ref, each in demand order.
+    const positions = askBatch(x, batch);
     visits.push(Object.freeze({ ref: t, positions: Object.freeze(positions) }));
 
     // A known identity conflict refuses at once. Any other failure waits for the whole closure.
-    const outcome = comparison.outcome(positions);
+    const outcome = x.comparison.outcome(positions);
     if (outcome === "identity-conflict") return refuse(outcome);
     if (outcome === "incomplete") failed = true;
 
     // Each individually valid response in demand order, each row in typed order.
-    for (const p of positions) {
-      if (p.response === null || !p.response.ok) continue;
-      const refs = citingRefs(openResponse(p.response.response).value, vw);
-      DiscoverWork.receive(dw, refs.length);
-      for (const ref of refs) frontier.encounter(ref);
-    }
+    explore(x, positions, frontier);
   }
-  if (failed || comparison.disagreement) return refuse("incomplete");
+  if (failed || x.comparison.disagreement) return refuse("incomplete");
 
   // 3.21 once over the whole closure, before any result is assembled.
-  const strict: { request: Request; response: IndividualResponse }[] = [];
-  for (const v of visits) {
-    for (const p of v.positions) {
-      if (p.response === null || !p.response.ok) throw new Error("a passed closure holds checked responses");
-      strict.push({ request: p.request, response: p.response.response });
-    }
-  }
-  if (strict.length > 0) {
-    DiscoverWork.rowCheck(dw, strict.length);
-    if (!runImplied(strict, DiscoverWork.impliedMeter(dw))) return refuse("incomplete");
-  }
+  if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
 
   // Never return handles from a symbolic experiment.
+  if (label !== null) return { outcome: "passed" };
+  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
+}
+
+/**
+ * One visit in whole-and-parts mode (3.27): the reached Ref; its c pointers positions, then its
+ * (1 + p) × r × c incoming positions in (target, role, component) order; the distinct exposed
+ * positions in increasing numeric order; and for each the pointers contributors (demand within
+ * this visit, local row) in demand then row order.
+ */
+export interface PartsVisit {
+  readonly ref: Uint8Array;
+  readonly positions: readonly Position[];
+  readonly exposed: readonly number[];
+  readonly contributors: readonly (readonly number[])[];
+}
+
+export type PartsRun =
+  | {
+    readonly outcome: "passed";
+    readonly seeds: Value;
+    readonly roles: Value;
+    readonly names: readonly string[];
+    readonly found: readonly Uint8Array[];
+    readonly visits: readonly PartsVisit[];
+  }
+  | { readonly outcome: Failure };
+
+/**
+ * The distinct positions of the individually valid pointers responses of one visit, each with all
+ * its (demand, local row) contributors in demand then row order (3.27 §3). Only the verified
+ * position of each kept 3.19 row is read: no body is inspected, copied or decoded again.
+ */
+function exposedPositions(x: Traverse, pointers: readonly Position[]): { exposed: number[]; contributors: number[][] } {
+  const index = new Map<number, number>();
+  const found: number[] = [];
+  const groups: number[][] = [];
+  for (let d = 0; d < pointers.length; d += 1) {
+    const p = pointers[d]!;
+    if (p.response === null || !p.response.ok) continue;
+    const rows = openResponse(p.response.response).rows;
+    DiscoverWork.pointerRows(x.dw, rows.length);
+    for (let row = 0; row < rows.length; row += 1) {
+      const at = rows[row]!.position;
+      if (at === null) throw new Error("a pointers row keeps its verified position");
+      let g = index.get(at);
+      if (g === undefined) {
+        g = found.length;
+        index.set(at, g);
+        found.push(at);
+        groups.push([]);
+      }
+      groups[g]!.push(d, row);
+    }
+  }
+  const exposed = sortPositions(found, x.dw);
+  DiscoverWork.positions(x.dw, exposed.length);
+  return { exposed, contributors: exposed.map((at) => groups[index.get(at)!]!) };
+}
+
+/**
+ * The run (3.27 §§1–6). At each reached Ref two batches: strict pointers at {ref = t} on every
+ * column, then strict incoming at the whole Ref and at each exposed position, every role in Text
+ * order and every column in slot order. Labels and lower limits as in runDiscover.
+ */
+export function runDiscoverParts(
+  seeds: unknown,
+  roles: unknown,
+  at: unknown,
+  slot: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: Limits = LIMITS,
+): PartsRun | { readonly outcome: "passed" } {
+  const bounds = boundsOf(limits);
+  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds), "whole-and-parts");
+  const { r, c, totals } = plan;
+  const x = traverseOf(plan, meter, label);
+  const { dw } = x;
+  const vw = ResponseWork.valueMeter(x.rw);
+  const refuse = (outcome: Failure) => {
+    DiscoverWork.refuse(dw);
+    return { outcome };
+  };
+
+  // Zero roles or zero seeds: no visits and no requests. The seeds are the reached set.
+  const perRef = demandsPerRef("whole-and-parts", r, c);
+  const visits: PartsVisit[] = [];
+  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
+    totals.demands(perRef);
+    DiscoverWork.reserve(dw, perRef);
+  }, dw);
+  let failed = false;
+  const settle = (positions: readonly Position[]): boolean => {
+    const outcome = x.comparison.outcome(positions);
+    if (outcome === "incomplete") failed = true;
+    return outcome === "identity-conflict";
+  };
+  for (let t = frontier.next(); t !== null; t = frontier.next()) {
+    DiscoverWork.visit(dw);
+
+    // Batch 1: pointers at {ref = t} in slot order, built and sized before its first callback.
+    const pointersBinding = bindKeys("pointers", pointersKeys(t, vw), vw);
+    if (pointersBinding === null) throw new Error("a pointers key has an exact key schema");
+    const pointersBatch = newBatch();
+    buildBatch(x, pointersBinding, 1, pointersBatch);
+    const pointers = askBatch(x, pointersBatch);
+    if (settle(pointers)) return refuse("identity-conflict");
+
+    // The exposed positions. Reserve p × r × c more demands before building any incoming question.
+    const { exposed, contributors } = exposedPositions(x, pointers);
+    const more = exposed.length * r * c;
+    totals.demands(more);
+    DiscoverWork.reserve(dw, more);
+
+    // Batch 2: incoming at Ref(t), then at Occurrence(t, i) for each exposed i in increasing
+    // order; at each target every role in Text order, then every column in slot order.
+    const incomingBatch = newBatch();
+    for (let i = -1; i < exposed.length; i += 1) {
+      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!, vw);
+      const binding = bindKeys("incoming", keys, vw);
+      if (binding === null) throw new Error("incoming keys of a target have an exact key schema");
+      buildBatch(x, binding, r, incomingBatch);
+    }
+    const incoming = askBatch(x, incomingBatch);
+    visits.push(Object.freeze({
+      ref: t, positions: Object.freeze([...pointers, ...incoming]), exposed: Object.freeze(exposed),
+      contributors: Object.freeze(contributors.map((g) => Object.freeze(g))),
+    }));
+    if (settle(incoming)) return refuse("identity-conflict");
+
+    // Only incoming rows of individually valid responses emit citations.
+    explore(x, incoming, frontier);
+  }
+  if (failed || x.comparison.disagreement) return refuse("incomplete");
+
+  // 3.21 once over every strict demand of both indexes and all visits, before any assembly.
+  if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
+
   if (label !== null) return { outcome: "passed" };
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
 }
