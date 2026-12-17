@@ -1454,3 +1454,98 @@ the two candidates. The conflict still wins. Instead
 withhold every incoming response at f that supplies a.
 No candidate pair asks about a, even if the failed
 requests supply a's body. Require incomplete.
+
+## 17. Which pointer did the rule inspect?
+
+Take a → f from [§8](#two-roles-and-two-paths) with
+the pair and incoming group of [§12](#12-must-the-same-occurrence-satisfy-both-conditions).
+Use both roles. L and R each supply all four rows of
+pointers(a). Each row in the union still carries key
+{ref a}. The two copies of each row give one input to
+a source predicate. Write M for matching and P for
+the [pointer form](../../spec/alg2/11-program-bytes.md#4-correction-rules)
+in this section.
+
+| Authored position | Role | Target | Context | M index | P index |
+|---:|---|---|---|---:|---:|
+| 0 | uses | Ref(f) | None | 0 | 0 |
+| 1 | uses | Ref(f) | None | 1 | 1 |
+| 2 | quotes | Ref(f) | Some("c") | 2 | 3 |
+| 3 | uses | Occurrence(f,0) | None | absent | 2 |
+
+M uses increasing authored position in the group. P uses
+row order in the source relation. All keys are equal,
+so context sorts before position. Indices start at zero.
+For either predicate p is the Pointer value inside a row.
+At position 2 the two forms have the same environment
+bytes even though their indices differ.
+
+### One index, two witnesses
+
+Let O be p.target = the literal Target Occurrence(f,0),
+C be p.context = the literal Some("c") and U be
+p.role = "uses". Use equality on each named field.
+Take ignore as fallback. Number each appearance of
+either form within its test from left to right.
+
+| Test | Condition | Disposition | Bool | Witness lists in order |
+|---:|---|---|---|---|
+| 0 | M(O) | ignore | false | M [] |
+| 1 | P(O and C) | ignore | false | P [] |
+| 2 | P(O) and M(C) | dispute | true | P [2], M [2] |
+| 3 | M(U) or P(U) | suppress | true | M [0,1], P [0,1,2] |
+| 4 | P(C) and P(O) | ignore | true | P [3], P [2] |
+
+Test 2 wins. Its two witnesses have index 2 in different
+inputs. No single source pointer meets both conditions
+in test 1. Test 4 permits two different source pointers.
+Keep the three P hits in test 3 even though M(U) is true.
+
+- Request only uses. M has positions 0 and 1. Test 2
+  loses its C witness. Test 3 wins. P(C) still has [3].
+- Request only quotes. M has just position 2 at index 0.
+  Test 2 wins with P [2], M [0]. M(U) has no hit and
+  P(U) still has three.
+- In [§5](#5-ignore-one-edge-and-follow-another-from-the-same-source)
+  use the original n. Its one pointers relation orders
+  positions 1,2,3,4,0. P(context = Some("draft")) has
+  [4] at both d and e. M for that condition has [0] at
+  d and [] at e. The source predicate can ignore both
+  pairs even though the draft occurrence cites only d.
+
+### Decide on the supplied rows
+
+Return to both roles at a → f. Hold the incoming group
+fixed. Vary the union of individually valid pointers
+answers below. These are **local judgments** before
+the joint check of [08 §5](../../spec/alg2/08-discovery.md).
+For each changed union have both stores commit to and
+deliver exactly the indicated subset. Each omission
+contradicts the body at that store. The instruction
+eventually refuses incomplete in the absence of a
+higher conflict.
+
+| Source positions in row order | True tests | Winner | P(O) | P(C) | P(U) |
+|---|---|---:|---|---|---|
+| 0,1,3,2 | 2,3,4 | 2 | [2] | [3] | [0,1,2] |
+| 0,1,2 | 3 | 3 | [] | [2] | [0,1] |
+| 3 | 2,3 | 2 | [0] | [] | [0] |
+| empty | 3 | 3 | [] | [] | [] |
+
+Even in the last row M(C) has [2]. An absent required
+response is a different case. The pair gets no judgment,
+even if the other store supplies all four rows.
+
+Use [chapter 05 standalone values](../../spec/alg2/05-typed-bytes.md).
+Hash the keyed Sets themselves before any projection.
+The last value is {p, pair} at authored position 3 with
+the two-field pair. The other three environments are
+in §12.
+
+| Input | Octets | SHA-256 |
+|---|---:|---|
+| 0,1,3,2 | 573 | `aca5a7d1547df8aaf019e7edaa0ddcfea765d32ebfe6921961e7199fc6d23765` |
+| 0,1,2 | 456 | `f910374af2b3d2dedb47843828fb1c8afb0a518b0ba660b412d2fb817e706243` |
+| 3 | 221 | `3275742f5c27906493e851793736226c5309b1b0460cb58bdb3b9f4554d6a75b` |
+| empty | 104 | `5e34da3baeba06bc890376e7304737b53fcf09e08dbe3ffb78d88f2f82636616` |
+| Environment at position 3 | 261 | `a9bbd698a2f01c650e22a8cb3c6ffac634ad93f16dd08aa5897627dbdb4e07d0` |

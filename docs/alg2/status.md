@@ -4685,3 +4685,49 @@ first. Then ask for the source once across pairs and
 check which paths a failed read blocks. Earlier relations
 add keyed groups and combinations after that. Keep the
 Unit 3 exit unchanged.
+
+## 3.35 · Proposed tests on supplied source pointers
+
+[Brief](3-35-source-pointers.md) and [discovery §17](../../vectors/alg2/discovery.md#17-which-pointer-did-the-rule-inspect).
+At a → f the two hits in the winning test both say 2.
+One is a citation of part of f, the other quotes all
+of f. To interpret either number the reader needs its
+site's input and that input's order. Use the keyed
+one-source Set directly. This keeps the position in
+the read available for later links to stores. Even
+an empty input needs its own Ref because there is no
+key left in the rows.
+
+- Astra encoded the §8 bodies, §12 environments and
+  five new values separately in Python. The four-row
+  Set has 104 octets before rows. Each row adds 36
+  for its key and enclosing record, then the Pointer.
+  In order the additions total 116 + 116 + 117 + 120
+  octets. The Occurrence target adds one octet to the
+  environment at position 0 when replacing that
+  pointer with position 3.
+- Three matching sites inspect three entries each.
+  Five source sites inspect four each. Seven simple
+  predicates take five nodes each, the conjunction
+  eleven. Add eleven outer nodes for 57. The simple
+  runs cost 5 × (9 + 16) steps. Test 1 costs 4 × 6
+  plus five more at position 3 inside the predicate.
+  Ten outer steps give 164. Test 3 skips one leaf
+  and still keeps three hits from its predicate.
+- Vary the supplied inputs independently. Seven
+  nonempty subsets of the matching positions times
+  sixteen source subsets give 112 local judgments.
+  Test 2 wins 4 × 8 times. Only a group with quotes
+  alone and a source with no uses can reach fallback,
+  twice. Test 3 wins the other 78. These are inputs
+  for exploration, including inconsistent ones.
+- In a disposable export on Node 24.0.0 and 24.14.0,
+  Astra checked the five values and ran the landed
+  ordinary evaluator over each supplied environment,
+  substituting the resulting Bools as leaves in the
+  outer tests. Witness indices, test outcomes, winners
+  and step totals matched the separate subset model
+  in all 112 cases on each version. This exercise uses
+  the existing test constructors. It leaves resolution,
+  scope, input checks, shared allowances and retention
+  in the integrated rule evaluator to the build.
