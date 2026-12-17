@@ -4923,7 +4923,7 @@ the pair can add a proof request. Settle this before
 one source pointer and one earlier row must jointly
 satisfy a predicate. The Unit 3 exit stays unchanged.
 
-## 3.37 · Proposed tests on supplied relations
+## 3.37 · Design and agreement on tests over supplied relations
 
 [The brief](3-37-earlier-rows.md) connects the keyed
 groups of 3.6 to the rule sessions of 3.31 and 3.36.
@@ -4953,7 +4953,7 @@ first predicate and sent the dispositions to 3.28.
 On Node 24.0.0 and 24.14.0 all 2,560 groups and all
 three output digests per case agreed with the model.
 The second outer expression is always false. These
-checks do not exercise the proposed compiler, site
+checks do not exercise the new compiler path, site
 evidence or acquisition under loss.
 
 By hand the tests have 18 and 14 occurrences. The
@@ -4964,3 +4964,27 @@ skipped exists leaf costs nothing but its witnesses
 still cost those 70 steps. Add 15 outer steps and
 48 for both sets of keys. Rebuilding both indexes
 for each of five pairs would spend 112 more steps.
+
+Fable 5.2 alone reviewed `6f941389` including `a710437a`
+against `b746c719` in fresh context. Fable agreed to
+the roadmap, Unit 3 record and order after PR #328.
+Agreement on 3.37 with discovery §19 as the sole next
+build for Opus 5.5 required one correction to §19.
+Fable and Opus share a model family.
+
+With "K" bound to J, Astra's text overlooked the
+effective suppression of b. Fable identified grant 5.
+Astra rechecked the five decisions from the table.
+d disputes c, so c stands and suppresses b. Of the two
+suppressions of f only a's acts. The example now says
+both. This meets the condition without another round.
+
+Fable reproduced the six digests and the subset counts.
+A disposable prototype checked the execution totals
+on supplied groups. Signed routes and inspection still
+need testing. Two separate faults in the treatment of
+F require two tests. The brief now covers both field
+paths and gives comparison bounds for the landed index.
+After combining pointers with earlier rows, reassess
+whether the pinned exit programs can run before the
+ordered reducers.

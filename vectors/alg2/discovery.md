@@ -1770,8 +1770,9 @@ only source and target.
   Remove that grant too. Now a disputes f ineffectively.
   Decisions change. Causes and survivors stay fixed.
 - Restore G and bind "K" to J. Both a and b suppress f.
-  c disputes a and suppresses b. Only a's suppression
-  acts. No seed survives.
+  c disputes a and suppresses b. Since c stands, its
+  suppression of b acts. Of the two suppressions of f
+  only a's acts. No seed survives.
 - With G empty both requested keys at each pair have
   empty groups. All five disputes act as in §11.
 - Return to G and K. Replace the outer expression in

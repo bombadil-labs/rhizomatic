@@ -1,6 +1,6 @@
 # 3.37 · Which earlier rows support this decision?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader distinguish a key
 that missed from a group whose rows all failed? Why can
 two judgments over the same grants disagree? When does
@@ -130,11 +130,13 @@ Count that work and stop at the existing limits.
    judgments and the reason alone on refusal. Also run
    the exact §4 signer example in both spellings. Test
    endpoint selection in E, in the predicate and only
-   behind a short circuit. Give G its own pair field
-   and use F on that field. Let a later selection fix
-   an earlier whole-pair equality. Cover all three kinds
-   in one test on §18 with distinct lists, including
-   a hidden site. Check the earlier routes' stops.
+   behind a short circuit. Use F on row.sourceSigners
+   and on row.pair.sourceSigners in a G with its own
+   pair field. Neither adds an endpoint. Let a later
+   selection fix an earlier whole-pair equality.
+   Cover all three kinds in one test on §18 with
+   distinct lists, including a hidden site. Check the
+   earlier routes' stops.
 3. Compare a typed composite key including an Option
    and a Set, exact rational keys and the empty record
    key. Use two names for one G, one syntax array twice,
@@ -162,13 +164,18 @@ Count that work and stop at the existing limits.
    Exercise the 128-level boundary through a key and
    the shared occurrence limit across sites. Use a
    modest relation with many distinct keys and repeated
-   requests. Demonstrate the comparison bound by count.
+   requests. Check comparison counts against derived
+   bounds. For the landed grouping with n positive
+   and g distinct keys, allow at most n⌈log₂ n⌉ + n − 1
+   comparisons to build and ⌈log₂(g + 1)⌉ per lookup.
+   An empty index needs no comparisons.
 6. Run a named small test alone green on unchanged code
    and red on a disposable mutant for each fault below.
    Restore from saved copies and compare. Lower private
    limits on both copies where needed.
-   - Count a selection in F as an endpoint. Miss one
-     in E. Miss one on pair in the predicate. Accept a
+   - Treat F as a test for endpoint selection. Treat F
+     as a predicate for selection. Miss a selection in
+     E. Miss one on pair in the predicate. Accept a
      value operand. Capture an outer name. Permit a
      nested correction form in a key.
    - Require matching for exists. Skip a hidden site.
