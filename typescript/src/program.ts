@@ -1,7 +1,8 @@
 // Run a pinned program from its bytes: one checked program item (spec/alg2/09-programs.md,
 // 11-program-bytes.md §§1–3 and 6), the resolution of a root pin against a supplied table (11 §6,
 // 09 §4) and one authorized run (09 §§4–5), under the local policies of docs/alg2/3-39-policy.md,
-// docs/alg2/3-40-computed-reads.md, docs/alg2/3-41-calls.md and docs/alg2/3-42-slots.md.
+// docs/alg2/3-40-computed-reads.md, docs/alg2/3-41-calls.md, docs/alg2/3-42-slots.md and
+// docs/alg2/3-43-restrictions.md.
 //
 // checkProgram takes one Uint8Array or Buffer, bounds its intrinsic extent and owns a snapshot.
 // It frames the whole restricted item and checks the domain (invalid-encoding, no site), then the
@@ -67,6 +68,56 @@
 // declaration order. A run inspects each entered instance's slots, each step's slot and columns
 // and each entry's column and uses directly by position.
 //
+// runProgramContext runs in a supplied context (docs/alg2/3-43-restrictions.md, 09 §§3–4, 13 §2).
+// It is a host interface: the trusted caller has matched the pins, established any publication
+// choices and supplies decisions it already established for this exact run. It takes 3.42's
+// arguments, selection, table and named root assignments; each column also declares its
+// generation, profile and trust pair (authority and choice, nonempty byte strings). The clock is
+// null (history), a bigint (validity) or "missing", which is refused at the root. Each
+// restriction is [path, slot, retained], in any order: a path of call instruction ordinals from
+// the root, a child slot ordinal and a retained list of [i] (keep immediate parent position i) or
+// [i, j] (narrow it to table column j). A fourth item reports an attempted time override, refused
+// at the child slot and never applied. The decision lookup is called synchronously as a plain
+// function with one deeply frozen input and answers true to permit; false or undefined denies,
+// any other reply throws TypeError and an exception propagates. Nothing is cached across sites or
+// runs, and no policy language or credential discovery follows from it.
+//
+// Host inputs are snapshotted first: arguments, selection, the table length, the assignments, the
+// restrictions (count, then each path's and retained list's length against the run totals before
+// their entries), the lookup, then each column once in table order (name, generation, profile,
+// trust with its octets charged before any copy, then the 3.24 prefix check). The kept column
+// objects supply the routes after binding; the table is never read again. A standalone plan with
+// imports fails at imports[0]. Binding then follows 09 §4 before any source route: bound the
+// declared instances; allocate one record per declared path in preorder; walk every restriction
+// path against the graph (a missing instruction, a non-call or an empty path is a root fault; a
+// missing child slot at a valid path is a fault at that call); ask the execution decision; then
+// the missing clock, an unknown path and the 3.42 root faults (all at the root); the parameters;
+// then each declared instance in preorder, unused calls included: its slots in declaration order
+// (a root slot's assignment, or the immediate caller's mapped slot after any restriction, its
+// structure, the generation and profile of new components, then one slot decision with the
+// effective columns and, for a changed slot, the parent position of each), then its instructions
+// in order (a read's key decision with its effective local slot; a call's argument decision, then
+// its restriction faults, then its child before the next sibling). A restriction keeps a
+// nonempty strictly increasing list of in-range positions with distinct resulting names, never
+// the entire unchanged slot. A narrowing names a different column with the same source, revision
+// and trust pair and a different boundary or cutoff list; before each one the run charges both
+// full prefixes and all four trust strings against its comparison octets. The first fault refuses
+// invalid-binding at its site with every call prefix, before any question. Demanded work then
+// runs as in 3.42 over the effective bindings: entered instances keep the executed numbering and
+// a skipped call keeps its declared record and binding. On success the run also inspects every
+// declared instance by path and position, links both ways with entered instances, each effective
+// slot with its mapping, restriction and parent positions, each component's coordinates, trust
+// and derivation back to the root, the restrictions and every checked decision, all as copies.
+//
+// Work and storage of a context run, besides the 3.42 counts: bindingVisits, the four decision
+// counters, restrictions, pathOrdinals, retainedMembers, trustOctets, comparisonOctets and
+// parentLinks. Uncounted but bounded: one record per declared instance (at most the instance
+// limit), each with its path (at most its depth) and one Int32Array of child links per
+// instruction; one frozen input per decision, sharing the frozen column lists; one owned trust
+// pair and prefix per column; three route snapshots per column read after binding; and inspection
+// copies proportional to the requested list, bytes or depth. Unchanged slots share their parent's
+// list; a changed slot stores one column and one parent link per retained member.
+//
 // Misuse throws TypeError: a forged meter, plan, graph or run, a non-Uint8Array program or pin, a
 // malformed table answer, clock, argument, selection or column array, holes, inherited entries and
 // forged Values, a malformed table or union and duplicate column names. Bad inspection positions
@@ -75,8 +126,8 @@
 
 import type { Value } from "./value.ts";
 import {
-  checkProgramWith, PROGRAM_LIMITS, resolveProgramWith, runProgramWith, runSlotsWith,
-  type Assignment, type CheckProgramResult, type ProgramGraph, type ProgramPlan, type ResolveProgramResult, type RunProgramResult,
+  checkProgramWith, PROGRAM_LIMITS, resolveProgramWith, runContextWith, runProgramWith, runSlotsWith,
+  type Assignment, type Clock, type Decision, type Restriction, type CheckProgramResult, type ProgramGraph, type ProgramPlan, type ResolveProgramResult, type RunProgramResult,
 } from "./internal/program.ts";
 import type { Column } from "./internal/acquire.ts";
 import { ProgramWork } from "./internal/program-work.ts";
@@ -89,7 +140,10 @@ export {
   runPlan, runGraph, runArgument, runSelection, runResults, runResult, runInstruction, runOperand, runSequence, runStepInstruction,
   runStepInstance, runInstances, runInstance, runInstanceAt, runChild, runCall, runInstanceInstruction, runInstanceOperand,
   runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
-  type SlotFields, type Union, type Assignment,
+  runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
+  runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
+  type SlotFields, type Union, type Assignment, type Clock, type Retained, type Restriction, type Decision,
+  type DeclaredFields, type BindingFields, type ComponentFields,
   type ProgramInterface, type ImportFields, type InstructionFields, type CallFieldsView, type RunResult, type InstructionRunFields,
   type CallRunFields, type InstanceFields,
   type CheckProgramResult, type ExpressionSpan, type OperandLink, type Operation, type ResolveProgramResult, type RunProgramResult,
@@ -143,6 +197,33 @@ export function runProgramSlots(
   meter: ProgramWork = new ProgramWork(),
 ): RunProgramResult {
   return runSlotsWith(plan, args, selection, at, table, assignments, meter, PROGRAM_LIMITS);
+}
+
+/**
+ * Runs a checked plan or a resolved graph once in a supplied context (see the module comment):
+ * the 3.42 table and named root assignments, with each column also declaring its generation,
+ * profile and trust pair, one clock (null, a bigint or "missing"), call restrictions and a trusted
+ * synchronous decision lookup. Every decision and binding is checked before any source route.
+ */
+export function runProgramContext(
+  plan: ProgramPlan | ProgramGraph,
+  args: readonly (readonly [name: string, value: Value])[],
+  selection: readonly string[],
+  clock: Clock,
+  table: readonly ContextColumn[],
+  assignments: readonly Assignment[],
+  restrictions: readonly Restriction[],
+  decide: (decision: Decision) => boolean | undefined,
+  meter: ProgramWork = new ProgramWork(),
+): RunProgramResult {
+  return runContextWith(plan, args, selection, clock, table, assignments, restrictions, decide, meter, PROGRAM_LIMITS);
+}
+
+/** One column of a context table: a 3.24 column with its generation, profile and trust pair. */
+export interface ContextColumn extends Column {
+  readonly generation: number;
+  readonly profile: string;
+  readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
 }
 
 export function isProgramWork(x: unknown): x is ProgramWork {

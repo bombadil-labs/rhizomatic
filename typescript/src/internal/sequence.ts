@@ -6,7 +6,7 @@ import {
 } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { setSize, type Value } from "../value.ts";
-import { arrayLength, distinctNames, readColumn, type Access, type Route } from "./acquire.ts";
+import { arrayLength, distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
 import type { Coverage, Failure, IndividualResponse, Position } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
@@ -143,6 +143,36 @@ export function prepareStepwise(at: unknown, columns: unknown, steps: number, wi
   if (reserved > bounds.uses) throw new ExecutionLimit(`a sequence has more than ${bounds.uses} uses`);
   for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
   return readColumns(at as bigint | null, columns, c, answering, meter);
+}
+
+/**
+ * Columns whose names and prefixes the program runner already read, checked and owned before
+ * binding (docs/alg2/3-43-restrictions.md), with the column objects it kept and the request meter
+ * that built the prefixes. Only the routes remain to be read.
+ */
+export interface CheckedColumns {
+  readonly names: readonly string[];
+  readonly prefixes: readonly ColumnPrefix[];
+  readonly objects: readonly object[];
+  readonly requests: RequestWork;
+}
+
+/**
+ * As prepareStepwise, over columns checked before binding: the same reservations, then the routes
+ * of each kept column object once, in table order. The table is never read again.
+ */
+export function prepareCheckedStepwise(checked: CheckedColumns, steps: number, widths: number, answering: ReadonlySet<number>,
+  reserved: number, meter: DemandsWork, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
+  const sw = DemandsWork.sequenceMeter(meter);
+  SequenceWork.call(sw);
+  const c = checked.objects.length;
+  if (steps > bounds.steps) throw new ExecutionLimit(`a sequence has more than ${bounds.steps} steps`);
+  if (widths > bounds.widths) throw new ExecutionLimit(`a sequence has more than ${bounds.widths} slot entries`);
+  if (reserved > bounds.uses) throw new ExecutionLimit(`a sequence has more than ${bounds.uses} uses`);
+  for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
+  const routes: Route[] = [];
+  for (let j = 0; j < c; j += 1) routes.push(readRoutes(checked.objects[j]!, answering.has(j)));
+  return { names: checked.names, prefixes: checked.prefixes, routes, requests: checked.requests };
 }
 
 /** The checked columns of one sequence: names, canonical prefixes and snapshotted routes. */

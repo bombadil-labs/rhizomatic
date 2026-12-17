@@ -82,6 +82,20 @@ export function readColumn(columns: readonly unknown[], j: number, at: bigint | 
   return { name, prefix, route: Object.freeze({ pins, lookup, answer }) };
 }
 
+/**
+ * The route fields of a column object whose name and coordinates were already read and owned
+ * (docs/alg2/3-43-restrictions.md): the pin function, the lookup and, only when the column must
+ * answer, the answer function, each read once in that order. The object is the one snapshotted
+ * from the table; nothing is fetched from the table again.
+ */
+export function readRoutes(object: object, answers: boolean): Route {
+  const column = object as Record<string, unknown>;
+  const pins = fn(column.pins, "pin function");
+  const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
+  const answer = answers ? fn(column.answer, "answer function") : null;
+  return Object.freeze({ pins, lookup, answer });
+}
+
 /** Equality on a sorted copy. The original order determines the routes. */
 export function distinctNames(names: readonly string[]): void {
   const sorted = names.slice().sort();
