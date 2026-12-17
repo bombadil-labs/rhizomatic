@@ -281,9 +281,18 @@ describe("program bytes §12: the full run on either root", () => {
 // ---------------------------------------------------------------------------------------------
 // Trace
 
+// Forbid both data and permission callbacks while following the retained links.
+function runForInspection(): ProgramRun {
+  let armed = false;
+  const guard = () => { if (armed) assert.fail("inspection invoked a host callback"); };
+  const run = ran(go({ guard, decide: () => { guard(); return true; } }));
+  armed = true;
+  return run;
+}
+
 describe("program bytes §12: from the verdict back to the pointers", () => {
   test("the verdict through both support rows to the count, each act, its proof and both incoming occurrences", () => {
-    const run = ran(go());
+    const run = runForInspection();
     const plan = runInstance(run, 0).plan;
     // 31 verdicts: one row (x,true) with support contributors [0,1].
     const verdicts = op(run, 31).operation!;
@@ -354,7 +363,7 @@ describe("program bytes §12: from the verdict back to the pointers", () => {
   });
 
   test("over to both pointers and the policy match", () => {
-    const run = ran(go());
+    const run = runForInspection();
     // 11 over keeps pair 0; 10 pair joins trusted 0 with cap 0 under the constant key true.
     assert.deepEqual(op(run, 11).operation!.links(), { kind: "where", decisions: [true], kept: [0] });
     const pair = op(run, 10).operation!;
@@ -557,8 +566,28 @@ describe("program bytes §12: the full run fits its totals exactly and stops one
     assert.throws(() => limited({ resultNodes: 121 }, m, log), ExecutionLimit);
     assert.equal(m.resultNodes, 100);
     assert.equal(m.expressions.summaries, 0);
+    // Stop before E runs on either act. Instructions 27–31 would cost 12 + 4 + 14 + 20 + 10.
+    assert.equal(m.expressions.executed, 315 - (12 + 4 + 14 + 20 + 10));
     // Every read precedes 27.
     assert.equal(log.filter((c) => c.kind === "answer").length, 10);
+  });
+  test("a signed run inside a store callback has its own exact limits on the same meter", () => {
+    const meter = new ProgramWork();
+    const limits = { occurrences: 315, operandRows: 67, resultNodes: 122 };
+    let nested: ProgramRun | undefined;
+    const guard = () => {
+      // The first M callback follows both expansions and the join. The outer run has 22 nodes left.
+      if (meter.resultNodes === 100 && nested === undefined) nested = ran(limited(limits, meter));
+    };
+    const outer = ran(runContextWith(GRAPHS[1](), argsOf(), ["support", "verdicts"], null,
+      tableOf(stores(), [], { guard }), BIND, [], permit, meter, lowered({ ...PROGRAM_LIMITS, ...limits })));
+    assert.ok(nested);
+    assert.notEqual(outer, nested);
+    for (const run of [outer, nested]) {
+      assert.equal(enc(op(run, 27).value), V12.counts(2));
+      assert.deepEqual(op(run, 27).summary!.group(0), [0, 1]);
+    }
+    assert.deepEqual([meter.resultNodes, meter.expressions.executed, meter.operandRows], [244, 630, 134]);
   });
   test("99 result nodes: the join at 10 stops before forming its pair and before the read at 13", () => {
     const m = new ProgramWork();

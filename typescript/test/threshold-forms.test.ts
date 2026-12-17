@@ -920,7 +920,7 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
     Object.defineProperty(args, 1, { get() { throw boom; }, enumerable: true });
     assert.throws(() => runProgram(plan(countsProgram(["total"])), args as [string, Value][], ["c"], null, []), (e) => e === boom);
   });
-  test("nested runs on one meter keep separate allowances", () => {
+  test("successive runs on one meter keep separate allowances", () => {
     const meter = new ProgramWork();
     const limits = lowerTo({ resultNodes: 27, occurrences: 4 });
     const x = prog({
