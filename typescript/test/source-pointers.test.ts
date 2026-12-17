@@ -633,9 +633,9 @@ describe("checking pointer forms", () => {
     const selfRef: X = ["pointer", null];
     selfRef[1] = selfRef;
     invalid(one(selfRef));
-    // correlate still waits in a test, with the early 3.32 rule. docs/alg2/3-37-earlier-rows.md
-    // implements exists, so this malformed spelling is invalid.
-    assert.throws(() => checkRule(one(["correlate", lit(TRUE)]), []), Unimplemented);
+    // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate, so
+    // this malformed spelling of either is invalid.
+    invalid(one(["correlate", lit(TRUE)]));
     invalid(one(["exists", lit(TRUE)]));
   });
 

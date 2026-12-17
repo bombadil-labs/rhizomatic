@@ -83,7 +83,7 @@ export class CorrectWork {
   get sourceDemands() { return this.#sourceDemands; }
   /** Distinct pointers(n) reads in S, each asked once per call. */
   get sourceReads() { return this.#sourceReads; }
-  /** Source uses: one per witnessed pair under a rule with a pointer site, blocked pairs included. */
+  /** Source uses: one per witnessed pair under a rule with a pointer or correlate site, blocked pairs included. */
   get sourceUses() { return this.#sourceUses; }
   /** Of those, the uses that found an earlier source read of the call. */
   get sourceReuses() { return this.#sourceReuses; }

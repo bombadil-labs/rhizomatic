@@ -519,12 +519,12 @@ describe("checking a rule", () => {
     invalid(one(M(M(lit(TRUE)))));
     invalid(one(M(and(lit(TRUE), M(lit(TRUE))))));
   });
-  test("the other three correction forms are invalid inside a predicate, and correlate still waits in a test", () => {
+  test("the other three correction forms are invalid inside a predicate; malformed exists and correlate are invalid in a test", () => {
     // docs/alg2/3-35-source-pointers.md implements pointer in a test; it stays invalid inside one.
     for (const tag of ["pointer", "exists", "correlate"]) {
-      // docs/alg2/3-37-earlier-rows.md implements exists: this malformed spelling is invalid in a test.
-      if (tag === "correlate") assert.throws(() => checkRule(one([tag, lit(TRUE)]), []), Unimplemented);
-      if (tag === "exists") invalid(one([tag, lit(TRUE)]));
+      // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate: this
+      // malformed spelling is invalid in a test.
+      if (tag !== "pointer") invalid(one([tag, lit(TRUE)]));
       invalid(one(M([tag, lit(TRUE)])));
       invalid(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
     }
