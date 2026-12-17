@@ -28,6 +28,7 @@ import type { Acquisition } from "./internal/acquire.ts";
 import {
   runAcquisition, runCorrect, runDiscover, runDiscoverParts, runEndpoints, runFollow, runImplied, runJoint, runSequence,
   type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type Joint, type Position,
+  type SourceRead,
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 import type { StepRun } from "./internal/sequence.ts";
@@ -265,6 +266,17 @@ export interface SealedEndpoints {
   readonly reads: readonly EndpointRead[];
   /** By decided pair in encounter order, four entries: each field's read in name order, or -1. */
   readonly fields: Int32Array;
+  /** The pointers(n) reads in S of 3.36, empty for a rule without pointer. */
+  readonly sources: SealedSources;
+}
+
+/** The source part of a passed correction with endpoints (docs/alg2/3-36-acquire-pointers.md). */
+export interface SealedSources {
+  /** The source demands in source demand order: read i owns first_i..first_i + width_i. */
+  readonly demands: Demands;
+  readonly reads: readonly SourceRead[];
+  /** By decided pair in encounter order, its source read, or -1 for a rule without pointer. */
+  readonly uses: Int32Array;
 }
 
 export type CorrectionComparison =
@@ -291,8 +303,10 @@ export function compareFollow(seeds: unknown, roles: unknown, rule: unknown, at:
 
 /**
  * The same with explicit columns and the slots S, H and P (docs/alg2/3-34-acquire-endpoints.md).
- * The rule handle first; then the endpoint reads of every witnessed pair share one comparison
- * with the incoming demands. Only a passed run seals its two Demands, incoming and endpoint.
+ * The rule handle first; then the endpoint reads and, under a rule with a pointer site, the
+ * pointers(n) reads in S of every witnessed pair (docs/alg2/3-36-acquire-pointers.md) share one
+ * comparison with the incoming demands. Only a passed run seals its three Demands, incoming,
+ * endpoint and source.
  */
 export function compareEndpoints(
   seeds: unknown, roles: unknown, rule: unknown, at: unknown, columns: unknown, S: unknown, H: unknown, P: unknown, meter: DemandsWork,
@@ -310,6 +324,9 @@ function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun
   const e = Object.hasOwn(run, "endpoints") ? run.endpoints : undefined;
   const endpoints: SealedEndpoints | null = e === undefined ? null : Object.freeze({
     columns: e.names, slots: e.slots, demands: construct(Object.freeze(e.positions.map(strictEntry))), reads: e.reads, fields: e.fields,
+    sources: Object.freeze({
+      demands: construct(Object.freeze(e.sources.positions.map(strictEntry))), reads: e.sources.reads, uses: e.sources.uses,
+    }),
   });
   return {
     ok: true,

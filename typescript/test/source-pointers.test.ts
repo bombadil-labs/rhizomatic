@@ -859,12 +859,15 @@ describe("older entry points stop on a pointer rule", () => {
     }
   });
 
-  test("3.34: correctEndpoints, runEndpoints, compareEndpoints and startEndpointRule stop before any slot", () => {
+  // 3.36 (docs/alg2/3-36-acquire-pointers.md) brings pointer rules into correctEndpoints: its
+  // preflight now reads the columns. The direct 3.34 session still cannot take a prepared source.
+  test("3.34's direct session startEndpointRule stops before the limits; correctEndpoints now reads the columns", () => {
     for (const r of rules) {
       for (const [d, roles] of [empty, full]) {
-        assert.throws(() => correctEndpoints(d, roles, r, null, armed() as never, armed() as never, armed() as never, armed() as never), Unimplemented);
-        assert.throws(() => runEndpoints(d, roles, r, null, armed(), armed(), armed(), armed(), new DemandsWork()), Unimplemented);
-        assert.throws(() => compareEndpoints(d, roles, r, null, armed(), armed(), armed(), armed(), new DemandsWork()), Unimplemented);
+        const slot = (e: unknown) => e === boom;
+        assert.throws(() => correctEndpoints(d, roles, r, null, armed() as never, armed() as never, armed() as never, armed() as never), slot);
+        assert.throws(() => runEndpoints(d, roles, r, null, armed(), armed(), armed(), armed(), new DemandsWork()), slot);
+        assert.throws(() => compareEndpoints(d, roles, r, null, armed(), armed(), armed(), armed(), new DemandsWork()), slot);
       }
       assert.throws(() => startEndpointRule(r, armed()), Unimplemented);
     }

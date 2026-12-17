@@ -7035,14 +7035,42 @@ function copyEndpointRef(ref: Uint8Array): Uint8Array {
  */
 export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
-  // 3.34 acquires no pointers(n): a rule with a pointer site stops before any slot or limit is read
-  // (docs/alg2/3-35-source-pointers.md).
+  // This direct session cannot take a prepared source input: a rule with a pointer site stops
+  // before any slot or limit is read (docs/alg2/3-35-source-pointers.md). The traversal of 3.36
+  // uses startSourceRule instead.
   refusePointers(bound);
-  const handle = rule as BoundRule;
-  const budget = ruleBudget(limits);
+  const session = endpointSession(bound, rule as BoundRule, ruleBudget(limits));
+  return Object.freeze({
+    rule: session.rule, mask: session.mask, matching: session.matching, fallback: session.fallback, pair: session.pair,
+    /**
+     * Judges one pair as judgeRule does, on the shared allowance: each present header names its
+     * own endpoint, then the whole group is checked against the pair, then every test runs.
+     */
+    judge(pair: Value, group: readonly Value[], meter: RuleWork): RuleJudgment {
+      return session.judge(pair, group, null, meter);
+    },
+  });
+}
+
+/**
+ * One correction instruction that acquires source pointers during discovery
+ * (docs/alg2/3-36-acquire-pointers.md): any genuine bound rule, with or without pointer or endpoint
+ * sites. The rule handle is checked first, then the limits. `pointers` and `matching` are the two
+ * independent requirement flags of the checked plan, hidden sites included. One private allowance
+ * of steps, comparison components and arithmetic units covers every judgment of the call. Supply
+ * a prepared pointers(pair.source) input to `judge` exactly when `pointers` holds.
+ */
+export function startSourceRule(rule: unknown, limits: unknown = RULE_LIMITS) {
+  const bound = openBound(rule);
+  return endpointSession(bound, rule as BoundRule, ruleBudget(limits));
+}
+
+function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
   const shape = bound.plan.shape;
   return Object.freeze({
     rule: handle,
+    /** Whether any test has a pointer site, hidden ones included: each pair then needs pointers(n). */
+    pointers: bound.plan.pointers,
     /** Endpoint weights: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
     mask: shape.mask,
     matching: bound.plan.matching,
@@ -7080,11 +7108,34 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
       return construct(shape.ty, payload);
     },
     /**
-     * Judges one pair as judgeRule does, on the shared allowance: each present header names its
-     * own endpoint, then the whole group is checked against the pair, then every test runs.
+     * Judges one pair as judgeWithSource does, on the shared allowance: the source input is checked
+     * against the plan and the pair, each present header names its own endpoint, then the whole
+     * group is checked against the pair, then every test runs.
      */
-    judge(pair: Value, group: readonly Value[], meter: RuleWork): RuleJudgment {
-      return judgeResolved(bound, handle, pair, group, meter, budget, null);
+    judge(pair: Value, group: readonly Value[], source: SourcePointers | null, meter: RuleWork): RuleJudgment {
+      return judgeResolved(bound, handle, pair, group, meter, budget, source);
     },
   });
+}
+
+/** The pointers response type for the key {ref Ref}, with no rows. */
+const POINTERS_EMPTY: Value = construct(POINTERS_RESPONSE_TY, Object.freeze([]));
+
+/**
+ * The one-key union of the c individually valid component responses of one pointers(n) read
+ * (docs/alg2/3-36-acquire-pointers.md), by buildUnion over the single key {ref = Ref(address)}: the
+ * same merge, links, typed row order and node limit as a strict read, without the implied-row
+ * test, which the instruction runs once over all of its demands. Each response must be a checked
+ * Set({key {ref Ref}, value Pointer}).
+ */
+export function sourceUnion(address: Uint8Array, responses: readonly Value[], width: number, meter: ValueWork, work: StrictWork): BuiltUnion {
+  return buildUnion(pointersKeys(address, meter), POINTERS_EMPTY, responses, width, meter, work);
+}
+
+/**
+ * The prepared input of one complete pointers(n) read: prepareSource on Ref(address) and the
+ * read's checked union, the empty Set included. Each read is prepared once and shared by all its uses.
+ */
+export function prepareSourceRead(address: Uint8Array, union: Value, meter: SourceWork): SourcePointers {
+  return prepareSource(construct(D_REF, copyEndpointRef(address)), union, meter);
 }
