@@ -2,7 +2,8 @@
 // 11-program-bytes.md §§1–3 and 6), the resolution of a root pin against a supplied table (11 §6,
 // 09 §4) and one authorized run (09 §§4–5), under the local policies of docs/alg2/3-39-policy.md,
 // docs/alg2/3-40-computed-reads.md, docs/alg2/3-41-calls.md, docs/alg2/3-42-slots.md,
-// docs/alg2/3-43-restrictions.md, docs/alg2/3-44-threshold.md and docs/alg2/3-46-handoff.md.
+// docs/alg2/3-43-restrictions.md, docs/alg2/3-44-threshold.md, docs/alg2/3-46-handoff.md and
+// docs/alg2/3-47-two-tools.md.
 //
 // checkProgram takes one Uint8Array or Buffer, bounds its intrinsic extent and owns a snapshot.
 // It frames the whole restricted item and checks the domain (invalid-encoding, no site), then the
@@ -14,9 +15,12 @@
 // strict reads and calls in any order. Each operand of expand, join and summarize names a relation
 // parameter, an earlier result or a selected call port; one operand may fill both roles, and two
 // ports of one call stay distinct. A summarize checks K's row {key T}, E on A's row with type T and
-// zero or more distinct reducer names, empty Text allowed and "key" excluded, each with count; on
-// reaching collect, list, first, sum or mean it stops locally before that reducer's operands and
-// before the names are compared. A standalone check uses each declared interface and never needs the child: it checks
+// zero or more distinct reducer names, empty Text allowed and "key" excluded, each with count or
+// ["collect", V] (docs/alg2/3-47-two-tools.md): V is checked on A's row in program context, unused
+// instructions and empty inputs included, and may have any supported type U, giving Set(U). On
+// reaching list, first, sum or mean it stops locally before that reducer's operands and before the
+// names are compared. programInstruction gives the reducer names and tags in declaration order and
+// the octets of E at path [3], then of each collect's V at [4, i, 1, 1] for reducer ordinal i. A standalone check uses each declared interface and never needs the child: it checks
 // even an unused interface, and a call's arguments, slot mappings and selection against it. A read
 // names a local slot, resolved to its ordinal, and takes its keys from a relation parameter or
 // from any earlier result, a call's selected port included, at any bounded index other than all.
@@ -125,7 +129,11 @@
 // meter's resultNodes counts those completed charges only. Every evaluated expression counts toward
 // the run's occurrences. An executed instruction's inspection carries its OperationRun (expand and
 // join, with expansionSource, pairSources and groups) or its SummaryRun (request, complete group in
-// A and reducers in declaration order); programInstruction gives a summary's reducer names. These
+// A and reducers in declaration order); programInstruction gives a summary's reducer names. A
+// collect field runs its term once per row of each requested group, in request order, reducer
+// order and ascending A position, never for an unrequested group, and charges each distinct
+// element as it is admitted against the remaining run allowance; SummaryRun.producers gives the
+// ascending A positions behind one element of one result row and reducer ordinal. These
 // add no store work and no scratch space beyond the landed operations: the stored counts of items
 // and groups bound each output before it is allocated.
 //
