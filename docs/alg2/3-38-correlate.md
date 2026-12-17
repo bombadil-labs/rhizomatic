@@ -1,6 +1,6 @@
 # 3.38 · Which pointer and grant work together?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader tell why a scope
 and a time interval fail to authorize a withdrawal? Can
 they trace every successful combination to the grant,
@@ -44,7 +44,8 @@ Keep the earlier contracts except where extended here.
    and key type before binding. It requires pointers
    even with empty G, and never sets the matching flag.
    Preserve stops on routes without source inputs.
-   Update the two old comments about "either kind".
+   Update the site descriptions on `judgeWithSource`
+   and `judgmentSite` to cover all four kinds.
 
 ## One decision over all combinations
 

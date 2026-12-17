@@ -5049,7 +5049,7 @@ ahead of ordered reducers. Prove the request schedule
 and first failing instruction across calls sooner.
 Keep the remaining forms and the Unit 3 exit unchanged.
 
-## 3.38 · Proposed tests on source pointers and earlier rows
+## 3.38 · Design and agreement on source pointers and earlier rows
 
 [The brief](3-38-correlate.md) joins one pointer and
 one earlier row before testing either as a witness.
@@ -5093,3 +5093,30 @@ before the five leaves. This probe rebuilt environments
 and compared key bytes. The combined session must still
 demonstrate typed comparison, sharing, work limits and
 the two paths back to the evidence.
+
+Fable 5.2 alone reviewed `00abc859`, including `d13cca79`,
+against `b8cabb9d` in fresh context. Fable agreed to the
+roadmap, the Unit 3 record and order, and 3.38 with
+discovery §20 as the sole next build for Opus 5.5.
+No changes were required. Reviewer and builder share
+a model family.
+
+Fable's independent encoder and model reproduced all seven
+digests, the three reused §19 results and both subset
+counts. Fable counted 35 checked occurrences, 450 and
+430 steps, and 139 and 135 comparison components. A
+disposable prototype ran signed cases in both S orders
+on Node 24.0.0 and 24.14.0, including the loss table.
+Fable tried §6 only on supplied inputs. Of 443 related
+tests, 438 passed and five expected the old deferral.
+Signed §6, inspection and the full checks remain for
+the build.
+
+Fable decoded all three pinned programs and confirmed
+that instruction 24 in each handoff is the correction.
+The roadmap now distinguishes a local stop for a form
+the witness lacks from the program refusals. When we
+plan execution, show how correction demands join the
+identity, inventory and implied-row checks across earlier
+reads and calls. The existing sequence covers only fixed
+operations.
