@@ -650,3 +650,141 @@ survivors contains one-field records.
 | Changed survivors | 76 | `b37829beaf084ddfc4c7389d2827a6924b6133efc583f6bdc3b9fc650c4cac0a` |
 | Changed causes | 536 | `17f721f5cef4df0c11787700a2f3604efd63b53b11d067a8be2db2ccb0cb10ab` |
 | Changed decisions | 938 | `fb9a346effbe43a8c3f86142e3c4e491c7bb9f88ca192d1f7ea70f3e972378f8` |
+
+## 11. Which occurrences led to one correction decision?
+
+Use [correct](../../spec/alg2/08-discovery.md#3-correctd-s-roles-h-p-rule)
+with **no tests** and the named fallback. As in
+[§8](#8-which-whole-assertions-did-the-reader-have-to-ask-about),
+ask incoming at each whole Ref and role with context omitted.
+Bind H and P too, for example to S. Neither gets a request
+in that capacity. Each run starts afresh.
+
+Number the visits, demands and local rows from zero. Use the
+schedule of §8, with all seeds first in Ref order. A link
+(i,j) points to row j of demand i. Record the authored
+position separately. A completed miss is a demand with an
+explicit empty answer. The schedule fixes the numbers here.
+Compare evidence across schedules by the actual questions,
+components and occurrences.
+
+### Three ways for b to stand
+
+Take the handoff snapshots and Copy of
+[coverage §10](coverage.md#one-withdrawal-two-copies).
+Use S = M,A in that order, role negates and **D = {a,b}**.
+Use [§8](#from-one-withdrawal-to-the-next) for the final
+misses at m. With suppress require the three relations of
+[§10](#a-withdrawal-loses-its-effect), using Restore again
+at Copy. Each pair below has just position 0.
+
+| Snapshot | Visits | n → b | m → n | Completed misses |
+|---|---|---|---|---|
+| Start | b,a | absent | absent | 0,1,2,3 |
+| Withdraw | b,a,n | (0,0) | absent | 1,2,3,4,5 |
+| Restore | b,a,n,m | (0,0) | (5,0) | 1,2,3,4,6,7 |
+| Copy | b,a,n,m | (0,0), (1,0) | (5,0) | 2,3,4,6,7 |
+
+At Start M and A both have revision 01. Concatenate the
+complete questions in demand order. The first two alone
+are also the Start run of §8 with b alone.
+
+| Questions at Start | Octets | SHA-256 |
+|---|---:|---|
+| b alone | 226 | `1b24f34b0d1e5fb0662266da702bf945b7e992828bb039a6d3af57db18136436` |
+| b then a | 452 | `3cd5983ec1f872c8c8bb5eff07835b4ed5ddac2e8f9269d17b7fc43277c8e13f` |
+
+At Withdraw the questions are 13,16,12,15,14,17. Use the
+file evidence. At Copy reverse the slot. The two links for
+n exchange components. The link for m becomes (4,0).
+Remove just A's witness for its returned n. Refuse
+`incomplete` even though M supplies n.
+
+At Restore compare three runs over the same stores.
+Each gives survivors b,a.
+
+- **Suppress.** From b follow the ineffective decision 0
+  to its occurrence in M. Its source n fell by decision 1.
+  Follow that decision to the occurrence in A.
+- **Dispute.** Visit the same four Refs. Both corrections
+  stand and act. Decisions 0 and 1 are now m → n and
+  n → b respectively. Causes targets in order are m,a,n,b.
+  The last two list m and n respectively as disputes.
+- **Ignore.** Visit b,a only. Keep n → b with link (0,0)
+  and no source row. Keep misses 1,2,3. There is no decision
+  on m. Now add n to D. Visit b,a,n. The two decisions in
+  order are m → n and n → b, both ignored. Their source rows
+  are null and 2. Only the second source was a seed.
+
+At Withdraw withhold question 17's response. Suppress and
+dispute refuse `incomplete`. Ignore still passes unless n
+is added to D. Supplying m beside the original empty response
+changes no decision. Separately, remove the response at 16.
+Even ignore refuses. M's response at b still lets suppress
+and dispute reach a conflict at n as in
+[§7](#7-where-exploration-stops-on-failure). Ignore cannot
+reach it unless n is also a seed.
+
+### Six links to one decision
+
+Use [§8's two roles and two paths](#two-roles-and-two-paths).
+D contains f alone. No store needs its body. With suppress
+or dispute require the same twenty questions, pins, responses,
+visits and thirteen misses as there. The ten rows witness
+seven occurrences in five pairs. Match the table in **both
+directions**. The last three columns are decisions row numbers.
+
+| Pair | Authored position | Links | Suppress | Dispute | Ignore |
+|---|---:|---|---:|---:|---:|
+| a → f | 0 | (2,0), (3,0) | 4 | 2 | 1 |
+| a → f | 1 | (2,1), (3,1) | 4 | 2 | 1 |
+| a → f | 2 | (0,0), (1,1) | 4 | 2 | 1 |
+| b → f | 0 | (1,0) | 2 | 0 | 0 |
+| c → a | 0 | (6,0) | 1 | 3 | absent |
+| c → b | 1 | (10,0) | 0 | 4 | absent |
+| d → c | 0 | (15,0) | 3 | 1 | absent |
+
+- Suppress leaves no survivor. d defeats c. Both corrections
+  by c are ineffective. Both b and a suppress f. Causes
+  targets in order are b,d,a,f,c.
+- Dispute leaves f. All five disputes act. Causes targets
+  in order are d,f,c,b,a.
+- Ignore leaves f. Visit f alone. All four demands have hits.
+  Keep all seven links, two decisions, no direct causes and
+  no source rows for the two decisions.
+
+Reverse the slot. R now supplies b first. With suppress or
+dispute visit f,b,a,c,d and keep both pairs from c, asking
+at c only once per role and store. With ignore still visit
+only f. The output relations stay fixed in each run.
+
+Repeat [the conflict behind an omission](#a-conflict-behind-an-omission)
+under suppress and dispute. With the committed miss at a,
+or that response withheld, a valid path through b still
+reaches d. Withhold both responses as there. The conflict
+disappears unless c is seeded too. Under ignore with f alone,
+none of those changes is visible. Even seeding c as well
+cannot reach d through an ignored correction.
+
+### Bytes under each fallback
+
+Use the unmodified cases above. Hash each standalone typed
+Set as in §10. Restore under suppress already appears there.
+
+| Case | Fallback | Relation | Octets | SHA-256 |
+|---|---|---|---:|---|
+| Restore | dispute | survivors | 111 | `1486c930ba7e9997fb352c0c2211eee5bf8ef82b9ceeb6199c353162513a300d` |
+| Restore | dispute | causes | 289 | `899061864ab982cfdcf0d4f96c824bf9d773e960c4f68d85d4aebcd0d9a28e08` |
+| Restore | dispute | decisions | 235 | `44d23ad86a1f7c8b297b1508fa2e29767818dd4c835a6659595657a244a98768` |
+| Restore | ignore | survivors | 111 | `1486c930ba7e9997fb352c0c2211eee5bf8ef82b9ceeb6199c353162513a300d` |
+| Restore | ignore | causes | 147 | `cfe9cc117002b6da3616a6738ee8f05c51b13d1177caf91f5ac6d33c563735e3` |
+| Restore | ignore | decisions | 156 | `f0a9742937ee72803e8e695cba24a4d0c5bdbef024b5e4cd779fb16bb74f9dd1` |
+| Two roles | suppress | survivors | 41 | `9e33819608f6e29b2504c5bb86cc5da9daac19758760cab103b1aff04c7bec6b` |
+| Two roles | suppress | causes | 360 | `b64374a947c54c5cd90eec652f2d318fe74483189ef8a06ce938679a2bcf6e81` |
+| Two roles | suppress | decisions | 474 | `af85b8d9056396da337ad5e03b8e58181cd10eef025ababb10c2e062a46faaae` |
+| Two roles | dispute | survivors | 76 | `7db8d023bc5a5265aca3c875f54e2fd42e105363c0e55aa0fc17533c2990cb1a` |
+| Two roles | dispute | causes | 428 | `0a780e860d775a5d9150d34d7943d1c451c92bd5aac114059375f401becfcba1` |
+| Two roles | dispute | decisions | 469 | `7e8877a43a92c4cf34f7c5bee3464b1ba997c7656841cfb6c95453eee376859b` |
+| Two roles | ignore | survivors | 76 | `7db8d023bc5a5265aca3c875f54e2fd42e105363c0e55aa0fc17533c2990cb1a` |
+| Two roles | ignore | causes | 110 | `49af04a1f3befeed61328e680be1946ed6f5fe2fd5c36947e9e23160bf29fdc4` |
+| Two roles | ignore | decisions | 233 | `768360f2cf6d8df6481ef4ee7f8c83a54b7c09b700f4506e30116dbd5d023a2a` |

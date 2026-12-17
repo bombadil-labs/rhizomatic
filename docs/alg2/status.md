@@ -3966,3 +3966,53 @@ second store fails. A test on the matching group needs all
 the answers at that target. Keep those tests next so we can
 observe how the change affects reach before reading any
 endpoint evidence. The Unit 3 exit stays fixed.
+
+## 3.29 · Design and agreement
+
+[Corrections under a constant rule](3-29-constant.md)
+connect the strict answers of [3.26](3-26-whole.md) to
+the judgments of [3.28](3-28-standing.md). No tests means
+a single witnessed pair can already trigger the next request.
+An ignore still needs the answers at the target. Running
+whole discovery first could expose a conflict behind that
+ignore or stop on a Pointer union the reader never asked
+for. Keep the groups and their links without building it.
+
+At Restore all three rules leave a and b standing. Ignore
+asks four questions. Dispute and suppress ask eight each.
+Only suppress shows n losing its effect. In the two-role
+example, one decision about f needs six links. At c the
+reader asks each question once even though two different
+pairs led there. Asking only once must preserve both pairs.
+
+Astra rebuilt the five two-role bodies and hashed the four
+handoff bodies. A separate Python encoder and graph model
+reproduced the earlier three handoff judgments and the
+twenty-demand question, pin and response hashes in §8.
+It rebuilt the six Withdraw receipts and observations,
+each present once in the file. The delivery totals for
+Start, Withdraw, Restore and Copy are 4,504, 7,002, 9,500
+and 9,746 octets counting 167 per proof. The two-role case
+gives 25,178 for a rule that follows and 6,461 for ignore.
+The first check also compared reversed requests to the
+forward digest. Restrict that comparison to the published
+order and check the renumbered links separately.
+
+For [discovery §11](../../vectors/alg2/discovery.md#11-which-occurrences-led-to-one-correction-decision)
+the model grouped ordered pairs and judged standing
+recursively. On Node 24.14.0 the landed 3.28 step matched
+all 27 relation hashes across nine inputs and all twenty
+decisions with their source links. In a separate reach
+check give each of the seven nonempty responses its rows,
+a withheld response or a committed miss. Across all three
+fallbacks a queue and repeated expansion agreed on all
+6,561 reached sets. They reached d in 498. This compares
+reach only, before testing for omissions. These exercises
+do not verify signatures or run a combined instruction.
+
+**Fixture correction.** The 3.26 Start test uses M revision
+02 for an empty answer at b. The [handoff](../../vectors/alg2/handoff.md#2-run-each-rule)
+puts M at 01 there. The two encodings have equal length.
+Pin the actual question bytes by digest for Start with b
+alone and with both seeds. Correct that test alongside the
+new cases. No change to discovery behavior.
