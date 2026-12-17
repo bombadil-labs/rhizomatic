@@ -1,6 +1,6 @@
 # 3.32 · Which endpoints does the whole rule need?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #324](https://github.com/bombadil-labs/rhizomatic/pull/324) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can another reader tell which
 headers and signer sets every pair needs before seeing a
 single answer? Why can a later test change the type of

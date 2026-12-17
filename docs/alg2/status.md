@@ -4370,3 +4370,54 @@ the step and comparison boundaries and the occurrence and
 declaration totals. It re-read syntax and omitted header Ref
 checks. Ownership, those checks, depth and sparse inputs
 remain for the build.
+
+## 3.32 · Rules on supplied headers and signer sets landed
+
+[PR #324](https://github.com/bombadil-labs/rhizomatic/pull/324)
+landed at `03453d1a`. Tree `f7d7169c` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49970305563)
+`630757d9` against `371bc527`. A reader can ask a checked
+plan which fields every pair needs. A selection behind
+a true disjunction counts. In two of the 32 policy
+cases the headers agree about the author but the proof
+set lacks that key. Ignore wins over suppress.
+
+- Opus 5.5 implemented resolution, inspection and judgment.
+  After correcting a test filter that ran zero tests, Opus
+  caught all 20 faults. The occurrence probe used a separate
+  small test with a reduced ceiling.
+- On `494a63db` Astra supplied Bool on the first read of
+  an ordinary none type and null on the second. Checking
+  failed. The compiler now reads the type once. A wrong
+  target offset in a mutant sent an Option to byte comparison
+  and could mask a mismatch. Check the resolved position
+  and test a wrong target even without that guard.
+- Astra crossed sixteen selected sets with sixteen required
+  sets, two locations and two uses. Whole-row equality
+  requires the same type. Indirect selection requires a
+  subset. That gives 2 × (16 + 81) = 194 valid rules out
+  of 1,024. All 3,104 judgments and wrong-target controls
+  agreed on both versions. Ten integration mutants were
+  caught on Node 24.14.0. The committed occurrence test now
+  scales with the ceiling and checks that typing never began.
+- Fable 5.2 alone reviewed the head in fresh context and
+  recommended merge. Its resolver and evaluator agreed on
+  15,000 rules and 33,471 judgments. Another 6,000 rules
+  without endpoint fields matched the base. All 22 mutants
+  were caught on 24.14.0. Arithmetic, Time, parameters
+  and nested matching errors relied on the suite and
+  code review. No peak heap measurement.
+- Astra and Fable checked types, 2,527 private tests and
+  all 101 unchanged claims on Node 24.0.0 and 24.14.0.
+  Fable and Opus share a model family.
+
+**Order after 3.32.** Separate converting strict rows
+to rule inputs from deciding which questions to ask next.
+Two proofs by K give a single key. Two stores can hold
+the same proof. Losing one copy, losing a whole proof and
+losing a signer are three different changes. Check these
+links first on fixed reads, where a completed miss is
+already distinguishable from a missing response. Then
+acquire endpoints during exploration. A failed input can
+block only the pairs that require it. A later inconsistency
+cannot prune the graph. Keep the Unit 3 exit unchanged.
