@@ -1,6 +1,6 @@
 # 3.47 · Which tool records produced each value?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the other
 [exit example](../../vectors/alg2/two-tools.md) from its
 program bytes. Why can a correct value set hide a false
@@ -38,8 +38,12 @@ and [13 §§1–2](../../spec/alg2/13-invocations.md).
    empty inputs. Decode literals and type items in program
    context. Check binder names against the entire program.
    Record every referenced value parameter including one
-   used only in V. Preserve type sharing and charge the
-   expanded type per appearance. Keep the landed shape,
+   used only in V. Expose each V's span and each reducer
+   tag on the plan. Keep the existing names in declaration
+   order. Give E first at path `[3]`, then each V at
+   `[4,i,1,1]` for reducer ordinal i. Count has no term.
+   Preserve type sharing and charge the expanded type
+   per appearance. Keep the landed shape,
    order and name checks. Malformed supported forms give
    invalid-program at the instruction with its import
    prefixes. Sum, mean, list and first still stop locally
@@ -94,7 +98,10 @@ work. No new interpreter or tool-specific code in src.
    Derive the site, request, work and producer positions from
    the contract. Never take expected values from the runner.
    Supply real signatures for author, receipt and observation
-   proofs. Run all nine on one checked plan. Ask every
+   proofs. Run all nine on one checked plan. Also run
+   variations 0a and 0b. Run the variation of 09 with
+   E revision 03 too. Each of its two tests costs 18 rule
+   steps, with 851 ordinary steps in the program. Ask every
    decision in order, including both corrections. Check
    exact callback order and no retries. With both outputs
    each of 01–03 checks 241 ordinary occurrences and 92
@@ -142,9 +149,12 @@ work. No new interpreter or tool-specific code in src.
    calls with changed value arguments used only inside V,
    a case binder, a typed none, a literal, an unused bad
    term, an import fault, malformed collect, duplicate
-   names and deferred controls. Test forged handles, bad
-   positions, caller mutation, repeated and nested runs
-   on one meter. Replace only obsolete deferrals.
+   names and deferred controls. Check the plan's names,
+   tags, expression paths and byte slices. At 39 the spans
+   of E and V are [5474,5543) and [5552,5579) respectively.
+   Test forged handles, bad positions, caller mutation,
+   repeated and nested runs on one meter.
+   Replace only obsolete deferrals.
 5. At 01 fit the exact occurrence and node totals and
    stop one short. The first 39 instructions spend 759
    result nodes and 837 ordinary steps. With a cap of 773
@@ -178,6 +188,8 @@ work. No new interpreter or tool-specific code in src.
    - Admit b by taking the context and field from separate
      mappings. Coalesce q's repeated positions before
      checking uniqueness. Allow an unproved mapping.
+     Drop the author filter at 7 and require 0a to fail.
+     Drop the signer filter at 8 and require 0b to fail.
      Suppress on a dispute. Skip the source correction.
      Accept a withheld empty answer. Reissue n's proof.
    - Omit empty Set nodes. Charge a duplicate twice.

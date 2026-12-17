@@ -6211,7 +6211,7 @@ in this case than the ordering of alternatives. Keep the program
 grant forms and ordered reducers on the route. This changes
 the order only. Both exit examples and the later preview bar stand.
 
-## 3.47 · Proposed two-tool run
+## 3.47 · Design and agreement on the two-tool run
 
 [Connect](../../vectors/alg2/two-tools.md) puts the reader
 in charge of a dictionary between two shipped tools. Engineering
@@ -6270,6 +6270,31 @@ grouping with 837 steps spent. Node 24.0.0 matched the
 selected results, instruction, width and entry link counts
 in 24 runs with reordered inputs and both orders of the tools slot.
 The prototype used neither new inspection code nor a second
-evaluator. The [proposed build](3-47-two-tools.md) must still
+evaluator. The [agreed build](3-47-two-tools.md) must still
 prove the element links, limits, refusal traces and sensitivity
 to a wrong policy. No witness changes are included here.
+
+**Agreement.** Fable 5.2 reviewed `56649acc` including
+`85876f33` against `2bfebdca`. It agreed on the roadmap,
+Unit 3 record and order. Agreement on 3.47 required two
+changes to the text, both adopted here. The pin stays fixed.
+
+- All nine original cases still gave the same results without
+  the two curator filters. At 0a J co-signs z by K. At 0b
+  K signs n by J. The two cases now isolate the claimed
+  author and the signer. Astra independently reproduced z's
+  158 octets and Ref and checked both filters from the pin.
+- The [example withdrawal policy](../../spec/alg2/08-discovery.md#example-policy-for-verified-self-retraction)
+  needs only the source's proof. Connect requires both.
+  With E at 03, the target e lacks its proof. Both tests
+  fail at the second membership check and e contributes.
+  Astra counted 18 steps per test, 36 in all.
+- Fable independently reproduced the original bytes and
+  work table and checked 110 single omissions across both
+  tool orders in a disposable prototype. It reported that
+  the new cases distinguish the policy changes. The plan
+  will also show each reducer tag and the span of each
+  collect term. At 39 values precedes count in the
+  program and follows it in the result.
+  After landing, reassess the remaining Unit 3 operators
+  against the work needed to compare explanations in Unit 4.

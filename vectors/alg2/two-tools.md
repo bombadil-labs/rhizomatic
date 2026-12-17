@@ -1,4 +1,4 @@
-# Can a correct answer hide a wrong mapping?
+# Can a correct value set hide a wrong mapping?
 
 Run [Connect](connect.cbor), the reader who keeps both answers
 in [pressure test 1](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary).
@@ -108,8 +108,14 @@ Both corrections use the same tests with S, H and P bound to
 the indicated slot. Suppress if both claimed authors have their
 respective proofs and agree. Otherwise dispute if both have their
 proofs. Ignore otherwise. Evaluate both tests. A matched tool
-record needs no proof merely to contribute. Both proofs matter
-to the disposition of a correction against it.
+record needs no proof merely to contribute. Connect also requires
+the target's proof before it honors a correction. This is stricter
+than the [example in discovery §4](../../spec/alg2/08-discovery.md#example-policy-for-verified-self-retraction).
+Take 09, give E the fresh revision 03 and commit an empty proof
+answer for e. x is now ignored and e contributes again. Both
+results equal the m,n rows. A reader who wants K's withdrawal
+to hold without e's proof uses the discovery §4 rule in a
+different program.
 
 At 01, t never enters 27. The four incoming rows there in
 order are b,r,e,s. At 28, r misses on role. At 30 the keys
@@ -144,6 +150,16 @@ still has one answer row with count zero and an empty set.
   license b. At 07 n never enters 11. At 08 w is ignored.
 - At 09 the mapping m survives. The correction at 37
   suppresses e. Block is the only value left.
+
+Two variations test the curator. Give C a fresh revision for each.
+
+- **0a.** Start from 01. Add z by K with q's first four pointers,
+  without the repeated context. It has 158 octets and Ref
+  `27df1b625fe78abbacea8bd4efdaf8f47a3b8602d89f2215be475c46beb8d166`.
+  Supply proofs of z by both K and J. J's co-signature does not
+  make J the author. z falls at 7. Both results equal the m,n rows.
+- **0b.** Start from 01. Replace J's proof of n with K's.
+  n falls at 8. Both results equal the m rows.
 
 These are [standalone typed sets](../../spec/alg2/05-typed-bytes.md).
 Each line applies to every case with those contributors.
