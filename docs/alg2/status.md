@@ -3806,3 +3806,55 @@ pass. Keep the existing permission to stop on a known
 conflict. Checking it at the end of the pointers batch
 before reserving new positions follows the whole runner.
 A host stop still gives no semantic answer.
+
+## 3.27 · Citations of individual positions landed
+
+[PR #319](https://github.com/bombadil-labs/rhizomatic/pull/319)
+merged as `321f5705`. Tree `7f34d8a7` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49937448326/job/153916505428)
+`dea7d486` against `c93ec2fd`. At a, L's row 0 exposes
+position 1. R supplies no positions there, yet returns g
+when asked who cited that position. Both links and R's
+miss survive. The 26 questions cost 30,314 delivered
+octets. A partial answer exposing only position 1 can
+still lead to a conflict at g. Inferring the position
+from the body when only 0 was returned would change
+which refusal the reader sees.
+
+- Opus 5.5 built the change, corrected the marks comment
+  and caught the 19 named faults. Astra found that the
+  new pointers key helper called directly accepted an
+  imitation meter. The regression failed on `ec6454df`.
+  Integration checks the private brand and tests the
+  links both ways across roles and stores. Five further
+  mutations failed, including emitting pointers after
+  also removing the type guard that caught the first fault.
+- Astra's separate Python encoder, signer and model agreed
+  with the witness on 160 graphs and 4,089 demands on
+  each Node version. The 89 successes had 438 exposed
+  positions and 338 contributions. The other 71 refused
+  incomplete. The graphs were small, acyclic and in history.
+- Fable 5.2 alone independently reviewed the whole head
+  in a fresh context and recommended merge. All 19 named
+  mutations failed again. Fable compared 1,000 graphs
+  across both modes and Node versions, including symbolic
+  conflicts, with independent logic and the test encoder.
+  Astra and Fable separately passed typecheck, 2,197 tests
+  and the unchanged 101 claims on Node 24.0.0 and 24.14.0.
+  Keep the reviewed head. A target inspection returns a
+  fresh mutable object. Editing it cannot change the run.
+
+**Order.** Keep the evidence that led to a question distinct
+from what establishes the answer. A similar distinction
+matters for corrections. Several positions and stores
+can establish one pair, and the reader's decision on that
+pair can later prove ineffective. The provisional witness
+has no ignored pairs or typed decision relation. Recheck
+standing and links from direct causes to decisions on a
+supplied graph first. This also lets us test cycles without
+constructing mutually dependent hashes. Then acquire groups
+under constant rules. A constant ignore can cut off a branch
+that ordinary discovery would follow, so running discovery
+first and filtering its rows would ask too much. Add rules
+that require more inputs after that distinction is observable.
+The Unit 3 exit stays fixed.

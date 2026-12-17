@@ -1,6 +1,6 @@
 # 3.27 · Who cited this inference?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #319](https://github.com/bombadil-labs/rhizomatic/pull/319) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. L holds an inference. R has
 a citation of it and lacks the body that contains it.
 Can another reader tell why we asked R about that position,
