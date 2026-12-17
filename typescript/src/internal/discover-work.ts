@@ -98,8 +98,8 @@ export class DiscoverWork {
   /**
    * Positions retained by successful runs: one Ref per visit, one ordinal per name, one size per
    * demand, one entry per miss, u + 1 group bounds and two per contributor pair. Whole-and-parts
-   * runs also retain two bounds per visit and one more, one position and one bound per target and
-   * one more, two per pointers contributor pair and one visit per demand.
+   * runs also retain two arrays of visit count + 1 bounds, one position per target, target count + 1
+   * bounds, two entries per pointers contributor pair and one visit per demand.
    */
   get retained() { return this.#retained; }
   /** Rows of individually valid pointers responses read for their positions, each once. */

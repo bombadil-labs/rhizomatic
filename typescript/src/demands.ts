@@ -166,12 +166,7 @@ export function compareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];
   for (const v of run.visits) {
-    for (const p of v.positions) {
-      if (!p.coverage.ok || p.coverage.coverage === null || p.response === null || !p.response.ok) {
-        throw new Error("a passed closure holds sealed coverage and checked responses");
-      }
-      entries.push(Object.freeze({ mode: "strict", request: p.request, coverage: p.coverage.coverage, response: p.response.response }));
-    }
+    for (const p of v.positions) entries.push(strictEntry(p));
   }
   return {
     ok: true,

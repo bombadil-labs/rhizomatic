@@ -411,6 +411,9 @@ describe("discovery §9 who exposed the position and who found its citation", ()
       [5, 3, 28, 3, 3]);
     assert.deepEqual([meter.discover.pointerRows, meter.discover.positionLinks, meter.discover.visits, meter.discover.rowChecks,
       meter.discover.rowCheckEntries, meter.discover.reserved], [5, 5, 4, 1, 26, 26]);
+    // 4 visits, 2 names, 26 sizes, 19 misses, 4 bounds and 6 incoming link entries.
+    // Add two visit tables of 5, 9 targets, 10 bounds, 10 position link entries and 26 reverse links.
+    assert.deepEqual([meter.discover.seeds, meter.discover.marks, meter.discover.retained], [1, 3, 126]);
     // The calls, batch by batch: pins of the batch, then its answers, then two lookups per demand.
     const routes = (lo: number, hi: number) => PLAN9.slice(lo, hi).map((p) => p.comp.name);
     const batch = (lo: number, hi: number) => [
@@ -530,6 +533,13 @@ describe("discovery §9 who exposed the position and who found its citation", ()
     assert.equal(sha(questionsOf(second).join("")), VARIANTS9[2]![3]);
     assert.deepEqual([meter.demands, meter.discover.positions, inspectParts(second).targets], [44, 5, 9]);
     assert.deepEqual(partsDemand(second, 23), { visit: 1, index: "incoming", component: 1, target: 2, role: 1, rows: 1 });
+    // At a, pointers occupy 10 and 11. Each target then takes two roles on two stores.
+    for (const target of [0, 1, 2]) for (const role of [0, 1]) for (const component of [0, 1]) {
+      const demand = 12 + 4 * target + 2 * role + component;
+      const rows = demand === 23 ? 1 : 0;
+      assert.deepEqual(partsIncomingDemand(second, 1, target, role, component), { demand, rows });
+      assert.deepEqual(partsDemand(second, demand), { visit: 1, index: "incoming", component, target, role, rows });
+    }
   });
 
   test("the result in a landed relation operation; size caches equal rebuilt values", () => {
@@ -919,6 +929,12 @@ describe("whole-and-parts checks, host shapes and ownership", () => {
     assert.throws(() => incomingTargetKeys(seedsOf(), unhex(a9.ref), 0, m), TypeError);
     assert.throws(() => pointersKeys(new Uint8Array(31), m), TypeError);
     assert.throws(() => pointersKeys(unhex(a9.ref), {} as ValueWork), TypeError);
+  });
+
+  test("pointers keys reject lookalike and proxied meters before copying the address", () => {
+    for (const meter of [Object.create(ValueWork.prototype), new Proxy(new ValueWork(), {})]) {
+      assert.throws(() => pointersKeys(unhex(f9.ref), meter), TypeError);
+    }
   });
 
   test("altered earlier replies, future routes and inspection copies cannot change the run", () => {

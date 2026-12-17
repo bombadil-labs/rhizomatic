@@ -5139,7 +5139,7 @@ export function incomingTargetKeys(roles: Value, address: Uint8Array, position: 
 
 /** The single key {ref = Ref(address)} of a pointers request, as a checked Set({ref Ref}). */
 export function pointersKeys(address: Uint8Array, meter: ValueWork): Value {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  ValueWork.budget(meter); // Check the private brand even though the fixed schema needs no type comparison.
   if (!isUint8Array(address) || Reflect.get(Uint8Array.prototype, "length", address) !== 32) {
     throw new TypeError("a Ref address is 32 octets");
   }

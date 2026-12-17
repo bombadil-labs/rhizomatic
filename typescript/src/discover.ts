@@ -289,7 +289,7 @@ export function discoveryContributors(run: Discovery, row: number): Contribution
 //
 // Visit i has c pointers demands from its first demand f_i, then demand
 // f_i + c + (target × r + role) × c + component for target 0, the whole Ref, and target 1 + x for
-// its exposed position x in increasing order. Demand numbers count both batches from zero. The
+// the exposed position at zero-based rank x in increasing numeric order. Demand numbers count both batches from zero. The
 // result is the checked Set(Pointer) of the incoming hits alone, each row leading to all its
 // (demand, local row) contributors in demand order. Each target leads to its pointers
 // contributors, each demand back to its visit, index, target, role and component, all by direct
