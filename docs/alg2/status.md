@@ -6361,3 +6361,36 @@ From the [inventory](inventory.md), carry forward observer
 distinctions, scoped evidence, empty versus incomplete results
 and the cost of checking a replay. Leave the old command
 encodings and incremental engine in the archive.
+
+## 4.1 · Proposed comparison of observed outputs
+
+[Brief](4-1-observed-outputs.md) and [new cases](../../vectors/alg2/observations.md#8-same-answer-and-count-different-tool-records)
+after the roadmap update at `fb120687`. Astra checked whether
+the proposed first two levels of observation can use the landed
+runner without new questions.
+
+- A separate Python codec rebuilt the fork of Connect, both typed
+  contributor relations and their common answer. Dropping field
+  from each join key removes 75 octets. Loose admits b under m
+  and, when p is present, under p too. Moving from 01 to 05 adds
+  four questions about p. Loose adds just two about b. The two
+  readers at 01 give counts 2 and 3. At 05 they give 3 and 5.
+  All four keep the same two distinct values.
+- On each of Node 24.0.0 and 24.14.0 Astra ran all four cases
+  in both tool orders with four ordinary output lists, using
+  3.47's signing fixtures plus coverage for I(b). All 32 runs
+  succeeded. Where 39 ran, the counts and ship multiplicities
+  agreed. The two cases with count 3 matched the independently
+  encoded relations in every order. Withholding either added answer in Loose
+  gave 32 more runs per version, all incomplete at 37.
+- A second model gave each of Twin's six labels three choices.
+  Removing the 64 assignments without answers leaves 665. The
+  answer operands alone decide which others qualify. Exactly
+  177 pass and 488 fail. The existing runner executed the 63
+  answer selections over a shared singleton on each version,
+  120 instructions as predicted. It has no candidate entry yet.
+- Use the same root marks for validation and execution. Keep
+  designation visible to the trusted decision even when the
+  recipient gets only Answer. A refused or interrupted run
+  cannot donate any partial fields. Leave portable encoding and
+  support changes to later slices.

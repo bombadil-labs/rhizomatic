@@ -180,3 +180,97 @@ the program pins. Removing one link from **both** inputs separates the two queue
 Any with two links to Both with one changes policy and evidence together. The two additional
 runs (Any with one, Both with two) reveal that either change alone preserves the original
 answer. The combination matters. Equal names alone never align the internal instructions.
+
+## 8. Same answer and count, different tool records
+
+Use [Connect](two-tools.md) on 05. Call the second reader Loose.
+Start Loose from [the same program](connect.cbor). At instruction 33,
+in each of the join's two key expressions, remove the named field
+`field` and its term. Keep context and role. Re-encode the two
+shorter field arrays. Change nothing else. The 5,704 octets have
+SHA-256 `7e58d33a9f03a14566dc882e57583590f1f7016f77c912c55b476af71b43511a`.
+
+Run Loose on **01**. Authorize both pins independently. Select
+`answer` and designate `contributors` in each run. The 01 example
+already asks for b's pointers. Loose admits the build verdict at
+33, so at 37 supply two additional complete empty answers to I(b),
+one from each tool, with evidence as in [§3](two-tools.md#3-which-questions-disappear).
+Ask I(b) before I(e) and I(s). Loose uses 23 questions.
+Connect at 05 uses 25, adding the body, proof, incoming negates
+and pointers of p to the 21 at 01.
+
+Both readers return count 3 and values {block, ship} for the
+same key. Block comes from position 2. Ship comes from 0 and 1.
+Read the **rows** at those positions. Use release and R and
+the columns of [§2](two-tools.md#2-follow-the-positions).
+Each row below gives mapping, source, filing position, value
+and value position.
+
+| Reader | 0 | 1 | 2 |
+|---|---|---|---|
+| Connect at 05 | m,e,0,ship,1 | p,e,0,ship,1 | n,s,1,block,0 |
+| Loose at 01 | m,b,0,ship,1 | m,e,0,ship,1 | n,s,1,block,0 |
+
+The answer relations agree. The contributors differ even though
+the producer positions agree. These are [chapter 05](../../spec/alg2/05-typed-bytes.md)
+standalone values, with SHA-256 over each complete item.
+
+| Value | Octets | Digest |
+|---|---:|---|
+| answer, either | 110 | `59498728bd2c2a7f1c0d93472c18a3a0606dd298256b4db8ca33ad4c9af2f980` |
+| contributors, Connect | 387 | `ccd8faedc0ab0629c52dc218dd62043d5dbf8a0accab69ffcdc9e8709ddb7772` |
+| contributors, Loose | 387 | `0177e9526ee6b0890bed478ecc37038af039e4062abb1e5582b3127d38051fde` |
+
+- Compare at Answer and get equal. Compare at Candidates and
+  get different. Project both to Answer and get equal again.
+  If either success supplies only Answer, comparison at Candidates
+  is unavailable. With no designation on either side the two
+  Candidates observations agree too.
+- Select contributors alone. Both skip 0 and 39. Designating
+  answer now gives `invalid-binding` at the root before access.
+  Selecting both as answers instead makes Answer different.
+- Withhold either additional I(b) response from Loose. The run
+  refuses `incomplete` at instructions[37] even at Answer with no
+  designation. These two refusals agree. Neither gives zero
+  contributors. Connect at 03 can show an empty contributor
+  relation and a count of zero. Its Candidates observation differs
+  from the same run with no labels designated.
+- For a control change just one input at a time. Connect on 01
+  has count 2. Loose on 05 admits b under **both** m and p and
+  has count 5. Supply both extra I(b) answers there too. The
+  equal count on the diagonal alone does not isolate either change.
+
+## 9. Which equal rows can be named?
+
+Build Twin with the [type T of P](program-bytes.md#1-a-filter-and-its-fork)
+and no slots or imports. Substitute T in each declaration.
+
+    parameters    [["r","relation",T],["t","relation",T]]
+    instructions  [["f",["where",["r"],["field",["row"],"ok"]]],
+                   ["g",["where",["r"],["field",["row"],"ok"]]],
+                   ["h",["project",["f","rows"],["row"]]]]
+    outputs       [["keep",T,["f","rows"]],["copy",T,["g","rows"]],
+                   ["also",T,["f","rows"]],["input",T,["r"]],
+                   ["other",T,["t"]],["pass",T,["h","rows"]]]
+
+The 297 octets have SHA-256
+`f30983769d20bb67549232816368a94e8eaa893889bb9f6790bd5024efddb1d3`.
+Give r and t the very same one-row relation with ok = true.
+Every output, when selected, has that value.
+
+For each label choose answer, candidate or neither. Require at
+least one answer. Of the 729 assignments this leaves 665.
+Mark only the operands of the answers. Marking h also marks f.
+Marking either filter marks r. No other mark follows. A candidate
+is valid exactly when its operand is marked. This gives **177**
+valid assignments and **488** root binding refusals. The 63
+assignments without candidates run 120 instructions in total.
+Repeat with both inputs empty. The marks and counts stay fixed.
+
+For keep alone, also and input qualify. Neither copy nor other
+nor pass qualifies. With pass alone both keep and also qualify
+together. With input alone, even designating both keep and pass
+cannot bring f into demand. For a direct parameter case, append a
+seventh label exposing r as well. It qualifies with input alone,
+while other still fails. Duplicate, overlapping and unknown
+designations fail before any instruction, even at Answer.
