@@ -7,7 +7,7 @@
 // It frames the whole restricted item and checks the domain (invalid-encoding, no site), then the
 // generation and profile (unsupported at the root), then the root: exactly eight items, five
 // section arrays and at least one output. Each declaration follows in order, unused ones included:
-// parameters, the slot, imports, instructions and outputs. A structural or typing fault gives
+// parameters, slots, imports, instructions and outputs. A structural or typing fault gives
 // invalid-program at its declaration. The supported part is zero to 64 indexed slots, imports
 // with their expected interfaces, and values, where, project, match, strict reads and calls in
 // any order. A standalone check uses each declared interface and never needs the child: it checks

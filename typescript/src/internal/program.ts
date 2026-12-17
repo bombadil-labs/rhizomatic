@@ -1704,7 +1704,7 @@ function execute(
   let demandedReads = 0;
   let widths = 0;
   let known = 0;
-  const answering = new Set<number>();
+  const demandedSlots = new Set<readonly number[]>();
   for (const p of prepared) {
     const st = bodies[p.body]!.state;
     for (let k = 0; k < st.instructions.length; k += 1) {
@@ -1713,12 +1713,16 @@ function execute(
       demandedReads += 1;
       const slot = p.slots[ins.slot!]!.columns;
       widths += slot.length;
-      for (const c of slot) answering.add(c);
+      demandedSlots.add(slot);
       const link = ins.operands[0]!;
       if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) known += setSize(rootArgs[p.origins[link.parameter]!]!) * slot.length;
     }
   }
   ProgramWork.widths(meter, widths);
+  // Charge every read above. Calls share the same frozen lists, so even a run that exceeds
+  // its step limit visits at most 1,024 flattened members when choosing the answer routes.
+  const answering = new Set<number>();
+  for (const slot of demandedSlots) for (const c of slot) answering.add(c);
   // The width is already fixed. Let the preflight snapshot each column completely before a
   // getter for the next entry can change its coordinates or routes.
   const tableColumns = new Array<Column>(width);

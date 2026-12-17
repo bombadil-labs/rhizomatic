@@ -65,7 +65,7 @@ describe("program bytes §10, by hand", () => {
     assert.deepEqual(ONE_SLOTS, ["lab", "engineering", "maps", "changes"].map((s) => clean(decl.slot(s))));
     assert.ok(PARENT.includes(ONE_SLOTS.join("")));
   });
-  test("each question is 89 octets: four uses per call make 12 logical uses and 1,068 octets", () => {
+  test("each question is 89 octets: six uses per call make 12 logical uses and 1,068 octets", () => {
     for (const q of [Q8, Q10, Q18, Q19]) assert.equal(unhex(q).length, 89);
     // Delivered: 356 of questions, 762 of responses, 4 × (receipt + observation + two proofs), b and n.
     const ev = [Q8, Q10, Q18, Q19].map(fileEvidence);
@@ -1142,6 +1142,26 @@ describe("limits", () => {
     const many = (k: number) => Array.from({ length: k }, (_, i) => column(`k${i}`, { source: "4d", revision: "02", boundary: hd2(i % 256) + hd2(i >> 8) }, store(), [], true));
     assert.deepEqual(out(runProgramSlots(zero, ARGS(), ["q"], null, many(1_024), [])), [["q", clean(Q_BN)]]);
     assert.throws(() => runProgramSlots(zero, ARGS(), ["q"], null, new Proxy(many(1_025), { get(t, k, rc) { if (k === "0") assert.fail("read"); return Reflect.get(t, k, rc); } }), []), ExecutionLimit);
+  });
+
+  test("step and width limits apply across calls before the table is read and can only be lowered", () => {
+    const g = PARENT_GRAPH();
+    const log: Call[] = [];
+    const cols = TABLE(columnsOf(withdraw(), log));
+    const guarded = new Proxy(cols, { get(t, k, receiver) {
+      if (k === "0") assert.fail("read a column before checking the run totals");
+      return Reflect.get(t, k, receiver);
+    } });
+    const go = (limits: SequenceLimits, table = guarded) =>
+      runSlotsWith(g, ARGS(), ALL, null, table, BIND, new ProgramWork(), PROGRAM_LIMITS, limits);
+    for (const limit of [{ steps: 3 }, { widths: 5 }]) {
+      assert.throws(() => go({ ...DEFAULT_SEQUENCE_LIMITS, ...limit }), ExecutionLimit);
+    }
+    for (const limit of [{ steps: 17 }, { widths: 1_025 }]) {
+      assert.throws(() => go({ ...DEFAULT_SEQUENCE_LIMITS, ...limit }), TypeError);
+    }
+    assert.deepEqual(log, []);
+    assert.equal(refusal(go({ ...DEFAULT_SEQUENCE_LIMITS, steps: 4, widths: 6 }, cols)), "ok");
   });
 
   test("in §10 every total fits exactly; one short stops for widths, uses, logical octets, entries, candidates and delivered octets", () => {
