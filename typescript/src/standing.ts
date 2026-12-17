@@ -34,10 +34,10 @@
 // supplied sources, the two inspected relations, adjacency arrays and 32- or 64-unit index keys.
 
 import { isValue, type Value } from "./value.ts";
-import { DISPOSITIONS, LIMITS, runStanding, StandingWork, type GroupLookup, type Judged } from "./internal/standing.ts";
+import { DISPOSITIONS, LIMITS, runStanding, StandingWork, type GroupLookup, type Judged, type StandingLimits } from "./internal/standing.ts";
 
 export { StandingWork } from "./internal/standing-work.ts";
-export type { DecidedPair, GroupLookup } from "./internal/standing.ts";
+export type { DecidedPair, GroupLookup, StandingLimits } from "./internal/standing.ts";
 
 export type Disposition = "ignore" | "dispute" | "suppress";
 
@@ -139,8 +139,16 @@ export function isStanding(x: unknown): x is Standing {
 
 /** Judges D against the decided groups of lookup (see the module comment). */
 export function standing(candidates: Value, lookup: GroupLookup, meter: StandingWork = new StandingWork()): StandingResult {
+  return standingWithin(candidates, lookup, meter, LIMITS);
+}
+
+/**
+ * The same step under limits that can only be lowered: for the correction run (../correct.ts),
+ * which supplies its local groups, and for private tests. Raised limits throw TypeError.
+ */
+export function standingWithin(candidates: Value, lookup: GroupLookup, meter: StandingWork, limits: StandingLimits): StandingResult {
   if (!isValue(candidates)) throw new TypeError("D must be a checked Value");
-  const result = runStanding(candidates, lookup, meter, LIMITS);
+  const result = runStanding(candidates, lookup, meter, limits);
   if (!result.ok) return result;
   return { ok: true, run: construct(link(result.judged, meter)) };
 }

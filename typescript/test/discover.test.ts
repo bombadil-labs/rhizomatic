@@ -213,15 +213,17 @@ const Q17 = qW("A", n, "01");
 
 type Snapshot = "start" | "withdraw" | "restore" | "copy";
 /**
- * The stores of one snapshot. Start: no withdrawal, every answer empty (questions at b only).
- * Withdraw: the file. Restore: A at revision 02 with m. Copy: A at revision 03 with n and m.
+ * The stores of one snapshot. Start: M and A both at revision 01, before n, every answer empty
+ * (questions at b only). Withdraw: the file, M at revision 02. Restore: A at revision 02 with m.
+ * Copy: A at revision 03 with n and m.
  */
 function snapshot(at: Snapshot, vary: (s: { M: Store; A: Store }) => void = () => {}) {
   const log: Call[] = [];
   const S = { M: store(), A: store() };
+  const mrev = at === "start" ? "01" : "02";
   const arev = at === "restore" ? "02" : at === "copy" ? "03" : "01";
   if (at === "start") {
-    offerFresh(S.M, Q13, NEG_EMPTY);
+    offerFresh(S.M, qW("M", mb, "01"), NEG_EMPTY);
     offerFresh(S.A, Q16, NEG_EMPTY);
   } else if (at === "withdraw") {
     offerFile(S.M, Q13, ONLY_N, [N], ONLY_N);
@@ -238,7 +240,7 @@ function snapshot(at: Snapshot, vary: (s: { M: Store; A: Store }) => void = () =
     offerFresh(S.A, qW("A", m, arev), NEG_EMPTY);
   }
   vary(S);
-  const cols = { M: column("M", coords("4d", "02"), S.M, log), A: column("A", coords("41", arev), S.A, log) };
+  const cols = { M: column("M", coords("4d", mrev), S.M, log), A: column("A", coords("41", arev), S.A, log) };
   return { log, S, MA: [cols.M, cols.A], AM: [cols.A, cols.M] };
 }
 
@@ -317,11 +319,18 @@ describe("discovery §8 from one withdrawal to the next", () => {
   test("Start: b alone, both misses; reversed slot at Withdraw; Restore and Copy in both slot orders", () => {
     const start = snapshot("start");
     const meter = new DemandsWork();
-    assert.deepEqual(summary(ok(discover(seedsOf(mb), rolesOf("negates"), null, start.MA, meter))), {
+    const startRun = ok(discover(seedsOf(mb), rolesOf("negates"), null, start.MA, meter));
+    assert.deepEqual(summary(startRun), {
       bytes: published("Empty Pointer result"), reached: bytesOf(seedsOf(mb)), visits: [mb], groups: [], misses: [0, 1],
     });
+    // At Start M and A both have revision 01 (discovery §11): M's question at b is not Withdraw's 13.
+    const startQuestions = [qW("M", mb, "01"), qW("A", mb, "01")].map(clean);
+    assert.deepEqual(questionsOf(startRun), startQuestions);
+    assert.notEqual(startQuestions[0], clean(Q13));
+    assert.deepEqual([startQuestions.join("").length / 2, sha(startQuestions.join(""))],
+      [226, "1b24f34b0d1e5fb0662266da702bf945b7e992828bb039a6d3af57db18136436"]);
     // Two q, two evidence sets and two empty responses.
-    assert.equal(meter.octets, delivered(Q13, NEG_EMPTY) + delivered(Q16, NEG_EMPTY));
+    assert.equal(meter.octets, delivered(qW("M", mb, "01"), NEG_EMPTY) + delivered(Q16, NEG_EMPTY));
     assert.equal(meter.octets, 2_252);
 
     // Withdraw reversed: A then M at each visit. N now comes from demand 1; misses 0,2,3.
