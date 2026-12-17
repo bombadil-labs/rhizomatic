@@ -5901,3 +5901,63 @@ after a summary also checks that its cost reduces the
 remaining allowance. Record only completed results on
 the node meter. Keep the existing name checks after
 reading the reducer entries.
+
+## 3.44 · Measurement and threshold runs landed
+
+[PR #336](https://github.com/bombadil-labs/rhizomatic/pull/336)
+landed at `e882f798` on `e8b2545a`. Tree `458f974f`
+matches reviewed head `3ed7968b`. Only private TypeScript
+source and tests changed. Both forks take an explicit
+choice of mappings. At2 rejects a single verified act
+at instruction 28 even when the measurement passed.
+With both acts, verdict row 0 leads to support rows
+0 and 1 and from there to separate proofs.
+
+- Opus 5.5 built `fbf2b9f4`. The suite runs 192 signed
+  cases over two thresholds, three editions, eight choices
+  and four selections, plus a signed validity run at 7.
+  Opus reported all 28 faults caught after repairing a
+  binder test that failed for another reason. Substituting
+  the supplied choice and resetting the evaluator per
+  child approximate two of the faults.
+- Astra checked 512 generated programs on Node 24.0.0
+  and 24.14.0, including 6,254 links, 70 permutations
+  and 1,536 stops. On 24.14.0 a separate model varied both
+  thresholds, four proof subsets at M, three editions,
+  eight choices and history or time 0 or 7. In 576 runs
+  with the signed fixtures, 408 counted zero, 144 one
+  and 24 two. All 192 acts traced to their expected proof
+  demands. The 96 alerts had 120 supporting rows.
+- Fable 5.2 alone reviewed each head in fresh context.
+  Fable and Opus share a model family. The first review
+  recommended merge after 400 generated programs per
+  version and a stop in the fifth call at 4,177,915
+  completed nodes under the default ceiling.
+  [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50136357633).
+  One of 18 faults escaped. A late size check can give
+  the right refusal after wasting work on the group key.
+- Astra changed tests only in `3ed7968b`. At 121 nodes
+  the stop must come after 255 expression steps. Moving
+  the check gave 267. Start a second signed run when the
+  first has 22 of its 122 nodes left. Both fit on one
+  meter with separate allowances. Both targeted faults
+  failed. Arm all four callbacks during signed inspection.
+- Fable recommended merge again. All 16 probes caught
+  their faults. Nesting worked at all 40 store callbacks.
+  Fable also walked the single-act and zero-count cases
+  with callbacks armed. Astra and Fable each checked
+  types, 3,419 tests and 101 unchanged claims on both
+  Node versions. Claim output agreed (`1a248a8d…6433d`).
+  [Final CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50139339501).
+  Peak memory at the ceilings remains unmeasured.
+
+**Order after 3.44.** Only instruction 24 still stops
+the original handoff. The fixed reader commits each
+step after checking all answers so far. Discovery can
+need several batches after an individual failure.
+Calling the two readers independently would ask M
+twice for b's header and could miss a contradiction
+across them. Treat a whole correction as one step.
+Settle that boundary on supplied inputs first, then
+run the original instructions with their own bindings
+and permission checks. Keep the Unit 3 exit unchanged.

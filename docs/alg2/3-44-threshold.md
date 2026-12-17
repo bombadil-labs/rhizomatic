@@ -1,6 +1,6 @@
 # 3.44 · Which mappings reached the threshold?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #336](https://github.com/bombadil-labs/rhizomatic/pull/336) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the measurement
 and count in two forks of the handoff. Why do two witnesses
 give one verdict? How can a reading over budget and a signed
