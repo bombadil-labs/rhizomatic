@@ -3858,3 +3858,44 @@ that ordinary discovery would follow, so running discovery
 first and filtering its rows would ask too much. Add rules
 that require more inputs after that distinction is observable.
 The Unit 3 exit stays fixed.
+
+## 3.28 · Design and agreement
+
+[Standing](3-28-standing.md) takes grouped, already decided
+pairs. Leave the earlier finite witness provisional. Compare
+against its 26 symbolic fixtures under the restriction in
+[08 §6](../../spec/alg2/08-discovery.md#6-standing-and-outputs).
+Keep an index of the reached inputs so the judgment step
+can later run after exploration has resolved identity,
+coverage and consistency. Only that earlier work can
+justify a claim that the groups are complete.
+
+In [discovery §10](../../vectors/alg2/discovery.md#10-which-corrections-still-act)
+Fork has eight reached targets, eleven decisions and seven
+direct cause elements. Changed has seven targets, eleven
+decisions and six elements. Both give just f. The loss of
+one suppressor at d moves the other link from decision 8
+to decision 9. At Restore in the handoff, n's decision
+about b remains and its effect disappears. Ordering causes
+by target would point the reader at the wrong evidence.
+
+Astra derived the rows with a Python model that closes
+over admitted pairs, then recursively checks every source
+before deciding the target. It matched the provisional
+expectations after translating the fixture inputs. A
+separate work list starting at sources agreed with this
+model on the complete outputs or cycle for all nonempty
+seed subsets and all assignments of absent, ignored,
+disputed or suppressing pairs on two vertices including
+loops and three vertices without loops. Of 768 and 28,672
+cases respectively, 208 and 11,968 succeeded.
+
+Astra encoded the eighteen table entries from chapters
+01 and 05, hashing the four handoff bodies for their Refs.
+On Node 24.14.0 the landed codec decoded, rebuilt and
+reproduced every value. For Fork the three constructions
+cost 6, 47 and 62 nodes. A separate check with the landed
+constructor fit 16,382 empty causes rows at 65,536 and
+13,105 decision rows at 65,532. Adding one cause element
+or one decision stopped. These checks cover values only.
+The standing step and its links remain to be built.

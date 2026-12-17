@@ -505,3 +505,128 @@ the missing position for exploration. With both pointers
 responses at g missing, still ask about Ref(g) and follow
 h under real addresses. Withhold just L's pointers(h)
 instead and the otherwise complete run refuses incomplete.
+
+## 10. Which corrections still act?
+
+Apply [08 §§3–6](../../spec/alg2/08-discovery.md#6-standing-and-outputs)
+after grouping the occurrences and deciding each pair. These
+cases supply the decisions. They assume all other checks passed
+unless a fault is stated. No assertion bytes are inferred from
+a decision. Each reached target has a complete incoming group,
+empty unless specified. Follow disputes and suppressions. Keep
+an ignore in decisions even when its source is never reached.
+
+### A withdrawal loses its effect
+
+Use [handoff §§1–2](handoff.md#2-run-each-rule) and D = {a,b}.
+At Start there are no pairs. At Withdraw n suppresses b.
+At Restore add m suppressing n. Use the actual four Refs.
+The same survivors at Start and Restore conceal the change.
+Positions below count from zero in each result separately.
+
+| Snapshot | Survivors | Causes in row order | Decisions in row order |
+|---|---|---|---|
+| Start | b,a | b, a | none |
+| Withdraw | a | a, n, b suppressed by n | n → b suppress true |
+| Restore | b,a | m, b, a, n suppressed by m | n → b suppress false, m → n suppress true |
+
+A bare target in the causes column has both sets empty.
+At Restore the only cause element, in row 3, links to
+decision 1. At Withdraw row 2 links to decision 0.
+Dropping the entire group at n in either run gives
+`incomplete`. A supplied empty group there at Restore
+instead gives exactly the Withdraw judgment.
+
+### A disputed correction can still act
+
+Start afresh. For these graph cases only, represent a
+letter by 31 zero octets followed by its ASCII octet.
+The labels are symbolic. D = {d,e,f}. Call this case Fork.
+
+| Target | Sources with suppress | Sources with dispute | Sources with ignore |
+|---|---|---|---|
+| d | x,y | k,n | q |
+| e | n | w | |
+| f | w | | n |
+| n | | k | |
+| w | x | | |
+
+Only f survives. Both x and y suppress d. Both k and n
+dispute d even though d is suppressed. A dispute by k
+leaves n standing, so n suppresses e. The suppression
+of w by x removes both effects of w. There is no group
+lookup or causes row for q. The ignored pair involving n
+does not cancel its other two decisions.
+
+Use the exact field order of [chapters 01 and 05](../../spec/alg2/05-typed-bytes.md#2-schema-and-payload).
+The cause rows sort by disputes, suppressors and target.
+Decisions sort by disposition, effective, source and target.
+An arrow here runs from source to target.
+
+| Decision position | Pair | Disposition | Effective | Causes row, field and element |
+|---:|---|---|---|---|
+| 0 | w → e | dispute | false | |
+| 1 | k → d | dispute | true | 7, disputes, 0 |
+| 2 | k → n | dispute | true | 6, disputes, 0 |
+| 3 | n → d | dispute | true | 7, disputes, 1 |
+| 4 | n → f | ignore | false | |
+| 5 | q → d | ignore | false | |
+| 6 | w → f | suppress | false | |
+| 7 | n → e | suppress | true | 4, suppressors, 0 |
+| 8 | x → d | suppress | true | 7, suppressors, 0 |
+| 9 | x → w | suppress | true | 5, suppressors, 0 |
+| 10 | y → d | suppress | true | 7, suppressors, 1 |
+
+Causes targets in order are f,k,x,y,e,w,n,d. Reverse
+each supplied group and require the same outputs and links.
+In Changed, ignore y → d instead. The survivor and d's
+standing stay fixed. Only x suppresses d. The row for y
+disappears. The new causes order is f,k,x,e,w,n,d.
+The new ignore is decision 6. The suppressor of d
+links to decision 9. Withhold y's group. Fork now refuses
+`incomplete` and Changed still succeeds.
+
+### Refusals and alternatives
+
+- Seed d alone. Have n suppress d and d dispute n.
+  Refuse `cycle`. Replace the dispute with ignore.
+  Only n stands and there are no survivors. Both decisions
+  remain, including the ineffective ignore.
+- Instead ignore n → d. Even a self-dispute at n now
+  has no effect. Only d is reached and stands. Add n
+  as a seed and refuse `cycle`. Withhold a group at
+  an additional seed too and refuse `incomplete`.
+- Ignore a self-loop at the only seed. Keep one decision
+  and one empty causes row, and the seed survives.
+  Dispute or suppress instead and refuse `cycle`.
+- Add a standing suppressor of one vertex of an admitted
+  dispute cycle. Still refuse `cycle`. Do not break a
+  cycle by guessing that one member cannot act.
+
+### Bytes of each result
+
+Empty uses no candidates. Hash each standalone typed Set.
+The three empty relations have different schemas. The causes
+fields disputes and suppressors contain bare Refs, while
+survivors contains one-field records.
+
+| Case and relation | Octets | SHA-256 |
+|---|---:|---|
+| Empty survivors | 41 | `9e33819608f6e29b2504c5bb86cc5da9daac19758760cab103b1aff04c7bec6b` |
+| Empty causes | 73 | `956fc520870549e01a4e80ee46031c5de3e45975817a03a99309147f27aca3e1` |
+| Empty decisions | 79 | `656f88c84f811dd011f06f4ca5ff84bd5524873ff8921a4e3d27284e3d79ff94` |
+| Start survivors | 111 | `1486c930ba7e9997fb352c0c2211eee5bf8ef82b9ceeb6199c353162513a300d` |
+| Start causes | 147 | `cfe9cc117002b6da3616a6738ee8f05c51b13d1177caf91f5ac6d33c563735e3` |
+| Start decisions | 79 | `656f88c84f811dd011f06f4ca5ff84bd5524873ff8921a4e3d27284e3d79ff94` |
+| Withdraw survivors | 76 | `e073e3f7f8b4b663a58d540801a8f61ecf696e7e92ef93f9ca5578551f5ca0a3` |
+| Withdraw causes | 218 | `f33f8a5bf8e6c009c659dc57a42d717d49f8afb2f58c104f272415253039ae39` |
+| Withdraw decisions | 158 | `71942f52a9f3ab1ab0a2d5578654300b19f8388cd1cf60b1eea28d1da2010af4` |
+| Restore survivors | 111 | `1486c930ba7e9997fb352c0c2211eee5bf8ef82b9ceeb6199c353162513a300d` |
+| Restore causes | 255 | `61f47533a4710bcb2d8392ec545f3fd86402a5756b59567e2e55985bc11c16e0` |
+| Restore decisions | 237 | `5ea7aca703737e257d43b0b3e404d1a0a7aba0406be5545c4a8a68987f0243d9` |
+| Fork survivors | 76 | `b37829beaf084ddfc4c7389d2827a6924b6133efc583f6bdc3b9fc650c4cac0a` |
+| Fork causes | 607 | `8a136e005f3fb7bb18d37dd92cf2d439190e7febeb81d87b555c262457a39406` |
+| Fork decisions | 940 | `bc1c2ec27218264cdfa407852535ce49c502369ef16f28e15bfdab4df378743b` |
+| Changed survivors | 76 | `b37829beaf084ddfc4c7389d2827a6924b6133efc583f6bdc3b9fc650c4cac0a` |
+| Changed causes | 536 | `17f721f5cef4df0c11787700a2f3604efd63b53b11d067a8be2db2ccb0cb10ab` |
+| Changed decisions | 938 | `fb9a346effbe43a8c3f86142e3c4e491c7bb9f88ca192d1f7ea70f3e972378f8` |
