@@ -715,6 +715,7 @@ Each gives survivors b,a.
   on m. Now add n to D. Visit b,a,n. The two decisions in
   order are m → n and n → b, both ignored. Their source rows
   are null and 2. Only the second source was a seed.
+  Survivors are now b,a,n.
 
 At Withdraw withhold question 17's response. Suppress and
 dispute refuse `incomplete`. Ignore still passes unless n

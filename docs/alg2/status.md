@@ -4016,3 +4016,22 @@ puts M at 01 there. The two encodings have equal length.
 Pin the actual question bytes by digest for Start with b
 alone and with both seeds. Correct that test alongside the
 new cases. No change to discovery behavior.
+
+**Design review.** Fable 5.2 alone reviewed `565275dd`
+against `b9faeeb3` in a fresh context. Fable agreed to the
+roadmap, Unit 3 order and 3.29 as the sole next build. A
+separate model reproduced all seventeen §11 digests and the
+reach counts. With a disposable traversal and signed evidence
+on Node 24.14.0, Fable checked the three rules, both slot
+orders, lost inputs, reachable conflicts and selected limits.
+The full links, costs and mutation checks remain for the build.
+
+Adopt the four clarifications. With n seeded under ignore
+all three seeds survive. With the original seeds the reader
+never asks at n under ignore, so a qualification change there
+matters only under the other rules. At a limit of five demands,
+four are already reserved for b and a. Reserving two for n
+stops the run after b. Astra also re-encoded the two-role
+graph with context added at position 0 of a. Four copies of
+that body grow by one octet each and two rows by two each.
+The new Refs move a → f from decision 2 to 4 under dispute.

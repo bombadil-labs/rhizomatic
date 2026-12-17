@@ -1,6 +1,6 @@
 # 3.29 · Which occurrences led to one correction decision?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. At Restore three rules keep the
 same survivors. Can another reader tell why the requests
 differ, trace a single decision to every occurrence and
@@ -153,8 +153,10 @@ limits even when nested. A reused meter keeps its charges.
    Try uses alone, empty Text, zero roles, empty D and c
    also seeded.
    Repeat with a's position 0 given context Some("c").
-   Rebuild all dependent bodies and evidence. In a uses
-   response position 1 now precedes 0. Check each local
+   Rebuild all dependent bodies and evidence. Derive the new
+   decision order too. Under dispute a → f moves from row 2
+   to row 4. Require 25,186 octets. In a uses response
+   position 1 now precedes 0. Check each local
    row and its reverse link. Try equal coordinates under
    two names and repeated deliveries. Use a landed relation
    operation on a result.
@@ -164,10 +166,11 @@ limits even when nested. A reused meter keeps its charges.
    at a failed earlier request and the other only at d, as
    in 3.26. Try losing the only valid route by wrong digest
    and by missing proof. Keep the candidate. Separately
-   change only A's qualification at n at Withdraw. Require
-   incomplete across visits. Check that no refusal runs
-   standing after an earlier check failed. Leave abstract
-   cycles to the existing 3.28 tests.
+   change only A's qualification at n at Withdraw. Under
+   suppress or dispute require incomplete across visits.
+   Ignore still passes with the original seeds. Check that
+   standing never runs after an earlier check failed.
+   Leave abstract cycles to the existing 3.28 tests.
 4. Check invalid fallback, bad schemas and a bad last
    column even on empty operands. Try forged handles and
    meters, hostile getters, editing earlier answers and
@@ -176,8 +179,9 @@ limits even when nested. A reused meter keeps its charges.
    to throw during inspection. Use a signed chain of at
    least 32 hops with a final miss. Require one visit per
    Ref and one implied-row check over the closure.
-5. Under private limits at Withdraw fit six demands and
-   stop at five before asking about n. Fit four with ignore.
+5. Under private limits at Withdraw fit six demands with
+   suppress. At five stop on reserving n after the two pin
+   calls at b, before asking at a or n. Fit four with ignore.
    Fit 7,002 octets and 25 candidates independently and
    stop one short of each. Split fraction work between
    visits as in 3.26 item 5, fitting exactly and exceeding
