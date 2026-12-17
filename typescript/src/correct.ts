@@ -76,7 +76,7 @@
 // never retried. A pair is judged on its exact resolved pair unless one of its reads failed or,
 // under a rule with matching, an incoming request at its target failed. Neither an inventory
 // disagreement nor a provable omission blocks a pair; one comparison across S, H, P and all visits
-// refuses them at the end, then one implied-row check runs over every incoming and endpoint demand
+// refuses them at the end, then one implied-row check runs over every incoming, endpoint and source demand
 // together, then standing. A passed run also keeps, by read, its index, Ref, demand range, union
 // and projection; by endpoint demand its read, size and the union row of each received row; the
 // completed endpoint misses; by decisions row the read of each selected field; and by read every
@@ -93,17 +93,43 @@
 // beyond 3.31: per read its index, Ref, union and projection, R + 1 demand bounds, per endpoint
 // demand its read, size and row bound, the misses, one union row per received endpoint row, four
 // entries per pair, R + 1 use bounds and two entries per use, and the column names and slots.
+//
+// correctEndpoints also takes rules with pointer sites (docs/alg2/3-36-acquire-pointers.md). Under
+// such a rule, hidden sites included, every witnessed pair (n, t) finds or reserves the one strict
+// pointers(n) read in S of its exact source n, one use per pair whatever its sites, roles or
+// prospects, after its endpoint fields. Source reads are numbered on first use; read i owns |S|
+// source demands, numbered separately from zero, concatenated read by read. The new source demands
+// of a visit follow its new endpoint demands in the same further batch. A complete source read is
+// merged once as a one-key union (sourceUnion) and prepared once (prepareSourceRead), the empty Set
+// included; a failed one blocks every pair using it and is never retried. Its judgment takes the
+// prepared input exactly as kept here. A passed run also keeps, by source read, its Ref, prepared
+// input, union and demand range; by source demand its read, size and the union row of each received
+// row; the completed source misses; by decisions row its source read or null; and by source read
+// every use as a decisions row in pair encounter order. Earlier calls and rules without pointer
+// have no source reads or uses.
+//
+// Work of source reads, beyond 3.34's: the source batches on CorrectWork.sources, the unions on
+// CorrectWork.sourceUnions, preparations on CorrectWork.preparations, and source demands, reads,
+// uses, reuse and failed reads on CorrectWork. Outside the counters: one 32-character key per use
+// for the source index; per new read a temporary slice of its positions, an array of its response
+// Values and a 32-octet Ref copy for its prepared input; and, while sealing, linear passes over
+// source reads, source demands, received rows and uses. Retained beyond 3.34: per source read its
+// Ref, union and prepared input, R' + 1 demand bounds, per source demand its read, size and row
+// bound, the source misses, one union row per received source row, one entry per pair with a source read, R' + 1 use
+// bounds and one entry per use.
 
 import {
   compareCorrection, compareEndpoints, compareFollow, demandAt, demandCount, DemandsWork, type CorrectionComparison, type Demands,
-  type SealedCorrection,
+  type SealedCorrection, type SealedEndpoints, type SealedSources,
 } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
 import { CorrectWork } from "./internal/correct-work.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { standingDecision, standing, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";
-import { setSize, type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type Value } from "./value.ts";
+import {
+  setSize, type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type SourcePointers, type Value,
+} from "./value.ts";
 import type { Contribution } from "./discover.ts";
 
 export { CorrectWork } from "./internal/correct-work.ts";
@@ -146,32 +172,40 @@ interface State {
   readonly ends: Ends | null;
 }
 
-/** The endpoint state of a passed correctEndpoints run (docs/alg2/3-34-acquire-endpoints.md). */
-interface Ends {
+/** Local demand and row numbers belong to one sequence, either endpoints or source pointers. */
+interface ReadLinks {
+  readonly demands: Demands;
+  readonly refs: readonly Uint8Array[];
+  readonly first: Uint32Array;
+  readonly unions: readonly BuiltUnion[];
+  readonly demandRead: Uint32Array;
+  readonly sizes: Uint32Array;
+  /** Demand d's local rows map to union rows starting at rowStart[d]. */
+  readonly rowStart: Uint32Array;
+  readonly rowUnion: Uint32Array;
+  readonly misses: Uint32Array;
+  /** Each read's uses in pair encounter order, numbered by decisions row. */
+  readonly useStart: Uint32Array;
+  readonly useDecision: Uint32Array;
+}
+
+interface Ends extends ReadLinks {
   readonly columns: readonly string[];
   readonly S: readonly number[];
   readonly H: readonly number[];
   readonly P: readonly number[];
-  readonly demands: Demands;
   readonly index: readonly ("body" | "proof")[];
-  readonly refs: readonly Uint8Array[];
-  /** Read i owns endpoint demands first[i]..first[i + 1]. */
-  readonly first: Uint32Array;
-  readonly unions: readonly BuiltUnion[];
   readonly projections: readonly EndpointProjection[];
-  /** The read of each endpoint demand. */
-  readonly demandRead: Uint32Array;
-  /** Endpoint demand d's received rows are rowUnion[rowStart[d]..rowStart[d + 1]], by local row: each its union row. */
-  readonly sizes: Uint32Array;
-  readonly rowStart: Uint32Array;
-  readonly rowUnion: Uint32Array;
-  readonly misses: Uint32Array;
-  /** By pair in encounter order, four entries: the read of each field in name order, or -1. */
+  /** Four entries per pair in field order, -1 for an unselected field. */
   readonly fieldRead: Int32Array;
-  /** Read i's uses are useStart[i]..useStart[i + 1]: each its decisions row and field, in encounter then field order. */
-  readonly useStart: Uint32Array;
-  readonly useDecision: Uint32Array;
   readonly useField: Uint8Array;
+  readonly sources: Sources;
+}
+
+interface Sources extends ReadLinks {
+  readonly prepared: readonly SourcePointers[];
+  /** One read per pair in encounter order, empty when the rule needs no source. */
+  readonly pairRead: Int32Array;
 }
 
 /** The retained inputs, handles and sizes. Values and handles are immutable. */
@@ -435,25 +469,25 @@ function finish(compared: CorrectionComparison, meter: DemandsWork): CorrectionR
 }
 
 /**
- * The retained endpoint state: per read its index, Ref, demand bounds, union and projection; per
- * endpoint demand its read, size and the union row of each received row; the completed misses; by
- * pair the read of each field; and per read its uses by decisions row and field, in encounter then
- * field order. Linear in reads, endpoint demands, received rows, pairs and uses.
+ * Both kinds of strict read keep the same demand bounds, reverse row links and misses.
+ * Uses are grouped by read in a stable counting pass. Each field use also identifies
+ * its field. Source pointers have a single use per pair regardless of the site count.
  */
-function endpointState(k: SealedCorrection, pairRow: Uint32Array, cw: CorrectWork): Ends {
-  const e = k.endpoints!;
+function readLinks(
+  e: SealedEndpoints | SealedSources, reads: Int32Array, stride: 1 | 4, pairRow: Uint32Array, cw: CorrectWork,
+) {
   const R = e.reads.length;
   const D = demandCount(e.demands);
   const first = new Uint32Array(R + 1);
   const demandRead = new Uint32Array(D);
   for (let i = 0; i < R; i += 1) {
     const read = e.reads[i]!;
-    if (read.complete !== true || read.union === null || read.projection === null) throw new Error("a passed run holds complete reads");
+    if (read.complete !== true || read.union === null) throw new Error("a passed run holds complete reads");
     if (read.first !== first[i]) throw new Error("reads own consecutive demands");
     first[i + 1] = read.first + read.width;
     for (let d = read.first; d < read.first + read.width; d += 1) demandRead[d] = i;
   }
-  if (first[R] !== D) throw new Error("every endpoint demand belongs to one read");
+  if (first[R] !== D) throw new Error("every demand belongs to one read");
   const sizes = new Uint32Array(D);
   const rowStart = new Uint32Array(D + 1);
   let missCount = 0;
@@ -476,39 +510,66 @@ function endpointState(k: SealedCorrection, pairRow: Uint32Array, cw: CorrectWor
       for (let x = u.starts[row]!; x < u.starts[row + 1]!; x += 1) rowUnion[rowStart[first[i]! + u.demands[x]!]! + u.rows[x]!] = row;
     }
   }
-  // Uses per read in encounter then field order, by counting.
-  const fieldRead = e.fields;
-  const P = pairRow.length;
-  if (fieldRead.length !== 4 * P) throw new Error("four field entries per decided pair");
+  if (reads.length !== stride * pairRow.length) throw new Error("one read position per pair input");
   const useStart = new Uint32Array(R + 1);
-  for (let x = 0; x < fieldRead.length; x += 1) {
-    const i = fieldRead[x]!;
-    if (i >= 0) useStart[i + 1] = useStart[i + 1]! + 1;
-  }
+  for (const i of reads) if (i >= 0) useStart[i + 1] = useStart[i + 1]! + 1;
   for (let i = 0; i < R; i += 1) useStart[i + 1] = useStart[i + 1]! + useStart[i]!;
   const U = useStart[R]!;
   const useDecision = new Uint32Array(U);
-  const useField = new Uint8Array(U);
+  const useField = stride === 4 ? new Uint8Array(U) : null;
   const fill = useStart.slice(0, R);
-  for (let x = 0; x < fieldRead.length; x += 1) {
-    const i = fieldRead[x]!;
+  for (let x = 0; x < reads.length; x += 1) {
+    const i = reads[x]!;
     if (i < 0) continue;
     const at = fill[i]!++;
-    useDecision[at] = pairRow[x >> 2]!;
-    useField[at] = x & 3;
+    useDecision[at] = pairRow[Math.floor(x / stride)]!;
+    if (useField !== null) useField[at] = x % stride;
   }
-  const S = e.slots.S;
-  const H = e.slots.H;
-  const Pp = e.slots.P;
-  // Per read an index, a Ref and its union and projection; R + 1 bounds; per demand its read, size and row bound; the
-  // misses; per received row its union row; four per pair; R + 1 use bounds and two per use; the column names and slots.
-  CorrectWork.retain(cw, 4 * R + (R + 1) + 2 * D + (D + 1) + missCount + rowStart[D]! + 4 * P + (R + 1) + 2 * U
-    + e.columns.length + S.length + H.length + Pp.length);
+  // Ref, union and projection or prepared input per read, plus the bounds, links and misses.
+  // Endpoint index names, field numbers and slots are counted by endpointState.
+  CorrectWork.retain(cw, 3 * R + (R + 1) + 2 * D + (D + 1) + missCount + rowStart[D]! + reads.length + (R + 1) + U);
+  const links: ReadLinks = {
+    demands: e.demands, refs: Object.freeze(e.reads.map((x) => x.ref)), first,
+    unions: Object.freeze(e.reads.map((x) => x.union!)), demandRead, sizes, rowStart, rowUnion, misses, useStart, useDecision,
+  };
+  return { links, useField };
+}
+
+// No per-pair entries or boundary arrays for a correction that asked no source questions.
+// All positional access checks the read or demand count first. These arrays stay private.
+const emptyIndex = new Uint32Array(0);
+const noSourceLinks = Object.freeze({
+  refs: [], unions: [], prepared: [], first: emptyIndex, demandRead: emptyIndex, sizes: emptyIndex,
+  rowStart: emptyIndex, rowUnion: emptyIndex, misses: emptyIndex, useStart: emptyIndex, useDecision: emptyIndex,
+});
+
+function sourceState(e: SealedSources, pairRow: Uint32Array, cw: CorrectWork): Sources {
+  if (e.reads.length === 0) {
+    if (e.uses.length || demandCount(e.demands)) throw new Error("source uses and demands need a read");
+    return Object.freeze({ ...noSourceLinks, demands: e.demands, pairRead: e.uses });
+  }
+  const { links } = readLinks(e, e.uses, 1, pairRow, cw);
+  const prepared = e.reads.map((x) => {
+    if (x.prepared === null) throw new Error("a passed run holds prepared source inputs");
+    return x.prepared;
+  });
+  return Object.freeze({ ...links, prepared: Object.freeze(prepared), pairRead: e.uses });
+}
+
+function endpointState(k: SealedCorrection, pairRow: Uint32Array, cw: CorrectWork): Ends {
+  const e = k.endpoints!;
+  const { links, useField } = readLinks(e, e.fields, 4, pairRow, cw);
+  const projections = e.reads.map((x) => {
+    if (x.projection === null) throw new Error("a passed run holds projected endpoint values");
+    return x.projection;
+  });
+  if (useField === null) throw new Error("each endpoint use has a field");
+  const sources = sourceState(e.sources, pairRow, cw);
+  const { S, H, P } = e.slots;
+  CorrectWork.retain(cw, e.reads.length + useField.length + e.columns.length + S.length + H.length + P.length);
   return Object.freeze({
-    columns: e.columns, S, H, P: Pp, demands: e.demands,
-    index: Object.freeze(e.reads.map((x) => x.index)), refs: Object.freeze(e.reads.map((x) => x.ref)), first,
-    unions: Object.freeze(e.reads.map((x) => x.union!)), projections: Object.freeze(e.reads.map((x) => x.projection!)),
-    demandRead, sizes, rowStart, rowUnion, misses, fieldRead, useStart, useDecision, useField,
+    ...links, columns: e.columns, S, H, P, index: Object.freeze(e.reads.map((x) => x.index)),
+    projections: Object.freeze(projections), fieldRead: e.fields, useField, sources,
   });
 }
 
@@ -777,4 +838,119 @@ export function correctionReadUses(run: Correction, read: number): CorrectionRea
   const out: CorrectionReadUse[] = [];
   for (let x = e.useStart[i]!; x < e.useStart[i + 1]!; x += 1) out.push(Object.freeze({ decision: e.useDecision[x]!, name: FIELD_NAMES[e.useField[x]!]! }));
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Source reads of correctEndpoints (docs/alg2/3-36-acquire-pointers.md). Every lookup is by index
+// into the retained arrays: no graph search, callback, judgment, decoding or verification.
+
+/** The source inputs of a correctEndpoints run. */
+export interface CorrectionSourceFields {
+  /** The source demands, numbered separately from the incoming and endpoint ones: follow one with demandAt. */
+  readonly demands: Demands;
+  /** Distinct pointers(n) reads in S, numbered on first use; none for a rule without pointer. */
+  readonly reads: number;
+  /** Source uses of decided pairs: one per decisions row under a rule with a pointer site. */
+  readonly uses: number;
+}
+
+/** What one source read shows: its Ref, prepared input, union and demands. */
+export interface CorrectionSourceReadFields {
+  /** A fresh copy of the Ref n asked about. */
+  readonly ref: Uint8Array;
+  /** The prepared pointers(n) input that every judgment using this read retains. */
+  readonly source: SourcePointers;
+  /** The checked one-key union of the read's component responses, in typed row order. */
+  readonly union: Value;
+  /** The read's source demands are first..first + count, in S order. */
+  readonly first: number;
+  readonly count: number;
+  /** Union rows: the source rows that a pointer site indexes. */
+  readonly rows: number;
+}
+
+/** What one source demand asked: its read, its position in S, the component name and its response size. */
+export interface CorrectionSourceDemand {
+  readonly read: number;
+  readonly component: number;
+  readonly name: string;
+  readonly rows: number;
+}
+
+/** Where a received source row leads: its read and union row. */
+export interface CorrectionSourceRow {
+  readonly read: number;
+  readonly row: number;
+}
+
+function sources(run: Correction): Sources {
+  return ends(run).sources;
+}
+
+/** The source inputs of a correctEndpoints run, or null for a run of correct or correctByRule. */
+export function correctionSources(run: Correction): CorrectionSourceFields | null {
+  const e = open(run).ends;
+  if (e === null) return null;
+  return { demands: e.sources.demands, reads: e.sources.refs.length, uses: e.sources.useDecision.length };
+}
+
+/** One source read by its number. */
+export function correctionSourceRead(run: Correction, read: number): CorrectionSourceReadFields {
+  const x = sources(run);
+  const i = position(read, x.refs.length, "a source read");
+  return Object.freeze({
+    ref: new Uint8Array(x.refs[i]!), source: x.prepared[i]!, union: x.unions[i]!.value,
+    first: x.first[i]!, count: x.first[i + 1]! - x.first[i]!, rows: x.unions[i]!.starts.length - 1,
+  });
+}
+
+/** The read, S position and component name of a source demand, with the size of its own response. */
+export function correctionSourceReadOf(run: Correction, demand: number): CorrectionSourceDemand {
+  const e = ends(run);
+  const x = e.sources;
+  const d = position(demand, x.sizes.length, "a source demand");
+  const i = x.demandRead[d]!;
+  const k = d - x.first[i]!;
+  return Object.freeze({ read: i, component: k, name: e.columns[e.S[k]!]!, rows: x.sizes[d]! });
+}
+
+/** The completed source misses: every source demand with an explicit empty response, ascending. */
+export function correctionSourceMisses(run: Correction): number[] {
+  return Array.from(sources(run).misses);
+}
+
+/** The contributors of one union row of a source read, as (source demand, local row) in S order. */
+export function correctionSourceContributors(run: Correction, read: number, row: number): Contribution[] {
+  const x = sources(run);
+  const i = position(read, x.refs.length, "a source read");
+  const u = x.unions[i]!;
+  const r = position(row, u.starts.length - 1, "a union row");
+  const out: Contribution[] = [];
+  for (let y = u.starts[r]!; y < u.starts[r + 1]!; y += 1) out.push(Object.freeze({ demand: x.first[i]! + u.demands[y]!, row: u.rows[y]! }));
+  return out;
+}
+
+/** Where the received row at a local position of a source demand leads: its read and union row. */
+export function correctionSourceRow(run: Correction, demand: number, row: number): CorrectionSourceRow {
+  const x = sources(run);
+  const d = position(demand, x.sizes.length, "a source demand");
+  const j = position(row, x.sizes[d]!, "a local row");
+  return Object.freeze({ read: x.demandRead[d]!, row: x.rowUnion[x.rowStart[d]! + j]! });
+}
+
+/** Every use of a source read as a decisions row, in pair encounter order, ignored and ineffective ones included. */
+export function correctionSourceUses(run: Correction, read: number): number[] {
+  const x = sources(run);
+  const i = position(read, x.refs.length, "a source read");
+  return Array.from(x.useDecision.subarray(x.useStart[i]!, x.useStart[i + 1]!));
+}
+
+/**
+ * The source read of a decisions row, or null when unused: a rule without pointer or an earlier
+ * entry point. Its judgment retains that read's prepared input.
+ */
+export function correctionSource(run: Correction, decision: number): number | null {
+  const s = open(run);
+  const p = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
+  return s.ends?.sources.pairRead[p] ?? null;
 }

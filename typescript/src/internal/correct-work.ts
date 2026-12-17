@@ -18,11 +18,16 @@
 // and the projections and resolved pairs on an EndpointWork, all on the same ValueWork. Reads, uses,
 // reuse, failed reads and blocked pairs are counted here. Its `received` counts every row grouped,
 // at a visit blocked by matching too, and `blocked` the visits that matching blocked.
+//
+// Source pointers acquired during discovery (docs/alg2/3-36-acquire-pointers.md) keep their batches
+// on a third DiscoverWork, their one-key unions on a second StrictWork and their preparations on a
+// SourceWork, all on the same ValueWork. Source demands, reads, uses, reuse and failed reads are
+// counted here apart from the endpoint counts. Blocked pairs and judgments stay one count each.
 import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";
 import { StandingWork } from "./standing-work.ts";
 import { StrictWork } from "./strict.ts";
-import { EndpointWork, ExpressionWork, RuleWork, type ValueWork } from "../value.ts";
+import { EndpointWork, ExpressionWork, RuleWork, SourceWork, type ValueWork } from "../value.ts";
 
 export class CorrectWork {
   readonly #traversal = new DiscoverWork(new ImpliedWork());
@@ -31,6 +36,14 @@ export class CorrectWork {
   readonly #endpoints = new DiscoverWork(new ImpliedWork());
   readonly #unions = new StrictWork();
   readonly #fields: EndpointWork;
+  readonly #sources = new DiscoverWork(new ImpliedWork());
+  readonly #sourceUnions = new StrictWork();
+  readonly #preparations: SourceWork;
+  #sourceDemands = 0;
+  #sourceReads = 0;
+  #sourceUses = 0;
+  #sourceReuses = 0;
+  #failedSourceReads = 0;
   #endpointCalls = 0;
   #endpointDemands = 0;
   #reads = 0;
@@ -57,7 +70,25 @@ export class CorrectWork {
     this.#standing = new StandingWork(values);
     this.#rules = new RuleWork(new ExpressionWork(values));
     this.#fields = new EndpointWork(values);
+    this.#preparations = new SourceWork(values);
   }
+
+  /** The source batches of 3.36: pointers questions in S, their octets, pins and answers. */
+  get sources() { return this.#sources; }
+  /** The one-key unions of complete source reads: received rows, merges, rows, nodes and contributors. */
+  get sourceUnions() { return this.#sourceUnions; }
+  /** Preparations of complete source reads, each once, and the union rows they checked. */
+  get preparations() { return this.#preparations; }
+  /** Source component demands reserved and asked: the width of S for each distinct pointers(n) read. */
+  get sourceDemands() { return this.#sourceDemands; }
+  /** Distinct pointers(n) reads in S, each asked once per call. */
+  get sourceReads() { return this.#sourceReads; }
+  /** Source uses: one per witnessed pair under a rule with a pointer site, blocked pairs included. */
+  get sourceUses() { return this.#sourceUses; }
+  /** Of those, the uses that found an earlier source read of the call. */
+  get sourceReuses() { return this.#sourceReuses; }
+  /** Source reads with at least one component response that failed individually, counted once after the batch conflict check. */
+  get failedSourceReads() { return this.#failedSourceReads; }
 
   /** The endpoint batches of 3.34 calls: questions, their octets, pins and answers. */
   get endpoints() { return this.#endpoints; }
@@ -75,7 +106,7 @@ export class CorrectWork {
   get uses() { return this.#uses; }
   /** Of those, the uses that found an earlier read of the call. */
   get reuses() { return this.#reuses; }
-  /** Reads with at least one component response that failed individually, each once. */
+  /** Reads with at least one component response that failed individually, counted once after the batch conflict check. */
   get failedReads() { return this.#failedReads; }
   /** Witnessed pairs left undecided by a failed read or a visit blocked by matching, each once. */
   get blockedPairs() { return this.#blockedPairs; }
@@ -115,7 +146,8 @@ export class CorrectWork {
    * one reference per name, one size per demand, one entry per miss, demand count + 1 row bounds,
    * per pair its decisions row, P + 1 occurrence bounds and per decisions row its pair, per
    * occurrence its position, pair and O + 1 link bounds, two entries per link, one occurrence per
-   * received row. Under a bound rule also the rule and one judgment per pair.
+   * received row. Under a bound rule also the rule and one judgment per pair. For correctEndpoints
+   * include the endpoint and source indexes described in correct.ts, only for reads in this call.
    */
   get retained() { return this.#retained; }
 
@@ -141,6 +173,14 @@ export class CorrectWork {
       failedReads: this.#failedReads,
       blockedPairs: this.#blockedPairs,
       projected: this.#projected,
+      sourceDemands: this.#sourceDemands,
+      sourceReads: this.#sourceReads,
+      sourceUses: this.#sourceUses,
+      sourceReuses: this.#sourceReuses,
+      failedSourceReads: this.#failedSourceReads,
+      sources: this.#sources.toJSON(),
+      sourceUnions: this.#sourceUnions.toJSON(),
+      preparations: this.#preparations.toJSON(),
       endpoints: this.#endpoints.toJSON(),
       unions: this.#unions.toJSON(),
       fields: this.#fields.toJSON(),
@@ -157,6 +197,18 @@ export class CorrectWork {
   static unionMeter(m: CorrectWork): StrictWork { return m.#unions; }
   static fieldMeter(m: CorrectWork): EndpointWork { return m.#fields; }
   static endpointCall(m: CorrectWork): void { m.#endpointCalls++; }
+  static sourceMeter(m: CorrectWork): DiscoverWork { return m.#sources; }
+  static sourceUnionMeter(m: CorrectWork): StrictWork { return m.#sourceUnions; }
+  static preparationMeter(m: CorrectWork): SourceWork { return m.#preparations; }
+  static sourceRead(m: CorrectWork, width: number): void {
+    m.#sourceReads++;
+    m.#sourceDemands += width;
+  }
+  static sourceUse(m: CorrectWork, reused: boolean): void {
+    m.#sourceUses++;
+    if (reused) m.#sourceReuses++;
+  }
+  static failedSourceRead(m: CorrectWork): void { m.#failedSourceReads++; }
   static read(m: CorrectWork, width: number): void {
     m.#reads++;
     m.#endpointDemands += width;

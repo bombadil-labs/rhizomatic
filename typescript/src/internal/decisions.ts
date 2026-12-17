@@ -15,8 +15,8 @@ import {
 import { SequenceWork } from "./sequence-work.ts";
 import {
   citingRefs, endpointUnion, incomingPointer, incomingRefKeys, incomingTargetKeys, judgmentDisposition, MAX_NODES,
-  pointersKeys, projectEndpoints, RULE_LIMITS, seedRefs, startEndpointRule, startRule, ValueWork,
-  type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type Value,
+  pointersKeys, prepareSourceRead, projectEndpoints, RULE_LIMITS, seedRefs, sourceUnion, startRule, startSourceRule, ValueWork,
+  type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type SourcePointers, type Value,
 } from "../value.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints, sortPositions } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
@@ -720,12 +720,16 @@ function traverseOf(plan: ReturnType<typeof prepareDiscovery>, meter: DemandsWor
   };
 }
 
-/** The questions of one batch in demand order, with the slot column of each. */
+/**
+ * The questions of one batch in demand order, with the slot column of each and the meter that
+ * counts its pin and answer calls: one batch of 3.36 mixes endpoint and source questions.
+ */
 interface Batch {
   readonly questions: Request[];
   readonly columns: number[];
+  readonly meters: DiscoverWork[];
 }
-const newBatch = (): Batch => ({ questions: [], columns: [] });
+const newBatch = (): Batch => ({ questions: [], columns: [], meters: [] });
 
 /**
  * Size, charge and build q for every key of the binding in key order, then every column in slot
@@ -739,6 +743,7 @@ function buildBatch(x: Traverse, binding: KeyBinding, keys: number, out: Batch):
       x.totals.octets(octets);
       out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.requests));
       out.columns.push(k);
+      out.meters.push(x.dw);
       DiscoverWork.question(x.dw, octets);
     }
   }
@@ -752,14 +757,14 @@ function askBatch(x: Traverse, batch: Batch): Position[] {
   const { questions, columns } = batch;
   const rosters: Entry[][] = [];
   for (let d = 0; d < questions.length; d += 1) {
-    DiscoverWork.pin(x.dw);
+    DiscoverWork.pin(batch.meters[d]!);
     rosters.push(askPins(x.routes[columns[d]!]!.pins, questions[d]!, x.work, x.totals));
   }
   const supplied: Supplied[] = [];
   for (let d = 0; d < questions.length; d += 1) {
     const answer = x.routes[columns[d]!]!.answer;
     if (answer === null) throw new Error("a discovery column has an answer function");
-    DiscoverWork.answer(x.dw);
+    DiscoverWork.answer(batch.meters[d]!);
     supplied.push(askAnswer(answer, questions[d]!, x.work, x.rw, x.totals));
   }
   const positions: Position[] = [];
@@ -1267,6 +1272,31 @@ export interface EndpointRead {
   projection: EndpointProjection | null;
 }
 
+/**
+ * One distinct pointers(n) read of 3.36 in S: its Ref, its component demands first..first + width in
+ * source demand order, and once its batch has finished either its one-key union and its prepared
+ * input, or a failure. Indexed by the exact Ref n alone: the slot, columns, prefixes and clock are
+ * fixed for the call.
+ */
+export interface SourceRead {
+  readonly ref: Uint8Array;
+  readonly first: number;
+  readonly width: number;
+  /** Null until the read's batch finishes, then whether every component response passed. */
+  complete: boolean | null;
+  union: BuiltUnion | null;
+  prepared: SourcePointers | null;
+}
+
+/** The source state of a passed correction with endpoints (3.36): empty for a rule without pointer. */
+export interface SourceRun {
+  /** Every source demand in source demand order. */
+  readonly positions: readonly Position[];
+  readonly reads: readonly SourceRead[];
+  /** By decided pair in encounter order, the source read it used, or -1 for a rule without pointer. */
+  readonly uses: Int32Array;
+}
+
 /** The endpoint state of a passed correction with endpoints. */
 export interface EndpointRun {
   /** The global column positions of H and P, and of S, in slot order. */
@@ -1278,12 +1308,15 @@ export interface EndpointRun {
   readonly fields: Int32Array;
   /** Every column name in array order. */
   readonly names: readonly string[];
+  /** The pointers(n) reads in S of 3.36. */
+  readonly sources: SourceRun;
 }
 
-/** A witnessed pair with its open group and its four reads, -1 where unselected. */
+/** A witnessed pair with its open group, its four reads, -1 where unselected, and its source read or -1. */
 interface WitnessedPair {
   readonly open: OpenPair;
   readonly reads: Int32Array;
+  readonly source: number;
 }
 
 /** Private limits of the endpoint run, for tests that lower them. */
@@ -1295,8 +1328,8 @@ export interface EndpointLimits {
 }
 
 /**
- * The run (3.34 §§1–6): correct(D, S, roles, H, P, rule) with an explicit column array and three
- * slots of column positions. The rule handle is checked first, then the preflight of
+ * The run (3.34 §§1–6 with 3.36): correct(D, S, roles, H, P, rule) with an explicit column array
+ * and three slots of column positions. The rule handle is checked first, then the preflight of
  * prepareEndpoints. At each reached t, in visit order:
  *
  * 1. the incoming batch in S (role order, then S order), three passes; a known identity
@@ -1304,17 +1337,22 @@ export interface EndpointLimits {
  * 2. the rows of every individually valid response grouped by source in first encounter order,
  *    even when a failed sibling blocks matching;
  * 3. for each witnessed pair, each selected field in name order finds or reserves the read of its
- *    exact (index, Ref), reserving the slot width once per new read;
- * 4. one batch of the new reads' demands, in first use then slot order, built and charged before
+ *    exact (index, Ref), reserving the slot width once per new read; then, under a rule with a
+ *    pointer site, the pair finds or reserves the one pointers(n) read in S of its exact source n,
+ *    one use per pair whatever its sites, roles or prospects;
+ * 4. one batch of the new endpoint reads' demands, in first use then slot order, followed by the
+ *    new source reads' demands, in first pair encounter then S order, all built and charged before
  *    its first callback, three passes; a known identity conflict refuses here;
- * 5. each new read with every component response individually valid gets its one-key union and
- *    projection once; any failed component fails the read for good;
- * 6. each pair in encounter order is judged on its exact resolved pair and sorted group unless a
- *    read it uses failed or, under a rule with matching, an incoming request at t failed.
+ * 5. each new endpoint read with every component response individually valid gets its one-key
+ *    union and projection once, each such source read its one-key union and prepared input once;
+ *    any failed component fails the read for good;
+ * 6. each pair in encounter order is judged on its exact resolved pair, sorted group and prepared
+ *    source input unless a read it uses failed or, under a rule with matching, an incoming request
+ *    at t failed.
  *
  * Then any failed demand or inventory disagreement refuses incomplete, then one implied-row check
- * over all incoming and endpoint demands. Standing is the caller's. Labels and lower limits as in
- * runFollow.
+ * over all incoming, endpoint and source demands. Standing is the caller's. Labels and lower limits
+ * as in runFollow.
  */
 export function runEndpoints(
   seeds: unknown,
@@ -1329,7 +1367,7 @@ export function runEndpoints(
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: EndpointLimits = { joint: LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES },
 ): (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" } {
-  const session = startEndpointRule(rule, limits.rule);
+  const session = startSourceRule(rule, limits.rule);
   const bounds = boundsOf(limits.joint);
   const pairNodes = limits.pairNodes;
   if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
@@ -1343,13 +1381,16 @@ export function runEndpoints(
   const rw = DemandsWork.responseMeter(meter);
   const vw = ResponseWork.valueMeter(rw);
   const comparison = new Comparison(meter, label);
-  // One Traverse per meter of batches; both address the whole column array.
+  // One Traverse per meter of batches; all address the whole column array.
   const xs: Traverse = {
     c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals, dw: plan.dw,
     cw: DemandsWork.coverageMeter(meter), rw, work: ValueWork.budget(vw), comparison,
   };
   const xe: Traverse = { ...xs, dw: CorrectWork.endpointMeter(cw) };
+  const xp: Traverse = { ...xs, dw: CorrectWork.sourceMeter(cw) };
   const sw = CorrectWork.unionMeter(cw);
+  const pw = CorrectWork.sourceUnionMeter(cw);
+  const prep = CorrectWork.preparationMeter(cw);
   const ew = CorrectWork.fieldMeter(cw);
   const ruleMeter = CorrectWork.ruleMeter(cw);
   const refuse = (outcome: Failure) => {
@@ -1362,10 +1403,14 @@ export function runEndpoints(
   const endpointPositions: Position[] = [];
   const reads: EndpointRead[] = [];
   const readIndex = new Map<string, number>(); // fixed width: one index octet and the 32-octet Ref
+  const sourcePositions: Position[] = [];
+  const sources: SourceRead[] = [];
+  const sourceIndex = new Map<string, number>(); // fixed width: the 32-octet Ref alone
   const decided: CorrectionPair[] = [];
   const judgments: RuleJudgment[] = [];
   const dispositions: Fallback[] = [];
   const decidedReads: number[] = [];
+  const decidedSources: number[] = [];
   const perVisit = r * S.length;
   const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
     totals.demands(perVisit);
@@ -1394,9 +1439,10 @@ export function runEndpoints(
     const groups: OpenPair[] = [];
     groupPairs(xs, cw, visit, base, incoming, groups);
 
-    // 3. The selected fields of every witnessed pair, in encounter then name order.
+    // 3. The selected fields of every witnessed pair, in encounter then name order, then its source read.
     const witnessed: WitnessedPair[] = [];
     const fresh: number[] = [];
+    const freshSources: number[] = [];
     for (const open of groups) {
       const used = new Int32Array([-1, -1, -1, -1]);
       for (let e = 0; e < 4; e += 1) {
@@ -1418,11 +1464,29 @@ export function runEndpoints(
         }
         used[e] = k;
       }
-      witnessed.push({ open, reads: used });
+      // One pointers(n) use per pair under a rule with any pointer site, hidden ones included.
+      let source = -1;
+      if (session.pointers) {
+        const key = latin1(open.source);
+        let k = sourceIndex.get(key);
+        CorrectWork.sourceUse(cw, k !== undefined);
+        if (k === undefined) {
+          totals.demands(S.length); // the S width once per new read, before building its questions
+          k = sources.length;
+          const first = k === 0 ? 0 : sources[k - 1]!.first + sources[k - 1]!.width;
+          sources.push({ ref: open.source, first, width: S.length, complete: null, union: null, prepared: null });
+          sourceIndex.set(key, k);
+          freshSources.push(k);
+          CorrectWork.sourceRead(cw, S.length);
+        }
+        source = k;
+      }
+      witnessed.push({ open, reads: used, source });
     }
 
-    // 4. One batch of the new reads, first use then slot order, built and charged before its first callback.
-    if (fresh.length > 0) {
+    // 4. One batch of the new reads: endpoint reads in first use then slot order, then source reads
+    // in first pair encounter then S order, built and charged before its first callback.
+    if (fresh.length > 0 || freshSources.length > 0) {
       const batch = newBatch();
       for (const k of fresh) {
         const read = reads[k]!;
@@ -1430,12 +1494,18 @@ export function runEndpoints(
         if (keys === null) throw new Error("an endpoint key has an exact key schema");
         slotBatch(xe, keys, 1, read.index === "body" ? H : P, batch);
       }
+      for (const k of freshSources) {
+        const keys = bindKeys("pointers", pointersKeys(sources[k]!.ref, vw), vw);
+        if (keys === null) throw new Error("a pointers key has an exact key schema");
+        slotBatch(xp, keys, 1, S, batch);
+      }
       const asked = askBatch(xe, batch);
-      for (const p of asked) endpointPositions.push(p);
+      const split = asked.length - freshSources.length * S.length;
+      for (let i = 0; i < asked.length; i += 1) (i < split ? endpointPositions : sourcePositions).push(asked[i]!);
       if (comparison.outcome(asked) === "identity-conflict") return refuse("identity-conflict");
       if (asked.some(failedAt)) failed = true;
 
-      // 5. Union and projection once per complete read; a failed component fails the read for good.
+      // 5. Union and projection once per complete endpoint read; a failed component fails the read for good.
       for (const k of fresh) {
         const read = reads[k]!;
         const own = endpointPositions.slice(read.first, read.first + read.width);
@@ -1454,9 +1524,27 @@ export function runEndpoints(
         read.complete = true;
         CorrectWork.projected(cw);
       }
+      // The same for each new source read: its one-key union and one prepared input, the empty Set included.
+      for (const k of freshSources) {
+        const read = sources[k]!;
+        const own = sourcePositions.slice(read.first, read.first + read.width);
+        if (own.some(failedAt)) {
+          read.complete = false;
+          CorrectWork.failedSourceRead(cw);
+          continue;
+        }
+        const responses = own.map((p) => {
+          if (p.response === null || !p.response.ok) throw new Error("a complete read holds checked responses");
+          return openResponse(p.response.response).value;
+        });
+        const union = sourceUnion(read.ref, responses, read.width, vw, pw);
+        read.union = union;
+        read.prepared = prepareSourceRead(read.ref, union.value, prep);
+        read.complete = true;
+      }
     }
 
-    // 6. Judge each eligible pair once in encounter order on its exact resolved pair.
+    // 6. Judge each eligible pair once in encounter order on its exact resolved pair and source input.
     const blockedVisit = session.matching && incomingFailed;
     if (blockedVisit) CorrectWork.block(cw);
     for (const w of witnessed) {
@@ -1465,6 +1553,7 @@ export function runEndpoints(
         const k = w.reads[e]!;
         if (k >= 0 && reads[k]!.complete !== true) eligible = false;
       }
+      if (eligible && w.source >= 0 && sources[w.source]!.complete !== true) eligible = false;
       if (!eligible) {
         CorrectWork.blockedPair(cw);
         continue;
@@ -1481,7 +1570,8 @@ export function runEndpoints(
         if (k >= 0) fields[e] = reads[k]!.projection!.values[0]!;
       }
       const resolved = session.pair(pair.source, t, fields, ew, pairNodes);
-      const judgment = session.judge(resolved, pointers, ruleMeter);
+      const prepared = w.source >= 0 ? sources[w.source]!.prepared! : null;
+      const judgment = session.judge(resolved, pointers, prepared, ruleMeter);
       CorrectWork.judgment(cw);
       const disposition = judgmentDisposition(judgment);
       const follow = disposition !== "ignore";
@@ -1490,13 +1580,14 @@ export function runEndpoints(
       dispositions.push(disposition);
       decided.push(pair);
       for (let e = 0; e < 4; e += 1) decidedReads.push(w.reads[e]!);
+      if (w.source >= 0) decidedSources.push(w.source);
       if (follow) frontier.encounter(pair.source);
     }
   }
   if (failed || comparison.disagreement) return refuse("incomplete");
 
-  // 3.21 once over every distinct incoming and endpoint demand together, skipped for none.
-  const all = [...visits.flatMap((v) => v.positions), ...endpointPositions];
+  // 3.21 once over every distinct incoming, endpoint and source demand together, skipped for none.
+  const all = [...visits.flatMap((v) => v.positions), ...endpointPositions, ...sourcePositions];
   if (!closureRows(xs, all)) return refuse("incomplete");
   if (label !== null) return { outcome: "passed" };
   return {
@@ -1506,6 +1597,7 @@ export function runEndpoints(
     endpoints: Object.freeze({
       slots: Object.freeze({ S, H, P }), positions: Object.freeze(endpointPositions), reads: Object.freeze(reads), fields: Int32Array.from(decidedReads),
       names: plan.names,
+      sources: Object.freeze({ positions: Object.freeze(sourcePositions), reads: Object.freeze(sources), uses: Int32Array.from(decidedSources) }),
     }),
   };
 }
@@ -1522,6 +1614,7 @@ function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonl
       x.totals.octets(octets);
       out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.requests));
       out.columns.push(k);
+      out.meters.push(x.dw);
       DiscoverWork.question(x.dw, octets);
     }
   }
