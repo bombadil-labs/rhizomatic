@@ -1,6 +1,6 @@
 # 3.35 · Which pointer did the rule inspect?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #327](https://github.com/bombadil-labs/rhizomatic/pull/327) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a pointer that never created
 a correction decide it? Can a second reader tell which
 occurrence each index names, even in a skipped operand?

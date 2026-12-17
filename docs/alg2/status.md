@@ -4752,3 +4752,51 @@ mutations in this review. The brief now gives the
 four source indices for §14's equalities. The added
 negation case shows how an empty Set can select
 suppression while a missing response blocks judgment.
+
+## 3.35 · Test supplied source pointers landed
+
+[PR #327](https://github.com/bombadil-labs/rhizomatic/pull/327)
+landed at `0532d89b`. Tree `30aeb92b` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49989130411)
+`40fd8bad` against `42d5c3bf`. Both hits in [§17 test 2](../../vectors/alg2/discovery.md#one-index-two-witnesses)
+say 2. Follow the site kind as well as the index.
+One leads to position 3 citing part of f, the other
+to position 2 quoting f. An empty Set can win a
+negated test. A missing input permits no judgment.
+
+- Opus 5.5 implemented preparation, checking, execution
+  and inspection at `4e786d6d`. All 21 named mutations
+  were caught. The omitted-row probe supplied null.
+  The new file runs 66 tests. The temporary 8 KiB
+  bitmap detects repeated positions across contexts.
+- Astra kept site kinds in one sequence during compilation
+  and opened each prepared handle once per judgment.
+  Check a nonempty answer missing one row, a repeated
+  position separated by another row and a hidden selection
+  in a full deferred form. Eight focused mutations failed
+  by assertion on Node 24.14.0.
+- Astra compared eight rule variants on the 112 input
+  subsets against a Python model. The driver used the
+  test constructors. On both Node versions all 896
+  judgments agreed on outcomes, kinds, witnesses, their
+  positions and work. Exact step totals fit and one
+  fewer stopped.
+- Fable 5.2 alone reviewed the head in fresh context and
+  recommended merge without changes. Fable and Opus share
+  a model family. Fable reproduced the five §17 values
+  and three §12 environments independently. A separate
+  model agreed on 3,000 random judgments per version
+  including exact step limits. It omitted arithmetic
+  and endpoints. All 30 mutations were caught on
+  24.14.0. Peak memory was not measured.
+- Astra and Fable each confirmed typecheck, 2,685 tests
+  and all 101 unchanged claims on Node 24.0.0 and 24.14.0.
+
+**Order after 3.35.** A source input is a keyed Set
+whose row indices already identify its contributors
+in a strict union. Keep those numbers through acquisition.
+One source can correct two targets. Its answer or failure
+is shared while the judgment depends on the target.
+Bring that read into the 3.34 traversal before earlier
+relations add another index and combinations of witnesses.
+Keep the Unit 3 exit unchanged.
