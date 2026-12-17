@@ -60,6 +60,17 @@ export class ProgramWork {
   #mappings = 0;
   #widths = 0;
   #entryLinks = 0;
+  #bindingVisits = 0;
+  #executionDecisions = 0;
+  #slotDecisions = 0;
+  #argumentDecisions = 0;
+  #keyDecisions = 0;
+  #restrictions = 0;
+  #pathOrdinals = 0;
+  #retainedMembers = 0;
+  #trustOctets = 0;
+  #comparisonOctets = 0;
+  #parentLinks = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
     if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a ProgramWork needs a ValueWork");
@@ -168,12 +179,31 @@ export class ProgramWork {
   get members() { return this.#members; }
   /** Columns kept in the flattened root assignments, after removing repeats within each slot. */
   get flattened() { return this.#flattened; }
-  /** Mapping links of entered children: one per mapped child slot. */
+  /** Mapping links: one per mapped child slot of each entered child. */
   get mappings() { return this.#mappings; }
-  /** Actual slot widths summed over the demanded reads, reserved before any callback. */
+  /** Actual slot widths summed over the demanded reads, reserved before any source call. */
   get widths() { return this.#widths; }
   /** Links of the entry index retained by successful runs: one column per distinct entry and one per use. */
   get entryLinks() { return this.#entryLinks; }
+
+  // Binding in a supplied context (docs/alg2/3-43-restrictions.md), distinct from demanded work.
+  /** Root parameters and the slots and instructions visited in every declared instance. */
+  get bindingVisits() { return this.#bindingVisits; }
+  /** Decisions asked, by kind: execution at the root, each slot, each call's arguments and each read's keys. */
+  get executionDecisions() { return this.#executionDecisions; }
+  get slotDecisions() { return this.#slotDecisions; }
+  get argumentDecisions() { return this.#argumentDecisions; }
+  get keyDecisions() { return this.#keyDecisions; }
+  /** Restriction entries read, call ordinals read over their paths and retained members read. */
+  get restrictions() { return this.#restrictions; }
+  get pathOrdinals() { return this.#pathOrdinals; }
+  get retainedMembers() { return this.#retainedMembers; }
+  /** Authority and choice octets read over the table. */
+  get trustOctets() { return this.#trustOctets; }
+  /** Octets charged before checking each narrowing: both prefixes and four trust strings. */
+  get comparisonOctets() { return this.#comparisonOctets; }
+  /** Parent links stored for the retained members of changed slots. */
+  get parentLinks() { return this.#parentLinks; }
 
   toJSON() {
     return {
@@ -223,6 +253,17 @@ export class ProgramWork {
       mappings: this.#mappings,
       widths: this.#widths,
       entryLinks: this.#entryLinks,
+      bindingVisits: this.#bindingVisits,
+      executionDecisions: this.#executionDecisions,
+      slotDecisions: this.#slotDecisions,
+      argumentDecisions: this.#argumentDecisions,
+      keyDecisions: this.#keyDecisions,
+      restrictions: this.#restrictions,
+      pathOrdinals: this.#pathOrdinals,
+      retainedMembers: this.#retainedMembers,
+      trustOctets: this.#trustOctets,
+      comparisonOctets: this.#comparisonOctets,
+      parentLinks: this.#parentLinks,
       work: this.work.toJSON(),
       expressions: this.#expressions.toJSON(),
     };
@@ -275,4 +316,17 @@ export class ProgramWork {
   static mappings(m: ProgramWork, n: number): void { m.#mappings += n; }
   static widths(m: ProgramWork, n: number): void { m.#widths += n; }
   static entryLinks(m: ProgramWork, n: number): void { m.#entryLinks += n; }
+  static bindingVisit(m: ProgramWork): void { m.#bindingVisits++; }
+  static decision(m: ProgramWork, kind: "execution" | "slot" | "argument" | "key"): void {
+    if (kind === "execution") m.#executionDecisions++;
+    else if (kind === "slot") m.#slotDecisions++;
+    else if (kind === "argument") m.#argumentDecisions++;
+    else m.#keyDecisions++;
+  }
+  static restriction(m: ProgramWork): void { m.#restrictions++; }
+  static pathOrdinals(m: ProgramWork, n: number): void { m.#pathOrdinals += n; }
+  static retainedMembers(m: ProgramWork, n: number): void { m.#retainedMembers += n; }
+  static trustOctets(m: ProgramWork, n: number): void { m.#trustOctets += n; }
+  static comparisonOctets(m: ProgramWork, n: number): void { m.#comparisonOctets += n; }
+  static parentLinks(m: ProgramWork, n: number): void { m.#parentLinks += n; }
 }

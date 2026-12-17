@@ -12,7 +12,7 @@ import { startSequence } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
 import { requireProgramKey } from "./program.ts";
 import { ResponseWork } from "./response.ts";
-import type { SequenceLimits } from "./sequence.ts";
+import type { CheckedColumns, SequenceLimits } from "./sequence.ts";
 
 type SessionStep =
   | { readonly ok: true; readonly step: SealedStep }
@@ -33,9 +33,10 @@ export function beginSequence(
   meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   limits: SequenceLimits,
+  checked: CheckedColumns | null = null,
 ) {
   requireProgramKey(key);
-  const { names, stepper } = startSequence(key, at, columns, count, widths, answering, reserved, meter, label, limits);
+  const { names, stepper } = startSequence(key, at, columns, count, widths, answering, reserved, meter, label, limits, checked);
   const sealStep = programStepSealer(key);
   const steps: SealedStep[] = [];
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));

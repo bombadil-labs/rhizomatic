@@ -9,8 +9,8 @@ import {
 } from "../request.ts";
 import { ExecutionLimit, type Work } from "../restricted.ts";
 import {
-  DEFAULT_SEQUENCE_LIMITS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS, MAX_USES, prepareSequence, prepareStepwise, questionIndex,
-  type Plan, type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
+  DEFAULT_SEQUENCE_LIMITS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS, MAX_USES, prepareCheckedStepwise, prepareSequence, prepareStepwise, questionIndex,
+  type CheckedColumns, type Plan, type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
 import { requireProgramKey } from "./program.ts";
 import { SequenceWork } from "./sequence-work.ts";
@@ -732,10 +732,13 @@ export function startSequence(
   meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   limits: SequenceLimits,
+  checked: CheckedColumns | null = null,
 ) {
   requireProgramKey(key);
   const bounds = sequenceBounds(limits);
-  const prepared = prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds);
+  const prepared = checked === null
+    ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)
+    : prepareCheckedStepwise(checked, count, widths, answering, reserved, meter, bounds);
   return { names: prepared.names, stepper: Stepper.start(prepared, meter, label, bounds, reserved) };
 }
 

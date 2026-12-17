@@ -836,6 +836,40 @@ export function prefixOctets(prefix: ColumnPrefix): number {
 }
 
 /**
+ * Field equality of two checked prefixes under one common clock (docs/alg2/3-43-restrictions.md):
+ * the source, the revision, and the scope, which is the boundary with the complete cutoff list.
+ * Each is an exact comparison of canonical bytes, charged to the meter's budget. The clock item
+ * ends both prefixes and is equal by construction, so the scope compares from the boundary head
+ * to the end.
+ */
+export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix, meter: RequestWork): {
+  readonly source: boolean; readonly revision: boolean; readonly scope: boolean;
+} {
+  const x = openPrefix(a);
+  const y = openPrefix(b);
+  const work = RequestWork.budget(meterOf(meter));
+  const same = (p: Uint8Array, q: Uint8Array) => compareBytes(p, q, work) === 0;
+  return {
+    source: same(x.bytes.subarray(x.source.start, x.source.end), y.bytes.subarray(y.source.start, y.source.end)),
+    revision: same(x.bytes.subarray(x.revision.start, x.revision.end), y.bytes.subarray(y.revision.start, y.revision.end)),
+    scope: same(x.bytes.subarray(x.revision.end), y.bytes.subarray(y.revision.end)),
+  };
+}
+
+/** Fresh copies of the coordinates and cutoffs of a checked prefix. */
+export function inspectPrefix(prefix: ColumnPrefix): {
+  readonly source: Uint8Array; readonly revision: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];
+} {
+  const p = openPrefix(prefix);
+  return {
+    source: p.bytes.slice(p.source.start, p.source.end),
+    revision: p.bytes.slice(p.revision.start, p.revision.end),
+    boundary: p.bytes.slice(p.boundary.start, p.boundary.end),
+    cutoffs: p.cutoffs.map((c) => [c.op, c.time, c.untimed] as const),
+  };
+}
+
+/**
  * Checks one column's coordinates and cutoffs under the rules of makeRequest and builds its
  * canonical prefix through the common clock (docs/alg2/3-24-acquire.md). Generation 2 and
  * preview.1 are fixed. Reads column.source, column.revision, column.boundary and column.cutoffs
