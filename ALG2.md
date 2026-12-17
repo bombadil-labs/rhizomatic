@@ -15,13 +15,12 @@ in support observable even when the answer stays fixed. State what counts
 as support. Two mappings can share a single author and measurement.
 A reader cannot reconstruct an unobserved interval from two endpoints.
 
-**Now on `alg2` · Unit 3 · Answer a bounded question.**
-[One and Two](docs/alg2/3-46-handoff.md) now run from the
-original bytes. At Withdraw both find one surviving mapping.
-Only One alerts. At Restore both alert again. The retained
-decisions explain why. The agreed [next slice](docs/alg2/3-47-two-tools.md)
-connects [two tools](vectors/alg2/two-tools.md). Can a false
-contributor hide behind a correct set of values?
+**Now on `alg2` · Both Unit 3 examples run.**
+[One](vectors/alg2/handoff.md#2-run-each-rule) keeps its alert
+after a withdrawal costs it one mapping. [Connect](vectors/alg2/two-tools.md)
+can give the same count and values from different contributors.
+Can a reader see the difference without asking a store another
+question? The proposed next unit is [Explain, compare and replay](#unit-4).
 
 ## Units and slices
 
@@ -36,8 +35,8 @@ and [decision record](docs/alg2/status.md) separate from this plan.
 | 1A · Prove the workflow · landed | Private TypeScript package and CI → [finite corrections](docs/alg2/02-first-witness.md) | Run the provisional subproblem against shared examples. Recheck it in unit 3. |
 | 1B · Exchange a signed claim · landed | [1B.1 Assertion bytes and Ref](docs/alg2/1b-1-assertion.md) → [1B.2 Signatures and authorship](docs/alg2/1b-2-proofs.md) → [1B.3 File exchange and evidence union](docs/alg2/1b-3-files.md) | Recover an exact signed claim after out-of-order delivery. Distinguish a co-signer, a missing body and a bad proof. |
 | [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) · landed locally | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → [2.3 AT JSON](docs/alg2/2-3-at-json.md) landed → [2.4 Bounded reply](docs/alg2/2-4-at-reply.md) landed → [2.5 Inline PDS trial](docs/alg2/2-5-local-pds.md) landed → [2.6 Signed claim with a blob](docs/alg2/2-6-signed-blob.md) landed → [2.7 Server size limits](docs/alg2/2-7-server-size.md) landed → [2.8 Media handling](docs/alg2/2-8-media.md) landed → [2.9 Inline reconciliation](docs/alg2/2-9-inline-retry.md) landed → [2.10 Blob repair](docs/alg2/2-10-blob-repair.md) landed | Recover the same file and signer evidence. Learn actual carrier limits early. |
-| 3 · Answer a bounded question | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → [3.2 Typed bytes](docs/alg2/3-2-typed-bytes.md) landed → [3.3 Row keys and predicates](docs/alg2/3-3-row-keys.md) landed → [3.4 Target variants and options](docs/alg2/3-4-target-options.md) landed → [3.5 Filter and project supplied rows](docs/alg2/3-5-filter-project.md) landed → [3.6 Match supplied relations](docs/alg2/3-6-match.md) landed → [3.7 Join supplied relations](docs/alg2/3-7-join.md) landed → [3.8 Attach a unique match](docs/alg2/3-8-attach.md) landed → [3.9 Build rows from expressions](docs/alg2/3-9-values.md) landed → [3.10 Expand collections and options](docs/alg2/3-10-expand.md) landed → [3.11 Count requested groups](docs/alg2/3-11-count.md) landed → [3.12 Exact threshold product](docs/alg2/3-12-product.md) landed → [3.13 Sensor differences and ratios](docs/alg2/3-13-sensors.md) landed → [3.14 Sums and means](docs/alg2/3-14-means.md) landed → [3.15 Collect sets and trace elements](docs/alg2/3-15-collect.md) landed → [3.16 Exact requests](docs/alg2/3-16-requests.md) landed → [3.17 Receipt and observation bodies](docs/alg2/3-17-evidence.md) landed → [3.18 Coverage for one pinned question](docs/alg2/3-18-coverage.md) landed → [3.19 Individual response evidence](docs/alg2/3-19-response.md) landed → [3.20 Identity and inventory across demands](docs/alg2/3-20-demands.md) landed → [3.21 Implied rows](docs/alg2/3-21-implied.md) landed → [3.22 Probe rows](docs/alg2/3-22-probe.md) landed → [3.23 Strict read over compared demands](docs/alg2/3-23-strict.md) landed → [3.24 Acquire one fixed read or probe](docs/alg2/3-24-acquire.md) landed → [3.25 Reuse and consistency across fixed operations](docs/alg2/3-25-reuse.md) landed → [3.26 Whole citations](docs/alg2/3-26-whole.md) landed → [3.27 Citations of individual positions](docs/alg2/3-27-parts.md) landed → [3.28 Standing from decided pairs](docs/alg2/3-28-standing.md) landed → [3.29 Corrections under a constant rule](docs/alg2/3-29-constant.md) landed → [3.30 Test a supplied matching group](docs/alg2/3-30-matching.md) landed → [3.31 Follow corrections under a bound rule](docs/alg2/3-31-follow.md) landed → [3.32 Rules on supplied headers and signers](docs/alg2/3-32-endpoints.md) landed → [3.33 Endpoint evidence from strict reads](docs/alg2/3-33-endpoint-rows.md) landed → [3.34 Acquire fields during correction discovery](docs/alg2/3-34-acquire-endpoints.md) landed → [3.35 Test supplied source pointers](docs/alg2/3-35-source-pointers.md) landed → [3.36 Acquire source pointers](docs/alg2/3-36-acquire-pointers.md) landed → [3.37 Test supplied relations](docs/alg2/3-37-earlier-rows.md) landed → [3.38 Test a source pointer and grant together](docs/alg2/3-38-correlate.md) landed → [3.39 Run the pinned lab policy](docs/alg2/3-39-policy.md) landed → [3.40 Read computed keys](docs/alg2/3-40-computed-reads.md) landed → [3.41 Run pinned calls](docs/alg2/3-41-calls.md) landed → [3.42 Share stores across slots](docs/alg2/3-42-slots.md) landed → [3.43 Restrict calls and check disclosures](docs/alg2/3-43-restrictions.md) landed → [3.44 Measure and count with supplied mapping choices](docs/alg2/3-44-threshold.md) landed → [3.45 One comparison across reads and corrections](docs/alg2/3-45-shared-evidence.md) landed → [3.46 Run One and Two through the withdrawal](docs/alg2/3-46-handoff.md) landed → [3.47 Connect two tools and collect distinct values](docs/alg2/3-47-two-tools.md) agreed → earlier relation operands in program rules → list and first with explicit orders → remaining expressions and relations | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
-| 4 · Explain, compare and replay | Observations and support changes → invocation and Basis → file and AT member checks and exact offline export → recipient's policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
+| 3 · Answer a bounded question · exit examples landed | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → [3.2 Typed bytes](docs/alg2/3-2-typed-bytes.md) landed → [3.3 Row keys and predicates](docs/alg2/3-3-row-keys.md) landed → [3.4 Target variants and options](docs/alg2/3-4-target-options.md) landed → [3.5 Filter and project supplied rows](docs/alg2/3-5-filter-project.md) landed → [3.6 Match supplied relations](docs/alg2/3-6-match.md) landed → [3.7 Join supplied relations](docs/alg2/3-7-join.md) landed → [3.8 Attach a unique match](docs/alg2/3-8-attach.md) landed → [3.9 Build rows from expressions](docs/alg2/3-9-values.md) landed → [3.10 Expand collections and options](docs/alg2/3-10-expand.md) landed → [3.11 Count requested groups](docs/alg2/3-11-count.md) landed → [3.12 Exact threshold product](docs/alg2/3-12-product.md) landed → [3.13 Sensor differences and ratios](docs/alg2/3-13-sensors.md) landed → [3.14 Sums and means](docs/alg2/3-14-means.md) landed → [3.15 Collect sets and trace elements](docs/alg2/3-15-collect.md) landed → [3.16 Exact requests](docs/alg2/3-16-requests.md) landed → [3.17 Receipt and observation bodies](docs/alg2/3-17-evidence.md) landed → [3.18 Coverage for one pinned question](docs/alg2/3-18-coverage.md) landed → [3.19 Individual response evidence](docs/alg2/3-19-response.md) landed → [3.20 Identity and inventory across demands](docs/alg2/3-20-demands.md) landed → [3.21 Implied rows](docs/alg2/3-21-implied.md) landed → [3.22 Probe rows](docs/alg2/3-22-probe.md) landed → [3.23 Strict read over compared demands](docs/alg2/3-23-strict.md) landed → [3.24 Acquire one fixed read or probe](docs/alg2/3-24-acquire.md) landed → [3.25 Reuse and consistency across fixed operations](docs/alg2/3-25-reuse.md) landed → [3.26 Whole citations](docs/alg2/3-26-whole.md) landed → [3.27 Citations of individual positions](docs/alg2/3-27-parts.md) landed → [3.28 Standing from decided pairs](docs/alg2/3-28-standing.md) landed → [3.29 Corrections under a constant rule](docs/alg2/3-29-constant.md) landed → [3.30 Test a supplied matching group](docs/alg2/3-30-matching.md) landed → [3.31 Follow corrections under a bound rule](docs/alg2/3-31-follow.md) landed → [3.32 Rules on supplied headers and signers](docs/alg2/3-32-endpoints.md) landed → [3.33 Endpoint evidence from strict reads](docs/alg2/3-33-endpoint-rows.md) landed → [3.34 Acquire fields during correction discovery](docs/alg2/3-34-acquire-endpoints.md) landed → [3.35 Test supplied source pointers](docs/alg2/3-35-source-pointers.md) landed → [3.36 Acquire source pointers](docs/alg2/3-36-acquire-pointers.md) landed → [3.37 Test supplied relations](docs/alg2/3-37-earlier-rows.md) landed → [3.38 Test a source pointer and grant together](docs/alg2/3-38-correlate.md) landed → [3.39 Run the pinned lab policy](docs/alg2/3-39-policy.md) landed → [3.40 Read computed keys](docs/alg2/3-40-computed-reads.md) landed → [3.41 Run pinned calls](docs/alg2/3-41-calls.md) landed → [3.42 Share stores across slots](docs/alg2/3-42-slots.md) landed → [3.43 Restrict calls and check disclosures](docs/alg2/3-43-restrictions.md) landed → [3.44 Measure and count with supplied mapping choices](docs/alg2/3-44-threshold.md) landed → [3.45 One comparison across reads and corrections](docs/alg2/3-45-shared-evidence.md) landed → [3.46 Run One and Two through the withdrawal](docs/alg2/3-46-handoff.md) landed → [3.47 Connect two tools and collect distinct values](docs/alg2/3-47-two-tools.md) landed | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
+| [4 · Explain, compare and replay](#unit-4) · proposed | Answer and Candidates → portable results and declared support changes → invocation and Basis → evaluation and offline Replay → file and AT member checks and exact export → recipient’s policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
 | 5 · Give each lab a store | Native references and path proofs → head selection and recovery → scoped lab authority → three-account pilot | Rebuild each lab's view and distinguish a correction, deletion, replacement and outage. |
 | 6 · Hand it to a stranger | Clean install and public guide → unaided trial → resolve failures → release decision | An independent reader meets the preview test below. |
 | 7 · Independent Rust witness | Isolated export → reproduce vectors → reconcile disagreements | Obtain byte agreement from the public contract alone. Then choose further work from observed demand. |
@@ -142,12 +141,20 @@ and [decision record](docs/alg2/status.md) separate from this plan.
   both authored positions and all producers of each collected
   value. Withdraw a mapping and check which requests disappear.
   This uses collect and the existing correction rules.
-  Then connect exists and correlate in program rules to earlier
+
+**Remaining Unit 3 work.** Return to these cases after the first
+support comparison and before generalizing Basis to the rest of
+the language. Keep them on the route to preview.
+
+- Connect exists and correlate in program rules to earlier
   relation producers. Neither exit example needs these forms.
   A grant test adds dependencies inside the rule, even
   behind a short circuit and on unused rows.
-  Run these cases before the ordered reducers. Both handoff
-  programs use count alone. Keep the remaining forms in scope.
+- Run list and first with explicit orders, including the
+  Engineering-first reader. Finish the remaining expressions
+  and relations, including their use in programs, probes and
+  explicit batch work. Carry the observation tests through
+  each addition.
   Report a local stop for a valid preview.1 form the witness
   has yet to implement. Reserve `unsupported` for a failed
   [generation or profile check](spec/alg2/11-program-bytes.md)
@@ -183,6 +190,39 @@ Require the same judgments under input permutation. Show the requests
 and work for each run. Adding unreachable holdings must not add
 a scan. Explicit batch work pays for its supplied inputs. Keep
 explanation comparison and offline Replay in Unit 4.
+
+### Unit 4
+
+**Proposed.** A reader should be able to give a colleague the
+answer, the evidence needed to explain it or an exact offline
+replay. The colleague can change the policy and say which
+judgments change, and which new questions the evidence leaves open.
+
+- Begin with the [observations](spec/alg2/10-observations.md)
+  available from a successful run and the exact reason and site
+  of a refusal. Let a reader name already demanded relations
+  alongside an answer. Then make those results portable and
+  compare support in a stated direction and unit.
+- Separate the bound question from a particular evaluation.
+  Reconstruct the [Basis](spec/alg2/14-basis.md), including
+  misses and rejected alternatives. Add revisions and evidence
+  for [Replay](spec/alg2/15-replay.md). Check which differences
+  survive each projection. Bound work by the inputs examined
+  and make missing evidence visible.
+- Carry the same logical members in a file and over AT.
+  Check the recipient's independent authority choices before
+  using the evidence. Use local fixtures until live work is
+  authorized.
+
+**Unit exit.** Reproduce the [handoff](vectors/alg2/handoff.md#3-what-changed)
+at Withdraw from the exact export, verify the two reports with
+their additional inputs and fork One to Two offline. Explain
+why the same 21 component responses suffice. Withhold the archive
+observation at n. Distinguish an unverifiable prior Replay from
+a fresh refusal at instruction 24. Expose a new question the
+export cannot answer. Start and Restore agree even on support.
+Use the two decisions at Restore to show what comparing only
+the endpoints would miss.
 
 **Archive work follows the behavior it informs.** For each unit consult the
 [inventory](docs/alg2/inventory.md) and record what survives, changes or

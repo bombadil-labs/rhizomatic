@@ -6307,3 +6307,57 @@ The reducer begins at 5552. Its array header and the text
 `[4,0,1,1]` spans [5561,5579). Only the example in the
 brief needed correction. The expression path, program bytes
 and expected results stay the same.
+
+## 3.47 · Two independent tools landed
+
+[PR #339](https://github.com/bombadil-labs/rhizomatic/pull/339)
+landed as `3ebc4058` on `e03c5168`. Its tree `bc381595` equals
+reviewed head `7bf4ab54`. Opus 5.5 built `b99d4aa2`.
+Astra added an independent omission count per case and checks
+of the signed evidence behind each value. Seven files changed,
+all private TypeScript source or tests. Programs now accept
+collect alongside count. The existing evaluator already kept
+all producers and charged distinct elements across calls.
+
+- Typecheck, 3,682 tests and 101 claims passed on Node 24.0.0
+  and 24.14.0. Claim output stayed byte-identical. [CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50183547739)
+  passed on the reviewed commit. Peak heap at the limits is unknown.
+- Opus reports 30 named faults caught after fixing an inert mutant
+  and adding a parent summary followed by a child expansion.
+  The flattening mutant approximated the fault by merging inner sets.
+  Opus used the brief's work totals. Astra independently walked
+  the expression trees and counted operand rows for 01–03 again.
+  All totals in the [brief](3-47-two-tools.md) held.
+- Astra checked 480 generated programs on each Node version
+  against a separate grouping and encoding model, including
+  1,193 elements with several producers and 746 empty groups.
+  Four evidence mutants failed individually. With the builder's
+  signed fixtures, all 486 pairs of omissions across 01–03
+  stopped at the first affected site. No later question ran.
+- Fable 5.2 independently recommended merge in fresh context
+  on the exact head. Fable and Opus share a model family.
+  All 14 review mutants were caught. Fable checked 136 single
+  omissions under both tool orders, and followed m and p at 05
+  to separate signed mappings and the same pointer of e. That
+  full second trace was a review probe. The committed 05 test
+  reaches the join. The 01 signed trace relies on coincident
+  dictionary and proof positions in that case.
+
+**What changed the order.** Fable removed field from the join
+at 33 in a disposable fork. On 01 the fork admitted b. Its
+answer equalled the correct 05 answer byte for byte. Both the
+count and the two values agreed. Only the contributors revealed
+that the third row came from the wrong record. The normal 01
+fixture stops that fork at an unexpected question about b.
+Give it the extra answers to test the distinction itself.
+
+Both [Unit 3 exit examples](../../ALG2.md#unit-3) now run.
+The next useful question is which existing rows a recipient
+can see when two answers agree. Neither example needs more
+operators to ask it. Propose starting Unit 4 now, returning
+to grant operands, explicit orders and remaining Unit 3 forms
+after the first support comparison. Keep the preview bar.
+From the [inventory](inventory.md), carry forward observer
+distinctions, scoped evidence, empty versus incomplete results
+and the cost of checking a replay. Leave the old command
+encodings and incremental engine in the archive.

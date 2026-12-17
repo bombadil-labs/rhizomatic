@@ -1,6 +1,6 @@
 # 3.47 · Which tool records produced each value?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #339](https://github.com/bombadil-labs/rhizomatic/pull/339) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the other
 [exit example](../../vectors/alg2/two-tools.md) from its
 program bytes. Why can a correct value set hide a false
