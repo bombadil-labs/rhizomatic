@@ -230,6 +230,36 @@ describe("program bytes §§5–6: refusals at resolution", () => {
     const shared = program({ params: P_PARAMS, imports: [imp("p", PIN_P, iface(P_PARAMS, [decl.slot("r")], [port("keep", OK_T)]))], outputs: [decl.out("keep", OK_T, opd("r"))] });
     assert.equal(check(shared), `invalid-program ${at("imports", 0)}`);
   });
+  test("an expected Set(Bool) port fails at the import even when unused or repeated by the child", () => {
+    const flags = ar("0d", "00");
+    const child = program({ params: P_PARAMS, outputs: [decl.out("keep", flags, opd("r"))] });
+    assert.equal(sha(child), "558f5eac26d0590e079d19bb49d1a7a9ed29bb008d770e867bf192f3ca96b3f9");
+    const imports = [imp("p", sha(child), iface(P_PARAMS, [], [port("keep", flags)]))];
+    const unused = program({ params: P_PARAMS, imports, outputs: [decl.out("keep", OK_T, opd("r"))] });
+    const used = program({
+      params: P_PARAMS, imports,
+      instructions: [decl.ins("c", call("p", [arg("r", "relation", opd("r"))], [], ["keep"]))],
+      outputs: [decl.out("keep", flags, opd("c", "keep"))],
+    });
+    const fault = `invalid-program ${at("imports", 0)}`;
+    for (const parent of [unused, used]) {
+      assert.equal(check(parent), fault);
+      assert.equal(refusal(resolveIn(parent, [parent, child])), fault);
+    }
+  });
+  test("tuple rows can pass through a declared import port", () => {
+    const type = ar("0d", ar("0f", ar("00")));
+    const params = [decl.param("r", "relation", type)];
+    const child = program({ params, outputs: [decl.out("keep", type, opd("r"))] });
+    const parent = program({
+      params, imports: [imp("p", sha(child), iface(params, [], [port("keep", type)]))],
+      instructions: [decl.ins("c", call("p", [arg("r", "relation", opd("r"))], [], ["keep"]))],
+      outputs: [decl.out("keep", type, opd("c", "keep"))],
+    });
+    const rows = standalone(type, ar(ar("f5")));
+    assert.equal(check(parent), "ok");
+    assert.deepEqual(out(runProgram(graphOf(parent, [child]), [["r", value(rows)]], ["keep"], null, [])), [["keep", clean(rows)]]);
+  });
   test("§6: P with a null in its output has no interface; a well-shaped missing operand fails inside the child", () => {
     const withNull = clean(PROGRAM_P).replace(clean(decl.out("keep", OK_T, opd("f", "rows"))), "84" + clean(decl.out("keep", OK_T, opd("f", "rows"))).slice(2) + "f6");
     assert.deepEqual([unhex(withNull).length, sha(withNull)], [111, "6805a3caa83bb5c4c4d56164230e5b4b409c2ee003e03f3a3d46128f977d1b12"]);

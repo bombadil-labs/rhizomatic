@@ -546,6 +546,9 @@ function checkTree(
     if (!made.ok) throw new Error("a checked Set type has an empty value");
     return made.value;
   };
+  // 01 §1 and 09 §1. A relation has named or positional record rows at every interface.
+  const isRelation = (type: ValueType) =>
+    type.kind === "set" && (type.of.kind === "record" || type.of.kind === "tuple");
   /** One [name, kind, type] parameter entry, or null for any violation of its form. */
   const parameterOf = (e: unknown): Parameter | null => {
     if (!Array.isArray(e) || e.length !== 3) return null;
@@ -555,7 +558,7 @@ function checkTree(
     if (type === null) return null;
     let empty: Value | null = null;
     if (kind === "relation") {
-      if (type.kind !== "set" || (type.of.kind !== "record" && type.of.kind !== "tuple")) return null;
+      if (!isRelation(type)) return null;
       empty = emptyOf(type);
     }
     const checkedType = empty === null ? ProgramType.fromType(type, vm) : ProgramType.ofValue(empty);
@@ -642,7 +645,7 @@ function checkTree(
       if (labels.has(name)) throw new Fault(site);
       labels.set(name, true);
       const type = typeOf(typeItem);
-      if (type === null || type.kind !== "set") throw new Fault(site);
+      if (type === null || !isRelation(type)) throw new Fault(site);
       ports.push(Object.freeze({ name, type, checked: ProgramType.ofValue(emptyOf(type)) }));
     }
     return Object.freeze({
@@ -939,7 +942,7 @@ function checkTree(
     ProgramWork.name(meter);
     if (outputIndex.has(label)) throw new Fault(site);
     const type = typeOf(typeItem);
-    if (type === null || type.kind !== "set") throw new Fault(site);
+    if (type === null || !isRelation(type)) throw new Fault(site);
     const link = operand(x, site);
     if (!linkType(link).matches(emptyOf(type), vm)) throw new Fault(site);
     outputIndex.set(label, o);
@@ -977,8 +980,7 @@ interface Resolved {
   readonly pin: Uint8Array;
   readonly status: "missing" | "nonunique" | "mismatched" | "matching";
   readonly bytes: Uint8Array | null;
-  /** Framing outcome and tree, filled by the first pass. */
-  encoded: boolean;
+  /** Decoded after framing in the first pass. */
   tree: ReturnType<typeof decodeTree> | null;
   /** The child interface octets, extracted once on the first edge that compares it, or null when it has none. */
   iface: readonly Uint8Array[] | null | undefined;
@@ -1073,7 +1075,7 @@ function resolve(
     }
     const entry: Resolved = {
       pin, status, bytes: status === "matching" ? copies[0]! : null,
-      encoded: false, tree: null, iface: undefined, body: -1, active: false,
+      tree: null, iface: undefined, body: -1, active: false,
     };
     table.set(k, entry);
     return entry;
@@ -1101,7 +1103,6 @@ function resolve(
     ProgramWork.syntax(meter, tree.items);
     const top = tree.root;
     if (!Array.isArray(top) || top.length === 0 || top[0] !== DOMAIN) throw new EncodingFault();
-    entry.encoded = true;
     entry.tree = tree;
     if (top.length < 3 || top[1] !== GENERATION || top[2] !== PROFILE) {
       if (profileSite === null) profileSite = Object.freeze(trail.map((i) => Object.freeze(["imports", i] as const)));
@@ -1940,12 +1941,12 @@ function rowsFields(x: InstructionRun): InstructionRunFields {
   return { executed: true, value: x.value!, read: x.read, step: x.step, operation: x.operation, values: x.values, occurrences: x.executed };
 }
 
-/** One root instruction by declaration position: skipped, or executed with its Value and evidence. A call has no single value: use runCall. */
+/** A skipped root instruction returns { executed: false }. An executed call throws RangeError. Use runCall for its ports. */
 export function runInstruction(run: Run, instruction: number): InstructionRunFields {
   return runInstanceInstruction(run, 0, instruction);
 }
 
-/** One instruction of an instance, other than a call. */
+/** As for runInstruction, skipped calls are allowed and executed calls require runCall. */
 export function runInstanceInstruction(run: Run, instance: number, instruction: number): InstructionRunFields {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
