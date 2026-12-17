@@ -10,6 +10,7 @@ import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { AcquireWork } from "./acquire-work.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import { DiscoverWork } from "./discover-work.ts";
+import { CorrectWork } from "./correct-work.ts";
 import { StrictWork } from "./strict.ts";
 import { Totals, type Counts, type Limits } from "./totals.ts";
 
@@ -51,6 +52,7 @@ export class DemandsWork {
   readonly #acquire = new AcquireWork();
   readonly #sequence = new SequenceWork();
   readonly #discover = new DiscoverWork(new ImpliedWork());
+  readonly #correct: CorrectWork;
   readonly #counts: Counts = { demands: 0, rosters: 0, members: 0, candidates: 0, octets: 0 };
   #addresses = 0;
   #repeats = 0;
@@ -60,6 +62,7 @@ export class DemandsWork {
     this.#response = new ResponseWork(value); // TypeError for anything but a ValueWork.
     this.#coverage = new CoverageWork(new EvidenceWork(new RequestWork(value)));
     this.#value = value;
+    this.#correct = new CorrectWork(value);
   }
 
   get value() { return this.#value; }
@@ -80,6 +83,8 @@ export class DemandsWork {
   get sequence() { return this.#sequence; }
   /** The 3.26 discovery counts: columns, visits, questions, received rows, closure checks and the result. */
   get discover() { return this.#discover; }
+  /** The 3.29 correction counts: its own traversal, pairs, occurrences, links and the standing step. */
+  get correct() { return this.#correct; }
   /** Demands read. */
   get demands() { return this.#counts.demands; }
   /** Roster entries read across demands. */
@@ -117,6 +122,7 @@ export class DemandsWork {
       acquire: this.#acquire.toJSON(),
       sequence: this.#sequence.toJSON(),
       discover: this.#discover.toJSON(),
+      correct: this.#correct.toJSON(),
     };
   }
 
@@ -129,6 +135,7 @@ export class DemandsWork {
   static acquireMeter(m: DemandsWork): AcquireWork { return m.#acquire; }
   static sequenceMeter(m: DemandsWork): SequenceWork { return m.#sequence; }
   static discoverMeter(m: DemandsWork): DiscoverWork { return m.#discover; }
+  static correctMeter(m: DemandsWork): CorrectWork { return m.#correct; }
   static totals(m: DemandsWork, bounds: Limits): Totals { return new Totals(bounds, m.#counts); }
   static address(m: DemandsWork): void { m.#addresses++; }
   static repeat(m: DemandsWork): void { m.#repeats++; }

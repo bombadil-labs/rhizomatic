@@ -16,6 +16,7 @@ import { SequenceWork } from "./sequence-work.ts";
 import { citingRefs, incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs, ValueWork, type Value } from "../value.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, sortPositions } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
+import { CorrectWork } from "./correct-work.ts";
 import {
   CoverageWork, run as runCoverage, traverse,
   type Disposition, type Encountered, type Entry, type Kept, type Lookup, type RosterEntry, type State as CoverageState,
@@ -710,7 +711,7 @@ function traverseOf(plan: ReturnType<typeof prepareDiscovery>, meter: DemandsWor
   const rw = DemandsWork.responseMeter(meter);
   return {
     c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals: plan.totals,
-    dw: DemandsWork.discoverMeter(meter), cw: DemandsWork.coverageMeter(meter), rw,
+    dw: plan.dw, cw: DemandsWork.coverageMeter(meter), rw,
     work: ValueWork.budget(ResponseWork.valueMeter(rw)), comparison: new Comparison(meter, label),
   };
 }
@@ -808,8 +809,23 @@ export function runDiscover(
 ): DiscoveryRun | { readonly outcome: "passed" } {
   const bounds = boundsOf(limits);
   const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds));
-  const { r, c, totals } = plan;
   const x = traverseOf(plan, meter, label);
+  const result = walkWhole(plan, x, explore);
+  if (label !== null && result.outcome === "passed") return { outcome: "passed" };
+  return result;
+}
+
+/**
+ * Whole discovery and constant corrections ask the same incoming questions at each visit.
+ * Only the treatment of individually valid rows differs. Keep the comparison, reservations
+ * and single implied-row check together. This private step never seals its visits.
+ */
+function walkWhole(
+  plan: ReturnType<typeof prepareDiscovery>,
+  x: Traverse,
+  onRows: (x: Traverse, positions: readonly Position[], frontier: Frontier, visit: number) => void,
+): DiscoveryRun {
+  const { r, c, totals } = plan;
   const { dw } = x;
   const vw = ResponseWork.valueMeter(x.rw);
   const refuse = (outcome: Failure) => {
@@ -841,15 +857,13 @@ export function runDiscover(
     if (outcome === "incomplete") failed = true;
 
     // Each individually valid response in demand order, each row in typed order.
-    explore(x, positions, frontier);
+    onRows(x, positions, frontier, visits.length - 1);
   }
   if (failed || x.comparison.disagreement) return refuse("incomplete");
 
   // 3.21 once over the whole closure, before any result is assembled.
   if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
 
-  // Never return handles from a symbolic experiment.
-  if (label !== null) return { outcome: "passed" };
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
 }
 
@@ -990,4 +1004,140 @@ export function runDiscoverParts(
 
   if (label !== null) return { outcome: "passed" };
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
+}
+
+// Correction under a constant rule (3.29): the whole queue of discover, deciding each pair once.
+
+/** The constant fallback of a rule with no tests (08 §4). */
+export type Fallback = "ignore" | "dispute" | "suppress";
+const FALLBACKS: readonly string[] = Object.freeze(["ignore", "dispute", "suppress"]);
+
+/**
+ * One decided pair (n, t): the visit of its target t, a private copy of its source n and its
+ * distinct authored positions in increasing order, each with its (demand, local row) links in
+ * demand order, numbered among all demands of the run.
+ */
+export interface CorrectionPair {
+  readonly visit: number;
+  readonly source: Uint8Array;
+  readonly positions: readonly number[];
+  readonly links: readonly (readonly number[])[];
+}
+
+export type CorrectionRun =
+  | {
+    readonly outcome: "passed";
+    readonly seeds: Value;
+    readonly roles: Value;
+    readonly names: readonly string[];
+    readonly visits: readonly DiscoveryVisit[];
+    /** Pairs in order of first encounter: visit order, then demand order, then local row order. */
+    readonly pairs: readonly CorrectionPair[];
+  }
+  | { readonly outcome: Failure };
+
+/** A pair under construction: its positions in order of first encounter and their links. */
+interface OpenPair {
+  readonly visit: number;
+  readonly source: Uint8Array;
+  readonly index: Map<number, number>;
+  readonly found: number[];
+  readonly links: number[][];
+}
+
+const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
+
+/**
+ * Decide each pair (n, t) of one visit once, from the rows of its individually valid responses in
+ * demand order, then local row order. The first encounter of a pair decides it by the fallback and,
+ * under dispute or suppress, offers n to the queue. Every row joins its occurrence (n, position).
+ */
+function decidePairs(
+  x: Traverse, cw: CorrectWork, visit: number, base: number, positions: readonly Position[], frontier: Frontier, fallback: Fallback,
+  pairs: OpenPair[],
+): void {
+  const index = new Map<string, number>(); // this visit's pairs by source; t is the visit
+  for (let d = 0; d < positions.length; d += 1) {
+    const p = positions[d]!;
+    if (p.response === null || !p.response.ok) continue;
+    const state = openResponse(p.response.response);
+    const rows = state.rows;
+    DiscoverWork.receive(x.dw, rows.length);
+    for (let row = 0; row < rows.length; row += 1) {
+      const kept = rows[row]!;
+      const at = kept.position;
+      if (at === null) throw new Error("an incoming row keeps its verified position");
+      const ref = state.bodies[kept.body]!.ref;
+      const key = latin1(ref);
+      let e = index.get(key);
+      if (e === undefined) {
+        e = pairs.length;
+        index.set(key, e);
+        const source = new Uint8Array(ref);
+        pairs.push({ visit, source, index: new Map(), found: [], links: [] });
+        const follow = fallback !== "ignore";
+        CorrectWork.pair(cw, follow);
+        // Decide once; never wait for standing to choose the next request.
+        if (follow) frontier.encounter(source);
+      }
+      const pair = pairs[e]!;
+      let o = pair.index.get(at);
+      if (o === undefined) {
+        o = pair.found.length;
+        pair.index.set(at, o);
+        pair.found.push(at);
+        pair.links.push([]);
+        CorrectWork.occurrence(cw);
+      }
+      pair.links[o]!.push(base + d, row);
+      CorrectWork.link(cw);
+    }
+  }
+}
+
+/**
+ * The run (3.29 §§1–5): correct with no tests and a constant fallback over one strict slot. The
+ * fallback is checked before anything else, then the preflight of discover. Only the collision
+ * tests supply a label, and such a run returns only its outcome. Only the limit tests supply
+ * lower limits; a limit can never be enlarged. Standing is not judged here.
+ */
+export function runCorrect(
+  seeds: unknown,
+  roles: unknown,
+  fallback: unknown,
+  at: unknown,
+  slot: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: Limits = LIMITS,
+): CorrectionRun | { readonly outcome: "passed" } {
+  if (typeof fallback !== "string" || !FALLBACKS.includes(fallback)) {
+    throw new TypeError("the fallback is exactly the Text ignore, dispute or suppress");
+  }
+  const rule = fallback as Fallback;
+  const bounds = boundsOf(limits);
+  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds), "whole",
+    (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
+  const cw = DemandsWork.correctMeter(meter);
+  CorrectWork.call(cw);
+  const pairs: OpenPair[] = [];
+  const x = traverseOf(plan, meter, label);
+  const result = walkWhole(plan, x, (step, positions, frontier, visit) => {
+    decidePairs(step, cw, visit, visit * plan.r * plan.c, positions, frontier, rule, pairs);
+  });
+  if (result.outcome !== "passed") {
+    CorrectWork.refuse(cw);
+    return result;
+  }
+  if (label !== null) return { outcome: "passed" };
+
+  // The positions of each pair in increasing order, by one counted merge sort per pair.
+  const done: CorrectionPair[] = pairs.map((p) => {
+    const sorted = sortPositions(p.found, x.dw);
+    return Object.freeze({
+      visit: p.visit, source: p.source, positions: Object.freeze(sorted),
+      links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
+    });
+  });
+  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done) };
 }

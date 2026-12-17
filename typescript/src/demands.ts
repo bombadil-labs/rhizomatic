@@ -25,7 +25,10 @@ import type { Coverage } from "./coverage.ts";
 import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
 import type { Acquisition } from "./internal/acquire.ts";
-import { runAcquisition, runDiscover, runDiscoverParts, runImplied, runJoint, runSequence, type Joint, type Position } from "./internal/decisions.ts";
+import {
+  runAcquisition, runCorrect, runDiscover, runDiscoverParts, runImplied, runJoint, runSequence,
+  type CorrectionPair, type Fallback, type Joint, type Position,
+} from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
@@ -228,6 +231,46 @@ export function compareDiscoveryParts(seeds: unknown, roles: unknown, at: unknow
     discovery: Object.freeze({
       seeds: run.seeds, roles: run.roles, names: run.names, found: run.found, visits: Object.freeze(visits),
       demands: construct(Object.freeze(entries)),
+    }),
+  };
+}
+
+/** A passed correction traversal: its operands, names, visit order, decided pairs and Demands. */
+export interface SealedCorrection {
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly fallback: Fallback;
+  readonly names: readonly string[];
+  /** The visited Refs in visit order. */
+  readonly visits: readonly Uint8Array[];
+  /** The decided pairs in order of first encounter, with their occurrences and links. */
+  readonly pairs: readonly CorrectionPair[];
+  /** Demand (i × r + j) × c + k belongs to visit i, role j and component k. */
+  readonly demands: Demands;
+}
+
+export type CorrectionComparison =
+  | { readonly ok: true; readonly correction: SealedCorrection }
+  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
+
+/**
+ * Acquire, decide and compare the traversal of one correction under a constant rule
+ * (docs/alg2/3-29-constant.md). Only a passed closure becomes a genuine Demands, every position a
+ * strict demand. Standing is judged by the caller.
+ */
+export function compareCorrection(seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
+  const run = runCorrect(seeds, roles, fallback, at, slot, meter);
+  if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
+  if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
+  const entries: DemandEntry[] = [];
+  for (const v of run.visits) {
+    for (const p of v.positions) entries.push(strictEntry(p));
+  }
+  return {
+    ok: true,
+    correction: Object.freeze({
+      seeds: run.seeds, roles: run.roles, fallback: fallback as Fallback, names: run.names,
+      visits: Object.freeze(run.visits.map((v) => v.ref)), pairs: run.pairs, demands: construct(Object.freeze(entries)),
     }),
   };
 }

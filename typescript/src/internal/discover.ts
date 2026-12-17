@@ -34,10 +34,10 @@ export const demandsPerRef = (mode: DiscoveryMode, r: number, c: number): number
  * its answer function included, and the distinct names. Every check runs even for an empty operand.
  */
 export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork, totals: (dw: DemandsWork) => Totals,
-  mode: DiscoveryMode = "whole") {
+  mode: DiscoveryMode = "whole", meterOf: (m: DemandsWork) => DiscoverWork = DemandsWork.discoverMeter) {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-  const dw = DemandsWork.discoverMeter(meter); // the private brand before reading caller fields
+  const dw = meterOf(meter); // the private brand before reading caller fields
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the seeds must be a Set({ref Ref})");
   if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
@@ -72,7 +72,7 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
     DiscoverWork.column(dw, budget.cutoffs - cutoffsBefore, prefixOctets(read.prefix));
   }
   distinctNames(names);
-  return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, requests, totals: t };
+  return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, requests, totals: t, dw };
 }
 
 /**
