@@ -4422,9 +4422,9 @@ acquire endpoints during exploration. A failed input can
 block only the pairs that require it. A later inconsistency
 cannot prune the graph. Keep the Unit 3 exit unchanged.
 
-## 3.33 · Proposed design
+## 3.33 · Design and agreement
 
-[Project endpoint fields](3-33-endpoint-rows.md) with
+**Agreed.** [Project endpoint fields](3-33-endpoint-rows.md) with
 [discovery §15](../../vectors/alg2/discovery.md#15-which-proofs-support-one-signer).
 Use existing strict reads and the plan's selected fields.
 A key with a complete miss keeps all its component answers.
@@ -4474,3 +4474,22 @@ end of a pair can have entirely different support.
   must consider its own limits. The scratch projection
   used copies and rebuilt sets. Sharing, safe handles,
   direct inspection and the work counts await the build.
+
+**Design review.** Fable 5.2 alone reviewed `9068ca39`
+against `03453d1a` in fresh context. Fable agreed to the
+roadmap and Unit 3 order and to 3.33 with discovery §15
+as the sole next build. No conditions or further round.
+The brief now names the losing test on W0, distinguishes
+A from a, lists all five excluded indexes and clarifies
+which of the 32 keys has rows.
+
+Fable's separate Python encoder reproduced all fifteen
+lengths and digests, the links, misses and node counts.
+A disposable probe with signed reads on Node 24.0.0 and
+24.14.0 reproduced the three changes of support, W and
+W0 and the five-field pairs. A proof and an empty body
+answer for A in the same scope refused at step 1 in both
+orders. A different source permitted the miss. Fable ran
+197 existing tests on Node 24.14.0. The probe copied
+values. Sharing, work counts, inspection and mutation
+sensitivity remain for the build and its review.

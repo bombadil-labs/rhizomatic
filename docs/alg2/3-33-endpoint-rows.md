@@ -1,6 +1,6 @@
 # 3.33 · Which rows gave the rule its inputs?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader distinguish losing
 a copy from losing a proof or a signer, trace an absent
 header to every completed miss and tell which evidence
@@ -146,36 +146,38 @@ and the [proofs](../../vectors/alg2/proofs.md).
    W0 and run all four judgments of §14. Trace the
    matching witness through group index 2 and the
    target signer through the correct Proof to its
-   component. Keep the field use on a losing test
-   with no hits. Check the three five-field cases
+   component. For W0 with expected = W, test 3 is true
+   but loses to test 2. Keep the target signer field use
+   even with no hits. Check the three five-field cases
    including the absent source header, the winning
    test, and no proof question at f. Try all sixteen
    subsets from the §14 concatenation with both
    selection locations. Reuse the prepared reads.
    Verify only selected uses appear. Try no fields
-   with null slots. For a shared component whose proof
-   row establishes A, give an empty body answer at A
-   in the same scope. Require the fixed sequence to
-   refuse at step 1 in either order. A different
-   source permits the completed miss.
+   with null slots. Return to A in the first table of
+   §15. In a shared component give a proof row for A
+   and an empty body answer at A in the same scope.
+   Require the fixed sequence to refuse at step 1 in
+   either order. A different source permits the miss.
 4. Check empty K and an all-miss K, including the
    wrong key on an all-miss read. Reject pointers,
-   author and all even when their answers are empty.
-   Try missing and interchanged slots, a bare Ref,
-   an already widened pair, forged handles, invalid
-   positions, changed inspection copies and repeated
-   calls on one meter. Arm every route to throw
-   after acquisition. Compare constructed Values and
-   their sizes in a landed operation with independent
-   rebuilds. No changes to earlier counts except for
-   work actually performed on a shared meter.
-5. Use k = 32 ordered proof keys with one hit at A
-   as in §15 and complete misses elsewhere. Select
-   sourceSigners and targetSigners on A → A 128 times
-   after preparing once. Expect three union proof rows
-   visited once, two distinct signers at A, 256 field
-   uses and at most six Ref comparisons per lookup
-   using binary search or equivalent indexed work.
+   incoming, location, author and all even when their
+   answers are empty. Try missing and interchanged
+   slots, a bare Ref, an already widened pair, forged
+   handles, invalid positions, changed inspection
+   copies and repeated calls on one meter. Arm every
+   route to throw after acquisition. Compare constructed
+   Values and their sizes in a landed operation with
+   independent rebuilds. Preserve earlier counts except
+   for work actually performed on a shared meter.
+5. Use k = 32 ordered proof keys. A has the three
+   proofs of §15. All other keys have complete misses.
+   Prepare once, then select sourceSigners and
+   targetSigners on A → A 128 times. Expect three
+   union proof rows visited once, two distinct signers
+   at A, 256 field uses and at most six Ref comparisons
+   per lookup using binary search or equivalent
+   indexed work.
    Include misses on either side of A. Check linear
    storage from counts and formulas. No large load.
 6. Probe these faults separately on small named cases.
