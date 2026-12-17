@@ -1,6 +1,6 @@
 # 3.39 · Can a reader run the lab policy from its pin?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #331](https://github.com/bombadil-labs/rhizomatic/pull/331) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Why does the same
 verdict have a different witness at edition 02? At 03 did
 the proof fail or did a later test reject the header?

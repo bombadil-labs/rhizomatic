@@ -5246,3 +5246,70 @@ declaration fault precedes a later deferred form.
 Inspection identifies the value arguments too. Give
 the split stores distinct source coordinates so their
 different answers can describe different inventories.
+
+## 3.39 · Running the pinned lab policy landed
+
+[PR #331](https://github.com/bombadil-labs/rhizomatic/pull/331)
+landed as `1bba0c15` on `0187616a`. Its tree `70673650`
+matches reviewed head `78160406`. Only private TypeScript
+source and tests changed. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50027874039).
+
+- The [runner](3-39-policy.md) checks the 937 policy octets
+  once. At 02 membership still passes and the last projection
+  drops the changed roster Ref. At 03 the proof still matches
+  but membership rejects the header. A withheld proof stops
+  at the read's original position even after a skipped read.
+- Opus 5.5 built `67824579` and reported all 21 named
+  faults caught. Astra fixed exposed state, raised limits,
+  shadowed meters, snapshots of arguments and columns and
+  inherited cutoff entries. Seven tests failed on the
+  builder head. Another checks large signed integers.
+- On `68afa36b` Astra compared 780 generated pure programs
+  per Node version with a Python encoder and evaluator.
+  Pins, outputs, demand and intermediate values agreed.
+  A separate model of all 31 nonempty selections of the
+  extended policy across three editions and four withholding
+  patterns agreed on 120 successes and 252 refusals per
+  version. The driver used the test signer and fixtures.
+- Fable 5.2 reviewed that head in fresh context. Fable
+  reproduced the policy and caught 32 faults. Of 80,000
+  generated examples, ten gave different checking results.
+  Nine arose from the reviewer's checker. The last looked
+  similar but was not inspected. All 2,065 comparable
+  pure runs agreed. Fable recommended merge and reported
+  that 2,308 octets could retain about 634 MB of types.
+- Astra took that finding and the note on bad read references
+  before merge. The checker now shares immutable types and
+  charges their full expanded sizes. Six projections that
+  double the row type followed by six filters build 18 type
+  nodes instead of 2,889 and still charge 1,341 declaration
+  nodes. Invalid initial read references now fail at the
+  read. A reference to an earlier result still stops locally.
+  Four more small mutants failed by assertion.
+- Fable 5.2 reviewed `78160406` independently in fresh
+  context and recommended merge. Each round had one
+  reviewer from the builder's model family. Fable measured
+  about 0.52 MB retained after collection on the 2,308-octet
+  case, checked 7,344 single-node replacements and caught
+  eight faults. Peak heap remains unmeasured. The review
+  used the suite for signed evidence. Astra and Fable each
+  confirmed typecheck, 2,931 tests and 101 claims on
+  Node 24.0.0 and 24.14.0.
+
+**Order after 3.39.** The runner can list every question
+before it has read a single row. That ceases to hold both
+inside the handoff and across a call. First change this
+one assumption. Instructions 12 through 22 of both
+[handoff programs](../../vectors/alg2/handoff.md#2-run-each-rule)
+need one indexed slot, values, three strict reads and the
+three pure operations already in the runner. They let a
+reader check mappings on real file evidence before adding
+imports. In particular the first read can expose an
+omission at the second. Reuse the same comparison when
+the third read needs proofs. Check earlier result schemas
+even when the result will be empty.
+
+Then revisit import resolution, shared plans and distinct
+call sites. The same evidence must survive entry to and
+return from a child, then discovery at instruction 24.
+Keep the Unit 3 exit unchanged.
