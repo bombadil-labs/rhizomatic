@@ -633,8 +633,10 @@ describe("checking pointer forms", () => {
     const selfRef: X = ["pointer", null];
     selfRef[1] = selfRef;
     invalid(one(selfRef));
-    // exists and correlate still wait in a test, with the early 3.32 rule.
-    for (const tag of ["exists", "correlate"]) assert.throws(() => checkRule(one([tag, lit(TRUE)]), []), Unimplemented);
+    // correlate still waits in a test, with the early 3.32 rule. docs/alg2/3-37-earlier-rows.md
+    // implements exists, so this malformed spelling is invalid.
+    assert.throws(() => checkRule(one(["correlate", lit(TRUE)]), []), Unimplemented);
+    invalid(one(["exists", lit(TRUE)]));
   });
 
   test("binder scope: an outer name is reserved and unreadable inside pointer; disjoint sites may reuse a name", () => {
