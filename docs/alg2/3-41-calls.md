@@ -1,6 +1,6 @@
 # 3.41 · Can two calls share evidence and disagree?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the actual lab
 policy call from the start of both handoff programs.
 Which roster did each call use? Why can an output the
@@ -77,7 +77,11 @@ programs without imports or calls.
    interface and compare the child's actual interface
    before descending. Apply the 11 §6 distinction between
    a missing interface and a bad reference in a well-shaped
-   output. Test each import edge, even to a shared body.
+   output. Extract the interface once per body. Compare
+   lengths before bytes. Test each import edge, even to
+   a shared body. For a well-formed expected interface
+   with batch or multiple slots, resolve the pin and
+   compare interfaces before the local stop.
    Reject an active path cycle at its closing import.
    Check each body once at first visit. Prefix child
    failures with import ordinals. Keep the earlier
@@ -117,8 +121,11 @@ programs without imports or calls.
    through any number of calls from a root argument
    still has known size. A key set from an instruction
    counts as computed even when passed as a child
-   parameter. Reserve those uses at the read. Preserve
-   empty steps and all 3.40 budgets across instances.
+   parameter. Keys taken from a call's port are computed,
+   even when the child exports a root argument directly,
+   and stay computed when passed on. Reserve those uses
+   at the read. Preserve empty steps and all 3.40
+   budgets across instances.
 4. Execute once per marked instruction in declaration
    order. At a call evaluate its value arguments once
    in order, bind all arguments and execute the child
@@ -164,6 +171,14 @@ programs without imports or calls.
   demanded steps across the run, with all earlier
   sequence ceilings. Local excess throws ExecutionLimit,
   never a semantic refusal. Only lower limits in tests.
+- Per run allow 67,108,864 executed expression occurrences
+  and 8,388,608 operand rows, summed over marked instructions
+  in every instance, value arguments included. Charge operand
+  rows before each operation. Count each relation operand
+  position, including read keys, each relation argument at
+  a call and both sides of a self match. Value arguments
+  spend expression occurrences. Excess throws ExecutionLimit.
+  Keep these totals local to the run even on a shared meter.
 - Count lookups, copies and bytes, framing, bodies checked,
   import edges, declared and executed instances, argument
   work, marked and executed instructions, steps, distinct
@@ -208,8 +223,10 @@ programs without imports or calls.
    | Candidates / delivered octets | 10 / 2,944 |
 
    With next at 03 execution takes 62 occurrences.
-   Before alone takes 40 at 01. Outer adds three
-   argument expressions to the two-call run.
+   Before alone takes 40 at 01. At 01 and 02 Outer
+   checks three programs and runs four instances. Its
+   three argument expressions bring the totals to 44
+   checked and 81 executed.
 3. Run [Inspect, Echo and shared calls](../../vectors/alg2/programs.md#2-evidence-for-an-additional-output)
    within scope, including the unused argument, a child
    with no slot and the missing marker. Check the four
@@ -220,7 +237,11 @@ programs without imports or calls.
    orders and real and symbolic addresses. Put a local
    stop before a later read, then skip that instruction.
    Check a call result as computed keys and two ports
-   of one call as both operands of a match.
+   of one call as both operands of a match. Call Body
+   twice in one parent with {O1} then a different
+   singleton. Require two distinct questions, each
+   instance's own argument and key, a hit then a
+   completed miss. Use the [two calls to Body](../../vectors/alg2/program-bytes.md#two-calls-to-body).
 4. Cover [static order](../../vectors/alg2/programs.md#5-static-checks-precede-binding-and-data)
    and 11 §6. Include an unrelated malformed holding,
    equal and unequal copies in both orders, wrong root,
@@ -245,7 +266,12 @@ programs without imports or calls.
    read, use, question, delivery and candidate limits
    across instances. Mix computed keys first and root
    keys forwarded twice later. With one use for two
-   one-key reads, stop before the first pin.
+   one-key reads, stop before the first pin. Now take
+   the second key set from Echo's kept port returning
+   a root argument directly. The first read completes
+   before the second stops. Repeat with that port passed
+   to Body. Test both run-wide expression and operand
+   row limits with lowered bounds across two calls.
 6. Give each fault a named small test. Run that test
    alone green then alone red on a disposable mutant.
    Restore from a saved copy and byte-compare each time.
@@ -260,7 +286,8 @@ programs without imports or calls.
    - Drop an unused argument producer. Demand only
      caller-used outputs. Run an unmarked call. Reuse
      a result at another call with different arguments.
-     Lose a call prefix. Prefix execution by the import.
+     Reuse the first call's relation argument. Lose a
+     call prefix. Prefix execution by the import.
    - Restart identity, inventory or implied checks at
      a call (test each). Forget a child's evidence on
      return. Ask twice for one question. Drop the second

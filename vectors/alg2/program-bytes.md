@@ -601,3 +601,22 @@ answer is `incomplete` at the following site.
 
 In each row request just the output of instruction 1
 instead. Only that operation runs and it succeeds.
+
+### Two calls to Body
+
+At a fresh revision give R the O1 body and no body for
+[budget E](handoff.md#1-what-to-trust-for-this-exercise).
+Supply complete signed answers to both body questions.
+Use Body from above. The parent takes two relation
+parameters first and second of q's type, bound to {O1}
+and {E} respectively. Map s to the same lab slot at
+both calls. Call Body with first then with second and
+export both result ports under distinct labels.
+
+Ask for both outputs. Request 0 asks about O1 and
+returns the §7 header. Request 1 asks about E and
+returns the empty header relation of §7. Each call
+has local demand 0, its own argument and its own key.
+Only the second records a miss. Swap the arguments
+on the same plan. The question order and results
+reverse and the miss moves to the first call.

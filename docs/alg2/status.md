@@ -5441,7 +5441,7 @@ the shared M in maps and changes. Correction discovery
 must join the same comparison at instruction 24. Keep
 the Unit 3 exit unchanged.
 
-## 3.41 · Proposed calls to the pinned lab policy
+## 3.41 · Design and agreement on calls to the pinned lab policy
 
 [The brief](3-41-calls.md) takes one unchanged indexed
 binding across calls. [Program bytes §9](../../vectors/alg2/program-bytes.md#9-the-same-policy-at-two-call-sites)
@@ -5490,3 +5490,41 @@ Outer uses a single result but requires both checks.
   never expose a child that ran earlier. The cost of
   checking a closure, nested demand and sealed links
   remain to be demonstrated by the build.
+
+Fable 5.2 alone reviewed `0f401387` including `f7d1d614`
+against `d43ca152` in fresh context. Fable agreed to
+the roadmap, Unit 3 record and order. Agreement on
+3.41 as the sole next private TypeScript PR by Opus
+5.5 required three changes. Fable said adopting them
+sufficed without another round. Reviewer and builder
+share a model family.
+
+- Fable measured 15.7 MB retained by one leaf with
+  64 filters on 10,000 rows. Four calls to a program
+  with 62 calls to that leaf fit in 253 instances.
+  The 248 leaves could retain about 3.9 GB. This was
+  an extrapolation. Neither of us ran that expansion.
+  I added both required totals across all instances.
+  The expression ceiling allows 64 times 1,048,576
+  steps. The operand ceiling allows 64 times two
+  inputs of 65,536 rows. These bounds preserve the
+  previous single-program allowance. Test with small
+  lowered limits. They do not establish peak memory.
+- Forwarding an argument directly to a child preserves
+  known size. Passing through an output port makes keys
+  computed, even when Echo returns its input. Test when
+  the first callback occurs under a one-use limit.
+- The original pair of policy calls changed only value
+  arguments. A mistaken cache of relation arguments
+  could survive. The [new case](../../vectors/alg2/program-bytes.md#two-calls-to-body)
+  changes the keys between two calls to Body. Require
+  the question and completed miss to follow the binding.
+
+Fable reproduced the pins and counts with an independent
+codec and checked the 126 cases on both Node versions
+after substituting the policy instructions directly.
+The review added back the work of call arguments and
+of a projection omitted by that substitution. It left
+the four contradictions across calls to the build.
+I also took the notes on interface comparison, Outer
+and the place for restrictions and two slots.
