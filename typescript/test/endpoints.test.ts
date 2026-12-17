@@ -499,7 +499,7 @@ describe("discovery §14: direct selections and aliases", () => {
 
   test("a later pointer form selecting sourceSigners makes the indirect use check in either order; inside matching it is invalid", () => {
     // docs/alg2/3-35-source-pointers.md replaces the 3.32 deferral of pointer. A selection hidden in a
-    // still deferred form stays Unimplemented below, with exists and correlate.
+    // deferred correlate form still stops before ordinary typing.
     const pointer = ["pointer", self(pairSel(SS))];
     assert.deepEqual(rulePair(plan([[[indirect, "ignore"], [pointer, "ignore"]], "dispute"])).endpoints, [SS]);
     assert.deepEqual(rulePair(plan([[[pointer, "ignore"], [indirect, "ignore"]], "dispute"])).endpoints, [SS]);

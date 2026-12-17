@@ -941,6 +941,23 @@ describe("typed keys", () => {
     assert.equal(m.expressions.arithmeticUnits, 12);
   });
 
+  test("positional grants keep the original tuple positions across a gap in the group", () => {
+    // Chapter 01 §1 gives tuples positional fields. The first Ref orders these rows f, b, d.
+    const tuple: ValueType = { kind: "tuple", items: [refTy, refTy, refTy] };
+    const ty = T_SET(tuple);
+    const rows = [[d, a, f], [f, a, b], [b, b, f]].map(row => row.map(refIn));
+    const rel = make(ty, rows);
+    const test = EX(sel("source"), field(rowS, 1), eq(field(sel("g"), 2), pairSel("target")), ["T"]);
+    const p = plan([[[test, "suppress"]], "dispute"], [["T", "relation", ty]]);
+    const j = judgeRule(bindTo(p, [["T", rel]]), AF.pair, AF.group);
+    const site = judgmentExists(j, 0, 0)!;
+    assert.deepEqual([site.group, site.hits], [[0, 2], [2]]);
+    const hit = judgmentExistsRow(j, 0, 0, site.hits[0]!);
+    assert.equal(bytesOf(hit.row), bytesOf(make(tuple, rows[0]!)));
+    assert.equal(refOf(hit.key), "a");
+    invalid([[[EX(sel("source"), sel("1"), lit(TRUE), ["T"]), "ignore"]], "dispute"], [["T", "relation", ty]]);
+  });
+
   test("the empty record key: one group of every row, tested at every judgment", () => {
     const rule = bind19(K, G, plan([[[EX(["record", []], ["record", []], lit(TRUE)), "ignore"]], "dispute"]));
     const meter = new DemandsWork();
@@ -1170,6 +1187,14 @@ describe("misuse and inspection", () => {
 // Evidence 5: work and limits
 
 describe("work and limits", () => {
+  test("a stop inside the first requested key leaves every grant unvisited", () => {
+    // E = field(row, source) needs two steps. With one step even the first F must wait.
+    const session = startRule(RULE_G, { ...RULE_LIMITS, steps: 1 });
+    const m = new RuleWork();
+    assert.throws(() => session.judge(AF.group, m), ExecutionLimit);
+    assert.deepEqual([m.expressions.executed, m.visits, m.keys, m.indexes, m.lookups], [1, 1, 0, 0, 0]);
+  });
+
   test("§19: 227 steps fit and 226 stop on both routes; 79 comparison components fit and 78 stop", () => {
     const at = (rule: Partial<RuleLimits>, route: string) => {
       const x = lab();
