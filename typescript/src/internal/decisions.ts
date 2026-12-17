@@ -13,6 +13,7 @@ import {
   type CheckedColumns, type Plan, type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
 import { requireProgramKey } from "./program.ts";
+import { requireSharedKey } from "./shared.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import {
   citingRefs, endpointUnion, incomingPointer, incomingRefKeys, incomingTargetKeys, judgmentDisposition, MAX_NODES,
@@ -525,7 +526,7 @@ export function runImplied(
 }
 
 /** The private limits of one sequence call, checked; none can be raised. */
-function sequenceBounds(limits: SequenceLimits): {
+export function sequenceBounds(limits: SequenceLimits): {
   readonly joint: Limits; readonly useOctets: number; readonly uses: number; readonly steps: number; readonly widths: number;
 } {
   const bounds = { ...LIMITS };
@@ -568,9 +569,18 @@ class Stepper {
   readonly #strict: SequenceEntry[] = []; // in order of first strict use
   readonly #useOctets: number;
   readonly #maxUses: number;
+  /** Each strict entry's one Position, to its entry number. */
+  readonly #positions = new Map<Position, number>();
+  /** Every logical use in the order asked: step, kind, local demand and entry. */
+  readonly #log: { step: number[]; kind: UseKind[]; demand: number[]; entry: number[] } = { step: [], kind: [], demand: [], entry: [] };
   #logical = 0;
   #uses: number;
+  #steps = 0;
   #open = true;
+  /** Inside one correction of a run of reads and corrections, between open and close. */
+  #inStep = false;
+  /** Whether the current correction has added an entry. */
+  #added = false;
 
   /** Only startSequence makes one. */
   private constructor(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
@@ -599,18 +609,38 @@ class Stepper {
    * for that step. A reservation that exceeds the use limit throws ExecutionLimit.
    */
   reserve(uses: number): void {
-    if (!this.#open) throw new Error("a closed stepper takes no further step");
+    if (!this.#open && !this.#inStep) throw new Error("a closed stepper takes no further step");
     this.#uses += uses;
     if (this.#uses > this.#maxUses) {
       this.#open = false;
+      this.#inStep = false;
       throw new ExecutionLimit(`a sequence has more than ${this.#maxUses} uses`);
     }
+  }
+
+  /** Record one logical use of the current step. */
+  #use(kind: UseKind, demand: number, entry: number): void {
+    SequenceWork.kind(this.#sw, kind);
+    this.#log.step.push(this.#steps - 1);
+    this.#log.kind.push(kind);
+    this.#log.demand.push(demand);
+    this.#log.entry.push(entry);
+  }
+
+  /** The checked Position of one strict entry: one per entry, shared by every later use. */
+  #strictPosition(e: SequenceEntry): Position {
+    if (e.coverage === null || e.response === null) throw new Error("a strict entry has coverage and a response");
+    const position: Position = Object.freeze({ mode: "strict", request: e.request, coverage: e.coverage, response: e.response });
+    e.position = position;
+    this.#positions.set(position, e.number);
+    return position;
   }
 
   /** One step of the continuing comparison (3.25 §§3–6). */
   step(plan: Plan): StepOutcome {
     if (!this.#open) throw new Error("a closed stepper takes no further step");
     this.#open = false; // reopened only when this step passes
+    this.#steps += 1;
     const { prefixes, routes, requests } = this.#columns;
     const sw = this.#sw;
     const totals = this.#totals;
@@ -633,6 +663,7 @@ class Stepper {
         const q = buildQuestion(prefixes[column]!, plan.binding, i, requests);
         const question = requestSuffix(q, requests);
         const number = this.#intern(column, question, entries.length);
+        this.#use("read", uses.length, number);
         if (number < entries.length) {
           SequenceWork.hit(sw);
           uses.push(entries[number]!);
@@ -641,7 +672,7 @@ class Stepper {
         totals.demands(1);
         totals.octets(octets); // each distinct q once in delivered octets
         const entry: SequenceEntry = {
-          number, column, request: q, roster: null, supplied: null, coverage: null, response: null,
+          number, column, request: q, roster: null, supplied: null, coverage: null, response: null, position: null,
         };
         entries.push(entry);
         SequenceWork.entry(sw);
@@ -677,6 +708,7 @@ class Stepper {
         // Candidates and response once, on first strict use, under the entry's original coverage.
         const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
         e.response = checked.response;
+        this.#strictPosition(e);
         comparison.encounter(checked.accepted);
         this.#strict.push(e);
         added = true;
@@ -715,6 +747,211 @@ class Stepper {
       })),
     };
   }
+
+  // One correction of a run of reads and corrections (docs/alg2/3-45-shared-evidence.md).
+
+  /** Begin one correction step. Only close reopens the stepper. */
+  open(): void {
+    if (!this.#open) throw new Error("a closed stepper takes no further step");
+    this.#open = false;
+    this.#inStep = true;
+    this.#added = false;
+    this.#steps += 1;
+    SequenceWork.step(this.#sw);
+  }
+
+  /**
+   * One batch of strict questions in part order, each part's keys in key order then its slot in
+   * slot order. Every question is sized, charged and built before the first pin. A new entry is
+   * charged as a demand and its q as delivered octets; a hit costs only its logical use. Then all
+   * pins, all answers, then coverage and the response check of each new entry in demand order. A
+   * hit returns the entry's original Position, its failures included. Returns one Position per use.
+   */
+  ask(parts: readonly BatchPart[]): Position[] {
+    if (!this.#inStep) throw new Error("a batch belongs to an open correction");
+    const { prefixes, routes, requests } = this.#columns;
+    const sw = this.#sw;
+    const totals = this.#totals;
+    const entries = this.#entries;
+    const comparison = this.#comparison;
+    const cw = DemandsWork.coverageMeter(this.#meter);
+    const rw = DemandsWork.responseMeter(this.#meter);
+    const work = ValueWork.budget(ResponseWork.valueMeter(rw));
+
+    const uses: SequenceEntry[] = [];
+    const fresh: SequenceEntry[] = [];
+    const meters: DiscoverWork[] = [];
+    for (const part of parts) {
+      let d = part.first;
+      for (let i = 0; i < part.keys; i += 1) {
+        for (const column of part.slot) {
+          const octets = questionOctets(prefixes[column]!, part.binding, i, requests);
+          if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
+          this.#logical += octets;
+          if (this.#logical > this.#useOctets) throw new ExecutionLimit(`a sequence builds more than ${this.#useOctets} octets of questions`);
+          SequenceWork.use(sw, octets);
+          DiscoverWork.question(part.dw, octets);
+          const q = buildQuestion(prefixes[column]!, part.binding, i, requests);
+          const number = this.#intern(column, requestSuffix(q, requests), entries.length);
+          this.#use(part.kind, d++, number);
+          if (number < entries.length) {
+            SequenceWork.hit(sw);
+            uses.push(entries[number]!);
+            continue;
+          }
+          totals.demands(1);
+          totals.octets(octets);
+          const entry: SequenceEntry = {
+            number, column, request: q, roster: null, supplied: null, coverage: null, response: null, position: null,
+          };
+          entries.push(entry);
+          SequenceWork.entry(sw);
+          uses.push(entry);
+          fresh.push(entry);
+          meters.push(part.dw);
+        }
+      }
+    }
+
+    // Pins, then answers, for the new entries only, in demand order.
+    for (let x = 0; x < fresh.length; x += 1) {
+      const e = fresh[x]!;
+      SequenceWork.pin(sw);
+      DiscoverWork.pin(meters[x]!);
+      e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
+    }
+    for (let x = 0; x < fresh.length; x += 1) {
+      const e = fresh[x]!;
+      const answer = routes[e.column]!.answer;
+      if (answer === null) throw new Error("a column of a correction slot has an answer function");
+      SequenceWork.answer(sw);
+      DiscoverWork.answer(meters[x]!);
+      e.supplied = askAnswer(answer, e.request, work, rw, totals);
+    }
+    // Coverage and the response check of each new entry, under its own coverage, in demand order.
+    const positions: Position[] = [];
+    for (const e of uses) {
+      if (e.position === null) {
+        if (e.coverage !== null) throw new Error("a run of reads and corrections has no probe entries");
+        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, cw, null, totals);
+        e.coverage = decided.coverage;
+        const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
+        e.response = checked.response;
+        comparison.encounter(decided.encountered);
+        comparison.encounter(checked.accepted);
+        comparison.inventory(e.request, decided.coverage);
+        this.#strict.push(e);
+        this.#added = true;
+        this.#strictPosition(e);
+      }
+      positions.push(e.position!);
+    }
+    return positions;
+  }
+
+  /** The checked inputs of this run's columns and totals for one traversal meter. */
+  traverse(dw: DiscoverWork): Traverse {
+    const { prefixes, routes, requests } = this.#columns;
+    const rw = DemandsWork.responseMeter(this.#meter);
+    return {
+      c: prefixes.length, prefixes, routes, requests, totals: this.#totals, dw, cw: DemandsWork.coverageMeter(this.#meter), rw,
+      work: ValueWork.budget(ResponseWork.valueMeter(rw)), comparison: this.#comparison,
+    };
+  }
+
+  /**
+   * After a correction's exploration passed: when it added an entry, 3.21 over every distinct
+   * strict entry so far, aliases included. No check for a correction of hits only.
+   */
+  rows(): boolean {
+    if (!this.#inStep) throw new Error("rows are checked inside an open correction");
+    if (!this.#added) return true;
+    const sw = this.#sw;
+    SequenceWork.rowCheck(sw, this.#strict.length);
+    const answers = this.#strict.map((e) => {
+      if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
+      return { request: e.request, response: e.response.response };
+    });
+    return runImplied(answers, SequenceWork.impliedMeter(sw));
+  }
+
+  /** A semantic refusal of the current correction. The stepper stays closed. */
+  refuse(): void {
+    this.#inStep = false;
+    SequenceWork.refuse(this.#sw);
+  }
+
+  /** A passed correction; the next step may begin. */
+  close(): void {
+    if (!this.#inStep) throw new Error("only an open correction closes");
+    this.#inStep = false;
+    this.#open = true;
+  }
+
+  /** The entry of one strict Position of this run. */
+  entryOf(p: Position): number {
+    const n = this.#positions.get(p);
+    if (n === undefined) throw new Error("a Position of this run");
+    return n;
+  }
+
+  /** The entries so far, each with its column, request and checked results. Private to the run. */
+  get table(): readonly SequenceEntry[] { return this.#entries; }
+
+  /** Every logical use in order. Private to the run. */
+  get log(): { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] } {
+    return this.#log;
+  }
+}
+
+/** The kind of one logical use: an ordinary read, or an incoming, endpoint or source demand of a correction. */
+export type UseKind = "read" | "incoming" | "endpoint" | "source";
+
+/** One part of a correction batch: its keys in key order, then its slot in slot order (3.45). */
+export interface BatchPart {
+  readonly kind: Exclude<UseKind, "read">;
+  /** The local demand number of the part's first question. */
+  readonly first: number;
+  readonly binding: KeyBinding;
+  readonly keys: number;
+  readonly slot: readonly number[];
+  readonly dw: DiscoverWork;
+}
+
+/**
+ * The correction methods of a stepper (docs/alg2/3-45-shared-evidence.md). A correction is one
+ * step that asks several batches. Each batch is sized, charged and built before its first pin,
+ * numbered by first use with the same question index as the reads, and asks pins, answers and
+ * evidence for its new entries only, in demand order. A hit reuses the entry's one Position.
+ */
+export interface CorrectionStepper {
+  open(): void;
+  ask(parts: readonly BatchPart[]): Position[];
+  traverse(dw: DiscoverWork): Traverse;
+  rows(): boolean;
+  refuse(): void;
+  close(): void;
+  entryOf(p: Position): number;
+}
+
+/** The stepper of one run of supplied reads and corrections, as its runner uses it. */
+export interface SharedStepper extends CorrectionStepper {
+  reserve(uses: number): void;
+  step(plan: Plan): StepOutcome;
+  readonly entries: number;
+  readonly table: readonly SequenceEntry[];
+  readonly log: { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] };
+}
+
+/**
+ * Start the stepper of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md)
+ * over columns already read and checked, with the fixed uses already reserved. Only that runner
+ * holds the key; it never lets the stepper escape.
+ */
+export function startSharedStepper(key: unknown, columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
+  bounds: ReturnType<typeof sequenceBounds>, reserved: number): SharedStepper {
+  requireSharedKey(key);
+  return Stepper.start(columns, meter, label, bounds, reserved);
 }
 
 /**
@@ -1488,20 +1725,111 @@ export function runEndpoints(
   const plan = prepareEndpoints(seeds, roles, at, columns, slotS, slotH, slotP, meter, (m) => DemandsWork.totals(m, bounds),
     (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
   const cw = DemandsWork.correctMeter(meter);
-  CorrectWork.call(cw);
-  CorrectWork.ruleCall(cw);
-  CorrectWork.endpointCall(cw);
-  const { r, S, H, P, totals } = plan;
   const rw = DemandsWork.responseMeter(meter);
   const vw = ResponseWork.valueMeter(rw);
   const comparison = new Comparison(meter, label);
-  // One Traverse per meter of batches; all address the whole column array.
   const xs: Traverse = {
-    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals, dw: plan.dw,
+    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals: plan.totals, dw: plan.dw,
     cw: DemandsWork.coverageMeter(meter), rw, work: ValueWork.budget(vw), comparison,
   };
-  const xe: Traverse = { ...xs, dw: CorrectWork.endpointMeter(cw) };
-  const xp: Traverse = { ...xs, dw: CorrectWork.sourceMeter(cw) };
+  // The standalone acquirer: every demand is new, reserved before its questions are built.
+  const acquirer: Acquirer = {
+    x: xs,
+    target(n) { plan.totals.demands(n); },
+    read(width) { plan.totals.demands(width); },
+    ask(parts) {
+      const batch = newBatch();
+      for (const part of parts) slotBatch(xs, part.binding, part.keys, part.slot, part.dw, batch);
+      return askBatch(xs, batch);
+    },
+  };
+  const run = traverseEndpoints({ ...plan, names: plan.names }, session, acquirer, pairNodes, meter);
+  if (run.outcome !== "passed") return run;
+
+  // 3.21 once over every distinct incoming, endpoint and source demand together, skipped for none.
+  const e = run.endpoints;
+  const all = [...run.visits.flatMap((v) => v.positions), ...e.positions, ...e.sources.positions];
+  if (!closureRows(xs, all)) {
+    DiscoverWork.refuse(plan.dw);
+    CorrectWork.refuse(cw);
+    return { outcome: "incomplete" };
+  }
+  if (label !== null) return { outcome: "passed" };
+  return run;
+}
+
+/** The inputs of one correction traversal with endpoints, checked before any callback. */
+export interface EndpointPlan {
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly r: number;
+  readonly S: readonly number[];
+  readonly H: readonly number[];
+  readonly P: readonly number[];
+  /** Every column name in table order. */
+  readonly names: readonly string[];
+  /** The traversal meter of this correction. */
+  readonly dw: DiscoverWork;
+}
+
+/**
+ * How one correction obtains its answers: alone, every demand new and reserved as a demand; or as
+ * one step of a run of reads and corrections, every question numbered by first use across the run
+ * and only new entries charged (docs/alg2/3-45-shared-evidence.md).
+ */
+export interface Acquirer {
+  /** The columns, totals, meters and the one comparison of the call or run. */
+  readonly x: Traverse;
+  /** A newly queued target: r × |S| more demands, or logical uses in a run. */
+  target(n: number): void;
+  /** A new local endpoint or source read: its slot width. */
+  read(width: number): void;
+  /** One batch, built and charged before its first callback; one Position per demand in order. */
+  ask(parts: readonly BatchPart[]): Position[];
+}
+
+/**
+ * The traversal of correct(D, S, roles, H, P, rule) (3.34 §§1–6 with 3.36), shared by the
+ * standalone call and by a correction step of a run. At each reached t, in visit order:
+ *
+ * 1. the incoming batch in S (role order, then S order), three passes; a known identity
+ *    conflict refuses here;
+ * 2. the rows of every individually valid response grouped by source in first encounter order,
+ *    even when a failed sibling blocks matching;
+ * 3. for each witnessed pair, each selected field in name order finds or reserves the read of its
+ *    exact (index, Ref), reserving the slot width once per new read; then, under a rule with a
+ *    pointer or correlate site, the pair finds or reserves the one pointers(n) read in S of its exact source n,
+ *    one use per pair whatever its sites, roles or prospects;
+ * 4. one batch of the new endpoint reads' demands, in first use then slot order, followed by the
+ *    new source reads' demands, in first pair encounter then S order, all built and charged before
+ *    its first callback, three passes; a known identity conflict refuses here;
+ * 5. each new endpoint read with every component response individually valid gets its one-key
+ *    union and projection once, each such source read its one-key union and prepared input once;
+ *    any failed component fails the read for good;
+ * 6. each pair in encounter order is judged on its exact resolved pair, sorted group and prepared
+ *    source input unless a read it uses failed or, under a rule with matching, an incoming request
+ *    at t failed.
+ *
+ * Then any failed demand or inventory disagreement refuses incomplete. The implied-row check and
+ * standing are the caller's.
+ */
+export function traverseEndpoints(
+  plan: EndpointPlan,
+  session: ReturnType<typeof startSourceRule>,
+  acq: Acquirer,
+  pairNodes: number,
+  meter: DemandsWork,
+): (CorrectionRun & { readonly outcome: "passed"; readonly endpoints: EndpointRun }) | { readonly outcome: Failure } {
+  const cw = DemandsWork.correctMeter(meter);
+  CorrectWork.call(cw);
+  CorrectWork.ruleCall(cw);
+  CorrectWork.endpointCall(cw);
+  const { r, S, H, P } = plan;
+  const xs = acq.x;
+  const comparison = xs.comparison;
+  const vw = ResponseWork.valueMeter(xs.rw);
+  const endpointMeter = CorrectWork.endpointMeter(cw);
+  const sourceMeter = CorrectWork.sourceMeter(cw);
   const sw = CorrectWork.unionMeter(cw);
   const pw = CorrectWork.sourceUnionMeter(cw);
   const prep = CorrectWork.preparationMeter(cw);
@@ -1527,7 +1855,7 @@ export function runEndpoints(
   const decidedSources: number[] = [];
   const perVisit = r * S.length;
   const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
-    totals.demands(perVisit);
+    acq.target(perVisit);
     DiscoverWork.reserve(plan.dw, perVisit);
   }, plan.dw);
   let failed = false;
@@ -1540,9 +1868,7 @@ export function runEndpoints(
     // 1. The incoming batch: every q of this Ref, role order then S order, before its first callback.
     const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, vw), vw);
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
-    const incomingBatch = newBatch();
-    slotBatch(xs, binding, r, S, incomingBatch);
-    const incoming = askBatch(xs, incomingBatch);
+    const incoming = acq.ask([{ kind: "incoming", first: base, binding, keys: r, slot: S, dw: plan.dw }]);
     visits.push(Object.freeze({ ref: t, positions: Object.freeze(incoming) }));
     if (comparison.outcome(incoming) === "identity-conflict") return refuse("identity-conflict");
     // Only an individual failure blocks: an inventory disagreement so far is a later inconsistency.
@@ -1568,7 +1894,7 @@ export function runEndpoints(
         CorrectWork.use(cw, k !== undefined);
         if (k === undefined) {
           const width = index === "body" ? H.length : P.length;
-          totals.demands(width); // the slot width once per new read, before building its questions
+          acq.read(width); // the slot width once per new read, before building its questions
           k = reads.length;
           const first = reads.length === 0 ? 0 : reads[k - 1]!.first + reads[k - 1]!.width;
           reads.push({ index, ref, first, width, complete: null, union: null, projection: null });
@@ -1585,7 +1911,7 @@ export function runEndpoints(
         let k = sourceIndex.get(key);
         CorrectWork.sourceUse(cw, k !== undefined);
         if (k === undefined) {
-          totals.demands(S.length); // the S width once per new read, before building its questions
+          acq.read(S.length); // the S width once per new read, before building its questions
           k = sources.length;
           const first = k === 0 ? 0 : sources[k - 1]!.first + sources[k - 1]!.width;
           sources.push({ ref: open.source, first, width: S.length, complete: null, union: null, prepared: null });
@@ -1601,19 +1927,19 @@ export function runEndpoints(
     // 4. One batch of the new reads: endpoint reads in first use then slot order, then source reads
     // in first pair encounter then S order, built and charged before its first callback.
     if (fresh.length > 0 || freshSources.length > 0) {
-      const batch = newBatch();
+      const parts: BatchPart[] = [];
       for (const k of fresh) {
         const read = reads[k]!;
         const keys = bindKeys(read.index, pointersKeys(read.ref, vw), vw);
         if (keys === null) throw new Error("an endpoint key has an exact key schema");
-        slotBatch(xe, keys, 1, read.index === "body" ? H : P, batch);
+        parts.push({ kind: "endpoint", first: read.first, binding: keys, keys: 1, slot: read.index === "body" ? H : P, dw: endpointMeter });
       }
       for (const k of freshSources) {
         const keys = bindKeys("pointers", pointersKeys(sources[k]!.ref, vw), vw);
         if (keys === null) throw new Error("a pointers key has an exact key schema");
-        slotBatch(xp, keys, 1, S, batch);
+        parts.push({ kind: "source", first: sources[k]!.first, binding: keys, keys: 1, slot: S, dw: sourceMeter });
       }
-      const asked = askBatch(xe, batch);
+      const asked = acq.ask(parts);
       const split = asked.length - freshSources.length * S.length;
       for (let i = 0; i < asked.length; i += 1) (i < split ? endpointPositions : sourcePositions).push(asked[i]!);
       if (comparison.outcome(asked) === "identity-conflict") return refuse("identity-conflict");
@@ -1700,10 +2026,6 @@ export function runEndpoints(
   }
   if (failed || comparison.disagreement) return refuse("incomplete");
 
-  // 3.21 once over every distinct incoming, endpoint and source demand together, skipped for none.
-  const all = [...visits.flatMap((v) => v.positions), ...endpointPositions, ...sourcePositions];
-  if (!closureRows(xs, all)) return refuse("incomplete");
-  if (label !== null) return { outcome: "passed" };
   return {
     outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: Object.freeze(S.map((j) => plan.names[j]!)), visits: Object.freeze(visits),
     pairs: Object.freeze(decided), fallback: session.fallback, rule: session.rule, judgments: Object.freeze(judgments),
@@ -1720,7 +2042,7 @@ export function runEndpoints(
 const failedAt = (p: Position): boolean => !p.coverage.ok || p.response === null || !p.response.ok;
 
 /** Size, charge and build q for every key, then every slot column in slot order, with global column positions. */
-function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonly number[], out: Batch): void {
+function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonly number[], dw: DiscoverWork, out: Batch): void {
   for (let j = 0; j < keys; j += 1) {
     for (const k of slot) {
       const octets = questionOctets(x.prefixes[k]!, binding, j, x.requests);
@@ -1728,8 +2050,8 @@ function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonl
       x.totals.octets(octets);
       out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.requests));
       out.columns.push(k);
-      out.meters.push(x.dw);
-      DiscoverWork.question(x.dw, octets);
+      out.meters.push(dw);
+      DiscoverWork.question(dw, octets);
     }
   }
 }

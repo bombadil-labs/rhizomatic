@@ -32,6 +32,7 @@ import {
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 import { requireProgramKey } from "./internal/program.ts";
+import { requireSharedKey } from "./internal/shared.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { BoundRule, RuleJudgment, Value } from "./value.ts";
@@ -140,6 +141,48 @@ function stepSealer(): (step: StepRun) => SealedStep {
 export function programStepSealer(key: unknown): (step: StepRun) => SealedStep {
   requireProgramKey(key);
   return stepSealer();
+}
+
+/**
+ * The sealer of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md). Each
+ * distinct entry gets one DemandEntry, shared by every read and correction demand that uses it.
+ * Only that runner holds the key.
+ */
+export function sharedSealer(key: unknown) {
+  requireSharedKey(key);
+  const cache = new Map<number, DemandEntry>();
+  const entryOf = (number: number, p: Position): DemandEntry => {
+    let e = cache.get(number);
+    if (e === undefined) {
+      e = strictEntry(p);
+      cache.set(number, e);
+    }
+    return e;
+  };
+  return {
+    /** The one DemandEntry of an entry, from its checked Position on first sealing. */
+    entry: entryOf,
+    /** One passed read step, its uses in local demand order. */
+    step(step: StepRun): SealedStep {
+      const demandEntries = step.uses.map((u) => {
+        let e = cache.get(u.entry);
+        if (e === undefined) {
+          if (u.response === null) throw new Error("a strict use holds a response");
+          e = Object.freeze({ mode: "strict", request: u.request, coverage: u.coverage, response: u.response });
+          cache.set(u.entry, e);
+        }
+        return e;
+      });
+      return Object.freeze({
+        mode: step.mode, index: step.index, keys: step.keys, names: step.names,
+        demands: construct(Object.freeze(demandEntries)), entries: Object.freeze(step.uses.map((u) => u.entry)),
+      });
+    },
+    /** One passed correction traversal, every Position numbered by its entry. */
+    correction(run: CorrectionRun & { readonly endpoints: EndpointRun }, numberOf: (p: Position) => number): CorrectionComparison {
+      return sealCorrection(run, (p) => entryOf(numberOf(p), p), true);
+    },
+  };
 }
 
 export type SequenceComparison =
@@ -329,28 +372,36 @@ export function compareEndpoints(
   return sealCorrection(runEndpoints(seeds, roles, rule, at, columns, S, H, P, meter));
 }
 
-function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" }): CorrectionComparison {
+/** The SealedCorrection values of one run of supplied reads and corrections, for ../correct.ts. */
+const shared = new WeakSet<SealedCorrection>();
+
+/** Whether a SealedCorrection came from the sealer of a run of supplied reads and corrections. */
+export function isSharedCorrection(x: unknown): boolean {
+  return typeof x === "object" && x !== null && shared.has(x as SealedCorrection);
+}
+
+function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" },
+  entryOf: (p: Position) => DemandEntry = strictEntry, mark = false): CorrectionComparison {
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];
   for (const v of run.visits) {
-    for (const p of v.positions) entries.push(strictEntry(p));
+    for (const p of v.positions) entries.push(entryOf(p));
   }
   const e = Object.hasOwn(run, "endpoints") ? run.endpoints : undefined;
   const endpoints: SealedEndpoints | null = e === undefined ? null : Object.freeze({
-    columns: e.names, slots: e.slots, demands: construct(Object.freeze(e.positions.map(strictEntry))), reads: e.reads, fields: e.fields,
+    columns: e.names, slots: e.slots, demands: construct(Object.freeze(e.positions.map((p) => entryOf(p)))), reads: e.reads, fields: e.fields,
     sources: Object.freeze({
-      demands: construct(Object.freeze(e.sources.positions.map(strictEntry))), reads: e.sources.reads, uses: e.sources.uses,
+      demands: construct(Object.freeze(e.sources.positions.map((p) => entryOf(p)))), reads: e.sources.reads, uses: e.sources.uses,
     }),
   });
-  return {
-    ok: true,
-    correction: Object.freeze({
-      seeds: run.seeds, roles: run.roles, fallback: run.fallback, names: run.names,
-      visits: Object.freeze(run.visits.map((v) => v.ref)), pairs: run.pairs, demands: construct(Object.freeze(entries)),
-      rule: run.rule, judgments: run.judgments, dispositions: run.dispositions, endpoints,
-    }),
-  };
+  const correction: SealedCorrection = Object.freeze({
+    seeds: run.seeds, roles: run.roles, fallback: run.fallback, names: run.names,
+    visits: Object.freeze(run.visits.map((v) => v.ref)), pairs: run.pairs, demands: construct(Object.freeze(entries)),
+    rule: run.rule, judgments: run.judgments, dispositions: run.dispositions, endpoints,
+  });
+  if (mark) shared.add(correction);
+  return { ok: true, correction };
 }
 
 function strictEntry(p: Position): DemandEntry {

@@ -119,11 +119,12 @@
 // bounds and one entry per use.
 
 import {
-  compareCorrection, compareEndpoints, compareFollow, demandAt, demandCount, DemandsWork, type CorrectionComparison, type Demands,
+  compareCorrection, compareEndpoints, compareFollow, demandAt, demandCount, DemandsWork, isSharedCorrection, type CorrectionComparison, type Demands,
   type SealedCorrection, type SealedEndpoints, type SealedSources,
 } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
 import { CorrectWork } from "./internal/correct-work.ts";
+import { requireSharedKey } from "./internal/shared.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { standingDecision, standing, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";
@@ -350,6 +351,17 @@ export function correctEndpoints(
   meter: DemandsWork = new DemandsWork(),
 ): CorrectionResult {
   return finish(compareEndpoints(candidates, roles, rule, at, columns, S, H, P, meter), meter);
+}
+
+/**
+ * Links, standing and the sealed run of one correction step of a run of supplied reads and
+ * corrections (docs/alg2/3-45-shared-evidence.md). Only that runner holds the key, and only its
+ * sealer marks the traversal it seals. Standing runs here, before the next step.
+ */
+export function finishShared(key: unknown, compared: CorrectionComparison, meter: DemandsWork): CorrectionResult {
+  requireSharedKey(key);
+  if (!compared.ok || !isSharedCorrection(compared.correction)) throw new TypeError("expected a passed correction of a shared run");
+  return finish(compared, meter);
 }
 
 /** Links, standing and the sealed run of a passed traversal, shared by all entry points. */

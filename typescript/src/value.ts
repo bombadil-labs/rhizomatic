@@ -8077,6 +8077,22 @@ export function startSourceRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   return endpointSession(bound, rule as BoundRule, ruleBudget(limits));
 }
 
+/** Throws TypeError unless the handle is a genuine BoundRule. Reads nothing else. */
+export function requireBoundRule(rule: unknown): void {
+  openBound(rule);
+}
+
+/**
+ * One allowance of executed rule steps, comparison components and arithmetic units shared by every
+ * correction of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md). Each
+ * correction still starts its own rule session, exists indexes and grouping. Fresh for each run;
+ * only tests lower the limits, which can never be raised.
+ */
+export function startSharedRules(limits: unknown = RULE_LIMITS) {
+  const budget = ruleBudget(limits);
+  return (rule: BoundRule) => endpointSession(openBound(rule), rule, budget);
+}
+
 function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
   const shape = bound.plan.shape;
   // One session per call: each exists index is built once and shared by every pair and visit.

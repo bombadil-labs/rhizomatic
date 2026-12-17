@@ -22,6 +22,11 @@ export class SequenceWork {
   #rowChecks = 0;
   #rowCheckEntries = 0;
   #refusals = 0;
+  #widths = 0;
+  #readUses = 0;
+  #incomingUses = 0;
+  #endpointUses = 0;
+  #sourceUses = 0;
 
   /** Sequence calls with a genuine meter. */
   get calls() { return this.#calls; }
@@ -57,6 +62,15 @@ export class SequenceWork {
   get rowCheckEntries() { return this.#rowCheckEntries; }
   /** Sequences that returned a semantic refusal. */
   get refusals() { return this.#refusals; }
+  /** Slot positions summed over the steps of a run of reads and corrections: all three slots of a correction. */
+  get widths() { return this.#widths; }
+  /** Logical uses by kind in a run of reads and corrections (docs/alg2/3-45-shared-evidence.md):
+   * ordinary reads (probes of a fixed sequence included), then the incoming, endpoint and source
+   * demands of corrections. */
+  get readUses() { return this.#readUses; }
+  get incomingUses() { return this.#incomingUses; }
+  get endpointUses() { return this.#endpointUses; }
+  get sourceUses() { return this.#sourceUses; }
   /** The 3.21 counts of the cumulative checks only. assembleStrict counts on DemandsWork.implied. */
   get implied() { return this.#implied; }
 
@@ -79,6 +93,11 @@ export class SequenceWork {
       rowChecks: this.#rowChecks,
       rowCheckEntries: this.#rowCheckEntries,
       refusals: this.#refusals,
+      widths: this.#widths,
+      readUses: this.#readUses,
+      incomingUses: this.#incomingUses,
+      endpointUses: this.#endpointUses,
+      sourceUses: this.#sourceUses,
       implied: this.#implied.toJSON(),
     };
   }
@@ -110,4 +129,11 @@ export class SequenceWork {
     m.#rowCheckEntries += entries;
   }
   static refuse(m: SequenceWork): void { m.#refusals++; }
+  static widths(m: SequenceWork, n: number): void { m.#widths += n; }
+  static kind(m: SequenceWork, kind: "read" | "incoming" | "endpoint" | "source"): void {
+    if (kind === "read") m.#readUses++;
+    else if (kind === "incoming") m.#incomingUses++;
+    else if (kind === "endpoint") m.#endpointUses++;
+    else m.#sourceUses++;
+  }
 }
