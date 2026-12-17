@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Unimplemented } from "../src/restricted.ts";
+import { Unimplemented, Work } from "../src/restricted.ts";
 import {
   bindRule,
   BoundRule,
@@ -325,6 +325,14 @@ describe("ordered tests and sites", () => {
     const j = judgeRule(bind(plan(one(or(lit(TRUE), M(Q))))), AF, groupAF);
     assert.deepEqual(judgmentSite(j, 0, 0), { matched: true, witnesses: [2] });
   });
+  test("a hidden site alone makes the whole rule depend on the matching group", () => {
+    const before = [lit(TRUE), "ignore"];
+    const hidden = [ifThen(lit(FALSE), M(Q), lit(TRUE)), "suppress"];
+    const p = plan([[before, hidden], "dispute"]);
+    assert.equal(inspectRule(p).matching, true);
+    assert.equal(inspectRule(plan([[before], "dispute"])).matching, false);
+    assert.deepEqual(judgmentSite(judgeRule(bind(p), AF, groupAF), 1, 0), { matched: true, witnesses: [2] });
+  });
   test("shared syntax at two sites keeps two lists", () => {
     const shared = M(Q);
     const p = plan(one(or(shared, shared)));
@@ -567,7 +575,7 @@ describe("checking a rule", () => {
 });
 
 describe("binding a rule", () => {
-  const params: ParameterDeclaration[] = [["spare", "value", num], WANTED];
+  const params: ParameterDeclaration[] = [WANTED, ["spare", "value", num]];
   const p = plan(one(M(U)), params);
   test("an unused parameter still needs its binding", () => {
     assert.deepEqual(bindRule(p, [["wanted", txt("uses")]]), { ok: false, reason: "invalid-binding" });
@@ -580,11 +588,13 @@ describe("binding a rule", () => {
     assert.deepEqual(bindRule(p, [["spare", n(1)], ["wanted", n(1)]]), refused);
     assert.deepEqual(bindRule(p, [["spare", n(1)], ["wanted"]] as unknown as Binding[]), refused);
     const m = new RuleWork();
-    const r = bind(p, [["wanted", txt("uses")], ["spare", n(7)]], m);
+    const spare = n(7);
+    const wanted = txt("uses");
+    const r = bind(p, [["wanted", wanted], ["spare", spare]], m);
     assert.equal(m.expressions.executed, 0);
     assert.deepEqual(inspectRule(p).parameters, ["spare", "wanted"]);
-    assert.equal(ruleParameter(r, 0).toString(), n(7).toString());
-    assert.deepEqual(encodeValue(ruleParameter(r, 1)), encodeValue(txt("uses")));
+    assert.equal(ruleParameter(r, 0), spare);
+    assert.equal(ruleParameter(r, 1), wanted);
     assert.throws(() => ruleParameter(r, 2), RangeError);
   });
 });
@@ -639,6 +649,19 @@ describe("the supplied group", () => {
     assert.throws(() => checkRule(one(lit(TRUE)), [], new ExpressionWork() as unknown as RuleWork), TypeError);
     assert.throws(() => judgeRule(r, AF, groupAF, {} as RuleWork), TypeError);
     assert.throws(() => judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }), TypeError);
+  });
+  test("reject forged nested meters before any binding or group is read", () => {
+    assert.throws(() => new RuleWork(Object.create(ExpressionWork.prototype)), TypeError);
+    assert.throws(() => new RuleWork(new Proxy(new ExpressionWork(), {})), TypeError);
+    assert.throws(() => new RuleWork(new ExpressionWork(Object.create(ValueWork.prototype))), TypeError);
+    assert.throws(() => new RuleWork(new ExpressionWork(new ValueWork(Object.create(Work.prototype)))), TypeError);
+  });
+  test("a constant checks the entire group and rejects a mismatched record schema", () => {
+    const constant = bind(plan([[], "dispute"]));
+    const wrong = make(record(["other", ref], ["target", ref]), [["other", RefT(A)], ["target", RefT(F)]]);
+    assert.throws(() => judgeRule(constant, wrong, groupAF), TypeError);
+    assert.throws(() => judgeRule(constant, AF, [groupAF[0]!, ptr(B, 2, "uses", F)]), TypeError);
+    assert.throws(() => judgeRule(constant, AF, []), TypeError);
   });
   test("each entry is read once; a hostile length propagates or refuses", () => {
     const reads: number[] = [0, 0, 0];

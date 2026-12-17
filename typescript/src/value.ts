@@ -14,7 +14,7 @@
 // lives in this module because it reads and builds the private checked representation.
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
+import { MAX_POINTERS, reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
 import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 import { DiscoverWork } from "./internal/discover-work.ts";
 import { StrictWork } from "./internal/strict.ts";
@@ -2315,7 +2315,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       // reserved but unreadable, so a local inside starts a fresh stack.
       const outer = { row: c.row, binders: c.binders, types: c.binderTypes };
       c.inPredicate = true;
-      c.reserved = outer.binders.slice();
+      c.reserved = outer.binders;
       c.row = ENV_TY;
       c.binders = [];
       c.binderTypes = [];
@@ -5449,10 +5449,10 @@ export function buildPointerUnion(empty: Value, responses: readonly Value[], met
 export type RuleDisposition = "ignore" | "dispute" | "suppress";
 const RULE_DISPOSITIONS: readonly RuleDisposition[] = Object.freeze(["ignore", "dispute", "suppress"]);
 /** Tests of one rule and entries of one supplied group, inclusive. */
-export const MAX_RULE_TESTS = 65_536;
-export const MAX_GROUP_ENTRIES = 65_536;
+export const MAX_RULE_TESTS = MAX_EXPRESSION_OCCURRENCES;
+export const MAX_GROUP_ENTRIES = MAX_POINTERS;
 /** The largest authored position: one below the local body ceiling of 65,536 pointers. */
-export const MAX_GROUP_POSITION = 65_535;
+export const MAX_GROUP_POSITION = MAX_POINTERS - 1;
 
 /** The pair record of a rule here: {source Ref, target Ref}. */
 const PAIR_TY = recordTy(["source", "target"], [D_REF, D_REF]);
@@ -5475,7 +5475,10 @@ export class RuleWork {
   #hits = 0;
 
   constructor(expressions: ExpressionWork = new ExpressionWork()) {
-    if (!(expressions instanceof ExpressionWork)) throw new TypeError("a RuleWork needs an ExpressionWork");
+    // Check each private field now, even if a later bind refuses before doing any metered work.
+    if (!(expressions instanceof ExpressionWork) || !Work.isWork(ValueWork.budget(ExpressionWork.valueMeter(expressions)))) {
+      throw new TypeError("a RuleWork needs an ExpressionWork with genuine nested meters");
+    }
     this.#expressions = expressions;
   }
 
@@ -5581,10 +5584,12 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
  * Each matching predicate must be Bool on {p Pointer, pair Pair}. Every arm and every later test is
  * checked. One allowance per rule of MAX_EXPRESSION_OCCURRENCES occurrences, MAX_DECLARATION_NODES
  * declaration nodes and MAX_CHECK_VISITS structural visits; the two row types are internal. A
- * matching form counts one level above E's parent and its predicate one more, under
+ * matching form counts one level and its predicate begins at the next level, under
  * MAX_EXPRESSION_LEVELS from each E at one. More than MAX_RULE_TESTS tests stop before any is read.
  * A fault gives invalid-program. Deferred ordinary forms, the other three correction forms in a
  * test and an explicit endpoint selection on the pair throw Unimplemented, whichever comes first.
+ * The pair here has only source and target. An earlier type error can hide a later endpoint
+ * selection that would widen the pair under the full rules of 11 §4.
  * Local limits throw ExecutionLimit. Host errors propagate. Nothing executes.
  */
 export function checkRule(
