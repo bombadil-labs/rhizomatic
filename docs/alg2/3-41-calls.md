@@ -1,6 +1,6 @@
 # 3.41 · Can two calls share evidence and disagree?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #333](https://github.com/bombadil-labs/rhizomatic/pull/333) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the actual lab
 policy call from the start of both handoff programs.
 Which roster did each call use? Why can an output the

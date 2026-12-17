@@ -5528,3 +5528,70 @@ of a projection omitted by that substitution. It left
 the four contradictions across calls to the build.
 I also took the notes on interface comparison, Outer
 and the place for restrictions and two slots.
+
+## 3.41 · Calls to the pinned lab policy landed
+
+[PR #333](https://github.com/bombadil-labs/rhizomatic/pull/333)
+landed as `c8ad4aca` on `807c30b2`. Tree `b847d048`
+matches reviewed head `84c8d231`. Seven private TypeScript
+source and test files changed.
+[CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50095496262).
+
+- [Twice](../../vectors/alg2/program-bytes.md#9-the-same-policy-at-two-call-sites)
+  uses one body answer and one proof answer across two
+  calls. Each call still has its own roster argument,
+  membership decision and output rows. In Outer a
+  selected port that the parent never returns can
+  decide where a missing proof first stops the run.
+- Opus 5.5 built `0655acb5` and reported all 29 targeted
+  faults caught, one through a sealing guard. Astra
+  reproduced two defects. A five-step allowance admitted
+  a sixth evaluation before throwing. An output with three
+  items but a malformed operand escaped the interface
+  check. At `6f3017cf` the evaluator charges before each
+  occurrence and the resolver distinguishes bad operand
+  form from an unresolved reference. A separate import
+  count preserves the previous declaration counts.
+- At that head Astra used the signed test fixtures for
+  all 15 selection orders, both policies and nine edition
+  pairs on each Node version. Of 270 successful runs,
+  180 needed both calls and 80 gave opposite decisions.
+  Withholding each answer gave 540 expected first stops.
+  A separate encoder and model checked 448 nested runs
+  and 640 leaf instances per version.
+- Fable 5.2, sole reviewer in fresh context, reported
+  agreement on 18,000 generated resolutions and 7,500
+  execution graphs but found a blocker in a small unused
+  import. A Set(Bool) port passed standalone and could
+  move the fault into the child. The same relation test
+  now checks parameters, ports and outputs. Under
+  [05 §2](../../spec/alg2/05-typed-bytes.md#2-schema-and-payload)
+  a tuple is a positional record. Named and positional
+  rows both pass. Set(Bool) remains legal as a value.
+- On `84c8d231` Astra checked 68 refusals, 20 acceptances
+  and ten typed results per version with a separate
+  encoder. The new regression failed alone on restoring
+  the faulty port check. Fable 5.2 alone recommended
+  merge in fresh context. A separate 569 expectations
+  passed per version, with 60 differences on the preceding
+  head. Fable caught eight more mutations. Reviewer and
+  builder share a model family. Both Astra and Fable
+  confirmed typecheck, 3,128 tests and 101 unchanged
+  claims on Node 24.0.0 and 24.14.0. Neither measured
+  peak heap at the run ceilings.
+
+**Order after 3.41.** A call already keeps its arguments
+separate. Every read still goes to the whole array of
+columns. That assumption fails as soon as maps asks M
+and changes asks M and A. Settle binding order, sharing
+and the reason for each use with fixed, authorized slots.
+An empty archive answer can be essential even when the
+same header is available in M. The binding must survive
+a call that makes no requests.
+
+Then add restrictions and flow checks at every declared
+instance, including the ones that demand skips. A restriction
+uses the immediate caller's order. The evidence acquired
+on the wider binding cannot answer for a narrower scope.
+Keep the remaining handoff operations and the Unit 3 exit
+in the [roadmap](../../ALG2.md#unit-3).
