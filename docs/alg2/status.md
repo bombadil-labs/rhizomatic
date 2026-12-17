@@ -4800,3 +4800,52 @@ is shared while the judgment depends on the target.
 Bring that read into the 3.34 traversal before earlier
 relations add another index and combinations of witnesses.
 Keep the Unit 3 exit unchanged.
+
+## 3.36 · Proposed acquisition of source pointers
+
+[The brief](3-36-acquire-pointers.md) brings the supplied
+input of 3.35 into 3.34's traversal. Use one batch for
+all new inputs after incoming at each target. No field
+depends on any other answer in that batch. Give source
+reads their own numbers so adding them preserves the
+endpoint and incoming paths a reader already has.
+
+[Discovery §18](../../vectors/alg2/discovery.md#18-one-source-read-behind-two-judgments)
+asks why the same source c gives two different witness
+lists. The pointer that cites a is at row 0 and the one
+that cites b at row 1. Both rows go into both judgments.
+A failed read blocks both. An independently seeded c
+still lets the reader reach d through d's own pointers.
+
+Astra derived the four new digests with a separate
+Python encoder. The eight source questions add 744
+octets, the replies 2,236, receipts 1,944, observations
+2,256, sixteen proofs 2,672 and five body deliveries
+881. That adds 10,733 octets and 37 candidates to
+each run. Test 0 adds five outer steps per pair and
+four more at a → f. Test 5 adds two per pair. Add
+fourteen steps for each source row per use and five
+for each incoming group entry. With W this adds
+35 + 4 + 140 + 35 to 192. With W0 it adds
+28 + 4 + 112 + 30 to 158.
+
+With W vary which of the eight source answers are
+withheld. Of 256 patterns each of a and b is reached
+in 64. Either suffices to ask about c's pointers,
+giving 112 patterns. Both answers there are needed
+to reach c, leaving 28. Both about d leave seven.
+A separate queue model reproduced those counts.
+
+In a disposable export on Node 24.0.0 and 24.14.0
+Astra used the landed test constructors and signed
+routes. Four strict reads reproduced the four digests.
+Judging the §16 pairs separately with the prepared
+sources gave 406 and 332 steps in total and the
+predicted witnesses for the target test. Fixed
+sequences of all the questions gave 48 and 44 demands,
+215 and 198 candidates and 60,823 and 56,063 octets.
+Committing to empty pointers(c) at L refused incomplete
+at the final step with the original snapshot coordinates
+and a new observation token. These probes check the
+parts. The combined schedule, sharing, refusal paths
+and evidence links remain for the build.

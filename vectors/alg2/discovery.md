@@ -1553,3 +1553,137 @@ in §12.
 | 3 | 221 | `3275742f5c27906493e851793736226c5309b1b0460cb58bdb3b9f4554d6a75b` |
 | empty | 104 | `5e34da3baeba06bc890376e7304737b53fcf09e08dbe3ffb78d88f2f82636616` |
 | Environment at position 3 | 261 | `a9bbd698a2f01c650e22a8cb3c6ffac634ad93f16dd08aa5897627dbdb4e07d0` |
+
+## 18. One source read behind two judgments
+
+Keep the graph, holdings, evidence and changes of revision
+and token from [§16](#16-which-endpoint-requests-survive-a-blocked-path).
+Start at f, with both roles. L and R also answer pointers
+in S, each giving all positions of every assertion it
+holds and an explicit empty response otherwise. Deliver
+one body per nonempty answer. Keep the distinction in
+[§17](#17-which-pointer-did-the-rule-inspect) between M
+for matching and P for the pointer form. P in a test
+always uses S. The proof slot still supplies signers.
+
+Take the four tests and fallback of §16. Insert one
+test first and append one last. Number from zero.
+
+- Test 0 ignores if `source = a and not (P(O) and M(C))`.
+  Use equality of the pair's source with the literal Ref a.
+  O and C are the occurrence and context tests of §17.
+- Tests 1 through 4 are the original tests in order.
+- Test 5 disputes if `true or P(X)`, with X the equality
+  of `extract(6, p.target)` and `some(pair.target)`.
+  The extraction gives None on an Occurrence.
+
+### Keep the read, change the target
+
+With expected W, visit f,a,b,c,d. Give the new reads
+their own numbers in first encounter order. At each
+visit ask the new endpoint questions of §16 then all
+new source questions, in one batch after incoming.
+Use S order within each read. Source demands 2i and
+2i + 1 belong to read i. At f add reads 0 and 1, at
+a add 2, at b reuse 2 and at c add 3. No pair needs
+pointers(f). No new read at d.
+
+| Pair in encounter order | Decisions row | Source read | P(O) | M(C) | P(X) |
+|---|---:|---:|---|---|---|
+| a → f | 4 | 0 | [2] | [2] | [0,1,3] |
+| b → f | 2 | 1 | [] | [] | [0] |
+| c → a | 1 | 2 | [] | [] | [0] |
+| c → b | 0 | 2 | [] | [] | [1] |
+| d → c | 3 | 3 | [] | [] | [0] |
+
+At a → f the two hits at index 2 name positions 3 and
+2 respectively. The first comes from source demands
+0 and 1 at local row 2. The second comes from incoming
+quotes, and is also present at source row 3. Test 4's
+matching list is empty everywhere. True tests are 3,4,5.
+Test 3 wins. Keep decisions 1 and 0 on read 2 even
+though both suppressions are ineffective.
+
+| Read | Ref | Authored positions in union order | Contributors per row as (source demand, local row) |
+|---:|---|---|---|
+| 0 | a | 0,1,3,2 | (0,i) and (1,i) for each row i |
+| 1 | b | 0 | (3,0) |
+| 2 | c | 0,1 | (4,0) then (4,1) |
+| 3 | d | 0 | (7,0) |
+
+Source misses are 2,5,6. With expected W0 the first
+pair also passes test 1, which wins with ignore. Keep
+its source use and all its witnesses. Visit f,b,c,d.
+Read 2 first occurs at b, serving only c → b with
+P(X) = [1]. Decisions rows in encounter order are
+0,2,1,3. For each binding keep §16's incoming and
+endpoint sequences, pairs and outputs exactly.
+
+Concatenate questions, raw observation Refs and typed
+responses separately in source demand order. Concatenate
+the standalone keyed union Sets in source read order.
+
+| Value for either binding | Octets | SHA-256 |
+|---|---:|---|
+| Source questions | 744 | `5f66fe3fbaa2ed15cbeacc4ad64fbc1b2867c14936ae9bca825c094b5b15cf22` |
+| Source pins | 256 | `99fb2f23ce682e80f4ea1ee6eb14f371b11614f0d9d44b07b5e98ba7ebe5f7c8` |
+| Source responses | 2236 | `49eb50c80ef9f663a212971439027514c7cc82ba751573406f8d3ad46473071f` |
+| Source unions | 1351 | `93fbf40ca926c2fcfbaa84b5972c34005d2c6ed5f50aac33d60a074cb5bfd993` |
+
+With W reverse S alone. Encounter b before a and read
+b,a,c,d in that order. The uses of c become decisions
+0,1 with P(X) = [1] then [0]. With the original S and
+only the quotes role, read just a,b. At a → f M(C)
+becomes [0]. P(O) and P(X) stay fixed.
+
+### What survives a failed source request?
+
+Start each change from W and the original slots.
+Use the two unused notes at R's incoming quotes
+request at d as in §16. A withheld response leaves
+the commitment. Each omission below has a fresh
+commitment to the smaller answer. With real addresses
+each row gives incomplete. With the symbolic conflict
+require identity-conflict exactly when d is visited.
+Require these visits in either S order.
+
+| Change | Visit a | Visit b | Visit c | Visit d |
+|---|---|---|---|---|
+| Withhold L's pointers(a) | no | yes | yes | yes |
+| Withhold L's empty pointers(b) | yes | no | yes | yes |
+| Withhold both above | no | no | no | no |
+| Withhold R's empty pointers(c) | yes | yes | no | no |
+| Same, also seed c | yes | yes | yes | yes |
+| Withhold L's empty pointers(d) | yes | yes | yes | no |
+| Withhold L's incoming quotes at f | no | no | no | no |
+| Same, use only suppress if P(X), fallback ignore | yes | yes | yes | yes |
+| Both stores omit position 3 at pointers(a) | no | yes | yes | yes |
+| Only L omits position 3 at pointers(a) | yes | yes | yes | yes |
+| L commits to empty pointers(c) | yes | yes | yes | yes |
+| L gives qualification 2 only at pointers(a) | yes | yes | yes | yes |
+
+A failed pointers(c) blocks both pairs from c. It
+does not block d → c, which needs pointers(d).
+Compare the failed proof read in §16. An empty union
+at c still lets test 3 win twice with no P(X) hits.
+At a, a single copy of position 3 suffices for P(O)
+when both responses pass. Move the conflict to R's
+incoming quotes at a. It stays hidden when both
+copies are omitted, and wins when only L omits it.
+
+Separately withhold L's incoming uses answer at a.
+R supplies no c there, so first ask pointers(c) at b.
+Instead withhold R's empty incoming uses answer at a.
+L supplies c, so ask pointers(c) at a even though
+matching blocks that pair. Reuse the read at b.
+In both cases reach d.
+
+Finally seed a and b alone. Use only suppress if
+`not P(true)`, fallback ignore. Put the conflict
+only at R's incoming quotes at c. With full answers
+ignore both pairs from c and succeed under real
+and symbolic addresses. If L commits to empty
+pointers(c), suppress twice and reach the conflict.
+With real addresses refuse incomplete. Withhold
+R's empty pointers(c) instead. Both pairs are
+blocked and the conflict stays hidden.
