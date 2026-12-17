@@ -1,0 +1,165 @@
+// Counts for checking and running one pinned program (docs/alg2/3-39-policy.md, "Bounds and
+// ownership"). The checker and runner in ./program.ts write them; no decision reads them.
+//
+// One ValueWork is shared by the acquisition meter (a DemandsWork) and the expression meter, so
+// one Work holds the framing, copies, hashes, verifications and the single fraction budget.
+// The meter only accumulates. Per-call limits, indexes and results never live here, so a callback
+// holding the meter cannot change a running check or run.
+
+import { Work } from "../restricted.ts";
+import { DemandsWork } from "./demands.ts";
+import { ExpressionWork, ValueWork } from "../value.ts";
+
+export class ProgramWork {
+  readonly #value: ValueWork;
+  readonly #demands: DemandsWork;
+  readonly #expressions: ExpressionWork;
+  #checks = 0;
+  #accepted = 0;
+  #octets = 0;
+  #syntax = 0;
+  #declarations = 0;
+  #namespace = 0;
+  #operands = 0;
+  #references = 0;
+  #literals = 0;
+  #types = 0;
+  #checkRefusals = 0;
+  #runs = 0;
+  #arguments = 0;
+  #selections = 0;
+  #edges = 0;
+  #marked = 0;
+  #executed = 0;
+  #steps = 0;
+  #assemblies = 0;
+  #results = 0;
+  #resultRows = 0;
+  #retained = 0;
+  #runRefusals = 0;
+
+  constructor(value: ValueWork = new ValueWork()) {
+    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a ProgramWork needs a ValueWork");
+    this.#value = value;
+    this.#demands = new DemandsWork(value);
+    this.#expressions = new ExpressionWork(value);
+  }
+
+  static isProgramWork(x: unknown): x is ProgramWork {
+    return typeof x === "object" && x !== null && #checks in x;
+  }
+
+  /** Type checks, comparisons, octets and widths shared by every phase. */
+  get value() { return this.#value; }
+  /** Framing, copies, hashes, verifications and the single fraction budget. */
+  get work() { return ValueWork.budget(this.#value); }
+  /** The 3.20–3.25 meter of the reads: demands, lookups, verifications, octets, sequence and assembly. */
+  get demands() { return this.#demands; }
+  /** The expression meter: occurrences checked and executed, lookups, inferred and constructed nodes. */
+  get expressions() { return this.#expressions; }
+
+  /** Calls of checkProgram with a genuine meter and a Uint8Array. */
+  get checks() { return this.#checks; }
+  /** Checks that returned a plan. */
+  get accepted() { return this.#accepted; }
+  /** Program octets copied into each owned snapshot. */
+  get octets() { return this.#octets; }
+  /** Items of the decoded syntax tree, built once per check after framing. */
+  get syntax() { return this.#syntax; }
+  /** Declarations reached in order, including a faulty or deferred one. */
+  get declarations() { return this.#declarations; }
+  /** Names indexed into the local namespace and the output labels, each once per check. */
+  get namespace() { return this.#namespace; }
+  /** Relation operands resolved to a parameter or an earlier result, outputs included. */
+  get operands() { return this.#operands; }
+  /** Value parameter references recovered from checked operations. */
+  get references() { return this.#references; }
+  /** Embedded literal pairs decoded by the shared codec when the compiler reached them. */
+  get literals() { return this.#literals; }
+  /** Type items read by the shared strict type reader: declarations and none forms. */
+  get types() { return this.#types; }
+  /** Checks that returned invalid-encoding, unsupported or invalid-program. */
+  get checkRefusals() { return this.#checkRefusals; }
+
+  /** Calls of runProgram with a genuine plan and meter. */
+  get runs() { return this.#runs; }
+  /** Argument entries read. */
+  get arguments() { return this.#arguments; }
+  /** Selected labels read. */
+  get selections() { return this.#selections; }
+  /** Relation operand links followed while marking: one per selected output and per operand of a marked instruction. */
+  get edges() { return this.#edges; }
+  /** Instructions marked as demanded, each once. */
+  get marked() { return this.#marked; }
+  /** Instructions executed, each once: strict reads assembled and operations run. */
+  get executed() { return this.#executed; }
+  /** Strict read steps passed to one sequence. */
+  get steps() { return this.#steps; }
+  /** Strict reads assembled from passed steps. */
+  get assemblies() { return this.#assemblies; }
+  /** Selected relations returned. */
+  get results() { return this.#results; }
+  /** Rows of the selected relations returned. */
+  get resultRows() { return this.#resultRows; }
+  /** Links retained by successful runs: marks, step mapping, operand links and results. */
+  get retained() { return this.#retained; }
+  /** Runs that returned invalid-binding or a refusal from a read. */
+  get runRefusals() { return this.#runRefusals; }
+
+  toJSON() {
+    return {
+      checks: this.#checks,
+      accepted: this.#accepted,
+      octets: this.#octets,
+      syntax: this.#syntax,
+      declarations: this.#declarations,
+      namespace: this.#namespace,
+      operands: this.#operands,
+      references: this.#references,
+      literals: this.#literals,
+      types: this.#types,
+      checkRefusals: this.#checkRefusals,
+      runs: this.#runs,
+      arguments: this.#arguments,
+      selections: this.#selections,
+      edges: this.#edges,
+      marked: this.#marked,
+      executed: this.#executed,
+      steps: this.#steps,
+      assemblies: this.#assemblies,
+      results: this.#results,
+      resultRows: this.#resultRows,
+      retained: this.#retained,
+      runRefusals: this.#runRefusals,
+      work: this.work.toJSON(),
+      expressions: this.#expressions.toJSON(),
+    };
+  }
+
+  // Internal reads must not invoke shadowing properties supplied by the host.
+  static valueMeter(m: ProgramWork) { return m.#value; }
+  static budget(m: ProgramWork) { return ValueWork.budget(m.#value); }
+  static demandMeter(m: ProgramWork) { return m.#demands; }
+  static expressionMeter(m: ProgramWork) { return m.#expressions; }
+  static check(m: ProgramWork, octets: number): void { m.#checks++; m.#octets += octets; }
+  static accept(m: ProgramWork): void { m.#accepted++; }
+  static syntax(m: ProgramWork, n: number): void { m.#syntax += n; }
+  static declaration(m: ProgramWork): void { m.#declarations++; }
+  static name(m: ProgramWork): void { m.#namespace++; }
+  static operand(m: ProgramWork): void { m.#operands++; }
+  static references(m: ProgramWork, n: number): void { m.#references += n; }
+  static literal(m: ProgramWork): void { m.#literals++; }
+  static type(m: ProgramWork): void { m.#types++; }
+  static checkRefusal(m: ProgramWork): void { m.#checkRefusals++; }
+  static run(m: ProgramWork): void { m.#runs++; }
+  static argument(m: ProgramWork): void { m.#arguments++; }
+  static selection(m: ProgramWork): void { m.#selections++; }
+  static edge(m: ProgramWork): void { m.#edges++; }
+  static mark(m: ProgramWork): void { m.#marked++; }
+  static execute(m: ProgramWork): void { m.#executed++; }
+  static steps(m: ProgramWork, n: number): void { m.#steps += n; }
+  static assembly(m: ProgramWork): void { m.#assemblies++; }
+  static result(m: ProgramWork, rows: number): void { m.#results++; m.#resultRows += rows; }
+  static retain(m: ProgramWork, n: number): void { m.#retained += n; }
+  static runRefusal(m: ProgramWork): void { m.#runRefusals++; }
+}

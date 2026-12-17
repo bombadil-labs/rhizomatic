@@ -1778,6 +1778,8 @@ export class ExpressionWork {
   }
 
   static valueMeter(m: ExpressionWork): ValueWork { return m.#values; }
+  static checkedCount(m: ExpressionWork): number { return m.#checked; }
+  static executedCount(m: ExpressionWork): number { return m.#executed; }
   static checked(m: ExpressionWork): void { m.#checked++; }
   static executed(m: ExpressionWork): void { m.#executed++; }
   static lookup(m: ExpressionWork): void { m.#lookups++; }
@@ -1959,7 +1961,7 @@ export function checkExpression(
 }
 
 /** Read each declaration once, check it, then sort by name and refuse a repeated name. */
-function declarations(b: Build, xm: ExpressionWork, input: unknown): Declarations {
+function declarations(b: Build, xm: ExpressionWork, input: unknown, program = false): Declarations {
   // Each declaration's type takes at least one node of the shared allowance.
   const { items, count } = sequence(b, input);
   const read: { name: string; kind: ParameterKind; type: Ty }[] = [];
@@ -1972,7 +1974,16 @@ function declarations(b: Build, xm: ExpressionWork, input: unknown): Declaration
     if (name === "") throw new Invalid();
     const kind: unknown = entry[1];
     if (kind !== "value" && kind !== "relation") throw new Invalid();
-    const type = checkType(b, entry[2], 1);
+    let type: Ty;
+    if (program) {
+      // A shared input still occupies its full expanded size in this operation's allowance.
+      type = openProgramType(entry[2]);
+      const size = typeNodes(type);
+      b.requireNodes(size);
+      b.remaining -= size;
+    } else {
+      type = checkType(b, entry[2], 1);
+    }
     if (kind === "relation" && !(type.k === SET && isRowType((type as { of: Ty }).of))) throw new Invalid();
     b.leave(entry);
     read.push({ name, kind, type });
@@ -2013,6 +2024,9 @@ class Compile {
   env: Ty | undefined = undefined;
   /** In a correction rule, the resolved pair type: the current row of an exists site's key E. */
   pair: Ty | undefined = undefined;
+  /** In a program instruction (docs/alg2/3-39-policy.md), the resolvers of embedded literal pairs
+   * and type items and the program's whole local namespace. Undefined elsewhere. */
+  context: ProgramState | undefined = undefined;
   readonly path = new Set<object>();
   readonly b: Build;
   readonly xm: ExpressionWork;
@@ -2120,7 +2134,9 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
   switch (tag) {
     case "literal": {
       arity(2);
-      const literal: unknown = syntax[1];
+      let literal: unknown = syntax[1];
+      // A program supplies the embedded [type, payload] item, decoded only when reached.
+      if (c.context !== undefined && Array.isArray(literal)) literal = c.context.literal(literal);
       if (typeof literal !== "object" || literal === null) throw new Invalid();
       if (!isChecked(literal)) {
         if (literal instanceof Value) throw new TypeError("expected a checked Value from makeValue");
@@ -2277,8 +2293,13 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(2);
       // The supplied type shares the allowance of the row type and the declarations. A rule's
       // resolution pass has already read, checked and charged it.
-      const input: unknown = syntax[1];
+      let input: unknown = syntax[1];
       let of = CheckedTypeInput.of(input);
+      if (of === undefined && c.context !== undefined) {
+        // A program supplies the type item itself, read under the strict wire rules when reached.
+        input = c.context.type(input);
+        if (input === null) throw new Invalid();
+      }
       if (of === undefined) {
         const before = c.b.remaining;
         of = checkType(c.b, input, 1);
@@ -2304,6 +2325,9 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       if (findName(c.b.m, c.decls.names, name, c.xm) >= 0 || findBinder(c, name) >= 0 || isReserved(c, name)) {
         throw new Invalid();
       }
+      // In a program a binder also avoids every parameter, slot, import and instruction name,
+      // later ones included (11 §2).
+      if (c.context !== undefined && findName(c.b.m, c.context.names, name, c.xm) >= 0) throw new Invalid();
       c.binders.push(name);
       c.binderTypes.push((option.ty as { of: Ty }).of);
       const present = compile(c, syntax[4], level + 1);
@@ -3015,9 +3039,170 @@ export function checkOperation(
   meter: ExpressionWork = new ExpressionWork(),
 ): CheckOperationResult {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  return checkOperationIn(item, parameters, meter, undefined);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The program hook (docs/alg2/3-39-policy.md). Only ./internal/program.ts uses it.
+
+/** The state of one program check: resolvers for embedded items and the sorted local namespace. */
+interface ProgramState {
+  /** A checked Value for one embedded [type, payload] array of the decoded tree, or null. */
+  readonly literal: (pair: readonly unknown[]) => Value | null;
+  /** A ValueType for one type item of the decoded tree, or null. */
+  readonly type: (item: unknown) => ValueType | null;
+  /** Every parameter, slot, import and instruction name, later ones included, in Text order. */
+  readonly names: readonly string[];
+}
+
+const programContext = Symbol("program context");
+let openContext: (value: unknown) => ProgramState;
+let makeContext: (state: ProgramState) => ProgramContext;
+
+/** The program state that checkProgramOperation passes to the shared expression compiler. */
+export class ProgramContext {
+  readonly #state: ProgramState;
+  private constructor(token: typeof programContext, state: ProgramState) {
+    if (token !== programContext) throw new TypeError("use makeProgramContext");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    openContext = (value) => {
+      if (typeof value !== "object" || value === null || !(#state in value)) throw new TypeError("expected a ProgramContext");
+      return (value as ProgramContext).#state;
+    };
+    makeContext = (state) => new ProgramContext(programContext, state);
+  }
+}
+
+/**
+ * The resolvers and namespace of one program check. The names are sorted once in chapter 01 Text
+ * order; each comparison is a lookup on the meter. The resolvers run only when the compiler
+ * reaches the embedded item, so the first fault in tree order still decides.
+ */
+export function makeProgramContext(
+  names: readonly string[],
+  literal: (pair: readonly unknown[]) => Value | null,
+  type: (item: unknown) => ValueType | null,
+  meter: ExpressionWork,
+): ProgramContext {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const vm = ExpressionWork.valueMeter(meter);
+  const sorted = names.slice().sort((x, y) => {
+    ExpressionWork.lookup(meter);
+    return compareText(vm, x, y);
+  });
+  return makeContext(Object.freeze({ literal, type, names: Object.freeze(sorted) }));
+}
+
+// A projection can double the expanded size of a type with just two row expressions.
+// Keep the checked tree shared between instructions. Only inspection expands an inferred
+// result into a caller-owned ValueType. Ordinary operation inputs still go through checkType.
+const programTypeToken = Symbol("ProgramType");
+let openProgramType: (value: unknown) => Ty;
+
+export class ProgramType {
+  readonly #type: Ty;
+
+  private constructor(token: typeof programTypeToken, type: Ty) {
+    if (token !== programTypeToken) throw new TypeError("expected a checked program type");
+    this.#type = type;
+    Object.freeze(this);
+  }
+
+  static {
+    openProgramType = (value) => {
+      if (typeof value !== "object" || value === null || !(#type in value)) throw new TypeError("expected a ProgramType");
+      return value.#type;
+    };
+  }
+
+  static fromType(type: ValueType, meter: ValueWork): ProgramType {
+    const checked = expectedType(meter, type);
+    if (checked === undefined) throw new TypeError("expected a ValueType");
+    return new ProgramType(programTypeToken, checked);
+  }
+
+  static ofValue(value: Value): ProgramType {
+    return new ProgramType(programTypeToken, open(value).type);
+  }
+
+  static ofOperation(operation: CheckedOperation): ProgramType {
+    const type = openOperation(operation).result;
+    resultLimit(typeNodes(type) + 1); // Even the empty result needs its Set node.
+    return new ProgramType(programTypeToken, type);
+  }
+
+  matches(value: Value, meter: ValueWork): boolean {
+    return typeEqual(meter, this.#type, open(value).type);
+  }
+
+  inspect(): ValueType { return showType(this.#type); }
+}
+
+export type ProgramDeclaration = readonly [name: string, kind: ParameterKind, type: ProgramType];
+
+/**
+ * checkOperation for one where, project or match instruction of a program. The caller has
+ * already replaced each relation operand by a declared relation of its own, so earlier results
+ * arrive as ordinary relation declarations. Embedded literals and type items stay in the
+ * decoded tree until the compiler reaches them. A binder must also avoid the whole namespace.
+ */
+export function checkProgramOperation(
+  item: unknown,
+  parameters: readonly ProgramDeclaration[],
+  context: ProgramContext,
+  meter: ExpressionWork,
+): CheckOperationResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  return checkOperationIn(item, parameters, meter, openContext(context));
+}
+
+/**
+ * Exactly one type item of a framed slice under the strict wire rules of 05 §2: codes, arities,
+ * strictly increasing record names and nonempty tuples. A fresh ValueType, or null for an invalid
+ * item. Local limits throw ExecutionLimit. The slice must be one framed item.
+ */
+export function readTypeItem(bytes: Uint8Array, meter: ValueWork): ValueType | null {
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const b = new Build(meter);
+  const c = new Cursor(bytes);
+  try {
+    const ty = readType(b, c, 1);
+    return c.at === bytes.length ? showType(ty) : null;
+  } catch (error) {
+    if (error instanceof Invalid) return null;
+    throw error;
+  }
+}
+
+/** The distinct value parameter names a checked operation reads, in Text order. */
+export function operationParameters(operation: CheckedOperation, meter: ExpressionWork): string[] {
+  const op = openOperation(operation);
+  const seen = new Uint8Array(op.decls.names.length);
+  const stack: Node[] = [op.root];
+  if (op.right !== undefined) stack.push(op.right.root);
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    ExpressionWork.lookup(meter);
+    if (n.op === X_PARAM) seen[n.at] = 1;
+    for (const k of n.kids) stack.push(k);
+  }
+  const out: string[] = [];
+  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(op.decls.names[i]!);
+  return out;
+}
+
+function checkOperationIn(
+  item: unknown,
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
+  meter: ExpressionWork,
+  context: ProgramState | undefined,
+): CheckOperationResult {
   const b = new Build(ExpressionWork.valueMeter(meter));
   try {
-    const decls = declarations(b, meter, parameters);
+    const decls = declarations(b, meter, parameters, context !== undefined);
     ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
     if (!Array.isArray(item)) throw new Invalid();
     const length: number = item.length;
@@ -3043,6 +3228,7 @@ export function checkOperation(
     const rightAt = paired ? relationOperand(b, meter, decls, item[2]) : -1;
     const input = decls.types[at]!;
     const c = new Compile(b, meter, (input as { of: Ty }).of, decls);
+    c.context = context;
     const root = compile(c, item[paired ? 3 : 2], 1);
     let result: Ty;
     let right: Right | undefined;

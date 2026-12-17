@@ -128,6 +128,7 @@ export class Work {
   /** Octets and items examined by framing. */
   get framed() { return this.#framed; }
   get items() { return this.#items; }
+  static itemCount(work: Work): number { return work.#items; }
   /** Member comparisons and octets examined. */
   get comparisons() { return this.#comparisons; }
   get compared() { return this.#compared; }
