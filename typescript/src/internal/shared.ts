@@ -10,7 +10,7 @@ import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../reque
 import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
 import {
-  hasType, isValue, MAX_NODES, RULE_LIMITS, requireBoundRule, RuleAllowance, setSize, startSourceRule, type BoundRule, type Value, type ValueType,
+  hasType, isValue, MAX_NODES, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, type BoundRule, type Value, type ValueType,
 } from "../value.ts";
 import { arrayLength } from "./acquire.ts";
 import { CorrectWork } from "./correct-work.ts";
@@ -241,7 +241,7 @@ export function runShared(
   const bounds = sequenceBounds(limits.sequence);
   const pairNodes = limits.pairNodes;
   if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
-  const allowance = new RuleAllowance(limits.rule);
+  const startRule = startSharedRules(limits.rule);
   const prepared = prepare(at, columns, steps, meter, bounds);
   const stepper = startSharedStepper(sharedKey, prepared, meter, label, bounds, prepared.reserved);
   const sealer = sharedSealer(sharedKey);
@@ -269,7 +269,7 @@ export function runShared(
 
     // A correction: its own frontier, read indexes and rule session; the run's entries, comparison and totals.
     stepper.open();
-    const session = startSourceRule(plan.rule, allowance);
+    const session = startRule(plan.rule);
     const dw = CorrectWork.traversalMeter(cw);
     DiscoverWork.call(dw);
     DiscoverWork.reserve(dw, plan.s * plan.r * plan.S.length);

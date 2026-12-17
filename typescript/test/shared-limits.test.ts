@@ -10,7 +10,6 @@ import { describe, test } from "node:test";
 import type { Column } from "../src/acquire.ts";
 import { correctEndpoints } from "../src/correct.ts";
 import { DemandsWork } from "../src/demands.ts";
-import { runEndpoints } from "../src/internal/decisions.ts";
 import { DEFAULT_SHARED_LIMITS, runShared, type SharedLimits } from "../src/internal/shared.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/sequence.ts";
@@ -19,7 +18,7 @@ import {
   acquireShared, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse, sharedUses,
   type SharedResult, type SharedRun, type SharedStep,
 } from "../src/shared.ts";
-import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS, ValueWork } from "../src/value.ts";
+import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS, startSourceRule, ValueWork } from "../src/value.ts";
 import { strictValue } from "../src/strict.ts";
 import { ar, bodyHex, hex, INCOMING_T, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg, tx } from "./hand.ts";
 import {
@@ -89,7 +88,7 @@ describe("exact fit and one over on the §21 work table", () => {
     const r25 = go(limits({ uses: 25 }));
     assert.equal(r25.out, "limit");
     assert.deepEqual(r25.log, fullLog(r25.lab.evidence));
-    // 12 reserved in preflight; step 0 asks nothing new; step 1 visits b (reserved), then six endpoint uses overflow 17.
+    // 12 reserved in preflight; step 0 asks for both reserved headers; step 1 visits b (reserved), then six endpoint uses overflow 17.
     const r17 = go(limits({ uses: 17 }));
     assert.equal(r17.out, "limit");
     assert.deepEqual(asked(r17.log), [8, 6, 13, 16]);
@@ -133,8 +132,13 @@ describe("exact fit and one over on the §21 work table", () => {
     assert.deepEqual(asked(r24.log), [8, 6, 13, 16, 10, 19, 11, 20, 18]);
   });
 
+  test("standalone source sessions read only the three limit fields", () => {
+    const limits = new Proxy(RULE_LIMITS, { getPrototypeOf() { throw boom; } });
+    assert.equal(startSourceRule(ONE, limits).rule, ONE);
+  });
+
   test("comparison components and arithmetic units: one allowance across two corrections", () => {
-    // A rule that does arithmetic and compares Records, judged once per correction on n → b.
+    // A rule that compares two sums, tests membership and compares authors, judged once per correction on n → b.
     const one = (x: number) => {
       const r = makeValue({ kind: "number" }, { kind: "number", numerator: BigInt(x), denominator: 3n }, new ValueWork());
       assert.ok(r.ok);
@@ -150,32 +154,9 @@ describe("exact fit and one over on the §21 work table", () => {
       { kind: "correct", candidates: dOf(mb), roles: rolesOf("negates"), rule, S: [0, 1], H: [0, 1], P: [0, 1] },
       { kind: "correct", candidates: dOf(mb), roles: rolesOf("negates"), rule, S: [1, 0], H: [1, 0], P: [1, 0] },
     ];
-    // The cost of one judgment, measured on the standalone traversal with the same rule and data.
-    const least = (field: "components" | "units") => {
-      let lo = 0;
-      let hi = field === "components" ? 4_096 : 4_096;
-      const passes = (k: number) => {
-        const lab = withdraw();
-        try {
-          runEndpoints(dOf(mb), rolesOf("negates"), rule, null, columnsOf(lab, []), [0, 1], [0, 1], [0, 1], new DemandsWork(), null,
-            { joint: LIMITS, rule: { ...RULE_LIMITS, [field]: k }, pairNodes: DEFAULT_SHARED_LIMITS.pairNodes });
-          return true;
-        } catch (e) {
-          if (e instanceof ExecutionLimit) return false;
-          throw e;
-        }
-      };
-      assert.ok(passes(hi));
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (passes(mid)) hi = mid;
-        else lo = mid + 1;
-      }
-      return lo;
-    };
-    for (const field of ["components", "units"] as const) {
-      const k = least(field);
-      assert.ok(k > 0, `${field} are spent`);
+    // Compare two Numbers, search the one-signer Set and compare the two author Keys.
+    // All widths in each sum are 1, so W = 3 and the charge is 1 + 1 + 1 + 3 + 3×2 = 12.
+    for (const [field, k] of [["components", 3], ["units", 24]] as const) {
       // Two identical judgments on one allowance cost exactly twice one.
       assert.equal(go(limits({ rule: { [field]: 2 * k } }), steps).out, "passed", field);
       assert.equal(go(limits({ rule: { [field]: 2 * k - 1 } }), steps).out, "limit", field);
@@ -387,4 +368,3 @@ describe("ownership, inspection, handles, host errors and repeated runs", () => 
   });
 
 });
-

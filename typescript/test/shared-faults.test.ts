@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DemandsWork } from "../src/demands.ts";
-import { runEndpoints } from "../src/internal/decisions.ts";
 import { DEFAULT_SHARED_LIMITS, runShared, type SharedLimits } from "../src/internal/shared.ts";
 import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
@@ -61,26 +60,6 @@ const NOTE1 = unhex(bodyHex({ pointers: [["note", tg.text("one"), null]] }));
 const NOTE2 = unhex(bodyHex({ pointers: [["note", tg.text("two"), null]] }));
 const collide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 
-/** The least allowance of one rule field that a single standalone correction on n → b needs. */
-function least(field: "components" | "units", rule: Parameters<typeof runEndpoints>[2]): number {
-  const passes = (k: number) => {
-    try {
-      runEndpoints(dOf(mb), rolesOf("negates"), rule, null, columnsOf(withdraw(), []), [0, 1], [0, 1], [0, 1], new DemandsWork(), null,
-        { joint: LIMITS, rule: { ...RULE_LIMITS, [field]: k }, pairNodes: DEFAULT_SHARED_LIMITS.pairNodes });
-      return true;
-    } catch (e) {
-      if (e instanceof ExecutionLimit) return false;
-      throw e;
-    }
-  };
-  let lo = 0, hi = 4_096;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (passes(mid)) hi = mid;
-    else lo = mid + 1;
-  }
-  return lo;
-}
 function arithmeticRule() {
   const third = (x: number) => {
     const r = makeValue({ kind: "number" }, { kind: "number", numerator: BigInt(x), denominator: 3n }, new ValueWork());
@@ -242,15 +221,14 @@ describe("small named faults", () => {
 
   test("fault: reset comparison components at a step", () => {
     const rule = arithmeticRule();
-    const k = least("components", rule);
+    const k = 3; // Sum equality, membership in one signer and author equality.
     assert.equal(limited(limits({ rule: { components: 2 * k } }), twoCorrections(rule)), "passed");
     assert.equal(limited(limits({ rule: { components: 2 * k - 1 } }), twoCorrections(rule)), "limit");
   });
 
   test("fault: reset arithmetic units at a step", () => {
     const rule = arithmeticRule();
-    const k = least("units", rule);
-    assert.ok(k > 0);
+    const k = 24; // Two sums of one-octet terms, each costing 1 + 1 + 1 + 3 + 3×2.
     assert.equal(limited(limits({ rule: { units: 2 * k } }), twoCorrections(rule)), "passed");
     assert.equal(limited(limits({ rule: { units: 2 * k - 1 } }), twoCorrections(rule)), "limit");
   });

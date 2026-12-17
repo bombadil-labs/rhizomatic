@@ -8074,7 +8074,7 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
  */
 export function startSourceRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
-  return endpointSession(bound, rule as BoundRule, limits instanceof RuleAllowance ? RuleAllowance.budget(limits) : ruleBudget(limits));
+  return endpointSession(bound, rule as BoundRule, ruleBudget(limits));
 }
 
 /** Throws TypeError unless the handle is a genuine BoundRule. Reads nothing else. */
@@ -8088,12 +8088,9 @@ export function requireBoundRule(rule: unknown): void {
  * correction still starts its own rule session, exists indexes and grouping. Fresh for each run;
  * only tests lower the limits, which can never be raised.
  */
-export class RuleAllowance {
-  readonly #budget: RunBudget;
-  constructor(limits: unknown = RULE_LIMITS) {
-    this.#budget = ruleBudget(limits);
-  }
-  static budget(a: RuleAllowance): RunBudget { return a.#budget; }
+export function startSharedRules(limits: unknown = RULE_LIMITS) {
+  const budget = ruleBudget(limits);
+  return (rule: BoundRule) => endpointSession(openBound(rule), rule, budget);
 }
 
 function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
