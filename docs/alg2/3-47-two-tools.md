@@ -151,7 +151,9 @@ work. No new interpreter or tool-specific code in src.
    term, an import fault, malformed collect, duplicate
    names and deferred controls. Check the plan's names,
    tags, expression paths and byte slices. At 39 the spans
-   of E and V are [5474,5543) and [5552,5579) respectively.
+   of E and V are [5474,5543) and [5561,5579) respectively.
+   The whole `["collect", V]` form at `[4,0,1]` spans
+   [5552,5579).
    Test forged handles, bad positions, caller mutation,
    repeated and nested runs on one meter.
    Replace only obsolete deferrals.

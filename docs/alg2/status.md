@@ -6298,3 +6298,12 @@ changes to the text, both adopted here. The pin stays fixed.
   program and follows it in the result.
   After landing, reassess the remaining Unit 3 operators
   against the work needed to compare explanations in Unit 4.
+
+**Correction during the build.** Opus 5.5 found that the
+brief at `489e7f2e` gave V the span of the whole reducer.
+Astra decoded instruction 39 again from the pinned bytes.
+The reducer begins at 5552. Its array header and the text
+`collect` take nine octets, so the field expression at
+`[4,0,1,1]` spans [5561,5579). Only the example in the
+brief needed correction. The expression path, program bytes
+and expected results stay the same.
