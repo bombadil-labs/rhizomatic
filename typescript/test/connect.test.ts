@@ -8,6 +8,8 @@ import { describe, test } from "node:test";
 import {
   correctionFields, correctionMisses, correctionOccurrences, correctionReadContributors, correctionReadMisses, correctionStanding, inspectCorrection,
 } from "../src/correct.ts";
+import { inspectCoverage } from "../src/coverage.ts";
+import { rowEvidence } from "../src/response.ts";
 import { encodeRequest } from "../src/request.ts";
 import { sharedEntry, sharedEntryFields, sharedSteps, sharedUseCount, sharedUses } from "../src/shared.ts";
 import { standingDecision, standingTarget } from "../src/standing.ts";
@@ -23,7 +25,7 @@ import { graphOf, lazyValue, oracle, refusal, value } from "./restrictions-helpe
 import {
   allCallsOf, answerHex, at, AT_R, bindOf, BODIES, CASE, CASES, clean, CONNECT, CONNECT_BYTES, CONTRIBUTING, contributorsHex, CURATOR_ARG,
   DEST, DEST_ARG, deliveredOf, ENTITY_ARG, entriesOf, F, hex, I, keyOfUse, labOf, PUBLISHED_BODIES, PUBLISHED_CONCAT, PUBLISHED_RESULTS, plainTableOf,
-  positionsOf, qOf, REFS, sha, tableOf, tx, unhex, usesOf, withTools, withheldCallsOf, exploreOf, FLOW_OF,
+  positionsOf, proofBy, qOf, REFS, sha, tableOf, tx, unhex, usesOf, withTools, withheldCallsOf, exploreOf, FLOW_OF,
   type Call, type CaseName, type Component, type Lab, type Tools, type Use,
 } from "./connect-fixture.ts";
 
@@ -80,7 +82,7 @@ const corr = (run: ProgramRun, k: number) => {
 const STEPS = [3, 5, 6, 11, 12, 27, 30, 37];
 const stepOf = (k: number) => STEPS.indexOf(k);
 
-/** The 14 decisions of a full run, in binding-walk order, for a table order. */
+/** The 11 decisions of a full run, in binding-walk order, for a table order. */
 const DECISIONS = (labels: readonly string[] = BOTH, order: readonly Component[] = ["C", "E", "S"], tools: Tools = ["E", "S"]): Decision[] => {
   const p = positionsOf(order);
   const C = [p.C];
@@ -411,11 +413,12 @@ describe("two tools: selections, orders and the same judgments under permutation
 // Withhold each first answer of 01–03 alone: 21 + 19 + 15 = 55 runs.
 
 describe("two tools: withhold each distinct answer alone", () => {
-  let total = 0;
   for (const name of ["01", "02", "03"] as const) {
     test(`${name}: the first refusing site, the exact requests, no partial output and nothing later`, () => {
       const c = CASE[name];
-      for (const u of entriesOf(c)) {
+      const entries = entriesOf(c);
+      assert.equal(entries.length, WORK[name].entries);
+      for (const u of entries) {
         const key = keyOfUse(c, u);
         const lab = labOf(c, { withhold: new Set([key]) });
         const log: Call[] = [];
@@ -428,13 +431,9 @@ describe("two tools: withhold each distinct answer alone", () => {
         assert.deepEqual(log, x.calls, key);
         const answers = log.filter((y) => y.kind === "answer").map((y) => y.arg);
         assert.equal(new Set(answers).size, answers.length, "no retry");
-        total += 1;
       }
     });
   }
-  test("all 55 ran", () => {
-    assert.equal(total, 55);
-  });
 
   test("§3's named cases: 02 proof n at 6, proof w at 11 without I(w); 01 S's pointers(b) at 30, E's I(s) at 37; 03 S's incoming at R at 27", () => {
     const one = (name: CaseName, u: Use) => {
@@ -529,6 +528,47 @@ describe("two tools: trace each value", () => {
     for (const [k, d] of [[27, 1], [30, 5], [12, 1], [6, 1]] as const) {
       const e = sharedEntry(shared, stepOf(k), "read", d);
       assert.deepEqual(sharedUses(shared, e), [{ step: stepOf(k), kind: "read", demand: d }], `${k}/${d}`);
+    }
+  });
+
+  test("01: each value reaches its tool pointer and signed dictionary row with the matching receipt and observation", () => {
+    const { run, lab } = inspected("01");
+    const shared = runShared(run);
+    const summary = op(run, 39).summary!;
+    // In 01 both producers survive 38 and the projection at 35 keeps their order.
+    // In 32 the retained local pairs are at 0, 2 and 4. The value pointer has no
+    // context, so it comes first in each tool's pointers response, even for e.
+    const readRow = (k: number, resultRow: number, ask: Use["ask"]) => {
+      const links = contributorsAt(op(run, k).read!, resultRow);
+      assert.equal(links.length, 1);
+      const { demand, row } = links[0]!;
+      const step = stepOf(k);
+      const entry = sharedEntry(shared, step, "read", demand);
+      assert.deepEqual(sharedUses(shared, entry), [{ step, kind: "read", demand }]);
+      const fields = sharedEntryFields(shared, entry);
+      assert.equal(fields.name, ask.comp);
+      assert.equal(hex(encodeRequest(fields.request)), qOf(lab.c, ask));
+      const evidence = lab.evidence.get(keyOfUse(lab.c, { site: k, ask }))!;
+      const issuer = inspectCoverage(fields.demand.coverage).issuers[0]!;
+      assert.deepEqual(issuer.observation.proofs, [evidence.po]);
+      assert.deepEqual(issuer.observation.bytes, evidence.o);
+      assert.deepEqual(issuer.receipt!.proofs, [evidence.pz]);
+      assert.deepEqual(issuer.receipt!.bytes, evidence.z);
+      assert.equal(fields.demand.mode, "strict");
+      return rowEvidence(fields.demand.response, row);
+    };
+    for (const [element, tool, source, position, mapping] of [[0, "S", "s", 0, "n"], [1, "E", "e", 1, "m"]] as const) {
+      const producer = summary.producers(0, 0, element)[0]!;
+      const [associated] = op(run, 34).operation!.expansionSource(producer);
+      const [other, dictionary] = op(run, 33).operation!.pairSources(associated);
+      const filter = op(run, 32).operation!.links();
+      assert.equal(filter.kind, "where");
+      const [, pointer] = op(run, 31).operation!.pairSources(filter.kept[other]!);
+      const value = readRow(30, pointer, at(tool, F("pointers", source)));
+      assert.deepEqual([hex(value.ref), value.position, value.body], [REFS[source], position, BODIES[source]]);
+      const proof = readRow(6, dictionary, at("C", F("proof", mapping)));
+      assert.deepEqual([hex(proof.ref), proof.body], [REFS[mapping], BODIES[mapping]]);
+      assert.equal(hex(proof.proof!), proofBy("J", BODIES[mapping]!));
     }
   });
 
