@@ -307,7 +307,7 @@ function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun
   for (const v of run.visits) {
     for (const p of v.positions) entries.push(strictEntry(p));
   }
-  const e = run.endpoints;
+  const e = Object.hasOwn(run, "endpoints") ? run.endpoints : undefined;
   const endpoints: SealedEndpoints | null = e === undefined ? null : Object.freeze({
     columns: e.names, slots: e.slots, demands: construct(Object.freeze(e.positions.map(strictEntry))), reads: e.reads, fields: e.fields,
   });

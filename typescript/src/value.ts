@@ -6140,7 +6140,13 @@ export function judgeRule(
 ): RuleJudgment {
   const bound = openBound(rule);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  const budget = ruleBudget(limits);
+  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits));
+}
+
+// Both supplied pairs and pairs built during traversal must pass the same header and group checks.
+function judgeResolved(
+  bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], meter: RuleWork, budget: RunBudget,
+): RuleJudgment {
   const xm = RuleWork.expressionMeter(meter);
   const vm = ExpressionWork.valueMeter(xm);
   const p = open(pair);
@@ -6712,9 +6718,18 @@ function endpointEmpty(index: "body" | "proof"): Value {
  * limit as a strict read, without the implied-row test, which the instruction runs once over all
  * of its demands. Each response must be a checked Set of the index's response type for that key.
  */
-export function endpointUnion(index: "body" | "proof", address: Uint8Array, responses: readonly Value[], meter: ValueWork, work: StrictWork): BuiltUnion {
+export function endpointUnion(
+  index: "body" | "proof", address: Uint8Array, responses: readonly Value[], width: number, meter: ValueWork, work: StrictWork,
+): BuiltUnion {
   if (index !== "body" && index !== "proof") throw new TypeError("only a body or proof read supplies endpoint fields");
-  return buildUnion(pointersKeys(address, meter), endpointEmpty(index), responses, responses.length, meter, work);
+  return buildUnion(pointersKeys(address, meter), endpointEmpty(index), responses, width, meter, work);
+}
+
+function copyEndpointRef(ref: Uint8Array): Uint8Array {
+  if (!isUint8Array(ref) || Reflect.get(Uint8Array.prototype, "length", ref) !== 32) {
+    throw new TypeError("a Ref address is 32 octets");
+  }
+  return new Uint8Array(ref);
 }
 
 /**
@@ -6743,13 +6758,17 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
     pair(source: Uint8Array, target: Uint8Array, fields: readonly (Value | null)[], meter: EndpointWork, limit: number = MAX_NODES): Value {
       if (!EndpointWork.is(meter)) throw new TypeError("the meter must be an EndpointWork");
       if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_NODES) throw new TypeError("a private limit can only be lowered");
-      if (!isUint8Array(source) || !isUint8Array(target)) throw new TypeError("source and target are Ref payloads");
+      // A direct caller can change either buffer, even from a field getter. A judgment retains
+      // the pair as a checked Value, so it cannot share mutable Refs with the traversal either.
+      if (!Array.isArray(fields)) throw new TypeError("expected projected fields");
+      const from = copyEndpointRef(source);
+      const to = copyEndpointRef(target);
       const vm = EndpointWork.valueMeter(meter);
-      const payload: P[] = [source];
+      const payload: P[] = [from];
       for (let e = 0; e < 4; e += 1) {
-        if (e === 2) payload.push(target);
+        if (e === 2) payload.push(to);
         if ((shape.mask & (1 << e)) === 0) continue;
-        const x = fields[e];
+        const x = Object.hasOwn(fields, e) ? fields[e] : null;
         if (x === null || x === undefined) throw new TypeError(`${ENDPOINTS[e]} needs its field Value`);
         const v = open(x);
         if (!typeEqual(vm, ENDPOINT_TYPES[e]!, v.type)) throw new TypeError(`${ENDPOINTS[e]} needs a Value of its field type`);
@@ -6767,18 +6786,7 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
      * own endpoint, then the whole group is checked against the pair, then every test runs.
      */
     judge(pair: Value, group: readonly Value[], meter: RuleWork): RuleJudgment {
-      const xm = RuleWork.expressionMeter(meter);
-      const vm = ExpressionWork.valueMeter(xm);
-      const p = open(pair);
-      if (!typeEqual(vm, shape.ty, p.type)) throw new TypeError("the pair must have exactly the rule's resolved pair type");
-      const fields = p.payload as readonly P[];
-      for (const [at, end] of [[shape.sourceHeader, 0], [shape.targetHeader, shape.target]] as const) {
-        if (at < 0 || fields[at] === NONE) continue;
-        RuleWork.header(meter);
-        const header = (fields[at] as Some).some as readonly P[];
-        if (element(vm, D_REF, header[HEADER_REF]!, fields[end]!) !== 0) throw new TypeError("a header names another endpoint");
-      }
-      return judgeGroup(bound, handle, pair, group, meter, budget);
+      return judgeResolved(bound, handle, pair, group, meter, budget);
     },
   });
 }

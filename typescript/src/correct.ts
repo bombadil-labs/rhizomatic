@@ -61,7 +61,6 @@
 // pair. Temporary copies outside the counters: one 32-octet source per pair, the fixed-width keys
 // of the per-visit pair index and of the join, the groups supplied to standing and the two Refs
 // that standingDecision copies for each decisions row during the join.
-
 //
 // correctEndpoints (docs/alg2/3-34-acquire-endpoints.md) takes D, the roles, any bound rule, the
 // clock, an array of 3.24 columns and three slots S, H and P of column positions, and asks for the
@@ -89,7 +88,7 @@
 // 33-character key per use for the read index; one Int32Array of four entries per witnessed pair;
 // per new read a temporary slice of its positions and an array of its response Values; one
 // boundary array of two entries per projection; the temporary list of all positions handed to the
-// implied-row check; per pair a four-entry field array and the type checks of its field Values;
+// implied-row check; per pair a four-entry field array, two 32-octet Ref copies and field type checks;
 // and, while sealing, linear passes over reads, endpoint demands, received rows and uses. Retained
 // beyond 3.31: per read its index, Ref, union and projection, R + 1 demand bounds, per endpoint
 // demand its read, size and row bound, the misses, one union row per received endpoint row, four

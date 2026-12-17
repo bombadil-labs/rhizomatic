@@ -1448,7 +1448,7 @@ export function runEndpoints(
           if (p.response === null || !p.response.ok) throw new Error("a complete read holds checked responses");
           return openResponse(p.response.response).value;
         });
-        const union = endpointUnion(read.index, read.ref, responses, vw, sw);
+        const union = endpointUnion(read.index, read.ref, responses, read.width, vw, sw);
         read.union = union;
         read.projection = projectEndpoints(read.index, union.value, [0, union.starts.length - 1], ew);
         read.complete = true;

@@ -21,7 +21,7 @@ import {
   correctionReadOf, correctionReadRow, correctionReadUses, correctionRow, correctionRowElement, correctionVisit, inspectCorrection,
   isCorrection, type Correction, type CorrectionResult,
 } from "../src/correct.ts";
-import { demandAt, demandCount, DemandsWork, type Demands } from "../src/demands.ts";
+import { compareEndpoints, demandAt, demandCount, DemandsWork, type Demands } from "../src/demands.ts";
 import { runEndpoints, runFollow, type EndpointLimits } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
@@ -30,7 +30,7 @@ import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricte
 import { inspectStanding, standingDecision } from "../src/standing.ts";
 import {
   bindRule, checkRule, encodeValue, inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, makeValue, RULE_LIMITS,
-  ValueWork, type BoundRule, type CheckedRule, type ParameterDeclaration, type Value, type ValueInput, type ValueType,
+  endpointUnion, EndpointWork, startEndpointRule, ValueWork, type BoundRule, type CheckedRule, type ParameterDeclaration, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import {
   ar, author, bodyHex, bs, clean, COVERAGE, header, HEADER_T, hex, INCOMING_T, J, K, observation, OBSERVATION, opt, optP, pointer,
@@ -1283,6 +1283,18 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
     assert.deepEqual(pinsAsked(sixteen.x.log), [...INCOMING20.slice(0, 4).map((y) => y.q), ...ENDPOINT20.slice(0, 12).map((y) => y.q)]);
   });
 
+  test("each selected endpoint counts in the expanded pair even on reuse", () => {
+    // 31 type nodes, record and two Refs, two present untimed headers (9 each)
+    // and two Set containers cost 54 before signers. In encounter order the
+    // signer counts are 2+0, 1+0, 1+2, 1+1, 1+1. The first excess at 56 is c → a.
+    assert.equal(go({ pairNodes: 57 }).out, "passed");
+    const x = lab();
+    const meter = new DemandsWork();
+    const limits = { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 56 };
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, meter, null, limits), ExecutionLimit);
+    assert.equal(meter.correct.judgments, 2);
+  });
+
   test("a resolved pair above a lowered node limit stops before its judgment; the default fits", () => {
     const meter = new DemandsWork();
     const x = lab();
@@ -1454,5 +1466,65 @@ describe("probes", () => {
     const x = lab();
     assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null,
       { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 191 }, pairNodes: 65_536 }), ExecutionLimit);
+  });
+});
+
+describe("ownership of resolved endpoint pairs", () => {
+  test("both Ref inputs require exactly 32 octets even with a shadowed length", () => {
+    const session = startEndpointRule(TWO_TESTS_FREE);
+    for (const size of [31, 33]) {
+      const bad = Object.defineProperty(new Uint8Array(size), "length", { value: 32 });
+      assert.throws(() => session.pair(bad, unhex(f), [], new EndpointWork()), TypeError);
+      assert.throws(() => session.pair(unhex(a), bad, [], new EndpointWork()), TypeError);
+    }
+  });
+
+  test("a resolved pair snapshots both Refs before reading the first selected field", () => {
+    const session = startEndpointRule(RULE_EXPECT_W);
+    const run = ok(run16(lab(), RULE_EXPECT_W));
+    const fields = [0, 1, 2, 3].map((i) => correctionRead(run, i).value);
+    const source = unhex(a);
+    const target = unhex(f);
+    const first = fields[0]!;
+    Object.defineProperty(fields, 0, { get() {
+      source.fill(0);
+      target.fill(1);
+      return first;
+    } });
+    assert.equal(bytesOf(session.pair(source, target, fields, new EndpointWork())), bytesOf(W0));
+  });
+
+  test("an inherited projection cannot fill a missing field", () => {
+    const fields = [correctionRead(ok(run16(lab(), RULE_EXPECT_W)), 0).value];
+    const inherited = Object.setPrototypeOf([], fields);
+    const session = startEndpointRule(bindTo(plan([[[eq(sel(SH), sel(SH)), "ignore"]], "dispute"])));
+    assert.throws(() => session.pair(unhex(a), unhex(f), inherited, new EndpointWork()), TypeError);
+  });
+
+  test("one-key union reads the response count once and checks it against the slot", () => {
+    const run = ok(run16(lab(), RULE_EXPECT_W));
+    const item = correctionRead(run, 0).union;
+    let reads = 0;
+    const values = new Proxy([item], { get(xs, k) {
+      if (k === "length") reads++;
+      return Reflect.get(xs, k);
+    } });
+    const m = new DemandsWork();
+    const built = endpointUnion("body", unhex(a), values, 1, m.value, m.strict);
+    assert.equal(reads, 1);
+    assert.equal(bytesOf(built.value), bytesOf(item));
+    assert.throws(() => endpointUnion("body", unhex(a), values, 2, m.value, m.strict), TypeError);
+  });
+
+  test("changing traversal Refs cannot rewrite a retained judgment", () => {
+    const x = lab();
+    const r = compareEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, new DemandsWork());
+    assert.ok(r.ok);
+    const k = r.correction;
+    const pair = judgmentPair(k.judgments![0]!);
+    assert.equal(bytesOf(pair), bytesOf(W0));
+    k.pairs[0]!.source.fill(0);
+    k.visits[0]!.fill(1);
+    assert.equal(bytesOf(pair), bytesOf(W0));
   });
 });

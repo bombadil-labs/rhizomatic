@@ -8,11 +8,10 @@
 // discoverParts, so neither discovery mode changes its counts. Under a bound rule the judgments have
 // their own RuleWork, with an ExpressionWork on the same ValueWork: entries, tests, sites, predicate
 // runs, hits and executed occurrences, apart from traversal and standing. A constant call never
-// writes it, nor the judgment and blocked-visit counts. Its counters keep their meanings with
-// two exceptions: `marks` counts one lookup in the keyed visited set per followed pair (dispute or
-// suppress), not per received row, and `received` counts rows entering grouping, once each. A blocked
-// visit skips grouping. The standing step has its own StandingWork on the same ValueWork, so one
-// Value meter and one fraction allowance cover the whole call.
+// writes it, nor the judgment and blocked-visit counts. For corrections, the traversal meter
+// counts one mark per followed pair (dispute or suppress) and one received row per row entering
+// grouping. Only 3.31 skips grouping at a blocked visit. The standing step has its own
+// StandingWork on the same ValueWork, so one Value meter and fraction allowance cover the call.
 //
 // A correction with endpoints (docs/alg2/3-34-acquire-endpoints.md) keeps its endpoint batches on a
 // second DiscoverWork (questions, their octets, pins and answers), the one-key unions on a StrictWork
