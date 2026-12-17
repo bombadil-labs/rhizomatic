@@ -1,8 +1,8 @@
 // Run a pinned program from its bytes: one checked program item (spec/alg2/09-programs.md,
 // 11-program-bytes.md §§1–3 and 6), the resolution of a root pin against a supplied table (11 §6,
 // 09 §4) and one authorized run (09 §§4–5), under the local policies of docs/alg2/3-39-policy.md,
-// docs/alg2/3-40-computed-reads.md, docs/alg2/3-41-calls.md, docs/alg2/3-42-slots.md and
-// docs/alg2/3-43-restrictions.md.
+// docs/alg2/3-40-computed-reads.md, docs/alg2/3-41-calls.md, docs/alg2/3-42-slots.md,
+// docs/alg2/3-43-restrictions.md and docs/alg2/3-44-threshold.md.
 //
 // checkProgram takes one Uint8Array or Buffer, bounds its intrinsic extent and owns a snapshot.
 // It frames the whole restricted item and checks the domain (invalid-encoding, no site), then the
@@ -10,8 +10,13 @@
 // section arrays and at least one output. Each declaration follows in order, unused ones included:
 // parameters, slots, imports, instructions and outputs. A structural or typing fault gives
 // invalid-program at its declaration. The supported part is zero to 64 indexed slots, imports
-// with their expected interfaces, and values, where, project, match, strict reads and calls in
-// any order. A standalone check uses each declared interface and never needs the child: it checks
+// with their expected interfaces, and values, where, project, match, expand, join, summarize,
+// strict reads and calls in any order. Each operand of expand, join and summarize names a relation
+// parameter, an earlier result or a selected call port; one operand may fill both roles, and two
+// ports of one call stay distinct. A summarize checks K's row {key T}, E on A's row with type T and
+// zero or more distinct reducer names, empty Text allowed and "key" excluded, each with count; on
+// reaching collect, list, first, sum or mean it stops locally before that reducer's operands and
+// before the names are compared. A standalone check uses each declared interface and never needs the child: it checks
 // even an unused interface, and a call's arguments, slot mappings and selection against it. A read
 // names a local slot, resolved to its ordinal, and takes its keys from a relation parameter or
 // from any earlier result, a call's selected port included, at any bounded index other than all.
@@ -108,6 +113,21 @@
 // declared instance by path and position, links both ways with entered instances, each effective
 // slot with its mapping, restriction and parent positions, each component's coordinates, trust
 // and derivation back to the root, the restrictions and every checked decision, all as copies.
+//
+// Expand, join and summarize run with the landed evaluators of slices 3.7, 3.10 and 3.11, once per
+// marked instruction in declaration order, every operand producer marked, both sides of a join and
+// both operands of a summary included. Operand rows are charged per role before each operation,
+// twice for one operand in both roles. Their results share one allowance per run of 4,194,304
+// expanded nodes over every instance (resultNodes in the limits): the remaining allowance tightens
+// each operation's own 65,536-node size checks, which run before any output row or link exists (a
+// join before any pair, an expand per selected input, a summary before E runs), and a completed
+// instruction charges its whole result, type and Set payload node included, even when empty. The
+// meter's resultNodes counts those completed charges only. Every evaluated expression counts toward
+// the run's occurrences. An executed instruction's inspection carries its OperationRun (expand and
+// join, with expansionSource, pairSources and groups) or its SummaryRun (request, complete group in
+// A and reducers in declaration order); programInstruction gives a summary's reducer names. These
+// add no store work and no scratch space beyond the landed operations: the stored counts of items
+// and groups bound each output before it is allocated.
 //
 // Work and storage of a context run, besides the 3.42 counts: bindingVisits, the four decision
 // counters, restrictions, pathOrdinals, retainedMembers, trustOctets, comparisonOctets and

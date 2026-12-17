@@ -1,6 +1,6 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–3 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
-// 3-41-calls.md, 3-42-slots.md and 3-43-restrictions.md. ../program.ts holds the public entry points. The inspection functions live with
+// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md and 3-44-threshold.md. ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
 
@@ -14,11 +14,11 @@ import { compareBytes, ExecutionLimit, framed, itemEnd, Unimplemented, Work } fr
 import { MAX_SEQUENCE_COLUMNS, type Sequence } from "../sequence.ts";
 import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
-  checkProgramExpression, checkProgramOperation, checkProgramValues, decodeValuePair, expressionHasType, expressionParameters,
-  ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, programEvaluator, ProgramType, readTypeItem,
-  setSize, valuesParameters,
-  type CheckedExpression, type CheckedOperation, type CheckedValues, type MatchMode, type OperationRun, type ParameterKind,
-  type ProgramDeclaration, type Value, type ValuesRun, type ValueType,
+  checkProgramExpression, checkProgramOperation, checkProgramSummary, checkProgramValues, decodeValuePair, expressionHasType,
+  expressionParameters, ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, programEvaluator, ProgramType,
+  readTypeItem, setSize, summaryParameters, summaryProgramType, valuesParameters,
+  type CheckedExpression, type CheckedOperation, type CheckedSummary, type CheckedValues, type MatchMode, type OperationRun,
+  type ParameterKind, type ProgramDeclaration, type SummaryRun, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
 import { distinctNames, type Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
@@ -88,6 +88,11 @@ export interface ProgramLimits {
   readonly trustOctets: number;
   /** Octets charged before checking each narrowing: both full prefixes and all four trust strings, repeats included. */
   readonly comparisonOctets: number;
+  /**
+   * Expanded result nodes of the completed expand, join and summarize instructions of one run, over
+   * every instance, each result's type and Set payload node included (docs/alg2/3-44-threshold.md).
+   */
+  readonly resultNodes: number;
 }
 
 export const PROGRAM_LIMITS: ProgramLimits = Object.freeze({
@@ -116,6 +121,7 @@ export const PROGRAM_LIMITS: ProgramLimits = Object.freeze({
   retained: 16_384,
   trustOctets: 1_048_576,
   comparisonOctets: 67_108_864,
+  resultNodes: 4_194_304,
 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. */
@@ -163,7 +169,7 @@ type Link =
   | { readonly kind: "parameter"; readonly parameter: number }
   | { readonly kind: "instruction"; readonly instruction: number; readonly label: string; readonly port: number };
 
-export type Operation = "read" | "values" | "where" | "project" | "match" | "call";
+export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "summarize" | "call";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
 export interface ExpressionSpan {
@@ -242,9 +248,13 @@ interface Instruction {
   readonly expressions: readonly ExpressionSpan[];
   /** Expression occurrences the instruction checked. */
   readonly checked: number;
-  /** A where, project or match: the checked operation and the private binding name of each operand. */
+  /** A where, project, match, expand or join: the checked operation. With a summarize, the private
+   * binding name of each operand. */
   readonly checkedOperation: CheckedOperation | null;
   readonly bindingNames: readonly string[];
+  /** A summarize: its checked summary and its reducer names in declaration order. */
+  readonly checkedSummary: CheckedSummary | null;
+  readonly reducers: readonly string[] | null;
   /** A values item: its checked row expressions. */
   readonly checkedValues: CheckedValues | null;
   /** A call: its import, mappings and selection. */
@@ -332,6 +342,7 @@ interface InstructionRun {
   readonly step: number | null;
   readonly operation: OperationRun | null;
   readonly values: ValuesRun | null;
+  readonly summary: SummaryRun | null;
   /** A call: its child instance, its bound arguments in imported order and its selected results in port order. */
   readonly child: number;
   readonly arguments: readonly Value[] | null;
@@ -494,7 +505,7 @@ const prefixed = (section: Section, ordinal: number, site: Site): Site =>
   Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
 /** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["union", "expand", "join", "attach", "summarize", "walk", "probe", "discover", "correct"]);
+const DEFERRED = new Set(["union", "attach", "walk", "probe", "discover", "correct"]);
 
 const isName = (x: unknown): x is string => typeof x === "string" && x !== "";
 const isPin = (x: unknown): x is Uint8Array => x instanceof Uint8Array && x.length === 32;
@@ -795,8 +806,10 @@ function checkTree(
       instruction = checkRead(op, name, site);
     } else if (tag === "values") {
       instruction = checkValuesItem(op, name, site);
-    } else if (tag === "where" || tag === "project" || tag === "match") {
+    } else if (tag === "where" || tag === "project" || tag === "match" || tag === "expand" || tag === "join") {
       instruction = checkPure(op, tag, name, site);
+    } else if (tag === "summarize") {
+      instruction = checkSummaryItem(op, name, site);
     } else if (tag === "call") {
       instruction = checkCall(op, name, site);
     } else if (DEFERRED.has(tag)) {
@@ -809,7 +822,10 @@ function checkTree(
   }
 
   function base(name: string, operation: Operation): Omit<Instruction, "operands" | "parameters" | "result" | "expressions" | "checked"> {
-    return { name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: Object.freeze([]), checkedValues: null, call: null };
+    return {
+      name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: Object.freeze([]), checkedValues: null,
+      checkedSummary: null, reducers: null, call: null,
+    };
   }
 
   function checkRead(op: unknown[], name: string, site: Site): Instruction {
@@ -853,27 +869,19 @@ function checkTree(
     }) satisfies Instruction;
   }
 
-  function checkPure(op: unknown[], tag: "where" | "project" | "match", name: string, site: Site): Instruction {
-    const paired = tag === "match";
-    if (op.length !== (paired ? 6 : 3)) throw new Fault(site);
+  function checkPure(op: unknown[], tag: "where" | "project" | "match" | "expand" | "join", name: string, site: Site): Instruction {
+    const paired = tag === "match" || tag === "join";
+    if (op.length !== (tag === "match" ? 6 : paired ? 5 : 3)) throw new Fault(site);
     let mode: MatchMode | null = null;
-    if (paired) {
+    if (tag === "match") {
       if (op[5] !== "present" && op[5] !== "absent") throw new Fault(site);
       mode = op[5];
     }
     const links = [operand(op[1], site)];
     if (paired) links.push(operand(op[2], site));
-    // Each operand becomes a declared relation under a private local name that no value
-    // parameter carries: its parameter's or producer's name. Two different results of one call
-    // take the producer's name and this instruction's own name, so neither label is conflated.
-    // A self match declares its one relation once and keeps both operand positions.
-    const decls = valueDecls();
-    const self = paired && sameLink(links[0]!, links[1]!);
-    const names = links.map(linkName);
-    if (paired && !self && names[0] === names[1]) names[1] = name;
-    const distinct = self ? 1 : links.length;
-    for (let j = 0; j < distinct; j += 1) decls.push([names[j]!, "relation", linkType(links[j]!)]);
-    const item = paired ? [tag, [names[0]], [names[1]], op[3], op[4], op[5]] : [tag, [names[0]], op[2]];
+    const { decls, names } = privateDeclarations(links, name);
+    const item = tag === "match" ? [tag, [names[0]], [names[1]], op[3], op[4], op[5]]
+      : paired ? [tag, [names[0]], [names[1]], op[3], op[4]] : [tag, [names[0]], op[2]];
     const start = ExpressionWork.checkedCount(xm);
     const result = checkProgramOperation(item, decls, context, xm);
     if (!result.ok) throw new Fault(site);
@@ -889,6 +897,49 @@ function checkTree(
         return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
       })),
       checked: ExpressionWork.checkedCount(xm) - start, checkedOperation: result.operation, bindingNames: Object.freeze(names),
+    }) satisfies Instruction;
+  }
+
+  /**
+   * Each operand becomes a declared relation under a private local name that no value parameter
+   * carries: its parameter's or producer's name. Two different results of one call take the
+   * producer's name and this instruction's own name, so neither label is conflated. One operand in
+   * both positions (a self match, join or summary) declares its relation once and keeps both
+   * operand positions.
+   */
+  function privateDeclarations(links: readonly Link[], name: string): { decls: ProgramDeclaration[]; names: string[] } {
+    const decls = valueDecls();
+    const self = links.length === 2 && sameLink(links[0]!, links[1]!);
+    const names = links.map(linkName);
+    if (links.length === 2 && !self && names[0] === names[1]) names[1] = name;
+    const distinct = self ? 1 : links.length;
+    for (let j = 0; j < distinct; j += 1) decls.push([names[j]!, "relation", linkType(links[j]!)]);
+    return { decls, names };
+  }
+
+  /**
+   * ["summarize", K, A, E, reducers] (docs/alg2/3-44-threshold.md): exact arity, then K and A in
+   * order, then the shared summary check with K and A declared privately. A program runs count
+   * alone and stops at any other known reducer tag.
+   */
+  function checkSummaryItem(op: unknown[], name: string, site: Site): Instruction {
+    if (op.length !== 5) throw new Fault(site);
+    const links = [operand(op[1], site), operand(op[2], site)];
+    const { decls, names } = privateDeclarations(links, name);
+    const start = ExpressionWork.checkedCount(xm);
+    const result = checkProgramSummary(["summarize", [names[0]], [names[1]], op[3], op[4]], decls, context, xm);
+    if (!result.ok) throw new Fault(site);
+    const used = summaryParameters(result.summary, xm);
+    ProgramWork.references(meter, used.length);
+    const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
+    // A checked expression is an array: E's span. Count reducers carry no expression.
+    const span = spans.get(op[3] as object)!;
+    return Object.freeze({
+      ...base(name, "summarize"), operands: Object.freeze(links), parameters: Object.freeze(positions),
+      result: summaryProgramType(result.summary),
+      expressions: Object.freeze([Object.freeze({ path: Object.freeze([3]), start: span[0], end: span[1] })]),
+      checked: ExpressionWork.checkedCount(xm) - start, bindingNames: Object.freeze(names),
+      checkedSummary: result.summary, reducers: Object.freeze(result.summary.reducers()),
     }) satisfies Instruction;
   }
 
@@ -2264,7 +2315,7 @@ function execute(
 
   // Run-wide totals, local to this run even on a shared meter.
   let rows = 0;
-  const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences);
+  const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences, limits.resultNodes);
   const chargeRows = (n: number) => {
     ProgramWork.operandRows(meter, n);
     if (n > limits.operandRows - rows) throw new ExecutionLimit(`a run exceeds ${limits.operandRows} operand rows`);
@@ -2321,7 +2372,7 @@ function execute(
         if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: strictValue(assembled.read), read: assembled.read, step: t, operation: null, values: null,
+          value: strictValue(assembled.read), read: assembled.read, step: t, operation: null, values: null, summary: null,
           child: -1, arguments: null, ports: null, executed: 0,
         });
         continue;
@@ -2354,7 +2405,7 @@ function execute(
         const results = instances[child]!.results;
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: null, read: null, step: null, operation: null, values: null,
+          value: null, read: null, step: null, operation: null, values: null, summary: null,
           child, arguments: Object.freeze(bound), ports: Object.freeze(results.map((x) => x.value)), executed: spent,
         });
         continue;
@@ -2366,10 +2417,12 @@ function execute(
         const used = start - evaluator.remaining;
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: ran.run.result, read: null, step: null, operation: null, values: ran.run, child: -1, arguments: null, ports: null, executed: used,
+          value: ran.run.result, read: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
+          executed: used,
         });
         continue;
       }
+      // Every operand position, both roles even when one operand fills both, before the operation.
       let operandRows = 0;
       for (const link of ins.operands) operandRows += setSize(valueOf(link));
       chargeRows(operandRows);
@@ -2377,12 +2430,27 @@ function execute(
       const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
       const count = self ? 1 : ins.operands.length;
       for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
+      if (ins.checkedSummary !== null) {
+        const ran = evaluator.summary(ins.checkedSummary, bindings);
+        if (!ran.ok) throw new Error("a checked summary refused its checked bindings");
+        const used = start - evaluator.remaining;
+        ProgramWork.resultNodes(meter, ran.run.resultNodes);
+        ProgramWork.execute(meter);
+        runs[k] = Object.freeze({
+          value: ran.run.result, read: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
+          executed: used,
+        });
+        continue;
+      }
       const ran = evaluator.operation(ins.checkedOperation!, bindings);
       if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
       const used = start - evaluator.remaining;
+      // Only expand and join draw on the shared result nodes; the charge follows completion.
+      if (ins.operation === "expand" || ins.operation === "join") ProgramWork.resultNodes(meter, ran.run.resultNodes);
       ProgramWork.execute(meter);
       runs[k] = Object.freeze({
-        value: ran.run.result, read: null, step: null, operation: ran.run, values: null, child: -1, arguments: null, ports: null, executed: used,
+        value: ran.run.result, read: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
+        executed: used,
       });
     }
     const results = p.requested.map((o) => Object.freeze({ label: st.outputs[o]!.name, output: o, value: valueOf(st.outputs[o]!.operand) }));
@@ -2571,6 +2639,8 @@ export interface InstructionFields {
   readonly checked: number;
   /** A call's import, arguments, sources and selection, otherwise null. */
   readonly call: CallFieldsView | null;
+  /** A summarize's reducer names in declaration order, apart from the result's field order; otherwise null. */
+  readonly reducers: string[] | null;
 }
 
 /** One instruction by declaration position. */
@@ -2589,6 +2659,7 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
     result: ins.result.inspect(),
     expressions: ins.expressions.map((e) => ({ path: e.path.slice(), start: e.start, end: e.end })),
     checked: ins.checked,
+    reducers: ins.reducers === null ? null : ins.reducers.slice(),
     call: c === null ? null : {
       import: c.import,
       arguments: c.arguments.map((a) => ({
@@ -2690,10 +2761,12 @@ export type InstructionRunFields =
     /** A read's strict read and sequence step. */
     readonly read: StrictRead | null;
     readonly step: number | null;
-    /** A where, project or match: its run with its row links. */
+    /** A where, project, match, expand or join: its run with its row links. */
     readonly operation: OperationRun | null;
     /** A values item: its run with the expression positions behind each result row. */
     readonly values: ValuesRun | null;
+    /** A summarize: its run with the K position and the complete group in A behind each result row. */
+    readonly summary: SummaryRun | null;
     /** Expression occurrences executed. */
     readonly occurrences: number;
   };
@@ -2715,7 +2788,10 @@ function instanceOf(r: RunState, instance: unknown): InstanceState {
 }
 
 function rowsFields(x: InstructionRun): InstructionRunFields {
-  return { executed: true, value: x.value!, read: x.read, step: x.step, operation: x.operation, values: x.values, occurrences: x.executed };
+  return {
+    executed: true, value: x.value!, read: x.read, step: x.step, operation: x.operation, values: x.values, summary: x.summary,
+    occurrences: x.executed,
+  };
 }
 
 /** A skipped root instruction returns { executed: false }. An executed call throws RangeError. Use runCall for its ports. */

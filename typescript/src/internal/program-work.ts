@@ -71,6 +71,7 @@ export class ProgramWork {
   #trustOctets = 0;
   #comparisonOctets = 0;
   #parentLinks = 0;
+  #resultNodes = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
     if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a ProgramWork needs a ValueWork");
@@ -204,6 +205,12 @@ export class ProgramWork {
   get comparisonOctets() { return this.#comparisonOctets; }
   /** Parent links stored for the retained members of changed slots. */
   get parentLinks() { return this.#parentLinks; }
+  /**
+   * Expanded result nodes of each completed expand, join and summarize, each result's type and Set
+   * payload node included, every appearance of a reused row or field counted (docs/alg2/3-44-threshold.md).
+   * An instruction stopped by a limit adds nothing.
+   */
+  get resultNodes() { return this.#resultNodes; }
 
   toJSON() {
     return {
@@ -264,6 +271,7 @@ export class ProgramWork {
       trustOctets: this.#trustOctets,
       comparisonOctets: this.#comparisonOctets,
       parentLinks: this.#parentLinks,
+      resultNodes: this.#resultNodes,
       work: this.work.toJSON(),
       expressions: this.#expressions.toJSON(),
     };
@@ -329,4 +337,5 @@ export class ProgramWork {
   static trustOctets(m: ProgramWork, n: number): void { m.#trustOctets += n; }
   static comparisonOctets(m: ProgramWork, n: number): void { m.#comparisonOctets += n; }
   static parentLinks(m: ProgramWork, n: number): void { m.#parentLinks += n; }
+  static resultNodes(m: ProgramWork, n: number): void { m.#resultNodes += n; }
 }
