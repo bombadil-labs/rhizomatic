@@ -1580,7 +1580,7 @@ export function runEndpoints(
       dispositions.push(disposition);
       decided.push(pair);
       for (let e = 0; e < 4; e += 1) decidedReads.push(w.reads[e]!);
-      decidedSources.push(w.source);
+      if (w.source >= 0) decidedSources.push(w.source);
       if (follow) frontier.encounter(pair.source);
     }
   }

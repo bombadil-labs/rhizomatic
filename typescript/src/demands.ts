@@ -275,7 +275,7 @@ export interface SealedSources {
   /** The source demands in source demand order: read i owns first_i..first_i + width_i. */
   readonly demands: Demands;
   readonly reads: readonly SourceRead[];
-  /** By decided pair in encounter order, its source read, or -1 for a rule without pointer. */
+  /** By decided pair in encounter order, its source read. Empty for a rule without pointer. */
   readonly uses: Int32Array;
 }
 

@@ -14,7 +14,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column, StrictAnswer } from "../src/acquire.ts";
+import { acquire, type Column, type StrictAnswer } from "../src/acquire.ts";
 import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
 import {
   correctByRule, correctEndpoints, correctionDemandOf, correctionEndpoints, correctionFields, correctionJudgment, correctionMisses,
@@ -644,6 +644,27 @@ const inc = (xs: typeof INCOMING20, v: string) => xs.filter((y) => y.v === v).ma
 const end = (from: number, to: number) => ENDPOINT20.slice(from, to).map((y) => y.q);
 const src = (from: number, to: number) => SOURCE8.slice(from, to).map((y) => y.q);
 
+// A single chronological trace distinguishes a mixed batch from two consecutive batches
+// even when both give the same questions, pins and responses.
+function callsFor(batches: string[][]): Call[] {
+  const evidence = new Map([...INCOMING20, ...ENDPOINT20, ...SOURCE8].map(({ q, resp }) => [q, stipulated(q, resp)]));
+  const trace: Call[] = [];
+  for (const batch of batches) {
+    // Incoming asks S for each role. The second batch asks H then P per new Ref,
+    // followed by S for each newly witnessed source.
+    const routes = batch.length === 4 ? "LR".repeat(2) : batch.length === 16 ? "ELRL".repeat(3) + "LRLR" : "ELRLLR";
+    assert.equal(routes.length, batch.length);
+    for (const kind of ["pins", "answer"] as const) {
+      batch.forEach((q, i) => trace.push({ route: routes[i]!, kind, arg: q }));
+    }
+    batch.forEach((q, i) => {
+      const { pin, z } = evidence.get(q)!;
+      for (const arg of [pin, sha(z)]) trace.push({ route: routes[i]!, kind: "lookup", arg });
+    });
+  }
+  return trace;
+}
+
 describe("§18 keep the read, change the target", () => {
   test("expected W: visits f,a,b,c,d; four source reads behind five uses; both index-2 hits to their stores; every count", () => {
     const x = lab();
@@ -696,11 +717,10 @@ describe("§18 keep the read, change the target", () => {
     published("Endpoint responses", endpointResponses(run).join(""));
     // At each visit: the incoming batch, then one batch of new endpoint demands followed by new source demands.
     // At f reads 0 and 1, at a read 2, at b none (reuse of 2), at c read 3, at d none.
-    assert.deepEqual(pinsAsked(x.log), [
-      ...inc(INCOMING20, "f"), ...end(0, 12), ...src(0, 4), ...inc(INCOMING20, "a"), ...end(12, 16), ...src(4, 6),
-      ...inc(INCOMING20, "b"), ...inc(INCOMING20, "c"), ...end(16, 20), ...src(6, 8), ...inc(INCOMING20, "d"),
-    ]);
-    assert.deepEqual(answersAsked(x.log), pinsAsked(x.log), "all pins of a batch, then all its answers, in the same order");
+    assert.deepEqual(x.log, callsFor([
+      inc(INCOMING20, "f"), [...end(0, 12), ...src(0, 4)], inc(INCOMING20, "a"), [...end(12, 16), ...src(4, 6)],
+      inc(INCOMING20, "b"), inc(INCOMING20, "c"), [...end(16, 20), ...src(6, 8)], inc(INCOMING20, "d"),
+    ]));
     // The evidence table, expected W column.
     const cw = meter.correct;
     assert.deepEqual([cw.traversal.questions, cw.endpoints.questions, cw.sources.questions], [20, 20, 8]);
@@ -711,6 +731,9 @@ describe("§18 keep the read, change the target", () => {
     assert.deepEqual([meter.candidates, meter.octets], [215, 60_823]);
     assert.deepEqual([cw.judgments, cw.rules.predicateRuns, cw.rules.hits], [5, 34, 9]);
     assert.equal(cw.rules.expressions.executed, 406);
+    // §16 plus 4×3 read entries, two sets of 5 bounds, 8×3 demand entries and one
+    // final row bound, 3 misses, 12 reverse row links and 5 uses in each direction.
+    assert.equal(cw.retained, 348 + 72);
     // The endpoint counts of §16 stay as they were.
     assert.deepEqual([cw.reads, cw.uses, cw.reuses, cw.failedReads, cw.blockedPairs, cw.blocked], [10, 20, 10, 0, 0, 0]);
     assert.deepEqual([cw.sources.pins, cw.sources.answers, cw.endpoints.pins, cw.traversal.pins], [8, 8, 20, 20]);
@@ -745,10 +768,10 @@ describe("§18 keep the read, change the target", () => {
     published("Causes with expected W0", outputsOf(run).causes);
     published("Decisions with expected W0", outputsOf(run).decisions);
     assert.ok(!askedAny(x.log, ...inc(INCOMING20, "a")), "no incoming question at a");
-    assert.deepEqual(pinsAsked(x.log), [
-      ...inc(INCOMING16, "f"), ...end(0, 12), ...src(0, 4), ...inc(INCOMING16, "b"), ...end(12, 16), ...src(4, 6),
-      ...inc(INCOMING16, "c"), ...end(16, 20), ...src(6, 8), ...inc(INCOMING16, "d"),
-    ]);
+    assert.deepEqual(x.log, callsFor([
+      inc(INCOMING16, "f"), [...end(0, 12), ...src(0, 4)], inc(INCOMING16, "b"), [...end(12, 16), ...src(4, 6)],
+      inc(INCOMING16, "c"), [...end(16, 20), ...src(6, 8)], inc(INCOMING16, "d"),
+    ]));
     const cw = meter.correct;
     assert.deepEqual([cw.traversal.questions, cw.endpoints.questions, cw.sources.questions, meter.demands], [16, 20, 8, 44]);
     assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.sourceReuses], [4, 4, 0]);
@@ -756,6 +779,7 @@ describe("§18 keep the read, change the target", () => {
     assert.deepEqual([meter.lookups, meter.verifications, meter.candidates, meter.octets], [88, 94, 198, 56_063]);
     assert.deepEqual([cw.judgments, cw.rules.predicateRuns, cw.rules.hits, cw.rules.expressions.executed], [4, 28, 8, 332]);
     assert.equal(checkSourceLinks(run), 12);
+    assert.equal(cw.retained, 314 + 70); // §16 W0 plus the same links except one use in each direction.
   });
 
   test("reverse S alone: read b,a,c,d; the uses of c become decisions 0,1 with P(X) = [1] then [0]", () => {
@@ -1084,6 +1108,8 @@ describe("rule shapes: a hidden site, a selection only inside pointer, no endpoi
     const cw = meter.correct;
     assert.deepEqual([meter.demands, meter.lookups, meter.verifications, meter.candidates, meter.octets], [40, 80, 86, 178, 50_090]);
     assert.deepEqual([cw.judgments, cw.rules.predicateRuns, cw.rules.expressions.executed], [5, 7, 192]);
+    // §16 W keeps 135 incoming/decision positions and 213 endpoint positions.
+    assert.equal(cw.retained, 348);
     assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.sources.questions, cw.preparations.preparations, cw.sourceUnions.calls], [0, 0, 0, 0, 0]);
   });
 
@@ -1264,14 +1290,18 @@ describe("limits", () => {
       throw e;
     }
   };
-  test("demands 48, candidates 215, octets 60,823 and steps 406", () => {
-    for (const [joint, n] of [["demands", 48], ["candidates", 215], ["octets", 60_823]] as const) {
-      assert.equal(go({ joint: { [joint]: n } }).out, "passed", `${joint} ${n}`);
-      assert.equal(go({ joint: { [joint]: n - 1 } }).out, "limit", `${joint} ${n - 1}`);
-    }
-    assert.equal(go({ rule: { ...RULE_LIMITS, steps: 406 } }).out, "passed");
-    assert.equal(go({ rule: { ...RULE_LIMITS, steps: 405 } }).out, "limit");
-  });
+  for (const [binding, rule, demands, candidates, octets, steps] of [
+    ["W", RULE_W, 48, 215, 60_823, 406], ["W0", RULE_W0, 44, 198, 56_063, 332],
+  ] as const) {
+    test(`expected ${binding} fits each total and stops one short`, () => {
+      for (const [joint, n] of [["demands", demands], ["candidates", candidates], ["octets", octets]] as const) {
+        assert.equal(go({ joint: { [joint]: n } }, rule).out, "passed", `${joint} ${n}`);
+        assert.equal(go({ joint: { [joint]: n - 1 } }, rule).out, "limit", `${joint} ${n - 1}`);
+      }
+      assert.equal(go({ rule: { ...RULE_LIMITS, steps } }, rule).out, "passed");
+      assert.equal(go({ rule: { ...RULE_LIMITS, steps: steps - 1 } }, rule).out, "limit");
+    });
+  }
 
   test("at f, 19 demands stop before any endpoint or source pin; 20 allow the whole second batch before the queue needs more", () => {
     const nineteen = go({ joint: { demands: 19 } });
@@ -1284,46 +1314,33 @@ describe("limits", () => {
   });
 
   test("one fraction allowance across an incoming delivery and a pointers delivery: each fits alone, the two together stop", () => {
-    // X(w) = 256^(w−1) has w magnitude octets; the reduced Number X(800)/(X(800) + 1) costs 800 × 800 = 640,000 units.
-    const Xw = (w: number) => 1n << BigInt(8 * (w - 1));
-    const T_SPEC: BodySpec = { pointers: [["finding", tg.text("t"), null]] };
-    const tt = sha(unhex(bodyHex(T_SPEC)));
-    const WIDE: BodySpec = { pointers: [["uses", tg.ref(tt), null], ["x", tg.num(Xw(800), Xw(800) + 1n), null]] };
-    const NARROW: BodySpec = { pointers: [["uses", tg.ref(tt), null]] };
+    // A reduced Number with 600 octets on each side costs 360,000 units. It occurs in
+    // each delivery of c's body and once more in the pointers response. Positions cost one each.
+    const x = 1n << BigInt(8 * 599);
+    const tt = sha(unhex(bodyHex({ pointers: [["finding", tg.text("t"), null]] })));
+    const wide = tg.num(x, x + 1n);
+    const body = unhex(bodyHex({ pointers: [["uses", tg.ref(tt), null], ["x", wide, null]] }));
+    const cc = sha(body);
     const V: Holdings = { source: "56", rev: "01", boundary: "01", holds: [], signs: {} };
-    /** V cites t by c's body; pointers(c) answers c's rows with c's body and any extra candidates. */
-    const store = (spec: BodySpec, extraAtPointers: Uint8Array[]) => {
-      const body = unhex(bodyHex(spec));
-      const cc = sha(body);
-      const s: Store = { pins: new Map(), held: new Map(), answers: new Map() };
-      offerFresh(s, qIn(V, "uses", tt), response(RT, POINTER_T, [row(roleKey("uses", tt), pointer(null, 0, cc, "uses", tg.ref(tt)))]), [body]);
-      offerFresh(s, qIn(V, "uses", cc), NEG_EMPTY, []);
-      const rows = spec.pointers.map(([role, tgt, ctx], pos) => ({ role, tgt, ctx, pos })).sort(pointerOrder)
-        .map((x) => row(refKey(cc), pointer(x.ctx, x.pos, cc, x.role, x.tgt)));
-      offerFresh(s, qPtr(V, cc), response(REF_KEY_T, POINTER_T, rows), [body, ...extraAtPointers]);
-      return s;
-    };
-    const runWith = (s: Store, rule: BoundRule) => {
-      const meter = new DemandsWork();
-      try {
-        const r = correctEndpoints(dOf(tt), rolesOf("uses"), rule, null, [column("V", V, s, [], { on: false })], [0], [0], [0], meter);
-        return { out: reason(r), fractions: meter.work.fractions };
-      } catch (e) {
-        if (e instanceof ExecutionLimit) return { out: "limit", fractions: meter.work.fractions };
-        throw e;
-      }
-    };
-    const noPointer = bindTo(plan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
+    const s: Store = { pins: new Map(), held: new Map(), answers: new Map() };
+    offerFresh(s, qIn(V, "uses", tt), response(RT, POINTER_T, [row(roleKey("uses", tt), pointer(null, 0, cc, "uses", tg.ref(tt)))]), [body]);
+    offerFresh(s, qIn(V, "uses", cc), NEG_EMPTY);
+    offerFresh(s, qPtr(V, cc), response(REF_KEY_T, POINTER_T, [
+      row(refKey(cc), pointer(null, 0, cc, "uses", tg.ref(tt))),
+      row(refKey(cc), pointer(null, 1, cc, "x", wide)),
+    ]), [body]);
+    const columns = [column("V", V, s, [], { on: false })];
+    const incoming = new DemandsWork();
+    const constant = bindTo(plan([[], "suppress"]));
+    ok(correctEndpoints(dOf(tt), rolesOf("uses"), constant, null, columns, [0], [0], [0], incoming));
+    assert.equal(incoming.work.fractions, 360_001);
+    // Ask the exact same pointers question in isolation, with the same committed answer.
+    const pointers = new DemandsWork();
+    assert.ok(acquire("strict", "pointers", dOf(cc), "indexed", null, columns, pointers).ok);
+    assert.equal(pointers.work.fractions, 720_002);
+    assert.ok(incoming.work.fractions + pointers.work.fractions > FRACTION_BUDGET);
     const anyPointer = bindTo(plan([[[Pt(lit(TRUE)), "suppress"]], "suppress"]));
-    // The incoming delivery alone: a rule without pointer never asks pointers(c).
-    const incomingAlone = runWith(store(WIDE, []), noPointer);
-    // The pointers delivery alone: c is narrow and the wide body travels only as an extra candidate of pointers(c).
-    const pointersAlone = runWith(store(NARROW, [unhex(bodyHex(WIDE))]), anyPointer);
-    // An unused candidate is decoded and compared but implies no row (04 §4): both runs pass.
-    assert.deepEqual([incomingAlone.out, pointersAlone.out], ["passed", "passed"]);
-    for (const r of [incomingAlone, pointersAlone]) assert.ok(r.fractions >= 640_000 && r.fractions <= FRACTION_BUDGET);
-    // Together: incoming at t delivers the wide c and pointers(c) delivers it again.
-    assert.equal(runWith(store(WIDE, []), anyPointer).out, "limit");
+    assert.throws(() => correctEndpoints(dOf(tt), rolesOf("uses"), anyPointer, null, columns, [0], [0], [0]), ExecutionLimit);
   });
 });
 

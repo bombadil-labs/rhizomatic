@@ -87,7 +87,7 @@ export class CorrectWork {
   get sourceUses() { return this.#sourceUses; }
   /** Of those, the uses that found an earlier source read of the call. */
   get sourceReuses() { return this.#sourceReuses; }
-  /** Source reads with at least one component response that failed individually, each once. */
+  /** Source reads with at least one component response that failed individually, counted once after the batch conflict check. */
   get failedSourceReads() { return this.#failedSourceReads; }
 
   /** The endpoint batches of 3.34 calls: questions, their octets, pins and answers. */
@@ -106,7 +106,7 @@ export class CorrectWork {
   get uses() { return this.#uses; }
   /** Of those, the uses that found an earlier read of the call. */
   get reuses() { return this.#reuses; }
-  /** Reads with at least one component response that failed individually, each once. */
+  /** Reads with at least one component response that failed individually, counted once after the batch conflict check. */
   get failedReads() { return this.#failedReads; }
   /** Witnessed pairs left undecided by a failed read or a visit blocked by matching, each once. */
   get blockedPairs() { return this.#blockedPairs; }
@@ -146,7 +146,8 @@ export class CorrectWork {
    * one reference per name, one size per demand, one entry per miss, demand count + 1 row bounds,
    * per pair its decisions row, P + 1 occurrence bounds and per decisions row its pair, per
    * occurrence its position, pair and O + 1 link bounds, two entries per link, one occurrence per
-   * received row. Under a bound rule also the rule and one judgment per pair.
+   * received row. Under a bound rule also the rule and one judgment per pair. For correctEndpoints
+   * include the endpoint and source indexes described in correct.ts, only for reads in this call.
    */
   get retained() { return this.#retained; }
 
