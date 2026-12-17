@@ -1,6 +1,6 @@
 # 3.30 · Which occurrences satisfied each test?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #322](https://github.com/bombadil-labs/rhizomatic/pull/322) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a second reader tell when
 two conditions need the same occurrence, distinguish a
 winning test from an equal fallback, and recover every

@@ -4155,3 +4155,42 @@ bindings. For b → f with "uses", six simple predicates
 spend 30 steps. The conjunction stops after the first
 operand for six steps. The outer tests spend 1 + 2 + 2 +
 6 + 3 steps, giving 50 in all.
+
+## 3.30 · Ordered tests on a supplied group landed
+
+[PR #322](https://github.com/bombadil-labs/rhizomatic/pull/322)
+landed at `c2c09f79`. Tree `bbd564b4` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49957845781)
+`fee0ee4d` against `4e4474d0`. At a → f one condition needs
+a single occurrence with both properties. It fails. The next
+condition accepts separate witnesses and wins with dispute.
+A reader can distinguish that winner from the same fallback
+and recover the witnesses in all seven lists.
+
+- Opus 5.5 built the checker, binding and judgment. The
+  19 named mutations failed their selected tests. Astra
+  found that a forged nested meter could survive until a
+  binding refusal and moved validation to construction.
+  Ten integration mutations failed by assertion. A separate
+  Python model matched 2,000 judgments and 28,096 links
+  per Node version.
+- Fable 5.2 alone reviewed the integrated head in fresh
+  context and recommended merge. A separate checker and
+  evaluator agreed on 12,000 rules and 21,634 judgments
+  per version. All 28 faults were caught, one by a thrown
+  Unimplemented. Astra and Fable each passed typecheck,
+  2,411 tests and 101 unchanged claims on Node 24.0.0
+  and 24.14.0. No peak heap measurement. Messages for
+  lowered test limits still quote the defaults.
+
+**Order.** The plan already tells us whether any test
+needs the matching group. Use that fact during exploration,
+even for a site hidden behind a winner. A failed incoming
+answer can block that group. A contradiction between
+individually valid answers cannot take their rows back.
+Check this distinction before introducing other slots.
+Carry one expression allowance across pairs or the cost
+bound for one pair would multiply by the graph size.
+Keep the endpoint fields with the work that resolves the
+pair type across all tests, ahead of source pointers and
+earlier rows. The Unit 3 exit stays the same.
