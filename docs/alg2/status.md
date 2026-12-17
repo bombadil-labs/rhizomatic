@@ -4092,3 +4092,47 @@ the first on supplied groups before connecting it to the
 shared queue. This keeps binding and evaluation costs
 visible before adding another reason to stop a branch.
 Keep the Unit 3 exit unchanged.
+
+## 3.30 · Design and agreement
+
+**Proposed for review.** [Test one supplied matching
+group](3-30-matching.md) against an ordered rule. Use
+[discovery §12](../../vectors/alg2/discovery.md#12-must-the-same-occurrence-satisfy-both-conditions).
+In a → f three authored positions give six contributions.
+Two satisfy the role test and a third supplies the context.
+A reader who needs both on one occurrence must put both
+conditions inside one matching form. Keep the position of
+each form in each test, even for repeated syntax.
+
+- Astra rebuilt f and a from chapter 02 and encoded the
+  pair and three predicate environments from chapter 05
+  in Python. The pair needs 119 octets. The environments
+  need 260, 260 and 264. The last adds two octets for the
+  longer role and two for the context. All four round trips
+  through the landed decoder and encoder preserved the bytes.
+- Enumerating two Boolean properties on one through four
+  occurrences gives 4 + 16 + 64 + 256 groups. Comparing
+  a row scan with intersection of the two position sets
+  gave the same winners. In 220 groups the first test
+  wins, in 64 only separate witnesses work and in 56
+  the unconditional third choice wins.
+- The predicates have 41 expression nodes, counting
+  repeated appearances. The outer trees have 17 including
+  the seven matching leaves. On three pointers the six
+  simple predicates spend 90 steps. The conjunction spends
+  18 plus five for each occurrence of the wanted role.
+  The outer trees spend 14. With the three bindings that
+  gives 132, 127 and 122. Astra ran the ordinary expressions
+  with literal Booleans in place of matching after running
+  each predicate separately on Node 24.0.0 and 24.14.0.
+  All three traces agreed. This checks the examples only.
+  Rule scope, sharing and limits still need a build.
+
+**Boundary.** Let the caller supply the checked group in
+position order. No intermediate Set of Pointer is needed.
+Preserve the distinction between a group's index and an
+authored position. Compile once and bind once before
+visiting pairs. A static indication that the rule needs
+the group will let the next slice decide when a failed
+sibling prevents further requests. Keep that part and
+the shared budget across visits for the next review.

@@ -789,3 +789,93 @@ Set as in §10. Restore under suppress already appears there.
 | Two roles | ignore | survivors | 76 | `7db8d023bc5a5265aca3c875f54e2fd42e105363c0e55aa0fc17533c2990cb1a` |
 | Two roles | ignore | causes | 110 | `49af04a1f3befeed61328e680be1946ed6f5fe2fd5c36947e9e23160bf29fdc4` |
 | Two roles | ignore | decisions | 233 | `768360f2cf6d8df6481ef4ee7f8c83a54b7c09b700f4506e30116dbd5d023a2a` |
+
+## 12. Must the same occurrence satisfy both conditions?
+
+Take a → f from [the two roles in §8](#two-roles-and-two-paths).
+There are six contributions to this pair, from three
+occurrences. Evaluate a predicate once per occurrence.
+
+| Group index | Authored position | Role | Context | (Demand, local row) |
+|---:|---:|---|---|---|
+| 0 | 0 | uses | None | (2,0), (3,0) |
+| 1 | 1 | uses | None | (2,1), (3,1) |
+| 2 | 2 | quotes | Some("c") | (0,0), (1,1) |
+
+Position 3 targets an Occurrence. It is outside this group.
+The pair has source a and target f. The inner environment
+has fields p and pair, with p the complete Pointer of the
+given occurrence. Hash each as a standalone [chapter 05
+value](../../spec/alg2/05-typed-bytes.md).
+
+| Input | Octets | SHA-256 |
+|---|---:|---|
+| Pair | 119 | `97afa0702d359d84ae53c8ff62f285b70d43ddff6fc2f15516a954c40d291662` |
+| Environment 0 | 260 | `693c16da755b42bb3de05dff0e61243b0c3a6f919f5b2f92836aaeb125eeef21` |
+| Environment 1 | 260 | `dc4de7524af4301af5fd7f159d9e450d848a76478a54a4287390834341b8c9dc` |
+| Environment 2 | 264 | `28e7333d6439091bce6d36dddbcaae0ad57da30d24c6d76037b2da1b2ffbea0f` |
+
+### A rule with seven matching tests inside five conditions
+
+Declare one Text value parameter wanted. Write U for
+p.role = wanted, C for p.context = Some("c") and Q for
+p.role = "quotes". Use a literal Option for Some("c").
+Write M for [matching](../../spec/alg2/11-program-bytes.md#4-correction-rules).
+In the outer expression source names the source field
+of the current row. Take dispute as fallback.
+
+The last column gives the satisfying group indices for
+**each** M from left to right with wanted = "uses".
+
+| Test | Condition | Disposition | Outcome | Witness lists |
+|---:|---|---|---|---|
+| 0 | M(U and C) | ignore | false | [] |
+| 1 | M(U) and M(C) | dispute | true | [0,1], [2] |
+| 2 | true or M(Q) | suppress | true | [2] |
+| 3 | if false then M(U) else source = a | ignore | true | [0,1] |
+| 4 | M(U) or M(U) | suppress | true | [0,1], [0,1] |
+
+No single occurrence supplies both witnesses of test 1.
+Test 1 wins, even though the fallback would also dispute.
+Test 2 has a witness in the skipped operand. Test 3 has
+two in an untaken arm. Both occurrences of M in test 4
+keep their own evidence. Reversing the slot changes the
+contribution numbers and preserves all these judgments.
+
+- Bind "quotes". All five tests pass. Each of the seven
+  lists is [2]. Test 0 wins and ignores the pair.
+- Bind "absent". Only tests 2 and 3 pass. Only M(C) in
+  test 1 and M(Q) in test 2 have witnesses, each [2].
+  Test 2 wins and suppresses the pair.
+- Return to "uses" and test b → f. Its sole occurrence
+  quotes with no context. Only test 2 passes. Its M(Q)
+  has [0] and all six other lists are empty.
+- With "uses" on a → f keep only test 0. The fallback
+  disputes with no winning test. Keep no tests at all
+  and the same fallback acts with no matching results.
+
+### Gaps, scope and skipped branches
+
+Use [§5](#5-ignore-one-edge-and-follow-another-from-the-same-source).
+The first group, n → d, has position 0 and one draft
+witness at index 0. The second, n → e, has position 1
+and no draft witness. In the replacement number the new
+pointer 5. The group at e now has positions 1 and 5.
+Its only draft witness, at index 1, leads to position 5.
+The test at d still has just one witness. With k in the
+last case of §5 both tests on n → e fail and k → e
+passes only the source test.
+
+On a → f under "uses", take one condition false and M(C).
+It fails with witness [2]. Replace it with not M(C).
+It still fails with [2]. In a case on None(Text) put
+true in the None arm and M(C) in the Some arm. The test
+passes with [2]. In the predicate itself replace C by a
+case on p.context returning false on None and comparing
+the bound Text to "c" on Some. Keep the same witness.
+
+Bind x in that outer Some arm. Using local x inside M
+or binding x again in its predicate gives invalid-program,
+even here. Use a distinct inner name and read x only in
+the outer Some arm outside M. This passes checking.
+The same inner name may be used at disjoint sites.
