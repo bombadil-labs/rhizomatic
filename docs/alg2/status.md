@@ -5779,3 +5779,56 @@ A history prefix here costs 39 octets. The two M to D
 comparisons each charge 39 + 39 + 4, so 164 fits and
 163 stops. Explicit batch permissions remain open for
 the later work on batch reads. Neither handoff uses them.
+
+## 3.43 · Checking what a child may learn landed
+
+[PR #335](https://github.com/bombadil-labs/rhizomatic/pull/335)
+landed at `b9f656b6` on `1b2d1ad9`. Tree `26ee6928`
+matches the reviewed head `f10c35ca`.
+[CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50121425883).
+Only private TypeScript source and tests changed.
+
+- Opus 5.5 built `e3b77775` and reported 29 named
+  faults caught. Even when only the root runs, the
+  caller must permit every disclosure in the declared
+  tree. Unchanged child slots share a list and imply
+  i at i. Inspection expands those positions on request.
+- Astra found that reading the trust choice could
+  overwrite the earlier authority or shrink its buffer
+  to zero. Own the first field before reading the next.
+  A run selecting original alone also counted eight
+  executed mappings instead of zero. All three assertions
+  failed before `f10c35ca` and passed after it.
+- Astra used the signed fixtures with a separate model
+  on Node 24.14.0. For each catalog order a parent slot
+  can contain A, M, D, both A and M, or both A and D
+  in that order of inheritance. The two uses of each
+  slot give 1² + 2² + 1² + 5² + 3² = 40 choices.
+  Both slots and both orders give 3,200 runs. All 64,000
+  decisions, parent positions, request orders, entries,
+  misses and output bytes agreed. Selecting original
+  alone and rotating the denied site gave 3,200 refusals
+  without a store call.
+- Fable 5.2 alone recommended merge in fresh context.
+  A separate encoder reproduced §11 and a binder agreed
+  on 23,000 generated cases with empty keys. Of 28 review
+  mutations 26 failed, one was equivalent and forcing
+  history escaped. Fable checked that the actual runner
+  passes history and times 0, 7 and −1 correctly. Add a
+  signed validity case on this entry in the next build.
+  The outer items of a restriction are read before its
+  nested lists. The checked lists are the ones used.
+  Reviewer and builder share a model family. Astra and
+  Fable confirmed typecheck, 3,310 tests and the unchanged
+  101 claims on Node 24.0.0 and 24.14.0. Peak heap at the
+  ceilings remains unmeasured.
+
+**Order after 3.43.** The two handoff programs share the
+same inputs and declared permissions. Only the threshold
+differs. Test expand, join and the count summary in one
+run with an explicit choice among the verified mappings.
+This isolates the measurement test and the count from
+the later question of which mapping corrections stand.
+The next build must leave the real correction instruction
+at its local stop. Keep both original runs and the
+[Unit 3 exit](../../ALG2.md#unit-3) unchanged.

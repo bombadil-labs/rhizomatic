@@ -1,6 +1,6 @@
 # 3.43 · What may a child learn?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #335](https://github.com/bombadil-labs/rhizomatic/pull/335) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Check declared
 access before running a pinned program. Which parent
 component authorized a narrower read? Can the child learn
