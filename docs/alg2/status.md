@@ -4035,3 +4035,15 @@ stops the run after b. Astra also re-encoded the two-role
 graph with context added at position 0 of a. Four copies of
 that body grow by one octet each and two rows by two each.
 The new Refs move a → f from decision 2 to 4 under dispute.
+
+**Correction to the §11 table.** Opus found two transposed
+positions in the dispute column at `378e647d`. Astra copied
+them incorrectly and the design review missed the swap.
+Under [01 §1](../../spec/alg2/01-values.md#1-types-and-comparison)
+both records start with dispute, true and c. Compare their
+targets. b starts with 57 hex and a with 6f, so c → b goes
+at row 3 and c → a at 4. Astra encoded both orders independently.
+Both occupy 469 octets. The correct order reproduces the
+published SHA-256 beginning `7e8877a4`. The transposition
+gives `9fa40b16`. Correct just the two cells. The contract,
+digests, other links and agreed build scope stand.
