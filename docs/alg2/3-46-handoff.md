@@ -1,6 +1,6 @@
 # 3.46 · Run One and Two through the withdrawal
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #338](https://github.com/bombadil-labs/rhizomatic/pull/338) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the original
 4,311-octet programs with their pinned policy. Why does
 One keep its verdict while Two loses it? Why do the same

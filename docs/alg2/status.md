@@ -6159,3 +6159,54 @@ including 17 when the reader has judged n → b. Keep
 the rule's two passes in order even on a deferred form.
 After landing, reconsider when to run the two-tool exit
 case in light of the dependencies it actually needs.
+
+## 3.46 · The original handoff programs landed
+
+[PR #338](https://github.com/bombadil-labs/rhizomatic/pull/338)
+landed at `2bfebdca` on `34994460`. Tree `71b82858` equals
+reviewed head `d8ebfd69`. Only private TypeScript source and
+tests changed. Both [original roots](../../vectors/alg2/program-bytes.md#13-which-withdrawal-changed-the-alert)
+now run from their bytes with the pinned policy. At Withdraw
+both find a standing. One alerts and Two rejects the count at 28.
+At Restore m suppresses n. The suppressed n still has a decision
+against b, now ineffective. Without archive answer 17 a reader
+can judge the pair yet cannot establish that n stands. Both
+roots refuse at 24.
+
+- Opus 5.5 built `e9641d95` and reported all 29 named faults
+  caught after repairing the argument reuse test. Four probes
+  used approximate faults or downstream failures. Astra put
+  supplied and computed steps through one executor and used the
+  direct incoming demand index to avoid copying every name.
+  A matching hit and a source hit can both say zero yet lead
+  to different authored positions. The new test follows both.
+- Astra's separate schedule model used the signed fixtures and
+  result encoders. A first draft assigned the report read to
+  engineering. The handoff puts it in the lab. Across 400 runs
+  the corrected model agreed on the 12 successes, 256 logical
+  uses with links in both directions, 248 single omissions and
+  140 multiple omissions. Of the 388 refusals, 232 came at 24.
+  Four targeted mutations each failed its named test by assertion.
+- Fable 5.2 in fresh context approved `d8ebfd69`. Opus and Fable
+  share a model family. Fable compared programs with supplied
+  steps and reported agreement. The reported outcome counts
+  do not sum to the stated sample size. Of 42 faults, three
+  survived the handoff tests. Pin the sum of unequal slot widths,
+  known seeds with computed roles and the entry link count on
+  a mixed run when testing the next program.
+- Astra and Fable each ran typecheck, 3,613 tests and 101 claims
+  on Node 24.0.0 and 24.14.0. Astra checked byte equality of
+  claim output (`1a248a8d…6433d`).
+  [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50170039841).
+  Peak heap at the ceilings remains unmeasured.
+
+**Order after 3.46.** Try the [two-tool case](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary)
+next. Earlier [supplied rows](../../vectors/alg2/relations.md#two-tools-on-supplied-rows)
+settled which keys match. The program can now discover the
+mapping and source rows, check the curator and judge withdrawals
+at both stages. No grant relation is needed in either rule.
+Bring collect into programs here. A requested empty group and
+the producer positions behind each distinct answer matter more
+in this case than the ordering of alternatives. Keep the program
+grant forms and ordered reducers on the route. This changes
+the order only. Both exit examples and the later preview bar stand.
