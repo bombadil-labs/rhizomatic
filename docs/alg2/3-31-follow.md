@@ -1,6 +1,6 @@
 # 3.31 · Which answers let the reader follow a correction?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can another reader explain
 why two bindings that both remove f ask different questions,
 trace a witness to every contributing store and tell when
@@ -29,16 +29,19 @@ with the handoff, receipts and coverage cases of 3.29.
 2. Use the same whole Ref queue, demand numbering, checks,
    visit reservations and three passes as 3.29. At each t
    finish every incoming request for the listed roles and
-   components. A reached identity conflict may stop the
-   call there. Otherwise group the rows of **individually
-   valid** responses by source n in first encounter order.
+   components. As in 3.29, stop on a reached identity
+   conflict before counting a blocked visit, grouping,
+   sorting or judging at this target. Otherwise group the
+   rows of **individually valid** responses by source n
+   in first encounter order.
    Only actual rows supply occurrences. Within (n,t) take
    one Pointer per distinct authored position, in numeric
    order. Keep every contributing (demand, local row).
 3. If the checked plan contains matching anywhere, every
    incoming request at **this t** must pass individually.
    Even one failed request means no judgment and no new
-   edge from this visit. Keep all encounters for identity.
+   edge from this visit. Count one blocked visit even
+   when no rows arrived. Keep all encounters for identity.
    Continue with every queued target. A missing proof,
    commitment mismatch or missing response can block a
    group even where a copy or a witness is already present.
@@ -77,8 +80,11 @@ the occurrence with all its links. From every received
 row go back to that decision and index. Keep these paths
 for ignored and ineffective decisions and occurrences that
 satisfied no predicate. Distinguish an empty rule from a
-test that lost. Require direct access without another
-evaluation, sort, search of the graph or callback.
+test that lost. For 3.29 constant calls return null for
+the bound rule and for the judgment at any valid decision
+row. Bad positions still throw RangeError. Require direct
+access without another evaluation, sort, search of the
+graph or callback.
 
 Share traversal, grouping, sorting, checking, judgment and
 link construction with the landed helpers. Borrow Pointer
@@ -87,9 +93,11 @@ of all Pointers, re-decoding, second fraction charge or
 copy of a whole response per occurrence. Read the rule's
 static requirements once. Never copy its declarations,
 bindings or syntax per pair. Use one position sort per
-pair at most. Preserve the 3.29 work bounds outside
-evaluation. Include temporary position maps, open link
-lists and sort storage in the report.
+pair at most. Sort eligible groups before judging.
+Keep the 3.29 constant call's sort after the traversal
+passes, with its original counts on refusal. Preserve
+the 3.29 work bounds outside evaluation. Include temporary
+position maps, open link lists and sort storage in the report.
 
 Keep 3.29's limits and shared ValueWork. Give all pairs
 in one instruction **one** 3.30 allowance each for steps,
@@ -123,8 +131,10 @@ outside the meters, including Text and wide integer work.
 
 2. Run every §13 loss and conflict with real and symbolic
    addresses in both slot orders. Check the exact reached
-   questions and count judgments even on refusal. Repeat
-   the first withheld answer with a wrong digest, then
+   questions and count judgments even on refusal. With
+   no edit at f and the symbolic conflict at a, P makes
+   two judgments at f and none at a. Repeat the first
+   withheld answer with a wrong digest, then
    with a lost observation proof. Split the conflicting
    notes between a failed request at f and a later request
    at a. Check P against H. In separate runs withhold
@@ -132,7 +142,10 @@ outside the meters, including Text and wide integer work.
    P still reaches a and H cannot. Require zero standing
    calls on refusal here. Check §7's matching None case and the
    same loss at Withdraw question 16 with the file evidence.
-   An incoming miss at 17 still needs its actual answer.
+   Separately withhold only response 17 at Withdraw
+   under that matching rule with the seeds of §11. All
+   six requests run. Count one blocked visit at n even
+   though neither store supplies a row. Require incomplete.
 3. Give c different dispositions at a and b as in §13.
    Repeat with c seeded too. Apply the §5 matching rule
    and its source test with k. Repeat the two-role graph

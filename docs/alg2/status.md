@@ -4197,7 +4197,7 @@ earlier rows. The Unit 3 exit stays the same.
 
 ## 3.31 · Design and agreement
 
-**Proposed for review.** [Follow corrections under a bound
+**Agreed.** [Follow corrections under a bound
 rule](3-31-follow.md) with [discovery §13](../../vectors/alg2/discovery.md#13-which-answers-let-the-reader-follow-a-correction).
 The same seed falls under both bindings. Switching wanted
 to "quotes" removes the visit to a, its four questions and
@@ -4229,3 +4229,25 @@ keeps every occurrence and all six links.
   at least one store and a use from either, giving
   3 × 2 × 15. T needs both properties at one position.
   These counts concern reach before consistency.
+
+**Design review.** Fable 5.2 alone reviewed `751798cc`
+against `c2c09f79` in a fresh context. Fable agreed to the
+roadmap, Unit 3 order and 3.31 as the sole next build.
+A separate encoder and evaluator reproduced all eight
+§13 digests, the three §8 digests, visits, links, winners,
+work totals and the four reach counts over 375 deliveries.
+
+A disposable prototype on Node 24.14.0 matched the loss
+and conflict cases in both slot orders. It confirmed the
+step, comparison and arithmetic boundaries and kept 16,381
+links for 10,921 hits with the third name. Six changes to
+the rules for exploration changed the expected results.
+The prototype used node:crypto for signatures with a
+stand-in for curve point checks. Its assertions also passed
+on 24.0.0. It omitted standing, sealed inspection and host
+misuse checks. Fable did not run the full suite.
+
+The brief takes up all four notes. Count a blocked visit
+even without rows. On a known conflict stop before judging
+that visit. Return null for rule and judgment on constant
+calls and preserve their sort counts on refusal.
