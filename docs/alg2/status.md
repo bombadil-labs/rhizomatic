@@ -5048,3 +5048,48 @@ the three uses list or first. Move the pinned runs
 ahead of ordered reducers. Prove the request schedule
 and first failing instruction across calls sooner.
 Keep the remaining forms and the Unit 3 exit unchanged.
+
+## 3.38 · Proposed tests on source pointers and earlier rows
+
+[The brief](3-38-correlate.md) joins one pointer and
+one earlier row before testing either as a witness.
+In [discovery §6](../../vectors/alg2/discovery.md#6-a-grant-must-fit-one-withdrawal)
+a scope pointer for u cannot borrow v's time interval.
+A grant in force on the asserted date still leaves open
+when the reader first had evidence of the withdrawal.
+
+[Discovery §20](../../vectors/alg2/discovery.md#20-which-pointer-and-grant-work-together)
+distinguishes grant rows, pointer positions and store
+copies. Four hits support an ineffective suppression.
+Keeping just one grant or just one pointer can leave
+two hits in different ways. A pair of numbers addresses
+one hit. The ordinary site list gives just the source
+indices with hits. Keep the complete combinations and
+each lookup separately. That lets a reader distinguish
+an empty source, a key that missed and a group that
+failed the predicate.
+
+Astra derived the seven digests with a Python encoder
+and standing model. Varying every subset of the seven
+grants and both keys gives 256 cases per role. The seed
+survives 112 with "uses" and 48 with "quotes". The main
+case has 20 combinations. Of these, 14 reach target
+equality, 12 reach role equality and eight or four reach
+membership. The predicate costs 20 × 8 + 14 × 8 + 12 × 6
+plus five per membership. Add 40 steps for E, 21 for F
+and five outer leaves. The index takes 19 comparisons
+to build and 25 to probe. The one lookup for None
+takes three comparisons at one component each. All
+others cost two each. This gives 85 components before
+the predicates.
+
+Astra used a disposable export on Node 24.0.0 and
+24.14.0. A landed pointer test following every pair
+took 28 demands, 56 lookups and verifications, 125
+candidates and 35,911 octets. Evaluating the two keys
+and predicate separately on these signed inputs gave
+the four input digests, all hits and 445 or 425 steps
+before the five leaves. This probe rebuilt environments
+and compared key bytes. The combined session must still
+demonstrate typed comparison, sharing, work limits and
+the two paths back to the evidence.

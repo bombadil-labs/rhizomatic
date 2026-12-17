@@ -1805,3 +1805,145 @@ judgments. In the third case no proof question is asked.
 The replacement requires both proof answers even when
 a grant is missing. A disagreement between individually
 valid answers leaves the path open.
+
+## 20. Which pointer and grant work together?
+
+Use the [two roles and two paths](#two-roles-and-two-paths)
+with f as seed, [the three slots](#16-which-endpoint-requests-survive-a-blocked-path)
+and [the source reads of §18](#keep-the-read-change-the-target).
+Bind "grants" to [G of §19](#19-which-earlier-rows-support-this-decision),
+"K" to Key K and "role" to Text "uses". Keep both incoming
+roles even when changing that parameter.
+
+Suppress on a single [correlate form](../../spec/alg2/11-program-bytes.md#4-correction-rules)
+over ["grants"]. Fall back to dispute. Write one field
+selection for each dot. E sees the named record {p,pair},
+F sees the grant itself and the predicate sees {g,p,pair}.
+
+    E = extract(6, p.target)
+    F = some(row.target)
+    predicate =
+      and(eq(g.ref, pair.source),
+        and(eq(g.target, pair.target),
+          and(eq(p.role, param("role")),
+              member(param("K"), g.sourceSigners))))
+
+The key type is Option(Ref). A pointer to an Occurrence
+gives None. It does not look up the Ref of the assertion
+containing that occurrence. No header or proof is requested.
+
+### Two witnesses at each of two positions
+
+In this table i is the row in the source union, j the row
+in G. A letter in the key column means Some of its Ref.
+Brackets in the last two columns list positions in G.
+Each j in the final column gives one hit (i,j).
+
+| Pair | Source read | i | Authored position | Key | Group | Hits at i |
+|---|---:|---:|---:|---|---|---|
+| a → f | 0 | 0 | 0 | f | [1,2,3,4] | [3,4] |
+| a → f | 0 | 1 | 1 | f | [1,2,3,4] | [3,4] |
+| a → f | 0 | 2 | 3 | None | [] | [] |
+| a → f | 0 | 3 | 2 | f | [1,2,3,4] | [] |
+| b → f | 1 | 0 | 0 | f | [1,2,3,4] | [] |
+| c → a | 2 | 0 | 0 | a | [6] | [6] |
+| c → a | 2 | 1 | 1 | b | [5] | [] |
+| c → b | 2 | 0 | 0 | a | [6] | [] |
+| c → b | 2 | 1 | 1 | b | [5] | [] |
+| d → c | 3 | 0 | 0 | c | [] | [] |
+
+At a → f keep (0,3), (0,4), (1,3) and (1,4).
+Each pointer comes from both L and R. Each of these
+four hits therefore leads to two stores. The duplicate
+copies add no hits. At c → b the first pointer finds
+grant 6 but it names a. The second finds grant 5 for b
+but it lacks K. At d → c keep the key even on a miss.
+
+Both suppressions, the three disputes and their effects
+give [§19's three outputs](#19-which-earlier-rows-support-this-decision).
+The four hits at a → f explain an ineffective decision.
+Reverse S. Visit f,b,a,c,d and read sources b,a,c,d.
+Keep both uses of c, now at b first. Each hit still leads
+to the same grants and components under the new numbering.
+
+Rebind "role" to "quotes". The only hits are (3,3) and
+(3,4) at a → f. Source demands 0 and 1 both supply
+local row 3. Authored position 2 also appears in incoming
+demands 0 and 1 at local rows 0 and 1. Both corrections
+from c dispute. Now a stands and its suppression of f
+acts. No seed survives. Decisions rows in encounter
+order are 4,0,3,2,1. All requests and groups stay fixed.
+
+Use standalone [typed values](../../spec/alg2/05-typed-bytes.md)
+with fields in name order. Use the original S order.
+For F concatenate one key per G row in order, including
+row 0. For E and its inputs concatenate in the ten-row
+table order. For predicate inputs use that order then
+increasing j within the group, including rejects. The
+parameters are separate from each environment. All four
+concatenations agree between the two bindings.
+
+| Value | Octets | SHA-256 |
+|---|---:|---|
+| Seven F keys | 469 | `a2781b1e471b10d4fb484594f875d3e0e6b88670e7d4970d4d8a20d972438f3c` |
+| Ten E keys | 636 | `6578b0d5cb8edbc58a52596aadc6b4b685fc60a14656bc7c78adb86d2316a7f3` |
+| Ten E inputs | 2607 | `2ee66c3bc66c2ed1e72c8167047666931002f21a40af34d6d3c5b82e3dbbc170` |
+| Twenty predicate inputs | 8220 | `813a09c1595bb3b93561a63928f483c98973631f98f5d698e3c9fbc5a0bf6a0e` |
+| Quotes survivors | 41 | `9e33819608f6e29b2504c5bb86cc5da9daac19758760cab103b1aff04c7bec6b` |
+| Quotes causes | 428 | `68fb34810c64f828a79d44e22204d526e8d21d65cbf30d93879eb76097cc9c49` |
+| Quotes decisions | 470 | `f94c9d9e93e27d5dab4cbf16759283527fdcbc8e8bc2d4729f1fcc37dc788272` |
+
+### One grant, one pointer or one copy fewer
+
+Start each variation from "uses".
+
+- Remove grant 3. The former grant 4 moves to 3.
+  Keep (0,3) and (1,3) at a → f. All outputs stay fixed.
+- Instead give both stores complete new answers for
+  pointers(a) omitting only position 0. In the local
+  judgment before consistency checking, source positions
+  are now 1,3,2. Hits are (0,3) and (0,4). With only L
+  omitting it, all four original hits remain. Both
+  variations eventually refuse incomplete because each
+  omission contradicts a body. Use fresh evidence and
+  tokens for changed answers throughout.
+- With G empty still ask all eight source questions.
+  All ten keys miss. All five disputes act as in §11.
+- With only quotes in the incoming roles, still bind
+  "role" to "uses". Only a → f and b → f are candidates.
+  The four hits at a → f still suppress f. Neither uses
+  pointer belongs to the incoming group.
+
+### Which failure hides the conflict?
+
+Keep the original G and "uses". Place the [two notes](#a-conflict-behind-an-omission)
+only at R's incoming quotes request at c. Start each
+change afresh. Withhold a response with its commitment
+still present. In both S orders require identity-conflict
+under symbolic comparison exactly when c is visited.
+
+| Change | Visit c | Real addresses |
+|---|---|---|
+| Withhold L's incoming quotes at f | yes | incomplete |
+| Same, add a last test matching(literal false) to ignore | no | incomplete |
+| Withhold R's empty pointers(c) | no | incomplete |
+| Same, also seed c | yes | incomplete |
+| L changes qualification only at pointers(c) to 2 | yes | incomplete |
+
+Both pairs from c share the failed read. A failed
+incoming sibling at f still leaves both pairs there
+witnessed by R. Even when the added matching test
+blocks judgment, still ask about the pointers of a
+and b.
+
+Finally seed a alone. Ignore on the same correlate form,
+otherwise suppress. With full answers c → a is ignored,
+so no request reaches the notes and the run succeeds.
+Let L commit to omitting only position 0 at pointers(c).
+The sole remaining row points to b. Its grant cannot
+authorize c → a. Now c is visited and the symbolic
+conflict wins over the omission. The same holds for a
+committed empty answer from L. Withhold R's empty
+answer instead, keeping L's original answer. The
+pair is blocked and c is never visited. All three
+changes refuse incomplete with real addresses.
