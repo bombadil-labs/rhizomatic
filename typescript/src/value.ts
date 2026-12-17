@@ -2553,25 +2553,54 @@ export const MAX_ARITHMETIC_UNITS = 1_048_576;
 /** The same allowance under its 3.12 name. Products share it with the other three tags. */
 export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
-/** A program owns this allowance separately from the meter, which can span nested runs. */
+/**
+ * A program owns these allowances separately from the meter, which can span nested runs: its
+ * executed expression occurrences and, for expand, join and summarize together
+ * (docs/alg2/3-44-threshold.md, "Work and storage"), the expanded result nodes of every completed
+ * instruction across all instances.
+ */
 interface ProgramOccurrences {
   readonly limit: number;
   remaining: number;
+  readonly nodeLimit: number;
+  nodes: number;
 }
 
 /** Keep the shared step count private. No caller-supplied object is read while evaluating a node. */
-export function programEvaluator(meter: ExpressionWork, limit: number) {
+export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit: number) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
-  const budget = { limit, remaining: limit };
+  if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
+  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit };
   return {
     get remaining() { return budget.remaining; },
+    /** The result nodes left for expand, join and summarize in this run. */
+    get nodes() { return budget.nodes; },
     argument: (x: CheckedExpression, bindings: readonly Binding[]) =>
       runProgramExpression(x, undefined, bindings, meter, budget),
     operation: (op: CheckedOperation, bindings: readonly Binding[]) =>
       runProgramOperation(op, bindings, meter, budget),
     values: (v: CheckedValues, bindings: readonly Binding[]) =>
       runProgramValues(v, bindings, meter, budget),
+    summary: (s: CheckedSummary, bindings: readonly Binding[]) =>
+      runProgramSummary(s, bindings, meter, budget),
   };
+}
+
+/**
+ * The size ceiling of one expand, join or summarize in a program: the smaller of the operation's
+ * own 65,536 nodes and what the run has left. Elsewhere the operation's own ceiling alone.
+ */
+function nodeCeiling(program: ProgramOccurrences | undefined): number {
+  return program === undefined ? MAX_NODES : Math.min(MAX_NODES, program.nodes);
+}
+
+/** Stop before any output exists when the total passes the ceiling. Distinct messages keep the two limits apart. */
+function sizeLimit(total: number, ceiling: number, program: ProgramOccurrences | undefined): void {
+  if (total <= ceiling) return;
+  if (program !== undefined && ceiling < MAX_NODES) {
+    throw new ExecutionLimit(`a run exceeds ${program.nodeLimit} result nodes of expand, join and summarize`);
+  }
+  throw new ExecutionLimit(`a result set exceeds ${MAX_NODES} expanded nodes`);
 }
 
 /** The remaining arithmetic units of one public run. */
@@ -2588,10 +2617,12 @@ function freshArithmetic(program?: ProgramOccurrences): ArithmeticBudget {
 interface RunBudget extends ArithmeticBudget {
   steps: number;
   components: number;
+  /** The result size ceiling of an expand, join or summarize: see nodeCeiling. */
+  readonly ceiling: number;
 }
 
-function freshBudget(program?: ProgramOccurrences): RunBudget {
-  return { program, steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS };
+function freshBudget(program?: ProgramOccurrences, ceiling = MAX_NODES): RunBudget {
+  return { program, steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS, ceiling };
 }
 
 interface Env {
@@ -3170,6 +3201,12 @@ export class ProgramType {
     return new ProgramType(programTypeToken, openValues(values).result);
   }
 
+  static ofSummary(summary: CheckedSummary): ProgramType {
+    const type = openSummary(summary).result;
+    resultLimit(typeNodes(type) + 1); // Even the empty result needs its Set node.
+    return new ProgramType(programTypeToken, type);
+  }
+
   static ofOperation(operation: CheckedOperation): ProgramType {
     const type = openOperation(operation).result;
     resultLimit(typeNodes(type) + 1); // Even the empty result needs its Set node.
@@ -3663,9 +3700,12 @@ function runProgramOperation(
   const params = placeBindings(vm, meter, op.decls, supplied, values);
   if (params === undefined) return refused;
   const input = params[op.at] as readonly P[];
+  // Only join and expand of a program draw on the run's shared result allowance.
+  const shared = program !== undefined && (op.kind === "join" || op.kind === "expand") ? program : undefined;
+  const ceiling = nodeCeiling(shared);
   // The Set itself needs a payload node, even when there are no rows to add.
-  resultLimit(typeNodes(op.result) + 1);
-  const budget = freshBudget(program);
+  sizeLimit(typeNodes(op.result) + 1, ceiling, shared);
+  const budget = freshBudget(program, ceiling);
   let ran: Produced;
   if (op.right !== undefined) {
     const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
@@ -3677,6 +3717,8 @@ function runProgramOperation(
     const execute = op.kind === "where" ? where : op.kind === "expand" ? expand : project;
     ran = execute(op, params, input, meter, budget);
   }
+  // Charged only once the instruction completes; a stop above leaves the allowance unchanged.
+  if (shared !== undefined) shared.nodes -= ran.resultNodes;
   return {
     ok: true,
     run: makeRun(Object.freeze({ ...ran, op, operation, values: Object.freeze(values), input })),
@@ -3918,7 +3960,7 @@ function join(
     if (g < 0) continue;
     const size = k.starts[g + 1]! - k.starts[g]!;
     total += size * (1 + payloadNodes(leftTy, left[i]!)) + weights[g]!;
-    resultLimit(total);
+    sizeLimit(total, budget.ceiling, budget.program);
     count += size;
     hits.push(i);
   }
@@ -4057,7 +4099,7 @@ function expand(op: Op, params: readonly P[], input: readonly P[], xm: Expressio
     const c = k === OPTION ? (s === NONE ? 0 : 1) : (s as readonly P[]).length;
     if (c === 0) continue;
     total += c * (1 + payloadNodes(rowTy, input[i]!) + d) + (payloadNodes(selection, s) - 1);
-    resultLimit(total);
+    sizeLimit(total, budget.ceiling, budget.program);
     count += c;
     if (c > longest) longest = c;
   }
@@ -4443,6 +4485,8 @@ const checkedSummary = Symbol("checked summary");
 
 /** The other reducer tags of 11 §3. Their checks are outside this slice. */
 const OTHER_REDUCERS = ["list", "first"] as const;
+/** The known reducer tags a program stops on (docs/alg2/3-44-threshold.md). */
+const PROGRAM_DEFERRED_REDUCERS = ["collect", "list", "first", "sum", "mean"] as const;
 
 /** The reducer tags a summary checks and runs. */
 export type ReducerTag = "count" | "sum" | "mean" | "collect";
@@ -4589,9 +4633,58 @@ export function checkSummary(
   meter: ExpressionWork = new ExpressionWork(),
 ): CheckSummaryResult {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  return checkSummaryIn(item, parameters, meter, undefined);
+}
+
+/**
+ * checkSummary for one summarize instruction of a program (docs/alg2/3-44-threshold.md, "Check the
+ * whole program"). As for checkProgramOperation, the caller has replaced K and A by declared
+ * relations of its own, the program's resolvers and whole namespace apply, and a binder must avoid
+ * every local name. Only count runs here: on reaching the tag of a known deferred reducer (collect,
+ * list, first, sum or mean) the check stops with Unimplemented before reading its operands, so
+ * before the names are compared.
+ */
+export function checkProgramSummary(
+  item: unknown,
+  parameters: readonly ProgramDeclaration[],
+  context: ProgramContext,
+  meter: ExpressionWork,
+): CheckSummaryResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  return checkSummaryIn(item, parameters, meter, openContext(context));
+}
+
+/** A checked summary's result type as a shared program type: the result Set needs its payload node even when empty. */
+export function summaryProgramType(summary: CheckedSummary): ProgramType {
+  return ProgramType.ofSummary(summary);
+}
+
+/** The distinct value parameter names a checked summary reads, in Text order: E's and each term's. */
+export function summaryParameters(summary: CheckedSummary, meter: ExpressionWork): string[] {
+  const summ = openSummary(summary);
+  const seen = new Uint8Array(summ.decls.names.length);
+  const stack: Node[] = [summ.root];
+  for (const t of summ.terms) if (t !== undefined) stack.push(t);
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    ExpressionWork.lookup(meter);
+    if (n.op === X_PARAM) seen[n.at] = 1;
+    for (const k of n.kids) stack.push(k);
+  }
+  const out: string[] = [];
+  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(summ.decls.names[i]!);
+  return out;
+}
+
+function checkSummaryIn(
+  item: unknown,
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
+  meter: ExpressionWork,
+  context: ProgramState | undefined,
+): CheckSummaryResult {
   const b = new Build(ExpressionWork.valueMeter(meter));
   try {
-    const decls = declarations(b, meter, parameters);
+    const decls = declarations(b, meter, parameters, context !== undefined);
     ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
     if (!Array.isArray(item)) throw new Invalid();
     const length: number = item.length;
@@ -4615,9 +4708,11 @@ export function checkSummary(
     if (compareText(b.m, kr.names[0]!, "key") !== 0) throw new Invalid();
     const key = kr.types[0]!;
     const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls);
+    c.context = context;
     const root = compile(c, item[3], 1);
     if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
-    const { names: reducers, tags, terms, numeric, collects, ordinals } = reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4]);
+    const { names: reducers, tags, terms, numeric, collects, ordinals } =
+      reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4], context !== undefined);
     const { names, keyAt, slots } = resultNames(c, reducers);
     const types: Ty[] = new Array(names.length);
     types[keyAt] = key;
@@ -4668,6 +4763,7 @@ function reducerEntries(
   c: Compile,
   domainNodes: number,
   input: unknown,
+  program: boolean,
 ): {
   names: readonly string[];
   tags: readonly ReducerTag[];
@@ -4698,6 +4794,10 @@ function reducerEntries(
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = reducer[0];
     ordinals[i] = -1;
+    // A program runs count alone (docs/alg2/3-44-threshold.md): stop at any other known tag before its operands.
+    if (program && tag !== "count" && typeof tag === "string" && (PROGRAM_DEFERRED_REDUCERS as readonly string[]).includes(tag)) {
+      throw new Unimplemented(`the ${tag} reducer is not implemented in a program`);
+    }
     if (tag === "count") {
       if (length !== 1) throw new Invalid();
       terms[i] = undefined;
@@ -4960,6 +5060,20 @@ export function runSummary(
   bindings: readonly Binding[],
   meter: ExpressionWork = new ExpressionWork(),
 ): RunSummaryResult {
+  return runProgramSummary(summary, bindings, meter, undefined);
+}
+
+/**
+ * runSummary in a program: every evaluated expression counts against the run's occurrences and the
+ * result against the run's shared result nodes of expand, join and summarize, checked at the same
+ * points as the operation's own 65,536 nodes. The allowance is charged only on completion.
+ */
+function runProgramSummary(
+  summary: CheckedSummary,
+  bindings: readonly Binding[],
+  meter: ExpressionWork,
+  program: ProgramOccurrences | undefined,
+): RunSummaryResult {
   const summ = openSummary(summary);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const vm = ExpressionWork.valueMeter(meter);
@@ -4976,9 +5090,10 @@ export function runSummary(
   const q = summ.numeric;
   const m = domain.length;
   // The full result type, K's stored payload and r payload nodes per row. Before E runs.
+  const ceiling = nodeCeiling(program);
   let total = typeNodes(summ.result) + payloadNodes(domainTy, domain) + m * r;
-  resultLimit(total);
-  const budget = freshBudget();
+  sizeLimit(total, ceiling, program);
+  const budget = freshBudget(program, ceiling);
   const keyTy = summ.key;
   const inputKeys: P[] = [];
   for (let i = 0; i < input.length; i += 1) inputKeys.push(evaluate(rowEnv(params, input[i]!, meter, budget), summ.root));
@@ -5004,7 +5119,7 @@ export function runSummary(
   }
   // Every sum and mean of a nonempty request is a Some holding one Number. Before any V runs.
   total += nonempty * q;
-  resultLimit(total);
+  sizeLimit(total, ceiling, program);
   // The index into each collect field, after the minimum size has bounded m × r.
   const c = summ.collects;
   const fields: (ElementLinks | undefined)[] = new Array(m * c).fill(undefined);
@@ -5039,7 +5154,7 @@ export function runSummary(
           continue;
         }
         // The minimum size already holds this field's Set node.
-        const collected = collect(vm, params, input, sorted, from, to, term, meter, budget, total);
+        const collected = collect(vm, params, input, sorted, from, to, term, meter, budget, total, ceiling, program);
         total = collected.total;
         row[summ.slots[d]!] = collected.set;
         nodes += collected.size;
@@ -5078,6 +5193,7 @@ export function runSummary(
     ExpressionWork.summary(meter);
   }
   const { payload, result } = resultSet(summ.result, output, total);
+  if (program !== undefined) program.nodes -= total;
   return {
     ok: true,
     run: makeSummaryRun(Object.freeze({
@@ -5124,6 +5240,8 @@ function collect(
   meter: ExpressionWork,
   budget: RunBudget,
   total: number,
+  ceiling: number,
+  program: ProgramOccurrences | undefined,
 ): { set: readonly P[]; size: number; links: ElementLinks; total: number } {
   const of = term.ty;
   const g = to - from;
@@ -5140,7 +5258,7 @@ function collect(
     if (elements.length > 0 && element(vm, of, elements[elements.length - 1]!, v, budget) === 0) continue;
     const n = payloadNodes(of, v);
     total += n;
-    resultLimit(total);
+    sizeLimit(total, ceiling, program);
     size += n;
     elements.push(v);
     starts.push(t);
@@ -6640,6 +6758,7 @@ function ruleBudget(limits: unknown): RunBudget {
     steps: lowered(l.steps, MAX_OPERATION_STEPS),
     components: lowered(l.components, MAX_OPERATION_COMPONENTS),
     units: lowered(l.units, MAX_ARITHMETIC_UNITS),
+    ceiling: MAX_NODES,
   };
 }
 
