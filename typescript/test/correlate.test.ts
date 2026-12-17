@@ -1451,6 +1451,16 @@ describe("misuse and inspection", () => {
     assert.throws(() => checkRule([[[COR(E20, F20, lit(TRUE), op), "ignore"]], "dispute"], DECLS), (e) => e === boom);
   });
 
+  test("a later test finds both grants on the last source row after an earlier site misses", () => {
+    const p = plan([[[Pt(lit(FALSE)), "ignore"], [CORR20, "suppress"]], "dispute"]);
+    const af = supplied("a>f");
+    const j = judgeWithSource(bindAll(p, "quotes"), af.pair, af.group, sourceOf("a"));
+    assert.equal(inspectJudgment(j).winner, 1);
+    assert.deepEqual(judgmentSite(j, 0, 0).witnesses, []);
+    assert.deepEqual(judgmentSite(j, 1, 0).witnesses, [3]);
+    assert.deepEqual(judgmentCorrelate(j, 1, 0)!.combinations, [[3, 3], [3, 4]]);
+  });
+
   test("forged handles, bad positions, wrong kinds and fresh inspection copies", () => {
     const af = supplied("a>f");
     const j = judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"));

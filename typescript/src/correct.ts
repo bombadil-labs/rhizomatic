@@ -95,8 +95,7 @@
 // entries per pair, R + 1 use bounds and two entries per use, and the column names and slots.
 //
 // correctEndpoints also takes rules with pointer or correlate sites (docs/alg2/3-36-acquire-pointers.md,
-// 3-38-correlate.md). Under
-// such a rule, hidden sites included, every witnessed pair (n, t) finds or reserves the one strict
+// 3-38-correlate.md). Even for a hidden site, every witnessed pair (n, t) finds or reserves the strict
 // pointers(n) read in S of its exact source n, one use per pair whatever its sites, roles or
 // prospects, after its endpoint fields. Source reads are numbered on first use; read i owns |S|
 // source demands, numbered separately from zero, concatenated read by read. The new source demands
@@ -106,8 +105,8 @@
 // prepared input exactly as kept here. A passed run also keeps, by source read, its Ref, prepared
 // input, union and demand range; by source demand its read, size and the union row of each received
 // row; the completed source misses; by decisions row its source read or null; and by source read
-// every use as a decisions row in pair encounter order. Earlier calls and rules without pointer
-// have no source reads or uses.
+// every use as a decisions row in pair encounter order. Earlier calls and rules with neither
+// pointer nor correlate have no source reads or uses.
 //
 // Work of source reads, beyond 3.34's: the source batches on CorrectWork.sources, the unions on
 // CorrectWork.sourceUnions, preparations on CorrectWork.preparations, and source demands, reads,
@@ -849,7 +848,7 @@ export function correctionReadUses(run: Correction, read: number): CorrectionRea
 export interface CorrectionSourceFields {
   /** The source demands, numbered separately from the incoming and endpoint ones: follow one with demandAt. */
   readonly demands: Demands;
-  /** Distinct pointers(n) reads in S, numbered on first use; none for a rule without pointer. */
+  /** Distinct pointers(n) reads in S, numbered on first use; none unless a site needs source rows. */
   readonly reads: number;
   /** Source uses of decided pairs: one per decisions row under a rule with a pointer or correlate site. */
   readonly uses: number;
@@ -947,8 +946,8 @@ export function correctionSourceUses(run: Correction, read: number): number[] {
 }
 
 /**
- * The source read of a decisions row, or null when unused: a rule without pointer or an earlier
- * entry point. Its judgment retains that read's prepared input.
+ * The source read of a decisions row, or null if no site needs source rows.
+ * Its judgment retains that read's prepared input.
  */
 export function correctionSource(run: Correction, decision: number): number | null {
   const s = open(run);

@@ -2008,8 +2008,8 @@ class Compile {
   inPredicate = false;
   /** The option binders active outside the current predicate: not readable there, and reserved. */
   reserved: readonly string[] = [];
-  /** In a correction rule, the current row of either predicate: {p Pointer, pair} with the
-   * rule's resolved pair type (docs/alg2/3-32-endpoints.md). */
+  /** Matching and pointer predicates and the correlate key E see {p Pointer, pair}
+   * with the rule's resolved pair type (docs/alg2/3-32-endpoints.md). */
   env: Ty | undefined = undefined;
   /** In a correction rule, the resolved pair type: the current row of an exists site's key E. */
   pair: Ty | undefined = undefined;
@@ -5789,7 +5789,8 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
  * each matching or pointer predicate Bool on {p Pointer, pair}; for exists, E on the pair, F on a
  * row of its relation with exactly E's type, and the predicate Bool on {g, pair}
  * (docs/alg2/3-37-earlier-rows.md); for correlate, E on {p, pair}, F the same and the predicate Bool
- * on {g, p, pair} (docs/alg2/3-38-correlate.md). No syntax is read twice. One allowance per rule of MAX_EXPRESSION_OCCURRENCES occurrences,
+ * on {g, p, pair} (docs/alg2/3-38-correlate.md). No syntax is read twice.
+ * One allowance per rule of MAX_EXPRESSION_OCCURRENCES occurrences,
  * MAX_DECLARATION_NODES declaration nodes and MAX_CHECK_VISITS structural visits. Internal row types
  * draw on none. Each form counts one level and each of its expressions begins at the next level,
  * under MAX_EXPRESSION_LEVELS from each E at one. The relation operand of exists or correlate is no
@@ -6309,8 +6310,8 @@ interface Judged {
 }
 
 /**
- * The index of one exists site in one rule session (docs/alg2/3-37-earlier-rows.md, "Run and
- * explain", items 2 and 3): the borrowed rows of its bound relation G in typed order, the key F of
+ * The index of one exists or correlate site in one rule session
+ * (docs/alg2/3-37-earlier-rows.md, "Run and explain", items 2 and 3) holds the borrowed rows of its bound relation G in typed order, the key F of
  * each row in the same order, and the stable grouping of 3.6 over those keys. Group i holds the G
  * positions sorted[starts[i]..starts[i + 1]) in ascending order. Built once, on the site's first
  * visit in the session, and shared by every later pair and visit of that session. A standalone
@@ -6892,9 +6893,11 @@ export function judgmentCorrelate(judgment: RuleJudgment, test: number, site: nu
   const plan = j.bound.plan;
   const x = at(at(plan.sites, test), site);
   if (x.kind !== CORRELATE_SITE) return null;
-  const found = j.exists[plan.base[test]! + site] as CorrelateFound;
+  const flat = plan.base[test]! + site;
+  const found = j.exists[flat] as CorrelateFound;
   const combinations: [number, number][] = [];
-  for (let i = 0; i + 1 < found.starts.length; i += 1) {
+  // The stored witnesses skip every miss and every group with no hits.
+  for (const i of j.hits[flat]!) {
     for (let y = found.starts[i]!; y < found.starts[i + 1]!; y += 1) combinations.push([i, found.positions[y]!]);
   }
   return {
@@ -7590,8 +7593,8 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
 
 /**
  * One correction instruction that acquires source pointers during discovery
- * (docs/alg2/3-36-acquire-pointers.md): any genuine bound rule, with or without pointer or endpoint
- * sites. The rule handle is checked first, then the limits. `pointers` and `matching` are the two
+ * (docs/alg2/3-36-acquire-pointers.md) accepts any bound rule, including correlate sites.
+ * The rule handle is checked first, then the limits. `pointers` and `matching` are the two
  * independent requirement flags of the checked plan, hidden sites included. One private allowance
  * of steps, comparison components and arithmetic units covers every judgment of the call. Supply
  * a prepared pointers(pair.source) input to `judge` exactly when `pointers` holds.

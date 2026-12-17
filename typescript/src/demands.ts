@@ -266,7 +266,7 @@ export interface SealedEndpoints {
   readonly reads: readonly EndpointRead[];
   /** By decided pair in encounter order, four entries: each field's read in name order, or -1. */
   readonly fields: Int32Array;
-  /** The pointers(n) reads in S of 3.36, empty for a rule without pointer. */
+  /** The pointers(n) reads in S of 3.36, empty unless a pointer or correlate site requires it. */
   readonly sources: SealedSources;
 }
 
@@ -275,7 +275,7 @@ export interface SealedSources {
   /** The source demands in source demand order: read i owns first_i..first_i + width_i. */
   readonly demands: Demands;
   readonly reads: readonly SourceRead[];
-  /** By decided pair in encounter order, its source read. Empty for a rule without pointer. */
+  /** By decided pair in encounter order, its source read. Empty unless a pointer or correlate site requires it. */
   readonly uses: Int32Array;
 }
 
@@ -303,7 +303,7 @@ export function compareFollow(seeds: unknown, roles: unknown, rule: unknown, at:
 
 /**
  * The same with explicit columns and the slots S, H and P (docs/alg2/3-34-acquire-endpoints.md).
- * The rule handle first; then the endpoint reads and, under a rule with a pointer site, the
+ * The rule handle first; then the endpoint reads and, under a rule with a pointer or correlate site, the
  * pointers(n) reads in S of every witnessed pair (docs/alg2/3-36-acquire-pointers.md) share one
  * comparison with the incoming demands. Only a passed run seals its three Demands, incoming,
  * endpoint and source.

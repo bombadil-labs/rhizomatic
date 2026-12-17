@@ -1288,12 +1288,12 @@ export interface SourceRead {
   prepared: SourcePointers | null;
 }
 
-/** The source state of a passed correction with endpoints (3.36): empty for a rule without pointer. */
+/** The source state of a passed correction with endpoints (3.36): empty unless a pointer or correlate site requires it. */
 export interface SourceRun {
   /** Every source demand in source demand order. */
   readonly positions: readonly Position[];
   readonly reads: readonly SourceRead[];
-  /** By decided pair in encounter order, the source read it used, or -1 for a rule without pointer. */
+  /** By decided pair in encounter order, its source read. Empty if no site needs one. */
   readonly uses: Int32Array;
 }
 
