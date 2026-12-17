@@ -29,7 +29,7 @@ import {
   runAcquisition, runCorrect, runDiscover, runDiscoverParts, runImplied, runJoint, runSequence,
   type CorrectionPair, type Fallback, type Joint, type Position,
 } from "./internal/decisions.ts";
-import { DemandsWork, type Demand, type Limits } from "./internal/demands.ts";
+import { DemandsWork, type Demand } from "./internal/demands.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";
@@ -258,9 +258,8 @@ export type CorrectionComparison =
  * (docs/alg2/3-29-constant.md). Only a passed closure becomes a genuine Demands, every position a
  * strict demand. Standing is judged by the caller.
  */
-export function compareCorrection(seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, meter: DemandsWork,
-  limits?: Limits): CorrectionComparison {
-  const run = runCorrect(seeds, roles, fallback, at, slot, meter, null, limits);
+export function compareCorrection(seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
+  const run = runCorrect(seeds, roles, fallback, at, slot, meter);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];

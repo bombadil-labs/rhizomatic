@@ -54,7 +54,7 @@ export class CorrectWork {
   get refusals() { return this.#refusals; }
   /**
    * Positions retained by successful runs beside the Demands and the Standing: one Ref per visit,
-   * one ordinal per name, one size per demand, one entry per miss, demand count + 1 row bounds,
+   * one reference per name, one size per demand, one entry per miss, demand count + 1 row bounds,
    * per pair its decisions row, P + 1 occurrence bounds and per decisions row its pair, per
    * occurrence its position, pair and O + 1 link bounds, two entries per link, one occurrence per
    * received row.

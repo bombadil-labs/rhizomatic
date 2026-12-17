@@ -9,12 +9,6 @@
 // derived by hand from the §11 tables and chapter 08 §§3–6 in the comments beside each check. Each
 // callback is keyed: it accepts exactly the listed inputs, throws on anything else, records its
 // route and exact argument, and stops any faulty traversal by a finite guard.
-//
-// One derivation disagrees with a published table: under dispute, discovery §11 "Six links to one
-// decision" gives c → a row 3 and c → b row 4. The sort rule of 08 §6 (decisions by disposition,
-// effective, source, target) puts c → b first, since b (57…) precedes a (6f…), as the suppress
-// column of the same table does. The published decisions digest for dispute, 7e8877…, is the hand
-// encoding of b→f, d→c, a→f, c→b, c→a, and not of the table's order. The tests follow the digest.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -22,7 +16,7 @@ import type { Column, StrictAnswer } from "../src/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import {
   correct, correctionDemand, correctionDemandOf, correctionMisses, correctionOccurrences, correctionRow, correctionStanding,
-  correctionVisit, correctWithin, inspectCorrection, isCorrection, type Correction, type CorrectionResult, type Fallback,
+  correctionVisit, inspectCorrection, isCorrection, type Correction, type CorrectionResult, type Fallback,
 } from "../src/correct.ts";
 import { demandAt, demandCount, DemandsWork } from "../src/demands.ts";
 import { runCorrect } from "../src/internal/decisions.ts";
@@ -653,7 +647,7 @@ const SUPPRESS2 = {
   causes: causesHex([[b, [], []], [d, [], []], [a, [], []], [f, [b, a], []], [c, [d], []]]),
   decisions: decisionsHex([[c, b, "suppress", false], [c, a, "suppress", false], [b, f, "suppress", true], [d, c, "suppress", true], [a, f, "suppress", true]]),
 };
-// Dispute: all five act; by source b, d, a, c and for c by target b before a (see the file comment).
+// Dispute: all five act; by source b, d, a, c and for c by target b before a.
 const DISPUTE2 = {
   survivors: survivorsHex([f]),
   // Causes: d empty; then f {b,a}, c {d}, then b {c} before a {c} by target.
@@ -683,9 +677,9 @@ describe("§11 six links to one decision", () => {
     published("Two roles dispute survivors", IGNORE2.survivors);
     published("Two roles ignore causes", IGNORE2.causes);
     published("Two roles ignore decisions", IGNORE2.decisions);
-    // The table's own dispute column (c → a row 3, c → b row 4) encodes to another digest.
-    const tableOrder = decisionsHex([[b, f, "dispute", true], [d, c, "dispute", true], [a, f, "dispute", true], [c, a, "dispute", true], [c, b, "dispute", true]]);
-    assert.notEqual(sha(tableOrder), PUBLISHED["Two roles dispute decisions"]![1]);
+    // Interchanging the two targets of c leaves the length unchanged but breaks the commitment.
+    const transposed = decisionsHex([[b, f, "dispute", true], [d, c, "dispute", true], [a, f, "dispute", true], [c, a, "dispute", true], [c, b, "dispute", true]]);
+    assert.notEqual(sha(transposed), PUBLISHED["Two roles dispute decisions"]![1]);
   });
 
   for (const rule of ["suppress", "dispute"] as const) {
@@ -1131,6 +1125,29 @@ describe("checks, host shapes and ownership", () => {
     assert.deepEqual(inspectCorrection(run).names, ["L", "R"]);
   });
 
+  test("the correction owns its counts and shares the fraction allowance with standing", () => {
+    const meter = new DemandsWork();
+    const before = meter.discover.toJSON();
+    const run = ok(correct(dOf(f), ROLES2(), "dispute", null, twoPaths().slot, meter));
+    assert.equal(meter.correct.standing.values, meter.value);
+    assert.deepEqual(meter.discover.toJSON(), before);
+    // Five visits, two names, twenty sizes, thirteen misses, twenty-one row bounds.
+    // Five pairs (both directions and bounds), seven occurrences (positions, pairs and
+    // bounds) and ten links (both coordinates and a reverse index).
+    assert.equal(meter.correct.retained, 5 + 2 + 20 + 13 + 21 + 16 + 22 + 30);
+    assert.deepEqual(correctionDemandOf(run, -0), { visit: 0, role: 0, component: 0, rows: 1 });
+    assert.deepEqual(correctionDemand(run, -0, -0, -0), { demand: 0, rows: 1 });
+  });
+
+  test("an ignored pair under a failed demand leaves no public run", () => {
+    const w = handoff("withdraw", (stores) => stores.A.answers.set(clean(Q16), () => ({ response: null, candidates: [] })));
+    const meter = new DemandsWork();
+    assert.deepEqual(correct(DAB(), NEGATES(), "ignore", null, w.MA, meter), { ok: false, reason: "incomplete" });
+    assert.deepEqual([meter.correct.pairs, meter.correct.followed, meter.correct.refusals, meter.correct.retained], [1, 0, 1, 0]);
+    assert.equal(meter.correct.standing.calls, 0);
+    assert.equal(meter.correct.traversal.rowChecks, 0);
+  });
+
   test("nested and repeated calls on one meter keep their own state and limits; thrown errors propagate unchanged", () => {
     const meter = new DemandsWork();
     let inner: CorrectionResult | null = null;
@@ -1187,7 +1204,7 @@ describe("checks, host shapes and ownership", () => {
 const limited = (rule: Fallback, limits: Partial<typeof LIMITS>, seeds = DAB) => {
   const w = handoff("withdraw");
   try {
-    return { r: reason(correctWithin(seeds(), NEGATES(), rule, null, w.MA, new DemandsWork(), { ...LIMITS, ...limits })), log: w.log };
+    return { r: outcome(runCorrect(seeds(), NEGATES(), rule, null, w.MA, new DemandsWork(), null, { ...LIMITS, ...limits })), log: w.log };
   } catch (e) {
     if (!(e instanceof ExecutionLimit)) throw e;
     return { r: "limit", log: w.log };
@@ -1299,25 +1316,6 @@ describe("result size", () => {
     const x = correctionOccurrences(run3, rowOf(three.u1));
     assert.deepEqual(x[7]!.links.map((l) => [l.demand, l.row]), [[0, 7], [2, 7]]);
     assert.equal(bytesOf(inspectStanding(f3.standing).decisions), bytesOf(inspectStanding(fld.standing).decisions));
-  });
-});
-
-// ---------------------------------------------------------------------------------------------
-// Costs, for the report
-
-describe("costs", () => {
-  test("the counters of Withdraw, Restore and the two-role case under each rule", (t) => {
-    for (const rule of ALL_RULES) {
-      for (const [label, go] of [
-        ["Withdraw", (mm: DemandsWork) => correct(DAB(), NEGATES(), rule, null, handoff("withdraw").MA, mm)],
-        ["Restore", (mm: DemandsWork) => correct(DAB(), NEGATES(), rule, null, handoff("restore").MA, mm)],
-        ["two roles", (mm: DemandsWork) => correct(dOf(f), ROLES2(), rule, null, twoPaths().slot, mm)],
-      ] as const) {
-        const mm = new DemandsWork();
-        ok(go(mm));
-        t.diagnostic(`${label} ${rule}: correct ${JSON.stringify(mm.correct)} joint ${JSON.stringify({ demands: mm.demands, candidates: mm.candidates, octets: mm.octets, lookups: mm.lookups, verifications: mm.verifications, hashes: mm.hashes, fractions: mm.work.fractions })}`);
-      }
-    }
   });
 });
 
@@ -1441,7 +1439,7 @@ describe("named faults", () => {
     const at = (demands: number) => {
       const w = handoff("restore");
       try {
-        return { r: reason(correctWithin(DAB(), NEGATES(), "suppress", null, w.MA, new DemandsWork(), { ...LIMITS, demands })), log: w.log };
+        return { r: outcome(runCorrect(DAB(), NEGATES(), "suppress", null, w.MA, new DemandsWork(), null, { ...LIMITS, demands })), log: w.log };
       } catch (e) {
         if (!(e instanceof ExecutionLimit)) throw e;
         return { r: "limit", log: w.log };

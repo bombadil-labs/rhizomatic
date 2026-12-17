@@ -50,9 +50,7 @@ import type { Column } from "./internal/acquire.ts";
 import { CorrectWork } from "./internal/correct-work.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { responseValue } from "./internal/decisions.ts";
-import type { Limits } from "./internal/demands.ts";
-import { LIMITS as STANDING_LIMITS, type StandingLimits } from "./internal/standing.ts";
-import { standingDecision, standingWithin, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";
+import { standingDecision, standing, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";
 import { setSize, type Value } from "./value.ts";
 import type { Contribution } from "./discover.ts";
 
@@ -167,6 +165,8 @@ export function isCorrection(x: unknown): x is Correction {
   }
 }
 
+const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
+
 /** Corrects D under a constant fallback (see the module comment). */
 export function correct(
   candidates: Value,
@@ -176,26 +176,7 @@ export function correct(
   slot: readonly Column[],
   meter: DemandsWork = new DemandsWork(),
 ): CorrectionResult {
-  return correctWithin(candidates, roles, fallback, at, slot, meter);
-}
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
-
-/**
- * The same call under limits that can only be lowered, for private tests: the 3.20 totals of the
- * traversal and the 3.28 pair and output limits of the standing step.
- */
-export function correctWithin(
-  candidates: unknown,
-  roles: unknown,
-  fallback: unknown,
-  at: unknown,
-  slot: unknown,
-  meter: DemandsWork,
-  limits?: Limits,
-  standingLimits: StandingLimits = STANDING_LIMITS,
-): CorrectionResult {
-  const compared = compareCorrection(candidates, roles, fallback, at, slot, meter, limits);
+  const compared = compareCorrection(candidates, roles, fallback, at, slot, meter);
   if (!compared.ok) return compared;
   const k = compared.correction;
   const cw = DemandsWork.correctMeter(meter);
@@ -258,12 +239,12 @@ export function correctWithin(
   const lookup = (target: Uint8Array): readonly DecidedPair[] => {
     CorrectWork.groups(cw, 1);
     const g = groups.get(latin1(target));
-    if (g !== undefined) return g.slice();
+    if (g !== undefined) return g;
     // Without roles nothing is visited and every reached target is a member of D with no pairs.
     if (r === 0) return [];
     throw new Error("standing reached a Ref that the traversal never visited");
   };
-  const judged = standingWithin(k.seeds, lookup, CorrectWork.standingMeter(cw), standingLimits);
+  const judged = standing(k.seeds, lookup, CorrectWork.standingMeter(cw));
   if (!judged.ok) {
     if (judged.reason !== "cycle") throw new Error("complete local groups cannot be missing");
     CorrectWork.refuse(cw);
@@ -287,7 +268,7 @@ export function correctWithin(
   CorrectWork.joined(cw, P);
 
   const v = k.visits.length;
-  // Per visit a Ref; per name an ordinal; per demand a size; misses; row bounds; per pair its row,
+  // Per visit a Ref; per component a name reference; per demand a size; misses; row bounds; per pair its row,
   // its bounds and per row its pair; per occurrence its position, pair and bounds; two per link and
   // one occurrence per received row.
   CorrectWork.retain(cw, v + c + count + missCount + (count + 1) + P + (P + 1) + P + O + O + (O + 1) + 2 * L + L);
@@ -305,7 +286,7 @@ function position(x: unknown, length: number, what: string): number {
   if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) {
     throw new RangeError(`${what} must be an integer within the run`);
   }
-  return x;
+  return x === 0 ? 0 : x;
 }
 
 /** The retained inputs and handles. No returned array changes the run. */

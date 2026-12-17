@@ -809,8 +809,23 @@ export function runDiscover(
 ): DiscoveryRun | { readonly outcome: "passed" } {
   const bounds = boundsOf(limits);
   const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds));
-  const { r, c, totals } = plan;
   const x = traverseOf(plan, meter, label);
+  const result = walkWhole(plan, x, explore);
+  if (label !== null && result.outcome === "passed") return { outcome: "passed" };
+  return result;
+}
+
+/**
+ * Whole discovery and constant corrections ask the same incoming questions at each visit.
+ * Only the treatment of individually valid rows differs. Keep the comparison, reservations
+ * and single implied-row check together. This private step never seals its visits.
+ */
+function walkWhole(
+  plan: ReturnType<typeof prepareDiscovery>,
+  x: Traverse,
+  onRows: (x: Traverse, positions: readonly Position[], frontier: Frontier, visit: number) => void,
+): DiscoveryRun {
+  const { r, c, totals } = plan;
   const { dw } = x;
   const vw = ResponseWork.valueMeter(x.rw);
   const refuse = (outcome: Failure) => {
@@ -842,15 +857,13 @@ export function runDiscover(
     if (outcome === "incomplete") failed = true;
 
     // Each individually valid response in demand order, each row in typed order.
-    explore(x, positions, frontier);
+    onRows(x, positions, frontier, visits.length - 1);
   }
   if (failed || x.comparison.disagreement) return refuse("incomplete");
 
   // 3.21 once over the whole closure, before any result is assembled.
   if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
 
-  // Never return handles from a symbolic experiment.
-  if (label !== null) return { outcome: "passed" };
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
 }
 
@@ -1107,55 +1120,24 @@ export function runCorrect(
     (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
   const cw = DemandsWork.correctMeter(meter);
   CorrectWork.call(cw);
-  const { r, c, totals } = plan;
-  const x = traverseOf(plan, meter, label);
-  const { dw } = x;
-  const vw = ResponseWork.valueMeter(x.rw);
-  const refuse = (outcome: Failure) => {
-    DiscoverWork.refuse(dw);
-    CorrectWork.refuse(cw);
-    return { outcome };
-  };
-
-  // Zero roles or zero seeds: no visits and no requests. D is the reached set.
-  const visits: DiscoveryVisit[] = [];
   const pairs: OpenPair[] = [];
-  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
-    totals.demands(r * c);
-    DiscoverWork.reserve(dw, r * c);
-  }, dw);
-  let failed = false;
-  for (let t = frontier.next(); t !== null; t = frontier.next()) {
-    DiscoverWork.visit(dw);
-    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, vw), vw);
-    if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
-    const batch = newBatch();
-    buildBatch(x, binding, r, batch);
-    const positions = askBatch(x, batch);
-    const i = visits.length;
-    visits.push(Object.freeze({ ref: t, positions: Object.freeze(positions) }));
-
-    // A known identity conflict may stop the run at the end of its visit.
-    const outcome = x.comparison.outcome(positions);
-    if (outcome === "identity-conflict") return refuse(outcome);
-    if (outcome === "incomplete") failed = true;
-
-    // Each individually valid response in demand order, each row in its own order.
-    decidePairs(x, cw, i, i * r * c, positions, frontier, rule, pairs);
+  const x = traverseOf(plan, meter, label);
+  const result = walkWhole(plan, x, (step, positions, frontier, visit) => {
+    decidePairs(step, cw, visit, visit * plan.r * plan.c, positions, frontier, rule, pairs);
+  });
+  if (result.outcome !== "passed") {
+    CorrectWork.refuse(cw);
+    return result;
   }
-  if (failed || x.comparison.disagreement) return refuse("incomplete");
-
-  // 3.21 once across all demands together, skipped for none.
-  if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
+  if (label !== null) return { outcome: "passed" };
 
   // The positions of each pair in increasing order, by one counted merge sort per pair.
   const done: CorrectionPair[] = pairs.map((p) => {
-    const sorted = sortPositions(p.found, dw);
+    const sorted = sortPositions(p.found, x.dw);
     return Object.freeze({
       visit: p.visit, source: p.source, positions: Object.freeze(sorted),
       links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
     });
   });
-  if (label !== null) return { outcome: "passed" };
-  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: Object.freeze(visits), pairs: Object.freeze(done) };
+  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done) };
 }
