@@ -315,3 +315,138 @@ at instructions[1]. Swap the h and p declarations and the
 second read still refuses `incomplete`. A complete empty
 proof answer beside a present header is consistent and
 yields empty verdicts and support.
+
+## 8. Which mappings earn a second lookup?
+
+Use the common middle of [One and Two](handoff.md#2-run-each-rule).
+The report and budget each have an incoming link. The reader needs
+both links on the same act, at the right positions, then a proof
+from its claimed author J. This question stops before correction.
+A withdrawn mapping can still pass it.
+
+### The program
+
+Keep the program prefix of One, its first two parameters report
+and budget, its single slot declaration for maps and no imports.
+Take instructions 12 through 22 inclusive in order, unchanged.
+Renumber from zero. Append this instruction and use exactly these
+three outputs. I is Set({ref Ref}) and H is the complete body
+response type Set({key {ref Ref}, value Header}).
+
+    ["again",["read","maps","body",["d","rows"]]]
+
+    ["found",I,["ids","rows"]]
+    ["signed",I,["d","rows"]]
+    ["checked",H,["again","rows"]]
+
+The 1,422 program octets have pin
+`7d695490646524fc1c9f62ea07bc144127e0bc00e9d93609bb87795210b052aa`.
+The instructions from Two give the same bytes. The repeated read
+makes the dependency on the proof visible even when the earlier
+headers already supply every answer.
+
+Use [Withdraw](handoff.md#4-what-must-travel), report O1,
+budget E and maps bound to M alone. Use the two Ref values,
+without wrapping them in records. Keep the stipulated permissions,
+history, revisions and trust. Use [these question numbers](receipts.md#4-which-question-did-the-archive-answer)
+and [row witnesses](coverage.md#6-what-backs-each-response-at-withdraw).
+Give each answer one copy of each required body, with no extras.
+Number distinct requests from zero on first use.
+
+| Local instruction | Rows in order or inputs kept | Question numbers | Request numbers |
+|---|---|---|---|
+| 0 keys | budget E from expression 1, measurement O1 from 0 | | |
+| 1 hits | b at 1, a at 1, b at 0, a at 0 | 5, 4 | 0, 1 |
+| 2 reports | hits 2, 3 | | |
+| 3 limits | hits 0, 1 | | |
+| 4 both | reports 0 matches limits 0, reports 1 matches limits 1 | | |
+| 5 ids | b, a | | |
+| 6 bodies | b, a | 8, 6 | 2, 3 |
+| 7 proofs | b, a | 9, 7 | 4, 5 |
+| 8 issued | bodies 0, 1 | | |
+| 9 verified | issued 0 matches proofs 0, issued 1 matches proofs 1 | | |
+| 10 d | b, a | | |
+| 11 again | b, a | 8, 6 | 2, 3 |
+
+In hits, context is None on both keys and budget sorts first.
+Within each key, b precedes a by Ref. At 6 and 11 both local
+demands 1 refer to the same request 3. One key comes from ids
+and the other from d. The latter depends on the proof for a at 7.
+
+Hash each [standalone typed value](../../spec/alg2/05-typed-bytes.md).
+The last four lines concatenate whole items in the indicated order
+for transcription only. Use raw observation Refs for pins.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| keys | 158 | `57905d7cd27cc48b4db935e28fe6bba068eabb2a81449b4be6113576e89e3577` |
+| hits | 658 | `599dccc16ae1a57e0fe3805c6fb05e6c78d2e02509ef8c71f705ad7bb355c140` |
+| reports, both | 402 | `789c98b39ac1f63441aa92d639ad9f04037b398e470a1670f021235992a4ab99` |
+| limits | 382 | `94541c667a64fcfc8b5f96694369674ae349a03cd940442338379d9b2702bca8` |
+| ids, d | 111 | `1486c930ba7e9997fb352c0c2211eee5bf8ef82b9ceeb6199c353162513a300d` |
+| bodies, issued, verified, again | 372 | `55592ef7bcf9b9917f805eb6fb2fd90079fc719c088dcd8f4d18d641699e59ee` |
+| proofs | 666 | `2d7ce94d7bc1c58860be9f72e9c05d2211111fadd73c0ce007bc9881ba3679e3` |
+| All twelve results, instruction order | 4,378 | `2b7c8f06d9e58c55904cfe7a6529821edbd38cf4b3ea658fe92796990fa20294` |
+| Questions, request order 0–5 | 613 | `870670f49bf1cde0c3e840815efd560f1dd54d467206dc168919940ad884da98` |
+| Pins, same order | 192 | `f314c27e5af376ed5a6c4c5c44c2e29ee564ec973bfac79c561e572741538c87` |
+| Responses, same order | 2,034 | `45b9bff763ed463d83a4e7b264d5437a681c4afea4384da8ba6c14df79d6a6a0` |
+
+Select found alone to run 0–5. Adding signed runs 0–10.
+Selecting checked alone runs 0–11. Asking for checked, signed,
+found in that order returns found, signed, checked. No output
+selection changes the program pin.
+
+### Same incoming links, different proofs
+
+Start each variation afresh. For changed commitments stipulate
+fresh evidence and a new revision throughout. Keep the order
+and numbers above as names for the corresponding questions.
+
+- Give a complete empty proof answer for b. Both links and
+  headers remain. Row 0 of issued has an empty match group.
+  Row 1 matches proof row 0. Now d contains only a (76 octets,
+  `e073e3f7f8b4b663a58d540801a8f61ecf696e7e92ef93f9ca5578551f5ca0a3`).
+  At 11 local demand 0 reuses request 3, local demand **1**
+  at 6. The one header occupies 251 octets with digest
+  `ee1a487fb36adb7847c9752a8499e5ecdf0af0106dc6bb8d1cd2445484d1ebe8`.
+- With both proof answers empty, d is empty (41 octets,
+  `9e33819608f6e29b2504c5bb86cc5da9daac19758760cab103b1aff04c7bec6b`).
+  The demanded read at 11 takes zero keys. Its empty H is
+  the 130-octet value in §7.
+- Withhold b's proof response instead. For checked or signed
+  refuse `incomplete` at instructions[7]. Finish both questions
+  there. Return no found rows even if found was selected too.
+  Found alone still succeeds.
+- Commit to an empty **body** answer for b. Its incoming
+  occurrences already established that header in M. Refuse
+  `incomplete` at instructions[6] before requesting proofs.
+  Withhold the body answer and the same site refuses, even
+  though earlier evidence carries the bytes.
+- Remove b only from the budget response. Its measurement
+  witness implies the missing occurrence. Refuse at 1 even
+  for found alone. Remove b from both incoming responses
+  instead and the remaining act a passes. With both incoming
+  responses empty, checked executes all four reads. Only
+  the first issues requests.
+
+### All first stops
+
+For checked, vary each incoming answer independently over
+withholding and complete commitments to each subset of a,b.
+For each reached header and proof question vary the answer
+over withholding, a committed empty set and the original row.
+A withheld answer supplies no candidates. For a returned subset
+supply only the bodies behind its rows. Stop varying a branch
+once that read has refused. These are checks of the supplied
+evidence, including deliberately contradictory commitments.
+
+| Outcome | Distinct deliveries | Derivation |
+|---|---:|---|
+| incomplete at 1 | 21 | Of 25 pairs of incoming answers only four equal, supplied subsets pass. |
+| incomplete at 6 | 12 | For the four subsets of sizes 0,1,1,2 there are 1 + 3 + 3 + 9 header deliveries. Only four supply every required header. |
+| incomplete at 7 | 7 | Of the corresponding 16 proof deliveries, 1 + 2 + 2 + 4 are complete. |
+| Success | 9 | Each act is absent, present without proof or present with proof. |
+
+Keep every surviving act in found and only those with a proof
+in signed. Checked takes the headers for signed. None of the
+49 deliveries requires a second physical answer for a question.

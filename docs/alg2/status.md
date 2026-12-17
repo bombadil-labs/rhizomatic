@@ -5313,3 +5313,51 @@ Then revisit import resolution, shared plans and distinct
 call sites. The same evidence must survive entry to and
 return from a child, then discovery at instruction 24.
 Keep the Unit 3 exit unchanged.
+
+## 3.40 · Proposed design for reading computed keys
+
+[The brief](3-40-computed-reads.md) extends the pinned runner
+to values and strict reads anywhere in the instruction order.
+[Program bytes §8](../../vectors/alg2/program-bytes.md#8-which-mappings-earn-a-second-lookup)
+adds one read to the common mapping instructions. A proof
+can change which header is wanted again without changing
+any earlier body answer. After a complete miss on b's proof,
+the later read still asks about a. Its local demand changes
+from 1 to 0. Its shared request number stays 3.
+
+- Astra decoded and re-encoded both handoff programs in
+  Python. I took the eleven identical declarations from
+  each, changed the wrapper and added the final read.
+  I constructed the typed rows from the mapping bodies
+  and proofs, ordered them by key and value and checked
+  the six responses against the Basis in the withdrawal
+  file. The questions and pins match the evidence bodies
+  there. The first two responses each need b and a. Each
+  later fresh answer needs one of them. Eight copies of
+  178 octets add 1,424 to the 613 request, 2,034 response,
+  1,513 receipt, 1,747 observation and 2,004 evidence proof
+  octets. The repeated questions add 178 logical octets.
+- In a private export I adapted the expressions to
+  3.9, 3.5 and 3.6. The declared input types came from
+  the hand-built values. The operations produced the
+  expected bytes, checking 65 occurrences and executing
+  144. I supplied the derived keys to one fixed 3.25
+  sequence with signed routes using the policy fixtures.
+  All four assembled sets matched. The six pins, eight
+  uses, 32 candidates, 9,335 delivered octets, 12 lookups
+  and 14 verifications agree with the hand counts.
+- The 49 deliveries vary only the reads reached before
+  the run ends. Twenty-one fail at incoming, twelve
+  at body and seven at proof. Nine permit a result.
+  I ran the 49 fixed sequences with the predicted keys,
+  checking pin order, refusal step or final header bytes.
+  The probes reused the example coordinates in isolated
+  runs with replacement commitments. The shared cases
+  require fresh revisions for changed inventories.
+  Results agreed on Node 24.0.0 and 24.14.0.
+- These checks supply future keys in advance. They leave
+  the changing sequence, the check of a computed operand,
+  the refusal path through the program and the links
+  from one instruction to the next to the build. Keep
+  the old preflight for known sizes. Reserve a computed
+  read's uses when its actual key count becomes available.
