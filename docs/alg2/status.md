@@ -5832,3 +5832,48 @@ the later question of which mapping corrections stand.
 The next build must leave the real correction instruction
 at its local stop. Keep both original runs and the
 [Unit 3 exit](../../ALG2.md#unit-3) unchanged.
+
+## 3.44 · Proposed measurement and threshold runs
+
+The [next brief](3-44-threshold.md) uses
+[program bytes §12](../../vectors/alg2/program-bytes.md#12-which-mappings-reached-the-threshold).
+One extra relation lets the reader take either, both
+or neither of the verified mappings. Adding n never
+increases the count. The explicit match gives a
+different program pin and supplies no evidence that
+a withdrawal stands. Keep the original two pins for
+the next test of correction across calls.
+
+- Astra used a separate Python codec on the handoff
+  items. Three edits give two 3,984-octet roots that
+  differ at offset 3306. The codec built the §12
+  values and ten responses from the assertions and
+  proofs. All ten response digests agree with the
+  receipts. Changing the clock to 7 changes all ten
+  questions.
+- Both outputs at edition 01 with b,a,n check
+  164 + 37 expression occurrences and execute
+  278 + 37. The last eight instructions cost
+  5 + 3 + 7 + 12 + 4 + 14 + 20 + 10. Operand
+  rows total 60 + 7. For the two expansions the
+  types cost 13 each and the payloads 12 each.
+  The join costs 26 + 24 and the summary 11 + 11.
+  A run with many calls can keep many products.
+  Bound all three new forms together while retaining
+  their existing checks before allocation.
+- The seven cumulative comparisons check 1, 2, 3, 4,
+  6, 8 and 10 entries. Each entry supplies four
+  coverage candidates. Twelve assertion deliveries
+  and three author proofs bring the total to 55.
+  Count 978 question, 3,252 response, 2,478 receipt,
+  2,868 observation, 3,340 coverage proof and 2,669
+  row evidence octets. That gives 15,585 in all.
+- A disposable adapter over the landed operations
+  ran 2 thresholds × 8 choices × 3 editions × 3
+  selections on each of Node 24.0.0 and 24.14.0.
+  All 144 signed runs per version agreed on output
+  bytes and request order. The full counts above
+  agreed where the existing meters apply. On 24.14.0
+  both roots also passed with fresh signed answers
+  at Time(7). The adapter did not test the new total
+  node limit, full static checks or inspection links.

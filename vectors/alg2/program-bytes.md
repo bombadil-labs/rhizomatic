@@ -846,3 +846,165 @@ and that earlier read now wins. Add a restriction naming
 a call through instruction 1 of Window, which is a projection,
 and the fault moves to root. At the valid path [2,1] a
 restriction for slot 2 belongs to the call at 2/1.
+
+## 12. Which mappings reached the threshold?
+
+The same alert can have two witnesses or just one.
+Hold the measurement, the budget and all four stores fixed.
+Give the reader an explicit choice among verified mappings.
+This experiment leaves open which withdrawals should stand.
+
+### Two working programs
+
+Start with [One](handoff/one.cbor) and [Two](handoff/two.cbor)
+respectively. Form At1 and At2 by making exactly three edits
+to each root under [chapter 11](../../spec/alg2/11-program-bytes.md).
+
+1. Append parameter 3, `["allow","relation",[13,[14,[["ref",6]]]]]`.
+   Write I for its type.
+2. Replace the entire declaration at instruction 24 with
+
+       ["standing",["match",["d","rows"],["allow"],["row"],["row"],"present"]]
+
+3. At instruction 25 change only the first operand from
+   `["standing","survivors"]` to `["standing","rows"]`.
+
+Keep instruction 23 and the original import of eligible.
+Supply each new pin directly. Neither root carries a publication.
+The only difference between the two new items is at octet
+3306, starting at zero. The numerator in the test at 28
+is 1 in At1 and 2 in At2.
+
+| Program | Octets | SHA-256 |
+|---|---:|---|
+| At1 | 3,984 | `4fe23b64a8b1c48b4bf3447066b9755d02a3a6fd25fab5d135f20c0bfa4b0ff7` |
+| At2 | 3,984 | `81ac46ad2b786e40529178b156673b799f0249ae4f4ec7c64ea25ad208f4f024` |
+
+Use [the handoff](handoff.md) §§1, 2 and 4 at Withdraw.
+T authorizes these two roots, their inputs including allow,
+the same slots, flows and disclosures. Use history, edition 01,
+no restrictions and no cutoffs. Keep changes bound to (M,A).
+Supply allow with one row per Ref b,a,n in that order.
+Select support and verdicts as ordinary outputs. A closed
+run here needs only the specified evidence from the file.
+It makes no claim about Replay.
+
+### From the pointers to the one verdict
+
+Use x and the witness notation of handoff §2. Positions below
+start at zero in each input separately.
+
+| Instructions | What survives and why |
+|---|---|
+| 0–1 | The policy of §7 keeps O1. Its verdict is the only selected port. All six child instructions run. |
+| 2–5 | The two R pointers are observed and elapsedMs. Only row 1 passes at 3. Opening Some(1000) at 4 gives one row from input 0. Its Ref finds policy group [0] at 5. |
+| 6–9 | E has one limitSeconds pointer at position 0. Opening Some(4/5) gives one row from input 0. |
+| 10–11 | Both keys are true. Pair 0 comes from (0,0). It passes because 1000 > 1000 × 4/5. |
+| 12–22 | Use §8 through d. Both mapping acts have the two required pointers, the claimed author J and J's proof. The rows of d are b,a. |
+| 23–24 | Skip roles. Request each whole row of d. The allow groups are [0] and [1]. Row 2 of allow has no request. No lookup of n follows. |
+| 25–27 | Both remaining mappings match group [0] of over. Request x once. Both acts have key x. The group [0,1] gives total 2. |
+| 28–31 | Either threshold passes. Both acts find the same row of enough. Project support in order b,a. The sole verdict (x,true) has support contributors [0,1]. |
+
+The count measures mapping acts. Both acts share an author,
+measurement and budget. Reading just the verdict hides which
+acts qualified. With support alone omit only instruction 31
+from this run. With verdicts alone still compute support.
+When returning both labels put verdicts first.
+
+### Change the choice
+
+Keep any subset of the three rows of allow. Adding or
+removing n has no effect on any result below. With just
+a as input, b misses and a finds [0] at 24. With just b
+the reverse holds. In each case counts has exactly the
+same bytes and its contributor list is [0]. Follow that
+position through acts to recover the difference.
+
+| Allowed mappings | counts row | At1 support | At2 support |
+|---|---|---|---|
+| b,a | (x,2) | b,a | b,a |
+| a | (x,1) | a | empty |
+| b | (x,1) | b | empty |
+| neither | (x,0) | empty | empty |
+
+In every column of support the verdict is present exactly
+when support has a row. With one mapping At2 still has
+a passing measurement and a signed act. The rejection is
+at 28. With neither mapping the request for x remains.
+
+These are complete [chapter 05](../../spec/alg2/05-typed-bytes.md)
+values before any chapter 12 wrapping. The pair at 10 and
+over at 11 have identical bytes in the main run.
+
+| Value | Octets | SHA-256 |
+|---|---:|---|
+| allow b,a,n | 146 | `114316e3e231709e063440c95b19d463d2d48fad513ebd8cca75aa516c3d3286` |
+| ms | 218 | `c517a89797b60b4db34108a86dfc4b9768bf3153b11bdfe82c4314650e24e87d` |
+| cap | 217 | `a35a8601da6590df8dc391d4d1d8102eddf937958d0dd603a12023705945a036` |
+| over | 420 | `6bcc83470092c54efcc2cd6e091c16a65ef5060adbfa28b99ef59f9966347d45` |
+| counts 2 | 220 | `893fa06d5ad5b47544af7bfa26a96ce3d55d22185b6957d3dc898c4d56f3be5d` |
+| counts 1 | 220 | `8e5d693912cd39e51f7c9a3d233fc4a53dcda5b15b4e7a54828eac16f5489ac4` |
+| counts 0 | 220 | `bea8cf441c2e5bb00e332a6fd9198aa66dbb7223ca5835c2119d61e941646d5d` |
+| support b,a | 410 | `39952d6ed4cd735e480d4c314afcf1a53cfc3b91084d93b834047af5a64a1559` |
+| support a | 269 | `62cc55c9037691aab464e175f04e6a836cb4018867075b872a58fd6df2200e4b` |
+| support b | 269 | `de8d5f1175024ffc10a12241ce1d8a1a34bb588f622f69939f3c94a5c23e6ac0` |
+| support empty | 128 | `5b2340a17a13d07e72d56e351caf2dbd13503a2e53aa407e27f3bbaeca080960` |
+| verdicts with x | 225 | `35164e510d1faf67ba81f763b387ba220a15c9a5be97667b694ae2d117763adc` |
+| verdicts empty | 118 | `560c8c39c37355574306ce6d06ec187408cb3a3e0fea9d2f54d490dd22efd52c` |
+
+### What the stores must answer
+
+Use the numbers in [coverage §6](coverage.md#6-what-backs-each-response-at-withdraw).
+The sites are instruction ordinals through calls. Each
+entry has one use. The order is independent of allow,
+threshold and selection among the two outputs.
+
+| Site | Store and index | Coverage questions | Run entries |
+|---|---|---|---|
+| 1/0 | R body | 0 | 0 |
+| 1/1 | R proof | 1 | 1 |
+| 2 | R pointers | 2 | 2 |
+| 7 | E pointers | 3 | 3 |
+| 13 | M incoming | 5,4 | 4,5 |
+| 18 | M body | 8,6 | 6,7 |
+| 19 | M proof | 9,7 | 8,9 |
+
+Concatenate in entry order without separators. Use the
+32-octet observation Refs for the pins.
+
+| Items | Octets | SHA-256 |
+|---|---:|---|
+| Questions | 978 | `ba7a27c8882f7f9c5061656d0e65742b66ddc86a5c354b9350ac276b20ae29b4` |
+| Pins | 320 | `cbb2eb996b43086abdcd607d816839e6a1e8cd43d67fcf424474f7c1a8a97e6a` |
+| Responses | 3,252 | `b9eec251ab0d8745d911c82fa5102dc9cfd5bc02a25355fff62ee564d4e5d059` |
+| Questions at Time(7) | 978 | `4578243702c92aeca60326be6c1a5e0592f69fa2e8f5934e628c70636d6d8a42` |
+
+Run each change separately with the full allow input.
+
+- Replace history by validity at Time(7) throughout.
+  The bodies have no validity bounds. Keep the rows.
+  Derive fresh receipts, observations, signatures and
+  accepted pins for the ten changed questions as in
+  handoff §4. A history observation cannot cover one.
+- Edition 02 leaves both outputs fixed. At 03 the lab
+  proof still matches but membership fails. At 5 the
+  request misses. At 10 the right key is still true
+  and the left is empty. No test runs at 11. Both
+  acts pass 24 but miss at 25. The count is zero.
+- At a fresh M revision remove b's author proof.
+  Supply fresh coverage including the complete empty
+  proof response at b. Both mappings still have headers.
+  Only a reaches d, and the count is one.
+- Withhold b's proof answer instead. Refuse incomplete
+  at 19. A committed empty header answer for b at a
+  fresh revision contradicts the incoming evidence at
+  18. Refuse incomplete there before asking for proofs.
+- Withhold the R proof, R pointers, E pointers or an
+  M incoming answer. Refuse incomplete respectively at
+  1/1, 2, 7 or 13. A refusal gives no partial output.
+- Omit allow. Refuse invalid-binding at parameters[3]
+  before asking a store.
+- Append output `["signed",I,["d","rows"]]`. Selecting
+  signed alone runs just 12–22, returning b,a. The
+  whole program still checks and all declared flows
+  still require permission.
