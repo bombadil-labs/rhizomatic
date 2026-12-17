@@ -1,6 +1,6 @@
 # 3.45 · One comparison across reads and corrections
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #337](https://github.com/bombadil-labs/rhizomatic/pull/337) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run supplied
 strict reads and corrections in order. Which uses of
 b's header and n's proof share an answer? Why can the

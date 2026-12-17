@@ -6032,3 +6032,49 @@ response can still deliver a candidate showing a conflict.
 For an inventory disagreement check the questions at n.
 The same final refusal can hide an incorrect early stop.
 Keep the cycle check at the standing layer.
+
+## 3.45 · Shared evidence landed
+
+[PR #337](https://github.com/bombadil-labs/rhizomatic/pull/337)
+landed at `0ab434fa` on `75ef9220`. Tree `a97e8ddd`
+matches reviewed head `726bf177`. Only private TypeScript
+source and tests changed. The [four operations](../../vectors/alg2/discovery.md#21-which-answer-served-both-the-reader-and-the-withdrawal)
+make 26 uses of 14 answers. The last correction asks
+nothing new. It ignores n → b and stops before visiting n.
+A received empty answer can license a decision that a
+withheld answer would block.
+
+- Opus 5.5 built `6d3b748a` and reported 25 faults caught.
+  Astra integrated `8c215b9d`, closed a writable allowance,
+  preserved standalone limit access and tested separate
+  resets of steps, comparison and arithmetic. A model
+  using the signed fixtures agreed on 480 runs, including
+  279 first refusals. The 201 passes had 5,413 uses,
+  1,704 reuses, 317 judgments and 738 cumulative checks.
+- Fable 5.2 reviewed that head independently and agreed to
+  merge. Its 250 cases included 187 passes and 18 symbolic
+  conflicts. The model exposed a missing test for a store
+  used only for proofs. Astra added that case and armed
+  all three routes throughout the signed trace. Each of
+  four targeted faults made a passing test fail.
+- Fable 5.2 in fresh context approved the revised head.
+  Opus and Fable share a model family. Fable traced
+  the occurrence and signer rows both ways with the
+  routes armed. Of 17 faults, two that swapped row
+  contributors only on the shared path escaped the
+  new tests. The common code passes those probes in the
+  standalone suites. Keep the exact row links in the
+  program tests. Astra and Fable each checked types,
+  3,502 tests and 101 claims on Node 24.0.0 and 24.14.0.
+  Claim output agreed (`1a248a8d…6433d`).
+  [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50155316714).
+  Peak heap at the ceilings remains unmeasured.
+
+**Order after 3.45.** A whole correction now shares the
+reader's comparison. The two [original roots](../../vectors/alg2/handoff.md)
+need that boundary where computed keys meet computed roles.
+Connect it at instruction 24. Start and Restore agree on
+both outputs, yet Restore has two decisions and Start has
+none. Keep both decisions, the call and the earlier proof
+links through selection and refusal. The Unit 3 exit and
+the later work on ordered reducers stay unchanged.
