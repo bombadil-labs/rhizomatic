@@ -197,7 +197,7 @@ describe("program bytes §11: both outputs", () => {
     assert.deepEqual([d.lookups, d.verifications], [12, 12]);
     assert.deepEqual([d.candidates, d.octets], [27, 7_195]);
     // Binding visits: 3 + 3 (root) + 1 parameter, 4 + 2 (Parent), 2 + 3 twice (Compare); parent links: one per retained member.
-    assert.deepEqual([m.bindingVisits, m.parentLinks], [23, 3]);
+    assert.deepEqual([m.bindingVisits, m.parentLinks, m.mappings], [23, 3, 4 + 2 + 2]);
   });
 });
 
@@ -210,11 +210,13 @@ describe("program bytes §11: changes", () => {
     assert.deepEqual(sitesOf(lim), ["0", "2/0/0", "2/0/2", "2/1/0", "2/1/2"]);
     assert.deepEqual(runResults(lim).map((r) => [r.label, enc(r.value)]), [["limited", N_ONLY]]);
     const log: Call[] = [];
-    const orig = ran(go({ labels: ["original"], log }));
+    const meter = new ProgramWork();
+    const orig = ran(go({ labels: ["original"], log, meter }));
     assert.deepEqual(sitesOf(orig), ["0"]);
     assert.deepEqual(runResults(orig).map((r) => [r.label, enc(r.value)]), [["original", clean(HEADERS_BN)]]);
     // The same four declared instances are bound; only the root is entered.
     assert.equal(runInstances(orig), 1);
+    assert.deepEqual([meter.slotDecisions, meter.mappings], [11, 0]);
     assert.equal(runDeclaredInstances(orig), 4);
     assert.deepEqual([0, 1, 2, 3].map((x) => runDeclared(orig, x).executed), [0, null, null, null]);
     assert.deepEqual(runCall(orig, 0, 2), { executed: false });

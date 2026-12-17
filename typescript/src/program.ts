@@ -85,7 +85,7 @@
 // Host inputs are snapshotted first: arguments, selection, the table length, the assignments, the
 // restrictions (count, then each path's and retained list's length against the run totals before
 // their entries), the lookup, then each column once in table order (name, generation, profile,
-// trust with its octets charged before any copy, then the 3.24 prefix check). The kept column
+// trust fields each charged before copying, then the 3.24 prefix check). The kept column
 // objects supply the routes after binding; the table is never read again. A standalone plan with
 // imports fails at imports[0]. Binding then follows 09 §4 before any source route: bound the
 // declared instances; allocate one record per declared path in preorder; walk every restriction

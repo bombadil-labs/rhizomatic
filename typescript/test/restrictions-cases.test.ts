@@ -639,6 +639,26 @@ describe("ownership", () => {
     assert.deepEqual(Array.from({ length: runDecisions(r) }, (_, i) => runDecision(r, i)), ORACLE());
   });
 
+  test("the choice getter cannot turn a different trust authority into the parent's", () => {
+    const log: Call[] = [];
+    const cols = tableOf(five(), log);
+    const authority = unhex("55");
+    cols[D] = { ...cols[D]!, trust: { authority, get choice() { authority[0] = 0x54; return unhex("08"); } } };
+    // M uses 54. D was supplied under 55, so it cannot narrow M at Parent's changes slot.
+    assert.equal(refusal(go({ cols })), `invalid-binding ${slotAt([2], 3)}`);
+    assert.deepEqual(log, []);
+  });
+
+  test("the choice getter cannot erase a checked authority by shrinking its buffer", () => {
+    const buffer = new ArrayBuffer(1, { maxByteLength: 2 });
+    const authority = new Uint8Array(buffer);
+    authority[0] = 0x54;
+    const cols = tableOf(five(), []);
+    cols[R] = { ...cols[R]!, trust: { authority, get choice() { buffer.resize(0); return unhex("08"); } } };
+    const run = ran(go({ cols }));
+    assert.equal(hex(runComponent(run, 0, 0, 0).trust.authority), "54");
+  });
+
   test("trust byte views: the intrinsic extent of an offset view with a shadowed length, and a Buffer", () => {
     const view = new Uint8Array([0x00, 0x54, 0x00]).subarray(1, 2);
     Object.defineProperty(view, "length", { value: 7 });

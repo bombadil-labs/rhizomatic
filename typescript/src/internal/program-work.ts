@@ -179,15 +179,15 @@ export class ProgramWork {
   get members() { return this.#members; }
   /** Columns kept in the flattened root assignments, after removing repeats within each slot. */
   get flattened() { return this.#flattened; }
-  /** Mapping links: one per mapped child slot of each entered child, or of each declared child in a context run. */
+  /** Mapping links: one per mapped child slot of each entered child. */
   get mappings() { return this.#mappings; }
-  /** Actual slot widths summed over the demanded reads, reserved before any callback. */
+  /** Actual slot widths summed over the demanded reads, reserved before any source call. */
   get widths() { return this.#widths; }
   /** Links of the entry index retained by successful runs: one column per distinct entry and one per use. */
   get entryLinks() { return this.#entryLinks; }
 
   // Binding in a supplied context (docs/alg2/3-43-restrictions.md), distinct from demanded work.
-  /** Parameters, slots and instructions visited by the binding walk of every declared instance. */
+  /** Root parameters and the slots and instructions visited in every declared instance. */
   get bindingVisits() { return this.#bindingVisits; }
   /** Decisions asked, by kind: execution at the root, each slot, each call's arguments and each read's keys. */
   get executionDecisions() { return this.#executionDecisions; }

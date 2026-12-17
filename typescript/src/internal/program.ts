@@ -1694,20 +1694,12 @@ function snapshotRestrictions(input: unknown, meter: ProgramWork, limits: Progra
   return out;
 }
 
-/** The intrinsic octets of a nonempty host byte string, copied after the caller charged them. */
-function trustBytes(x: unknown, what: string): Uint8Array {
-  if (!isUint8Array(x)) throw new TypeError(`a trust ${what} is a Uint8Array`);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  if (length === 0) throw new TypeError(`a trust ${what} is nonempty`);
-  return x;
-}
-
 const isWellFormed = String.prototype.isWellFormed;
 
 /**
  * Read every column of a context table once, in table order, before binding: the own entry, the
- * name, the generation, the profile, the trust pair (authority then choice, both lengths charged
- * against the run's trust octets before either is copied), then the coordinates and cutoffs
+ * name, the generation, the profile, the trust pair (charge and copy each field
+ * before reading the next), then the coordinates and cutoffs
  * through the 3.24 prefix check under one prefix budget. The names must be distinct. The kept
  * objects supply the routes after binding; the table is never read again.
  */
@@ -1718,6 +1710,22 @@ function snapshotContextColumns(
   const work = ProgramWork.budget(meter);
   const budget = new PrefixBudget();
   let trust = 0;
+  // The choice getter may overwrite or resize the authority view. Own each field immediately.
+  const trustBytes = (x: unknown, field: "authority" | "choice"): Uint8Array => {
+    if (!isUint8Array(x)) throw new TypeError(`a trust ${field} is a Uint8Array`);
+    const n: number = Reflect.get(Uint8Array.prototype, "length", x);
+    if (n === 0) throw new TypeError(`a trust ${field} is nonempty`);
+    // Even the shortest choice needs one more octet.
+    if (n + (field === "authority" ? 1 : 0) > limits.trustOctets - trust) {
+      throw new ExecutionLimit(`a table exceeds ${limits.trustOctets} trust octets`);
+    }
+    trust += n;
+    ProgramWork.trustOctets(meter, n);
+    Work.copy(work, n);
+    const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
+    const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
+    return new Uint8Array(new Uint8Array(buffer, offset, n));
+  };
   const out: ContextColumn[] = [];
   const objects: object[] = [];
   for (let j = 0; j < width; j += 1) {
@@ -1736,15 +1744,7 @@ function snapshotContextColumns(
     const fields = pair as Record<string, unknown>;
     const authority = trustBytes(fields.authority, "authority");
     const choice = trustBytes(fields.choice, "choice");
-    const a: number = Reflect.get(Uint8Array.prototype, "length", authority);
-    const c: number = Reflect.get(Uint8Array.prototype, "length", choice);
-    if (a + c > limits.trustOctets - trust) throw new ExecutionLimit(`a table exceeds ${limits.trustOctets} trust octets`);
-    trust += a + c;
-    ProgramWork.trustOctets(meter, a + c);
-    Work.copy(work, a + c);
-    const copy = (x: Uint8Array, n: number) => new Uint8Array(new Uint8Array(
-      Reflect.get(Uint8Array.prototype, "buffer", x) as ArrayBufferLike, Reflect.get(Uint8Array.prototype, "byteOffset", x) as number, n));
-    const owned = Object.freeze({ authority: copy(authority, a), choice: copy(choice, c) });
+    const owned = Object.freeze({ authority, choice });
     const cutoffsBefore = budget.cutoffs;
     const prefix = makePrefix(column, clock, budget, requests);
     SequenceWork.column(sw, budget.cutoffs - cutoffsBefore, prefixOctets(prefix));
@@ -2081,7 +2081,6 @@ function execute(
       const rec = records[d]!;
       const st = bodies[rec.body]!.state;
       const path = rec.path;
-      if (rec.parent >= 0) ProgramWork.mappings(pm, st.slots.length);
       for (let j = 0; j < st.slots.length; j += 1) {
         ProgramWork.bindingVisit(pm);
         let b: SlotBinding;
@@ -2158,7 +2157,7 @@ function execute(
 
   // Demand per instance, back from its requested outputs: the root's selection or the call's
   // selected ports. A demanded call demands every argument producer and all its selected ports.
-  // Each mapped child slot links to its immediate caller's binding, passed unchanged.
+  // Each child uses its effective slots from binding, or inherits unchanged on the older entries.
   const prepared: Prepared[] = [];
   const instantiate = (
     b: number, parent: number, call: number, path: readonly number[], requested: readonly number[], origins: Int32Array,
@@ -2203,8 +2202,8 @@ function execute(
           const from = slots[m.caller]!;
           return Object.freeze({ caller: m.caller, root: from.root, columns: from.columns, parents: null, restriction: -1 });
         }));
-        ProgramWork.mappings(meter, childSlots.length);
       }
+      ProgramWork.mappings(meter, childSlots.length);
       children[k] = instantiate(target, id, k, record >= 0 ? records[record]!.path : Object.freeze([...path, k]), c.selected, childOrigins,
         childSlots, record);
     }
@@ -2224,7 +2223,7 @@ function execute(
   }
   ProgramWork.instances(meter, prepared.length);
 
-  // The demanded reads of every instance, each over its own flattened slot. Before any callback
+  // The demanded reads of every instance, each over its own effective slot. Before any source call
   // reserve each read's actual width, even on empty keys or a repeated slot, and the logical uses
   // of those on keys forwarded unchanged from a root argument; a read on computed keys, an
   // instruction's or a call's port, reserves its own uses when reached. Only a column used by a
@@ -2247,14 +2246,14 @@ function execute(
     }
   }
   ProgramWork.widths(meter, widths);
-  // Charge every read above. Calls share the same frozen lists, so even a run that exceeds
-  // its step limit visits at most 1,024 flattened members when choosing the answer routes.
+  // Visit each distinct list once. Even before the width check, these lists contain at most
+  // the root union members plus the members retained by restrictions.
   const answering = new Set<number>();
   for (const slot of demandedSlots) for (const c of slot) answering.add(c);
   // The width is already fixed. Let the preflight snapshot each column completely before a
   // getter for the next entry can change its coordinates or routes.
   const tableColumns = new Array<Column>(width);
-  for (let j = 0; j < width; j += 1) {
+  for (let j = 0; context === null && j < width; j += 1) {
     Object.defineProperty(tableColumns, j, { get() {
       if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
       return (columns as unknown[])[j];
