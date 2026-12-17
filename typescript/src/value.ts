@@ -120,6 +120,7 @@ export class ValueWork {
   }
   static budget(m: ValueWork): Work { return m.#work; }
   static typeCheck(m: ValueWork): void { m.#typeChecks++; }
+  static comparisonCount(m: ValueWork): number { return m.#comparisons; }
   static comparison(m: ValueWork): void { m.#comparisons++; }
   static component(m: ValueWork): void { m.#components++; }
   static octets(m: ValueWork, n: number): void { m.#octets += n; }
