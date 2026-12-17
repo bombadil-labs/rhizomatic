@@ -1,6 +1,6 @@
 # 3.36 · Which decisions depend on this source read?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #328](https://github.com/bombadil-labs/rhizomatic/pull/328) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader follow one
 source answer to two different judgments? Which stores
 supplied the occurrence behind each kind of hit? When

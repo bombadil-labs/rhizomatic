@@ -4868,3 +4868,57 @@ because both contain L and R. Test their order and
 the exact demand and local row numbers. The examples
 now give both paths to position 2 and specify where
 the read of c starts when S is reversed.
+
+## 3.36 · Source reads during correction discovery landed
+
+[PR #328](https://github.com/bombadil-labs/rhizomatic/pull/328)
+landed as `b746c719` on `ae42e76f`. Its tree `d11edfb2`
+matches head `493cdfd7`. [TypeScript passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/49996495240/job/154112325188).
+Only the private TypeScript source and tests changed.
+
+- Opus 5.5 built `a3f22c06`. One additional batch per
+  visit takes endpoint then source questions. A failed
+  read blocks all pairs that need it. At a → f pointer
+  hit 2 leads to position 3 and matching hit 2 to
+  position 2. The stores agree but the local rows differ.
+  Opus reported all 23 named faults caught. Two hit
+  guards. Two used approximations for a failure treated
+  as empty and an omission treated as a failure.
+- The first build charged rules without a pointer site
+  for new empty indexes and one position per pair.
+  The §16 counts rose from 348 and 314 to 356 and 321.
+  Astra shared the indexing pass and kept those entries
+  out of runs without a source read. Both examples
+  regained all previous counter values. Check the full
+  callback trace and exact limits for both bindings.
+  The same body in incoming and pointers costs 360,001
+  and 720,002 fraction units separately. The shared
+  allowance stops the combined delivery.
+- Astra compared signed runs against a Python model for
+  all 256 source losses in each S order. Seven in each
+  order reached the symbolic conflict. All 512 agreed
+  on visits, source scheduling, outcomes and rule work.
+  Six additional mutations failed by assertion on
+  Node 24.14.0.
+- Fable 5.2 alone reviewed the head in fresh context
+  and recommended merge without required changes.
+  Fable and Opus share a model family. Fable compared
+  60 runs without pointer sites to the base and 480
+  runs to a separate graph model. All agreed. Both
+  models used the test fixtures. Fable caught 17
+  mutations. A comment in SourceRun still describes
+  a sentinel where the array is empty. Correct it
+  when that file next changes.
+- Astra and Fable each confirmed typecheck, 2,742 tests
+  and 101 unchanged claims on Node 24.0.0 and 24.14.0.
+  Neither measured peak memory for one call.
+
+**Order after 3.36.** The rule session already spans
+the whole traversal. A supplied relation can use that
+lifetime for a keyed index shared across judgments.
+Exercise the same evaluator on supplied and acquired
+pairs together. Reading a field on a grant must leave
+the store schedule alone. Moving that selection to
+the pair can add a proof request. Settle this before
+one source pointer and one earlier row must jointly
+satisfy a predicate. The Unit 3 exit stays unchanged.
