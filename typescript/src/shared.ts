@@ -46,6 +46,7 @@ import type { Correction } from "./correct.ts";
 import type { DemandEntry, Demands, DemandsWork } from "./demands.ts";
 import { DemandsWork as Meter } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
+import { requireProgramKey } from "./internal/program.ts";
 import { KINDS, runShared, type SharedState, type SharedStep } from "./internal/shared.ts";
 import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";
@@ -116,6 +117,15 @@ export class SharedRun {
       return (run as SharedRun).#state;
     };
   }
+}
+
+/**
+ * A program run with a correction (docs/alg2/3-46-handoff.md) seals its steps here, once every
+ * demanded instruction has passed. Only the program runner holds the key.
+ */
+export function sealProgramShared(key: unknown, state: SharedState): SharedRun {
+  requireProgramKey(key);
+  return construct(state);
 }
 
 export function isSharedRun(x: unknown): x is SharedRun {

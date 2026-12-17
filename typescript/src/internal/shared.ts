@@ -10,18 +10,21 @@ import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../reque
 import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
 import {
-  hasType, isValue, MAX_NODES, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, type BoundRule, type Value, type ValueType,
+  hasType, isValue, MAX_NODES, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, startSourceRule, type BoundRule, type Value, type ValueType,
 } from "../value.ts";
 import { arrayLength } from "./acquire.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {
-  sequenceBounds, startSharedStepper, traverseEndpoints, type Acquirer, type Failure, type UseKind,
+  sequenceBounds, startSharedStepper, traverseEndpoints, type Acquirer, type Failure, type SharedStepper, type UseKind,
 } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { ResponseWork } from "./response.ts";
-import { DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, readColumns, type SequenceLimits } from "./sequence.ts";
+import {
+  DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns, type SequenceLimits,
+} from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
+import { requireProgramKey } from "./program.ts";
 
 const sharedKey = Symbol("shared reads and corrections");
 export function requireSharedKey(key: unknown): void {
@@ -311,8 +314,13 @@ export function runShared(
 
   // Never return handles from a symbolic experiment.
   if (label !== null) return { ok: true, state: null };
+  return { ok: true, state: sealState(stepper, sealer, prepared.names, done) };
+}
 
-  // Every use in the order asked, and the uses of each entry by one stable counting pass.
+/** Every use in the order asked, and the uses of each entry by one stable counting pass. */
+function sealState(
+  stepper: SharedStepper, sealer: ReturnType<typeof sharedSealer>, names: readonly string[], done: readonly (ReadState | CorrectionState)[],
+): SharedState {
   const log = stepper.log;
   const U = log.entry.length;
   const E = stepper.entries;
@@ -326,12 +334,138 @@ export function runShared(
     if (e.position === null) throw new Error("a passed run holds a checked Position for every entry");
     return Object.freeze({ column: e.column, entry: sealer.entry(e.number, e.position) });
   });
+  return Object.freeze({
+    names, steps: Object.freeze(done.slice()), entries: Object.freeze(entries),
+    useStep: Uint8Array.from(log.step), useKind: Uint8Array.from(log.kind.map((k) => KINDS.indexOf(k))),
+    useDemand: Uint32Array.from(log.demand), useEntry: Uint32Array.from(log.entry), entryStart, entryUses,
+  });
+}
+
+/** One correction of a program (docs/alg2/3-46-handoff.md): its checked operands, bound rule and global slots. */
+export interface ProgramCorrection {
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly rule: BoundRule;
+  readonly S: readonly number[];
+  readonly H: readonly number[];
+  readonly P: readonly number[];
+  /** Whether D and roles both came unchanged from root arguments: their uses were reserved in preflight. */
+  readonly known: boolean;
+}
+
+export type ProgramStep<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly reason: Failure | "cycle"; readonly assembled?: true };
+
+/**
+ * The stepper of one program run with at least one demanded correction (docs/alg2/3-46-handoff.md,
+ * "Authorize, mark and run"). Only the program runner has the key. It is the 3.45 run with its
+ * operands arriving one step at a time: the same preflight of the program path (3.40, 3.42 and
+ * 3.43), the same question index, comparison, joint totals and logical allowances, one read per
+ * strict step and one correction per correction step. The rule sessions come from the caller, so
+ * one private rule allowance covers the whole program. After a refusal, a local stop or a host
+ * exception the stepper takes no further step; nothing here can resume.
+ */
+export function beginProgramShared(
+  key: unknown,
+  at: bigint | null,
+  columns: readonly unknown[],
+  count: number,
+  widths: number,
+  answering: ReadonlySet<number>,
+  reserved: number,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  limits: SequenceLimits,
+  checked: CheckedColumns | null,
+  rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>,
+  pairNodes: number = MAX_NODES,
+) {
+  requireProgramKey(key);
+  const bounds = sequenceBounds(limits);
+  const prepared = checked === null
+    ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)
+    : prepareCheckedStepwise(checked, count, widths, answering, reserved, meter, bounds);
+  const stepper = startSharedStepper(sharedKey, prepared, meter, label, bounds, reserved);
+  const sealer = sharedSealer(sharedKey);
+  const cw = DemandsWork.correctMeter(meter);
+  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
+  const done: (ReadState | CorrectionState)[] = [];
   return {
-    ok: true,
-    state: Object.freeze({
-      names: prepared.names, steps: Object.freeze(done), entries: Object.freeze(entries),
-      useStep: Uint8Array.from(log.step), useKind: Uint8Array.from(log.kind.map((k) => KINDS.indexOf(k))),
-      useDemand: Uint32Array.from(log.demand), useEntry: Uint32Array.from(log.entry), entryStart, entryUses,
-    }),
+    names: prepared.names,
+    /**
+     * One strict read over a slot of global column positions, then strict assembly. Uses on keys
+     * not known at the start are reserved here, before the first callback of this step.
+     */
+    read(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): ProgramStep<ReadState> {
+      const binding = bindKeys(index, keys, vw);
+      if (binding === null) throw new Error("checked keys have an exact key schema of the index");
+      const k = setSize(keys);
+      if (!known) stepper.reserve(k * slot.length);
+      const stepped = stepper.step({ mode: "strict", index, keys, binding, k, slot });
+      if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
+      const names = Object.freeze(slot.map((j) => prepared.names[j]!));
+      const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
+      const assembled = assembleStrict(index, keys, names, sealed.demands, meter);
+      if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
+      const state: ReadState = Object.freeze({
+        kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
+      });
+      done.push(state);
+      return { ok: true, value: state };
+    },
+    /**
+     * One correction step (3.45 "One step can take several batches"). Computed operands reserve
+     * |D| × |roles| × |S| here, before the first pin. Standing runs before the next step. A symbolic
+     * run still judges standing so that its real rows can drive later steps; it never seals.
+     */
+    correct(plan: ProgramCorrection): ProgramStep<CorrectionState> {
+      const s = setSize(plan.seeds);
+      const r = setSize(plan.roles);
+      if (!plan.known) stepper.reserve(s * r * plan.S.length);
+      stepper.open();
+      const session = rules(plan.rule);
+      const dw = CorrectWork.traversalMeter(cw);
+      DiscoverWork.call(dw);
+      DiscoverWork.reserve(dw, s * r * plan.S.length);
+      const acquirer: Acquirer = {
+        x: stepper.traverse(dw),
+        target: (n) => stepper.reserve(n),
+        read: (w) => stepper.reserve(w),
+        ask: (parts) => stepper.ask(parts),
+      };
+      const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names, dw },
+        session, acquirer, pairNodes, meter);
+      if (run.outcome !== "passed") {
+        stepper.refuse();
+        return { ok: false, reason: run.outcome };
+      }
+      if (!stepper.rows()) {
+        DiscoverWork.refuse(dw);
+        CorrectWork.refuse(cw);
+        stepper.refuse();
+        return { ok: false, reason: "incomplete" };
+      }
+      const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
+      const finished = finishShared(sharedKey, sealer.correction(run, numberOf), meter);
+      if (!finished.ok) {
+        stepper.refuse();
+        return { ok: false, reason: finished.reason };
+      }
+      const state: CorrectionState = Object.freeze({
+        kind: "correct", correction: finished.run, S: plan.S, H: plan.H, P: plan.P,
+        incoming: Uint32Array.from(run.visits.flatMap((v) => v.positions.map(numberOf))),
+        endpoint: Uint32Array.from(run.endpoints.positions.map(numberOf)),
+        source: Uint32Array.from(run.endpoints.sources.positions.map(numberOf)),
+      });
+      done.push(state);
+      stepper.close();
+      return { ok: true, value: state };
+    },
+    /** The passed run: every step in order. Only a complete nonsymbolic run seals. */
+    seal(): SharedState {
+      if (label !== null || done.length !== count) throw new Error("only a complete nonsymbolic run seals");
+      return sealState(stepper, sealer, prepared.names, done);
+    },
   };
 }

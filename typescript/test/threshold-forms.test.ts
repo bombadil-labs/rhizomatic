@@ -831,14 +831,14 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.equal(refusal(r), `invalid-program ${at(["imports", 0], ["instructions", 0])}`);
     assert.equal(check(parent), "ok");
   });
-  test("the original One and Two still stop locally at correct, 24", () => {
+  test("the original One and Two now check through correct at 24 (slice 3.46 replaced the local stop)", () => {
     for (const name of ["one.cbor", "two.cbor"] as const) {
       const meter = new ProgramWork();
       const root = cb(["rhizomatic.program", 2, "preview.1", section(name, 3).map((h) => ({ h })), section(name, 4).map((h) => ({ h })),
         section(name, 5).map((h) => ({ h })), section(name, 6).map((h) => ({ h })), section(name, 7).map((h) => ({ h }))]);
-      assert.throws(() => checkProgram(unhex(root), meter), (err: unknown) => err instanceof Unimplemented && /correct/.test(String((err as Error).message)));
-      // Every declaration before it was reached: 3 parameters, 4 slots, 1 import and 25 instructions.
-      assert.equal(meter.declarations, 3 + 4 + 1 + 25);
+      assert.equal(checkProgram(unhex(root), meter).ok, true);
+      // Every declaration: 3 parameters, 4 slots, 1 import, 32 instructions and 2 outputs.
+      assert.equal(meter.declarations, 3 + 4 + 1 + 32 + 2);
     }
   });
 });

@@ -1,6 +1,6 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
-// §§1–3 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
-// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md and 3-44-threshold.md. ../program.ts holds the public entry points. The inspection functions live with
+// §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
+// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md and 3-46-handoff.md. ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
 
@@ -14,12 +14,15 @@ import { compareBytes, ExecutionLimit, framed, itemEnd, Unimplemented, Work } fr
 import { MAX_SEQUENCE_COLUMNS, type Sequence } from "../sequence.ts";
 import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
-  checkProgramExpression, checkProgramOperation, checkProgramSummary, checkProgramValues, decodeValuePair, expressionHasType,
-  expressionParameters, ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, programEvaluator, ProgramType,
-  readTypeItem, setSize, summaryParameters, summaryProgramType, valuesParameters,
-  type CheckedExpression, type CheckedOperation, type CheckedSummary, type CheckedValues, type MatchMode, type OperationRun,
+  bindRule, checkProgramExpression, checkProgramOperation, checkProgramRule, checkProgramSummary, checkProgramValues, decodeValuePair,
+  expressionHasType, expressionParameters, ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, programEvaluator,
+  ProgramType, readTypeItem, ruleParameters, RULE_LIMITS, RuleWork, setSize, summaryParameters, summaryProgramType, valuesParameters,
+  type CheckedExpression, type CheckedOperation, type CheckedRule, type CheckedSummary, type CheckedValues, type MatchMode, type OperationRun,
   type ParameterKind, type ProgramDeclaration, type SummaryRun, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
+import { correctionRead, correctionReadOf, correctionSourceReadOf, correctionStanding, inspectCorrection, type Correction } from "../correct.ts";
+import { sealProgramShared, sharedDemands, sharedEntries, type SharedKind, type SharedRun } from "../shared.ts";
+import { inspectStanding } from "../standing.ts";
 import { distinctNames, type Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
@@ -27,6 +30,7 @@ import { SequenceWork } from "./sequence-work.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
+import { beginProgramShared } from "./shared.ts";
 
 // Only execute can start a continuing comparison or seal its results. The modules that
 // check this key call the guard only at run time, never during module initialization.
@@ -157,7 +161,7 @@ export type ResolveProgramResult =
 
 export type RunProgramResult =
   | { readonly ok: true; readonly run: ProgramRun }
-  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site };
+  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
 
 /** A relation operand: a relation parameter, or one result of an earlier instruction ("rows" or a selected port of a call). */
 export type OperandLink =
@@ -169,7 +173,7 @@ type Link =
   | { readonly kind: "parameter"; readonly parameter: number }
   | { readonly kind: "instruction"; readonly instruction: number; readonly label: string; readonly port: number };
 
-export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "summarize" | "call";
+export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "summarize" | "call" | "correct";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
 export interface ExpressionSpan {
@@ -232,6 +236,19 @@ interface CallFields {
   readonly results: readonly ProgramType[];
 }
 
+/**
+ * A correct instruction (docs/alg2/3-46-handoff.md): its checked rule, the local slot ordinals of
+ * S, H and P, and its three result ports survivors, causes and decisions with their 08 §6 types.
+ */
+interface CorrectFields {
+  readonly rule: CheckedRule;
+  readonly S: number;
+  readonly H: number;
+  readonly P: number;
+  readonly labels: readonly string[];
+  readonly results: readonly ProgramType[];
+}
+
 interface Instruction {
   readonly name: string;
   readonly operation: Operation;
@@ -259,6 +276,8 @@ interface Instruction {
   readonly checkedValues: CheckedValues | null;
   /** A call: its import, mappings and selection. */
   readonly call: CallFields | null;
+  /** A correction: its rule, slots and ports. Its operands are D then roles. */
+  readonly correct: CorrectFields | null;
 }
 
 interface Output {
@@ -336,14 +355,17 @@ export class ProgramGraph {
 }
 
 interface InstructionRun {
-  /** Rows of a non-call instruction; null for a call. */
+  /** Rows of a non-call instruction; null for a call or a correction. */
   readonly value: Value | null;
   readonly read: StrictRead | null;
+  /** A correction's genuine Correction. */
+  readonly correction: Correction | null;
   readonly step: number | null;
   readonly operation: OperationRun | null;
   readonly values: ValuesRun | null;
   readonly summary: SummaryRun | null;
-  /** A call: its child instance, its bound arguments in imported order and its selected results in port order. */
+  /** A call: its child instance, its bound arguments in imported order and its selected results in port order.
+   * A correction: its survivors, causes and decisions in port order. */
   readonly child: number;
   readonly arguments: readonly Value[] | null;
   readonly ports: readonly Value[] | null;
@@ -377,7 +399,10 @@ interface RunState {
   readonly plan: ProgramPlan;
   readonly graph: ProgramGraph | null;
   readonly instances: readonly InstanceState[];
-  readonly sequence: Sequence;
+  /** The passed sequence of a run without a correction, or null. */
+  readonly sequence: Sequence | null;
+  /** The sealed shared run of a run with a correction (docs/alg2/3-46-handoff.md), or null. */
+  readonly shared: SharedRun | null;
   /** The instance and instruction of each step. */
   readonly steps: readonly (readonly [instance: number, instruction: number])[];
   /** The key count of each step. */
@@ -505,7 +530,18 @@ const prefixed = (section: Section, ordinal: number, site: Site): Site =>
   Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
 /** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["union", "attach", "walk", "probe", "discover", "correct"]);
+const DEFERRED = new Set(["union", "attach", "walk", "probe", "discover"]);
+
+/** The three results of correct, in port order, and their exact types (08 §6). */
+const CORRECT_LABELS: readonly string[] = Object.freeze(["survivors", "causes", "decisions"]);
+const REF_T: ValueType = { kind: "ref" };
+const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", REF_T]] } };
+const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
+const CORRECT_TYPES: readonly ValueType[] = Object.freeze([
+  SEEDS_T,
+  { kind: "set", of: { kind: "record", fields: [["disputes", { kind: "set", of: REF_T }], ["suppressors", { kind: "set", of: REF_T }], ["target", REF_T]] } },
+  { kind: "set", of: { kind: "record", fields: [["disposition", { kind: "text" }], ["effective", { kind: "bool" }], ["source", REF_T], ["target", REF_T]] } },
+]);
 
 const isName = (x: unknown): x is string => typeof x === "string" && x !== "";
 const isPin = (x: unknown): x is Uint8Array => x instanceof Uint8Array && x.length === 32;
@@ -767,20 +803,24 @@ function checkTree(
     const k = isName(x[0]) ? earlier.get(x[0]) : undefined;
     if (k === undefined) throw new Fault(site);
     const label: unknown = x[1];
-    const call = checked[k]!.call;
-    if (call === null) {
+    const producer = checked[k]!;
+    const labels = producer.call !== null ? producer.call.labels : producer.correct !== null ? producer.correct.labels : null;
+    if (labels === null) {
       if (label !== "rows") throw new Fault(site);
       return Object.freeze({ kind: "instruction", instruction: k, label: "rows", port: 0 });
     }
-    // A call's results are exactly its selected labels: check the link by producer and label.
-    const port = typeof label === "string" ? call.labels.indexOf(label) : -1;
+    // A call's results are exactly its selected labels, a correction's its three ports: check the
+    // link by producer and label. A correction has no rows port.
+    const port = typeof label === "string" ? labels.indexOf(label) : -1;
     if (port < 0) throw new Fault(site);
-    return Object.freeze({ kind: "instruction", instruction: k, label: call.labels[port]!, port });
+    return Object.freeze({ kind: "instruction", instruction: k, label: labels[port]!, port });
   };
   const linkType = (link: Link): ProgramType => {
     if (link.kind === "parameter") return parameters[link.parameter]!.checked;
     const producer = checked[link.instruction]!;
-    return producer.call === null ? producer.result : producer.call.results[link.port]!;
+    if (producer.call !== null) return producer.call.results[link.port]!;
+    if (producer.correct !== null) return producer.correct.results[link.port]!;
+    return producer.result;
   };
   const sameLink = (a: Link, b: Link): boolean =>
     a.kind === "parameter" ? b.kind === "parameter" && a.parameter === b.parameter
@@ -800,10 +840,11 @@ function checkTree(
     if (!Array.isArray(op) || op.length === 0 || typeof op[0] !== "string") throw new Fault(site);
     const tag = op[0];
     let instruction: Instruction;
-    if (tag === "read") {
+    if (tag === "read" || tag === "correct") {
+      // Reads and corrections count together (docs/alg2/3-46-handoff.md, "Work").
       reads += 1;
-      if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads`);
-      instruction = checkRead(op, name, site);
+      if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads and corrections`);
+      instruction = tag === "read" ? checkRead(op, name, site) : checkCorrect(op, name, site);
     } else if (tag === "values") {
       instruction = checkValuesItem(op, name, site);
     } else if (tag === "where" || tag === "project" || tag === "match" || tag === "expand" || tag === "join") {
@@ -824,8 +865,46 @@ function checkTree(
   function base(name: string, operation: Operation): Omit<Instruction, "operands" | "parameters" | "result" | "expressions" | "checked"> {
     return {
       name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: Object.freeze([]), checkedValues: null,
-      checkedSummary: null, reducers: null, call: null,
+      checkedSummary: null, reducers: null, call: null, correct: null,
     };
+  }
+
+  /**
+   * ["correct", D, S, roles, H, P, rule] (docs/alg2/3-46-handoff.md, "Check the instruction from
+   * bytes"): exact arity; D, a relation operand of exactly Set({ref Ref}); S, a declared slot; roles,
+   * a relation operand of exactly Set({role Text}); H and P, each a declared slot, any of the three
+   * possibly the same; then the rule under the program's value parameters, resolvers and whole
+   * namespace (checkProgramRule), which can stop locally. Faults all belong to the instruction.
+   */
+  function checkCorrect(op: unknown[], name: string, site: Site): Instruction {
+    if (op.length !== 7) throw new Fault(site);
+    const slotOf = (x: unknown): number => {
+      const ordinal = typeof x === "string" ? slotIndex.get(x) : undefined;
+      if (ordinal === undefined) throw new Fault(site);
+      return ordinal;
+    };
+    const D = operand(op[1], site);
+    if (!linkType(D).matches(emptyOf(SEEDS_T), vm)) throw new Fault(site);
+    const S = slotOf(op[2]);
+    const roles = operand(op[3], site);
+    if (!linkType(roles).matches(emptyOf(ROLES_T), vm)) throw new Fault(site);
+    const H = slotOf(op[4]);
+    const P = slotOf(op[5]);
+    const rm = ProgramWork.ruleMeter(meter);
+    const start = ExpressionWork.checkedCount(RuleWork.expressionMeter(rm));
+    const result = checkProgramRule(op[6], valueDecls(), context, rm);
+    if (!result.ok) throw new Fault(site);
+    const used = ruleParameters(result.plan, RuleWork.expressionMeter(rm));
+    ProgramWork.references(meter, used.length);
+    const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
+    const results = CORRECT_TYPES.map((t) => ProgramType.ofValue(emptyOf(t)));
+    const span = spans.get(op[6] as object)!;
+    return Object.freeze({
+      ...base(name, "correct"), operands: Object.freeze([D, roles]), parameters: Object.freeze(positions), result: results[0]!,
+      expressions: Object.freeze([Object.freeze({ path: Object.freeze([6]), start: span[0], end: span[1] })]),
+      checked: ExpressionWork.checkedCount(RuleWork.expressionMeter(rm)) - start,
+      correct: Object.freeze({ rule: result.plan, S, H, P, labels: CORRECT_LABELS, results: Object.freeze(results) }),
+    }) satisfies Instruction;
   }
 
   function checkRead(op: unknown[], name: string, site: Site): Instruction {
@@ -1443,7 +1522,9 @@ export type Restriction =
  * program and ordinal its local declaration ordinal. A slot decision names the effective table
  * columns in slot order and, for a changed slot, the immediate parent position of each; parents
  * is null for a root slot and for an unchanged child slot, where position i derives from i.
- * A key decision names the read's effective local slot and its columns.
+ * A key decision names the read's effective local slot and its columns. A correction decision
+ * (docs/alg2/3-46-handoff.md) covers the whole recursive key flow, combination and reuse of one
+ * correct instruction: S, H and P in that order, each with its local slot and effective columns.
  */
 export type Decision =
   | { readonly kind: "execution"; readonly path: readonly number[]; readonly pin: string; readonly selection: readonly string[] }
@@ -1455,6 +1536,11 @@ export type Decision =
   | {
     readonly kind: "key"; readonly path: readonly number[]; readonly ordinal: number;
     readonly slot: number; readonly columns: readonly number[];
+  }
+  | {
+    readonly kind: "correction"; readonly path: readonly number[]; readonly ordinal: number;
+    /** S, H and P in that order, all three even when they coincide: each local slot and its effective columns. */
+    readonly slots: readonly { readonly slot: number; readonly columns: readonly number[] }[];
   };
 
 export function runProgramWith(
@@ -1466,8 +1552,9 @@ export function runProgramWith(
   meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+  ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, meter, limits, sequenceLimits, null);
+  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, meter, limits, sequenceLimits, null, ruleLimits);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
@@ -1482,15 +1569,16 @@ export function runSlotsWith(
   meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+  ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, meter, limits, sequenceLimits, null);
+  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, meter, limits, sequenceLimits, null, ruleLimits);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
 
 type SymbolicResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete"; readonly site: Site };
+  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
 
 /**
  * A collision experiment of the tests only: the label files bodies at a symbolic address in the
@@ -1522,8 +1610,10 @@ export function runContextWith(
   meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+  ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide }, meter, limits, sequenceLimits, null);
+  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide }, meter, limits, sequenceLimits, null,
+    ruleLimits);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
@@ -1864,6 +1954,7 @@ function execute(
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits,
   label: ((ref: Uint8Array) => Uint8Array) | null,
+  ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult | { readonly ok: true; readonly run: null } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   const pm: ProgramWork = meter;
@@ -1925,7 +2016,7 @@ function execute(
     ({ columns: meta, objects } = snapshotContextColumns(columns, width, at0, meter, limits, requests));
   }
 
-  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete", site: Site): RunProgramResult => {
+  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle", site: Site): RunProgramResult => {
     ProgramWork.runRefusal(meter);
     return { ok: false, reason, site };
   };
@@ -2166,6 +2257,11 @@ function execute(
         if (ins.operation === "read") {
           const local = ins.slot!;
           if (!ask(Object.freeze({ kind: "key", path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) return at("instructions", k);
+        } else if (ins.correct !== null) {
+          const c = ins.correct;
+          const binding = (j: number) => Object.freeze({ slot: j, columns: rec.slots[j]!.columns });
+          const slots = Object.freeze([binding(c.S), binding(c.H), binding(c.P)]);
+          if (!ask(Object.freeze({ kind: "correction", path, ordinal: k, slots }))) return at("instructions", k);
         } else if (ins.call !== null) {
           if (!ask(Object.freeze({ kind: "argument", path, ordinal: k }))) return at("instructions", k);
           const child = rec.children[k]!;
@@ -2279,15 +2375,41 @@ function execute(
   // of those on keys forwarded unchanged from a root argument; a read on computed keys, an
   // instruction's or a call's port, reserves its own uses when reached. Only a column used by a
   // demanded read is asked for its answer function.
+  // A demanded correction is one step too (docs/alg2/3-46-handoff.md, "Work"): it reserves all
+  // three slot widths, even with no demands, asks for the answer function of every component of
+  // S, H and P, and when D and roles both forward root arguments unchanged reserves
+  // |D| × |roles| × |S| here; otherwise it reserves that product at its own step.
   let demandedReads = 0;
   let widths = 0;
   let known = 0;
+  let corrections = 0;
   const demandedSlots = new Set<readonly number[]>();
+  const originOf = (p: Prepared, link: Link): number => (link.kind === "parameter" ? p.origins[link.parameter]! : -1);
   for (const p of prepared) {
     const st = bodies[p.body]!.state;
     for (let k = 0; k < st.instructions.length; k += 1) {
       const ins = st.instructions[k]!;
-      if (p.marked[k] !== 1 || ins.operation !== "read") continue;
+      if (p.marked[k] !== 1) continue;
+      if (ins.operation === "correct") {
+        const c = ins.correct!;
+        demandedReads += 1;
+        corrections += 1;
+        const S = p.slots[c.S]!.columns;
+        for (const j of [c.S, c.H, c.P]) {
+          const slot = p.slots[j]!.columns;
+          widths += slot.length;
+          demandedSlots.add(slot);
+        }
+        const d = originOf(p, ins.operands[0]!);
+        const r = originOf(p, ins.operands[1]!);
+        if (d >= 0 && r >= 0) {
+          // Each factor is bounded by the run's own inputs; the product is checked before it is kept.
+          const product = setSize(rootArgs[d]!) * setSize(rootArgs[r]!) * S.length;
+          known += product;
+        }
+        continue;
+      }
+      if (ins.operation !== "read") continue;
       demandedReads += 1;
       const slot = p.slots[ins.slot!]!.columns;
       widths += slot.length;
@@ -2310,12 +2432,20 @@ function execute(
       return (columns as unknown[])[j];
     } });
   }
-  const session = beginSequence(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits,
-    context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects, requests });
-
+  const checkedColumns = context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects, requests };
   // Run-wide totals, local to this run even on a shared meter.
   let rows = 0;
   const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences, limits.resultNodes);
+  // A run without a correction keeps the 3.40 session and its Sequence; a run with one takes the
+  // 3.45 stepper and seals one shared run. Both share the stepper, preflight and counts.
+  const session = corrections === 0
+    ? beginSequence(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
+    : null;
+  const mixed = corrections === 0
+    ? null
+    : beginProgramShared(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
+      evaluator.rules(ruleLimits));
+  const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
     ProgramWork.operandRows(meter, n);
     if (n > limits.operandRows - rows) throw new ExecutionLimit(`a run exceeds ${limits.operandRows} operand rows`);
@@ -2327,7 +2457,7 @@ function execute(
   /** The global column and every (step, demand) use of each entry, by entry number. */
   const entryColumns: number[] = [];
   const entryUses: (readonly [number, number])[][] = [];
-  type Failure = { readonly reason: "identity-conflict" | "incomplete"; readonly site: Site };
+  type Failure = { readonly reason: "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
 
   /** Each marked instruction once, in declaration order, a call evaluated in place. */
   const run = (id: number, values: readonly Value[]): Failure | null => {
@@ -2352,28 +2482,71 @@ function execute(
         ProgramWork.steps(meter, 1);
         const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
         const slot = p.slots[ins.slot!]!.columns;
-        const stepped = session.step(ins.index!, keys, forwarded, slot);
+        let read: StrictRead;
+        const t = steps.length;
+        if (session !== null) {
+          const stepped = session.step(ins.index!, keys, forwarded, slot);
+          if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+          steps.push(Object.freeze([id, k] as const));
+          stepKeys.push(setSize(keys));
+          const f = stepped.step;
+          const c = slot.length;
+          for (let d = 0; d < f.entries.length; d += 1) {
+            const e = f.entries[d]!;
+            if (e === entryUses.length) {
+              entryUses.push([]);
+              entryColumns.push(slot[d % c]!);
+            }
+            entryUses[e]!.push(Object.freeze([t, d] as const));
+          }
+          const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, dm);
+          ProgramWork.assembly(meter);
+          if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
+          read = assembled.read;
+        } else {
+          // The shared stepper assembles the passed step itself, under the same count.
+          const stepped = mixed!.read(ins.index!, keys, forwarded, slot);
+          if (!stepped.ok) {
+            if (stepped.assembled) ProgramWork.assembly(meter);
+            return { reason: stepped.reason, site: at("instructions", k) };
+          }
+          ProgramWork.assembly(meter);
+          steps.push(Object.freeze([id, k] as const));
+          stepKeys.push(setSize(keys));
+          read = stepped.value.read;
+        }
+        ProgramWork.execute(meter);
+        runs[k] = Object.freeze({
+          value: strictValue(read), read, correction: null, step: t, operation: null, values: null, summary: null,
+          child: -1, arguments: null, ports: null, executed: 0,
+        });
+        continue;
+      }
+      if (ins.operation === "correct") {
+        // docs/alg2/3-46-handoff.md, "Authorize, mark and run": both operand sizes first, then the
+        // rule bound to this instance's values, then one shared step over the effective S, H and P.
+        const c = ins.correct!;
+        const seeds = valueOf(ins.operands[0]!);
+        const roles = valueOf(ins.operands[1]!);
+        chargeRows(setSize(seeds) + setSize(roles));
+        ProgramWork.steps(meter, 1);
+        const bound = bindRule(c.rule, valueBindings(), ProgramWork.ruleMeter(meter));
+        if (!bound.ok) throw new Error("a checked rule refused its checked bindings");
+        const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
+        const start = evaluator.remaining;
+        const stepped = mixed!.correct({
+          seeds, roles, rule: bound.rule, S: p.slots[c.S]!.columns, H: p.slots[c.H]!.columns, P: p.slots[c.P]!.columns, known,
+        });
         if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
         const t = steps.length;
         steps.push(Object.freeze([id, k] as const));
-        stepKeys.push(setSize(keys));
-        const f = stepped.step;
-        const c = slot.length;
-        for (let d = 0; d < f.entries.length; d += 1) {
-          const e = f.entries[d]!;
-          if (e === entryUses.length) {
-            entryUses.push([]);
-            entryColumns.push(slot[d % c]!);
-          }
-          entryUses[e]!.push(Object.freeze([t, d] as const));
-        }
-        const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, dm);
-        ProgramWork.assembly(meter);
-        if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
+        stepKeys.push(-1);
+        const correction = stepped.value.correction;
+        const fields = inspectStanding(correctionStanding(correction));
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: strictValue(assembled.read), read: assembled.read, step: t, operation: null, values: null, summary: null,
-          child: -1, arguments: null, ports: null, executed: 0,
+          value: null, read: null, correction, step: t, operation: null, values: null, summary: null, child: -1, arguments: null,
+          ports: Object.freeze([fields.survivors, fields.causes, fields.decisions]), executed: start - evaluator.remaining,
         });
         continue;
       }
@@ -2405,7 +2578,7 @@ function execute(
         const results = instances[child]!.results;
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: null, read: null, step: null, operation: null, values: null, summary: null,
+          value: null, read: null, correction: null, step: null, operation: null, values: null, summary: null,
           child, arguments: Object.freeze(bound), ports: Object.freeze(results.map((x) => x.value)), executed: spent,
         });
         continue;
@@ -2417,7 +2590,7 @@ function execute(
         const used = start - evaluator.remaining;
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: ran.run.result, read: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
+          value: ran.run.result, read: null, correction: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
           executed: used,
         });
         continue;
@@ -2437,7 +2610,7 @@ function execute(
         ProgramWork.resultNodes(meter, ran.run.resultNodes);
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: ran.run.result, read: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
+          value: ran.run.result, read: null, correction: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
           executed: used,
         });
         continue;
@@ -2449,7 +2622,7 @@ function execute(
       if (ins.operation === "expand" || ins.operation === "join") ProgramWork.resultNodes(meter, ran.run.resultNodes);
       ProgramWork.execute(meter);
       runs[k] = Object.freeze({
-        value: ran.run.result, read: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
+        value: ran.run.result, read: null, correction: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
         executed: used,
       });
     }
@@ -2466,7 +2639,8 @@ function execute(
   if (failed !== null) return refuse(failed.reason, failed.site);
   // Never return a handle from a symbolic experiment.
   if (label !== null) return { ok: true, run: null };
-  const sequence = session.seal();
+  const sequence = session !== null ? session.seal() : null;
+  const shared = mixed !== null ? sealProgramShared(programKey, mixed.seal()) : null;
 
   const sealed = instances as InstanceState[];
   for (const x of sealed[0]!.results) ProgramWork.result(meter, setSize(x.value));
@@ -2476,15 +2650,22 @@ function execute(
       const r = inst.instructions[k];
       if (r === null || r === undefined) continue;
       const ins = inst.state.instructions[k]!;
-      links += 1 + ins.operands.length + (ins.call === null ? 0 : 1 + ins.call.arguments.length);
+      links += 1 + ins.operands.length + (ins.call === null ? 0 : 1 + ins.call.arguments.length) + (ins.correct === null ? 0 : 3);
     }
     links += inst.results.length + (inst.parent >= 0 ? 1 : 0);
   }
   ProgramWork.retain(meter, links + steps.length);
-  // The entry index for inspection: one column link per entry and one link per use.
+  // The entry index for inspection: one column link per entry and one link per use. A shared run
+  // keeps its own index of the same size.
   let uses = 0;
   for (const u of entryUses) uses += u.length;
-  ProgramWork.entryLinks(meter, entryColumns.length + uses);
+  if (shared !== null) {
+    uses = 0;
+    for (let t = 0; t < steps.length; t += 1) for (const kind of ["read", "incoming", "endpoint", "source"] as const) uses += sharedDemands(shared, t, kind);
+    ProgramWork.entryLinks(meter, sharedEntries(shared) + uses);
+  } else {
+    ProgramWork.entryLinks(meter, entryColumns.length + uses);
+  }
   return {
     ok: true,
     run: constructRun(Object.freeze({
@@ -2492,9 +2673,10 @@ function execute(
       graph: graph === null ? null : (plan as ProgramGraph),
       instances: Object.freeze(sealed),
       sequence,
+      shared,
       steps: Object.freeze(steps),
       stepKeys: Object.freeze(stepKeys),
-      names: session.names,
+      names,
       entries: Object.freeze(entryColumns.map((column, e) => Object.freeze({ column, uses: Object.freeze(entryUses[e]!) }))),
       context: context === null ? null : Object.freeze({
         declared: Object.freeze(records.map((r): DeclaredState => Object.freeze({
@@ -2641,6 +2823,20 @@ export interface InstructionFields {
   readonly call: CallFieldsView | null;
   /** A summarize's reducer names in declaration order, apart from the result's field order; otherwise null. */
   readonly reducers: string[] | null;
+  /**
+   * A correct instruction (docs/alg2/3-46-handoff.md): the checked rule (immutable, reusable across
+   * bindings), the local slot ordinals and names of S, H and P, and the three ports with their exact
+   * types. Its operands are D then roles; its parameters are the value parameters the rule reads. Otherwise null.
+   */
+  readonly correct: CorrectFieldsView | null;
+}
+
+export interface CorrectFieldsView {
+  readonly rule: CheckedRule;
+  readonly slots: { readonly S: number; readonly H: number; readonly P: number };
+  readonly names: { readonly S: string; readonly H: string; readonly P: string };
+  readonly labels: string[];
+  readonly results: ValueType[];
 }
 
 /** One instruction by declaration position. */
@@ -2660,6 +2856,13 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
     expressions: ins.expressions.map((e) => ({ path: e.path.slice(), start: e.start, end: e.end })),
     checked: ins.checked,
     reducers: ins.reducers === null ? null : ins.reducers.slice(),
+    correct: ins.correct === null ? null : {
+      rule: ins.correct.rule,
+      slots: { S: ins.correct.S, H: ins.correct.H, P: ins.correct.P },
+      names: { S: s.slots[ins.correct.S]!.name, H: s.slots[ins.correct.H]!.name, P: s.slots[ins.correct.P]!.name },
+      labels: ins.correct.labels.slice(),
+      results: ins.correct.results.map((t) => t.inspect()),
+    },
     call: c === null ? null : {
       import: c.import,
       arguments: c.arguments.map((a) => ({
@@ -2794,7 +2997,10 @@ function rowsFields(x: InstructionRun): InstructionRunFields {
   };
 }
 
-/** A skipped root instruction returns { executed: false }. An executed call throws RangeError. Use runCall for its ports. */
+/**
+ * A skipped root instruction returns { executed: false }. An executed call throws RangeError: use
+ * runCall for its ports. An executed correction throws RangeError: use runCorrection.
+ */
 export function runInstruction(run: Run, instruction: number): InstructionRunFields {
   return runInstanceInstruction(run, 0, instruction);
 }
@@ -2805,8 +3011,38 @@ export function runInstanceInstruction(run: Run, instance: number, instruction: 
   const k = position(instruction, inst.instructions.length, "an instruction");
   const x = inst.instructions[k];
   if (x === null || x === undefined) return { executed: false };
+  if (x.correction !== null) throw new RangeError("a correction has three results: use runCorrection");
   if (x.ports !== null) throw new RangeError("a call has one result per selected label: use runCall");
   return rowsFields(x);
+}
+
+export type CorrectionRunFields = {
+  readonly executed: true;
+  /** Its zero-based step of the shared run. */
+  readonly step: number;
+  /** The genuine Correction: inputs, visits, demands, standing, decisions, occurrences, reads and links. */
+  readonly correction: Correction;
+  /** survivors, causes and decisions in port order. */
+  readonly ports: { readonly label: string; readonly value: Value }[];
+  /** Executed rule steps of this correction, which also count toward the run's occurrences. */
+  readonly occurrences: number;
+};
+
+/** One correct instruction of an instance: skipped, or its step, Correction and three results. */
+export function runCorrection(run: Run, instance: number, instruction: number): { readonly executed: false } | CorrectionRunFields {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const c = inst.state.instructions[k]!.correct;
+  if (c === null) throw new RangeError("the instruction is not a correction");
+  const x = inst.instructions[k];
+  if (x === null || x === undefined) return { executed: false };
+  return {
+    executed: true,
+    step: x.step!,
+    correction: x.correction!,
+    ports: x.ports!.map((value, i) => ({ label: c.labels[i]!, value })),
+    occurrences: x.executed,
+  };
 }
 
 /** One call instruction of an instance: skipped, or its child, bound arguments and selected results. */
@@ -2843,9 +3079,89 @@ export function runInstanceOperand(run: Run, instance: number, instruction: numb
   return r.ports === null ? r.value! : r.ports[link.port]!;
 }
 
-/** The passed sequence of strict steps, possibly empty. */
+/**
+ * The passed sequence of strict steps, possibly empty. A run with a correction has no Sequence: its
+ * steps are reads and corrections of one shared run, so this throws TypeError (use runShared).
+ */
 export function runSequence(run: Run): Sequence {
-  return openRun(run).sequence;
+  const r = openRun(run);
+  if (r.sequence === null) throw new TypeError("a run with a correction has a shared run of reads and corrections: use runShared");
+  return r.sequence;
+}
+
+/**
+ * The sealed shared run of a run with a correction (docs/alg2/3-46-handoff.md, "Follow one result
+ * back to the stores"): its steps in execution order, the same numbering as runStepInstance, and
+ * every entry and use in both directions through ../shared.ts. A run without a correction throws
+ * TypeError (use runSequence).
+ */
+export function runShared(run: Run): SharedRun {
+  const r = openRun(run);
+  if (r.shared === null) throw new TypeError("a run without a correction has a Sequence: use runSequence");
+  return r.shared;
+}
+
+/** The kind of a zero-based step: a strict read or a correction. */
+export function runStepKind(run: Run, step: number): "read" | "correct" {
+  const r = openRun(run);
+  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  return r.instances[instance]!.state.instructions[instruction]!.operation === "correct" ? "correct" : "read";
+}
+
+/** The local slot ordinals of a correction step: S, H and P. A read step throws TypeError (use runStepSlot). */
+export function runStepSlots(run: Run, step: number): { readonly S: number; readonly H: number; readonly P: number } {
+  const r = openRun(run);
+  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  const c = r.instances[instance]!.state.instructions[instruction]!.correct;
+  if (c === null) throw new TypeError("a read step has one slot: use runStepSlot");
+  return { S: c.S, H: c.H, P: c.P };
+}
+
+/** Where one local demand of a step sits: its local slot ordinal, the position in that slot, the global column and its name. */
+export interface DemandSlotFields {
+  readonly slot: number;
+  readonly position: number;
+  readonly column: number;
+  readonly name: string;
+}
+
+/**
+ * One local demand of a step by kind (docs/alg2/3-46-handoff.md): a read's demand i × c + j, a
+ * correction's incoming demand ((visit × r) + role) × |S| + j in S, its endpoint demand of a body read
+ * in H or a proof read in P, or its source demand in S. A direct lookup; no search. A kind other than
+ * the four throws TypeError; a kind the step lacks or a bad position throws RangeError.
+ */
+export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: number): DemandSlotFields {
+  const r = openRun(run);
+  if (typeof kind !== "string" || !(["read", "incoming", "endpoint", "source"] as const).includes(kind)) {
+    throw new TypeError("the kind is read, incoming, endpoint or source");
+  }
+  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  const inst = r.instances[instance]!;
+  const ins = inst.state.instructions[instruction]!;
+  const fields = (slot: number, at: number): DemandSlotFields => {
+    const column = inst.slots[slot]!.columns[at]!;
+    return { slot, position: at, column, name: r.names[column]! };
+  };
+  if (ins.correct === null) {
+    if (kind !== "read") throw new RangeError("a read step has only read demands");
+    const width = inst.slots[ins.slot!]!.columns.length;
+    return fields(ins.slot!, position(demand, r.stepKeys[step]! * width, "a demand") % width);
+  }
+  if (kind === "read") throw new RangeError("a correction has incoming, endpoint and source demands");
+  const c = ins.correct;
+  const correction = inst.instructions[instruction]!.correction!;
+  if (kind === "incoming") {
+    const f = inspectCorrection(correction);
+    const width = inst.slots[c.S]!.columns.length;
+    return fields(c.S, position(demand, f.visits * f.roleCount * width, "a demand") % width);
+  }
+  if (kind === "endpoint") {
+    const d = correctionReadOf(correction, demand);
+    const index = correctionRead(correction, d.read).index;
+    return fields(index === "body" ? c.H : c.P, d.component);
+  }
+  return fields(c.S, correctionSourceReadOf(correction, demand).component);
 }
 
 /** The instruction behind a zero-based sequence step, within its instance. */
@@ -2963,17 +3279,26 @@ export function runSlot(run: Run, instance: number, slot: number): SlotFields {
   };
 }
 
-/** The local slot ordinal behind a zero-based sequence step: its read's slot within its instance. */
+/** A correction step has three slots and kinds of demand: the single-slot accessors refuse it. */
+function readStep(r: RunState, step: unknown): readonly [number, number] {
+  const at = r.steps[position(step, r.steps.length, "a step")]!;
+  if (r.instances[at[0]]!.state.instructions[at[1]]!.correct !== null) {
+    throw new TypeError("a correction step has slots S, H and P and kinds of demand: use runStepSlots and runDemandSlot");
+  }
+  return at;
+}
+
+/** The local slot ordinal behind a zero-based read step: its read's slot within its instance. A correction step throws TypeError. */
 export function runStepSlot(run: Run, step: number): number {
   const r = openRun(run);
-  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  const [instance, instruction] = readStep(r, step);
   return r.instances[instance]!.state.instructions[instruction]!.slot!;
 }
 
 /** The global table position behind one local demand of a step: demand i × c + j uses slot column j. */
 export function runStepColumn(run: Run, step: number, demand: number): number {
   const r = openRun(run);
-  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  const [instance, instruction] = readStep(r, step);
   const inst = r.instances[instance]!;
   const slot = inst.slots[inst.state.instructions[instruction]!.slot!]!.columns;
   const keys = r.stepKeys[step]!;
@@ -2987,12 +3312,18 @@ export function runColumns(run: Run): string[] {
 
 /** The number of distinct entries, numbered by first use. */
 export function runEntries(run: Run): number {
-  return openRun(run).entries.length;
+  const r = openRun(run);
+  return r.shared === null ? r.entries.length : sharedEntries(r.shared);
 }
 
-/** One entry: its global table column and every (step, demand) use in order. Fresh copies. */
+/**
+ * One entry: its global table column and every (step, demand) use in order. Fresh copies. A run
+ * with a correction qualifies each use by kind: this throws TypeError there (use runShared with
+ * sharedEntryFields and sharedUses).
+ */
 export function runEntry(run: Run, entry: number): { readonly column: number; readonly name: string; readonly uses: [step: number, demand: number][] } {
   const r = openRun(run);
+  if (r.shared !== null) throw new TypeError("a run with a correction qualifies each use by kind: use runShared");
   const e = r.entries[position(entry, r.entries.length, "an entry")]!;
   return { column: e.column, name: r.names[e.column]!, uses: e.uses.map(([t, d]) => [t, d]) };
 }
@@ -3015,6 +3346,7 @@ function copyDecision(d: Decision): Decision {
     case "slot": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, columns: d.columns.slice(), parents: d.parents === null ? null : d.parents.slice() };
     case "argument": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal };
     case "key": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
+    case "correction": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slots: d.slots.map((b) => ({ slot: b.slot, columns: b.columns.slice() })) };
   }
 }
 
@@ -3192,7 +3524,7 @@ export function runDerivation(run: Run, declared: number, slot: number, componen
 /** The slot position behind one local demand of a step: demand i × c + j uses position j. */
 export function runStepPosition(run: Run, step: number, demand: number): number {
   const r = openRun(run);
-  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  const [instance, instruction] = readStep(r, step);
   const inst = r.instances[instance]!;
   const width = inst.slots[inst.state.instructions[instruction]!.slot!]!.columns.length;
   return position(demand, r.stepKeys[step]! * width, "a demand") % width;
