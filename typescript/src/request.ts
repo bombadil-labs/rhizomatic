@@ -555,11 +555,16 @@ function readScope(
   size.add(headSize(count));
   const cuts: Cut[] = [];
   for (let i = 0; i < count; i += 1) {
+    // A column must supply its own entries, including the fields of each cutoff.
+    if (size.columns && !Object.hasOwn(cutoffs, i)) return null;
     const entry: unknown = cutoffs[i];
     RequestWork.entry(m);
     if (!Array.isArray(entry) || entry.length !== 3) return null;
+    if (size.columns && !Object.hasOwn(entry, 0)) return null;
     const op: unknown = entry[0];
+    if (size.columns && !Object.hasOwn(entry, 1)) return null;
     const time: unknown = entry[1];
+    if (size.columns && !Object.hasOwn(entry, 2)) return null;
     const untimed: unknown = entry[2];
     if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return null;
     if (typeof time !== "bigint" || typeof untimed !== "boolean") return null;

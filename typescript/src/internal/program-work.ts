@@ -6,6 +6,7 @@
 // The meter only accumulates. Per-call limits, indexes and results never live here, so a callback
 // holding the meter cannot change a running check or run.
 
+import { Work } from "../restricted.ts";
 import { DemandsWork } from "./demands.ts";
 import { ExpressionWork, ValueWork } from "../value.ts";
 
@@ -38,7 +39,7 @@ export class ProgramWork {
   #runRefusals = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
-    if (!(value instanceof ValueWork)) throw new TypeError("a ProgramWork needs a ValueWork");
+    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a ProgramWork needs a ValueWork");
     this.#value = value;
     this.#demands = new DemandsWork(value);
     this.#expressions = new ExpressionWork(value);
@@ -135,6 +136,11 @@ export class ProgramWork {
     };
   }
 
+  // Internal reads must not invoke shadowing properties supplied by the host.
+  static valueMeter(m: ProgramWork) { return m.#value; }
+  static budget(m: ProgramWork) { return ValueWork.budget(m.#value); }
+  static demandMeter(m: ProgramWork) { return m.#demands; }
+  static expressionMeter(m: ProgramWork) { return m.#expressions; }
   static check(m: ProgramWork, octets: number): void { m.#checks++; m.#octets += octets; }
   static accept(m: ProgramWork): void { m.#accepted++; }
   static syntax(m: ProgramWork, n: number): void { m.#syntax += n; }

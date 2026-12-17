@@ -1,7 +1,7 @@
 // Check and run one pinned program from its bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–3 and 6) under the local policy of docs/alg2/3-39-policy.md. ../program.ts holds the public
-// entry points and inspection; this module holds the private limits, the plan and run state and
-// the two algorithms. Only tests lower the limits.
+// entry points. The inspection functions live with the private state so no export can expose
+// a plan's mutable bytes or indexes. Only tests lower the limits.
 
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
@@ -91,7 +91,7 @@ export interface ExpressionSpan {
   readonly end: number;
 }
 
-export interface Parameter {
+interface Parameter {
   readonly name: string;
   readonly kind: ParameterKind;
   readonly type: ValueType;
@@ -99,7 +99,7 @@ export interface Parameter {
   readonly empty: Value | null;
 }
 
-export interface Instruction {
+interface Instruction {
   readonly name: string;
   readonly operation: Operation;
   readonly index: IndexName | null;
@@ -120,13 +120,13 @@ export interface Instruction {
   readonly bindingNames: readonly string[];
 }
 
-export interface Output {
+interface Output {
   readonly name: string;
   readonly type: ValueType;
   readonly operand: OperandLink;
 }
 
-export interface PlanState {
+interface PlanState {
   readonly bytes: Uint8Array;
   readonly pin: Uint8Array;
   readonly parameters: readonly Parameter[];
@@ -140,7 +140,7 @@ export interface PlanState {
 
 const sealedPlan = Symbol("checked program");
 let constructPlan: (state: PlanState) => ProgramPlan;
-export let openPlan: (plan: unknown) => PlanState;
+let openPlan: (plan: unknown) => PlanState;
 
 /** One checked program: its owned bytes, pin and checked declarations. Immutable. */
 export class ProgramPlan {
@@ -159,7 +159,7 @@ export class ProgramPlan {
   }
 }
 
-export interface InstructionRun {
+interface InstructionRun {
   readonly value: Value;
   readonly read: StrictRead | null;
   readonly step: number | null;
@@ -168,14 +168,13 @@ export interface InstructionRun {
   readonly executed: number;
 }
 
-export interface RunState {
+interface RunState {
   readonly plan: ProgramPlan;
   readonly state: PlanState;
   /** The bound argument at each parameter position. */
   readonly arguments: readonly Value[];
   /** The selected output positions, ascending. */
   readonly selected: readonly number[];
-  readonly marked: Uint8Array;
   readonly instructions: readonly (InstructionRun | null)[];
   readonly sequence: Sequence;
   /** The instruction of each step. */
@@ -186,7 +185,7 @@ export interface RunState {
 
 const sealedRun = Symbol("program run");
 let constructRun: (state: RunState) => ProgramRun;
-export let openRun: (run: unknown) => RunState;
+let openRun: (run: unknown) => RunState;
 
 /** One successful run, sealed. */
 export class ProgramRun {
@@ -210,11 +209,12 @@ export class ProgramRun {
 
 /**
  * The syntax tree of one framed item, built iteratively: arrays, Text, integers (a number when
- * safe, otherwise a bigint), byte strings as views of the owned snapshot, booleans and null.
+ * safe, otherwise a bigint or an opaque bignum), byte strings as views, booleans and null.
  * Every array records its octet span in the snapshot.
  */
 function decodeTree(bytes: Uint8Array): { root: unknown; spans: WeakMap<object, readonly [number, number]>; items: number } {
   const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const bignum = Symbol("integer outside the syntax range");
   const spans = new WeakMap<object, readonly [number, number]>();
   const frames: { items: unknown[]; left: number; start: number }[] = [];
   let at = 0;
@@ -258,10 +258,11 @@ function decodeTree(bytes: Uint8Array): { root: unknown; spans: WeakMap<object, 
         // Framing admitted only the bignum tags 2 and 3, each on one byte string.
         const head = bytes[at++]!;
         const n = Number(argument(head & 0x1f));
-        let m = 0n;
-        for (let i = 0; i < n; i += 1) m = (m << 8n) | BigInt(bytes[at++]!);
+        // Only literal payloads can use these integers. The literal reader decodes the
+        // original span. Avoid building a growing bigint per octet in the syntax pass.
+        at += n;
         items += 1;
-        value = a === 2 ? m : -1n - m;
+        value = bignum;
       }
     }
     for (;;) {
@@ -301,6 +302,7 @@ const isName = (x: unknown): x is string => typeof x === "string" && x !== "";
 
 export function checkProgramWith(bytes: unknown, meter: unknown, limits: ProgramLimits): CheckProgramResult {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
+  if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   if (!isUint8Array(bytes)) throw new TypeError("the program must be a Uint8Array");
   // The intrinsic extent, even on a view whose own properties shadow it.
   const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
@@ -309,16 +311,16 @@ export function checkProgramWith(bytes: unknown, meter: unknown, limits: Program
   const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
   const owned = new Uint8Array(new Uint8Array(buffer, offset, length));
   ProgramWork.check(meter, length);
-  const work = meter.work;
+  const work = ProgramWork.budget(meter);
   Work.copy(work, length);
 
   const refuse = (result: CheckProgramResult): CheckProgramResult => {
     ProgramWork.checkRefusal(meter);
     return result;
   };
-  const before = work.items;
+  const before = Work.itemCount(work);
   if (!framed(owned, work)) return refuse({ ok: false, reason: "invalid-encoding" });
-  if (work.items - before > limits.items) throw new ExecutionLimit(`a program exceeds ${limits.items} framed items`);
+  if (Work.itemCount(work) - before > limits.items) throw new ExecutionLimit(`a program exceeds ${limits.items} framed items`);
   const tree = decodeTree(owned);
   ProgramWork.syntax(meter, tree.items);
   const root = tree.root;
@@ -351,8 +353,8 @@ function checkTree(
   if (instructions!.length > limits.instructions) throw new ExecutionLimit(`a program exceeds ${limits.instructions} instructions`);
   if (outputs!.length > limits.outputs) throw new ExecutionLimit(`a program exceeds ${limits.outputs} outputs`);
 
-  const vm = meter.value;
-  const xm = meter.expressions;
+  const vm = ProgramWork.valueMeter(meter);
+  const xm = ProgramWork.expressionMeter(meter);
   /** One type item of the tree under the shared strict reader, or null. */
   const typeOf = (item: unknown): ValueType | null => {
     ProgramWork.type(meter);
@@ -502,8 +504,9 @@ function checkTree(
     if (Array.isArray(keys) && keys.length === 2 && isName(keys[0]) && isName(keys[1])) {
       throw new Unimplemented("a read with computed keys is not implemented");
     }
-    const link = operand(keys, site, new Map());
-    const result = keySetResponseType(index, parameters[(link as { parameter: number }).parameter]!.empty!, vm);
+    const link = operand(keys, site, earlier);
+    if (link.kind !== "parameter") throw new Fault(site);
+    const result = keySetResponseType(index, parameters[link.parameter]!.empty!, vm);
     if (result === null) throw new Fault(site);
     return Object.freeze({
       name, operation: "read", index, mode: null, slot: 0, operands: Object.freeze([link]), parameters: Object.freeze([]),
@@ -531,7 +534,7 @@ function checkTree(
     const distinct = paired && names[0] === names[1] ? 1 : links.length;
     for (let j = 0; j < distinct; j += 1) decls.push([names[j]!, "relation", linkType(links[j]!)]);
     const item = paired ? [tag, [names[0]], [names[1]], op[3], op[4], op[5]] : [tag, [names[0]], op[2]];
-    const start = xm.checked;
+    const start = ExpressionWork.checkedCount(xm);
     const result = checkProgramOperation(item, decls, context, xm);
     if (!result.ok) throw new Fault(site);
     const used = operationParameters(result.operation, xm);
@@ -546,7 +549,7 @@ function checkTree(
         const span = spans.get(op[p] as object)!;
         return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
       })),
-      checked: xm.checked - start, checkedOperation: result.operation, bindingNames: Object.freeze(names),
+      checked: ExpressionWork.checkedCount(xm) - start, checkedOperation: result.operation, bindingNames: Object.freeze(names),
     }) satisfies Instruction;
   }
 
@@ -584,7 +587,7 @@ function checkTree(
 
 /** The program pin: SHA-256 of exactly the accepted octets, once. */
 function hashOnce(bytes: Uint8Array, meter: ProgramWork): Uint8Array {
-  Work.hash(meter.work, bytes.length);
+  Work.hash(ProgramWork.budget(meter), bytes.length);
   return sha256(bytes);
 }
 
@@ -598,16 +601,14 @@ function arrayLength(array: readonly unknown[]): number {
 }
 
 /** Own entries of a host array, each read once. A hole or inherited entry throws TypeError. */
-function ownEntries(array: unknown, limit: number, what: string): unknown[] {
+function* ownEntries(array: unknown, limit: number, what: string): Generator<unknown> {
   if (!Array.isArray(array)) throw new TypeError(`${what} must be an array`);
   const n = arrayLength(array);
   if (n > limit) throw new ExecutionLimit(`${what} exceeds ${limit} entries`);
-  const out: unknown[] = [];
   for (let i = 0; i < n; i += 1) {
     if (!Object.hasOwn(array, i)) throw new TypeError(`${what} has a missing entry`);
-    out.push(array[i]);
+    yield array[i];
   }
-  return out;
 }
 
 export function runProgramWith(
@@ -620,6 +621,7 @@ export function runProgramWith(
   limits: ProgramLimits,
 ): RunProgramResult {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
+  if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   const s = openPlan(plan);
   ProgramWork.run(meter);
   if (clock !== null && typeof clock !== "bigint") throw new TypeError("the clock is null or a bigint Time");
@@ -628,10 +630,11 @@ export function runProgramWith(
   const supplied: { readonly name: string; readonly value: Value }[] = [];
   for (const entry of ownEntries(args, limits.arguments, "the arguments")) {
     ProgramWork.argument(meter);
-    if (!Array.isArray(entry) || arrayLength(entry) !== 2 || !Object.hasOwn(entry, 0) || !Object.hasOwn(entry, 1)) {
+    if (!Array.isArray(entry) || arrayLength(entry) !== 2 || !Object.hasOwn(entry, 0)) {
       throw new TypeError("an argument is a [name, Value] pair");
     }
     const name: unknown = entry[0];
+    if (!Object.hasOwn(entry, 1)) throw new TypeError("an argument is missing its value");
     const value: unknown = entry[1];
     if (typeof name !== "string") throw new TypeError("an argument name is Text");
     if (!isValue(value)) throw new TypeError("an argument is a checked Value");
@@ -643,7 +646,9 @@ export function runProgramWith(
     if (typeof label !== "string") throw new TypeError("a selected label is Text");
     labels.push(label);
   }
-  const slotColumns = ownEntries(columns, MAX_SEQUENCE_COLUMNS, "the columns") as Column[];
+  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
+  const width = arrayLength(columns);
+  if (width > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`the columns exceed ${MAX_SEQUENCE_COLUMNS} entries`);
 
   const refuse = (reason: "invalid-binding" | "identity-conflict" | "incomplete", site: Site): RunProgramResult => {
     ProgramWork.runRefusal(meter);
@@ -669,12 +674,12 @@ export function runProgramWith(
     counts[i]! += 1;
     bound[i] = a.value;
   }
-  if (s.slot === null && slotColumns.length > 0) rootFault = true;
+  if (s.slot === null && width > 0) rootFault = true;
   if (rootFault) return refuse("invalid-binding", ROOT);
   for (let i = 0; i < s.parameters.length; i += 1) {
-    if (counts[i] !== 1 || !hasType(bound[i]!, s.parameters[i]!.type, meter.value)) return refuse("invalid-binding", at("parameters", i));
+    if (counts[i] !== 1 || !hasType(bound[i]!, s.parameters[i]!.type, ProgramWork.valueMeter(meter))) return refuse("invalid-binding", at("parameters", i));
   }
-  if (s.slot !== null && slotColumns.length === 0) return refuse("invalid-binding", at("slots", 0));
+  if (s.slot !== null && width === 0) return refuse("invalid-binding", at("slots", 0));
   const values = bound as Value[];
 
   // Demand: back from the selected outputs through every relation operand, each producer once.
@@ -698,18 +703,29 @@ export function runProgramWith(
   }
 
   // One sequence of strict steps for every marked read, each over the whole slot in order.
-  const slotPositions = Object.freeze(Array.from({ length: slotColumns.length }, (_, j) => j));
+  const slotPositions = Object.freeze(Array.from({ length: width }, (_, j) => j));
   const steps: SequenceStep[] = [];
   const stepInstructions: number[] = [];
   for (let k = 0; k < n; k += 1) {
     const ins = s.instructions[k]!;
     if (marked[k] !== 1 || ins.operation !== "read") continue;
-    const keys = values[(ins.operands[0] as { parameter: number }).parameter]!;
+    const operand = ins.operands[0]!;
+    if (operand.kind !== "parameter") throw new Error("a checked read requires a parameter");
+    const keys = values[operand.parameter]!;
     steps.push(Object.freeze({ mode: "strict", access: "indexed", index: ins.index!, keys, slot: slotPositions }));
     stepInstructions.push(k);
   }
   ProgramWork.steps(meter, steps.length);
-  const acquired = acquireSequence(clock as bigint | null, slotColumns, steps, meter.demands);
+  // The width is already fixed. Let sequence preflight snapshot each column completely
+  // before a getter for the next entry can change its coordinates or routes.
+  const slotColumns = new Array<Column>(width);
+  for (let j = 0; j < width; j += 1) {
+    Object.defineProperty(slotColumns, j, { get() {
+      if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
+      return columns[j];
+    } });
+  }
+  const acquired = acquireSequence(clock as bigint | null, slotColumns, steps, ProgramWork.demandMeter(meter));
   if (!acquired.ok) return refuse(acquired.reason, at("instructions", stepInstructions[acquired.step]!));
   const sequence = acquired.sequence;
 
@@ -717,7 +733,7 @@ export function runProgramWith(
   for (let t = 0; t < steps.length; t += 1) {
     const k = stepInstructions[t]!;
     const f = sequenceStep(sequence, t);
-    const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, meter.demands);
+    const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, ProgramWork.demandMeter(meter));
     ProgramWork.assembly(meter);
     if (!assembled.ok) return refuse("incomplete", at("instructions", k));
     ProgramWork.execute(meter);
@@ -725,7 +741,7 @@ export function runProgramWith(
   }
   const valueOf = (link: OperandLink): Value =>
     link.kind === "parameter" ? values[link.parameter]! : runs[link.instruction]!.value;
-  const xm = meter.expressions;
+  const xm = ProgramWork.expressionMeter(meter);
   for (let k = 0; k < n; k += 1) {
     const ins = s.instructions[k]!;
     if (marked[k] !== 1 || ins.operation === "read") continue;
@@ -733,11 +749,11 @@ export function runProgramWith(
     const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
     const count = self ? 1 : ins.operands.length;
     for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
-    const start = xm.executed;
+    const start = ExpressionWork.executedCount(xm);
     const ran = runOperation(ins.checkedOperation!, bindings, xm);
     if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
     ProgramWork.execute(meter);
-    runs[k] = Object.freeze({ value: ran.run.result, read: null, step: null, operation: ran.run, executed: xm.executed - start });
+    runs[k] = Object.freeze({ value: ran.run.result, read: null, step: null, operation: ran.run, executed: ExpressionWork.executedCount(xm) - start });
   }
 
   const results = selectedOutputs.map((o) => {
@@ -755,11 +771,200 @@ export function runProgramWith(
       state: s,
       arguments: Object.freeze(values.slice()),
       selected: Object.freeze(selectedOutputs),
-      marked,
       instructions: Object.freeze(runs),
       sequence,
       stepInstructions: Object.freeze(stepInstructions),
       results: Object.freeze(results),
     })),
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The plan
+
+type Plan = ProgramPlan;
+type Run = ProgramRun;
+
+function position(x: unknown, length: number, what: string): number {
+  if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) throw new RangeError(`${what} must be an integer within the program`);
+  return x;
+}
+
+/** Deep copies of a ValueType, so no inspection can change the plan. */
+function copyType(t: ValueType): ValueType {
+  switch (t.kind) {
+    case "option":
+    case "list":
+    case "set":
+      return { kind: t.kind, of: copyType(t.of) };
+    case "record":
+      return { kind: "record", fields: t.fields.map(([n, f]) => [n, copyType(f)] as const) };
+    case "tuple":
+      return { kind: "tuple", items: t.items.map(copyType) };
+    default:
+      return { kind: t.kind };
+  }
+}
+
+const copyLink = (l: OperandLink): OperandLink =>
+  l.kind === "parameter" ? { kind: "parameter", parameter: l.parameter } : { kind: "instruction", instruction: l.instruction, label: l.label };
+
+/** A fresh copy of the exact accepted octets. */
+export function programBytes(plan: Plan): Uint8Array {
+  return openPlan(plan).bytes.slice();
+}
+
+/** A fresh copy of the 32-octet program pin. */
+export function programPin(plan: Plan): Uint8Array {
+  return openPlan(plan).pin.slice();
+}
+
+export interface ProgramInterface {
+  readonly parameters: { readonly name: string; readonly kind: ParameterKind; readonly type: ValueType }[];
+  readonly slots: { readonly name: string; readonly mode: "indexed" }[];
+  readonly outputs: { readonly name: string; readonly type: ValueType }[];
+}
+
+/** The ordered interface: parameters, slots and output labels with their types. Fresh copies. */
+export function programInterface(plan: Plan): ProgramInterface {
+  const s = openPlan(plan);
+  return {
+    parameters: s.parameters.map((p) => ({ name: p.name, kind: p.kind, type: copyType(p.type) })),
+    slots: s.slot === null ? [] : [{ name: s.slot.name, mode: s.slot.mode }],
+    outputs: s.outputs.map((o) => ({ name: o.name, type: copyType(o.type) })),
+  };
+}
+
+/** The number of declarations in each section. */
+export function programCounts(plan: Plan): { parameters: number; slots: number; instructions: number; outputs: number } {
+  const s = openPlan(plan);
+  return { parameters: s.parameters.length, slots: s.slot === null ? 0 : 1, instructions: s.instructions.length, outputs: s.outputs.length };
+}
+
+export interface InstructionFields {
+  readonly name: string;
+  readonly operation: Operation;
+  /** A read's index, otherwise null. */
+  readonly index: IndexName | null;
+  /** A match's mode, otherwise null. */
+  readonly mode: MatchMode | null;
+  /** A read's slot position, otherwise null. */
+  readonly slot: number | null;
+  /** Relation operands in operand order; a self match lists the same operand twice. */
+  readonly operands: OperandLink[];
+  /** The positions of the value parameters the instruction reads, ascending. */
+  readonly parameters: number[];
+  /** The exact result type of its rows. */
+  readonly result: ValueType;
+  /** Each expression's array path from the operation item and its octets in the program bytes. */
+  readonly expressions: ExpressionSpan[];
+  /** Expression occurrences checked. */
+  readonly checked: number;
+}
+
+/** One instruction by declaration position. */
+export function programInstruction(plan: Plan, instruction: number): InstructionFields {
+  const s = openPlan(plan);
+  const ins = s.instructions[position(instruction, s.instructions.length, "an instruction")]!;
+  return {
+    name: ins.name,
+    operation: ins.operation,
+    index: ins.index,
+    mode: ins.mode,
+    slot: ins.slot,
+    operands: ins.operands.map(copyLink),
+    parameters: ins.parameters.slice(),
+    result: copyType(ins.result),
+    expressions: ins.expressions.map((e) => ({ path: e.path.slice(), start: e.start, end: e.end })),
+    checked: ins.checked,
+  };
+}
+
+/** One output by declaration position: its label, type and operand. */
+export function programOutput(plan: Plan, output: number): { readonly name: string; readonly type: ValueType; readonly operand: OperandLink } {
+  const s = openPlan(plan);
+  const o = s.outputs[position(output, s.outputs.length, "an output")]!;
+  return { name: o.name, type: copyType(o.type), operand: copyLink(o.operand) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The run
+
+/** The plan the run used. */
+export function runPlan(run: Run): Plan {
+  return openRun(run).plan;
+}
+
+/** The bound argument at a parameter position. */
+export function runArgument(run: Run, parameter: number): Value {
+  const r = openRun(run);
+  return r.arguments[position(parameter, r.arguments.length, "a parameter")]!;
+}
+
+/** The selected labels in declaration order. */
+export function runSelection(run: Run): string[] {
+  const r = openRun(run);
+  return r.selected.map((o) => r.state.outputs[o]!.name);
+}
+
+export interface RunResult {
+  readonly label: string;
+  /** The output's declaration position. */
+  readonly output: number;
+  readonly value: Value;
+}
+
+/** The selected results in declaration order, each with its label and output position. */
+export function runResults(run: Run): RunResult[] {
+  return openRun(run).results.map((x) => ({ label: x.label, output: x.output, value: x.value }));
+}
+
+/** One result by its zero-based index in runResults. */
+export function runResult(run: Run, index: number): RunResult {
+  const r = openRun(run);
+  const x = r.results[position(index, r.results.length, "a result")]!;
+  return { label: x.label, output: x.output, value: x.value };
+}
+
+export type InstructionRunFields =
+  | { readonly executed: false }
+  | {
+    readonly executed: true;
+    readonly value: Value;
+    /** A read's strict read and sequence step. */
+    readonly read: StrictRead | null;
+    readonly step: number | null;
+    /** An operation's run with its row links. */
+    readonly operation: OperationRun | null;
+    /** Expression occurrences executed. */
+    readonly occurrences: number;
+  };
+
+/** One instruction by declaration position: skipped, or executed with its Value and evidence. */
+export function runInstruction(run: Run, instruction: number): InstructionRunFields {
+  const r = openRun(run);
+  const x = r.instructions[position(instruction, r.instructions.length, "an instruction")];
+  if (x === null || x === undefined) return { executed: false };
+  return { executed: true, value: x.value, read: x.read, step: x.step, operation: x.operation, occurrences: x.executed };
+}
+
+/** The value an operand of an executed instruction received: an argument or an earlier result. */
+export function runOperand(run: Run, instruction: number, operand: number): Value {
+  const r = openRun(run);
+  const k = position(instruction, r.instructions.length, "an instruction");
+  if (r.instructions[k] === null) throw new RangeError("the instruction did not run");
+  const links = r.state.instructions[k]!.operands;
+  const link = links[position(operand, links.length, "an operand")]!;
+  return link.kind === "parameter" ? r.arguments[link.parameter]! : r.instructions[link.instruction]!.value;
+}
+
+/** The passed sequence of strict steps, possibly empty. */
+export function runSequence(run: Run): Sequence {
+  return openRun(run).sequence;
+}
+
+/** The instruction behind a zero-based sequence step. */
+export function runStepInstruction(run: Run, step: number): number {
+  const r = openRun(run);
+  return r.stepInstructions[position(step, r.stepInstructions.length, "a step")]!;
 }

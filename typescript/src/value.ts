@@ -1778,6 +1778,8 @@ export class ExpressionWork {
   }
 
   static valueMeter(m: ExpressionWork): ValueWork { return m.#values; }
+  static checkedCount(m: ExpressionWork): number { return m.#checked; }
+  static executedCount(m: ExpressionWork): number { return m.#executed; }
   static checked(m: ExpressionWork): void { m.#checked++; }
   static executed(m: ExpressionWork): void { m.#executed++; }
   static lookup(m: ExpressionWork): void { m.#lookups++; }

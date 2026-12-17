@@ -17,7 +17,7 @@ import { demandAt } from "../src/demands.ts";
 import { encodeRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { sequenceEntry, sequenceSteps } from "../src/sequence.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
 import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import {
@@ -25,6 +25,7 @@ import {
   runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction,
   type CheckProgramResult, type RunProgramResult,
 } from "../src/program.ts";
+import * as internalProgram from "../src/internal/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS } from "../src/internal/program.ts";
 import {
   a, A, A_SPEC, ar, b, B, B_SPEC, bs, C, clean, hex, J, K, O1, o1, O1_PROOF, O1_SPEC, P as PROOF_P, P2, PROOF_T, Q as PROOF_Q, REF_KEY_T,
@@ -1170,4 +1171,79 @@ describe("work of one check", () => {
     assert.throws(() => checkProgram(unhex(onR(ar(tx("values"), OK_R, "80"))), meter), Unimplemented);
     assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [3, 0, 2]);
   });
+});
+
+describe("program ownership at module and host boundaries", () => {
+  test("even the internal entry points keep plan and run state private", () => {
+    // A live plan would expose its pin, bytes and mutable name indexes.
+    assert.equal("openPlan" in internalProgram, false);
+    assert.equal("openRun" in internalProgram, false);
+  });
+
+  test("the private check validates the actual limits supplied to it", () => {
+    const raised = { ...PROGRAM_LIMITS, items: PROGRAM_LIMITS.items + 1 };
+    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), new ProgramWork(), raised), TypeError);
+  });
+
+  test("shadowing the item counter cannot bypass the syntax limit", () => {
+    const m = new ProgramWork();
+    Object.defineProperty(m.work, "items", { value: 0 });
+    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), m, { ...PROGRAM_LIMITS, items: 43 }), ExecutionLimit);
+  });
+
+  test("shadowed meter properties never affect checking or execution", () => {
+    const m = new ProgramWork();
+    for (const key of ["checked", "executed"]) Object.defineProperty(m.expressions, key, { value: 0 });
+    for (const key of ["work", "expressions", "value", "demands"]) {
+      Object.defineProperty(m, key, { get() { throw new Error("shadow meter"); } });
+    }
+    const p = checked(PROGRAM_P, m);
+    assert.equal(programInstruction(p, 0).checked, 2);
+    const run = ran(runProgram(p, [["r", R_ARG(ar(ar("f5")))]], ["keep"], null, [], m));
+    const ins = runInstruction(run, 0);
+    assert.ok(ins.executed);
+    assert.equal(ins.occurrences, 2);
+  });
+
+  test("a later argument getter cannot replace an earlier argument", () => {
+    const args = argsOf(QO1, G[1]);
+    const second = args[1]!;
+    const empty = value(qValue([]));
+    Object.defineProperty(args, 1, { get() { args[0]![1] = empty; return second; } });
+    const run = ran(runProgram(checked(EXTENDED), args, ["asked"], null, [column("R", R_COORDS, store(), [], true)]));
+    assert.equal(enc(runArgument(run, 0)), clean(QO1));
+  });
+
+  test("a later column getter cannot change the first component name", () => {
+    const first = { ...column("R", R_COORDS, store(), [], true) };
+    const second = column("copy", R_COORDS, store(), [], true);
+    const columns = [first, second];
+    Object.defineProperty(columns, 1, { get() { first.name = "changed"; return second; } });
+    const run = ran(runProgram(checked(POLICY), argsOf(qValue([]), G[1]), ["support"], null, columns));
+    assert.deepEqual(sequenceStep(runSequence(run), 0).names, ["R", "copy"]);
+  });
+});
+
+test("a program column rejects inherited cutoffs and inherited cutoff fields before any route", () => {
+  const plan = checked(POLICY);
+  const inherited = (values: unknown[], i: number) => {
+    const own = values.slice();
+    delete own[i];
+    return Object.setPrototypeOf(own, values);
+  };
+  const cutoff = [0, 0n, true];
+  for (const cutoffs of [inherited([cutoff], 0), ...cutoff.map((_, i) => [inherited(cutoff, i)])]) {
+    const col = { ...column("R", R_COORDS, store(), [], true), cutoffs };
+    assert.throws(() => runProgram(plan, argsOf(qValue([]), G[1]), ["support"], null, [col as never]), TypeError);
+  }
+});
+
+test("bignum literals keep the sign and magnitude from their original spans", () => {
+  // Time values 2^64, 2^64 + 1 and -1 - 2^64.
+  const time = (sign: string, low: string) => X.literal("04", sign + "490100000000000000" + low);
+  const a = time("c2", "00");
+  const test = X.bin("and", X.bin("lt", time("c3", "00"), a), X.bin("lt", a, time("c2", "01")));
+  const plan = checked(onR(I_.where(opd("r"), test)));
+  assert.deepEqual(out(runProgram(plan, [["r", R_ARG(ar(ar("f5")))]], ["keep"], null, [])), [["keep", pub("P, true row")]]);
+  assert.equal(check(onR(I_.where(opd("r"), ar(tx("field"), X.row, "c249010000000000000000")))), `invalid-program ${site("instructions", 0)}`);
 });
