@@ -1,6 +1,6 @@
 # 3.28 · Which corrections still act?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #320](https://github.com/bombadil-labs/rhizomatic/pull/320) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Start and Restore have the same
 survivors. Can a second reader explain why b stands at
 Restore, distinguish a disputed correction from a suppressed

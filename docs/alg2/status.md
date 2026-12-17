@@ -3922,3 +3922,47 @@ all five lists of lists and the corresponding source
 positions from the graph inputs and handoff Refs.
 The three result schemas and all published bytes stand.
 This satisfies the review without another round.
+
+## 3.28 · Standing from decided pairs landed
+
+[PR #320](https://github.com/bombadil-labs/rhizomatic/pull/320)
+merged as `b9faeeb3`. Tree `a35a0de6` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49943707132/job/153937966853)
+`b05f345c` against `0694651c`. At Restore a and b both
+stand with empty direct cause sets. Only b leads to an
+ineffective suppression. The reader can follow it to n,
+then to the effective correction by m. The three outputs
+are checked relations. The 26 earlier fixtures agree
+under their restriction. Keep that witness provisional.
+
+- Opus 5.5 built the standing step. On `615ff0a0` Astra
+  found a direct constructor that accepted a 31-octet Ref
+  and shared writable graph storage with checked values.
+  Editing a Ref changed previously returned bytes. Remove
+  that constructor. Use ordinary checked construction and
+  recover the row positions with one indexed pass. The
+  added copies fit the output bounds. Regression tests
+  also cover private limits and forged value meters.
+- Astra compared a separate Python evaluator and encoder on
+  30,290 cases per Node version. The 12,592 successes agreed
+  on order, bytes by digest and links for 38,655 decisions.
+  Another 340 refused incomplete and 17,358 refused cycle.
+  All 20 named faults and six more were detected on the
+  integrated code. Two failed at guards.
+- Fable 5.2 alone reviewed the head in a fresh context and
+  recommended merge. The reviewer checked 35,446 cases per
+  version with a separate model after reading the witness
+  and reproduced the eighteen published encodings. Of 35
+  final mutations detected, one ran against two tests
+  together. Astra and Fable each passed typecheck, 2,287
+  tests and the unchanged 101 claims on Node 24.0.0 and
+  24.14.0.
+
+**Order.** The pair is now an address for a decision in
+the explanation. Next connect that decision to all the
+matching positions and copies across stores. Use a constant
+fallback first. It can act on a witnessed pair even if a
+second store fails. A test on the matching group needs all
+the answers at that target. Keep those tests next so we can
+observe how the change affects reach before reading any
+endpoint evidence. The Unit 3 exit stays fixed.
