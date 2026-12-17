@@ -4495,8 +4495,9 @@ const checkedSummary = Symbol("checked summary");
 
 /** The other reducer tags of 11 §3. Their checks are outside this slice. */
 const OTHER_REDUCERS = ["list", "first"] as const;
-/** The known reducer tags a program stops on (docs/alg2/3-44-threshold.md). */
-const PROGRAM_DEFERRED_REDUCERS = ["collect", "list", "first", "sum", "mean"] as const;
+/** The known reducer tags a program stops on (docs/alg2/3-44-threshold.md). A program runs count and,
+ * from docs/alg2/3-47-two-tools.md, collect. */
+const PROGRAM_DEFERRED_REDUCERS = ["list", "first", "sum", "mean"] as const;
 
 /** The reducer tags a summary checks and runs. */
 export type ReducerTag = "count" | "sum" | "mean" | "collect";
@@ -4650,9 +4651,10 @@ export function checkSummary(
  * checkSummary for one summarize instruction of a program (docs/alg2/3-44-threshold.md, "Check the
  * whole program"). As for checkProgramOperation, the caller has replaced K and A by declared
  * relations of its own, the program's resolvers and whole namespace apply, and a binder must avoid
- * every local name. Only count runs here: on reaching the tag of a known deferred reducer (collect,
- * list, first, sum or mean) the check stops with Unimplemented before reading its operands, so
- * before the names are compared.
+ * every local name. Count and collect run here (docs/alg2/3-47-two-tools.md): each collect V is
+ * checked with A's row current in program context, under the same literal and type resolvers and
+ * namespace. On reaching the tag of a known deferred reducer (list, first, sum or mean) the check
+ * stops with Unimplemented before reading its operands, so before the names are compared.
  */
 export function checkProgramSummary(
   item: unknown,
@@ -4804,8 +4806,9 @@ function reducerEntries(
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = reducer[0];
     ordinals[i] = -1;
-    // A program runs count alone (docs/alg2/3-44-threshold.md): stop at any other known tag before its operands.
-    if (program && tag !== "count" && typeof tag === "string" && (PROGRAM_DEFERRED_REDUCERS as readonly string[]).includes(tag)) {
+    // A program runs count and collect (docs/alg2/3-44-threshold.md, 3-47-two-tools.md): stop at any
+    // other known tag before its operands.
+    if (program && typeof tag === "string" && (PROGRAM_DEFERRED_REDUCERS as readonly string[]).includes(tag)) {
       throw new Unimplemented(`the ${tag} reducer is not implemented in a program`);
     }
     if (tag === "count") {
