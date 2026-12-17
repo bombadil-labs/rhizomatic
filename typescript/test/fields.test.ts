@@ -26,14 +26,14 @@ import {
   assembleStrict, contributorsAt, inspectStrict, type StrictRead, strictDemand, strictMisses, strictRange, strictValue,
 } from "../src/strict.ts";
 import {
-  bindRule, checkRule, checkValues, compareValues, encodeValue, endpointPair, inspectJudgment, judgeRule, judgmentEntry,
+  bindRule, checkRule, checkValues, compareValues, decodeValue, encodeValue, endpointPair, inspectJudgment, judgeRule, judgmentEntry,
   judgmentPair, judgmentSite, makeValue, projectEndpoints, rulePair, runValues, setSize, startRule, Value, ValueWork, type CheckedRule,
   type ParameterDeclaration, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
   a, A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, b, B, B_SPEC, bodyHex, bs, C, clean, COVERAGE, hex, header,
-  HEADER_T, INCOMING_T, incomingKey, int, J, K, LOCATION_KEY_T, locationKey, observation, OBSERVATION, opt, optP, P, P2, POINTER_T,
+  HEADER_T, INCOMING_T, incomingKey, J, K, LOCATION_KEY_T, locationKey, observation, OBSERVATION, opt, optP, P, P2, POINTER_T,
   PROOF_T, proofRow, Q, qHex, receipt, rec, REF_KEY_T, refKey, response, row, SEED_J, SEED_K, sha, signBy, tg, tx, unhex, wrap,
   type BodySpec,
 } from "./hand.ts";
@@ -901,6 +901,44 @@ describe("3.33 refusals and ownership", () => {
     for (let i = 0; i < 3; i += 1) assert.deepEqual(compareValues(fieldValue(p, i), make(T_SET(key), sigs(...[[K], [], [J, K]][i]!))), { ok: true, order: "equal" });
   });
 
+  test("direct projection reads each boundary once, keeping B at B and the empty range at X", () => {
+    const union = decodeValue(unhex(H_UNION));
+    assert.ok(union.ok);
+    const bounds = [0, 1, 1, 2];
+    let reads = 0;
+    Object.defineProperty(bounds, 1, { get: () => ++reads === 1 ? 1 : 0 });
+    const p = projectEndpoints("body", union.value, bounds, new EndpointWork());
+    assert.deepEqual(p.values.map(bytesOf), [optionHex(HB), optionHex(null), optionHex(HA)]);
+    assert.deepEqual([...p.elementKeys], [0, 2]);
+    assert.equal(reads, 1);
+  });
+
+  test("direct projection bounds the key count before reading a boundary", () => {
+    const empty = decodeValue(unhex(response(REF_KEY_T, PROOF_T, [])));
+    assert.ok(empty.ok);
+    const bounds = new Array<number>(1_025).fill(0);
+    const m = new EndpointWork();
+    assert.equal(projectEndpoints("proof", empty.value, bounds, m).values.length, 1_024);
+    bounds.push(0);
+    Object.defineProperty(bounds, 0, { get() { throw new Error("read past the key limit"); } });
+    assert.throws(() => projectEndpoints("proof", empty.value, bounds, m), ExecutionLimit);
+    const bad = new Proxy(bounds, { get: () => "2" });
+    assert.throws(() => projectEndpoints("proof", empty.value, bad, m), TypeError);
+  });
+
+  test("direct assembly reads one projection once for both uses on a self-pair", () => {
+    const signed = make(T_SET(key), [{ kind: "key", key: unhex(K) }]);
+    const empty = make(T_SET(key), []);
+    const values = [signed];
+    let reads = 0;
+    Object.defineProperty(values, 0, { get: () => ++reads === 1 ? signed : empty });
+    const p = endpointPair(plan(subsetRule(10)), narrow(a, a), null,
+      { keys: refKeys(a), values }, new EndpointWork());
+    assert.equal(bytesOf(p.pair), pairHex(a, a, { ss: [K], ts: [K] }));
+    assert.deepEqual(p.keys, [-1, 0, -1, 0]);
+    assert.equal(reads, 1);
+  });
+
   test("direct calls of the exported Value helpers keep type, order and uniqueness on unrelated inputs", () => {
     const m = new EndpointWork();
     const BYTES = (h: string) => ({ kind: "bytes", media: "text/plain", contents: unhex(h) });
@@ -999,5 +1037,3 @@ describe("3.33 thirty-two proof keys", () => {
     assert.deepEqual([fieldElements(p, at - 1), fieldElements(p, at + 1)], [0, 0]);
   });
 });
-
-void [ExecutionLimit, int];

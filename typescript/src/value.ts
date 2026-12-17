@@ -6350,7 +6350,7 @@ export function judgmentDisposition(judgment: RuleJudgment): RuleDisposition {
 
 // ---------------------------------------------------------------------------------------------
 // Endpoint fields from strict reads (spec/alg2/08-discovery.md §4 with 03 §4 and 04 §4, under
-// docs/alg2/3-33-endpoint-rows.md). ../fields.ts owns the sealed handles and their links. These
+// docs/alg2/3-33-endpoint-rows.md). ./fields.ts owns the sealed handles and their links. These
 // two helpers are callable on their own, so each checks the exact types it relies on and preserves
 // type, order, uniqueness, depth and size on any input. They read checked payloads directly and
 // borrow them: nothing is copied, decoded, validated, reduced, hashed or verified again.
@@ -6402,7 +6402,7 @@ export class EndpointWork {
    * bounds for E elements and one element per union row.
    */
   get prepareRetained() { return this.#prepareRetained; }
-  /** Pair assemblies with a genuine plan, narrow pair, prepared inputs and meter. */
+  /** Pair attempts after the plan, slots and meter pass, before checking the narrow pair. */
   get pairCalls() { return this.#pairCalls; }
   /** Key lookups: one per selected field, by Ref in the read's K. */
   get pairLookups() { return this.#pairLookups; }
@@ -6499,7 +6499,9 @@ export interface EndpointProjection {
  * typed Bytes value carries no such guarantee: a decrease of signer within a range throws TypeError
  * rather than give a Set out of order. A body range of more than one row, which identity and the
  * row checks of 3.19 exclude, also throws TypeError. A wrong index, union type or bounds throws
- * TypeError. Each Value fits the 65,536-node limit because it is no larger than the union itself.
+ * TypeError. More keys than the strict demand limit throw ExecutionLimit before any boundary is
+ * read. A signer set fits because each signer has a proof row. An Option(Header) takes at most
+ * 12 type and 12 payload nodes, including the case of an empty body union.
  *
  * Outside the counts: one exact type check of the union, a bounds check per key, two temporary
  * Uint32Arrays of u and u + 1 entries trimmed to E and E + 1, and a cached node count per Value.
@@ -6515,16 +6517,15 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
   }
   const rows = u.payload as readonly (readonly P[])[];
   if (!Array.isArray(bounds)) throw new TypeError("the bounds must be an array");
-  const k = bounds.length - 1;
-  if (k < 0) throw new TypeError("the bounds need at least one entry");
-  for (let i = 0; i <= k; i += 1) {
-    const x: unknown = bounds[i];
-    if (typeof x !== "number" || !Number.isSafeInteger(x) || x < (i === 0 ? 0 : bounds[i - 1]!) || x > rows.length) {
-      throw new TypeError("the bounds must be nondecreasing positions within the union");
-    }
+  const count: unknown = bounds.length;
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) {
+    throw new TypeError("the bounds need at least one entry");
   }
-  if (bounds[0] !== 0 || bounds[k] !== rows.length) throw new TypeError("the bounds must cover the whole union");
-
+  const k = count - 1;
+  // Even a one-component strict read needs one demand per key. Bound direct calls too.
+  if (k > DEMAND_LIMITS.demands) throw new ExecutionLimit("too many endpoint keys for a strict read");
+  if (bounds[0] !== 0) throw new TypeError("the bounds must begin at zero");
+  let end = 0;
   const values: Value[] = new Array(k);
   const keyElements = new Uint32Array(k + 1);
   const rowElements = new Uint32Array(rows.length);
@@ -6536,8 +6537,12 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
   for (let i = 0; i < k; i += 1) {
     EndpointWork.key(meter);
     keyElements[i] = g;
-    const start = bounds[i]!;
-    const end = bounds[i + 1]!;
+    // Carry the checked boundary forward. A getter must never supply it twice.
+    const start = end;
+    end = bounds[i + 1]!;
+    if (!Number.isSafeInteger(end) || end < start || end > rows.length) {
+      throw new TypeError("the bounds must be nondecreasing positions within the union");
+    }
     let value: Value;
     if (index === "body") {
       if (end - start > 1) throw new TypeError("a body range holds at most one Header");
@@ -6579,6 +6584,7 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
     nodes += typeNodes(o.type) + payloadNodes(o.type, o.payload);
     values[i] = value;
   }
+  if (end !== rows.length) throw new TypeError("the bounds must cover the whole union");
   keyElements[k] = g;
   rowsTmp[g] = rows.length;
   const elementKeys = keysTmp.slice(0, g);
@@ -6659,6 +6665,8 @@ export function endpointPair(
     inputs.push([s.payload as readonly P[], values]);
   }
   const keys = [-1, -1, -1, -1];
+  // Header and signer projections already read for the source, if selected.
+  const source: (P | undefined)[] = [];
   const payload: P[] = [ends[0]!];
   for (let e = 0; e < 4; e += 1) {
     if (e === 2) payload.push(ends[1]!);
@@ -6667,9 +6675,16 @@ export function endpointPair(
     if (k === null) throw new TypeError(`${ENDPOINTS[e]} needs the ${e & 1 ? "proof" : "body"} read`);
     const at = refKeyPosition(vm, k, ends[e < 2 ? 0 : 1]!, meter);
     if (at < 0) throw new TypeError(`the ${e < 2 ? "source" : "target"} Ref of ${ENDPOINTS[e]} is outside K`);
-    const v = open(values![at]);
-    if (!typeEqual(vm, ENDPOINT_TYPES[e]!, v.type)) throw new TypeError(`${ENDPOINTS[e]} needs a Value of its field type`);
-    payload.push(v.payload);
+    // Two uses of the same key in the same slot share one value, even on a direct call.
+    const shared = e >= 2 && keys[e - 2] === at;
+    if (shared) {
+      payload.push(source[e - 2]!);
+    } else {
+      const v = open(values![at]);
+      if (!typeEqual(vm, ENDPOINT_TYPES[e]!, v.type)) throw new TypeError(`${ENDPOINTS[e]} needs a Value of its field type`);
+      if (e < 2) source[e] = v.payload;
+      payload.push(v.payload);
+    }
     keys[e] = at;
     EndpointWork.use(meter);
   }
