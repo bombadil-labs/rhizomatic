@@ -450,3 +450,154 @@ evidence, including deliberately contradictory commitments.
 Keep every surviving act in found and only those with a proof
 in signed. Checked takes the headers for signed. None of the
 49 deliveries requires a second physical answer for a question.
+
+## 9. The same policy at two call sites
+
+Can two checks of one report share every request and reach
+different decisions? Use [§7](#7-run-the-pinned-lab-policy)
+with the same history, authorizations, lab, report O1 and
+signed answers. Authorize both argument flows, both uses
+of R and reuse of the observations. For this comparison
+the reader accepts each named roster separately. Supply
+the [policy](lab/policy.cbor) directly by its exact pin.
+
+### Three parents
+
+Take [One](handoff/one.cbor) or [Two](handoff/two.cbor).
+For Gate keep the prefix through the profile, parameters
+report and g in order, only the lab slot, the eligible
+import and instructions 0 and 1 unchanged. Give Gate just
+this output, writing V and W for the full types of
+verdicts and support in the imported interface.
+
+    ["before",V,["check","verdicts"]]
+
+For Twice start from Gate. Append a value parameter next
+of the same type as g. Append this instruction and then
+these two output declarations, in order.
+
+    ["recheck",["call","eligible",
+      [["q","relation",["obs","rows"]],["g","value",["param","next"]]],
+      [["s","lab"]],["verdicts","support"]]]
+
+    ["after",V,["recheck","verdicts"]]
+    ["support",W,["recheck","support"]]
+
+For Outer keep Twice's prefix, parameters and slot. Replace
+the rest. The only import is compare with Twice's exact pin
+and interface. Give Outer this one instruction and output.
+
+    ["run",["call","compare",
+      [["report","value",["param","report"]],["g","value",["param","g"]],
+       ["next","value",["param","next"]]],
+      [["lab","lab"]],["before","after"]]]
+
+    ["decision",V,["run","after"]]
+
+The last three rows use [the §7 fork](#change-one-test).
+Change only the required pin in each importer, through the
+root. The interfaces stay fixed.
+
+| Program | Octets | SHA-256 |
+|---|---:|---|
+| Gate | 755 | `9b472320a91de4db5a604d39634ddfd9f034ea935f0d5aed0b6e1a57fea6351c` |
+| Twice | 1,163 | `d58e8e7eaa6d4009a040d236c113c64bd808b97bb967a414c76adbbcf0de88da` |
+| Outer | 1,010 | `1e505807b1823f164f5348825147db716513af1879a4270183357b734181e819` |
+| Gate with fork | 755 | `076efe1ff69bcd4d3fdd16c9b584c0ca26f7a22884e759e646f8cbf71c345d5d` |
+| Twice with fork | 1,163 | `2c1bfa9bd53190b91ad95c324ebbdc95dd103e19e6221672ab0867d0c28f5fc9` |
+| Outer with fork | 1,010 | `5bf330a84b593f15c78e54d0a499b6e70176a324f1a3a0b756b6cff068e8a586` |
+
+### Which roster did each check use?
+
+Bind report to Ref O1 and lab to R. Use g at 01 and
+next at 02 first. Select before in Gate, all three
+labels in Twice and decision in Outer. The verdicts are
+byte-identical. Twice's two w rows name different roster
+Refs. Only the second call exports support to Twice.
+Use the [§7 bytes](#7-run-the-pinned-lab-policy) for
+each argument, intermediate row set and result.
+
+In Twice, obs constructs q once. Each demanded call runs
+the six policy instructions in order. Write 1/0 for
+instructions[1]/instructions[0]. Number distinct requests
+from zero. In all cases only R's body and proof questions
+are sent, once each, in that order.
+
+| Twice selection | Read sites in order | Shared entries | Root result order |
+|---|---|---|---|
+| before | 1/0, 1/1 | 0,1 | before |
+| support | 2/0, 2/1 | 0,1 | support |
+| after | 2/0, 2/1 | 0,1 | after |
+| support, after | 2/0, 2/1 | 0,1 | after, support |
+| support, before | 1/0, 1/1, 2/0, 2/1 | 0,1,0,1 | before, support |
+| after, before | 1/0, 1/1, 2/0, 2/1 | 0,1,0,1 | before, after |
+| support, after, before | 1/0, 1/1, 2/0, 2/1 | 0,1,0,1 | before, after, support |
+
+Even for support alone the call at 2 selects both outputs
+and runs d. Outer consumes only after. Its call selects
+before too, so prefix the last row's four sites by 0.
+The call at 0/2 still returns support to Twice. Outer
+cannot name that port on run.
+
+Vary g and next independently over the three editions.
+Before follows g. After and support follow next. At 03
+v still keeps O1, m rejects it and both results of that
+policy are empty. Thus for 01 and 03, before accepts and
+after is empty. Reverse the arguments and the judgments
+reverse on the same two requests. The fork accepts only
+03. Its support at 03 has the §7 fork digest.
+
+### Which path failed?
+
+Each variation starts afresh. Adjust pins through the
+root after edits unless the test breaks resolution itself.
+
+- Withhold R's proof answer. Gate refuses `incomplete`
+  at 1/1. In Twice use the first proof site of the
+  selection above. In Outer the failure is at 0/1/1.
+  Return nothing else. Withhold the body instead and
+  stop one instruction earlier in that same child.
+- Supply Outer and Twice but omit the policy, or supply
+  only the fork at the original policy pin. Refuse
+  `invalid-program` at imports[0]/imports[0]. With a
+  matching policy whose v names an unknown operand,
+  append instructions[2] to that import path. Changing
+  the selection cannot hide either fault.
+- Keep Gate's call as written but export support from
+  check. Refuse `invalid-program` at outputs[0]. The
+  same label exists in the interface but was never
+  selected. In Twice omit the binding of next. Even
+  before alone gives `invalid-binding` at parameters[2].
+- In Outer change compare's selection to after alone.
+  Withhold the proof. Now the refusal moves to 0/2/1.
+  Keep the new Outer but supply only the fork of Twice
+  under the unchanged import pin. Validation now fails
+  at imports[0] before any request.
+
+### A contradiction across a call
+
+Use the two individually valid responses at the end of
+[§7](#ask-for-a-different-output). At one revision R
+commits to an empty body answer for O1 and a proof answer
+carrying O1. Let Body and Proof each declare the
+policy's q and s alone. Give each one instruction, h or p
+respectively from the policy. Each exports that instruction's
+rows as result at its exact response type. Each succeeds
+alone. Body records a miss.
+
+Use a parent taking the same q and s. For each operation
+below use either the corresponding read directly, or a
+call to the indicated import with q, s and result selected.
+Use distinct instruction names. Export and request both
+relations. For either order of the root selection the
+answer is `incomplete` at the following site.
+
+| Instruction 0 | Instruction 1 | First contradiction |
+|---|---|---|
+| Read body | Call Proof | 1/0 |
+| Call Body | Read proof | 1 |
+| Call Body | Call Proof | 1/0 |
+| Call Proof | Call Body | 1/0 |
+
+In each row request just the output of instruction 1
+instead. Only that operation runs and it succeeds.

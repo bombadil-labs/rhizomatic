@@ -5440,3 +5440,53 @@ Then add the other bindings and operations, including
 the shared M in maps and changes. Correction discovery
 must join the same comparison at instruction 24. Keep
 the Unit 3 exit unchanged.
+
+## 3.41 · Proposed calls to the pinned lab policy
+
+[The brief](3-41-calls.md) takes one unchanged indexed
+binding across calls. [Program bytes §9](../../vectors/alg2/program-bytes.md#9-the-same-policy-at-two-call-sites)
+starts with the actual call at instruction 1 of One and
+Two. Twice asks a second time with a different roster.
+Outer uses a single result but requires both checks.
+
+- Astra decoded and re-encoded both handoff files and
+  the policy with a separate Python codec. The prefix,
+  report and g declarations, lab slot, eligible import
+  and first two instructions are identical. The expected
+  interface matches the policy's declarations and ports.
+  I built Gate, Twice and Outer and changed the pin through
+  both levels for the negated policy. The six lengths
+  and digests are in §9. A different pin changes all
+  three parents even when the types stay the same.
+- Twice checks 37 occurrences in the policy, two for
+  obs and one for each value argument. With g at 01 and
+  next at 02 both calls spend 37 in the policy, giving
+  78 executed in total. At 03 a rejected header saves
+  11 in w and five in d. The fork spends one more on
+  negation in each call. At the two sites the same
+  proof can support opposite decisions.
+- I enumerated both policies, nine ordered pairs of
+  editions and seven nonempty selections. Of 126 runs,
+  54 need both calls and 24 give opposite verdicts
+  across those two calls. Expect 360 read steps with
+  108 reuses and 5,742 expression steps. Withhold the
+  proof instead and 72 first failures go through call
+  1, the other 54 through call 2.
+- In a private export I substituted both six-instruction
+  policy bodies directly into a single program with obs
+  and all three outputs. I renamed locals and used the
+  corresponding root roster at each use. On both Node
+  versions this straight-line control matched all nine
+  pairs of editions on signed Withdraw evidence, using
+  the landed test fixtures. The four steps used entries
+  0,1,0,1 and 358 logical octets. At 01 and 02 it spent
+  76 occurrences because the two value arguments were
+  already substituted. It exercises neither import
+  checking nor the call boundary.
+- A small graph can double the work at each level.
+  Count instances by call declaration before expanding
+  them. Preserve pin sharing during static checks and
+  separate paths during demand. A later failure must
+  never expose a child that ran earlier. The cost of
+  checking a closure, nested demand and sealed links
+  remain to be demonstrated by the build.
