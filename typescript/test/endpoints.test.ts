@@ -512,9 +512,9 @@ describe("discovery §14: direct selections and aliases", () => {
       assert.throws(() => checkRule([[[fault, "ignore"], [eq(deferred, deferred), "ignore"]], "dispute"], []), Unimplemented);
       assert.throws(() => checkRule([[[fault, "ignore"], [M(eq(deferred, deferred)), "ignore"]], "dispute"], []), Unimplemented);
     }
-    for (const tag of ["exists", "correlate"]) {
-      assert.throws(() => checkRule([[[fault, "ignore"], [[tag, lit(TRUE)], "ignore"]], "dispute"], []), Unimplemented);
-    }
+    // docs/alg2/3-37-earlier-rows.md implements exists: its malformed spelling is now invalid-program.
+    assert.throws(() => checkRule([[[fault, "ignore"], [["correlate", lit(TRUE)], "ignore"]], "dispute"], []), Unimplemented);
+    invalid([[[fault, "ignore"], [["exists", lit(TRUE)], "ignore"]], "dispute"]);
   });
 
   test("inside matching only pair.targetHeader adds it; row and p do not; a Header local's field is the Header's", () => {
@@ -881,7 +881,10 @@ describe("faults", () => {
     for (const tag of ["exists", "correlate"]) {
       const deferred = [tag, ["G"], lit(TRUE), sel("keep"), self(pairSel(SS))];
       for (const order of [[indirect, deferred], [deferred, indirect]]) {
-        assert.throws(() => checkRule([order.map(e => [e, "ignore"]), "dispute"], params), Unimplemented);
+        // docs/alg2/3-37-earlier-rows.md implements exists: its predicate's selection now types the
+        // indirect use in either order. correlate stays deferred.
+        if (tag === "exists") assert.deepEqual(rulePair(plan([order.map(e => [e, "ignore"]), "dispute"], params)).endpoints, [SS]);
+        else assert.throws(() => checkRule([order.map(e => [e, "ignore"]), "dispute"], params), Unimplemented);
       }
     }
   });

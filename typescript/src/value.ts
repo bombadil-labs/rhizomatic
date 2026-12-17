@@ -1821,12 +1821,24 @@ const X_SUB = 20;
 const X_DIV = 21;
 /** Time minus Time: `sub` with two Time operands. */
 const X_ELAPSED = 22;
-/** A matching or pointer form of a correction rule: the Bool of its site, computed before the
- * test runs (docs/alg2/3-30-matching.md, docs/alg2/3-35-source-pointers.md). */
+/** A matching, pointer or exists form of a correction rule: the Bool of its site, computed before
+ * the test runs (docs/alg2/3-30-matching.md, 3-35-source-pointers.md and 3-37-earlier-rows.md). */
 const X_RULE_SITE = 23;
 /** Site kinds of a correction rule, in the flat site order of a plan. */
 const MATCHING_SITE = 0;
 const POINTER_SITE = 1;
+const EXISTS_SITE = 2;
+
+/** One checked site of a correction rule. A matching or pointer site has only its predicate. An
+ * exists site also has the declaration position of its relation G, its key E on the pair and its
+ * key F on a row of G, both of one type (docs/alg2/3-37-earlier-rows.md). */
+interface Site {
+  readonly kind: number;
+  readonly predicate: Node;
+  readonly relation: number;
+  readonly left: Node | null;
+  readonly right: Node | null;
+}
 
 /** One checked occurrence. Every field is fixed while checking. */
 interface Node {
@@ -1983,18 +1995,20 @@ class Compile {
   readonly visits: Visits = { left: MAX_CHECK_VISITS };
   binders: string[] = [];
   binderTypes: Ty[] = [];
-  /** In a correction rule (docs/alg2/3-30-matching.md), the predicates of the current test's
-   * matching and pointer forms in tree order. Undefined outside a rule. */
-  sites: Node[] | undefined = undefined;
+  /** In a correction rule (docs/alg2/3-30-matching.md), the current test's matching, pointer and
+   * exists sites in tree order. Undefined outside a rule. */
+  sites: Site[] | undefined = undefined;
   /** Site kinds across all tests in order, indexed by the plan's offsets. */
   readonly kinds: number[] = [];
-  /** Inside a matching or pointer predicate, where no correction form can occur. */
+  /** Inside an argument of a correction form, where no correction form can occur. */
   inPredicate = false;
   /** The option binders active outside the current predicate: not readable there, and reserved. */
   reserved: readonly string[] = [];
   /** In a correction rule, the current row of either predicate: {p Pointer, pair} with the
    * rule's resolved pair type (docs/alg2/3-32-endpoints.md). */
   env: Ty | undefined = undefined;
+  /** In a correction rule, the resolved pair type: the current row of an exists site's key E. */
+  pair: Ty | undefined = undefined;
   readonly path = new Set<object>();
   readonly b: Build;
   readonly xm: ExpressionWork;
@@ -2345,15 +2359,50 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       c.binders = outer.binders;
       c.binderTypes = outer.types;
       if (predicate.ty.k !== BOOL.k) throw new Invalid();
+      const kind = tag === "pointer" ? POINTER_SITE : MATCHING_SITE;
       result = node(X_RULE_SITE, BOOL, [], c.sites.length);
-      c.sites.push(predicate);
-      c.kinds.push(tag === "pointer" ? POINTER_SITE : MATCHING_SITE);
+      c.sites.push(Object.freeze({ kind, predicate, relation: -1, left: null, right: null }));
+      c.kinds.push(kind);
       break;
     }
-    case "exists":
+    case "exists": {
+      // Only in a test of a rule, never inside an argument of a correction form (11 §4,
+      // docs/alg2/3-37-earlier-rows.md). A is [name] for a declared relation; a value parameter of
+      // the same type never supplies it. E sees the pair, F one row of G and the predicate the record
+      // {g, pair}, each with the value parameters and a fresh stack of locals. The outer binders
+      // stay reserved but unreadable inside all three.
+      if (c.sites === undefined || c.inPredicate) throw new Invalid();
+      arity(5);
+      const relation = relationOperand(c.b, c.xm, c.decls, syntax[1]);
+      const gRow = (c.decls.types[relation] as { of: Ty }).of;
+      const outer = { row: c.row, binders: c.binders, types: c.binderTypes };
+      c.inPredicate = true;
+      c.reserved = outer.binders;
+      const argument = (row: Ty, x: unknown): Node => {
+        c.row = row;
+        c.binders = [];
+        c.binderTypes = [];
+        return compile(c, x, level + 1);
+      };
+      const left = argument(c.pair!, syntax[2]);
+      const right = argument(gRow, syntax[3]);
+      // The two keys have exactly the same type, under the rule's shared visit allowance.
+      if (!typeEqual(c.b.m, left.ty, right.ty, c.visits)) throw new Invalid();
+      const predicate = argument(recordTy(["g", "pair"], [gRow, c.pair!]), syntax[4]);
+      c.inPredicate = false;
+      c.reserved = [];
+      c.row = outer.row;
+      c.binders = outer.binders;
+      c.binderTypes = outer.types;
+      if (predicate.ty.k !== BOOL.k) throw new Invalid();
+      result = node(X_RULE_SITE, BOOL, [], c.sites.length);
+      c.sites.push(Object.freeze({ kind: EXISTS_SITE, predicate, relation, left, right }));
+      c.kinds.push(EXISTS_SITE);
+      break;
+    }
     case "correlate":
-      // The two correction forms of 11 §4 with an earlier row wait in a test. Nowhere else are
-      // they expressions.
+      // The correction form of 11 §4 with a pointer and an earlier row waits in a test. Nowhere else
+      // is it an expression.
       if (c.sites !== undefined && !c.inPredicate) throw new Unimplemented(`the ${tag} correction form is not implemented`);
       throw new Invalid();
     default:
@@ -3442,14 +3491,18 @@ function keyed(
 }
 
 /** One index for keyed operations and summaries. Group g occupies sorted[starts[g]..starts[g+1]). */
-function groupPositions(vm: ValueWork, keyTy: Ty, keys: readonly P[], budget: RunBudget): KeyGroups {
+function groupPositions(vm: ValueWork, keyTy: Ty, keys: readonly P[], budget: RunBudget, count?: () => void): KeyGroups {
   // Stable, so each group lists its input positions in ascending order.
-  const sorted = mergeSort(keys.map((_, j) => j), (i, j) => element(vm, keyTy, keys[i]!, keys[j]!, budget));
+  const sorted = mergeSort(keys.map((_, j) => j), (i, j) => {
+    count?.();
+    return element(vm, keyTy, keys[i]!, keys[j]!, budget);
+  });
   const groupKeys: P[] = [];
   const starts: number[] = [];
   for (let s = 0; s < sorted.length; s += 1) {
     const k = keys[sorted[s]!]!;
     const last = groupKeys.length - 1;
+    if (last >= 0) count?.();
     if (last >= 0 && element(vm, keyTy, groupKeys[last]!, k, budget) === 0) continue;
     groupKeys.push(k);
     starts.push(s);
@@ -3731,11 +3784,12 @@ function expand(op: Op, params: readonly P[], input: readonly P[], xm: Expressio
 }
 
 /** The index of the group whose key equals the needle, or -1. Binary search of ascending keys. */
-function findGroup(m: ValueWork, of: Ty, keys: readonly P[], needle: P, budget: RunBudget): number {
+function findGroup(m: ValueWork, of: Ty, keys: readonly P[], needle: P, budget: RunBudget, count?: () => void): number {
   let lo = 0;
   let hi = keys.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
+    count?.();
     const c = element(m, of, needle, keys[mid]!, budget);
     if (c === 0) return mid;
     if (c < 0) hi = mid;
@@ -5547,6 +5601,13 @@ export class RuleWork {
   #hits = 0;
   #resolved = 0;
   #headers = 0;
+  #visits = 0;
+  #keys = 0;
+  #indexes = 0;
+  #groups = 0;
+  #lookups = 0;
+  #keyComparisons = 0;
+  #positions = 0;
 
   constructor(expressions: ExpressionWork = new ExpressionWork()) {
     // Check each private field now, even if a later bind refuses before doing any metered work.
@@ -5560,20 +5621,36 @@ export class RuleWork {
   get expressions() { return this.#expressions; }
   /** Tests read while checking, or tests whose expression ran while judging. */
   get tests() { return this.#tests; }
-  /** Matching and pointer forms checked, or sites whose predicate ran over its whole input while
-   * judging: the group for matching, the source rows for pointer. */
+  /** Matching, pointer and exists forms checked, or sites whose predicate ran over its whole input
+   * while judging: the group for matching, the source rows for pointer, the equal group for exists. */
   get sites() { return this.#sites; }
   /** Group entries read and validated. */
   get entries() { return this.#entries; }
-  /** Predicate runs: one per matching site and group entry, and one per pointer site and source row. */
+  /** Predicate runs: one per matching site and group entry, one per pointer site and source row, and
+   * one per exists site and member of the group its key E found. */
   get predicateRuns() { return this.#runs; }
-  /** Satisfying group or source indices retained, summed over every site. */
+  /** Satisfying group, source or relation indices retained, summed over every site. */
   get hits() { return this.#hits; }
   /** Syntax occurrences read by the resolution pass before typing, each shared input per
    * appearance (docs/alg2/3-32-endpoints.md). Typing counts its own checked occurrences. */
   get resolved() { return this.#resolved; }
   /** Present headers of a supplied pair checked against their own endpoint while validating. */
   get headers() { return this.#headers; }
+  /** Visits of exists sites: one per site and judgment, hidden sites included
+   * (docs/alg2/3-37-earlier-rows.md). Each evaluates its key E once. */
+  get visits() { return this.#visits; }
+  /** Evaluations of an exists key F: one per row of G when a session first visits the site. */
+  get keys() { return this.#keys; }
+  /** Exists indexes built: one per exists site per rule session that visits it. */
+  get indexes() { return this.#indexes; }
+  /** Groups of equal F keys formed in those indexes. */
+  get groups() { return this.#groups; }
+  /** Lookups of a key E in an exists index, hit or miss. */
+  get lookups() { return this.#lookups; }
+  /** Whole-key comparisons outside expressions: the sort and grouping of each index and each lookup. */
+  get keyComparisons() { return this.#keyComparisons; }
+  /** G positions retained: one per row of each index built and one per exists hit. */
+  get positions() { return this.#positions; }
 
   toJSON() {
     return {
@@ -5584,6 +5661,13 @@ export class RuleWork {
       hits: this.#hits,
       resolved: this.#resolved,
       headers: this.#headers,
+      visits: this.#visits,
+      keys: this.#keys,
+      indexes: this.#indexes,
+      groups: this.#groups,
+      lookups: this.#lookups,
+      keyComparisons: this.#keyComparisons,
+      positions: this.#positions,
       expressions: this.#expressions.toJSON(),
     };
   }
@@ -5596,6 +5680,16 @@ export class RuleWork {
   static hit(m: RuleWork): void { m.#hits++; }
   static resolved(m: RuleWork): void { m.#resolved++; }
   static header(m: RuleWork): void { m.#headers++; }
+  static visit(m: RuleWork): void { m.#visits++; }
+  static key(m: RuleWork): void { m.#keys++; }
+  static index(m: RuleWork, groups: number, positions: number): void {
+    m.#indexes++;
+    m.#groups += groups;
+    m.#positions += positions;
+  }
+  static lookup(m: RuleWork): void { m.#lookups++; }
+  static keyComparison(m: RuleWork): void { m.#keyComparisons++; }
+  static positions(m: RuleWork, n: number): void { m.#positions += n; }
 }
 
 export type CheckRuleResult =
@@ -5610,7 +5704,7 @@ export interface RuleFields {
   readonly tests: number;
   readonly dispositions: RuleDisposition[];
   readonly fallback: RuleDisposition;
-  /** Matching and pointer forms of each test, unreachable ones included. */
+  /** Matching, pointer and exists forms of each test, unreachable ones included. */
   readonly sites: number[];
   /** Whether any test has a matching form. A pointer form never sets it: see ruleNeeds. */
   readonly matching: boolean;
@@ -5623,11 +5717,11 @@ interface RulePlan {
   /** Each test's E in test order. */
   readonly roots: readonly Node[];
   readonly dispositions: readonly RuleDisposition[];
-  /** Each test's matching and pointer predicates in tree order. */
-  readonly sites: readonly (readonly Node[])[];
+  /** Each test's matching, pointer and exists sites in tree order. */
+  readonly sites: readonly (readonly Site[])[];
   /** The first site of each test in the judgment's flat site array, then the total. */
   readonly base: readonly number[];
-  /** The kind of each site in that flat order: MATCHING_SITE or POINTER_SITE. */
+  /** The kind of each site in that flat order: MATCHING_SITE, POINTER_SITE or EXISTS_SITE. */
   readonly kinds: Uint8Array;
   /** Whether any site, reachable or not, is a matching form: the rule needs the incoming group. */
   readonly matching: boolean;
@@ -5676,14 +5770,17 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
  * private snapshot: each test [E, disposition] left to right, E before its disposition, then the
  * fallback. It inspects every test, arm and predicate, checks shapes, levels and occurrence counts,
  * reads and checks each type supplied to `none`, and throws Unimplemented at a deferred expression
- * form or, in a test, at exists or correlate. It collects every explicit
- * endpoint selection: field(row, name) in a test and field(field(row, "pair"), name) inside either
- * predicate. Those fields join source and target in the pair type of the whole rule (11 §4). Then
- * typing checks each test's E from the snapshot in test order: Bool on that pair, each inner
- * predicate Bool on {p Pointer, pair}. No syntax is read twice. One allowance per rule of
- * MAX_EXPRESSION_OCCURRENCES occurrences, MAX_DECLARATION_NODES declaration nodes and
- * MAX_CHECK_VISITS structural visits. Internal row types draw on none. Either form counts one
- * level and its predicate begins at the next level, under MAX_EXPRESSION_LEVELS from each E at one.
+ * form, at an earlier-instruction operand of exists or, in a test, at correlate. It collects every
+ * explicit endpoint selection: field(row, name) in a test or in the key E of an exists form, and
+ * field(field(row, "pair"), name) inside any predicate. The key F of an exists form selects none.
+ * Those fields join source and target in the pair type of the whole rule (11 §4). Then typing checks
+ * each test's E from the snapshot in test order: Bool on that pair, each matching or pointer
+ * predicate Bool on {p Pointer, pair}; for exists, E on the pair, F on a row of its relation with
+ * exactly E's type, and the predicate Bool on {g, pair} (docs/alg2/3-37-earlier-rows.md). No syntax
+ * is read twice. One allowance per rule of MAX_EXPRESSION_OCCURRENCES occurrences,
+ * MAX_DECLARATION_NODES declaration nodes and MAX_CHECK_VISITS structural visits. Internal row types
+ * draw on none. Each form counts one level and each of its expressions begins at the next level,
+ * under MAX_EXPRESSION_LEVELS from each E at one. The relation operand of exists is no occurrence.
  * More than MAX_RULE_TESTS tests stop before any is read. A fault gives invalid-program. Local
  * limits throw ExecutionLimit. Host errors propagate. Nothing executes.
  */
@@ -5718,7 +5815,7 @@ export function checkRule(
       const arity: number = test.length;
       if (arity !== 2) throw new Invalid();
       RuleWork.test(meter);
-      snapshots.push(resolve(r, test[0], 1, false));
+      snapshots.push(resolve(r, test[0], 1, IN_TEST));
       dispositions.push(ruleDisposition(b, test[1]));
     }
     const fallback = ruleDisposition(b, rule[1]);
@@ -5726,9 +5823,10 @@ export function checkRule(
     // Typing, in test order, from the snapshot alone.
     const c = new Compile(b, xm, shape.ty, decls);
     c.env = shape.env;
+    c.pair = shape.ty;
     c.requireOccurrences(count);
     const roots: Node[] = [];
-    const sites: (readonly Node[])[] = [];
+    const sites: (readonly Site[])[] = [];
     const base: number[] = [0];
     for (let i = 0; i < count; i += 1) {
       c.sites = [];
@@ -5804,14 +5902,23 @@ function endpointWeight(selector: unknown): number {
   return e < 0 ? 0 : 1 << e;
 }
 
+/** Where an appearance of rule syntax sits: in a test, inside a predicate of any correction form, in
+ * the key E of an exists form or in its key F (docs/alg2/3-37-earlier-rows.md, item 3). */
+const IN_TEST = 0;
+const IN_PREDICATE = 1;
+const IN_PAIR_KEY = 2;
+const IN_ROW_KEY = 3;
+
 /**
- * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5).
- * The same level, cycle, occurrence and arity checks as typing, in the same order per node. Each
- * index is read once. A deferred expression or a test using exists or correlate stops with Unimplemented
- * before typing, since it could hide a selection. Records an explicit endpoint selection on the
- * pair: field(row, name) in a test, field(field(row, "pair"), name) inside either predicate.
+ * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5,
+ * and docs/alg2/3-37-earlier-rows.md, items 2 and 3). The same level, cycle, occurrence and arity
+ * checks as typing, in the same order per node. Each index is read once, the relation operand of
+ * exists included. A deferred expression, an earlier-instruction operand of exists or a test using
+ * correlate stops with Unimplemented before typing, since it could hide a selection. Records an
+ * explicit endpoint selection on the pair: field(row, name) in a test or in an exists key E,
+ * field(field(row, "pair"), name) inside any predicate, and none in an exists key F.
  */
-function resolve(r: Resolve, syntax: unknown, level: number, inPredicate: boolean): Snap {
+function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap {
   if (level > MAX_EXPRESSION_LEVELS) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_LEVELS} levels`);
   if (!Array.isArray(syntax)) throw new Invalid();
   if (r.path.has(syntax)) throw new Invalid(); // a cycle
@@ -5825,7 +5932,7 @@ function resolve(r: Resolve, syntax: unknown, level: number, inPredicate: boolea
   const arity = (n: number) => {
     if (length !== n) throw new Invalid();
   };
-  const next = (x: unknown) => resolve(r, x, level + 1, inPredicate);
+  const next = (x: unknown) => resolve(r, x, level + 1, mode);
   let out: unknown[];
   switch (tag) {
     case "literal": {
@@ -5881,10 +5988,10 @@ function resolve(r: Resolve, syntax: unknown, level: number, inPredicate: boolea
       const of = next(syntax[1]);
       const selector = primitive(syntax[2]);
       // Only the two literal shapes of 11 §4 select an endpoint. Aliases, parameters, constructed
-      // records and other rows never do.
-      const onPair = inPredicate
+      // records and other rows never do, nor any selection in the key F of a relation row.
+      const onPair = mode === IN_PREDICATE
         ? of[0] === "field" && of[2] === "pair" && (of[1] as Snap)[0] === "row"
-        : of[0] === "row";
+        : mode !== IN_ROW_KEY && of[0] === "row";
       if (onPair) r.mask |= endpointWeight(selector);
       out = [tag, of, selector];
       break;
@@ -5946,16 +6053,35 @@ function resolve(r: Resolve, syntax: unknown, level: number, inPredicate: boolea
     }
     case "matching":
     case "pointer":
-      // Only in a test, never inside a predicate (11 §4). Both predicates see the same pair.
-      if (inPredicate) throw new Invalid();
+      // Only in a test, never inside an argument of a correction form (11 §4). Both predicates see
+      // the same pair.
+      if (mode !== IN_TEST) throw new Invalid();
       arity(2);
-      out = [tag, resolve(r, syntax[1], level + 1, true)];
+      out = [tag, resolve(r, syntax[1], level + 1, IN_PREDICATE)];
       break;
-    case "exists":
+    case "exists": {
+      if (mode !== IN_TEST) throw new Invalid();
+      arity(5);
+      // The relation operand, read once: [name], or a deferred [instructionName, resultLabel] with two
+      // valid nonempty names. Typing looks the name up among the declarations.
+      const operand: unknown = syntax[1];
+      if (!Array.isArray(operand)) throw new Invalid();
+      const width: number = operand.length;
+      if (width === 2) {
+        if (r.b.text(operand[0]) === "" || r.b.text(operand[1]) === "") throw new Invalid();
+        throw new Unimplemented("an earlier-instruction operand is not implemented");
+      }
+      if (width !== 1) throw new Invalid();
+      const A = Object.freeze([primitive(operand[0])]);
+      const E = resolve(r, syntax[2], level + 1, IN_PAIR_KEY);
+      const F = resolve(r, syntax[3], level + 1, IN_ROW_KEY);
+      out = [tag, A, E, F, resolve(r, syntax[4], level + 1, IN_PREDICATE)];
+      break;
+    }
     case "correlate":
-      // The two forms with an earlier row wait in a test. Inside a predicate they are never
-      // expressions.
-      if (!inPredicate) throw new Unimplemented(`the ${tag} correction form is not implemented`);
+      // The form with a pointer and an earlier row waits in a test. Inside an argument of a
+      // correction form it is never an expression.
+      if (mode === IN_TEST) throw new Unimplemented(`the ${tag} correction form is not implemented`);
       throw new Invalid();
     default:
       if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
@@ -5992,9 +6118,9 @@ export function inspectRule(plan: CheckedRule): RuleFields {
   };
 }
 
-/** The two kinds of correction site (docs/alg2/3-35-source-pointers.md). */
-export type SiteKind = "matching" | "pointer";
-const SITE_KINDS: readonly SiteKind[] = Object.freeze(["matching", "pointer"]);
+/** The three kinds of correction site (docs/alg2/3-35-source-pointers.md, 3-37-earlier-rows.md). */
+export type SiteKind = "matching" | "pointer" | "exists";
+const SITE_KINDS: readonly SiteKind[] = Object.freeze(["matching", "pointer", "exists"]);
 
 /** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */
 export interface RuleNeeds {
@@ -6021,7 +6147,28 @@ function siteKind(p: RulePlan, test: number, site: number): SiteKind {
   return SITE_KINDS[p.kinds[p.base[test]! + site]!]!;
 }
 
-/** One test's disposition and site count of both kinds, without reading any other test. */
+/** What a checked plan shows of one exists site. Fresh on every call. */
+export interface ExistsSiteFields {
+  /** The declared relation G by name, and its position among the declarations in name order. */
+  readonly relation: string;
+  readonly position: number;
+  /** The common type of the keys E and F. */
+  readonly key: ValueType;
+}
+
+/**
+ * One exists site by test and zero-based site of any kind in tree order, read from the plan
+ * (docs/alg2/3-37-earlier-rows.md, item 4), or null for a matching or pointer site. Bad positions
+ * throw RangeError. No tree is walked.
+ */
+export function ruleExists(plan: CheckedRule, test: number, site: number): ExistsSiteFields | null {
+  const p = openRule(plan);
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== EXISTS_SITE) return null;
+  return { relation: p.decls.names[x.relation]!, position: x.relation, key: showType(x.left!.ty) };
+}
+
+/** One test's disposition and site count of every kind, without reading any other test. */
 export function ruleTest(plan: CheckedRule, test: number): { readonly disposition: RuleDisposition; readonly sites: number } {
   const p = openRule(plan);
   const disposition = at(p.dispositions, test);
@@ -6123,8 +6270,45 @@ interface Judged {
   readonly outcomes: readonly boolean[];
   /** The first true test, or -1 for the fallback. */
   readonly winner: number;
-  /** The satisfying group indices of each site, flat in test then tree order. */
+  /** The satisfying indices of each site, flat in test then tree order: group entries, source rows
+   * or, for an exists site, zero-based positions in its relation G. */
   readonly hits: readonly (readonly number[])[];
+  /** What each exists site found, flat in the same order, or null at a matching or pointer site. */
+  readonly exists: readonly (ExistsFound | null)[];
+}
+
+/**
+ * The index of one exists site in one rule session (docs/alg2/3-37-earlier-rows.md, "Run and
+ * explain", items 2 and 3): the borrowed rows of its bound relation G in typed order, the key F of
+ * each row in the same order, and the stable grouping of 3.6 over those keys. Group i holds the G
+ * positions sorted[starts[i]..starts[i + 1]) in ascending order. Built once, on the site's first
+ * visit in the session, and shared by every later pair and visit of that session. A standalone
+ * judgment and each new correction start a fresh session.
+ */
+interface ExistsIndex {
+  readonly rows: readonly P[];
+  readonly keys: readonly P[];
+  readonly groupKeys: readonly P[];
+  readonly sorted: readonly number[];
+  readonly starts: readonly number[];
+}
+
+/** What one judgment found at one exists site: the shared index, its own key E and the group of
+ * equal F keys, or -1 for a miss. Its hits are in Judged.hits. */
+interface ExistsFound {
+  readonly index: ExistsIndex;
+  readonly key: P;
+  readonly group: number;
+}
+
+/** One rule session: one slot per site in the plan's flat order for the index of an exists site.
+ * Keyed by session and site alone, never by plan, meter or syntax object. */
+interface RuleSession {
+  readonly indexes: (ExistsIndex | undefined)[];
+}
+
+function newSession(plan: RulePlan): RuleSession {
+  return { indexes: new Array<ExistsIndex | undefined>(plan.base[plan.base.length - 1]!) };
 }
 
 const ruleJudgment = Symbol("rule judgment");
@@ -6162,7 +6346,8 @@ export interface JudgmentFields {
 }
 
 /** One site of one test: its Bool and its satisfying indices in input order, group entries for a
- * matching site and typed source rows for a pointer site (judgmentSiteKind tells which). */
+ * matching site, typed source rows for a pointer site and zero-based positions in G for an exists
+ * site (judgmentSiteKind tells which; judgmentExists adds the key and complete group). */
 export interface SiteFields {
   readonly matched: boolean;
   readonly witnesses: number[];
@@ -6180,11 +6365,13 @@ export interface SiteFields {
  * context is None or nonempty Text, and its position is an integer from 0 to MAX_GROUP_POSITION.
  * More than MAX_GROUP_ENTRIES entries stop before any is read. The whole group is checked before
  * anything runs; a fault throws TypeError. Then for each test in order, each matching predicate
- * runs once on every entry, then E runs once. Every test runs. The first true test selects its
- * disposition, or the fallback acts. One fresh allowance per call of steps, comparison components
- * and arithmetic units, shared by every predicate run and every E. A stop throws ExecutionLimit
- * with no judgment. Host errors propagate. A rule with a pointer form throws Unimplemented right
- * after the handle check: use judgeWithSource.
+ * runs once on every entry and each exists site runs as existsSite describes, in tree order, then E
+ * runs once. Every test runs. The first true test selects its disposition, or the fallback acts.
+ * Each call is a fresh rule session: an exists index is built on the site's first visit and kept
+ * only by this judgment (docs/alg2/3-37-earlier-rows.md). One fresh allowance per call of steps,
+ * comparison components and arithmetic units, shared by every key, sort, lookup, predicate run and
+ * every E. A stop throws ExecutionLimit with no judgment. Host errors propagate. A rule with a
+ * pointer form throws Unimplemented right after the handle check: use judgeWithSource.
  */
 export function judgeRule(
   rule: BoundRule,
@@ -6198,7 +6385,7 @@ export function judgeRule(
   // the pair or the group is read (docs/alg2/3-35-source-pointers.md).
   refusePointers(bound);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), null);
+  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), null, newSession(bound.plan));
 }
 
 /** The older entry points have no source input: a rule needing one stops with Unimplemented. */
@@ -6234,13 +6421,13 @@ export function judgeWithSource(
 ): RuleJudgment {
   const bound = openBound(rule);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), source);
+  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), source, newSession(bound.plan));
 }
 
 // Both supplied pairs and pairs built during traversal must pass the same header and group checks.
 function judgeResolved(
   bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], meter: RuleWork, budget: RunBudget,
-  source: SourcePointers | null,
+  source: SourcePointers | null, session: RuleSession,
 ): RuleJudgment {
   const xm = RuleWork.expressionMeter(meter);
   const vm = ExpressionWork.valueMeter(xm);
@@ -6265,20 +6452,20 @@ function judgeResolved(
   if (s !== null && element(vm, D_REF, s.address, fields[0]!) !== 0) {
     throw new TypeError("the source input is for another Ref than the pair's source");
   }
-  return judgeGroup(bound, rule, pair, group, meter, budget, source, s);
+  return judgeGroup(bound, rule, pair, group, meter, budget, session, source, s);
 }
 
 // An incoming group determines its own pair. Standalone callers supply a pair to check against.
 // Both paths check every entry before running a test. Validation never spends the expression budget.
 function judgeGroup(
   bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, meter: RuleWork, budget: RunBudget,
-  source: SourcePointers | null = null, s: SourceState | null = null,
+  session: RuleSession, source: SourcePointers | null = null, s: SourceState | null = null,
 ): RuleJudgment {
   const vm = ExpressionWork.valueMeter(RuleWork.expressionMeter(meter));
   const { pair, values, payloads } = readGroup(vm, meter, supplied, bound.plan.shape, group);
   const rows = s === null ? null : s.pointers;
-  const { outcomes, winner, hits } = judge(bound.plan, bound.params, open(pair).payload, payloads, rows, meter, budget);
-  return makeJudgment(Object.freeze({ bound, rule, pair, group: values, source, outcomes, winner, hits }));
+  const { outcomes, winner, hits, exists } = judge(bound.plan, bound.params, open(pair).payload, payloads, rows, meter, budget, session);
+  return makeJudgment(Object.freeze({ bound, rule, pair, group: values, source, outcomes, winner, hits, exists }));
 }
 
 /** Read and check the whole group once. Each entry is read once and kept as the caller's Value. */
@@ -6342,7 +6529,7 @@ function readGroup(
 /**
  * The tests of one judgment under the caller's allowances. Each environment borrows the entry's
  * and the pair's checked payloads. Only actual hits are stored. A later instruction can pass its
- * own shared budget here.
+ * own shared budget here, and its session, whose exists indexes outlive this judgment.
  */
 function judge(
   plan: RulePlan,
@@ -6352,34 +6539,48 @@ function judge(
   sources: readonly (readonly P[])[] | null,
   meter: RuleWork,
   budget: RunBudget,
-): { outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[] } {
+  session: RuleSession,
+): {
+  outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[]; exists: readonly (ExistsFound | null)[];
+} {
   const xm = RuleWork.expressionMeter(meter);
   // One environment per group entry and one per source row, each built once per judgment and
   // shared by every site of its kind. A pointer site never sees the group, nor a matching site
-  // the source rows.
+  // the source rows. An exists site builds its own environment for each member of its group.
   const envs: P[] = entries.map((p): P => Object.freeze<P[]>([p, pair]));
   const rows: P[] | null = sources === null ? null : sources.map((p): P => Object.freeze<P[]>([p, pair]));
   const outcomes: boolean[] = [];
   const hits: (readonly number[])[] = [];
+  const exists: (ExistsFound | null)[] = [];
   let winner = -1;
   for (let t = 0; t < plan.roots.length; t += 1) {
     const matches: boolean[] = [];
     let flat = plan.base[t]!;
-    for (const predicate of plan.sites[t]!) {
-      const pointer = plan.kinds[flat++] === POINTER_SITE;
+    for (const site of plan.sites[t]!) {
+      const k = flat++;
+      if (site.kind === EXISTS_SITE) {
+        const found = existsSite(site, k, params, pair, meter, budget, session);
+        RuleWork.sites(meter, 1);
+        hits.push(found.hits);
+        exists.push(found.found);
+        matches.push(found.hits.length > 0);
+        continue;
+      }
+      const pointer = site.kind === POINTER_SITE;
       if (pointer && rows === null) throw new Error("a pointer site runs only with a checked source input");
       const domain = pointer ? rows! : envs;
       const found: number[] = [];
       for (let i = 0; i < domain.length; i += 1) {
         RuleWork.run(meter);
         const env: Env = { row: domain[i], params, locals: [], xm, budget, arithmetic: budget };
-        if (evaluate(env, predicate) === true) {
+        if (evaluate(env, site.predicate) === true) {
           found.push(i);
           RuleWork.hit(meter);
         }
       }
       RuleWork.sites(meter, 1);
       hits.push(Object.freeze(found));
+      exists.push(null);
       matches.push(found.length > 0);
     }
     RuleWork.test(meter);
@@ -6388,7 +6589,55 @@ function judge(
     outcomes.push(outcome);
     if (outcome && winner < 0) winner = t;
   }
-  return { outcomes: Object.freeze(outcomes), winner, hits: Object.freeze(hits) };
+  return { outcomes: Object.freeze(outcomes), winner, hits: Object.freeze(hits), exists: Object.freeze(exists) };
+}
+
+/**
+ * One visit of one exists site (docs/alg2/3-37-earlier-rows.md, "Run and explain", items 2 and 3).
+ * E runs once on the pair. On the site's first visit in this session F runs once on every row of G
+ * in typed order and the rows are grouped by key with the stable merge sort and grouping of 3.6.
+ * Then E's key is looked up by binary search under full typed equality. The predicate runs once on
+ * every member of the equal group in G order, after a hit too, and on no other row, each on a fresh
+ * record {g, pair}. Every expression, sort, grouping and lookup draws on the caller's allowances.
+ */
+function existsSite(
+  site: Site, k: number, params: readonly P[], pair: P, meter: RuleWork, budget: RunBudget, session: RuleSession,
+): { hits: readonly number[]; found: ExistsFound } {
+  const xm = RuleWork.expressionMeter(meter);
+  const vm = ExpressionWork.valueMeter(xm);
+  const keyTy = site.left!.ty;
+  const compared = () => RuleWork.keyComparison(meter);
+  RuleWork.visit(meter);
+  const key = evaluate({ row: pair, params, locals: [], xm, budget, arithmetic: budget }, site.left!);
+  let index = session.indexes[k];
+  if (index === undefined) {
+    const rows = params[site.relation] as readonly P[];
+    const keys: P[] = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      RuleWork.key(meter);
+      keys.push(evaluate({ row: rows[i]!, params, locals: [], xm, budget, arithmetic: budget }, site.right!));
+    }
+    const groups = groupPositions(vm, keyTy, keys, budget, compared);
+    index = Object.freeze({ rows, keys: Object.freeze(keys), ...groups });
+    session.indexes[k] = index;
+    RuleWork.index(meter, groups.groupKeys.length, rows.length);
+  }
+  const group = findGroup(vm, keyTy, index.groupKeys, key, budget, compared);
+  RuleWork.lookup(meter);
+  const hits: number[] = [];
+  if (group >= 0) {
+    for (let s = index.starts[group]!; s < index.starts[group + 1]!; s += 1) {
+      const position = index.sorted[s]!;
+      RuleWork.run(meter);
+      const env: Env = { row: Object.freeze<P[]>([index.rows[position]!, pair]), params, locals: [], xm, budget, arithmetic: budget };
+      if (evaluate(env, site.predicate) === true) {
+        hits.push(position);
+        RuleWork.hit(meter);
+        RuleWork.positions(meter, 1);
+      }
+    }
+  }
+  return { hits: Object.freeze(hits), found: Object.freeze({ index, key, group }) };
 }
 
 export function inspectJudgment(judgment: RuleJudgment): JudgmentFields {
@@ -6414,6 +6663,63 @@ export function judgmentSite(judgment: RuleJudgment, test: number, site: number)
   at(own, site);
   const found = j.hits[plan.base[test]! + site]!;
   return { matched: found.length > 0, witnesses: [...found] };
+}
+
+/** What one exists site of a judgment found. Fresh on every call: the lists are copies. */
+export interface ExistsFields {
+  /** The declared relation by name and by position among the declarations in name order. */
+  readonly relation: string;
+  readonly position: number;
+  /** The caller's bound Value of that relation, unchanged. */
+  readonly rows: Value;
+  /** The typed key E of this judgment's pair, kept on a miss. */
+  readonly key: Value;
+  /** The zero-based positions in G of the complete group of rows whose key F equals key, in G
+   * order, and the positions among them whose predicate held, in the same order. */
+  readonly group: number[];
+  readonly hits: number[];
+}
+
+/**
+ * One exists site of a judgment by test and zero-based site of any kind in tree order
+ * (docs/alg2/3-37-earlier-rows.md, "Run and explain", item 4), or null for a matching or pointer site.
+ * Reads what the judgment retained by direct index: no rescan, evaluation or callback. Bad positions
+ * throw RangeError and a forged judgment TypeError.
+ */
+export function judgmentExists(judgment: RuleJudgment, test: number, site: number): ExistsFields | null {
+  const j = openJudgment(judgment);
+  const plan = j.bound.plan;
+  const x = at(at(plan.sites, test), site);
+  if (x.kind !== EXISTS_SITE) return null;
+  const flat = plan.base[test]! + site;
+  const found = j.exists[flat]!;
+  const { index, group } = found;
+  return {
+    relation: plan.decls.names[x.relation]!,
+    position: x.relation,
+    rows: j.bound.values[x.relation]!,
+    key: construct(x.left!.ty, found.key),
+    group: group < 0 ? [] : index.sorted.slice(index.starts[group]!, index.starts[group + 1]!),
+    hits: [...j.hits[flat]!],
+  };
+}
+
+/**
+ * One row of an exists site's relation by zero-based position in G, hit, miss or never requested:
+ * the original row and its typed key F as this judgment's session computed it. A position outside G
+ * throws RangeError; a matching or pointer site TypeError.
+ */
+export function judgmentExistsRow(
+  judgment: RuleJudgment, test: number, site: number, position: number,
+): { readonly row: Value; readonly key: Value } {
+  const j = openJudgment(judgment);
+  const plan = j.bound.plan;
+  const x = at(at(plan.sites, test), site);
+  if (x.kind !== EXISTS_SITE) throw new TypeError("that site is not an exists site");
+  const index = j.exists[plan.base[test]! + site]!.index;
+  const row = at(index.rows, position);
+  const rowTy = (plan.decls.types[x.relation] as { of: Ty }).of;
+  return { row: construct(rowTy, row), key: construct(x.left!.ty, index.keys[position]!) };
 }
 
 /** The supplied Pointer Value at one group index, hit or miss. */
@@ -6633,12 +6939,14 @@ export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   refusePointers(bound);
   const handle = rule as BoundRule;
   const budget = ruleBudget(limits);
+  // One session per call: each exists index is built once and shared by every pair and visit.
+  const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
     matching: bound.plan.matching,
     fallback: bound.plan.fallback,
     judge(group: readonly Value[], meter: RuleWork): RuleJudgment {
-      return judgeGroup(bound, handle, null, group, meter, budget);
+      return judgeGroup(bound, handle, null, group, meter, budget, session);
     },
   });
 }
@@ -7067,6 +7375,8 @@ export function startSourceRule(rule: unknown, limits: unknown = RULE_LIMITS) {
 
 function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
   const shape = bound.plan.shape;
+  // One session per call: each exists index is built once and shared by every pair and visit.
+  const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
     /** Whether any test has a pointer site, hidden ones included: each pair then needs pointers(n). */
@@ -7113,7 +7423,7 @@ function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
      * group is checked against the pair, then every test runs.
      */
     judge(pair: Value, group: readonly Value[], source: SourcePointers | null, meter: RuleWork): RuleJudgment {
-      return judgeResolved(bound, handle, pair, group, meter, budget, source);
+      return judgeResolved(bound, handle, pair, group, meter, budget, source, session);
     },
   });
 }
