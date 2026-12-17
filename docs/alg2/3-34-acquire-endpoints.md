@@ -1,6 +1,6 @@
 # 3.34 · Which endpoint reads can change the next question?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #326](https://github.com/bombadil-labs/rhizomatic/pull/326) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Why do two bindings with the same
 survivors ask different incoming questions but the same
 endpoint questions? Can a reader trace one proof to all

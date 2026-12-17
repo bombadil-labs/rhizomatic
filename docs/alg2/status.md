@@ -4628,3 +4628,60 @@ steps respectively. Fable checked symbolic conflicts
 by reachability and reasoned about the qualification
 row. No full suite or mutation runs for this design.
 The combined traversal and its evidence remain to build.
+
+## 3.34 · Acquire fields during correction discovery landed
+
+[PR #326](https://github.com/bombadil-labs/rhizomatic/pull/326)
+landed at `969a1a5a`. Tree `f2e43726` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49983233344)
+`d72f440e` against `75a71076`. In [discovery §16](../../vectors/alg2/discovery.md#16-which-endpoint-requests-survive-a-blocked-path)
+W0 skips the four incoming questions at a. Both bindings
+still need ten endpoint reads. The rule needs a's fields
+to ignore a → f, and b still leads to c. Make c cite
+only a and W0 needs just six reads.
+
+- Opus 5.5 implemented the traversal, shared reads and
+  links at `b89b611b`. All 21 named mutations were caught,
+  two through errors on fields. A disagreement between
+  inventories must never block a later judgment. Count
+  individual failures separately. On a known identity
+  conflict the loop can stop before counting failed reads
+  in that batch.
+- Astra reproduced three problems in helper calls. A
+  shadowed length admitted a short Ref. Reading a field
+  could change both endpoint Refs. Mutating the traversal
+  Refs returned by a comparison could change the judged
+  pair. Take a private copy of each 32-octet Ref before
+  reading fields. Also require own entries, check each
+  union width once and share the field checks. The pair
+  at c → a fits 57 nodes and stops at 56. Ten focused
+  mutations failed by assertion on Node 24.14.0.
+- On each of Node 24.0.0 and 24.14.0 Astra checked two
+  graphs, three bindings and 96 deliveries against the
+  path conditions. The test fixtures supplied signing
+  and delivery. All 11,660 questions, judgment counts and
+  outcomes agreed across 576 runs per version. Sixteen
+  passed and 560 refused incomplete.
+- Fable 5.2 alone reviewed the pinned head in fresh
+  context and recommended merge without changes. Fable
+  and Opus share a model family. Fable compared 2,150
+  signed graphs under real and symbolic addresses using
+  the test encoders and routes. Requests, refusals and
+  counts agreed. Successes also agreed on survivors,
+  decisions and links. The model omitted the causes Set.
+  All 21 named faults and five more were caught, three
+  through exceptions. Neither comparison measured peak
+  memory.
+- Astra and Fable each confirmed typecheck, all 2,619
+  tests and the 101 unchanged claims on both versions.
+
+**Order after 3.34.** Adding a source read changes what
+a predicate can see. At a → f the incoming group excludes
+position 3 because it cites a part. The same occurrence
+can decide a source predicate. Even the indices of the
+shared occurrences can differ in the two inputs. Settle
+the evidence and work of each predicate on supplied rows
+first. Then ask for the source once across pairs and
+check which paths a failed read blocks. Earlier relations
+add keyed groups and combinations after that. Keep the
+Unit 3 exit unchanged.
