@@ -1,6 +1,6 @@
 # 3.39 · Can a reader run the lab policy from its pin?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Why does the same
 verdict have a different witness at edition 02? At 03 did
 the proof fail or did a later test reject the header?
@@ -50,8 +50,10 @@ and the evidence linked there. Keep the landed contracts.
 3. Stop locally with Unimplemented on a nonempty imports
    section, multiple slots, batch, later or computed reads,
    other known operations, list, set, prefix, occurrence
-   and deferred scalar components. This slice makes no
-   validity claim about such programs. In the supported
+   and deferred scalar components. Stop at the first
+   deferred declaration. A fault in an earlier declaration
+   still refuses first. A local stop makes no validity
+   claim about the program. In the supported
    part refuse unknown tags, illegal correction forms,
    the `all` index on an indexed slot, wrong kinds, indexes,
    modes, arities, literal pairs, field orders and result
@@ -124,8 +126,9 @@ and the evidence linked there. Keep the landed contracts.
    reach its result by index. By instruction ordinal
    distinguish skipped from executed, recover the Value
    and its strict read and sequence step or its operation
-   run. Follow each operand to its actual parameter or
-   earlier result. Preserve the landed access to rejected
+   run. Follow each relation operand to its parameter or
+   earlier result. Also identify the value arguments each
+   instruction uses. Preserve the landed access to rejected
    rows, proof groups, equal contributors, completed misses,
    questions and uses, including shared entries. Inspection
    does no new execution, search over the run or callback.
@@ -183,10 +186,11 @@ and the evidence linked there. Keep the landed contracts.
    gives zero executions of expressions and no requests.
 2. Run every [signer and body case](../../vectors/alg2/lab-authority.md#3-which-signer-which-body).
    Follow both matches for A through to the contributing
-   proofs. Keep C inspectable. Check split stores, a
-   completed miss, withholding, both orders of the
-   inconsistent reads in §7, and changed bindings between
-   runs. Check all six §7 selections and the failure sites.
+   proofs. Keep C inspectable. Give the split stores
+   distinct source coordinates. Check a completed miss,
+   withholding, both orders of the inconsistent reads
+   in §7 and changed bindings between runs. Check all
+   six §7 selections and the failure sites.
    Show the exact requests and no extra callbacks.
 3. Run P and Q and the standalone variations of §§4–6
    within scope. Include wrong domain, truncation,

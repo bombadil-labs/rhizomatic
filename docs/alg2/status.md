@@ -5182,7 +5182,7 @@ sequence of independent successful calls cannot establish
 that all their observations agree. Reassess the split after
 running the policy. Keep the Unit 3 exit unchanged.
 
-## 3.39 · Proposed run of the pinned lab policy
+## 3.39 · Design and agreement on running the pinned lab policy
 
 [The brief](3-39-policy.md) starts from one program item
 and separates checking the bytes from running the checked
@@ -5224,3 +5224,25 @@ The policy takes an already checked roster. The run can
 show which revision supported the answer. Establishing
 who may issue it and whether to accept it for the chosen
 use remains a separate obligation under [21 §2](../../spec/alg2/21-lab-authority.md#2-supply-a-signed-roster).
+
+Fable 5.2 alone reviewed `a85a030d`, including `636837b8`,
+against `3ee07063` in fresh context. Fable agreed to the
+roadmap, the Unit 3 record and order, and 3.39 with
+program bytes §7 as the sole next build for Opus 5.5.
+No changes were required. Reviewer and builder share a
+model family.
+
+Fable rebuilt the 937 policy octets from the chapters
+and reproduced all §7 lengths and digests. A separate
+adapter over the landed operations gave the six selections,
+the five signer cases and the same counts on Node 24.0.0
+and 24.14.0. With the extra body read skipped, the missing
+proof belongs to instruction 2 even though its step is 1.
+The adapter left program checking, binding, ownership and
+limits to the build.
+
+I took all three optional clarifications. An earlier
+declaration fault precedes a later deferred form.
+Inspection identifies the value arguments too. Give
+the split stores distinct source coordinates so their
+different answers can describe different inventories.
