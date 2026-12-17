@@ -2,7 +2,7 @@
 // 11-program-bytes.md §§1–3 and 6), the resolution of a root pin against a supplied table (11 §6,
 // 09 §4) and one authorized run (09 §§4–5), under the local policies of docs/alg2/3-39-policy.md,
 // docs/alg2/3-40-computed-reads.md, docs/alg2/3-41-calls.md, docs/alg2/3-42-slots.md,
-// docs/alg2/3-43-restrictions.md and docs/alg2/3-44-threshold.md.
+// docs/alg2/3-43-restrictions.md, docs/alg2/3-44-threshold.md and docs/alg2/3-46-handoff.md.
 //
 // checkProgram takes one Uint8Array or Buffer, bounds its intrinsic extent and owns a snapshot.
 // It frames the whole restricted item and checks the domain (invalid-encoding, no site), then the
@@ -138,6 +138,55 @@
 // copies proportional to the requested list, bytes or depth. Unchanged slots share their parent's
 // list; a changed slot stores one column and one parent link per retained member.
 //
+// Corrections (docs/alg2/3-46-handoff.md). A program may declare ["correct", D, S, roles, H, P, rule]
+// (08 §§3–6, 11 §4). D and roles are relation operands of exactly Set({ref Ref}) and Set({role Text}):
+// a relation parameter, an earlier result or a selected call port. S, H and P each name a declared
+// indexed slot; any may coincide. The rule is checked in two passes under the program's value
+// parameters, literal and type resolvers and whole namespace: the first pass reads every test and
+// arm once and fixes the pair type, rejecting a nested correction form, and stops locally with
+// Unimplemented on reaching exists or correlate, before its relation operand; a fault it already
+// found wins, and a type error only typing could find is not yet checked. The instruction has
+// exactly three ports, survivors, causes and decisions, with the types of 08 §6 and no rows port;
+// each is checked at its consumer. Reads and corrections count together against the 16 read
+// declarations of a body and the 16 steps of a run. programInstruction exposes the checked rule,
+// the value parameters it reads, D and roles as operands, the slots and all port types.
+//
+// In a context run each declared correct asks one decision of kind "correction" in the binding walk,
+// even in a skipped call, on empty inputs or under a constant rule: its call path, ordinal and the
+// effective binding of S, H and P in that order, each with its local slot ordinal and frozen columns
+// after restriction. A missing or negative reply refuses invalid-binding at the instruction with
+// its call prefixes before any data. The older entries ask nothing and keep the caller's premise.
+// A correct is marked once if any port is needed, demanding both producers. Preflight reserves all
+// three widths, snapshots the answer function of every component of S, H and P, and, when D and
+// roles both forward root arguments unchanged, reserves |D| × |roles| × |S| uses; otherwise that
+// product is reserved at the correction before its first pin. Each correction binds the rule to the
+// values of its instance and runs as one step of the 3.45 shared run: one question index by global
+// column and complete q, one comparison and one set of totals across every read and correction of
+// every instance; the incoming, endpoint and source batches of 3.34 and 3.36; implied rows over
+// every entry once a step adds one; then standing. One rule allowance of steps, comparison
+// components and arithmetic units covers every correction of the run, across calls, and each rule
+// step also spends one of the run's executed occurrences. A refusal (identity-conflict,
+// incomplete, then cycle) names the instruction with every call prefix; nothing later is asked.
+//
+// Inspection of a run with a correction. runShared gives the sealed shared run of ../shared.ts: its
+// steps in execution order, numbered as runStepInstance and runStepInstruction number them, and
+// every entry and use in both directions (sharedEntry, sharedUses, sharedEntryFields). runStepKind
+// tells a read from a correction, runStepSlots gives a correction's S, H and P, runDemandSlot each
+// local demand's slot, position, column and name, and runCorrection an executed correction's step,
+// genuine Correction (inspect it with ../correct.ts) and three results. The older single-slot,
+// unqualified accessors refuse a correction explicitly with TypeError: runSequence and runEntry for
+// any run with a correction, runStepSlot, runStepColumn and runStepPosition for a correction step;
+// runInstanceInstruction on a correction throws RangeError. A run without a correction keeps its
+// Sequence and the older accessors, and runShared throws TypeError there.
+//
+// Work of corrections, besides the counts above: correctionDecisions; the rule meter `rules` for
+// checking and binding (its own expression counts, so ordinary and rule occurrences stay apart);
+// executed rule steps on demands.correct.rules; the traversal, judgments, reads and standing on
+// demands.correct as in 3.45. Outside the counters: one frozen decision input per declared
+// correction with three binding records sharing the frozen column lists; per correction the
+// temporary arrays of its traversal and sealing as in 3.45; three port Values per executed
+// correction; and the shared run's use and entry arrays.
+//
 // Misuse throws TypeError: a forged meter, plan, graph or run, a non-Uint8Array program or pin, a
 // malformed table answer, clock, argument, selection or column array, holes, inherited entries and
 // forged Values, a malformed table or union and duplicate column names. Bad inspection positions
@@ -162,6 +211,8 @@ export {
   runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
   runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
   runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
+  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection,
+  type DemandSlotFields, type CorrectionRunFields, type CorrectFieldsView,
   type SlotFields, type Union, type Assignment, type Clock, type Retained, type Restriction, type Decision,
   type DeclaredFields, type BindingFields, type ComponentFields,
   type ProgramInterface, type ImportFields, type InstructionFields, type CallFieldsView, type RunResult, type InstructionRunFields,

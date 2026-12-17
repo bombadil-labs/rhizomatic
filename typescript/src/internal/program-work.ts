@@ -8,12 +8,13 @@
 
 import { Work } from "../restricted.ts";
 import { DemandsWork } from "./demands.ts";
-import { ExpressionWork, ValueWork } from "../value.ts";
+import { ExpressionWork, RuleWork, ValueWork } from "../value.ts";
 
 export class ProgramWork {
   readonly #value: ValueWork;
   readonly #demands: DemandsWork;
   readonly #expressions: ExpressionWork;
+  readonly #rules: RuleWork;
   #checks = 0;
   #accepted = 0;
   #octets = 0;
@@ -65,6 +66,7 @@ export class ProgramWork {
   #slotDecisions = 0;
   #argumentDecisions = 0;
   #keyDecisions = 0;
+  #correctionDecisions = 0;
   #restrictions = 0;
   #pathOrdinals = 0;
   #retainedMembers = 0;
@@ -78,6 +80,7 @@ export class ProgramWork {
     this.#value = value;
     this.#demands = new DemandsWork(value);
     this.#expressions = new ExpressionWork(value);
+    this.#rules = new RuleWork(new ExpressionWork(value));
   }
 
   static isProgramWork(x: unknown): x is ProgramWork {
@@ -92,6 +95,12 @@ export class ProgramWork {
   get demands() { return this.#demands; }
   /** The expression meter: occurrences checked and executed, lookups, inferred and constructed nodes. */
   get expressions() { return this.#expressions; }
+  /**
+   * The rule meter of checking and binding the rule of each correct instruction
+   * (docs/alg2/3-46-handoff.md), with its own expression counts, so ordinary and rule occurrences
+   * stay apart. Executed rule steps are counted on demands.correct.rule.
+   */
+  get rules() { return this.#rules; }
 
   /** Calls of checkProgram with a genuine meter and a Uint8Array. */
   get checks() { return this.#checks; }
@@ -128,7 +137,7 @@ export class ProgramWork {
   get marked() { return this.#marked; }
   /** Instructions executed, each once: strict reads assembled and operations run. */
   get executed() { return this.#executed; }
-  /** Strict read steps reached, in declaration order: each demanded read once, empty keys included. */
+  /** Steps reached, in declaration order: each demanded read and correction once, empty keys included. */
   get steps() { return this.#steps; }
   /** Strict reads assembled from passed steps. */
   get assemblies() { return this.#assemblies; }
@@ -182,7 +191,7 @@ export class ProgramWork {
   get flattened() { return this.#flattened; }
   /** Mapping links: one per mapped child slot of each entered child. */
   get mappings() { return this.#mappings; }
-  /** Actual slot widths summed over the demanded reads, reserved before any source call. */
+  /** Actual slot widths summed over the demanded reads and the S, H and P of demanded corrections, reserved before any source call. */
   get widths() { return this.#widths; }
   /** Links of the entry index retained by successful runs: one column per distinct entry and one per use. */
   get entryLinks() { return this.#entryLinks; }
@@ -195,6 +204,8 @@ export class ProgramWork {
   get slotDecisions() { return this.#slotDecisions; }
   get argumentDecisions() { return this.#argumentDecisions; }
   get keyDecisions() { return this.#keyDecisions; }
+  /** One per declared correct instruction: its whole recursive key flow (docs/alg2/3-46-handoff.md). */
+  get correctionDecisions() { return this.#correctionDecisions; }
   /** Restriction entries read, call ordinals read over their paths and retained members read. */
   get restrictions() { return this.#restrictions; }
   get pathOrdinals() { return this.#pathOrdinals; }
@@ -265,6 +276,7 @@ export class ProgramWork {
       slotDecisions: this.#slotDecisions,
       argumentDecisions: this.#argumentDecisions,
       keyDecisions: this.#keyDecisions,
+      correctionDecisions: this.#correctionDecisions,
       restrictions: this.#restrictions,
       pathOrdinals: this.#pathOrdinals,
       retainedMembers: this.#retainedMembers,
@@ -274,6 +286,7 @@ export class ProgramWork {
       resultNodes: this.#resultNodes,
       work: this.work.toJSON(),
       expressions: this.#expressions.toJSON(),
+      rules: this.#rules.toJSON(),
     };
   }
 
@@ -282,6 +295,7 @@ export class ProgramWork {
   static budget(m: ProgramWork) { return ValueWork.budget(m.#value); }
   static demandMeter(m: ProgramWork) { return m.#demands; }
   static expressionMeter(m: ProgramWork) { return m.#expressions; }
+  static ruleMeter(m: ProgramWork) { return m.#rules; }
   static check(m: ProgramWork, octets: number): void { m.#checks++; m.#octets += octets; }
   static accept(m: ProgramWork): void { m.#accepted++; }
   static syntax(m: ProgramWork, n: number): void { m.#syntax += n; }
@@ -325,11 +339,12 @@ export class ProgramWork {
   static widths(m: ProgramWork, n: number): void { m.#widths += n; }
   static entryLinks(m: ProgramWork, n: number): void { m.#entryLinks += n; }
   static bindingVisit(m: ProgramWork): void { m.#bindingVisits++; }
-  static decision(m: ProgramWork, kind: "execution" | "slot" | "argument" | "key"): void {
+  static decision(m: ProgramWork, kind: "execution" | "slot" | "argument" | "key" | "correction"): void {
     if (kind === "execution") m.#executionDecisions++;
     else if (kind === "slot") m.#slotDecisions++;
     else if (kind === "argument") m.#argumentDecisions++;
-    else m.#keyDecisions++;
+    else if (kind === "key") m.#keyDecisions++;
+    else m.#correctionDecisions++;
   }
   static restriction(m: ProgramWork): void { m.#restrictions++; }
   static pathOrdinals(m: ProgramWork, n: number): void { m.#pathOrdinals += n; }

@@ -2583,6 +2583,16 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
       runProgramValues(v, bindings, meter, budget),
     summary: (s: CheckedSummary, bindings: readonly Binding[]) =>
       runProgramSummary(s, bindings, meter, budget),
+    /**
+     * The rule sessions of one run (docs/alg2/3-46-handoff.md, "Work"): one private allowance of rule
+     * steps, comparison components and arithmetic units for every correction of the run, across
+     * calls, as startSharedRules gives. Each executed rule step also spends one of the run's executed
+     * expression occurrences, so the remaining run allowance is the ceiling of every judgment.
+     */
+    rules: (limits: unknown = RULE_LIMITS) => {
+      const shared: RunBudget = { ...ruleBudget(limits), program: budget };
+      return (rule: BoundRule) => endpointSession(openBound(rule), rule, shared);
+    },
   };
 }
 
@@ -6276,10 +6286,36 @@ export function checkRule(
   meter: RuleWork = new RuleWork(),
 ): CheckRuleResult {
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  return checkRuleIn(rule, parameters, meter, undefined);
+}
+
+/**
+ * checkRule for the rule item of one correct instruction of a program (docs/alg2/3-46-handoff.md,
+ * "Check the instruction from bytes", items 2 and 3). The caller declares only the program's value
+ * parameters, as checked program types. The same two passes read the decoded tree: the resolution
+ * pass decodes each embedded literal pair and reads each `none` type item when it reaches them,
+ * once, through the program's resolvers; typing then works from that snapshot. A binder also
+ * avoids the program's whole namespace, later declarations included. On reaching exists or
+ * correlate in a test the resolution pass stops locally with Unimplemented before reading its
+ * relation operand: connecting that operand to an earlier producer is a separate step. A fault the
+ * pass already found wins; a type error that only typing could find is not yet checked. The same
+ * forms nested inside a correction form, and every other fault, give invalid-program.
+ */
+export function checkProgramRule(
+  rule: unknown,
+  parameters: readonly ProgramDeclaration[],
+  context: ProgramContext,
+  meter: RuleWork,
+): CheckRuleResult {
+  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  return checkRuleIn(rule, parameters, meter, openContext(context));
+}
+
+function checkRuleIn(rule: unknown, parameters: unknown, meter: RuleWork, context: ProgramState | undefined): CheckRuleResult {
   const xm = RuleWork.expressionMeter(meter);
   const b = new Build(ExpressionWork.valueMeter(xm));
   try {
-    const decls = declarations(b, xm, parameters);
+    const decls = declarations(b, xm, parameters, context !== undefined);
     ExpressionWork.declarationNodes(xm, MAX_NODES - b.remaining);
     if (!Array.isArray(rule)) throw new Invalid();
     const length: number = rule.length;
@@ -6290,7 +6326,7 @@ export function checkRule(
     if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
     if (count > MAX_RULE_TESTS) throw new ExecutionLimit(`a rule exceeds ${MAX_RULE_TESTS} tests`);
     // Resolution: one read of every appearance, before any type is checked.
-    const r = new Resolve(b, xm, meter);
+    const r = new Resolve(b, xm, meter, context);
     // Each test has at least one occurrence.
     r.requireOccurrences(count);
     const snapshots: Snap[] = [];
@@ -6310,6 +6346,7 @@ export function checkRule(
     const c = new Compile(b, xm, shape.ty, decls);
     c.env = shape.env;
     c.pair = shape.ty;
+    c.context = context;
     c.requireOccurrences(count);
     const roots: Node[] = [];
     const sites: (readonly Site[])[] = [];
@@ -6362,10 +6399,13 @@ class Resolve {
   readonly b: Build;
   readonly xm: ExpressionWork;
   readonly meter: RuleWork;
-  constructor(b: Build, xm: ExpressionWork, meter: RuleWork) {
+  /** In a program (docs/alg2/3-46-handoff.md), its resolvers of literal pairs and type items. */
+  readonly context: ProgramState | undefined;
+  constructor(b: Build, xm: ExpressionWork, meter: RuleWork, context: ProgramState | undefined = undefined) {
     this.b = b;
     this.xm = xm;
     this.meter = meter;
+    this.context = context;
   }
   /** A supplied count of operands, each at least one occurrence, checked before any is read. */
   requireOccurrences(count: number): void {
@@ -6425,7 +6465,9 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
   switch (tag) {
     case "literal": {
       arity(2);
-      const literal: unknown = syntax[1];
+      let literal: unknown = syntax[1];
+      // A program supplies the embedded [type, payload] item, decoded once, here.
+      if (r.context !== undefined && Array.isArray(literal)) literal = r.context.literal(literal);
       if (typeof literal !== "object" || literal === null) throw new Invalid();
       if (!isChecked(literal)) {
         if (literal instanceof Value) throw new TypeError("expected a checked Value from makeValue");
@@ -6525,8 +6567,14 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "none": {
       arity(2);
       // The supplied type shares the allowance of the declarations. Typing reads the checked copy.
+      // A program supplies the type item itself, read under the strict wire rules once, here.
+      let input: unknown = syntax[1];
+      if (r.context !== undefined) {
+        input = r.context.type(input);
+        if (input === null) throw new Invalid();
+      }
       const before = r.b.remaining;
-      const of = checkType(r.b, syntax[1], 1);
+      const of = checkType(r.b, input, 1);
       ExpressionWork.declarationNodes(r.xm, before - r.b.remaining);
       out = [tag, new CheckedTypeInput(of)];
       break;
@@ -6550,6 +6598,8 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "exists":
     case "correlate": {
       if (mode !== IN_TEST) throw new Invalid();
+      // In a program, the relation operand would name an earlier producer: a separate step.
+      if (r.context !== undefined) throw new Unimplemented(`the ${tag} form of a program rule is not implemented`);
       arity(5);
       // The relation operand, read once: [name], or a deferred [instructionName, resultLabel] with two
       // valid nonempty names. Typing looks the name up among the declarations.
@@ -6602,6 +6652,33 @@ export function inspectRule(plan: CheckedRule): RuleFields {
     matching: p.matching,
     parameters: [...p.decls.names],
   };
+}
+
+/**
+ * The distinct value parameter names a checked rule reads, in Text order: every test and every
+ * site's predicate and keys, reachable or not. One lookup per node visited.
+ */
+export function ruleParameters(plan: CheckedRule, meter: ExpressionWork): string[] {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const p = openRule(plan);
+  const seen = new Uint8Array(p.decls.names.length);
+  const stack: Node[] = [...p.roots];
+  for (const test of p.sites) {
+    for (const site of test) {
+      stack.push(site.predicate);
+      if (site.left !== null) stack.push(site.left);
+      if (site.right !== null) stack.push(site.right);
+    }
+  }
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    ExpressionWork.lookup(meter);
+    if (n.op === X_PARAM) seen[n.at] = 1;
+    for (const k of n.kids) stack.push(k);
+  }
+  const out: string[] = [];
+  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(p.decls.names[i]!);
+  return out;
 }
 
 /** The four kinds of correction site (docs/alg2/3-35-source-pointers.md, 3-37-earlier-rows.md and
