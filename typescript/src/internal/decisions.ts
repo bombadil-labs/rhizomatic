@@ -13,7 +13,10 @@ import {
   type Plan, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import { citingRefs, incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs, ValueWork, type Value } from "../value.ts";
+import {
+  citingRefs, incomingPointer, incomingRefKeys, incomingTargetKeys, judgmentDisposition, pointersKeys,
+  RULE_LIMITS, seedRefs, startRule, ValueWork, type BoundRule, type RuleJudgment, type Value,
+} from "../value.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, sortPositions } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { CorrectWork } from "./correct-work.ts";
@@ -1033,6 +1036,11 @@ export type CorrectionRun =
     readonly visits: readonly DiscoveryVisit[];
     /** Pairs in order of first encounter: visit order, then demand order, then local row order. */
     readonly pairs: readonly CorrectionPair[];
+    readonly fallback: Fallback;
+    /** The rule and per-pair outcomes are null on a constant call. */
+    readonly rule: BoundRule | null;
+    readonly judgments: readonly RuleJudgment[] | null;
+    readonly dispositions: readonly Fallback[] | null;
   }
   | { readonly outcome: Failure };
 
@@ -1047,14 +1055,10 @@ interface OpenPair {
 
 const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
-/**
- * Decide each pair (n, t) of one visit once, from the rows of its individually valid responses in
- * demand order, then local row order. The first encounter of a pair decides it by the fallback and,
- * under dispute or suppress, offers n to the queue. Every row joins its occurrence (n, position).
- */
-function decidePairs(
-  x: Traverse, cw: CorrectWork, visit: number, base: number, positions: readonly Position[], frontier: Frontier, fallback: Fallback,
-  pairs: OpenPair[],
+/** Group each visit by source, then authored position. Keep every local row in demand order. */
+function groupPairs(
+  x: Traverse, cw: CorrectWork, visit: number, base: number, positions: readonly Position[],
+  pairs: OpenPair[], first?: (source: Uint8Array) => void,
 ): void {
   const index = new Map<string, number>(); // this visit's pairs by source; t is the visit
   for (let d = 0; d < positions.length; d += 1) {
@@ -1075,10 +1079,7 @@ function decidePairs(
         index.set(key, e);
         const source = new Uint8Array(ref);
         pairs.push({ visit, source, index: new Map(), found: [], links: [] });
-        const follow = fallback !== "ignore";
-        CorrectWork.pair(cw, follow);
-        // Decide once; never wait for standing to choose the next request.
-        if (follow) frontier.encounter(source);
+        first?.(source);
       }
       const pair = pairs[e]!;
       let o = pair.index.get(at);
@@ -1123,7 +1124,11 @@ export function runCorrect(
   const pairs: OpenPair[] = [];
   const x = traverseOf(plan, meter, label);
   const result = walkWhole(plan, x, (step, positions, frontier, visit) => {
-    decidePairs(step, cw, visit, visit * plan.r * plan.c, positions, frontier, rule, pairs);
+    groupPairs(step, cw, visit, visit * plan.r * plan.c, positions, pairs, (source) => {
+      const follow = rule !== "ignore";
+      CorrectWork.pair(cw, follow);
+      if (follow) frontier.encounter(source);
+    });
   });
   if (result.outcome !== "passed") {
     CorrectWork.refuse(cw);
@@ -1132,12 +1137,109 @@ export function runCorrect(
   if (label !== null) return { outcome: "passed" };
 
   // The positions of each pair in increasing order, by one counted merge sort per pair.
-  const done: CorrectionPair[] = pairs.map((p) => {
-    const sorted = sortPositions(p.found, x.dw);
-    return Object.freeze({
-      visit: p.visit, source: p.source, positions: Object.freeze(sorted),
-      links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
-    });
+  const done = pairs.map((p) => orderedPair(p, x.dw));
+  return {
+    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done),
+    fallback: rule, rule: null, judgments: null, dispositions: null,
+  };
+}
+
+// Correction under a bound rule (3.31): the same queue, demands, checks and passes, judging each
+// pair once with the 3.30 evaluator.
+
+function orderedPair(p: OpenPair, meter: DiscoverWork): CorrectionPair {
+  const sorted = sortPositions(p.found, meter);
+  return Object.freeze({
+    visit: p.visit, source: p.source, positions: Object.freeze(sorted),
+    links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
   });
-  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done) };
+}
+
+interface Rules {
+  readonly session: ReturnType<typeof startRule>;
+  readonly judgments: RuleJudgment[];
+  readonly dispositions: Fallback[];
+}
+
+/**
+ * One visit under a bound rule (3.31 §§2–5). With a matching form anywhere, a single failed request
+ * at this target blocks the visit: no grouping, sort, judgment or new edge. Otherwise group the rows
+ * of the individually valid responses by source in first encounter order, one Pointer per distinct
+ * authored position, every (demand, local row) kept. Sort and judge each group once in
+ * encounter order. Dispute and suppress offer the source to the queue; ignore never does.
+ */
+function followPairs(
+  x: Traverse, cw: CorrectWork, rules: Rules, visit: number, base: number, positions: readonly Position[], frontier: Frontier,
+  pairs: CorrectionPair[],
+): void {
+  if (rules.session.matching) {
+    for (const p of positions) {
+      if (p.response === null || !p.response.ok) {
+        CorrectWork.block(cw);
+        return;
+      }
+    }
+  }
+  const vw = ResponseWork.valueMeter(x.rw);
+  const groups: OpenPair[] = [];
+  groupPairs(x, cw, visit, base, positions, groups);
+  const meter = CorrectWork.ruleMeter(cw);
+  for (const group of groups) {
+    const pair = orderedPair(group, x.dw);
+    // The first contributor supplies a checked Pointer. Equal copies keep their own links.
+    const pointers = pair.links.map((links) => {
+      const response = positions[links[0]! - base]!.response;
+      if (!response?.ok) throw new Error("a contributor must have a valid response");
+      return incomingPointer(openResponse(response.response).value, links[1]!, vw);
+    });
+    const judgment = rules.session.judge(pointers, meter);
+    CorrectWork.judgment(cw);
+    const disposition = judgmentDisposition(judgment);
+    const follow = disposition !== "ignore";
+    CorrectWork.pair(cw, follow);
+    rules.judgments.push(judgment);
+    rules.dispositions.push(disposition);
+    pairs.push(pair);
+    if (follow) frontier.encounter(pair.source);
+  }
+}
+
+/**
+ * The run (3.31 §§1–5): correct under a bound 3.30 rule over one strict slot. The rule handle is
+ * checked before anything else, then the preflight of discover. Labels and lower limits as in
+ * runCorrect; only private tests lower the rule allowance. Standing is not judged here.
+ */
+export function runFollow(
+  seeds: unknown,
+  roles: unknown,
+  rule: unknown,
+  at: unknown,
+  slot: unknown,
+  meter: DemandsWork,
+  label: ((ref: Uint8Array) => Uint8Array) | null = null,
+  limits: Limits = LIMITS,
+  ruleLimits: unknown = RULE_LIMITS,
+): CorrectionRun | { readonly outcome: "passed" } {
+  const session = startRule(rule, ruleLimits);
+  const bounds = boundsOf(limits);
+  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds), "whole",
+    (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
+  const cw = DemandsWork.correctMeter(meter);
+  CorrectWork.call(cw);
+  CorrectWork.ruleCall(cw);
+  const rules: Rules = { session, judgments: [], dispositions: [] };
+  const pairs: CorrectionPair[] = [];
+  const x = traverseOf(plan, meter, label);
+  const result = walkWhole(plan, x, (step, positions, frontier, visit) => {
+    followPairs(step, cw, rules, visit, visit * plan.r * plan.c, positions, frontier, pairs);
+  });
+  if (result.outcome !== "passed") {
+    CorrectWork.refuse(cw);
+    return result;
+  }
+  if (label !== null) return { outcome: "passed" };
+  return {
+    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(pairs),
+    fallback: session.fallback, rule: session.rule, judgments: Object.freeze(rules.judgments), dispositions: Object.freeze(rules.dispositions),
+  };
 }

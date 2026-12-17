@@ -26,13 +26,13 @@ import type { Request } from "./request.ts";
 import type { IndividualResponse } from "./response.ts";
 import type { Acquisition } from "./internal/acquire.ts";
 import {
-  runAcquisition, runCorrect, runDiscover, runDiscoverParts, runImplied, runJoint, runSequence,
-  type CorrectionPair, type Fallback, type Joint, type Position,
+  runAcquisition, runCorrect, runDiscover, runDiscoverParts, runFollow, runImplied, runJoint, runSequence,
+  type CorrectionPair, type CorrectionRun, type Fallback, type Joint, type Position,
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
-import type { Value } from "./value.ts";
+import type { BoundRule, RuleJudgment, Value } from "./value.ts";
 
 export { ImpliedWork } from "./internal/implied.ts";
 export {
@@ -247,6 +247,10 @@ export interface SealedCorrection {
   readonly pairs: readonly CorrectionPair[];
   /** Demand (i × r + j) × c + k belongs to visit i, role j and component k. */
   readonly demands: Demands;
+  /** Under a bound rule the rule, and by pair its judgment and selected disposition; otherwise null. */
+  readonly rule: BoundRule | null;
+  readonly judgments: readonly RuleJudgment[] | null;
+  readonly dispositions: readonly Fallback[] | null;
 }
 
 export type CorrectionComparison =
@@ -259,7 +263,19 @@ export type CorrectionComparison =
  * strict demand. Standing is judged by the caller.
  */
 export function compareCorrection(seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
-  const run = runCorrect(seeds, roles, fallback, at, slot, meter);
+  return sealCorrection(runCorrect(seeds, roles, fallback, at, slot, meter));
+}
+
+/**
+ * The same under a bound 3.30 rule (docs/alg2/3-31-follow.md). The fallback field is the rule's
+ * declared fallback; each pair carries its retained judgment and selected disposition.
+ */
+export function compareFollow(seeds: unknown, roles: unknown, rule: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
+  const run = runFollow(seeds, roles, rule, at, slot, meter); // TypeError first for anything but a BoundRule
+  return sealCorrection(run);
+}
+
+function sealCorrection(run: CorrectionRun | { readonly outcome: "passed" }): CorrectionComparison {
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];
@@ -269,8 +285,9 @@ export function compareCorrection(seeds: unknown, roles: unknown, fallback: unkn
   return {
     ok: true,
     correction: Object.freeze({
-      seeds: run.seeds, roles: run.roles, fallback: fallback as Fallback, names: run.names,
+      seeds: run.seeds, roles: run.roles, fallback: run.fallback, names: run.names,
       visits: Object.freeze(run.visits.map((v) => v.ref)), pairs: run.pairs, demands: construct(Object.freeze(entries)),
+      rule: run.rule, judgments: run.judgments, dispositions: run.dispositions,
     }),
   };
 }
