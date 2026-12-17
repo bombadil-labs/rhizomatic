@@ -207,3 +207,111 @@ succeeds. Evaluation refuses invalid-program at instructions[0]. With the expect
 of the original P instead, refuse invalid-publication without evaluation. With both the
 old Ref and old pin, address-mismatch comes first. With a matching Ref and digest, a
 truncated program also passes publication admission, then fails framing with invalid-encoding.
+
+## 7. Run the pinned lab policy
+
+Start with [P and Q](#1-a-filter-and-its-fork) on the two rows
+of §2, then on the empty input. Here and below hash a complete
+[standalone value](../../spec/alg2/05-typed-bytes.md) for each
+argument or result. Program pins hash the program item itself.
+
+| keep | Octets | SHA-256 |
+|---|---:|---|
+| P, true row | 42 | `1b53d802eddd57cfadaffcee12dc65373f8a8b2fd5b492d2d4beba7daa9e1a60` |
+| Q, false row | 42 | `ecee467be6b5395939a7b343aec6ee7ed8bac5294fc2f16fe897505f93593190` |
+| Either, empty | 40 | `d306b45d927a551308f6bc2346146c94947aea6fb07989a752257744a94521d5` |
+
+Now take the [937 policy octets](lab/policy.cbor), pin and
+[three roster editions](lab-authority.md#1-fixed-inputs).
+Use the types and names of [21 §3](../../spec/alg2/21-lab-authority.md#3-the-portable-rule).
+Supply g with the edition's assertion Ref and the roster value
+inside that assertion. Assume the reader has already checked
+and authorized the inputs. Use history and one component R in s.
+For q ask for O1 alone, using questions 0 and 1 at Withdraw with
+[these responses](coverage.md#6-what-backs-each-response-at-withdraw)
+and [these observations](receipts.md#all-21-questions-at-withdraw).
+Ask for both output relations here so the witness column can be
+compared directly. No comparison record is needed.
+
+| Value | Octets | SHA-256 |
+|---|---:|---|
+| q | 76 | `c26a41e1ac98cd3d711705b13818f9710ac7e347f6b2667318c050bdb3ce5bb0` |
+| g at 01 | 227 | `4ce955a6f45b62dbbec0602aeb52d58bada06d35bb3d5f4983383e58ad03a682` |
+| g at 02 | 227 | `4458cde4b0b24bdb0e5ae7d249d3bdb965e8e4b14a266c2bf9e62f2d922a5d6d` |
+| g at 03 | 193 | `f13c9bb785fc095c883756ba5df8ee1df236004b9f4b22e3d537a95b40d851d1` |
+| h and v, also m at 01 and 02 | 251 | `618e7d0ecd2a2ca8dd05e9589847b7a4eca09fb370eec9c50c1f88c3fea43f88` |
+| p | 374 | `d9d55ea4b1fc8854c94047afa9dcde55b4714cad850b3f0d7545d089cbf79b4f` |
+| m at 03 | 130 | `aef49b8e9abead844a3a0d56130c2a92154724c3bfd865b05cb1bb20f3cb1948` |
+| d, verdicts at 01 and 02 | 179 | `35d20855b5ce250bc23c48c561e0c9d48328cca7bfe7181cdf529d5996cd93fc` |
+| w, support at 01 | 223 | `83307787589c55e3bc56cfcc02a2868cb573ff94a15bc35d26f966aae7649004` |
+| w, support at 02 | 223 | `10ce1b3e4b1e52c500b2b1e938b0f5b2143c96c0a64eac68175dca8e506d3729` |
+| d at 03 | 106 | `7327c8aa7647f2749b059a06fbb2e937dba22ec3af6de1a73c317c463df4ad9f` |
+| w at 03 | 116 | `4424edad257ec94c1e8fdf4b538a19c5ee7709547c3bb9aa7d1fbf15370e58d3` |
+
+At 02 the roster Ref changes. The projection d drops the
+witness field, so the verdict stays fixed. At 03 the same
+header still matches the proof. The membership test at m
+rejects that header. With q empty, w and d have the same
+empty values as at 03, but m has no input row to reject.
+
+For the [two-body examples](lab-authority.md#3-which-signer-which-body)
+with all four proofs, h has B then A. In p the order is Q,
+C, P, P2. B matches row 0 and A matches rows 2 and 3.
+Row 1 signs the right Ref under the wrong key. The two
+matches for A give one header at v.
+
+### Change one test
+
+Wrap only the predicate of m in ["not", predicate]. This
+exercise uses a different rule with the same interface.
+The 942 octets have pin
+`798d44bf44d15e4f31a2c96e34c0b4f5492b8273fd985c22e765e80ced99ea97`.
+On O1 the new rule gives empty d and w at 01 and 02.
+At 03 it gives the original 01 verdict and support with
+r3 instead of r1. That support occupies 223 octets with
+digest `f0a2bae064d41faf0bd77e506ef82d2ed3d7a6a5c1c916f9d58b01207a59e3b2`.
+This fork confers no authority to speak for the lab.
+
+### Ask for a different output
+
+Start again from the original policy. Insert this declaration
+immediately after h, then append three outputs in the order shown.
+Use H for the entire type of h.rows, including Set and key.
+
+    ["again",["read","s","body",["q"]]]
+
+    ["asked",I,["q"]]
+    ["headers",H,["h","rows"]]
+    ["copy",H,["again","rows"]]
+
+The 1,216 octets have pin
+`45188720f356eeec0cc13096a79c9d3862a35f65802178e8b198f5421d072bc5`.
+On O1 at 01 the results named in the original policy stay
+the same. Number each distinct request from zero on first use.
+
+| Selected labels in caller order | Instructions run in order | Request number per read | Labels returned in order |
+|---|---|---|---|
+| asked | none | none | asked |
+| copy | 1 | 0 | copy |
+| copy, headers | 0, 1 | 0, 0 | headers, copy |
+| support | 0, 2, 3, 4, 5 | 0, 1 | support |
+| verdicts | 0, 2, 3, 4, 5, 6 | 0, 1 | verdicts |
+| copy, support, verdicts | 0 through 6 | 0, 0, 1 | verdicts, support, copy |
+
+Withhold the proof answer. The first three selections
+still succeed. The last three refuse `incomplete` at
+instructions[2], including when that is only the second
+read run. Omit g instead and even asked alone refuses
+`invalid-binding` at parameters[1]. Give d a forward
+reference by appending a new instruction and making d
+read its rows. Even asked alone then refuses `invalid-program`
+at instructions[6].
+
+Finally take the original policy with fresh evidence at R.
+Commit to a complete empty body answer for O1 and retain
+the proof answer with its required body. Each response
+passes alone. Read together they expose the missing header
+at instructions[1]. Swap the h and p declarations and the
+second read still refuses `incomplete`. A complete empty
+proof answer beside a present header is consistent and
+yields empty verdicts and support.

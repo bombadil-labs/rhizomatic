@@ -5181,3 +5181,46 @@ inventory and implied rows across those boundaries. A
 sequence of independent successful calls cannot establish
 that all their observations agree. Reassess the split after
 running the policy. Keep the Unit 3 exit unchanged.
+
+## 3.39 · Proposed run of the pinned lab policy
+
+[The brief](3-39-policy.md) starts from one program item
+and separates checking the bytes from running the checked
+plan. [Program bytes §7](../../vectors/alg2/program-bytes.md#7-run-the-pinned-lab-policy)
+varies the test, the outputs, the selection and the evidence.
+An extra read between h and p makes a skipped instruction
+visible in the refusal site. Two uses of the same question
+must remain visible too.
+
+- Astra decoded and re-encoded the policy and three roster
+  assertions with a separate Python reader. From the typed
+  schemas, O1, its proof and each roster I formed the input
+  and result bytes, including the empty results. I changed
+  the arrays directly to compute the two new pins.
+- With one body candidate for each answer, the two
+  questions take 179 octets, the responses 625 and
+  the two copies of O1 436. The receipts take 479,
+  observations 557 and four evidence proofs 668.
+  That gives 2,944 octets. The proof inside the proof
+  response needs one more verification. I found both
+  receipt and observation bodies in the withdrawal file.
+- In a disposable export I supplied the two fixed steps
+  to 3.25 and passed their assembled rows to 3.6 and
+  3.5. I adapted the operand names and supplied the
+  literal separately. The four checked operations gave
+  the expected bytes across editions on Node 24.0.0 and
+  24.14.0. On one row per input each side of match
+  takes seven expression steps. Membership adds seven.
+  At 01 and 02 the projections add eleven and five.
+  At 03 those last two operations process no rows.
+- The same sequence accepted a repeated body read.
+  A committed empty body response beside the proof
+  failed at step 1 in either order. These probes join
+  the landed pieces by hand. They leave program parsing,
+  static sites, binding, dependency selection, ownership
+  and the combined limits for the build and its review.
+
+The policy takes an already checked roster. The run can
+show which revision supported the answer. Establishing
+who may issue it and whether to accept it for the chosen
+use remains a separate obligation under [21 §2](../../spec/alg2/21-lab-authority.md#2-supply-a-signed-roster).
