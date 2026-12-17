@@ -690,7 +690,7 @@ describe("program bytes §5: refusals and order", () => {
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("missing", "rows"))] })),
       `invalid-program ${site("outputs", 0)}`);
   });
-  test("local stops: the parent of P, a deferred expression and a computed read", () => {
+  test("local stops: the parent of P and a deferred expression; a computed read now checks (3.40)", () => {
     const parent = program({
       params: P_PARAMS,
       imports: [ar(tx("p"), bs(TABLE[0]![3]), ar(ar(...P_PARAMS), "80", ar(ar(tx("keep"), OK_T))))],
@@ -705,9 +705,10 @@ describe("program bytes §5: refusals and order", () => {
       instructions: [decl.ins("f", I_.project(opd("q"), X.row)), decl.ins("h", I_.read("s", "body", opd("f", "rows")))],
       outputs: [decl.out("o", H_T, opd("h", "rows"))],
     });
-    assert.throws(() => checkProgram(unhex(computed)), Unimplemented);
+    // Obsolete deferral (3.39): the keys of f's rows have the exact schema {ref Ref}.
+    assert.equal(check(computed), "ok");
   });
-  test("other local stops: a batch slot, a second slot, a later read, probe, values and a scalar component", () => {
+  test("other local stops: a batch slot, a second slot, probe, union and a scalar component; a later read and values now check (3.40)", () => {
     const withSlots = (slots: string[]) => program({ params: P_PARAMS, slots, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("f", "rows"))] });
     assert.throws(() => checkProgram(unhex(withSlots([decl.slot("s", "batch")]))), Unimplemented);
     assert.throws(() => checkProgram(unhex(withSlots([decl.slot("s"), decl.slot("t")]))), Unimplemented);
@@ -717,10 +718,13 @@ describe("program bytes §5: refusals and order", () => {
       instructions: [decl.ins("f", I_.where(opd("q"), X.literal("00", "f5"))), decl.ins("h", I_.read("s", "body", opd("q")))],
       outputs: [decl.out("o", H_T, opd("h", "rows"))],
     });
-    assert.throws(() => checkProgram(unhex(later)), Unimplemented);
+    // Obsolete deferral (3.39): a read after another operation.
+    assert.equal(check(later), "ok");
     assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [decl.ins("h", ar(tx("probe"), tx("s"), tx("body"), opd("q")))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
-    assert.throws(() => checkProgram(unhex(onR(ar(tx("values"), OK_R, "80")))), Unimplemented);
+    // Obsolete deferral (3.39): values; union remains a deferred control.
+    assert.equal(check(onR(ar(tx("values"), OK_R, "80"))), "ok");
+    assert.throws(() => checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r"))))), Unimplemented);
     const bytesRow = ar("0d", rec(["b", "03"]));
     assert.throws(() => checkProgram(unhex(program({ params: [decl.param("r", "relation", bytesRow)],
       instructions: [decl.ins("f", I_.where(opd("r"), X.bin("eq", X.field(X.field(X.row, "b"), "media"), X.literal("02", tx("x")))))],
@@ -733,11 +737,15 @@ describe("program bytes §5: refusals and order", () => {
       `invalid-program ${site("parameters", 0)}`);
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
-    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", ar(tx("values"), OK_R, "80"))], outputs: [decl.out("o", OK_T, opd("r"))] })),
+    const union = ar(tx("union"), opd("r"), opd("r"));
+    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", union)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
-    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, instructions: [decl.ins("f", ar(tx("values"), OK_R, "80")), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), Unimplemented);
+    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, instructions: [decl.ins("f", union), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), Unimplemented);
+    // Obsolete deferral (3.39): values now checks, so the later fault decides.
+    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", ar(tx("values"), OK_R, "80")), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
+      `invalid-program ${site("instructions", 1)}`);
     // An empty output section is a root fault even before a deferred instruction.
-    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", ar(tx("values"), OK_R, "80"))], outputs: [] })), `invalid-program ${ROOT}`);
+    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", union)], outputs: [] })), `invalid-program ${ROOT}`);
   });
 });
 
@@ -1170,7 +1178,7 @@ describe("work of one check", () => {
     const meter = new ProgramWork();
     checkProgram(unhex(PROGRAM_P + "f6"), meter);
     checkProgram(unhex(onR(ar(tx("WHERE"), opd("r"), OK_FIELD))), meter);
-    assert.throws(() => checkProgram(unhex(onR(ar(tx("values"), OK_R, "80"))), meter), Unimplemented);
+    assert.throws(() => checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r")))), meter), Unimplemented);
     assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [3, 0, 2]);
   });
 });
@@ -1299,7 +1307,7 @@ describe("shared instruction types", () => {
   });
 });
 
-test("invalid read references refuse at the read before computed keys are deferred", () => {
+test("invalid read references refuse at the read; a body result used directly as keys is invalid (3.40)", () => {
   const read = (keys: string) => program({
     params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
     instructions: [decl.ins("h", I_.read("s", "body", opd("q"))), decl.ins("p", I_.read("s", "proof", keys)),
@@ -1310,5 +1318,6 @@ test("invalid read references refuse at the read before computed keys are deferr
     assert.equal(check(read(opd(name, "rows"))), `invalid-program ${site("instructions", 1)}`);
   }
   assert.equal(check(read(opd("h", "nope"))), `invalid-program ${site("instructions", 1)}`);
-  assert.throws(() => check(read(opd("h", "rows"))), Unimplemented);
+  // Obsolete deferral (3.39): h's rows are {key, value Header}, not the key schema {ref Ref}.
+  assert.equal(check(read(opd("h", "rows"))), `invalid-program ${site("instructions", 1)}`);
 });

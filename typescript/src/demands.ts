@@ -31,7 +31,7 @@ import {
   type SourceRead,
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
-import type { StepRun } from "./internal/sequence.ts";
+import { provideDemands, stepSealer } from "./internal/session.ts";
 import type { IndexName } from "./request.ts";
 import type { BoundRule, RuleJudgment, Value } from "./value.ts";
 
@@ -64,6 +64,7 @@ export class Demands {
   }
   static {
     construct = (entries) => new Demands(sealed, entries);
+    provideDemands(construct);
     open = (demands) => {
       if (typeof demands !== "object" || demands === null || !(#entries in demands)) {
         throw new TypeError("expected Demands from compareDemands");
@@ -121,26 +122,7 @@ export function compareSequence(at: bigint | null, columns: unknown, steps: unkn
   const run = runSequence(at, columns, steps, meter);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
   if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
-  const probes = new Map<number, DemandEntry>();
-  const stricts = new Map<number, DemandEntry>();
-  const sealStep = (step: StepRun): SealedStep => {
-    const cache = step.mode === "probe" ? probes : stricts;
-    const demandEntries = step.uses.map((u) => {
-      let e = cache.get(u.entry);
-      if (e === undefined) {
-        if (step.mode === "probe") e = Object.freeze({ mode: "probe", request: u.request, coverage: u.coverage });
-        else if (u.response === null) throw new Error("a strict use holds a response");
-        else e = Object.freeze({ mode: "strict", request: u.request, coverage: u.coverage, response: u.response });
-        cache.set(u.entry, e);
-      }
-      return e;
-    });
-    return Object.freeze({
-      mode: step.mode, index: step.index, keys: step.keys, names: step.names,
-      demands: construct(Object.freeze(demandEntries)), entries: Object.freeze(step.uses.map((u) => u.entry)),
-    });
-  };
-  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(sealStep)) };
+  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(stepSealer(construct))) };
 }
 
 /** A passed whole discovery: its operands, names, visit order and Demands in visit order. */

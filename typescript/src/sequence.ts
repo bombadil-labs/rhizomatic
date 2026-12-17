@@ -31,6 +31,7 @@
 
 import { compareSequence, type Demands, DemandsWork } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
+import { provideSequence } from "./internal/session.ts";
 import type { SequenceStep } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";
@@ -81,6 +82,7 @@ export class Sequence {
   }
   static {
     construct = (state) => new Sequence(sealed, state);
+    provideSequence(construct);
     open = (sequence) => {
       if (typeof sequence !== "object" || sequence === null || !(#state in sequence)) {
         throw new TypeError("expected a Sequence from acquireSequence");

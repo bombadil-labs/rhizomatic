@@ -93,7 +93,7 @@ export class ProgramWork {
   get marked() { return this.#marked; }
   /** Instructions executed, each once: strict reads assembled and operations run. */
   get executed() { return this.#executed; }
-  /** Strict read steps passed to one sequence. */
+  /** Strict read steps reached, in declaration order: each demanded read once, empty keys included. */
   get steps() { return this.#steps; }
   /** Strict reads assembled from passed steps. */
   get assemblies() { return this.#assemblies; }
