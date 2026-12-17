@@ -1381,6 +1381,11 @@ The causes order is b,d,f,c. No seed survives.
 The incoming questions, pins and responses are those
 of [§13 with quotes](#13-which-answers-let-the-reader-follow-a-correction).
 
+The two bindings ask the same
+endpoint questions here because c also cites b. If c
+cited only a, expected W would still need ten reads
+and expected W0 would stop at six.
+
 For both bindings concatenate the endpoint questions,
 raw observation Refs and standalone typed responses
 separately in endpoint demand order. Concatenate the

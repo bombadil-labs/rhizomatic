@@ -4548,9 +4548,9 @@ closure. Test this with the existing rule evaluator
 before adding source pointers or earlier relations.
 Keep the Unit 3 exit unchanged.
 
-## 3.34 · Proposed design
+## 3.34 · Design and agreement
 
-[Acquire endpoint fields](3-34-acquire-endpoints.md) with
+**Agreed.** [Acquire endpoint fields](3-34-acquire-endpoints.md) with
 [discovery §16](../../vectors/alg2/discovery.md#16-which-endpoint-requests-survive-a-blocked-path).
 Use S = L,R with H = E,L and P = R,L. One column per
 name fixes its coordinates, pins function and routes.
@@ -4604,3 +4604,27 @@ by c and one effective decision against it.
   operations in one program can also expose omissions
   and share answers. That integration belongs with
   program execution.
+
+**Design review.** Fable 5.2 alone reviewed `677efd4d`
+against `71c0c66f` in fresh context. Fable agreed to
+the roadmap and Unit 3 order and to 3.34 with discovery
+§16 as the sole next build. No conditions or further
+round. The second path through b explains why both
+bindings ask the same endpoint questions here. The
+two-test example now names f. Compare outcomes,
+requests and judgments with 3.31 because it skips
+grouping at a blocked visit. Keep the alias omission
+at c in the tests. A committed miss and a withheld
+response at a alone can give the same visits and refusal.
+
+Fable's independent encoder, signer and model reproduced
+all seven §16 lengths and digests, the work table and the
+16,384 delivery cases. In a disposable export on Node
+24.0.0 and 24.14.0 the existing checks distinguished
+the omitted proof from a miss under a different boundary.
+One-key unions and projections worked with checked rows.
+The nine judgments across both bindings took 192 and 158
+steps respectively. Fable checked symbolic conflicts
+by reachability and reasoned about the qualification
+row. No full suite or mutation runs for this design.
+The combined traversal and its evidence remain to build.

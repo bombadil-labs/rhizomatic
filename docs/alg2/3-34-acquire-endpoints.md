@@ -1,6 +1,6 @@
 # 3.34 · Which endpoint reads can change the next question?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Why do two bindings with the same
 survivors ask different incoming questions but the same
 endpoint questions? Can a reader trace one proof to all
@@ -197,12 +197,14 @@ lookup or verification.
    equalities on the a → f pair with just a as a source
    of citations. Check exactly the selected inputs.
    Run the two-test policy separately and show that
-   missing target proofs cannot affect it. Use unequal
+   missing proofs at f cannot affect it. Use unequal
    widths, overlapping slots, one component in all
    three slots, a shared key with different body and
    proof results, a cutoff and a common validity clock.
-   For a rule without endpoints compare with 3.31 on
-   the §13 graph including a failed incoming request.
+   For a rule without endpoints compare outcomes,
+   requests and judgments with 3.31 on the §13 graph
+   including a failed incoming request. Grouping counts
+   can differ because 3.31 skips a blocked visit's rows.
 4. Test empty operands, empty Text, bad handles, slots,
    duplicate names, a malformed last column, single reads,
    hostile getters, changed replies and routes, mutation
