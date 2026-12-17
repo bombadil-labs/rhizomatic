@@ -741,8 +741,8 @@ directions**. The last three columns are decisions row numbers.
 | a → f | 1 | (2,1), (3,1) | 4 | 2 | 1 |
 | a → f | 2 | (0,0), (1,1) | 4 | 2 | 1 |
 | b → f | 0 | (1,0) | 2 | 0 | 0 |
-| c → a | 0 | (6,0) | 1 | 3 | absent |
-| c → b | 1 | (10,0) | 0 | 4 | absent |
+| c → a | 0 | (6,0) | 1 | 4 | absent |
+| c → b | 1 | (10,0) | 0 | 3 | absent |
 | d → c | 0 | (15,0) | 3 | 1 | absent |
 
 - Suppress leaves no survivor. d defeats c. Both corrections
