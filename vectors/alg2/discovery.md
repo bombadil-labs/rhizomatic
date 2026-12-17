@@ -1947,3 +1947,116 @@ committed empty answer from L. Withhold R's empty
 answer instead, keeping L's original answer. The
 pair is blocked and c is never visited. All three
 changes refuse incomplete with real addresses.
+
+## 21. Which answer served both the reader and the withdrawal?
+
+Use [Withdraw](handoff.md#2-run-each-rule) in history mode,
+with [these numbered questions and replies](coverage.md#6-what-backs-each-response-at-withdraw).
+Fix the bindings and authorize all uses. Run four operations
+in order on supplied inputs. The first two reproduce the
+body lookup at instruction 18 and the correction at 24
+in isolation from the intervening work. The last two ask
+what the same evidence can tell another reader.
+
+| Step | Operation | Slot or slots |
+|---:|---|---|
+| 0 | Strict body read at b,a | M |
+| 1 | Correct b,a under One's rule | S, H and P each M,A |
+| 2 | Strict proof read at b,n | M |
+| 3 | Correct b,a with the second disposition changed to ignore | S, H and P each A,M |
+
+Use the exact tests of [One](handoff/one.cbor), instruction
+24, with role negates and context omitted. The second test
+in step 1 suppresses. Step 3 keeps both tests and the dispute
+fallback. Neither correction reads a proof of b.
+
+### Four steps and fourteen answers
+
+Visit seeds in Ref order. Append a newly reached source
+to the queue. At each visit ask incoming first, then any
+new fields in field name order. Give each distinct
+(component name, question) an entry number at first use.
+All positions here start at zero. This numbering describes
+the example, separately from the portable request order.
+
+| Step | Demands in this batch | Questions | Entries |
+|---:|---|---|---|
+| 0 | read 0,1 | 8,6 | 0,1 |
+| 1 | incoming 0,1 at b | 13,16 | 2,3 |
+| 1 | endpoint 0–5 | 10,19,11,20,8,18 | 4,5,6,7,0,8 |
+| 1 | incoming 2,3 at a | 12,15 | 9,10 |
+| 1 | incoming 4,5 at n | 14,17 | 11,12 |
+| 2 | read 0,1 | 9,11 | 13,6 |
+| 3 | incoming 0,1 at b | 16,13 | 3,2 |
+| 3 | endpoint 0–5 | 19,10,20,11,18,8 | 5,4,7,6,8,0 |
+| 3 | incoming 2,3 at a | 15,12 | 10,9 |
+
+- Entry 0 is b's header from M. Read demand 0 in step 0,
+  endpoint 4 in step 1 and endpoint 5 in step 3 all use it.
+  In both corrections it supplies targetHeader through
+  endpoint read 2. The other component's completed miss
+  at entry 8 is essential in each.
+- Entry 6 is J's proof of n in M. Endpoint 2 in step 1,
+  read demand 1 in step 2 and endpoint 3 in step 3 lead
+  there. Each correction also needs A's completed proof
+  miss at entry 7. SourceHeader comes from entry 4.
+- Entry 2 carries n's occurrence at authored position 0.
+  Its local row 0 supports decision 0 at incoming demand
+  0 in step 1 and demand 1 in step 3. Every other incoming
+  demand completes empty. Both test lists give false,true.
+  Step 1 follows n and suppresses b. Step 3 asks nothing
+  new, ignores n → b and visits only b and a. Its decision
+  is ineffective. Both b and a survive, each with empty
+  cause sets. Compare [the original causes](#a-withdrawal-loses-its-effect).
+
+Concatenate q for all 26 uses in table order, then
+separately q, observation Refs and standalone responses
+in entry order. No separators. Each remaining item is
+one standalone typed relation.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| All uses | 2,560 | `2846cbf0cec0c8a85acc6cd586fbda8ce2ac52cb36d44f9890c319fbb5b87413` |
+| First uses | 1,393 | `6245ecfd2c346088c3672a649b9fd481dedf375659c2ff3f85fc82c7844e6597` |
+| Observation Refs | 448 | `73a2ba0276ed18ae4be4a7a6117786c47f4dbea88fe1499d746dd642c3869317` |
+| Responses | 2,656 | `3c58494395383eccc940555158ca74fbbdb7af271539e19b2fb06ec5f6888aff` |
+| 0 body | 372 | `55592ef7bcf9b9917f805eb6fb2fd90079fc719c088dcd8f4d18d641699e59ee` |
+| 1 survivors | 76 | `e073e3f7f8b4b663a58d540801a8f61ecf696e7e92ef93f9ca5578551f5ca0a3` |
+| 1 causes | 218 | `f33f8a5bf8e6c009c659dc57a42d717d49f8afb2f58c104f272415253039ae39` |
+| 1 decisions | 158 | `71942f52a9f3ab1ab0a2d5578654300b19f8388cd1cf60b1eea28d1da2010af4` |
+| 2 proof | 666 | `c9d59ab1bb05c6db078d620e3bb182ec84db8fd0f231dd657ac5eac125dba330` |
+| 3 survivors | 111 | `1486c930ba7e9997fb352c0c2211eee5bf8ef82b9ceeb6199c353162513a300d` |
+| 3 causes | 147 | `cfe9cc117002b6da3616a6738ee8f05c51b13d1177caf91f5ac6d33c563735e3` |
+| 3 decisions | 156 | `f0a9742937ee72803e8e695cba24a4d0c5bdbef024b5e4cd779fb16bb74f9dd1` |
+
+### Which step first exposes the loss?
+
+Reset each time. A changed commitment includes fresh
+signed evidence. Withholding keeps the commitment.
+No refusal exposes earlier results.
+
+| Change | First incomplete step | What happened |
+|---|---:|---|
+| Withhold 8 | 0 | No correction starts |
+| Commit an empty 8 | 2 | Step 1 ignores with no target header. The pointer names b but proves no header. Proof 9 supplies b's body. |
+| Withhold 13 | 1 | No pair at b. Still ask about a. |
+| Withhold 16 | 1 | M witnesses the pair. Neither test uses matching. Visit n. |
+| Withhold 20 | 1 | The source proof read fails despite M's row. Skip judgment and n. Still visit a. |
+| Withhold 17 | 1 | A's empty answer at n is required. No proof read at step 2. |
+| Withhold 9 | 2 | The correction has already used 11. |
+| Replace step 0 by M body n, commit an empty 13 | 1 | No pair is witnessed. The earlier header's body proves the omission. |
+
+In the last row run just those two operations in reverse.
+The correction passes alone and the later body read
+exposes the omission. Each operation passes in isolation.
+With the original four steps and an empty commitment at
+8, omit step 2 altogether. Both corrections now ignore
+and the sequence succeeds.
+
+Finally add [one note](#a-conflict-behind-an-omission)
+to the candidates at 6 and the other only at 17. Give
+them distinct real Refs, equal only for symbolic identity
+comparison. With 16 withheld the symbolic conflict wins
+at step 1. With 20 withheld instead the run never reaches
+17. Both changes give incomplete with real Refs. Withhold
+8 as well and both comparisons stop at step 0.

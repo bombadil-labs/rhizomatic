@@ -5961,3 +5961,53 @@ across them. Treat a whole correction as one step.
 Settle that boundary on supplied inputs first, then
 run the original instructions with their own bindings
 and permission checks. Keep the Unit 3 exit unchanged.
+
+## 3.45 · Proposed comparison across reads and corrections
+
+[Brief](3-45-shared-evidence.md) and
+[discovery §21](../../vectors/alg2/discovery.md#21-which-answer-served-both-the-reader-and-the-withdrawal).
+Supply the keys and the bound rules. The first correction
+consumes the header from the preceding step. The next read
+uses a proof obtained during that correction. A second
+rule can reach a different decision on the very same
+answers. Let the later program work decide when an
+instruction is needed and who can learn its keys.
+
+- Astra decoded One and the Withdraw file with a separate
+  Python codec. All fourteen response digests rebuilt from
+  §6 of coverage match their receipts. The two tests in
+  One cost 14 and 11 executed occurrences on n → b.
+  Only the disposition changes in the second rule.
+- The four operations build 178, 1,214, 180 and 988
+  question octets. On first uses count 1,393 question,
+  2,656 response, 3,493 receipt, 4,039 observation and
+  4,676 coverage signature octets. The six assertion
+  deliveries cost 3 × 178 + 3 × 117. Together these
+  give 17,142 octets. The 56 coverage candidates and
+  six bodies include no loose author proofs. Two proof
+  rows bring the verifications to 30.
+- Before any column entry reserve four fixed read uses
+  and eight incoming seed uses. Each correction adds
+  six endpoint uses. Only the first follows n and adds
+  two incoming uses. Checks over 2, 13 and 14 distinct
+  answers suffice. The last correction has no new
+  entry. Checking each batch as a finished step can
+  stop before the conflict at n.
+- In a disposable export Astra ran the two corrections
+  separately using the signed file and the existing test
+  routes. Their order, output digests and 25 steps each
+  matched on Node 24.0.0 and 24.14.0. Withholding each
+  answer alone gave all 22 predicted discovery traces
+  per version. On both versions the fixed sequence over the
+  same 26 demands gave 14 entries, 12 hits and the
+  delivery totals above. Its 13 fixed reads made eight
+  cumulative checks over 67 entries. That exercise
+  checks the accounting only. The separate readers
+  cannot run the mixed sequence yet.
+- A separate Python model varied the presence of each
+  of the fourteen responses over all 24 step orders.
+  Among 393,216 runs the first refusal came at position
+  0, 1, 2 or 3 in 343,944, 45,080, 4,138 and 30 cases.
+  All 24 complete deliveries passed. This model
+  considers withholding alone, with no disagreement
+  or symbolic conflict.
