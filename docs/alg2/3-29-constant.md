@@ -1,6 +1,6 @@
 # 3.29 · Which occurrences led to one correction decision?
 
-**Agreed · next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #321](https://github.com/bombadil-labs/rhizomatic/pull/321) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. At Restore three rules keep the
 same survivors. Can another reader tell why the requests
 differ, trace a single decision to every occurrence and

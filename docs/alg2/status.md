@@ -4047,3 +4047,48 @@ Both occupy 469 octets. The correct order reproduces the
 published SHA-256 beginning `7e8877a4`. The transposition
 gives `9fa40b16`. Correct just the two cells. The contract,
 digests, other links and agreed build scope stand.
+
+## 3.29 · Corrections under a constant rule landed
+
+[PR #321](https://github.com/bombadil-labs/rhizomatic/pull/321)
+landed at `8016b403`. Tree `82b9ae74` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49950466297/job/153960789184)
+`4b1c06c2` against `ce599ead`. At Restore all three rules
+keep a and b. Ignore needs four questions. Dispute and
+suppress each need eight. Six links from two stores can
+now lead to one decision and back, even when it had no
+effect. Grouping directly also passed with 16,381 links
+where a union of all Pointers would exceed the node limit.
+
+- Opus 5.5 built the helper and found the table error
+  recorded above. The Start test now checks M's actual
+  revision. All 21 named faults failed on disposable
+  copies during the build. Five stopped at internal guards.
+- Astra shared the visit loop with whole discovery. Only
+  the treatment of individually valid rows differs. Keep
+  lower limits inside traversal tests and reuse standing
+  without adding a new entry point. Nine further mutations
+  failed by assertion. The separate signed graph model gave
+  222 successes, 36 omissions and 30 lost responses per
+  Node version. All 4,069 demands and 2,787 links agreed.
+- Fable 5.2 alone reviewed the integrated head in fresh
+  context and recommended merge. Fable reproduced the
+  digests and compared 2,340 cases, 1,646 links and 483
+  limit pairs. Fable caught 18 distinct faults. Two hit
+  guards. The older whole discovery tests passed against
+  the new source. Astra and Fable each passed typecheck,
+  2,349 tests and 101 unchanged claims on Node 24.0.0 and
+  24.14.0. No peak heap measurement. Count the open link
+  lists, position maps and temporary sort arrays among
+  the linear costs when revisiting the grouping code.
+
+**Order.** A constant can follow the first witness. A
+rule testing the group needs every answer at the target,
+even when a true first test would decide it. Separate two
+questions. First, which occurrences satisfy each predicate,
+including a predicate in an unselected arm? Then, which
+further requests are justified when a store fails? Check
+the first on supplied groups before connecting it to the
+shared queue. This keeps binding and evaluation costs
+visible before adding another reason to stop a branch.
+Keep the Unit 3 exit unchanged.
