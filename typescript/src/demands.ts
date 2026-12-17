@@ -32,7 +32,7 @@ import {
 import { DemandsWork, type Demand } from "./internal/demands.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
-import { boundStatics, type BoundRule, type RuleJudgment, type Value } from "./value.ts";
+import type { BoundRule, RuleJudgment, Value } from "./value.ts";
 
 export { ImpliedWork } from "./internal/implied.ts";
 export {
@@ -263,7 +263,7 @@ export type CorrectionComparison =
  * strict demand. Standing is judged by the caller.
  */
 export function compareCorrection(seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
-  return sealCorrection(runCorrect(seeds, roles, fallback, at, slot, meter), fallback as Fallback);
+  return sealCorrection(runCorrect(seeds, roles, fallback, at, slot, meter));
 }
 
 /**
@@ -272,10 +272,10 @@ export function compareCorrection(seeds: unknown, roles: unknown, fallback: unkn
  */
 export function compareFollow(seeds: unknown, roles: unknown, rule: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
   const run = runFollow(seeds, roles, rule, at, slot, meter); // TypeError first for anything but a BoundRule
-  return sealCorrection(run, boundStatics(rule).fallback);
+  return sealCorrection(run);
 }
 
-function sealCorrection(run: CorrectionRun | { readonly outcome: "passed" }, fallback: Fallback): CorrectionComparison {
+function sealCorrection(run: CorrectionRun | { readonly outcome: "passed" }): CorrectionComparison {
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];
@@ -285,7 +285,7 @@ function sealCorrection(run: CorrectionRun | { readonly outcome: "passed" }, fal
   return {
     ok: true,
     correction: Object.freeze({
-      seeds: run.seeds, roles: run.roles, fallback, names: run.names,
+      seeds: run.seeds, roles: run.roles, fallback: run.fallback, names: run.names,
       visits: Object.freeze(run.visits.map((v) => v.ref)), pairs: run.pairs, demands: construct(Object.freeze(entries)),
       rule: run.rule, judgments: run.judgments, dispositions: run.dispositions,
     }),

@@ -10,8 +10,8 @@
 // runs, hits and executed occurrences, apart from traversal and standing. A constant call never
 // writes it, nor the judgment and blocked-visit counts. Its counters keep their meanings with
 // two exceptions: `marks` counts one lookup in the keyed visited set per followed pair (dispute or
-// suppress), not per received row, and `received` counts every row of an individually valid
-// response, each once. The standing step has its own StandingWork on the same ValueWork, so one
+// suppress), not per received row, and `received` counts rows entering grouping, once each. A blocked
+// visit skips grouping. The standing step has its own StandingWork on the same ValueWork, so one
 // Value meter and one fraction allowance cover the whole call.
 import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";

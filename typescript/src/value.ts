@@ -5837,8 +5837,17 @@ export function judgeRule(
   const vm = ExpressionWork.valueMeter(xm);
   const p = open(pair);
   if (!typeEqual(vm, PAIR_TY, p.type)) throw new TypeError("the pair must be a {source Ref, target Ref}");
-  const { values, payloads } = readGroup(vm, meter, p.payload as readonly P[], group);
-  const { outcomes, winner, hits } = judge(bound.plan, bound.params, p.payload, payloads, meter, budget);
+  return judgeGroup(bound, rule, pair, group, meter, budget);
+}
+
+// An incoming group determines its own pair. Standalone callers supply a pair to check against.
+// Both paths check every entry before running a test. Validation never spends the expression budget.
+function judgeGroup(
+  bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, meter: RuleWork, budget: RunBudget,
+): RuleJudgment {
+  const vm = ExpressionWork.valueMeter(RuleWork.expressionMeter(meter));
+  const { pair, values, payloads } = readGroup(vm, meter, supplied, group);
+  const { outcomes, winner, hits } = judge(bound.plan, bound.params, open(pair).payload, payloads, meter, budget);
   return makeJudgment(Object.freeze({ bound, rule, pair, group: values, outcomes, winner, hits }));
 }
 
@@ -5846,15 +5855,15 @@ export function judgeRule(
 function readGroup(
   vm: ValueWork,
   meter: RuleWork,
-  pair: readonly P[],
+  pair: Value | null,
   group: unknown,
-): { values: readonly Value[]; payloads: readonly (readonly P[])[] } {
+): { pair: Value; values: readonly Value[]; payloads: readonly (readonly P[])[] } {
   if (!Array.isArray(group)) throw new TypeError("the group must be an array of Pointer Values");
   const count: unknown = group.length;
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new TypeError("invalid array length");
   if (count > MAX_GROUP_ENTRIES) throw new ExecutionLimit(`a group exceeds ${MAX_GROUP_ENTRIES} entries`);
   if (count === 0) throw new TypeError("a matching group has at least one entry");
-  const [source, target] = pair as [Uint8Array, Uint8Array];
+  let endpoints = pair === null ? null : open(pair).payload as readonly P[];
   const values: Value[] = [];
   const payloads: (readonly P[])[] = [];
   let last = -1;
@@ -5865,9 +5874,14 @@ function readGroup(
     const e = open(entry);
     if (!typeEqual(vm, POINTER_TY, e.type)) throw new TypeError("a group entry must be a Pointer");
     const [context, position, ref, role, at] = e.payload as readonly P[];
-    if (element(vm, D_REF, ref!, source) !== 0) throw new TypeError("a group entry is not from the pair's source");
     const t = at as Tgt;
-    if (t.v !== REF_VARIANT || element(vm, D_REF, t.p, target) !== 0) {
+    if (endpoints === null) {
+      if (t.v !== REF_VARIANT) throw new TypeError("a correction must target a Ref");
+      endpoints = Object.freeze([ref!, t.p]);
+      pair = construct(PAIR_TY, endpoints);
+    }
+    if (element(vm, D_REF, ref!, endpoints[0]!) !== 0) throw new TypeError("a group entry is not from the pair's source");
+    if (t.v !== REF_VARIANT || element(vm, D_REF, t.p, endpoints[1]!) !== 0) {
       throw new TypeError("a group entry does not target Ref(target)");
     }
     if (role === "") throw new TypeError("a group entry has an empty role");
@@ -5882,7 +5896,7 @@ function readGroup(
     values.push(entry as Value);
     payloads.push(e.payload as readonly P[]);
   }
-  return { values: Object.freeze(values), payloads };
+  return { pair: pair!, values: Object.freeze(values), payloads };
 }
 
 /**
@@ -5931,7 +5945,7 @@ function judge(
 export function inspectJudgment(judgment: RuleJudgment): JudgmentFields {
   const j = openJudgment(judgment);
   return {
-    disposition: j.winner < 0 ? j.bound.plan.fallback : j.bound.plan.dispositions[j.winner]!,
+    disposition: judgmentDisposition(judgment),
     winner: j.winner < 0 ? null : j.winner,
     tests: [...j.outcomes],
     entries: j.group.length,
@@ -5969,73 +5983,32 @@ export function judgmentRule(judgment: RuleJudgment): BoundRule {
 }
 
 // ---------------------------------------------------------------------------------------------
-// One rule during exploration (docs/alg2/3-31-follow.md). A correction borrows the Pointer payloads
-// of its checked incoming rows and judges each pair with one allowance for the whole instruction.
-// The rows were checked against their bodies (3.19), so each group already has the 3.30 shape: one
-// source, target Ref(t), a nonempty role, None or nonempty context and a position below the body
-// ceiling. The caller supplies one row per distinct position in increasing order. Nothing here
-// decodes, copies a payload or validates the group again.
 
-/** A borrowed Pointer payload of a checked incoming response row. Opaque outside this module. */
-export type BorrowedPointer = { readonly __borrowedPointer: never };
-/** One allowance of steps, comparison components and arithmetic units for all judgments of a call. */
-export type RuleAllowance = { readonly __ruleAllowance: never };
+// One rule throughout exploration (docs/alg2/3-31-follow.md).
 
-/** What exploration needs from a bound rule, read once: whether any test matches, and the fallback. */
-export interface RuleStatics {
-  readonly matching: boolean;
-  readonly fallback: RuleDisposition;
-}
-
-/** The static requirements of a bound rule. TypeError for anything but a BoundRule. */
-export function boundStatics(rule: unknown): RuleStatics {
-  const plan = openBound(rule).plan;
-  return Object.freeze({ matching: plan.base[plan.base.length - 1]! > 0, fallback: plan.fallback });
-}
-
-/** A fresh allowance for one call under lowered private limits. TypeError for anything else. */
-export function ruleAllowance(limits: unknown): RuleAllowance {
-  return ruleBudget(limits) as unknown as RuleAllowance;
-}
-
-/** The Pointer payloads of a checked incoming response by local row, borrowed, not copied. */
-export function incomingPointers(response: Value, meter: ValueWork): readonly BorrowedPointer[] {
+/** Borrow one Pointer through a checked Value. No mutable Ref or other payload escapes. */
+export function incomingPointer(response: Value, row: number, meter: ValueWork): Value {
   const s = open(response);
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (!isIncomingResponse(meter, s.type)) throw new TypeError("expected a Set of {key, value Pointer}");
-  return (s.payload as readonly (readonly P[])[]).map((row) => row[1] as unknown as BorrowedPointer);
+  return construct(POINTER_TY, at(s.payload as readonly (readonly P[])[], row)[1]!);
 }
 
-/**
- * Judges one pair on borrowed rows under the call's shared allowance. The pair is the source and
- * Ref target of the first entry. Each entry counts once. A stop throws ExecutionLimit and the
- * allowance stays spent.
- */
-export function judgeBorrowed(
-  rule: BoundRule,
-  group: readonly BorrowedPointer[],
-  meter: RuleWork,
-  allowance: RuleAllowance,
-): RuleJudgment {
+/** One instruction shares one private allowance across all groups, including later visits. */
+export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
-  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  if (group.length === 0) throw new Error("a witnessed pair has at least one occurrence");
-  const payloads = group as unknown as readonly (readonly P[])[];
-  const first = payloads[0]!;
-  const pairPayload: P = Object.freeze<P[]>([first[2]!, (first[4] as Tgt).p]);
-  const values: Value[] = [];
-  for (const p of payloads) {
-    RuleWork.entry(meter);
-    values.push(construct(POINTER_TY, p));
-  }
-  const budget = allowance as unknown as RunBudget;
-  const { outcomes, winner, hits } = judge(bound.plan, bound.params, pairPayload, payloads, meter, budget);
-  return makeJudgment(Object.freeze({
-    bound, rule, pair: construct(PAIR_TY, pairPayload), group: Object.freeze(values), outcomes, winner, hits,
-  }));
+  const handle = rule as BoundRule;
+  const budget = ruleBudget(limits);
+  return Object.freeze({
+    rule: handle,
+    matching: bound.plan.base[bound.plan.base.length - 1]! > 0,
+    fallback: bound.plan.fallback,
+    judge(group: readonly Value[], meter: RuleWork): RuleJudgment {
+      return judgeGroup(bound, handle, null, group, meter, budget);
+    },
+  });
 }
 
-/** The selected disposition of a judgment, without copying its tests. */
+/** Read the winning disposition without copying the test results. */
 export function judgmentDisposition(judgment: RuleJudgment): RuleDisposition {
   const j = openJudgment(judgment);
   return j.winner < 0 ? j.bound.plan.fallback : j.bound.plan.dispositions[j.winner]!;

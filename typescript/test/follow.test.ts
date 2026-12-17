@@ -29,6 +29,7 @@ import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { inspectStanding, standingDecision, standingTarget } from "../src/standing.ts";
 import {
+  incomingPointer, RuleWork, startRule,
   bindRule, checkOperation, checkRule, encodeValue, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair,
   judgmentRule, judgmentSite, makeValue, ruleParameter, RULE_LIMITS, runOperation, ValueWork,
   type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueInput,
@@ -1149,6 +1150,49 @@ describe("checks, host shapes and ownership", () => {
     const constant = ok(correct(dOf(f), ROLES2(), "suppress", null, twoPaths().slot));
     for (let k = 0; k < 5; k += 1) assert.equal(correctionJudgment(constant, k), null);
     for (const bad of [-1, 5, 0.5]) assert.throws(() => correctionJudgment(constant, bad), RangeError);
+  });
+
+  test("a borrowed Pointer keeps the response and both Refs private", () => {
+    const run = ok(correctByRule(dOf(f), ROLES2(), USES, null, twoPaths().slot));
+    const e = demandAt(inspectCorrection(run).demands, 0);
+    assert.ok(e.mode === "strict");
+    const response = inspectResponse(e.response).value;
+    const before = clean(LQ.resp);
+    assert.equal(bytesOf(response), before);
+    const meter = new ValueWork();
+    const pointer = incomingPointer(response, 0, meter);
+    const fields = new Map(inspectValue(pointer).value as readonly (readonly [string, ValueInput])[]);
+    for (const key of ["ref", "target"]) {
+      const ref = fields.get(key) as { kind: string; address: Uint8Array };
+      assert.equal(ref.kind, "ref");
+      assert.equal(hex(ref.address), key === "ref" ? a : f);
+      ref.address.fill(0);
+    }
+    assert.equal(bytesOf(response), before);
+    assert.equal(bytesOf(pointer), rowPointer(e, 0));
+    assert.equal(bytesOf(pointer), bytesOf(judgmentEntry(correctionJudgment(run, 0)!, 2)));
+    assert.throws(() => incomingPointer(response, 1, meter), RangeError);
+    assert.throws(() => incomingPointer(pointer, 0, meter), TypeError);
+  });
+
+  test("a shared rule allowance accepts only checked groups and stays spent between judgments", () => {
+    const run = ok(correctByRule(dOf(f), ROLES2(), USES, null, twoPaths().slot));
+    const j = correctionJudgment(run, 0)!;
+    const p = judgmentEntry(j, 0);
+    const q = judgmentEntry(j, 1);
+    const meter = new RuleWork();
+    const session = startRule(rule0([[lit(TRUE), "ignore"]], "dispute"), { ...RULE_LIMITS, steps: 1 });
+    for (const group of [[p, p], [q, p], [p, judgmentEntry(correctionJudgment(run, 3)!, 0)],
+      [new Proxy(p, {})], [judgmentPair(j)], []]) {
+      assert.throws(() => session.judge(group, meter), TypeError);
+    }
+    const { type, value } = inspectValue(p);
+    const fields = new Map(value as readonly (readonly [string, ValueInput])[]);
+    fields.set("target", { kind: "text", value: "wrong variant" });
+    assert.throws(() => session.judge([make(type, [...fields])], meter), TypeError);
+    assert.equal(meter.expressions.executed, 0);
+    assert.equal(inspectJudgment(session.judge([p, q], meter)).winner, 0);
+    assert.throws(() => session.judge([p], new RuleWork()), ExecutionLimit);
   });
 
   test("altered earlier replies, future routes and inspection copies cannot change the run; armed callbacks stay silent", () => {

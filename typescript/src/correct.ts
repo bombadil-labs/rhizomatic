@@ -48,10 +48,10 @@
 // uses each selected disposition. The run also keeps the rule and, by decisions row, the exact
 // judgment: its group index x is occurrence x of that row. A constant call keeps null for both.
 // One allowance of 1,048,576 steps, comparison components and arithmetic units covers every
-// judgment of one call, nested calls included; judgments are counted on the CorrectWork's own
-// RuleWork. Outside the meters: per pair a 32-octet source copy, a position map, the open link
-// lists, the borrowed Pointer list, the sort's two arrays, one Pointer Value wrapper per entry and
-// one pair Value; per response with a new position one array of borrowed row payloads.
+// judgment of one call. Nested calls get fresh allowances. Group validation counts on ValueWork
+// outside the expression allowance. Both paths use temporary position maps, open link lists and
+// sort arrays. Each judgment keeps a checked pair and one Pointer wrapper per distinct position.
+// The wrappers share payloads with the checked responses.
 //
 // Work: the traversal and its checks are discover's, counted on a separate DiscoverWork; pairs,
 // occurrences, links, the join to the decisions rows and retained positions on the CorrectWork;
