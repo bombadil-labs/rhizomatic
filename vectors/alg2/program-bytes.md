@@ -620,3 +620,122 @@ has local demand 0, its own argument and its own key.
 Only the second records a miss. Swap the arguments
 on the same plan. The question order and results
 reverse and the miss moves to the first call.
+
+## 10. One store in two slots
+
+Which read needs the archive's answer even when M has
+both headers? Use the [Withdraw bindings](handoff.md#2-run-each-rule),
+the four indexed slot declarations of One or Two and
+the [signed evidence](handoff.md#4-what-must-travel).
+Authorize these programs, combinations, argument flows,
+key flows and reuse. There are no restrictions at calls.
+This question concerns the headers alone. A header in
+this result says nothing about standing.
+
+### Two directions
+
+Use the [§8](#8-which-mappings-earn-a-second-lookup)
+types I and H. Take q of type I with keys b and n in
+that order. Each program starts with the prefix through
+the profile in chapter 11. Here are the remaining five
+sections of the child, Compare, in order.
+
+    [["q","relation",I]]
+    [["look","indexed"],["check","indexed"]]
+    []
+    [["h",["read","look","body",["q"]]],
+     ["ids",["project",["h","rows"],["field",["row"],"key"]]],
+     ["v",["read","check","body",["ids","rows"]]]]
+    [["seen",H,["h","rows"]],["again",H,["v","rows"]]]
+
+For the parent use the same parameter section. Copy the
+slot section of One unchanged, in order lab, engineering,
+maps, changes. Write C for Compare's pin and F for its
+exact interface, with ports seen and again. Use these
+imports, instructions and outputs.
+
+    [["compare",C,F]]
+    [["out",["call","compare",[["q","relation",["q"]]],
+             [["look","maps"],["check","changes"]],["again"]]],
+     ["back",["call","compare",[["q","relation",["q"]]],
+              [["look","changes"],["check","maps"]],["seen","again"]]]]
+    [["viaMaps",H,["out","again"]],
+     ["viaChanges",H,["back","again"]],
+     ["allChanges",H,["back","seen"]]]
+
+Bind lab to R, engineering to E, maps to M and changes
+to (M,A). Writing changes as (M,(A,M)) gives the same
+binding. Lab and engineering must be bound even though
+neither receives a question. Ask for all three labels.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Compare | 407 | `9e06a073938c6d268ab01690dcd418c229e8935f73f4a455eb9ac728c8c61ef3` |
+| Parent | 947 | `05cd958ddd66319a07d0d4aa230ac744f2ea8c53bb2870b111c61c55061c59fd` |
+| q and both ids | 111 each | `f52553f0750c0a820bb9fff197af2fe8baa82a3a0c343f46a2b5c51bad47b236` |
+| Each h and v, hence each root result | 372 each | `cc4f2ac2a70f3be9d72283ba5d2eabb98314174b2e04e3758f6c3fc791067305` |
+
+### Same rows, different uses
+
+Number requests from zero at first use. Use the
+[question numbers and row witnesses](coverage.md#6-what-backs-each-response-at-withdraw)
+and the [path notation](#9-the-same-policy-at-two-call-sites)
+of §9. Within a read take each key in turn and visit the
+slot's components in order. The last column lists local
+demand positions with a complete empty answer.
+
+| Site | Root slot | Questions | Entries | Misses |
+|---|---|---|---|---|
+| 0/0 | maps | 8,10 | 0,1 | none |
+| 0/2 | changes | 8,18,10,19 | 0,2,1,3 | 1,3 |
+| 1/0 | changes | 8,18,10,19 | 0,2,1,3 | 1,3 |
+| 1/2 | maps | 8,10 | 0,1 | none |
+
+- Both header rows come from M. Follow n at row 1
+  to demand 1 in maps and demand 2 in changes. Both
+  point to local row 0 of entry 1. In changes demand
+  3 records A's miss for the same key. At 0/2 the
+  key came from ids row 1 through h row 1. At 1/0
+  it came directly from q.
+- Use the following checks on concatenations in entry
+  order 8,10,18,19, with no framing. Pins are the four
+  raw observation Refs. Responses are standalone values.
+
+| Items | Octets | SHA-256 |
+|---|---:|---|
+| Questions | 356 | `886c6b6a585d0f03d80ba8aa7a8675821fcac1f1f5519fef6b2a7b45ed2a1fc5` |
+| Pins | 128 | `fd71018322987d66d175e81465b4400d575de45692a5ae589d84f4ab284bdb14` |
+| Responses | 762 | `67dcc9706774a85b520d5b20ca0295cb9e31d6e100926a02016272be86251d0c` |
+
+Each variation starts afresh.
+
+- Reverse changes to (A,M). The wide reads now use
+  entries 2,0,3,1. The misses move to 0,2 and n comes
+  from demand 3. The outputs stay fixed.
+- Select allChanges alone. Back still selects again.
+  The sites are 1/0 and 1/2. Number entries afresh in
+  question order 8,18,10,19. The last read uses 0,2.
+  Select viaMaps alone instead and keep the first
+  two rows of the original table.
+- Withhold A's answer at b. Refuse incomplete at 0/2,
+  or at 1/0 with only allChanges selected. Withhold
+  M's answer at n instead and stop at 0/0 or 1/0
+  respectively. Ask no later question.
+- Replace the holdings at fresh revisions. Let M have
+  only n and A only b. Give complete signed answers.
+  Out asks changes only about n. Back asks it about
+  both keys, including the first use of A at b.
+  Both viaMaps and viaChanges contain n alone, while
+  allChanges contains b and n. The n-only header
+  relation is 251 octets with digest
+  `b072300fa4eecb79d6d370968f977d5af9d8f94c6a0362982fa9e0c17035fcb3`.
+  Now withhold A's answer at b. Refuse at 1/0 for
+  all labels. Selecting viaMaps alone succeeds.
+- Give A a copy of both bodies at a fresh revision
+  while M retains both. Each changes row now has two
+  contributors. The maps rows still have one apiece
+  and all three output values keep their bytes.
+- Omit engineering and refuse invalid-binding at
+  slots[1] before any request. Also omit q and the
+  first fault moves to parameters[0]. An additional
+  binding of an unknown slot moves it to root.

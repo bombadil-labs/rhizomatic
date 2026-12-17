@@ -5595,3 +5595,54 @@ uses the immediate caller's order. The evidence acquired
 on the wider binding cannot answer for a narrower scope.
 Keep the remaining handoff operations and the Unit 3 exit
 in the [roadmap](../../ALG2.md#unit-3).
+
+## 3.42 · Proposed sharing across indexed slots
+
+The [next brief](3-42-slots.md) uses the exact four slot
+declarations of One and Two. Its [two calls](../../vectors/alg2/program-bytes.md#10-one-store-in-two-slots)
+read M and the ordered union of M and A in opposite
+directions. On the original holdings, all three results
+are equal. On split holdings, the parent can see b only
+through changes. The second call can then be the first
+to need A's answer about b.
+
+- Astra used a separate Python codec on the handoff
+  programs, bodies and withdrawal file. The child and
+  parent take 407 and 947 octets. The prior test helpers
+  gave the same bytes. Four questions of 89 octets each
+  account for 356 delivered and 1,068 logical octets.
+  Add 762 for responses, 956 for receipts, 1,112 for
+  observations, 1,336 for eight proofs and 178 and 117
+  for b and n. The total is 4,817. Four groups of four
+  evidence items and two bodies give 18 candidates.
+- With all outputs, the two calls each pass two rows,
+  read twice on two keys and project two rows. That
+  gives 16 operand rows. The projection checks two
+  occurrences once and runs them on four rows. The
+  width sum is 1 + 2 + 2 + 1. The four reads make
+  twelve uses. Only the first two add entries.
+- For each of M and A at each of b and n, supply a
+  header, commit an empty answer or withhold the answer.
+  Count all 81 assignments, including choices never
+  reached. The first call starts with 36 complete M
+  assignments and ends with 25 successes. Per key an
+  empty M permits all three A choices and a present M
+  requires one of two complete A choices. The second
+  call needs all four answers, giving 16 successes.
+
+  | Demanded calls | Stop at 0/0 | At 0/2 | At 1/0 | Pass |
+  |---|---:|---:|---:|---:|
+  | out | 45 | 11 | 0 | 25 |
+  | back | 0 | 0 | 65 | 16 |
+  | both | 45 | 11 | 9 | 16 |
+
+- In a private export at `c8ad4aca`, the landed fixed
+  sequence and strict assembler agreed with the model
+  for 486 signed sequences per Node version, 24.0.0
+  and 24.14.0. That covers the three demand patterns
+  in both union orders. Two further runs per version
+  used the file evidence. The probe supplied keys and
+  slot positions in advance. It did not run the new
+  programs, validate unions or exercise the proposed
+  inspection links. The instruction and operand counts
+  above are hand derivations.
