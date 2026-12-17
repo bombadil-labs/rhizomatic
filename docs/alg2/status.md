@@ -5120,3 +5120,64 @@ plan execution, show how correction demands join the
 identity, inventory and implied-row checks across earlier
 reads and calls. The existing sequence covers only fixed
 operations.
+
+## 3.38 · Tests on source pointers and grants landed
+
+[PR #330](https://github.com/bombadil-labs/rhizomatic/pull/330)
+landed as `3ee07063` on `8ebcda68`. Its tree `b2b7415d`
+matches reviewed head `24150100`. Only private TypeScript
+source and tests changed. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50014001501).
+
+- [Correlate](3-38-correlate.md) keeps each successful
+  combination of source row and grant row. In §20 four
+  hits lead to eight store links. The suppression they
+  support is ineffective. A failed lookup, a group
+  with no successful combination and a withheld answer
+  have different consequences. The inputs explain a
+  rejected combination without naming a failed conjunct.
+- Opus 5.5 built `4c65b469` and reported all 25 named
+  faults caught, including two approximations for copy
+  counting and omitted rows. Astra changed inspection to
+  visit only source rows with hits. A new test caught
+  three faults by assertion, including a site offset
+  that lost both grants at the last row.
+- Astra compared 512 signed runs on Node 24.14.0 with
+  a separate Python model and encoder. The driver used
+  the test stores and varied their order across all grant
+  subsets, keys and roles. All three relations agreed
+  byte for byte, as did the groups, keys, witnesses,
+  combinations and counts. Across 5,120 predicate runs
+  there were 960 hits. The seed survived 112 of 256
+  cases with "uses" and 48 of 256 with "quotes".
+- Fable 5.2 alone reviewed the head in fresh context
+  and recommended merge without required changes. The
+  reviewer and builder share a model family. Fable
+  reproduced the four input digests, checked 2,000
+  random rules on supplied inputs and caught 28 of
+  29 faults. Building the index before the first E
+  survived the targeted test. A direct probe confirmed
+  the order on the head. When changing correlate next,
+  stop inside the first E and require zero F evaluations.
+- Astra and Fable each confirmed typecheck, 2,827 tests
+  and 101 claims on Node 24.0.0 and 24.14.0. Neither
+  measured peak memory per call.
+
+**Order after 3.38.** All four correction forms now run
+with supplied relations. Earlier instruction operands
+still need a program. Start with the actual six-instruction
+lab policy. Its body and proof reads take the same input
+keys, so [3.25](3-25-reuse.md) already knows how to compare
+them. The other four instructions can run on checked
+results, with their own evidence links. This tests demand,
+earlier operands and declaration sites on a real program
+before the first import.
+
+Astra decoded and re-encoded the three pinned items. Both
+handoff programs call the policy at 1, after computing its
+keys at 0. At 18 and 19 they need keys computed from
+earlier reads. At 24 they need recursive correction with
+the same M seen earlier in a different slot. Carry identity,
+inventory and implied rows across those boundaries. A
+sequence of independent successful calls cannot establish
+that all their observations agree. Reassess the split after
+running the policy. Keep the Unit 3 exit unchanged.

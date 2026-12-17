@@ -1,6 +1,6 @@
 # 3.38 · Which pointer and grant work together?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #330](https://github.com/bombadil-labs/rhizomatic/pull/330) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader tell why a scope
 and a time interval fail to authorize a withdrawal? Can
 they trace every successful combination to the grant,
