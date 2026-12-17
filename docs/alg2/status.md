@@ -4547,3 +4547,60 @@ the component links and defer the joint verdict until
 closure. Test this with the existing rule evaluator
 before adding source pointers or earlier relations.
 Keep the Unit 3 exit unchanged.
+
+## 3.34 · Proposed design
+
+[Acquire endpoint fields](3-34-acquire-endpoints.md) with
+[discovery §16](../../vectors/alg2/discovery.md#16-which-endpoint-requests-survive-a-blocked-path).
+Use S = L,R with H = E,L and P = R,L. One column per
+name fixes its coordinates, pins function and routes.
+Keep the incoming numbering. Give a body or proof read
+one position on first use and link every use to it.
+The same proof for c supports two ineffective decisions
+by c and one effective decision against it.
+
+- Astra wrote a separate Python encoder and evaluator
+  using the fixture seeds with Ed25519. The §8 incoming
+  questions, pins and responses and the §14 W0 match.
+  The first draft put standing in the causes bytes.
+  Chapter 08 §6 gives only disputes, suppressors and
+  target. With that correction all three §11 suppress
+  hashes agree. Binding expected to W0 removes just
+  the incoming batch at a. That gives §13's quotes
+  requests while all twenty endpoint questions stay.
+- The ten H demands and ten P demands cost 1,790
+  question octets, 4,477 response octets, 4,790 for
+  receipts, 5,570 for observations, 40 × 167 for
+  their proofs and 724 + 881 for supporting bodies.
+  Total 24,912. Add 25,178 or 20,418 for incoming.
+  Six proof rows add six verifications. The L and R
+  copies of K's proof at a both count. Five pairs
+  run 51 + 39 + 3 × 34 steps. Lose c → a and save 34.
+- In a disposable export of the landed code on Node
+  24.0.0 and 24.14.0, Astra supplied the derived
+  demands and used the hand signer for coverage proofs.
+  The joint comparison and row check passed on both
+  sequences. Counts matched. Standalone judgment with
+  the existing test syntax and the separately encoded
+  pairs and groups agreed on winners, empty witness
+  lists and steps. On a committed L body miss at a
+  and separately an alias missing K's proof at c the
+  joint comparison passed and the row check refused.
+  Changing only L's proof qualification at a refused
+  in the joint comparison.
+- In a separate model vary delivery of L's ten endpoint
+  responses and its quotes replies at f,a,b,c. R still
+  supplies a and b at f. For expected W, of 16,384
+  combinations, 512 reach a, 512 reach b, 120 reach c
+  and 15 reach d. All 120 reaching c demand proof(d).
+  Following the queue and evaluating the path conditions
+  agreed on every reached Ref and question. The last
+  three independent requirements are the quotes reply
+  at c and both L endpoint responses about d.
+- These checks supply fixed demands or simulate the
+  traversal. Scheduling, ownership, shared allowances,
+  sealing and links across both kinds of demand await
+  the build. Keep a single instruction here. Prior
+  operations in one program can also expose omissions
+  and share answers. That integration belongs with
+  program execution.

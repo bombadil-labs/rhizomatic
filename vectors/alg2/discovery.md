@@ -1295,3 +1295,157 @@ the 473-octet pair with sourceHeader absent. P still
 requires the body of a wherever a proof is returned.
 Keep the slots separate even though they concern the
 same Ref.
+
+## 16. Which endpoint requests survive a blocked path?
+
+Apply [08 §§3–6](../../spec/alg2/08-discovery.md#3-correctd-s-roles-h-p-rule).
+Use [the two paths of §8](#two-roles-and-two-paths) with
+seed f, both roles and the same evidence conventions.
+Keep the five bodies. Add a component E with source ASCII E,
+revision and boundary 01 hex. The binding has three names
+L, R, E. The slots below reuse those names.
+
+| Slot | Components in order | Contents relevant here |
+|---|---|---|
+| S | L, R | L has a,c and R has a,b,d as in §8 |
+| H | E, L | E has f,b,d and L has a,c |
+| P | R, L | R has J and K on a, K on b and d. L has K on a and c. |
+
+Use the deterministic chapter 03 proofs. A store supplies
+the body once with each answer needing it, even for two
+proofs. All three slots use history with no cutoffs. Use
+K issuing with qualification 1 and J observing with token
+01 hex throughout. Each change below starts from the original
+unless stated. Give changed holdings fresh revisions at
+every use of that component. Give changed answers fresh
+evidence and use a new observation token if the same question
+has a different report.
+
+### Ten reads behind twenty field uses
+
+Use [the four tests of §14](#a-later-test-changes-the-first-tests-type)
+with expected = W. The first pair is W0. The test behind
+the true disjunction needs the proof read at f. Both
+stores answer empty. Every pair gives false,false,true,true,
+winner 2, suppress, with no matching witnesses for test 3.
+For the other four pairs the role is uses or the target
+lacks J. The seven incoming occurrences and ten links are
+the [suppress case of §11](#six-links-to-one-decision).
+The three output Sets have those same bytes.
+
+Keep incoming demand numbers as in §8. Number endpoint
+reads separately from zero, on first use, visiting pairs
+in first encounter order and fields in name order. For
+each visit first take its incoming batch, then a batch of
+only the new endpoint requests. Each read has two component
+demands here. Demand 2i and 2i + 1 of the endpoint sequence
+belong to read i, in its slot order. These local positions
+fix the examples. They impose no transport order.
+
+| Pair | Decisions row | sourceHeader | sourceSigners | targetHeader | targetSigners |
+|---|---:|---:|---:|---:|---:|
+| a → f | 4 | 0 | 1 | 2 | 3 |
+| b → f | 2 | 4 | 5 | 2 | 3 |
+| c → a | 1 | 6 | 7 | 0 | 1 |
+| c → b | 0 | 6 | 7 | 4 | 5 |
+| d → c | 3 | 8 | 9 | 6 | 7 |
+
+- At f ask for reads 0 through 5. At a add 6 and 7.
+  At b add none. At c add 8 and 9. At d add none.
+- Read 1 supplies J from (2,0) and K from (2,1) and
+  (3,0), in (endpoint demand, local row) positions.
+  Its two uses are decisions 4 and 1 on opposite sides.
+  Read 7 supplies K at (15,0) to decisions 1, 0 and 3.
+  Only the last uses c as target. Both suppressions by
+  c are ineffective. Keep all three uses.
+- Endpoint misses are 0,5,6,7,9,11,12,14,17,19.
+  In particular 6 and 7 support the empty set in both
+  uses of read 3. The header of f comes from (4,0).
+- Reverse H and P separately. Each affected demand
+  swaps with its neighbour, keeping its rows. Reverse
+  S alone and visit f,b,a,c,d. First acquire the two
+  fields of b, then f, then a, then c, then d. Follow
+  the names throughout. The three outputs stay fixed.
+
+### Same proof requests after a rule change
+
+Change only expected to W0. At a → f test 0 now wins
+with ignore. Keep the other three tests and all four
+field uses. Visit f,b,c,d. No incoming question at a.
+There are still ten endpoint reads, in the original
+order. At b add 6 and 7. Read 1 now supports just
+the ignored decision. Read 7 supports two decisions.
+The four decisions in row order are a → f ignored,
+c → b ineffective, b → f effective, d → c effective.
+The causes order is b,d,f,c. No seed survives.
+The incoming questions, pins and responses are those
+of [§13 with quotes](#13-which-answers-let-the-reader-follow-a-correction).
+
+For both bindings concatenate the endpoint questions,
+raw observation Refs and standalone typed responses
+separately in endpoint demand order. Concatenate the
+standalone resolved pairs in encounter order. Digest
+each output separately as in §11.
+
+| Value | Octets | SHA-256 |
+|---|---:|---|
+| Endpoint questions | 1790 | `e7e3a974f77dc4dce7466d56ab09442447e2d489fc7f5ef7c6135c6ce6ef1671` |
+| Endpoint pins | 640 | `8d8841f6c212692c2fb05ef0f791d216911d77660bdb2829411c1857aa89893c` |
+| Endpoint responses | 4477 | `d029876daf3c42f64f2a2ceeba7ab949e229a5eccc317678468407f57e1bba53` |
+| Pairs with expected W | 2885 | `009455e55825c33637a9a74fa644974dcfb2c1ed865592255ec33681a7391b52` |
+| Pairs with expected W0 | 2274 | `1daa07354e3413c409f1013348f3c9a960905ebfd70438d6c9e84f28a6d70772` |
+| Causes with expected W0 | 289 | `06cb4fb103287805a4f74c23de995fc8d7a57168a42715312f649e511bda0509` |
+| Decisions with expected W0 | 393 | `2a697a2f52eded3a77f609d75fb85cc9070c22d7f67184dc903b9127b6f98fee` |
+
+Add f and J's proof on f to R under a new revision.
+Keep expected = W. Now a → f is W. Both a → f and
+b → f have a witness for test 3, at group index 2
+and 0 respectively. Both lead to J's proof at R.
+Only a → f is ignored. The outputs equal those with
+expected W0 above. Withholding R's proof response at
+f instead of changing holdings gives incomplete.
+
+### Where a missing answer stops exploration
+
+Return to the original with expected W. Place the two
+[note bodies of §8](#a-conflict-behind-an-omission) only
+at R's incoming quotes request at d. They are unused
+candidates for that answer. Identify their Refs only in
+the symbolic conflict comparison. Ask about d if and only
+if that conflict is reached. With true addresses every
+row of the table gives incomplete. With the symbolic
+conflict require identity-conflict for yes, incomplete
+for no. A withheld response leaves its commitment in place.
+
+| Change | Visit a | Visit b | Visit c | Visit d |
+|---|---|---|---|---|
+| Withhold L's proof response at a, although R has K | no | yes | yes | yes |
+| Withhold E's empty body response at a | no | yes | yes | yes |
+| Withhold L's proof response at c | yes | yes | no | no |
+| Same, add seed c | yes | yes | yes | no |
+| Withhold either proof response at f | no | no | no | no |
+| Withhold L's quotes response at f | no | no | no | no |
+| Same, use the two tests of §14 alone | yes | yes | yes | yes |
+| L commits to a complete body miss at a | no | yes | yes | yes |
+| L reports qualification 2 only for proof at a | yes | yes | yes | yes |
+
+At c as an extra seed the failed proof read still
+blocks d → c through targetSigners. No second attempt.
+With the two tests alone there is no matching form and
+no targetSigners. Never ask P at f in that case. A
+committed miss at L for body(a) supplies None because
+E also misses. Ignore a → f even though L's incoming
+row proves that miss inconsistent. Do not repair it.
+Separately put the conflict only at the incoming quotes
+request about a in R. It stays hidden in that case,
+but is reached with the qualification change alone.
+
+Finally put both notes only in L's proof reply at a.
+Withhold L's quotes response at f. R still supplies a.
+Matching blocks judgment at f but all twelve endpoint
+demands there remain, including the one carrying the
+conflict. Withhold that proof response as well, keeping
+the two candidates. The conflict still wins. Instead
+withhold every incoming response at f that supplies a.
+No candidate pair asks about a, even if the failed
+requests supply a's body. Require incomplete.
