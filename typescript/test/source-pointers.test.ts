@@ -995,11 +995,19 @@ describe("named faults", () => {
     assert.throws(() => prepareSource(refValue(A), rows), TypeError);
   });
   test("fault: allow a repeated position", () => {
-    const rows = make(sourceTy, [rowInput(A, pointerInput(A, 1, "uses", RefT(F), null)), rowInput(A, pointerInput(A, 1, "uses", RefT(F), "c"))]);
+    // Context sorts before position. The two copies of position 7 are separated by 8.
+    const rows = sourceSet(A, [
+      pointerInput(A, 7, "uses", RefT(F), null),
+      pointerInput(A, 8, "uses", RefT(F), null),
+      pointerInput(A, 7, "uses", RefT(F), "c"),
+    ]);
     assert.throws(() => prepareSource(refValue(A), rows), TypeError);
   });
   test("fault: fill an omitted pointer from the incoming group", () => {
-    assert.throws(() => judgeWithSource(R17, AF, groupAF, null), TypeError);
+    // Position 2 is in the group but absent from a nonempty supplied answer.
+    const j = judge17(groupAF, prepare(A, aRows([0, 1, 3])));
+    assert.deepEqual(witnesses(j, 2, 1), [2]);
+    assert.deepEqual(witnesses(j, 4, 0), []);
   });
   test("fault: reuse a result across pairs", () => {
     const N_ROWS = [pointerInput(N5, 0, "negates", RefT(D5), "draft"), pointerInput(N5, 1, "negates", RefT(E5), null)];

@@ -503,10 +503,6 @@ describe("discovery §14: direct selections and aliases", () => {
     const pointer = ["pointer", self(pairSel(SS))];
     assert.deepEqual(rulePair(plan([[[indirect, "ignore"], [pointer, "ignore"]], "dispute"])).endpoints, [SS]);
     assert.deepEqual(rulePair(plan([[[pointer, "ignore"], [indirect, "ignore"]], "dispute"])).endpoints, [SS]);
-    for (const tag of ["exists", "correlate"]) {
-      assert.throws(() => checkRule([[[indirect, "ignore"], [[tag, self(pairSel(SS))], "ignore"]], "dispute"], []), Unimplemented);
-      assert.throws(() => checkRule([[[[tag, self(pairSel(SS))], "ignore"], [indirect, "ignore"]], "dispute"], []), Unimplemented);
-    }
     invalid([[[indirect, "ignore"]], "dispute"]);
     invalid([[[indirect, "ignore"], [M(pointer), "ignore"]], "dispute"]);
     invalid([[[direct, "ignore"], [M(pointer), "ignore"]], "dispute"]);
@@ -878,8 +874,15 @@ describe("faults", () => {
     assert.throws(() => startRule(bind(plan(one(self(sel(SS)))))), Unimplemented);
   });
   test("fault: postpone a deferred correction form until ordinary typing", () => {
-    // pointer is no longer deferred (docs/alg2/3-35-source-pointers.md); exists keeps the regression.
+    // The predicate in each complete 11 §4 form selects sourceSigners. Without that
+    // selection the indirect use fails, so typing first would wrongly give invalid-program.
     const indirect = eq(field(ifThen(lit(TRUE), row, row), SS), lit(NO_KEYS));
-    assert.throws(() => checkRule([[[indirect, "ignore"], [["exists", self(pairSel(SS))], "ignore"]], "dispute"], []), Unimplemented);
+    const params: ParameterDeclaration[] = [["G", "relation", set(record(["keep", bool]))]];
+    for (const tag of ["exists", "correlate"]) {
+      const deferred = [tag, ["G"], lit(TRUE), sel("keep"), self(pairSel(SS))];
+      for (const order of [[indirect, deferred], [deferred, indirect]]) {
+        assert.throws(() => checkRule([order.map(e => [e, "ignore"]), "dispute"], params), Unimplemented);
+      }
+    }
   });
 });
