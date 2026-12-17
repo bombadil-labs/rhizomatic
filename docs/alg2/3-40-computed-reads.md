@@ -1,6 +1,6 @@
 # 3.40 · Which mappings earn a second lookup?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Which two occurrences
 caused the reader to ask for a particular proof? Why does
 an empty proof answer let the reader finish when an empty
@@ -195,7 +195,12 @@ Use the cases in §8 and those linked below. Preserve
    and delivered octets. Private lowered bounds are
    fine. Seven uses stop §8 before again can reuse
    anything. Five distinct demands stop before the first
-   proof pin. Split a fraction charge across reads.
+   proof pin. Also demand a computed read first and
+   a read on parameter keys later. Give each one key
+   and one column. With a use limit of two both fit.
+   With one, the later use is already reserved, so the
+   computed read stops before its first callback.
+   Split a fraction charge across reads.
    Put a small stopping expression between reads, then
    leave that instruction undemanded. Preserve all older
    tests except obsolete deferrals. Replace each of those

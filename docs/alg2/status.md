@@ -5314,7 +5314,7 @@ call sites. The same evidence must survive entry to and
 return from a child, then discovery at instruction 24.
 Keep the Unit 3 exit unchanged.
 
-## 3.40 · Proposed design for reading computed keys
+## 3.40 · Design and agreement on reading computed keys
 
 [The brief](3-40-computed-reads.md) extends the pinned runner
 to values and strict reads anywhere in the instruction order.
@@ -5361,3 +5361,22 @@ from 1 to 0. Its shared request number stays 3.
   from one instruction to the next to the build. Keep
   the old preflight for known sizes. Reserve a computed
   read's uses when its actual key count becomes available.
+
+Fable 5.2 alone reviewed `72637a29`, including `f41896bb`,
+against `1bba0c15` in fresh context. Fable agreed to the
+roadmap, Unit 3 record and order, and 3.40 with program
+bytes §8 as the sole next build for Opus 5.5. No changes
+were required. Reviewer and builder share a model family.
+
+Fable's separate Python codec, evaluator and coverage
+model reproduced the 1,422 program octets, all the
+digests and counts, the contributing positions and the
+49 outcomes. Fable checked the order against the landed
+runner by reading. Keeping unfinished state private
+while extending the sequence remains a build risk.
+
+I took both suggestions. The roadmap names the slots
+and operations needed before the full handoff. The
+brief adds a computed read followed by a read whose
+key count is already known. One available use must
+stop the first read before any callback.
