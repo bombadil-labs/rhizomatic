@@ -1821,6 +1821,8 @@ const X_SUB = 20;
 const X_DIV = 21;
 /** Time minus Time: `sub` with two Time operands. */
 const X_ELAPSED = 22;
+/** A matching form of a correction rule: the Bool of its site, computed before the test runs. */
+const X_MATCHING = 23;
 
 /** One checked occurrence. Every field is fixed while checking. */
 interface Node {
@@ -1975,8 +1977,15 @@ function declarations(b: Build, xm: ExpressionWork, input: unknown): Declaration
 class Compile {
   remaining = MAX_EXPRESSION_OCCURRENCES;
   readonly visits: Visits = { left: MAX_CHECK_VISITS };
-  readonly binders: string[] = [];
-  readonly binderTypes: Ty[] = [];
+  binders: string[] = [];
+  binderTypes: Ty[] = [];
+  /** In a correction rule (docs/alg2/3-30-matching.md), the predicates of the current test's
+   * matching forms in tree order. Undefined outside a rule, where matching is not an expression. */
+  sites: Node[] | undefined = undefined;
+  /** Inside a matching predicate, where no correction form can occur. */
+  inPredicate = false;
+  /** The option binders active outside the current predicate: not readable there, and reserved. */
+  reserved: readonly string[] = [];
   readonly path = new Set<object>();
   readonly b: Build;
   readonly xm: ExpressionWork;
@@ -2037,6 +2046,27 @@ function findBinder(c: Compile, name: string): number {
     if (compareText(c.b.m, name, c.binders[i]!) === 0) return i;
   }
   return -1;
+}
+
+/** Whether an option binder outside the current matching predicate has this name. One name
+ * comparison per reserved binder scanned. Outside a predicate there are none. */
+function isReserved(c: Compile, name: string): boolean {
+  for (let i = c.reserved.length - 1; i >= 0; i -= 1) {
+    ExpressionWork.lookup(c.xm);
+    if (compareText(c.b.m, name, c.reserved[i]!) === 0) return true;
+  }
+  return false;
+}
+
+/** The four endpoint fields of 11 §4. A rule here has the fixed pair type {source, target}. */
+const ENDPOINTS: readonly string[] = ["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"];
+
+/** Whether a checked operand is the pair of a rule: the current row of a test, or the pair field
+ * of the current row inside a matching predicate. A constructed record or a parameter never is. */
+function isPair(c: Compile, of: Node): boolean {
+  if (c.sites === undefined) return false;
+  if (!c.inPredicate) return of.op === X_ROW;
+  return of.op === X_FIELD && of.at === ENV_PAIR && of.kids[0]!.op === X_ROW;
 }
 
 function compile(c: Compile, syntax: unknown, level: number): Node {
@@ -2123,6 +2153,10 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const of = compile(c, syntax[1], level + 1);
       const selector: unknown = syntax[2];
+      // An explicit endpoint selection on the pair widens its type (11 §4). That waits.
+      if (typeof selector === "string" && ENDPOINTS.includes(selector) && isPair(c, of)) {
+        throw new Unimplemented(`the ${selector} endpoint of a correction pair is not implemented`);
+      }
       const ty = of.ty;
       let at: number;
       let fieldTy: Ty;
@@ -2230,8 +2264,11 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       if (option.ty.k !== OPTION) throw new Invalid();
       const absent = compile(c, syntax[2], level + 1);
       const name = localName(c, syntax[3]);
-      // A binder never shadows a parameter, used or not and of either kind, or an active binder.
-      if (findName(c.b.m, c.decls.names, name, c.xm) >= 0 || findBinder(c, name) >= 0) throw new Invalid();
+      // A binder never shadows a parameter, used or not and of either kind, an active binder or,
+      // inside a matching predicate, a binder outside it.
+      if (findName(c.b.m, c.decls.names, name, c.xm) >= 0 || findBinder(c, name) >= 0 || isReserved(c, name)) {
+        throw new Invalid();
+      }
       c.binders.push(name);
       c.binderTypes.push((option.ty as { of: Ty }).of);
       const present = compile(c, syntax[4], level + 1);
@@ -2270,12 +2307,40 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       }
       break;
     }
+    case "matching": {
+      // Only in a test of a rule, never inside a predicate (11 §4, docs/alg2/3-30-matching.md).
+      if (c.sites === undefined || c.inPredicate) throw new Invalid();
+      arity(2);
+      // The predicate sees the record {p, pair} and the value parameters. The outer binders stay
+      // reserved but unreadable, so a local inside starts a fresh stack.
+      const outer = { row: c.row, binders: c.binders, types: c.binderTypes };
+      c.inPredicate = true;
+      c.reserved = outer.binders.slice();
+      c.row = ENV_TY;
+      c.binders = [];
+      c.binderTypes = [];
+      const predicate = compile(c, syntax[1], level + 1);
+      c.inPredicate = false;
+      c.reserved = [];
+      c.row = outer.row;
+      c.binders = outer.binders;
+      c.binderTypes = outer.types;
+      if (predicate.ty.k !== BOOL.k) throw new Invalid();
+      result = node(X_MATCHING, BOOL, [], c.sites.length);
+      c.sites.push(predicate);
+      break;
+    }
+    case "pointer":
+    case "exists":
+    case "correlate":
+      // The other correction forms of 11 §4 wait in a test. Nowhere else are they expressions.
+      if (c.sites !== undefined && !c.inPredicate) throw new Unimplemented(`the ${tag} correction form is not implemented`);
+      throw new Invalid();
     default:
       if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
         throw new Unimplemented(`the ${tag} expression is not implemented`);
       }
-      // The four correction-only forms of 11 §4, instruction tags and anything else are not ordinary
-      // row expressions.
+      // Instruction tags and anything else are not row expressions.
       throw new Invalid();
   }
   c.path.delete(syntax);
@@ -2409,6 +2474,8 @@ interface Env {
   readonly budget: RunBudget | undefined;
   /** The arithmetic allowance of this public run: the operation budget itself when there is one. */
   readonly arithmetic: ArithmeticBudget;
+  /** In a test of a correction rule, whether each of its matching sites has a witness. */
+  readonly matches?: readonly boolean[];
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
@@ -2552,6 +2619,9 @@ function evaluate(env: Env, n: Node): P {
       const b = evaluate(env, n.kids[1]!) as Int;
       return elapsed(env, a, b);
     }
+    case X_MATCHING:
+      // One leaf. Its predicate already ran on every group entry before this test.
+      return env.matches![n.at]!;
     default:
       throw new Error("unreachable expression code");
   }
@@ -5359,4 +5429,536 @@ export function buildPointerUnion(empty: Value, responses: readonly Value[], met
   const { result } = resultSet(ty, output, total);
   DiscoverWork.result(work, u, total, s);
   return { value: result, starts, demands, rows, sizes, nodes: total };
+}
+
+// ---------------------------------------------------------------------------------------------
+// One correction rule on a supplied matching group: spec/alg2/08-discovery.md §§3–4, 11 §4 and
+// 10 §2 under docs/alg2/3-30-matching.md.
+//
+// checkRule checks [tests, fallback] once against parameter declarations, with no data. Each test
+// E is a Bool on the pair record {source Ref, target Ref}, and may use ["matching", predicate]
+// wherever a Bool can occur. A predicate is a Bool on {p Pointer, pair Pair}. bindRule binds the
+// checked plan to checked Values once. judgeRule takes the bound rule, a pair and the complete
+// matching group of one ordered pair, checks the whole group, then runs every test in order. Before
+// a test runs, each of its matching predicates runs once on every group entry, in tree order, and
+// keeps every satisfying group index. The test reads only whether each list is nonempty. Every E
+// runs, even after the first true one. The judgment keeps the bound rule, the pair, the group, every
+// test Bool, the winner or the fallback, and the witnesses of every site.
+
+/** The three dispositions of a correction rule (08 §3). */
+export type RuleDisposition = "ignore" | "dispute" | "suppress";
+const RULE_DISPOSITIONS: readonly RuleDisposition[] = Object.freeze(["ignore", "dispute", "suppress"]);
+/** Tests of one rule and entries of one supplied group, inclusive. */
+export const MAX_RULE_TESTS = 65_536;
+export const MAX_GROUP_ENTRIES = 65_536;
+/** The largest authored position: one below the local body ceiling of 65,536 pointers. */
+export const MAX_GROUP_POSITION = 65_535;
+
+/** The pair record of a rule here: {source Ref, target Ref}. */
+const PAIR_TY = recordTy(["source", "target"], [D_REF, D_REF]);
+/** The current row inside a matching predicate: {p Pointer, pair Pair}, in name order. */
+const ENV_TY = recordTy(["p", "pair"], [POINTER_TY, PAIR_TY]);
+/** Payload position of the pair field in ENV_TY. */
+const ENV_PAIR = 1;
+
+/**
+ * Counts for one phase of rule work, alongside the expression counts of `expressions`, which a
+ * caller may share with other operations. Pass a fresh meter to each phase to see that phase alone.
+ * The meter only accumulates: allowances are fresh in every call.
+ */
+export class RuleWork {
+  readonly #expressions: ExpressionWork;
+  #tests = 0;
+  #sites = 0;
+  #entries = 0;
+  #runs = 0;
+  #hits = 0;
+
+  constructor(expressions: ExpressionWork = new ExpressionWork()) {
+    if (!(expressions instanceof ExpressionWork)) throw new TypeError("a RuleWork needs an ExpressionWork");
+    this.#expressions = expressions;
+  }
+
+  /** Expression occurrences checked and executed, lookups, nodes and arithmetic units. */
+  get expressions() { return this.#expressions; }
+  /** Tests read while checking, or tests whose expression ran while judging. */
+  get tests() { return this.#tests; }
+  /** Matching forms checked, or sites whose predicate ran over the whole group while judging. */
+  get sites() { return this.#sites; }
+  /** Group entries read and validated. */
+  get entries() { return this.#entries; }
+  /** Predicate runs: one per site and group entry. */
+  get predicateRuns() { return this.#runs; }
+  /** Satisfying group indices retained, summed over every site. */
+  get hits() { return this.#hits; }
+
+  toJSON() {
+    return {
+      tests: this.#tests,
+      sites: this.#sites,
+      entries: this.#entries,
+      predicateRuns: this.#runs,
+      hits: this.#hits,
+      expressions: this.#expressions.toJSON(),
+    };
+  }
+
+  static expressionMeter(m: RuleWork): ExpressionWork { return m.#expressions; }
+  static test(m: RuleWork): void { m.#tests++; }
+  static sites(m: RuleWork, n: number): void { m.#sites += n; }
+  static entry(m: RuleWork): void { m.#entries++; }
+  static run(m: RuleWork): void { m.#runs++; }
+  static hit(m: RuleWork): void { m.#hits++; }
+}
+
+export type CheckRuleResult =
+  | { readonly ok: true; readonly plan: CheckedRule }
+  | { readonly ok: false; readonly reason: "invalid-program" };
+export type BindRuleResult =
+  | { readonly ok: true; readonly rule: BoundRule }
+  | { readonly ok: false; readonly reason: "invalid-binding" };
+
+/** What a checked rule shows before any binding. Fresh on every call. */
+export interface RuleFields {
+  readonly tests: number;
+  readonly dispositions: RuleDisposition[];
+  readonly fallback: RuleDisposition;
+  /** Matching forms of each test, unreachable ones included. */
+  readonly sites: number[];
+  /** Whether any test has a matching form. */
+  readonly matching: boolean;
+  /** The declared parameter names in name order: the positions of ruleParameter. */
+  readonly parameters: string[];
+}
+
+interface RulePlan {
+  readonly decls: Declarations;
+  /** Each test's E in test order. */
+  readonly roots: readonly Node[];
+  readonly dispositions: readonly RuleDisposition[];
+  /** Each test's matching predicates in tree order. */
+  readonly sites: readonly (readonly Node[])[];
+  /** The first site of each test in the judgment's flat site array, then the total. */
+  readonly base: readonly number[];
+  readonly fallback: RuleDisposition;
+}
+
+const checkedRule = Symbol("checked rule");
+let makeRule: (plan: RulePlan) => CheckedRule;
+let openRule: (value: unknown) => RulePlan;
+
+/** One checked correction rule with its declarations. Immutable and reusable across bindings. */
+export class CheckedRule {
+  readonly #plan: RulePlan;
+  private constructor(token: typeof checkedRule, plan: RulePlan) {
+    if (token !== checkedRule) throw new TypeError("use checkRule to construct a CheckedRule");
+    this.#plan = plan;
+    Object.freeze(this);
+  }
+  static {
+    makeRule = (plan) => new CheckedRule(checkedRule, plan);
+    openRule = (value) => {
+      if (typeof value !== "object" || value === null || !(#plan in value)) {
+        throw new TypeError("expected a CheckedRule from checkRule");
+      }
+      return (value as CheckedRule).#plan;
+    };
+  }
+}
+
+/** A primitive Text ignore, dispute or suppress. */
+function ruleDisposition(b: Build, x: unknown): RuleDisposition {
+  if (typeof x !== "string") throw new Invalid();
+  const at = RULE_DISPOSITIONS.indexOf(b.text(x) as RuleDisposition);
+  if (at < 0) throw new Invalid();
+  return RULE_DISPOSITIONS[at]!;
+}
+
+/**
+ * Checks one rule [tests, fallback] (docs/alg2/3-30-matching.md, "Check once, bind, then judge").
+ * The declarations come first, as for checkExpression. Then each test [E, disposition] left to
+ * right, E before its disposition, then the fallback. E must be Bool on {source Ref, target Ref}.
+ * Each matching predicate must be Bool on {p Pointer, pair Pair}. Every arm and every later test is
+ * checked. One allowance per rule of MAX_EXPRESSION_OCCURRENCES occurrences, MAX_DECLARATION_NODES
+ * declaration nodes and MAX_CHECK_VISITS structural visits; the two row types are internal. A
+ * matching form counts one level above E's parent and its predicate one more, under
+ * MAX_EXPRESSION_LEVELS from each E at one. More than MAX_RULE_TESTS tests stop before any is read.
+ * A fault gives invalid-program. Deferred ordinary forms, the other three correction forms in a
+ * test and an explicit endpoint selection on the pair throw Unimplemented, whichever comes first.
+ * Local limits throw ExecutionLimit. Host errors propagate. Nothing executes.
+ */
+export function checkRule(
+  rule: unknown,
+  parameters: readonly ParameterDeclaration[],
+  meter: RuleWork = new RuleWork(),
+): CheckRuleResult {
+  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  const xm = RuleWork.expressionMeter(meter);
+  const b = new Build(ExpressionWork.valueMeter(xm));
+  try {
+    const decls = declarations(b, xm, parameters);
+    ExpressionWork.declarationNodes(xm, MAX_NODES - b.remaining);
+    if (!Array.isArray(rule)) throw new Invalid();
+    const length: number = rule.length;
+    if (length !== 2) throw new Invalid();
+    const tests: unknown = rule[0];
+    if (!Array.isArray(tests)) throw new Invalid();
+    const count: number = tests.length;
+    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
+    if (count > MAX_RULE_TESTS) throw new ExecutionLimit(`a rule exceeds ${MAX_RULE_TESTS} tests`);
+    const c = new Compile(b, xm, PAIR_TY, decls);
+    // Each test has at least one occurrence.
+    c.requireOccurrences(count);
+    const roots: Node[] = [];
+    const dispositions: RuleDisposition[] = [];
+    const sites: (readonly Node[])[] = [];
+    const base: number[] = [0];
+    for (let i = 0; i < count; i += 1) {
+      const test: unknown = tests[i];
+      if (!Array.isArray(test)) throw new Invalid();
+      const arity: number = test.length;
+      if (arity !== 2) throw new Invalid();
+      RuleWork.test(meter);
+      c.sites = [];
+      const root = compile(c, test[0], 1);
+      if (root.ty.k !== BOOL.k) throw new Invalid();
+      const own = Object.freeze(c.sites);
+      c.sites = undefined;
+      RuleWork.sites(meter, own.length);
+      dispositions.push(ruleDisposition(b, test[1]));
+      roots.push(root);
+      sites.push(own);
+      base.push(base[i]! + own.length);
+    }
+    const fallback = ruleDisposition(b, rule[1]);
+    return {
+      ok: true,
+      plan: makeRule(Object.freeze({
+        decls,
+        roots: Object.freeze(roots),
+        dispositions: Object.freeze(dispositions),
+        sites: Object.freeze(sites),
+        base: Object.freeze(base),
+        fallback,
+      })),
+    };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    throw error;
+  }
+}
+
+/** The plan's shape, read from what checking kept. No tree is walked again. */
+export function inspectRule(plan: CheckedRule): RuleFields {
+  const p = openRule(plan);
+  return {
+    tests: p.roots.length,
+    dispositions: [...p.dispositions],
+    fallback: p.fallback,
+    sites: p.sites.map((s) => s.length),
+    matching: p.base[p.base.length - 1]! > 0,
+    parameters: [...p.decls.names],
+  };
+}
+
+/** One test's disposition and matching count, without reading any other test. */
+export function ruleTest(plan: CheckedRule, test: number): { readonly disposition: RuleDisposition; readonly sites: number } {
+  const p = openRule(plan);
+  const disposition = at(p.dispositions, test);
+  return { disposition, sites: p.sites[test]!.length };
+}
+
+interface Bound {
+  readonly plan: RulePlan;
+  readonly handle: CheckedRule;
+  readonly params: readonly P[];
+  /** The caller's immutable Values in declaration (name) order. */
+  readonly values: readonly Value[];
+}
+
+const boundRule = Symbol("bound rule");
+let makeBound: (bound: Bound) => BoundRule;
+let openBound: (value: unknown) => Bound;
+
+/** A checked rule bound to checked Values. Immutable and reusable across judgments. */
+export class BoundRule {
+  readonly #bound: Bound;
+  private constructor(token: typeof boundRule, bound: Bound) {
+    if (token !== boundRule) throw new TypeError("use bindRule to construct a BoundRule");
+    this.#bound = bound;
+    Object.freeze(this);
+  }
+  static {
+    makeBound = (bound) => new BoundRule(boundRule, bound);
+    openBound = (value) => {
+      if (typeof value !== "object" || value === null || !(#bound in value)) {
+        throw new TypeError("expected a BoundRule from bindRule");
+      }
+      return (value as BoundRule).#bound;
+    };
+  }
+  /** The checked plan this binding used. */
+  get plan(): CheckedRule { return this.#bound.handle; }
+}
+
+/**
+ * Binds a checked rule by name, as runExpression binds (docs/alg2/3-3-row-keys.md). Every declared
+ * parameter needs exactly one binding of its whole type, even when no test uses it. A missing,
+ * extra, repeated, malformed or mistyped binding gives invalid-binding. More bindings than
+ * declarations refuse before any entry is read. A forged Value throws TypeError. Nothing executes.
+ */
+export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter: RuleWork = new RuleWork()): BindRuleResult {
+  const p = openRule(plan);
+  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  const xm = RuleWork.expressionMeter(meter);
+  const refused = { ok: false, reason: "invalid-binding" } as const;
+  const supplied = readBindings(bindings, p.decls);
+  if (supplied === undefined) return refused;
+  const values: Value[] = new Array(p.decls.names.length);
+  const params = placeBindings(ExpressionWork.valueMeter(xm), xm, p.decls, supplied, values);
+  if (params === undefined) return refused;
+  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: Object.freeze(values) })) };
+}
+
+/** The bound Value at one position of the checked declarations, which are in name order. */
+export function ruleParameter(rule: BoundRule, position: number): Value {
+  return at(openBound(rule).values, position);
+}
+
+/** The allowances of one judgment. Only tests lower them; none can be raised. */
+export interface RuleLimits {
+  readonly steps: number;
+  readonly components: number;
+  readonly units: number;
+}
+export const RULE_LIMITS: RuleLimits = Object.freeze({
+  steps: MAX_OPERATION_STEPS,
+  components: MAX_OPERATION_COMPONENTS,
+  units: MAX_ARITHMETIC_UNITS,
+});
+
+function ruleBudget(limits: unknown): RunBudget {
+  if (typeof limits !== "object" || limits === null) throw new TypeError("the limits must be RuleLimits");
+  const lowered = (n: unknown, max: number): number => {
+    if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0 || n > max) {
+      throw new TypeError("a private limit can only be lowered");
+    }
+    return n;
+  };
+  const l = limits as Record<string, unknown>;
+  return {
+    steps: lowered(l.steps, MAX_OPERATION_STEPS),
+    components: lowered(l.components, MAX_OPERATION_COMPONENTS),
+    units: lowered(l.units, MAX_ARITHMETIC_UNITS),
+  };
+}
+
+interface Judged {
+  readonly bound: Bound;
+  readonly rule: BoundRule;
+  readonly pair: Value;
+  readonly group: readonly Value[];
+  readonly outcomes: readonly boolean[];
+  /** The first true test, or -1 for the fallback. */
+  readonly winner: number;
+  /** The satisfying group indices of each site, flat in test then tree order. */
+  readonly hits: readonly (readonly number[])[];
+}
+
+const ruleJudgment = Symbol("rule judgment");
+let makeJudgment: (judged: Judged) => RuleJudgment;
+let openJudgment: (value: unknown) => Judged;
+
+/** One judgment: the bound rule, its inputs, every test outcome and every site's witnesses. */
+export class RuleJudgment {
+  readonly #judged: Judged;
+  private constructor(token: typeof ruleJudgment, judged: Judged) {
+    if (token !== ruleJudgment) throw new TypeError("use judgeRule to construct a RuleJudgment");
+    this.#judged = judged;
+    Object.freeze(this);
+  }
+  static {
+    makeJudgment = (judged) => new RuleJudgment(ruleJudgment, judged);
+    openJudgment = (value) => {
+      if (typeof value !== "object" || value === null || !(#judged in value)) {
+        throw new TypeError("expected a RuleJudgment from judgeRule");
+      }
+      return (value as RuleJudgment).#judged;
+    };
+  }
+}
+
+/** The outcome of one judgment, fresh on every call. */
+export interface JudgmentFields {
+  readonly disposition: RuleDisposition;
+  /** The first true test, or null when the fallback acts. */
+  readonly winner: number | null;
+  /** Every test's Bool in test order. */
+  readonly tests: boolean[];
+  /** Group entries supplied. */
+  readonly entries: number;
+}
+
+/** One matching site of one test: its Bool and its satisfying group indices in group order. */
+export interface SiteFields {
+  readonly matched: boolean;
+  readonly witnesses: number[];
+}
+
+/**
+ * Judges one ordered pair under a bound rule (docs/alg2/3-30-matching.md, items 5 and 6). The
+ * pair must be a checked {source Ref, target Ref}. The group is a nonempty array of checked Pointer
+ * Values, one per matching authored position across all stores, in strictly increasing position
+ * order. Each entry's ref is the source, its target is Ref(target), its role is nonempty, its
+ * context is None or nonempty Text, and its position is an integer from 0 to MAX_GROUP_POSITION.
+ * More than MAX_GROUP_ENTRIES entries stop before any is read. The whole group is checked before
+ * anything runs; a fault throws TypeError. Then for each test in order, each matching predicate
+ * runs once on every entry, then E runs once. Every test runs. The first true test selects its
+ * disposition, or the fallback acts. One fresh allowance per call of steps, comparison components
+ * and arithmetic units, shared by every predicate run and every E. A stop throws ExecutionLimit
+ * with no judgment. Host errors propagate.
+ */
+export function judgeRule(
+  rule: BoundRule,
+  pair: Value,
+  group: readonly Value[],
+  meter: RuleWork = new RuleWork(),
+  limits: RuleLimits = RULE_LIMITS,
+): RuleJudgment {
+  const bound = openBound(rule);
+  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  const budget = ruleBudget(limits);
+  const xm = RuleWork.expressionMeter(meter);
+  const vm = ExpressionWork.valueMeter(xm);
+  const p = open(pair);
+  if (!typeEqual(vm, PAIR_TY, p.type)) throw new TypeError("the pair must be a {source Ref, target Ref}");
+  const { values, payloads } = readGroup(vm, meter, p.payload as readonly P[], group);
+  const { outcomes, winner, hits } = judge(bound.plan, bound.params, p.payload, payloads, meter, budget);
+  return makeJudgment(Object.freeze({ bound, rule, pair, group: values, outcomes, winner, hits }));
+}
+
+/** Read and check the whole group once. Each entry is read once and kept as the caller's Value. */
+function readGroup(
+  vm: ValueWork,
+  meter: RuleWork,
+  pair: readonly P[],
+  group: unknown,
+): { values: readonly Value[]; payloads: readonly (readonly P[])[] } {
+  if (!Array.isArray(group)) throw new TypeError("the group must be an array of Pointer Values");
+  const count: unknown = group.length;
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new TypeError("invalid array length");
+  if (count > MAX_GROUP_ENTRIES) throw new ExecutionLimit(`a group exceeds ${MAX_GROUP_ENTRIES} entries`);
+  if (count === 0) throw new TypeError("a matching group has at least one entry");
+  const [source, target] = pair as [Uint8Array, Uint8Array];
+  const values: Value[] = [];
+  const payloads: (readonly P[])[] = [];
+  let last = -1;
+  for (let i = 0; i < count; i += 1) {
+    if (!Object.hasOwn(group, i)) throw new TypeError("a group entry is missing");
+    const entry: unknown = group[i];
+    RuleWork.entry(meter);
+    const e = open(entry);
+    if (!typeEqual(vm, POINTER_TY, e.type)) throw new TypeError("a group entry must be a Pointer");
+    const [context, position, ref, role, at] = e.payload as readonly P[];
+    if (element(vm, D_REF, ref!, source) !== 0) throw new TypeError("a group entry is not from the pair's source");
+    const t = at as Tgt;
+    if (t.v !== REF_VARIANT || element(vm, D_REF, t.p, target) !== 0) {
+      throw new TypeError("a group entry does not target Ref(target)");
+    }
+    if (role === "") throw new TypeError("a group entry has an empty role");
+    if (context !== NONE && (context as Some).some === "") throw new TypeError("a group entry has Some empty context");
+    const n = position as Num;
+    if (n.d !== 1n || n.n < 0n || n.n > BigInt(MAX_GROUP_POSITION)) {
+      throw new TypeError(`a group position is not an integer from 0 to ${MAX_GROUP_POSITION}`);
+    }
+    const z = Number(n.n);
+    if (z <= last) throw new TypeError("group positions must strictly increase");
+    last = z;
+    values.push(entry as Value);
+    payloads.push(e.payload as readonly P[]);
+  }
+  return { values: Object.freeze(values), payloads };
+}
+
+/**
+ * The tests of one judgment under the caller's allowances. Each environment borrows the entry's
+ * and the pair's checked payloads. Only actual hits are stored. A later instruction can pass its
+ * own shared budget here.
+ */
+function judge(
+  plan: RulePlan,
+  params: readonly P[],
+  pair: P,
+  entries: readonly (readonly P[])[],
+  meter: RuleWork,
+  budget: RunBudget,
+): { outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[] } {
+  const xm = RuleWork.expressionMeter(meter);
+  const envs: P[] = entries.map((p): P => Object.freeze<P[]>([p, pair]));
+  const outcomes: boolean[] = [];
+  const hits: (readonly number[])[] = [];
+  let winner = -1;
+  for (let t = 0; t < plan.roots.length; t += 1) {
+    const matches: boolean[] = [];
+    for (const predicate of plan.sites[t]!) {
+      const found: number[] = [];
+      for (let i = 0; i < envs.length; i += 1) {
+        RuleWork.run(meter);
+        const env: Env = { row: envs[i], params, locals: [], xm, budget, arithmetic: budget };
+        if (evaluate(env, predicate) === true) {
+          found.push(i);
+          RuleWork.hit(meter);
+        }
+      }
+      RuleWork.sites(meter, 1);
+      hits.push(Object.freeze(found));
+      matches.push(found.length > 0);
+    }
+    RuleWork.test(meter);
+    const env: Env = { row: pair, params, locals: [], xm, budget, arithmetic: budget, matches };
+    const outcome = evaluate(env, plan.roots[t]!) === true;
+    outcomes.push(outcome);
+    if (outcome && winner < 0) winner = t;
+  }
+  return { outcomes: Object.freeze(outcomes), winner, hits: Object.freeze(hits) };
+}
+
+export function inspectJudgment(judgment: RuleJudgment): JudgmentFields {
+  const j = openJudgment(judgment);
+  return {
+    disposition: j.winner < 0 ? j.bound.plan.fallback : j.bound.plan.dispositions[j.winner]!,
+    winner: j.winner < 0 ? null : j.winner,
+    tests: [...j.outcomes],
+    entries: j.group.length,
+  };
+}
+
+/** One test's Bool, without reading any other test. */
+export function judgmentTest(judgment: RuleJudgment, test: number): boolean {
+  return at(openJudgment(judgment).outcomes, test);
+}
+
+/** One site's Bool and witnesses, by test and zero-based matching form in tree order. */
+export function judgmentSite(judgment: RuleJudgment, test: number, site: number): SiteFields {
+  const j = openJudgment(judgment);
+  const plan = j.bound.plan;
+  const own = at(plan.sites, test);
+  at(own, site);
+  const found = j.hits[plan.base[test]! + site]!;
+  return { matched: found.length > 0, witnesses: [...found] };
+}
+
+/** The supplied Pointer Value at one group index, hit or miss. */
+export function judgmentEntry(judgment: RuleJudgment, index: number): Value {
+  return at(openJudgment(judgment).group, index);
+}
+
+/** The supplied pair Value. */
+export function judgmentPair(judgment: RuleJudgment): Value {
+  return openJudgment(judgment).pair;
+}
+
+/** The bound rule this judgment used: its plan and, through ruleParameter, its Values. */
+export function judgmentRule(judgment: RuleJudgment): BoundRule {
+  return openJudgment(judgment).rule;
 }
