@@ -7,47 +7,31 @@
 // is a local index of those decisions. It establishes neither authority nor completeness and no
 // host function is a rule of the language. No store, hash or proof is consulted here.
 //
-// The meter, D's handle and exact schema and the callable are checked before any lookup, even on
-// an empty D. Starting with D in Set order, each reached Ref is looked up exactly once, leaves
-// included, with one argument, a fresh 32-octet copy, and no receiver. A reply is an array of
-// {source, disposition} records, empty when nothing corrects the target, or null for a missing
-// group. Its length is read once and charged against the call's 65,536-pair ceiling before any
-// entry; then each own entry once in order, its source once and copied by its actual extent
-// before its disposition is read once. A disposition is exactly the Text ignore, dispute or
-// suppress, or null for a missing decision. dispute and suppress admit the edge and reach the
-// source, even an already reached one; ignore is recorded and never followed. The first missing
-// group or decision returns incomplete at once: an omission anywhere reached outranks a cycle.
-// No other group is ever read.
+// Check D's handle, the meter, D's exact schema and the lookup even on empty D. Ask once
+// per reached Ref, including leaves, with one fresh 32-octet copy and no receiver. Each group
+// contains one record per source. An empty group is complete. A null group or null disposition
+// returns incomplete immediately, before checking for an admitted cycle.
 //
-// On complete input every reached vertex is judged once, admitted sources before their targets.
-// An admitted cycle anywhere reached, a self-loop or disputes alone included, gives cycle. A
-// target stands iff no standing source suppresses it; an admitted pair is effective iff its
-// source stands; an ignore is never effective. Then the three output sizes are checked against
-// 65,536 expanded nodes each, 4 + 2S, 8 + 4V + E and 7 + 5P, before any is built.
+// The traversal follows disputes and suppressions. It records ignored pairs without following
+// them. On a complete acyclic graph, an admitted pair acts iff its source stands, and a target
+// stands iff it has no effective suppressor. Judge sources before their targets.
 //
-// A passed run is opaque. It exposes D, survivors Set({ref Ref}) of the standing members of D,
-// causes Set({disputes Set(Ref), suppressors Set(Ref), target Ref}) with a row for every reached
-// target, and decisions Set({disposition Text, effective Bool, source Ref, target Ref}) with a row
-// for every pair, ignores included. By causes row: the target, its standing, the decisions row of
-// each element of each cause set in element order, and every decisions row at that target in
-// ascending order. By decisions row: the four fields and the causes row of its source, or null if
-// the source was never reached. Each access is direct: no relation is scanned.
+// The opaque run retains D, survivors, causes, decisions and links in the actual Set orders.
+// Every reached target has a causes row. Its links include decisions without effect. Each
+// decision links back to its source if reached, even when that pair alone would not reach it.
+// Inspection copies only the requested fields and lists.
 //
-// Misuse throws TypeError: a forged D, meter or wrong schema, a non-callable lookup, an undefined
-// or non-array reply, a hole or inherited entry, a non-record entry, a source that is not a
-// 32-octet Uint8Array, an unknown disposition, and a duplicate source in one group even with equal
-// decisions. A bad inspection position throws RangeError. A local limit throws ExecutionLimit with
-// no result. Host exceptions propagate unchanged. Every limit is local to one call.
+// Malformed inputs throw TypeError. Each group must have own entries, read once in order.
+// Copy each source by actual extent before reading its disposition. Host exceptions propagate.
+// Bad inspection positions throw RangeError. ExecutionLimit stops a call above 65,536 pairs
+// or 65,536 expanded nodes in any one output. The group length is charged before entry reads.
+// Output limits follow completeness and cycle checks.
 //
-// Work. Before the ordered outputs, work and space are linear in reached Refs and supplied pairs
-// with expected constant-time Map lookups on 32-unit string keys. The meter counts calls,
-// candidates, lookups, pairs, admitted edges, reached Refs, vertices judged, edge visits during
-// judgment (at most two per admitted edge), effective pairs, refusals, sort comparisons, the
-// output nodes and the retained links. The sorts take O(N log(N + 1)) element comparisons for N
-// vertices plus pairs, also charged on the ValueWork with their components. Linking is one indexed
-// pass over the ordered rows. Copies outside the counters: one 32-octet copy per D element, per
-// lookup argument (temporary) and per supplied source; one 32-unit key per reached Ref and per pair
-// (temporary), and the index arrays of the sorts and adjacency lists (temporary, linear).
+// With fixed-width Ref keys and expected constant-time indexing, traversal and judgment use
+// linear work and space. The checked Value constructor copies Refs and orders each set. Its
+// comparisons include adjacent checks for duplicates. The link pass inspects causes and
+// decisions once. Temporary copies outside the meter include D's Refs, lookup arguments,
+// supplied sources, the two inspected relations, adjacency arrays and 32- or 64-unit index keys.
 
 import { isValue, type Value } from "./value.ts";
 import { DISPOSITIONS, LIMITS, runStanding, StandingWork, type GroupLookup, type Judged } from "./internal/standing.ts";

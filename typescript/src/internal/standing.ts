@@ -3,7 +3,9 @@
 // can pass smaller private limits to exercise the same checks.
 import { isUint8Array } from "node:util/types";
 import { ExecutionLimit } from "../restricted.ts";
-import { buildStanding, PAIR_DISPOSITIONS as DISPOSITIONS, MAX_NODES, seedRefs, type StandingOutputs, type Value } from "../value.ts";
+import {
+  inspectValue, makeValue, MAX_NODES, seedRefs, type Value, type ValueInput, type ValueType, ValueWork,
+} from "../value.ts";
 import { StandingWork } from "./standing-work.ts";
 
 /** Inclusive limits of one call. A private execution policy of this witness, not a wire rule. */
@@ -26,7 +28,12 @@ export interface DecidedPair {
 export type GroupLookup = (target: Uint8Array) => readonly DecidedPair[] | null;
 
 /** Everything a passed run retains beside its inputs. */
-export interface Judged extends StandingOutputs {
+export interface Judged {
+  readonly survivors: Value;
+  readonly causes: Value;
+  readonly decisions: Value;
+  readonly causeOrder: Uint32Array;
+  readonly decisionOrder: Uint32Array;
   readonly candidates: Value;
   readonly refs: readonly Uint8Array[];
   readonly standing: Uint8Array;
@@ -45,14 +52,13 @@ export type RunStandingResult =
   | { readonly ok: true; readonly judged: Judged }
   | { readonly ok: false; readonly reason: "incomplete" | "cycle" };
 
-const CODE: Readonly<Record<string, number>> = Object.freeze(Object.assign(Object.create(null),
-  { dispute: 0, ignore: 1, suppress: 2 }));
+const DISPOSITIONS = Object.freeze(["dispute", "ignore", "suppress"] as const);
 const IGNORE = 1;
 const SUPPRESS = 2;
 
 /** A fixed-width key: one UTF-16 unit per octet, so equal Refs give equal strings. */
 function keyOf(ref: Uint8Array): string {
-  return String.fromCharCode.apply(null, ref as unknown as number[]);
+  return String.fromCharCode(...ref);
 }
 
 /** A private copy of a caller's 32-octet view, by its actual extent, taken once. */
@@ -76,6 +82,11 @@ export function runStanding(candidates: Value, lookup: GroupLookup, meter: Stand
   const vw = StandingWork.valueMeter(meter);
   const seeds = seedRefs(candidates, vw); // the handle, then the exact schema Set({ref Ref})
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
+  const { pairs, nodes } = limits;
+  if (!Number.isSafeInteger(pairs) || pairs < 0 || pairs > LIMITS.pairs ||
+      !Number.isSafeInteger(nodes) || nodes < 0 || nodes > LIMITS.nodes) {
+    throw new TypeError("private limits can only be lowered");
+  }
   StandingWork.call(meter);
 
   // Reached vertices in visit order; D first, in Set order.
@@ -92,7 +103,7 @@ export function runStanding(candidates: Value, lookup: GroupLookup, meter: Stand
   const pairKey: string[] = [];
   const pairCode: number[] = [];
   const seenAt = new Map<string, number>(); // source key → last target vertex holding it
-  let remaining = limits.pairs;
+  let remaining = pairs;
 
   for (let t = 0; t < refs.length; t += 1) {
     StandingWork.lookup(meter);
@@ -106,21 +117,21 @@ export function runStanding(candidates: Value, lookup: GroupLookup, meter: Stand
     if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 0xffff_ffff) {
       throw new TypeError("invalid array length");
     }
-    if (count > remaining) throw new ExecutionLimit(`a call supplies more than ${limits.pairs} pairs`);
+    if (count > remaining) throw new ExecutionLimit(`a call supplies more than ${pairs} pairs`);
     remaining -= count;
     StandingWork.pairs(meter, count);
     for (let i = 0; i < count; i += 1) {
       if (!Object.hasOwn(reply, i)) throw new TypeError("a group entry is missing");
       const entry: unknown = reply[i];
-      if (typeof entry !== "object" || entry === null) throw new TypeError("a group entry must be a record");
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new TypeError("a group entry must be a record");
       const source = copyRef((entry as { source: unknown }).source);
       const disposition: unknown = (entry as { disposition: unknown }).disposition;
       if (disposition === null) {
         StandingWork.refuse(meter);
         return { ok: false, reason: "incomplete" };
       }
-      const code = typeof disposition === "string" ? CODE[disposition] : undefined;
-      if (code === undefined) throw new TypeError("a disposition is ignore, dispute or suppress");
+      const code = DISPOSITIONS.findIndex((d) => d === disposition);
+      if (code < 0) throw new TypeError("a disposition is ignore, dispute or suppress");
       const key = keyOf(source);
       if (seenAt.get(key) === t) throw new TypeError("a source occurs at most once in a group");
       seenAt.set(key, t);
@@ -208,26 +219,90 @@ export function runStanding(candidates: Value, lookup: GroupLookup, meter: Stand
   }
   for (let x = 0; x < v; x += 1) effStarts[x + 1]! += effStarts[x]!;
   const e = effStarts[v]!;
+  StandingWork.effective(meter, e);
+
+  // All three sizes are known before building any result. Each group has at most
+  // one decision per source, so canonicalization cannot collapse a row or a cause.
+  let survivorsCount = 0;
+  for (let x = 0; x < seeds.length; x++) survivorsCount += standing[x]!;
+  const sizes = [4 + 2 * survivorsCount, 8 + 4 * v + e, 7 + 5 * p] as const;
+  if (sizes.some((n) => n > nodes)) throw new ExecutionLimit(`a standing output exceeds ${nodes} expanded nodes`);
+
+  // Use the ordinary checked constructor for every result. Its payloads never
+  // alias the graph arrays that the internal runner returns for linking.
+  const before = ValueWork.comparisonCount(vw);
+  const survivors = relation(vw, [["ref", REF]],
+    seeds.filter((_, x) => standing[x] === 1).map((r) => [["ref", ref(r)]]));
+  const disputes: ValueInput[][] = Array.from({ length: v }, () => []);
+  const suppressors: ValueInput[][] = Array.from({ length: v }, () => []);
+  const byPair = new Map<string, number>();
+  const decisionRows: ValueInput[] = [];
+  for (let x = 0; x < p; x++) {
+    const t = pairTarget[x]!;
+    const source = ref(pairSource[x]!);
+    const active = pairEffective[x] === 1;
+    const code = pairCode[x]!;
+    if (active) (code === SUPPRESS ? suppressors : disputes)[t]!.push(source);
+    byPair.set(pairKey[x]! + keyOf(refs[t]!), x);
+    decisionRows.push([
+      ["disposition", { kind: "text", value: DISPOSITIONS[code]! }],
+      ["effective", { kind: "bool", value: active }],
+      ["source", source], ["target", ref(refs[t]!)],
+    ]);
+  }
+  const causes = relation(vw, [["disputes", REF_SET], ["suppressors", REF_SET], ["target", REF]],
+    refs.map((r, x) => [["disputes", disputes[x]!], ["suppressors", suppressors[x]!], ["target", ref(r)]]));
+  const decisions = relation(vw, [
+    ["disposition", { kind: "text" }], ["effective", { kind: "bool" }], ["source", REF], ["target", REF],
+  ], decisionRows);
+  StandingWork.sortComparisons(meter, ValueWork.comparisonCount(vw) - before);
+  StandingWork.nodes(meter, ...sizes);
+
+  // Recover the actual Set order once. For a fixed target, disposition and
+  // effective flag, decisions are already in the element order of the cause set.
+  const causeOrder = rowOrder(causes, v, (r) => index.get(refKey(r, 2)));
+  const decisionOrder = rowOrder(decisions, p, (r) => byPair.get(refKey(r, 2) + refKey(r, 3)));
   const effective = new Uint32Array(e);
   const supFill = effStarts.slice(0, v);
   const disFill = new Uint32Array(v);
-  for (let x = 0; x < v; x += 1) disFill[x] = effStarts[x]! + split[x]!;
-  for (let x = 0; x < p; x += 1) {
+  for (let x = 0; x < v; x++) disFill[x] = effStarts[x]! + split[x]!;
+  for (const x of decisionOrder) {
     if (pairEffective[x] !== 1) continue;
     const t = pairTarget[x]!;
-    if (pairCode[x] === SUPPRESS) effective[supFill[t]!++] = x;
-    else effective[disFill[t]!++] = x;
+    const fill = pairCode[x] === SUPPRESS ? supFill : disFill;
+    effective[fill[t]!++] = x;
   }
-  StandingWork.effective(meter, e);
-
-  const graph = {
+  return { ok: true, judged: {
     candidates, refs, standing, pairTarget: Uint32Array.from(pairTarget), pairSource,
     pairDisposition: Uint8Array.from(pairCode), pairEffective, effStarts, split, effective,
-  };
-  const built = buildStanding(graph, limits.nodes, vw);
-  StandingWork.sortComparisons(meter, built.comparisons);
-  StandingWork.nodes(meter, built.nodes.survivors, built.nodes.causes, built.nodes.decisions);
-  return { ok: true, judged: { ...graph, ...built, pairSourceVertex } };
+    survivors, causes, decisions, causeOrder, decisionOrder, pairSourceVertex,
+  } };
+}
+
+const REF = { kind: "ref" } as const;
+const REF_SET = { kind: "set", of: REF } as const;
+const ref = (address: Uint8Array) => ({ kind: "ref", address } as const);
+
+function relation(meter: ValueWork, fields: [string, ValueType][], rows: ValueInput[]): Value {
+  const result = makeValue({ kind: "set", of: { kind: "record", fields } }, rows, meter);
+  if (!result.ok) throw new Error("invalid standing relation");
+  return result.value;
+}
+
+type Row = readonly (readonly [string, ValueInput])[];
+
+function refKey(row: Row, field: number): string {
+  return keyOf((row[field]![1] as { address: Uint8Array }).address);
+}
+
+function rowOrder(value: Value, count: number, find: (row: Row) => number | undefined): Uint32Array {
+  const rows = inspectValue(value).value as readonly Row[];
+  if (rows.length !== count) throw new Error("standing rows unexpectedly coalesced");
+  return Uint32Array.from(rows, (row) => {
+    const at = find(row);
+    if (at === undefined) throw new Error("standing row missing from the graph");
+    return at;
+  });
 }
 
 export { DISPOSITIONS, StandingWork };

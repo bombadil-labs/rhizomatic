@@ -633,6 +633,33 @@ describe("reads and ownership", () => {
     assert.equal(hex(standingTarget(run, 0).target), L("n"));
   });
 
+  test("the internal runner cannot expose writable storage of a checked relation", () => {
+    const result = runStanding(dOf(L("d")), keyed(letters({ d: [["n", "suppress"]], n: [] })).lookup, new StandingWork(), LIMITS);
+    assert.ok(result.ok);
+    const j = result.judged;
+    const relations = [j.survivors, j.causes, j.decisions];
+    const before = relations.map(bytesOf);
+    for (const bytes of [...j.refs, ...j.pairSource]) bytes.fill(0);
+    assert.deepEqual(relations.map(bytesOf), before);
+  });
+
+  test("private ceilings can only be lowered and are fixed before lookup", () => {
+    const d = dOf(L("d"));
+    const never = () => assert.fail("invalid limits must stop before lookup");
+    for (const field of ["pairs", "nodes"] as const) {
+      for (const n of [LIMITS[field] + 1, NaN, -1, 0.5]) {
+        assert.throws(() => runStanding(d, never, new StandingWork(), { ...LIMITS, [field]: n }), TypeError);
+      }
+    }
+    const limits = { ...LIMITS, nodes: 11 };
+    assert.throws(() => runStanding(d, () => { limits.nodes = 12; return []; }, new StandingWork(), limits), ExecutionLimit);
+  });
+
+  test("the value meter must have its private state", () => {
+    assert.throws(() => new StandingWork(Object.create(ValueWork.prototype)), TypeError);
+    assert.throws(() => new StandingWork(new Proxy(new ValueWork(), {})), TypeError);
+  });
+
   test("inspection returns fresh copies", () => {
     const run = ok(standing(dOf(L("d")), keyed(letters({ d: [["n", "suppress"]], n: [] })).lookup));
     const t = standingTarget(run, 1);
@@ -692,6 +719,7 @@ describe("reads and ownership", () => {
     assert.throws(at([{ source: longer, disposition: "ignore" }]), TypeError, "the actual extent decides");
     assert.throws(at([null]), TypeError);
     assert.throws(at([1]), TypeError);
+    assert.throws(at([Object.assign([], { source: n(), disposition: "ignore" })]), TypeError);
     // A duplicate source in one group throws even with equal decisions.
     assert.throws(at([{ source: n(), disposition: "ignore" }, { source: n(), disposition: "ignore" }]), TypeError);
     assert.throws(at([{ source: n(), disposition: "suppress" }, { source: n(), disposition: "dispute" }]), TypeError);
@@ -883,7 +911,8 @@ describe("work and bounds", () => {
     const meter = new StandingWork(values);
     ok(standing(dOf(L("d"), L("e"), L("f")), keyed(letters(FORK)).lookup, meter));
     assert.equal(meter.values, values);
-    assert.ok(values.comparisons >= meter.sortComparisons && meter.sortComparisons > 0);
+    assert.ok(values.comparisons === meter.sortComparisons && meter.sortComparisons > 0);
+    assert.equal(values.typeNodes + values.valueNodes, 6 + 47 + 62);
   });
 });
 
@@ -983,6 +1012,16 @@ describe("named faults", () => {
     const run = ok(small(["e", "f"], { e: [["n", "suppress"]], f: [["n", "ignore"]], n: [] }).result);
     // Causes: f, n (empty), e {n}. Decisions: n → f ignore (0), n → e suppress (1); both sources are row 1.
     assert.deepEqual([standingDecision(run, 0).sourceRow, standingDecision(run, 1).sourceRow], [1, 1]);
+  });
+
+  test("a later path reaches the source of an earlier ignore", () => {
+    const run = ok(small(["d"], {
+      d: [["n", "ignore"], ["x", "dispute"]], x: [["n", "suppress"]], n: [],
+    }).result);
+    // n suppresses x, so the dispute at d has no effect. Empty cause rows d,n precede x.
+    assert.deepEqual(standingTarget(run, 0).decisions, [0, 1]);
+    assert.equal(standingDecision(run, 1).sourceRow, 1);
+    assert.equal(standingDecision(run, 0).sourceRow, 2);
   });
 
   test("fault: conflate a missing leaf with an empty group", () => {

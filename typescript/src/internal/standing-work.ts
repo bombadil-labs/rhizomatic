@@ -1,8 +1,7 @@
 // Counts for the standing step over decided pairs (docs/alg2/3-28-standing.md). The traversal
-// and judgment are in ./standing.ts, the three output Sets in ../value.ts and the run in
+// and judgment are in ./standing.ts, the three output Sets use makeValue and the run in
 // ../standing.ts. Only those write these counts; no decision reads them. Construction work of
 // the output Values (comparisons, components and type checks) stays on the ValueWork.
-// ../value.ts does not import this module: its builder returns its comparison count instead.
 import { ValueWork } from "../value.ts";
 
 export class StandingWork {
@@ -28,7 +27,7 @@ export class StandingWork {
 
   /** The ValueWork receives the schema check of D and the construction of the three outputs. */
   constructor(values: ValueWork = new ValueWork()) {
-    if (!(values instanceof ValueWork)) throw new TypeError("a StandingWork needs a ValueWork");
+    ValueWork.budget(values); // reject lookalikes and proxies before keeping the meter
     this.#values = values;
   }
 
@@ -40,7 +39,7 @@ export class StandingWork {
   get candidates() { return this.#candidates; }
   /** Calls of the caller's lookup: one per reached Ref, leaves included. */
   get lookups() { return this.#lookups; }
-  /** Decided pairs read from the groups, ignores included: the charge against the pair ceiling. */
+  /** Reserved group entries, including any left unread after a missing decision. */
   get pairs() { return this.#pairs; }
   /** Pairs with dispute or suppress: the admitted edges. */
   get admitted() { return this.#admitted; }
@@ -57,7 +56,7 @@ export class StandingWork {
   get effective() { return this.#effective; }
   /** Calls that returned incomplete or cycle. */
   get refusals() { return this.#refusals; }
-  /** Element comparisons ordering the three outputs and the elements of each cause set. */
+  /** Element comparisons ordering and deduplicating the three outputs and nested cause sets. */
   get sortComparisons() { return this.#sortComparisons; }
   /** Expanded nodes of the survivors Set: 4 + 2S. */
   get survivorNodes() { return this.#survivorNodes; }
