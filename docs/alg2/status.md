@@ -4493,3 +4493,57 @@ orders. A different source permitted the miss. Fable ran
 197 existing tests on Node 24.14.0. The probe copied
 values. Sharing, work counts, inspection and mutation
 sensitivity remain for the build and its review.
+
+## 3.33 · Endpoint evidence from strict reads landed
+
+[PR #325](https://github.com/bombadil-labs/rhizomatic/pull/325)
+landed at `71c0c66f`. Tree `31dd49a3` matches the
+[green head](https://github.com/bombadil-labs/rhizomatic/actions/runs/49975955583)
+`dba389ae` against `ab9b973a`. A field use identifies its
+own read and key even when all stores answered empty.
+At A, removing a copy of P moves a link. Removing P2
+removes a row. Only removing C loses J and shortens A → B
+from 614 to 580 octets.
+
+- Opus 5.5 implemented the projections, pair assembly
+  and links. All 18 named faults were caught at
+  `f251d4a8`, five by exceptions.
+- Astra reproduced three faults in direct helper calls.
+  Reading a changing boundary twice could move B's header
+  to X. A changing projection could give two signer sets
+  for a self-pair. A key count of 1,025 reached a getter.
+  Read each boundary and shared projection once and check
+  the bound first. The sealed path had stable inputs.
+  All eight focused mutations failed on 24.14.0, seven
+  by assertion and one by TypeError.
+- Astra checked all 512 proof distributions again with
+  the new helpers. A set model and the hand encoder
+  agreed on 2,304 proof contributions and 12,288 pair
+  encodings and use lists across all sixteen selections.
+- Fable 5.2 alone reviewed the head in fresh context
+  and recommended merge. A separate model agreed on 844
+  pair attempts and 138 row links across 62 scenarios.
+  It used the shared receipt and observation fixtures.
+  Of 26 mutants on 24.14.0, only dropping the pair size
+  guard survived. Genuine fixed reads cannot reach it.
+  On a direct call a supplied set of 33,000 signers fits
+  once and stops when used twice. Protect that guard at
+  a small scale and document the temporary arrays and
+  type checks when next changing that helper.
+- Astra and Fable checked types, all 2,559 private tests
+  and the 101 unchanged claims on Node 24.0.0 and 24.14.0.
+  No peak heap measurement. Opus and Fable share a model
+  family.
+
+**Order after 3.33.** The two paths now meet. The 3.31
+loop can skip grouping a visit blocked by a failed
+incoming request. With endpoint selections even that
+visit can expose a pair and require a proof request
+that finds a conflict. Conversely the 3.23 strict
+assembler checks omissions before returning a read.
+Calling it during exploration could prune a valid path.
+Use the checked rows to form each complete input, keep
+the component links and defer the joint verdict until
+closure. Test this with the existing rule evaluator
+before adding source pointers or earlier relations.
+Keep the Unit 3 exit unchanged.

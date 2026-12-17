@@ -1,6 +1,6 @@
 # 3.33 · Which rows gave the rule its inputs?
 
-**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #325](https://github.com/bombadil-labs/rhizomatic/pull/325) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can a reader distinguish losing
 a copy from losing a proof or a signer, trace an absent
 header to every completed miss and tell which evidence
