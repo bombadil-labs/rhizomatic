@@ -34,6 +34,7 @@ import {
   MAX_RULE_TESTS,
   RULE_LIMITS,
   RuleJudgment,
+  rulePair,
   ruleParameter,
   ruleTest,
   RuleWork,
@@ -406,17 +407,19 @@ describe("the pair inside and outside predicates", () => {
     assert.deepEqual(inspectJudgment(j).tests, [true, true]);
     assert.deepEqual(judgmentSite(j, 0, 0).witnesses, [2]);
   });
-  test("a constructed sourceHeader field is ordinary; selections on the pair are deferred", () => {
+  test("a constructed sourceHeader field is ordinary; a selection on the pair widens it (3.32)", () => {
     const constructed = field(["record", [["sourceHeader", lit(TRUE)]]], "sourceHeader");
     assert.deepEqual(inspectJudgment(judgeRule(bind(plan(one(constructed))), BF, groupBF)).tests, [true]);
+    assert.deepEqual(rulePair(plan(one(constructed))).endpoints, []);
     for (const name of ["sourceHeader", "targetHeader", "sourceSigners", "targetSigners"]) {
-      assert.throws(() => checkRule(one(eq(field(row, name), field(row, name))), []), Unimplemented);
-      assert.throws(() => checkRule(one(M(eq(field(PAIR, name), field(PAIR, name)))), []), Unimplemented);
+      // docs/alg2/3-32-endpoints.md replaces 3.30's deferral: each shape adds exactly its field.
+      assert.deepEqual(rulePair(plan(one(eq(field(row, name), field(row, name))))).endpoints, [name]);
+      assert.deepEqual(rulePair(plan(one(M(eq(field(PAIR, name), field(PAIR, name)))))).endpoints, [name]);
       // A pointer field, a parameter of the pair type and a constructed record add no endpoint.
       invalid(one(M(eq(field(P, name), field(P, name)))));
       invalid(one(eq(field(param("x"), name), field(param("x"), name))), [["x", "value", pairTy]]);
     }
-    // An earlier type fault hides a later endpoint selection.
+    // A type fault elsewhere is still invalid-program, now after the selection was resolved.
     invalid(one(and(eq(lit(TRUE), lit(n(1))), eq(field(row, "sourceHeader"), lit(TRUE)))));
   });
 });
@@ -479,7 +482,7 @@ describe("gaps, scope and skipped branches (§§5 and 12)", () => {
     assert.deepEqual(sites(j, 0, 2), [[2], [2]]);
   });
   test("program-bytes binder scope: disjoint h in two tests passes, nested h in a predicate does not", () => {
-    // The endpoint fields are deferred here, so a header case uses an Option(Text) parameter.
+    // An Option(Text) parameter stands in for a header here; test/endpoints.test.ts uses the real fields.
     const params: ParameterDeclaration[] = [["header", "value", option(text)]];
     invalid(one(caseOf(param("header"), lit(FALSE), "h", M(caseOf(param("header"), lit(FALSE), "h", lit(TRUE))))), params);
     plan([[[caseOf(param("header"), lit(FALSE), "h", lit(TRUE)), "ignore"], [caseOf(param("header"), lit(FALSE), "h", lit(TRUE)), "ignore"]], "dispute"], params);

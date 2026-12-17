@@ -1986,6 +1986,9 @@ class Compile {
   inPredicate = false;
   /** The option binders active outside the current predicate: not readable there, and reserved. */
   reserved: readonly string[] = [];
+  /** In a correction rule, the current row of a matching predicate: {p Pointer, pair} with the
+   * rule's resolved pair type (docs/alg2/3-32-endpoints.md). */
+  env: Ty | undefined = undefined;
   readonly path = new Set<object>();
   readonly b: Build;
   readonly xm: ExpressionWork;
@@ -2058,15 +2061,21 @@ function isReserved(c: Compile, name: string): boolean {
   return false;
 }
 
-/** The four endpoint fields of 11 §4. A rule here has the fixed pair type {source, target}. */
-const ENDPOINTS: readonly string[] = ["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"];
+/** The four endpoint fields of 11 §4 in Text order, with weights 1, 2, 4 and 8. */
+const ENDPOINTS: readonly string[] = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"]);
 
-/** Whether a checked operand is the pair of a rule: the current row of a test, or the pair field
- * of the current row inside a matching predicate. A constructed record or a parameter never is. */
-function isPair(c: Compile, of: Node): boolean {
-  if (c.sites === undefined) return false;
-  if (!c.inPredicate) return of.op === X_ROW;
-  return of.op === X_FIELD && of.at === ENV_PAIR && of.kids[0]!.op === X_ROW;
+// A type a rule's resolution pass already read and checked, with its declaration nodes charged
+// (docs/alg2/3-32-endpoints.md). Only that pass makes one, so ordinary syntax never holds one.
+class CheckedTypeInput {
+  readonly #ty: Ty;
+  constructor(ty: Ty) {
+    this.#ty = ty;
+    Object.freeze(this);
+  }
+  /** The checked type, or undefined for anything else. A brand check calls no host code. */
+  static of(x: unknown): Ty | undefined {
+    return typeof x === "object" && x !== null && #ty in x ? x.#ty : undefined;
+  }
 }
 
 function compile(c: Compile, syntax: unknown, level: number): Node {
@@ -2153,10 +2162,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const of = compile(c, syntax[1], level + 1);
       const selector: unknown = syntax[2];
-      // An explicit endpoint selection on the pair widens its type (11 §4). That waits.
-      if (typeof selector === "string" && ENDPOINTS.includes(selector) && isPair(c, of)) {
-        throw new Unimplemented(`the ${selector} endpoint of a correction pair is not implemented`);
-      }
+      // In a rule an endpoint selection on the pair was resolved before typing (11 §4).
       const ty = of.ty;
       let at: number;
       let fieldTy: Ty;
@@ -2245,10 +2251,15 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "none": {
       arity(2);
-      // The supplied type shares the allowance of the row type and the declarations.
-      const before = c.b.remaining;
-      const of = checkType(c.b, syntax[1], 1);
-      ExpressionWork.declarationNodes(c.xm, before - c.b.remaining);
+      // The supplied type shares the allowance of the row type and the declarations. A rule's
+      // resolution pass has already read, checked and charged it.
+      const input: unknown = syntax[1];
+      let of = CheckedTypeInput.of(input);
+      if (of === undefined) {
+        const before = c.b.remaining;
+        of = checkType(c.b, input, 1);
+        ExpressionWork.declarationNodes(c.xm, before - c.b.remaining);
+      }
       result = constructed(c, optionOf(of), [], X_NONE);
       break;
     }
@@ -2316,7 +2327,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       const outer = { row: c.row, binders: c.binders, types: c.binderTypes };
       c.inPredicate = true;
       c.reserved = outer.binders;
-      c.row = ENV_TY;
+      c.row = c.env;
       c.binders = [];
       c.binderTypes = [];
       const predicate = compile(c, syntax[1], level + 1);
@@ -5433,11 +5444,15 @@ export function buildPointerUnion(empty: Value, responses: readonly Value[], met
 
 // ---------------------------------------------------------------------------------------------
 // One correction rule on a supplied matching group: spec/alg2/08-discovery.md §§3–4, 11 §4 and
-// 10 §2 under docs/alg2/3-30-matching.md.
+// 10 §2 under docs/alg2/3-30-matching.md, and on supplied headers and signer sets under
+// docs/alg2/3-32-endpoints.md.
 //
-// checkRule checks [tests, fallback] once against parameter declarations, with no data. Each test
-// E is a Bool on the pair record {source Ref, target Ref}, and may use ["matching", predicate]
-// wherever a Bool can occur. A predicate is a Bool on {p Pointer, pair Pair}. bindRule binds the
+// checkRule checks [tests, fallback] once against parameter declarations, with no data. It first
+// resolves the pair type of the whole rule from explicit endpoint selections: source and target,
+// plus each of sourceHeader, sourceSigners, targetHeader and targetSigners that some test or
+// predicate selects directly on the pair. Each test E is a Bool on that pair record, and may use
+// ["matching", predicate] wherever a Bool can occur. A predicate is a Bool on {p Pointer, pair}.
+// bindRule binds the
 // checked plan to checked Values once. judgeRule takes the bound rule, a pair and the complete
 // matching group of one ordered pair, checks the whole group, then runs every test in order. Before
 // a test runs, each of its matching predicates runs once on every group entry, in tree order, and
@@ -5454,12 +5469,60 @@ export const MAX_GROUP_ENTRIES = MAX_POINTERS;
 /** The largest authored position: one below the local body ceiling of 65,536 pointers. */
 export const MAX_GROUP_POSITION = MAX_POINTERS - 1;
 
-/** The pair record of a rule here: {source Ref, target Ref}. */
+/** The pair record of an endpoint-free rule: {source Ref, target Ref}. */
 const PAIR_TY = recordTy(["source", "target"], [D_REF, D_REF]);
-/** The current row inside a matching predicate: {p Pointer, pair Pair}, in name order. */
-const ENV_TY = recordTy(["p", "pair"], [POINTER_TY, PAIR_TY]);
-/** Payload position of the pair field in ENV_TY. */
-const ENV_PAIR = 1;
+/** The Header record of 04 §2, fields in Text order. */
+const HEADER_TY = recordTy(
+  ["author", "authored", "generation", "lower", "profile", "ref", "upper"],
+  [SCALARS[7]!, optionOf(TIME), NUMBER, optionOf(TIME), D_TEXT, D_REF, optionOf(TIME)],
+);
+/** Payload position of ref in a Header. */
+const HEADER_REF = 5;
+const ENDPOINT_TYPES: readonly Ty[] = Object.freeze([
+  optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }), optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }),
+]);
+
+/** The fixed shape of one of the sixteen pair types (11 §4): its record, the matching predicate's
+ * current row {p Pointer, pair}, the selected endpoint names in field order and payload positions. */
+interface PairShape {
+  /** Endpoint weights summed: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
+  readonly mask: number;
+  readonly ty: Ty;
+  readonly env: Ty;
+  readonly endpoints: readonly string[];
+  /** Payload positions of target, sourceHeader and targetHeader, or -1 for an absent header. */
+  readonly target: number;
+  readonly sourceHeader: number;
+  readonly targetHeader: number;
+}
+
+/** The sixteen pair shapes, each built once. Field order is Text order: source, sourceHeader,
+ * sourceSigners, target, targetHeader, targetSigners. Internal: no declaration allowance. */
+const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 }, (_, mask): PairShape => {
+  const names: string[] = ["source"];
+  const types: Ty[] = [D_REF];
+  const endpoints: string[] = [];
+  let target = -1;
+  let sourceHeader = -1;
+  let targetHeader = -1;
+  for (let e = 0; e < 4; e += 1) {
+    if (e === 2) {
+      target = names.length;
+      names.push("target");
+      types.push(D_REF);
+    }
+    if ((mask & (1 << e)) === 0) continue;
+    if (e === 0) sourceHeader = names.length;
+    if (e === 2) targetHeader = names.length;
+    names.push(ENDPOINTS[e]!);
+    types.push(ENDPOINT_TYPES[e]!);
+    endpoints.push(ENDPOINTS[e]!);
+  }
+  const ty = mask === 0 ? PAIR_TY : recordTy(names, types);
+  return Object.freeze({
+    mask, ty, env: recordTy(["p", "pair"], [POINTER_TY, ty]), endpoints: Object.freeze(endpoints), target, sourceHeader, targetHeader,
+  });
+}));
 
 /**
  * Counts for one phase of rule work, alongside the expression counts of `expressions`, which a
@@ -5473,6 +5536,8 @@ export class RuleWork {
   #entries = 0;
   #runs = 0;
   #hits = 0;
+  #resolved = 0;
+  #headers = 0;
 
   constructor(expressions: ExpressionWork = new ExpressionWork()) {
     // Check each private field now, even if a later bind refuses before doing any metered work.
@@ -5494,6 +5559,11 @@ export class RuleWork {
   get predicateRuns() { return this.#runs; }
   /** Satisfying group indices retained, summed over every site. */
   get hits() { return this.#hits; }
+  /** Syntax occurrences read by the resolution pass before typing, each shared input per
+   * appearance (docs/alg2/3-32-endpoints.md). Typing counts its own checked occurrences. */
+  get resolved() { return this.#resolved; }
+  /** Present headers of a supplied pair checked against their own endpoint while validating. */
+  get headers() { return this.#headers; }
 
   toJSON() {
     return {
@@ -5502,6 +5572,8 @@ export class RuleWork {
       entries: this.#entries,
       predicateRuns: this.#runs,
       hits: this.#hits,
+      resolved: this.#resolved,
+      headers: this.#headers,
       expressions: this.#expressions.toJSON(),
     };
   }
@@ -5512,6 +5584,8 @@ export class RuleWork {
   static entry(m: RuleWork): void { m.#entries++; }
   static run(m: RuleWork): void { m.#runs++; }
   static hit(m: RuleWork): void { m.#hits++; }
+  static resolved(m: RuleWork): void { m.#resolved++; }
+  static header(m: RuleWork): void { m.#headers++; }
 }
 
 export type CheckRuleResult =
@@ -5544,6 +5618,8 @@ interface RulePlan {
   /** The first site of each test in the judgment's flat site array, then the total. */
   readonly base: readonly number[];
   readonly fallback: RuleDisposition;
+  /** The pair type resolved from the whole rule before typing. */
+  readonly shape: PairShape;
 }
 
 const checkedRule = Symbol("checked rule");
@@ -5578,19 +5654,22 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
 }
 
 /**
- * Checks one rule [tests, fallback] (docs/alg2/3-30-matching.md, "Check once, bind, then judge").
- * The declarations come first, as for checkExpression. Then each test [E, disposition] left to
- * right, E before its disposition, then the fallback. E must be Bool on {source Ref, target Ref}.
- * Each matching predicate must be Bool on {p Pointer, pair Pair}. Every arm and every later test is
- * checked. One allowance per rule of MAX_EXPRESSION_OCCURRENCES occurrences, MAX_DECLARATION_NODES
- * declaration nodes and MAX_CHECK_VISITS structural visits; the two row types are internal. A
- * matching form counts one level and its predicate begins at the next level, under
- * MAX_EXPRESSION_LEVELS from each E at one. More than MAX_RULE_TESTS tests stop before any is read.
- * A fault gives invalid-program. Deferred ordinary forms, the other three correction forms in a
- * test and an explicit endpoint selection on the pair throw Unimplemented, whichever comes first.
- * The pair here has only source and target. An earlier type error can hide a later endpoint
- * selection that would widen the pair under the full rules of 11 §4.
- * Local limits throw ExecutionLimit. Host errors propagate. Nothing executes.
+ * Checks one rule [tests, fallback] (docs/alg2/3-30-matching.md, "Check once, bind, then judge", and
+ * docs/alg2/3-32-endpoints.md, "One pair type before checking expressions"). The declarations come
+ * first, as for checkExpression. Then one resolution pass reads the rule once per appearance into a
+ * private snapshot: each test [E, disposition] left to right, E before its disposition, then the
+ * fallback. It inspects every test, arm and predicate, checks shapes, levels and occurrence counts,
+ * reads and checks each type supplied to `none`, and throws Unimplemented at a deferred expression
+ * form or, in a test, at one of the other three correction forms. It collects every explicit
+ * endpoint selection: field(row, name) in a test and field(field(row, "pair"), name) in a matching
+ * predicate. Those fields join source and target in the pair type of the whole rule (11 §4). Then
+ * typing checks each test's E from the snapshot in test order: Bool on that pair, each matching
+ * predicate Bool on {p Pointer, pair}. No syntax is read twice. One allowance per rule of
+ * MAX_EXPRESSION_OCCURRENCES occurrences, MAX_DECLARATION_NODES declaration nodes and
+ * MAX_CHECK_VISITS structural visits; the internal row types draw on none. A matching form counts one
+ * level and its predicate begins at the next level, under MAX_EXPRESSION_LEVELS from each E at one.
+ * More than MAX_RULE_TESTS tests stop before any is read. A fault gives invalid-program. Local
+ * limits throw ExecutionLimit. Host errors propagate. Nothing executes.
  */
 export function checkRule(
   rule: unknown,
@@ -5611,31 +5690,41 @@ export function checkRule(
     const count: number = tests.length;
     if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
     if (count > MAX_RULE_TESTS) throw new ExecutionLimit(`a rule exceeds ${MAX_RULE_TESTS} tests`);
-    const c = new Compile(b, xm, PAIR_TY, decls);
+    // Resolution: one read of every appearance, before any type is checked.
+    const r = new Resolve(b, xm, meter);
     // Each test has at least one occurrence.
-    c.requireOccurrences(count);
-    const roots: Node[] = [];
+    r.requireOccurrences(count);
+    const snapshots: Snap[] = [];
     const dispositions: RuleDisposition[] = [];
-    const sites: (readonly Node[])[] = [];
-    const base: number[] = [0];
     for (let i = 0; i < count; i += 1) {
       const test: unknown = tests[i];
       if (!Array.isArray(test)) throw new Invalid();
       const arity: number = test.length;
       if (arity !== 2) throw new Invalid();
       RuleWork.test(meter);
+      snapshots.push(resolve(r, test[0], 1, false));
+      dispositions.push(ruleDisposition(b, test[1]));
+    }
+    const fallback = ruleDisposition(b, rule[1]);
+    const shape = PAIR_SHAPES[r.mask]!;
+    // Typing, in test order, from the snapshot alone.
+    const c = new Compile(b, xm, shape.ty, decls);
+    c.env = shape.env;
+    c.requireOccurrences(count);
+    const roots: Node[] = [];
+    const sites: (readonly Node[])[] = [];
+    const base: number[] = [0];
+    for (let i = 0; i < count; i += 1) {
       c.sites = [];
-      const root = compile(c, test[0], 1);
+      const root = compile(c, snapshots[i], 1);
       if (root.ty.k !== BOOL.k) throw new Invalid();
       const own = Object.freeze(c.sites);
       c.sites = undefined;
       RuleWork.sites(meter, own.length);
-      dispositions.push(ruleDisposition(b, test[1]));
       roots.push(root);
       sites.push(own);
       base.push(base[i]! + own.length);
     }
-    const fallback = ruleDisposition(b, rule[1]);
     return {
       ok: true,
       plan: makeRule(Object.freeze({
@@ -5645,12 +5734,227 @@ export function checkRule(
         sites: Object.freeze(sites),
         base: Object.freeze(base),
         fallback,
+        shape,
       })),
     };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
     throw error;
   }
+}
+
+/** One appearance of rule syntax as the resolution pass read it: a frozen private array in the
+ * caller's shape. Literals keep their checked handles. A `none` holds its checked type. */
+type Snap = readonly unknown[];
+
+/** State of one resolution pass over a rule: the remaining occurrences shared by every test, the
+ * arrays on the active path and the endpoint selections found so far. */
+class Resolve {
+  remaining = MAX_EXPRESSION_OCCURRENCES;
+  mask = 0;
+  readonly path = new Set<object>();
+  readonly b: Build;
+  readonly xm: ExpressionWork;
+  readonly meter: RuleWork;
+  constructor(b: Build, xm: ExpressionWork, meter: RuleWork) {
+    this.b = b;
+    this.xm = xm;
+    this.meter = meter;
+  }
+  /** A supplied count of operands, each at least one occurrence, checked before any is read. */
+  requireOccurrences(count: number): void {
+    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
+    if (count > this.remaining) {
+      throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_OCCURRENCES} occurrences`);
+    }
+  }
+}
+
+/** A name, selector or variant code: copied only when primitive. Typing checks its value. */
+function primitive(x: unknown): unknown {
+  if ((typeof x === "object" && x !== null) || typeof x === "function") throw new Invalid();
+  return x;
+}
+
+/** The endpoint weight of a selector, or 0. */
+function endpointWeight(selector: unknown): number {
+  if (typeof selector !== "string") return 0;
+  const e = ENDPOINTS.indexOf(selector);
+  return e < 0 ? 0 : 1 << e;
+}
+
+/**
+ * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5).
+ * The same level, cycle, occurrence and arity checks as typing, in the same order per node. Each
+ * index is read once. A deferred form, or a correction form in a test, stops with Unimplemented
+ * before typing, since it could hide a selection. Records an explicit endpoint selection on the
+ * pair: field(row, name) in a test, field(field(row, "pair"), name) in a matching predicate.
+ */
+function resolve(r: Resolve, syntax: unknown, level: number, inPredicate: boolean): Snap {
+  if (level > MAX_EXPRESSION_LEVELS) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_LEVELS} levels`);
+  if (!Array.isArray(syntax)) throw new Invalid();
+  if (r.path.has(syntax)) throw new Invalid(); // a cycle
+  r.requireOccurrences(1);
+  r.remaining--;
+  RuleWork.resolved(r.meter);
+  r.path.add(syntax);
+  const length: number = syntax.length;
+  if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+  const tag: unknown = syntax[0];
+  const arity = (n: number) => {
+    if (length !== n) throw new Invalid();
+  };
+  const next = (x: unknown) => resolve(r, x, level + 1, inPredicate);
+  let out: unknown[];
+  switch (tag) {
+    case "literal": {
+      arity(2);
+      const literal: unknown = syntax[1];
+      if (typeof literal !== "object" || literal === null) throw new Invalid();
+      if (!isChecked(literal)) {
+        if (literal instanceof Value) throw new TypeError("expected a checked Value from makeValue");
+        throw new Invalid();
+      }
+      out = [tag, literal];
+      break;
+    }
+    case "row":
+      arity(1);
+      out = [tag];
+      break;
+    case "param":
+    case "local":
+      arity(2);
+      out = [tag, primitive(syntax[1])];
+      break;
+    case "record": {
+      arity(2);
+      const fields: unknown = syntax[1];
+      if (!Array.isArray(fields)) throw new Invalid();
+      const count: number = fields.length;
+      r.requireOccurrences(count);
+      const copy: Snap[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const pair: unknown = fields[i];
+        if (!Array.isArray(pair) || pair.length !== 2) throw new Invalid();
+        const name = primitive(pair[0]);
+        copy.push(Object.freeze([name, next(pair[1])]));
+      }
+      out = [tag, Object.freeze(copy)];
+      break;
+    }
+    case "tuple": {
+      arity(2);
+      const items: unknown = syntax[1];
+      if (!Array.isArray(items)) throw new Invalid();
+      const count: number = items.length;
+      if (count === 0) throw new Invalid();
+      r.requireOccurrences(count);
+      const copy: Snap[] = [];
+      for (let i = 0; i < count; i += 1) copy.push(next(items[i]));
+      out = [tag, Object.freeze(copy)];
+      break;
+    }
+    case "field": {
+      arity(3);
+      const of = next(syntax[1]);
+      const selector = primitive(syntax[2]);
+      // Only the two literal shapes of 11 §4 select an endpoint. Aliases, parameters, constructed
+      // records and other rows never do.
+      const onPair = inPredicate
+        ? of[0] === "field" && of[2] === "pair" && (of[1] as Snap)[0] === "row"
+        : of[0] === "row";
+      if (onPair) r.mask |= endpointWeight(selector);
+      out = [tag, of, selector];
+      break;
+    }
+    case "eq":
+    case "ne":
+    case "lt":
+    case "le":
+    case "gt":
+    case "ge":
+    case "member":
+    case "and":
+    case "or":
+    case "mul":
+    case "add":
+    case "sub":
+    case "div": {
+      arity(3);
+      const left = next(syntax[1]);
+      out = [tag, left, next(syntax[2])];
+      break;
+    }
+    case "not":
+    case "some":
+      arity(2);
+      out = [tag, next(syntax[1])];
+      break;
+    case "if": {
+      arity(4);
+      const condition = next(syntax[1]);
+      const then = next(syntax[2]);
+      out = [tag, condition, then, next(syntax[3])];
+      break;
+    }
+    case "inject":
+    case "is":
+    case "extract": {
+      arity(3);
+      const v = primitive(syntax[1]);
+      out = [tag, v, next(syntax[2])];
+      break;
+    }
+    case "none": {
+      arity(2);
+      // The supplied type shares the allowance of the declarations. Typing reads the checked copy.
+      const before = r.b.remaining;
+      const of = checkType(r.b, syntax[1], 1);
+      ExpressionWork.declarationNodes(r.xm, before - r.b.remaining);
+      out = [tag, new CheckedTypeInput(of)];
+      break;
+    }
+    case "case": {
+      arity(5);
+      const option = next(syntax[1]);
+      const absent = next(syntax[2]);
+      const name = primitive(syntax[3]);
+      out = [tag, option, absent, name, next(syntax[4])];
+      break;
+    }
+    case "matching":
+      // Only in a test, never inside a predicate (11 §4).
+      if (inPredicate) throw new Invalid();
+      arity(2);
+      out = [tag, resolve(r, syntax[1], level + 1, true)];
+      break;
+    case "pointer":
+    case "exists":
+    case "correlate":
+      // The other correction forms wait in a test. Inside a predicate they are never expressions.
+      if (!inPredicate) throw new Unimplemented(`the ${tag} correction form is not implemented`);
+      throw new Invalid();
+    default:
+      if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
+        throw new Unimplemented(`the ${tag} expression is not implemented`);
+      }
+      throw new Invalid();
+  }
+  r.path.delete(syntax);
+  return Object.freeze(out);
+}
+
+/** The resolved pair of a checked rule: its exact record type and the selected endpoint names in
+ * field order. Read from the plan; no syntax or test is walked again. Fresh on every call. */
+export interface RulePairFields {
+  readonly type: ValueType;
+  readonly endpoints: string[];
+}
+
+export function rulePair(plan: CheckedRule): RulePairFields {
+  const shape = openRule(plan).shape;
+  return { type: showType(shape.ty), endpoints: [...shape.endpoints] };
 }
 
 /** The plan's shape, read from what checking kept. No tree is walked again. */
@@ -5811,8 +6115,12 @@ export interface SiteFields {
 }
 
 /**
- * Judges one ordered pair under a bound rule (docs/alg2/3-30-matching.md, items 5 and 6). The
- * pair must be a checked {source Ref, target Ref}. The group is a nonempty array of checked Pointer
+ * Judges one ordered pair under a bound rule (docs/alg2/3-30-matching.md, items 5 and 6, and
+ * docs/alg2/3-32-endpoints.md, "Judge a supplied pair"). The pair must be a checked Value of exactly
+ * the rule's resolved pair type, even for fields no test evaluates. Each present header's ref must
+ * be its own endpoint; source and target are never compared with each other. None and an empty
+ * signer set are ordinary values. The caller supplies complete, verified evidence: no body or
+ * proof is checked here. The group is a nonempty array of checked Pointer
  * Values, one per matching authored position across all stores, in strictly increasing position
  * order. Each entry's ref is the source, its target is Ref(target), its role is nonempty, its
  * context is None or nonempty Text, and its position is an integer from 0 to MAX_GROUP_POSITION.
@@ -5836,7 +6144,18 @@ export function judgeRule(
   const xm = RuleWork.expressionMeter(meter);
   const vm = ExpressionWork.valueMeter(xm);
   const p = open(pair);
-  if (!typeEqual(vm, PAIR_TY, p.type)) throw new TypeError("the pair must be a {source Ref, target Ref}");
+  const shape = bound.plan.shape;
+  if (!typeEqual(vm, shape.ty, p.type)) throw new TypeError("the pair must have exactly the rule's resolved pair type");
+  // Each present header names its own endpoint. Source and target are never compared here.
+  const fields = p.payload as readonly P[];
+  for (const [at, end] of [[shape.sourceHeader, 0], [shape.targetHeader, shape.target]] as const) {
+    if (at < 0 || fields[at] === NONE) continue;
+    RuleWork.header(meter);
+    const header = (fields[at] as Some).some as readonly P[];
+    if (element(vm, D_REF, header[HEADER_REF]!, fields[end]!) !== 0) {
+      throw new TypeError(`the ${ENDPOINTS[end === 0 ? 0 : 2]} ref is not the pair's ${end === 0 ? "source" : "target"}`);
+    }
+  }
   return judgeGroup(bound, rule, pair, group, meter, budget);
 }
 
@@ -5846,7 +6165,7 @@ function judgeGroup(
   bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, meter: RuleWork, budget: RunBudget,
 ): RuleJudgment {
   const vm = ExpressionWork.valueMeter(RuleWork.expressionMeter(meter));
-  const { pair, values, payloads } = readGroup(vm, meter, supplied, group);
+  const { pair, values, payloads } = readGroup(vm, meter, supplied, bound.plan.shape, group);
   const { outcomes, winner, hits } = judge(bound.plan, bound.params, open(pair).payload, payloads, meter, budget);
   return makeJudgment(Object.freeze({ bound, rule, pair, group: values, outcomes, winner, hits }));
 }
@@ -5856,6 +6175,7 @@ function readGroup(
   vm: ValueWork,
   meter: RuleWork,
   pair: Value | null,
+  shape: PairShape,
   group: unknown,
 ): { pair: Value; values: readonly Value[]; payloads: readonly (readonly P[])[] } {
   if (!Array.isArray(group)) throw new TypeError("the group must be an array of Pointer Values");
@@ -5863,7 +6183,15 @@ function readGroup(
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new TypeError("invalid array length");
   if (count > MAX_GROUP_ENTRIES) throw new ExecutionLimit(`a group exceeds ${MAX_GROUP_ENTRIES} entries`);
   if (count === 0) throw new TypeError("a matching group has at least one entry");
-  let endpoints = pair === null ? null : open(pair).payload as readonly P[];
+  // Source and target by their actual payload positions in the resolved pair.
+  let endpoints: readonly P[] | null = null;
+  if (pair !== null) {
+    const fields = open(pair).payload as readonly P[];
+    const target = fields[shape.target];
+    // A wrong offset could send an Option or a signer set to the octet comparator.
+    if (!isUint8Array(target)) throw new Error("the resolved target position must hold a Ref");
+    endpoints = Object.freeze([fields[0]!, target]);
+  }
   const values: Value[] = [];
   const payloads: (readonly P[])[] = [];
   let last = -1;
@@ -5877,8 +6205,9 @@ function readGroup(
     const t = at as Tgt;
     if (endpoints === null) {
       if (t.v !== REF_VARIANT) throw new TypeError("a correction must target a Ref");
+      // Only an endpoint-free rule reaches here: startRule refuses any other.
       endpoints = Object.freeze([ref!, t.p]);
-      pair = construct(PAIR_TY, endpoints);
+      pair = construct(shape.ty, endpoints);
     }
     if (element(vm, D_REF, ref!, endpoints[0]!) !== 0) throw new TypeError("a group entry is not from the pair's source");
     if (t.v !== REF_VARIANT || element(vm, D_REF, t.p, endpoints[1]!) !== 0) {
@@ -5996,6 +6325,11 @@ export function incomingPointer(response: Value, row: number, meter: ValueWork):
 /** One instruction shares one private allowance across all groups, including later visits. */
 export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
+  // 3.31 has no route to H or P. A rule that needs an endpoint stops before any slot is read and
+  // before any judgment from the group alone (docs/alg2/3-32-endpoints.md).
+  if (bound.plan.shape.mask !== 0) {
+    throw new Unimplemented(`a rule selecting ${bound.plan.shape.endpoints.join(", ")} needs endpoint evidence, which is not implemented`);
+  }
   const handle = rule as BoundRule;
   const budget = ruleBudget(limits);
   return Object.freeze({
