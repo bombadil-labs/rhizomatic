@@ -1,6 +1,6 @@
 # 3.44 · Which mappings reached the threshold?
 
-**Proposed next build** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5. Run the measurement
 and count in two forks of the handoff. Why do two witnesses
 give one verdict? How can a reading over budget and a signed
@@ -57,6 +57,9 @@ and [3.43 permissions](3-43-restrictions.md) throughout.
    declaration. On reaching a known deferred reducer tag
    (collect, list, first, sum or mean), stop locally with
    Unimplemented before checking its specific operands.
+   Check duplicate names and collisions with "key" after
+   reading the reducer entries, as in 3.11. A deferred
+   tag therefore stops before those name checks.
    Keep the other local stops. In particular the original
    One and Two still reach the stop at correct, 24.
 
@@ -120,8 +123,10 @@ and [3.43 permissions](3-43-restrictions.md) throughout.
    payload node even on empty. A row or field reused in
    the result costs its full size at each appearance.
    Returning the result twice adds nothing. Expose the
-   charge on the program meter. No charge for older forms
-   or standalone calls against this new limit.
+   charge on the program meter for completed instructions
+   only. An instruction that exceeds the allowance adds
+   no result nodes. No charge for older forms or standalone
+   calls against this new limit.
 3. Pass the remaining allowance into the existing size
    checks. Stop with ExecutionLimit before allocating the
    output rows or links for an excess. Use the stored
@@ -167,11 +172,14 @@ and [3.43 permissions](3-43-restrictions.md) throughout.
    | Logical uses / distinct entries / question octets | 10 / 10 / 978 |
    | Cumulative checks / entries across them | 7 / 34 |
    | Evidence lookups / verifications | 20 / 23 |
-   | Candidates / delivered octets | 55 / 15,585 |
+   | Candidates / delivered octets | 52 / 15,084 |
 
-   With support alone expect 305 executions of expressions
-   and 65 operand rows. With both labels and just a in
-   allow expect 285 and 60 for At1, 268 and 57 for At2.
+   Supply exactly the assertion bodies each answer needs.
+   Proof rows carry their own proofs. Require zero rejected
+   candidates. With support alone expect 305 executed
+   expression occurrences and 65 operand rows. With both
+   labels and just a in allow expect 285 and 60 for At1,
+   268 and 57 for At2.
    Empty allow gives 254 and 53. Edition 03 with b,a,n
    gives 229 and 52.
 3. Use small programs on supplied relations for relations
@@ -199,9 +207,12 @@ and [3.43 permissions](3-43-restrictions.md) throughout.
    across two calls, on an empty result and before a later
    independent read. Exercise each form separately with a
    small lowered limit, including a constant-key product
-   and repeated List entries. Confirm the stop precedes
-   emission. Check a large shared inferred type with small
-   inputs. Use bounded examples throughout.
+   and repeated List entries. Follow a count summary with
+   a join that fits alone but exceeds the remaining nodes.
+   Check that the meter keeps just the summary charge.
+   Confirm each stop precedes emission. Check a large
+   shared inferred type with small inputs. Use bounded
+   examples throughout.
 6. For each fault run one named small test alone green
    on clean code and red on a disposable mutant. Restore
    from a saved copy and compare the bytes each time.
@@ -219,9 +230,9 @@ and [3.43 permissions](3-43-restrictions.md) throughout.
      permutation. Keep only one support contributor.
    - Force history through the context entry. Reuse an
      earlier call's result. Charge a repeated operand
-     once. Omit an empty result's payload node. Reset
-     result nodes at a call. Check the join size only
-     after making pairs.
+     once. Omit an empty result's payload node. Forget
+     the summary charge. Reset result nodes at a call.
+     Check the join size only after making pairs.
 
 Change only typescript/src and typescript/test. Keep
 the provisional witness and 101 claims unchanged. No

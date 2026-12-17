@@ -5833,7 +5833,7 @@ The next build must leave the real correction instruction
 at its local stop. Keep both original runs and the
 [Unit 3 exit](../../ALG2.md#unit-3) unchanged.
 
-## 3.44 · Proposed measurement and threshold runs
+## 3.44 · Design and agreement on measurement and threshold runs
 
 The [next brief](3-44-threshold.md) uses
 [program bytes §12](../../vectors/alg2/program-bytes.md#12-which-mappings-reached-the-threshold).
@@ -5864,16 +5864,40 @@ the next test of correction across calls.
 - The seven cumulative comparisons check 1, 2, 3, 4,
   6, 8 and 10 entries. Each entry supplies four
   coverage candidates. Twelve assertion deliveries
-  and three author proofs bring the total to 55.
+  bring the total to 52. The three author proofs
+  travel inside their response rows.
   Count 978 question, 3,252 response, 2,478 receipt,
-  2,868 observation, 3,340 coverage proof and 2,669
-  row evidence octets. That gives 15,585 in all.
+  2,868 observation, 3,340 coverage proof and 2,168
+  row evidence octets. That gives 15,084 in all.
 - A disposable adapter over the landed operations
   ran 2 thresholds × 8 choices × 3 editions × 3
   selections on each of Node 24.0.0 and 24.14.0.
   All 144 signed runs per version agreed on output
-  bytes and request order. The full counts above
-  agreed where the existing meters apply. On 24.14.0
-  both roots also passed with fresh signed answers
+  bytes and request order. On 24.14.0 both roots
+  also passed with fresh signed answers
   at Time(7). The adapter did not test the new total
   node limit, full static checks or inspection links.
+
+**Agreement.** Fable 5.2 alone reviewed `a71d255c` and
+`69e0d010` against `b9f656b6` in fresh context. Fable
+agreed on the roadmap and order and required one change
+to the work table. We adopted it as sufficient without
+another round. Opus 5.5 and Fable share a model family.
+
+Astra's adapter had also delivered three loose proofs
+as assertion candidates. The checker rejected all three.
+Fable reproduced both deliveries and caught the extra
+501 octets. Astra confirmed the corrected total above
+against the file and coverage §6. The twelve bodies cost
+3 × 218 for O1, 90 for E and 4 × 178 for each mapping.
+The three embedded proofs still require verification.
+No example or digest in §12 changes.
+
+Fable's independent codec and evaluator reproduced §12.
+A disposable patch matched 216 signed context runs
+and 192 runs through the slots entry. The summary is
+last among the new operations in §12. Testing a join
+after a summary also checks that its cost reduces the
+remaining allowance. Record only completed results on
+the node meter. Keep the existing name checks after
+reading the reducer entries.
