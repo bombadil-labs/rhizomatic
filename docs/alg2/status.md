@@ -4304,7 +4304,7 @@ use. The Unit 3 exit stays the same.
 
 ## 3.32 · Design and agreement
 
-**Proposed for review.** [Resolve the whole rule's pair
+**Agreed.** [Resolve the whole rule's pair
 type](3-32-endpoints.md) with [discovery §14](../../vectors/alg2/discovery.md#14-which-endpoints-does-the-whole-rule-need).
 Test 0 compares the whole pair with expected. Only a
 skipped operand in test 3 selects targetSigners. Removing
@@ -4344,3 +4344,29 @@ winner. No request is issued by this step.
   one bounded snapshot per appearance. An endpoint rule
   must stop before any store call on the older traversal
   until H and P have actual routes.
+
+**Design review.** Fable 5.2 alone reviewed `652dc6ee`
+against `0be1f763` in fresh context. Fable agreed to the
+roadmap and Unit 3 order and required one amendment to
+3.32 as the sole next build. The brief adopts it. No
+further round is required.
+
+A later pointer predicate can select sourceSigners on
+its pair. That makes an earlier indirect use legal. On
+Node 24.0.0 and 24.14.0 Astra reproduced invalid-program
+on the narrow checker and Unimplemented with the tests
+reversed. Both expressions check with the wider type.
+Stop on the deferred form during resolution in either
+order. Keep nested correction forms invalid inside
+matching. The brief also clarifies shared row syntax,
+early host stops and the caller's consistency duty for
+a self-pair.
+
+Fable's separate encoder reproduced all eleven §14 lengths
+and digests. The independent truth table agreed on all
+32 cases. A disposable prototype on both Node versions
+confirmed the sixteen subsets in both locations, W and W0,
+the step and comparison boundaries and the occurrence and
+declaration totals. It re-read syntax and omitted header Ref
+checks. Ownership, those checks, depth and sparse inputs
+remain for the build.

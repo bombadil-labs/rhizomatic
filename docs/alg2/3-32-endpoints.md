@@ -1,6 +1,6 @@
 # 3.32 · Which endpoints does the whole rule need?
 
-**Proposed for review** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next build** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR. Can another reader tell which
 headers and signer sets every pair needs before seeing a
 single answer? Why can a later test change the type of
@@ -56,10 +56,17 @@ and [binder scope](../../vectors/alg2/program-bytes.md#binder-scope).
 5. Use the landed compiler, binder and evaluator. Keep
    3.30's scope and invalid-program, invalid-binding,
    TypeError and Unimplemented distinctions. The syntax
-   pass can find shape faults before earlier type faults.
-   Check ordinary types in test order once the schema is
-   fixed. No required ordering between independent faults
-   in malformed syntax. Preserve single reads, snapshots,
+   pass can find shape faults, reach a local limit or
+   encounter a host exception before earlier type faults.
+   If that pass meets a deferred expression or correction
+   form where the grammar permits it, throw Unimplemented
+   before ordinary typing. The form can hide a selection,
+   so an earlier type fault cannot give invalid-program.
+   Deferred scalar components can wait for typing because
+   the pass already reads their operands. Check ordinary
+   types in test order once the schema is fixed. No order
+   is required between independent faults in malformed
+   syntax. Preserve single reads, snapshots,
    host exceptions and ordinary expressions outside rules.
    Keep pointer, exists and correlate deferred in a test,
    invalid inside matching. No new expression forms.
@@ -76,7 +83,9 @@ and [binder scope](../../vectors/alg2/program-bytes.md#binder-scope).
 - The caller supplies complete observations, valid headers
   and distinct signers from verified proofs, and establishes
   coverage, identity and consistency. This helper checks
-  no body or proof. A missing response cannot be presented
+  no body or proof. Even when source and target coincide
+  it does not compare their headers or signer sets with
+  each other. A missing response cannot be presented
   as a completed miss. Retain the exact pair, all group
   entries, the bound rule, results, winner and witnesses
   through the existing inspection paths.
@@ -143,8 +152,8 @@ produces a partial handle.
    disjoint and nested header binders from program bytes.
    Check selections in a tuple, a record field, an
    untaken case arm and a test after a true literal.
-   Use the same whole-row equality array in the outer
-   test and inside matching. Also share an endpoint
+   Use the same eq(row, row) array in the outer test
+   and inside matching. Also share an endpoint
    selection that is legal only in the outer context.
    Reject the inner use. Keep a parameter and
    a constructed lookalike from adding a field. Exercise
@@ -154,6 +163,13 @@ produces a partial handle.
    with the wrong target when all four fields are present.
    Reject a missing or mistyped expected binding before
    judgment.
+
+   Take the indirect sourceSigners test on the conditional
+   in §14. Follow it with a pointer form whose predicate
+   compares pair.sourceSigners directly to itself. Require
+   Unimplemented in both test orders. Without the pointer
+   test require invalid-program. Inside matching the pointer
+   form remains invalid-program.
 4. Check forged handles, hostile getters, mutations of
    syntax, inspection copies and nested types, nesting
    on one meter and a cycle through a field. Arm the
@@ -199,7 +215,8 @@ produces a partial handle.
      a winner. Reuse a judgment across bindings.
    - Read syntax again during typing. Reset the occurrence
      allowance per test. Reset comparison work per test.
-     Let a rule needing endpoints enter 3.31.
+     Let a rule needing endpoints enter 3.31. Postpone
+     a deferred pointer form until ordinary typing.
 
 Only typescript/src and typescript/test change. No new
 dependency, other witness, archive or live service. Leave
