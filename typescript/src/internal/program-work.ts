@@ -37,6 +37,23 @@ export class ProgramWork {
   #resultRows = 0;
   #retained = 0;
   #runRefusals = 0;
+  #argumentChecks = 0;
+  #resolutions = 0;
+  #lookups = 0;
+  #views = 0;
+  #suppliedOctets = 0;
+  #framedBodies = 0;
+  #bodiesChecked = 0;
+  #importEdges = 0;
+  #resolved = 0;
+  #graphBodies = 0;
+  #resolutionRefusals = 0;
+  #declaredInstances = 0;
+  #instances = 0;
+  #executedInstances = 0;
+  #valueArguments = 0;
+  #relationArguments = 0;
+  #operandRows = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
     if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a ProgramWork needs a ValueWork");
@@ -103,8 +120,42 @@ export class ProgramWork {
   get resultRows() { return this.#resultRows; }
   /** Links retained by successful runs: marks, step mapping, operand links and results. */
   get retained() { return this.#retained; }
-  /** Runs that returned invalid-binding or a refusal from a read. */
+  /** Runs that returned invalid-program, invalid-binding or a refusal from a read. */
   get runRefusals() { return this.#runRefusals; }
+
+  /** Call arguments checked against their formal, value and relation ones. */
+  get argumentChecks() { return this.#argumentChecks; }
+  /** Calls of resolveProgram with a genuine meter. */
+  get resolutions() { return this.#resolutions; }
+  /** Distinct pins looked up, each once per resolution, the root and missing ones included. */
+  get lookups() { return this.#lookups; }
+  /** Candidate views read from lookup answers, every copy counted. */
+  get views() { return this.#views; }
+  /** Supplied octets copied from candidate views, every copy counted. */
+  get suppliedOctets() { return this.#suppliedOctets; }
+  /** Distinct uniquely matching bodies framed, once each per resolution. */
+  get framedBodies() { return this.#framedBodies; }
+  /** Bodies whose declarations were checked during a resolution, once each at their first visit. */
+  get bodiesChecked() { return this.#bodiesChecked; }
+  /** Import edges resolved and compared, a shared body once per edge. */
+  get importEdges() { return this.#importEdges; }
+  /** Resolutions that returned a graph, and the bodies those graphs hold. */
+  get resolved() { return this.#resolved; }
+  get graphBodies() { return this.#graphBodies; }
+  /** Resolutions that returned invalid-encoding, unsupported or invalid-program. */
+  get resolutionRefusals() { return this.#resolutionRefusals; }
+  /** Declared call instances of the runs, the root and unused call sites included, saturating above the ceiling. */
+  get declaredInstances() { return this.#declaredInstances; }
+  /** Demanded instances prepared, the root included. */
+  get instances() { return this.#instances; }
+  /** Instances that finished executing. */
+  get executedInstances() { return this.#executedInstances; }
+  /** Value arguments evaluated at executed calls. */
+  get valueArguments() { return this.#valueArguments; }
+  /** Relation arguments bound at executed calls. */
+  get relationArguments() { return this.#relationArguments; }
+  /** Operand rows charged before each operation: read keys, operation operands and relation arguments. */
+  get operandRows() { return this.#operandRows; }
 
   toJSON() {
     return {
@@ -131,6 +182,23 @@ export class ProgramWork {
       resultRows: this.#resultRows,
       retained: this.#retained,
       runRefusals: this.#runRefusals,
+      argumentChecks: this.#argumentChecks,
+      resolutions: this.#resolutions,
+      lookups: this.#lookups,
+      views: this.#views,
+      suppliedOctets: this.#suppliedOctets,
+      framedBodies: this.#framedBodies,
+      bodiesChecked: this.#bodiesChecked,
+      importEdges: this.#importEdges,
+      resolved: this.#resolved,
+      graphBodies: this.#graphBodies,
+      resolutionRefusals: this.#resolutionRefusals,
+      declaredInstances: this.#declaredInstances,
+      instances: this.#instances,
+      executedInstances: this.#executedInstances,
+      valueArguments: this.#valueArguments,
+      relationArguments: this.#relationArguments,
+      operandRows: this.#operandRows,
       work: this.work.toJSON(),
       expressions: this.#expressions.toJSON(),
     };
@@ -162,4 +230,19 @@ export class ProgramWork {
   static result(m: ProgramWork, rows: number): void { m.#results++; m.#resultRows += rows; }
   static retain(m: ProgramWork, n: number): void { m.#retained += n; }
   static runRefusal(m: ProgramWork): void { m.#runRefusals++; }
+  static argumentCheck(m: ProgramWork): void { m.#argumentChecks++; }
+  static resolution(m: ProgramWork): void { m.#resolutions++; }
+  static lookup(m: ProgramWork): void { m.#lookups++; }
+  static view(m: ProgramWork, octets: number): void { m.#views++; m.#suppliedOctets += octets; }
+  static framedBody(m: ProgramWork): void { m.#framedBodies++; }
+  static bodyChecked(m: ProgramWork): void { m.#bodiesChecked++; }
+  static importEdge(m: ProgramWork): void { m.#importEdges++; }
+  static resolved(m: ProgramWork, bodies: number): void { m.#resolved++; m.#graphBodies += bodies; }
+  static resolutionRefusal(m: ProgramWork): void { m.#resolutionRefusals++; }
+  static declaredInstances(m: ProgramWork, n: number): void { m.#declaredInstances += n; }
+  static instances(m: ProgramWork, n: number): void { m.#instances += n; }
+  static executedInstance(m: ProgramWork): void { m.#executedInstances++; }
+  static valueArgument(m: ProgramWork): void { m.#valueArguments++; }
+  static relationArgument(m: ProgramWork): void { m.#relationArguments++; }
+  static operandRows(m: ProgramWork, n: number): void { m.#operandRows += n; }
 }

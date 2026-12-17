@@ -2466,6 +2466,16 @@ export function runExpression(
   bindings: readonly Binding[],
   meter: ExpressionWork = new ExpressionWork(),
 ): RunExpressionResult {
+  return runProgramExpression(expression, row, bindings, meter, undefined);
+}
+
+function runProgramExpression(
+  expression: CheckedExpression,
+  row: Value | undefined,
+  bindings: readonly Binding[],
+  meter: ExpressionWork,
+  program: ProgramOccurrences | undefined,
+): RunExpressionResult {
   const { root, row: rowTy, decls } = openExpression(expression);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const vm = ExpressionWork.valueMeter(meter);
@@ -2478,7 +2488,7 @@ export function runExpression(
   const params = placeBindings(vm, meter, decls, supplied);
   if (params === undefined) return refused;
   // A standalone expression has no step or component allowance, only its own arithmetic allowance.
-  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic() };
+  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(program) };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
 
@@ -2543,13 +2553,35 @@ export const MAX_ARITHMETIC_UNITS = 1_048_576;
 /** The same allowance under its 3.12 name. Products share it with the other three tags. */
 export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
+/** A program owns this allowance separately from the meter, which can span nested runs. */
+interface ProgramOccurrences {
+  readonly limit: number;
+  remaining: number;
+}
+
+/** Keep the shared step count private. No caller-supplied object is read while evaluating a node. */
+export function programEvaluator(meter: ExpressionWork, limit: number) {
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
+  const budget = { limit, remaining: limit };
+  return {
+    get remaining() { return budget.remaining; },
+    argument: (x: CheckedExpression, bindings: readonly Binding[]) =>
+      runProgramExpression(x, undefined, bindings, meter, budget),
+    operation: (op: CheckedOperation, bindings: readonly Binding[]) =>
+      runProgramOperation(op, bindings, meter, budget),
+    values: (v: CheckedValues, bindings: readonly Binding[]) =>
+      runProgramValues(v, bindings, meter, budget),
+  };
+}
+
 /** The remaining arithmetic units of one public run. */
 interface ArithmeticBudget {
+  readonly program?: ProgramOccurrences | undefined;
   units: number;
 }
 
-function freshArithmetic(): ArithmeticBudget {
-  return { units: MAX_ARITHMETIC_UNITS };
+function freshArithmetic(program?: ProgramOccurrences): ArithmeticBudget {
+  return { program, units: MAX_ARITHMETIC_UNITS };
 }
 
 /** Shared by every row and comparison of one operation. Meters only accumulate work. */
@@ -2558,8 +2590,8 @@ interface RunBudget extends ArithmeticBudget {
   components: number;
 }
 
-function freshBudget(): RunBudget {
-  return { steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS };
+function freshBudget(program?: ProgramOccurrences): RunBudget {
+  return { program, steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS };
 }
 
 interface Env {
@@ -2588,6 +2620,11 @@ function evaluate(env: Env, n: Node): P {
   if (budget !== undefined) {
     if (budget.steps === 0) throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_STEPS} executed occurrences`);
     budget.steps--;
+  }
+  const program = env.arithmetic.program;
+  if (program !== undefined) {
+    if (program.remaining === 0) throw new ExecutionLimit(`a run exceeds ${program.limit} executed expression occurrences`);
+    program.remaining--;
   }
   ExpressionWork.executed(env.xm);
   switch (n.op) {
@@ -3210,6 +3247,55 @@ export function operationParameters(operation: CheckedOperation, meter: Expressi
   return out;
 }
 
+/**
+ * checkExpression for one value argument of a call in a program (docs/alg2/3-41-calls.md): no
+ * current row, only the caller's value parameters declared, the program's resolvers and whole local
+ * namespace, under the landed standalone allowances of one expression check. Invalid-program, or a
+ * checked expression whose type the caller compares with the formal's.
+ */
+export function checkProgramExpression(
+  syntax: unknown,
+  parameters: readonly ProgramDeclaration[],
+  context: ProgramContext,
+  meter: ExpressionWork,
+): CheckExpressionResult {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const state = openContext(context);
+  const b = new Build(ExpressionWork.valueMeter(meter));
+  try {
+    const decls = declarations(b, meter, parameters, true);
+    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
+    const c = new Compile(b, meter, undefined, decls);
+    c.context = state;
+    const root = compile(c, syntax, 1);
+    return { ok: true, expression: makeExpression(root, undefined, decls) };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    throw error;
+  }
+}
+
+/** Whether a checked expression has exactly a checked program type, sharing both trees. */
+export function expressionHasType(expression: CheckedExpression, type: ProgramType, meter: ValueWork): boolean {
+  return typeEqual(meter, openExpression(expression).root.ty, openProgramType(type));
+}
+
+/** The distinct value parameter names a checked expression reads, in Text order. */
+export function expressionParameters(expression: CheckedExpression, meter: ExpressionWork): string[] {
+  const x = openExpression(expression);
+  const seen = new Uint8Array(x.decls.names.length);
+  const stack: Node[] = [x.root];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    ExpressionWork.lookup(meter);
+    if (n.op === X_PARAM) seen[n.at] = 1;
+    for (const k of n.kids) stack.push(k);
+  }
+  const out: string[] = [];
+  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(x.decls.names[i]!);
+  return out;
+}
+
 /** The distinct value parameter names a checked values item reads, in Text order. */
 export function valuesParameters(values: CheckedValues, meter: ExpressionWork): string[] {
   const vals = openValues(values);
@@ -3558,6 +3644,15 @@ export function runOperation(
   bindings: readonly Binding[],
   meter: ExpressionWork = new ExpressionWork(),
 ): RunOperationResult {
+  return runProgramOperation(operation, bindings, meter, undefined);
+}
+
+function runProgramOperation(
+  operation: CheckedOperation,
+  bindings: readonly Binding[],
+  meter: ExpressionWork,
+  program: ProgramOccurrences | undefined,
+): RunOperationResult {
   const op = openOperation(operation);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const vm = ExpressionWork.valueMeter(meter);
@@ -3570,7 +3665,7 @@ export function runOperation(
   const input = params[op.at] as readonly P[];
   // The Set itself needs a payload node, even when there are no rows to add.
   resultLimit(typeNodes(op.result) + 1);
-  const budget = freshBudget();
+  const budget = freshBudget(program);
   let ran: Produced;
   if (op.right !== undefined) {
     const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
@@ -4293,6 +4388,15 @@ export function runValues(
   bindings: readonly Binding[],
   meter: ExpressionWork = new ExpressionWork(),
 ): RunValuesResult {
+  return runProgramValues(values, bindings, meter, undefined);
+}
+
+function runProgramValues(
+  values: CheckedValues,
+  bindings: readonly Binding[],
+  meter: ExpressionWork,
+  program: ProgramOccurrences | undefined,
+): RunValuesResult {
   const vals = openValues(values);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const vm = ExpressionWork.valueMeter(meter);
@@ -4303,7 +4407,7 @@ export function runValues(
   const params = placeBindings(vm, meter, vals.decls, supplied, bound);
   if (params === undefined) return refused;
   resultLimit(typeNodes(vals.result) + 1);
-  const budget = freshBudget();
+  const budget = freshBudget(program);
   // No current row. Each Some arm pops its own binding, so one environment serves every expression.
   const env: Env = { row: undefined, params, locals: [], xm: meter, budget, arithmetic: budget };
   const rows: P[] = [];

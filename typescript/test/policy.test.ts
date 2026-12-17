@@ -690,7 +690,7 @@ describe("program bytes §5: refusals and order", () => {
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("missing", "rows"))] })),
       `invalid-program ${site("outputs", 0)}`);
   });
-  test("local stops: the parent of P and a deferred expression; a computed read now checks (3.40)", () => {
+  test("local stops: a deferred expression; the parent of P (3.41) and a computed read (3.40) now check", () => {
     const parent = program({
       params: P_PARAMS,
       imports: [ar(tx("p"), bs(TABLE[0]![3]), ar(ar(...P_PARAMS), "80", ar(ar(tx("keep"), OK_T))))],
@@ -698,7 +698,8 @@ describe("program bytes §5: refusals and order", () => {
       outputs: [decl.out("keep", OK_T, opd("c", "keep"))],
     });
     assert.deepEqual([unhex(parent).length, sha(parent)], [195, "5432a29d711a223ad5b8909f4edbab9d2e93f10f686970f4b65f5cbe8ecf0ab4"]);
-    assert.throws(() => checkProgram(unhex(parent)), Unimplemented);
+    // Obsolete deferral (3.39): a standalone check uses the declared interface and needs no child.
+    assert.equal(check(parent), "ok");
     assert.throws(() => checkProgram(unhex(onR(I_.where(opd("r"), ar(tx("set"), "00", ar(OK_FIELD)))))), Unimplemented);
     const computed = program({
       params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
