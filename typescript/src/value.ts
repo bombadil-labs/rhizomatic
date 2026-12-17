@@ -2253,10 +2253,11 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(2);
       // The supplied type shares the allowance of the row type and the declarations. A rule's
       // resolution pass has already read, checked and charged it.
-      let of = CheckedTypeInput.of(syntax[1]);
+      const input: unknown = syntax[1];
+      let of = CheckedTypeInput.of(input);
       if (of === undefined) {
         const before = c.b.remaining;
-        of = checkType(c.b, syntax[1], 1);
+        of = checkType(c.b, input, 1);
         ExpressionWork.declarationNodes(c.xm, before - c.b.remaining);
       }
       result = constructed(c, optionOf(of), [], X_NONE);
@@ -6186,7 +6187,10 @@ function readGroup(
   let endpoints: readonly P[] | null = null;
   if (pair !== null) {
     const fields = open(pair).payload as readonly P[];
-    endpoints = Object.freeze([fields[0]!, fields[shape.target]!]);
+    const target = fields[shape.target];
+    // A wrong offset could send an Option or a signer set to the octet comparator.
+    if (!isUint8Array(target)) throw new Error("the resolved target position must hold a Ref");
+    endpoints = Object.freeze([fields[0]!, target]);
   }
   const values: Value[] = [];
   const payloads: (readonly P[])[] = [];

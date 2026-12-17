@@ -20,6 +20,7 @@ import { Unimplemented } from "../src/restricted.ts";
 import {
   bindRule,
   BoundRule,
+  checkExpression,
   checkRule,
   CheckedRule,
   encodeValue,
@@ -31,6 +32,7 @@ import {
   judgmentRule,
   judgmentSite,
   makeValue,
+  MAX_EXPRESSION_OCCURRENCES,
   RULE_LIMITS,
   rulePair,
   RuleWork,
@@ -613,6 +615,17 @@ describe("discovery §14: direct selections and aliases", () => {
 // Robustness
 
 describe("handles, single reads and the 3.31 route", () => {
+  test("ordinary none reads its declared type once outside rule resolution", () => {
+    const expression = ["none"];
+    let reads = 0;
+    Object.defineProperty(expression, 1, { get() {
+      reads += 1;
+      return reads === 1 ? bool : null;
+    } });
+    assert.ok(checkExpression(expression, undefined, []).ok);
+    assert.equal(reads, 1);
+  });
+
   test("forged plans and pairs are TypeErrors; inspection copies are fresh", () => {
     isType(() => rulePair({} as CheckedRule));
     isType(() => rulePair(Object.create(CheckedRule.prototype) as CheckedRule));
@@ -841,9 +854,12 @@ describe("faults", () => {
     assert.deepEqual(rulePair(plan([[t], "dispute"])).endpoints, [SS]);
   });
   test("fault: reset the occurrence allowance per test", () => {
-    // 13,108 tests of five occurrences: 65,540 for the rule, though each test alone fits.
-    const big = Array.from({ length: 13_108 }, () => [self(sel(SS)), "ignore"]);
-    assert.throws(() => checkRule([big, "dispute"], []), ExecutionLimit);
+    // Each test costs five occurrences. Keep the same boundary in a reduced-limit probe.
+    const length = Math.floor(MAX_EXPRESSION_OCCURRENCES / 5) + 1;
+    const tests = Array.from({ length }, () => [self(sel(SS)), "ignore"]);
+    const work = new RuleWork();
+    assert.throws(() => checkRule([tests, "dispute"], [], work), ExecutionLimit);
+    assert.equal(work.expressions.checked, 0, "resolution must stop before typing");
   });
   test("fault: reset comparison work per test", () => {
     // Each whole row {source, target, TS {J}}: record 1 + 1 + 1 + Set 1 + 1 = 5; TS alone 2. 5 + 5 + 2 = 12.
