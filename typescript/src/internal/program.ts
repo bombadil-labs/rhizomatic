@@ -1,6 +1,7 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
-// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md and 3-46-handoff.md. ../program.ts holds the public entry points. The inspection functions live with
+// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md and 3-46-handoff.md.
+// ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
 
@@ -20,7 +21,9 @@ import {
   type CheckedExpression, type CheckedOperation, type CheckedRule, type CheckedSummary, type CheckedValues, type MatchMode, type OperationRun,
   type ParameterKind, type ProgramDeclaration, type SummaryRun, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
-import { correctionRead, correctionReadOf, correctionSourceReadOf, correctionStanding, inspectCorrection, type Correction } from "../correct.ts";
+import {
+  correctionDemandOf, correctionRead, correctionReadOf, correctionSourceReadOf, correctionStanding, type Correction,
+} from "../correct.ts";
 import { sealProgramShared, sharedDemands, sharedEntries, type SharedKind, type SharedRun } from "../shared.ts";
 import { inspectStanding } from "../standing.ts";
 import { distinctNames, type Column } from "./acquire.ts";
@@ -3151,11 +3154,7 @@ export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: 
   if (kind === "read") throw new RangeError("a correction has incoming, endpoint and source demands");
   const c = ins.correct;
   const correction = inst.instructions[instruction]!.correction!;
-  if (kind === "incoming") {
-    const f = inspectCorrection(correction);
-    const width = inst.slots[c.S]!.columns.length;
-    return fields(c.S, position(demand, f.visits * f.roleCount * width, "a demand") % width);
-  }
+  if (kind === "incoming") return fields(c.S, correctionDemandOf(correction, demand).component);
   if (kind === "endpoint") {
     const d = correctionReadOf(correction, demand);
     const index = correctionRead(correction, d.read).index;

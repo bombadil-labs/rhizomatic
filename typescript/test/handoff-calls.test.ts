@@ -295,4 +295,3 @@ describe("one comparison across a read and a correction", () => {
     assert.deepEqual(r, { ok: false, reason: "incomplete", site: [["instructions", 1], ["instructions", 0]] });
   });
 });
-

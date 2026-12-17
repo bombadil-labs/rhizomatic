@@ -5,10 +5,12 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment, inspectCorrection } from "../src/correct.ts";
+import {
+  correctionJudgment, correctionOccurrences, correctionRow, correctionSourceContributors, correctionSourceRow, inspectCorrection,
+} from "../src/correct.ts";
 import { encodeRequest } from "../src/request.ts";
 import { Unimplemented } from "../src/restricted.ts";
-import { sharedEntryFields, sharedUse, sharedUseCount } from "../src/shared.ts";
+import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
 import { encodeValue, judgmentSite, rulePair, type Value } from "../src/value.ts";
 import {
   checkProgram, programInstruction, ProgramWork, runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runResults, runShared,
@@ -165,7 +167,7 @@ describe("small correction programs", () => {
     const rule = ruleOf([[RX.bin("and", RX.matching(atOne), RX.pointer(note)), "suppress"]], "ignore");
     const log: Call[] = [];
     const table = [declared(column("M", M5, s, log)), declared(column("A", aAtW(), store(), log))];
-    const run = ran(goRoot(root(rule, "maps", "maps", "maps"), [mb], { table }));
+    const run = ran(goRoot(root(rule, "maps", "archive", "archive"), [mb], { table }));
     assert.deepEqual(out(run)[2], decisionsHex([[C1_REF, mb, "suppress", true]]));
     const c = runCorrection(run, 0, 0);
     assert.ok(c.executed);
@@ -173,7 +175,29 @@ describe("small correction programs", () => {
     // The matching site's witness is group entry 0 (the occurrence at position 1); the pointer site's is source row 0 (position 0).
     assert.deepEqual(judgmentSite(j, 0, 0), { matched: true, witnesses: [0] });
     assert.deepEqual(judgmentSite(j, 0, 1), { matched: true, witnesses: [0] });
+    assert.deepEqual(correctionOccurrences(c.correction, 0), [{ position: 1, links: [{ demand: 0, row: 0 }] }]);
+    assert.deepEqual(correctionRow(c.correction, 0, 0), { decision: 0, occurrence: 0, position: 1 });
+    assert.deepEqual(correctionSourceContributors(c.correction, 0, 0), [{ demand: 0, row: 0 }]);
+    assert.deepEqual(correctionSourceRow(c.correction, 0, 0), { read: 0, row: 0 });
+    // Both questions go to M in S, even though H and P point to the archive.
+    const shared = runShared(run);
+    for (const [kind, entry] of [["incoming", 0], ["source", 1]] as const) {
+      assert.equal(sharedEntry(shared, 0, kind, 0), entry);
+      assert.deepEqual(sharedUses(shared, entry), [{ step: 0, kind, demand: 0 }]);
+      assert.deepEqual(runDemandSlot(run, 0, kind, 0), { slot: 1, position: 0, column: 0, name: "M" });
+    }
+    assert.throws(() => runDemandSlot(run, 0, "source", 1), RangeError);
     assert.deepEqual(log.filter((x) => x.kind === "answer").map((x) => x.arg), [q13, qp, qc]);
+  });
+
+  test("a typed none in a rule checks the present arm even when the absent arm wins", () => {
+    const withType = (type: string) => {
+      const expr = RX.kase(ar(tx("none"), type), RX.bool(true), "v", RX.local("v"));
+      return root(ruleOf([[expr, "suppress"]], "ignore"));
+    };
+    assert.deepEqual(out(ran(goRoot(withType("00"), [mb])))[2], decisionsHex([[n, mb, "suppress", true]]));
+    assert.equal(check(withType("02")), AT0); // The present arm must return Bool.
+    assert.equal(check(withType("181f")), AT0); // Unknown type.
   });
 
   test("a single-slot root through the oldest entry: S = H = P = the sole slot over M", () => {

@@ -215,4 +215,3 @@ describe("a nested run from a correction callback on the same meter", () => {
     assert.deepEqual(runResults(outer.run).map((x) => x.label), ["verdicts", "support"]);
   });
 });
-

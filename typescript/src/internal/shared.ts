@@ -247,74 +247,95 @@ export function runShared(
   const startRule = startSharedRules(limits.rule);
   const prepared = prepare(at, columns, steps, meter, bounds);
   const stepper = startSharedStepper(sharedKey, prepared, meter, label, bounds, prepared.reserved);
-  const sealer = sharedSealer(sharedKey);
-  const cw = DemandsWork.correctMeter(meter);
-  const done: (ReadState | CorrectionState)[] = [];
-  const fail = (reason: Failure | "cycle", step: number): SharedRun => ({ ok: false, reason, step });
-
-  for (let s = 0; s < prepared.plans.length; s += 1) {
-    const plan = prepared.plans[s]!;
-    if (plan.kind === "read") {
-      // One batch in key then slot order, then strict assembly of the passed step.
-      const stepped = stepper.step({ mode: "strict", index: plan.index, keys: plan.keys, binding: plan.binding, k: plan.k, slot: plan.slot });
-      if (stepped.outcome !== "passed") return fail(stepped.outcome, s);
-      if (label !== null) continue;
-      const names = Object.freeze(plan.slot.map((j) => prepared.names[j]!));
-      const sealed = sealer.step({ mode: "strict", index: plan.index, keys: plan.keys, names, uses: stepped.uses });
-      const assembled = assembleStrict(plan.index, plan.keys, names, sealed.demands, meter);
-      if (!assembled.ok) return fail(assembled.reason, s);
-      done.push(Object.freeze({
-        kind: "read", index: plan.index, keys: plan.keys, slot: plan.slot, names, demands: sealed.demands, read: assembled.read,
-        entries: Uint32Array.from(sealed.entries),
-      }));
-      continue;
-    }
-
-    // A correction: its own frontier, read indexes and rule session; the run's entries, comparison and totals.
-    stepper.open();
-    const session = startRule(plan.rule);
-    const dw = CorrectWork.traversalMeter(cw);
-    DiscoverWork.call(dw);
-    DiscoverWork.reserve(dw, plan.s * plan.r * plan.S.length);
-    const acquirer: Acquirer = {
-      x: stepper.traverse(dw),
-      target: (n) => stepper.reserve(n),
-      read: (w) => stepper.reserve(w),
-      ask: (parts) => stepper.ask(parts),
-    };
-    const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r: plan.r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names, dw },
-      session, acquirer, pairNodes, meter);
-    if (run.outcome !== "passed") {
-      stepper.refuse();
-      return fail(run.outcome, s);
-    }
-    // Once per step adding entries, 3.21 over every distinct entry so far.
-    if (!stepper.rows()) {
-      DiscoverWork.refuse(dw);
-      CorrectWork.refuse(cw);
-      stepper.refuse();
-      return fail("incomplete", s);
-    }
-    if (label === null) {
-      const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
-      const finished = finishShared(sharedKey, sealer.correction(run, numberOf), meter);
-      if (!finished.ok) {
-        stepper.refuse();
-        return fail(finished.reason, s);
-      }
-      done.push(Object.freeze({
-        kind: "correct", correction: finished.run, S: plan.S, H: plan.H, P: plan.P,
-        incoming: Uint32Array.from(run.visits.flatMap((v) => v.positions.map(numberOf))),
-        endpoint: Uint32Array.from(run.endpoints.positions.map(numberOf)),
-        source: Uint32Array.from(run.endpoints.sources.positions.map(numberOf)),
-      }));
-    }
-    stepper.close();
+  const execute = stepExecutor(stepper, prepared, meter, startRule, pairNodes, label === null);
+  for (let step = 0; step < prepared.plans.length; step += 1) {
+    const plan = prepared.plans[step]!;
+    const result = plan.kind === "read" ? execute.read(plan) : execute.correct(plan);
+    if (!result.ok) return { ok: false, reason: result.reason, step };
   }
 
   // Never return handles from a symbolic experiment.
   if (label !== null) return { ok: true, state: null };
-  return { ok: true, state: sealState(stepper, sealer, prepared.names, done) };
+  return { ok: true, state: execute.seal(prepared.plans.length) };
+}
+
+/**
+ * Supplied plans and computed operands join the same run after reservation. Only a standalone
+ * symbolic probe can stop at comparison. A program needs each result for later instructions,
+ * even in a collision test. Neither symbolic path exposes handles to the caller.
+ */
+function stepExecutor(
+  stepper: SharedStepper, prepared: { readonly names: readonly string[] }, meter: DemandsWork,
+  rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>, pairNodes: number, materialize: boolean,
+) {
+  const sealer = sharedSealer(sharedKey);
+  const cw = DemandsWork.correctMeter(meter);
+  const done: (ReadState | CorrectionState)[] = [];
+  return {
+    read({ index, keys, binding, k, slot }: ReadPlan): ProgramStep<ReadState | null> {
+      const stepped = stepper.step({ mode: "strict", index, keys, binding, k, slot });
+      if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
+      if (!materialize) return { ok: true, value: null };
+      const names = Object.freeze(slot.map((j) => prepared.names[j]!));
+      const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
+      const assembled = assembleStrict(index, keys, names, sealed.demands, meter);
+      if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
+      const state: ReadState = Object.freeze({
+        kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
+      });
+      done.push(state);
+      return { ok: true, value: state };
+    },
+    correct(plan: CorrectionPlan): ProgramStep<CorrectionState | null> {
+      const { s, r } = plan;
+      stepper.open();
+      const session = rules(plan.rule);
+      const dw = CorrectWork.traversalMeter(cw);
+      DiscoverWork.call(dw);
+      DiscoverWork.reserve(dw, s * r * plan.S.length);
+      const acquirer: Acquirer = {
+        x: stepper.traverse(dw),
+        target: (n) => stepper.reserve(n),
+        read: (w) => stepper.reserve(w),
+        ask: (parts) => stepper.ask(parts),
+      };
+      const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names, dw },
+        session, acquirer, pairNodes, meter);
+      if (run.outcome !== "passed") {
+        stepper.refuse();
+        return { ok: false, reason: run.outcome };
+      }
+      if (!stepper.rows()) {
+        DiscoverWork.refuse(dw);
+        CorrectWork.refuse(cw);
+        stepper.refuse();
+        return { ok: false, reason: "incomplete" };
+      }
+      if (!materialize) {
+        stepper.close();
+        return { ok: true, value: null };
+      }
+      const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
+      const finished = finishShared(sharedKey, sealer.correction(run, numberOf), meter);
+      if (!finished.ok) {
+        stepper.refuse();
+        return { ok: false, reason: finished.reason };
+      }
+      const state: CorrectionState = Object.freeze({
+        kind: "correct", correction: finished.run, S: plan.S, H: plan.H, P: plan.P,
+        incoming: Uint32Array.from(run.visits.flatMap((v) => v.positions.map(numberOf))),
+        endpoint: Uint32Array.from(run.endpoints.positions.map(numberOf)),
+        source: Uint32Array.from(run.endpoints.sources.positions.map(numberOf)),
+      });
+      done.push(state);
+      stepper.close();
+      return { ok: true, value: state };
+    },
+    seal(count: number): SharedState {
+      if (!materialize || done.length !== count) throw new Error("only a complete run seals");
+      return sealState(stepper, sealer, prepared.names, done);
+    },
+  };
 }
 
 /** Every use in the order asked, and the uses of each entry by one stable counting pass. */
@@ -387,10 +408,8 @@ export function beginProgramShared(
     ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)
     : prepareCheckedStepwise(checked, count, widths, answering, reserved, meter, bounds);
   const stepper = startSharedStepper(sharedKey, prepared, meter, label, bounds, reserved);
-  const sealer = sharedSealer(sharedKey);
-  const cw = DemandsWork.correctMeter(meter);
+  const execute = stepExecutor(stepper, prepared, meter, rules, pairNodes, true);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
-  const done: (ReadState | CorrectionState)[] = [];
   return {
     names: prepared.names,
     /**
@@ -402,17 +421,10 @@ export function beginProgramShared(
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");
       const k = setSize(keys);
       if (!known) stepper.reserve(k * slot.length);
-      const stepped = stepper.step({ mode: "strict", index, keys, binding, k, slot });
-      if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
-      const names = Object.freeze(slot.map((j) => prepared.names[j]!));
-      const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
-      const assembled = assembleStrict(index, keys, names, sealed.demands, meter);
-      if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
-      const state: ReadState = Object.freeze({
-        kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
-      });
-      done.push(state);
-      return { ok: true, value: state };
+      const result = execute.read({ kind: "read", index, keys, binding, k, slot });
+      if (!result.ok) return result;
+      if (result.value === null) throw new Error("a program read must produce a result");
+      return { ok: true, value: result.value };
     },
     /**
      * One correction step (3.45 "One step can take several batches"). Computed operands reserve
@@ -423,49 +435,15 @@ export function beginProgramShared(
       const s = setSize(plan.seeds);
       const r = setSize(plan.roles);
       if (!plan.known) stepper.reserve(s * r * plan.S.length);
-      stepper.open();
-      const session = rules(plan.rule);
-      const dw = CorrectWork.traversalMeter(cw);
-      DiscoverWork.call(dw);
-      DiscoverWork.reserve(dw, s * r * plan.S.length);
-      const acquirer: Acquirer = {
-        x: stepper.traverse(dw),
-        target: (n) => stepper.reserve(n),
-        read: (w) => stepper.reserve(w),
-        ask: (parts) => stepper.ask(parts),
-      };
-      const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names, dw },
-        session, acquirer, pairNodes, meter);
-      if (run.outcome !== "passed") {
-        stepper.refuse();
-        return { ok: false, reason: run.outcome };
-      }
-      if (!stepper.rows()) {
-        DiscoverWork.refuse(dw);
-        CorrectWork.refuse(cw);
-        stepper.refuse();
-        return { ok: false, reason: "incomplete" };
-      }
-      const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
-      const finished = finishShared(sharedKey, sealer.correction(run, numberOf), meter);
-      if (!finished.ok) {
-        stepper.refuse();
-        return { ok: false, reason: finished.reason };
-      }
-      const state: CorrectionState = Object.freeze({
-        kind: "correct", correction: finished.run, S: plan.S, H: plan.H, P: plan.P,
-        incoming: Uint32Array.from(run.visits.flatMap((v) => v.positions.map(numberOf))),
-        endpoint: Uint32Array.from(run.endpoints.positions.map(numberOf)),
-        source: Uint32Array.from(run.endpoints.sources.positions.map(numberOf)),
-      });
-      done.push(state);
-      stepper.close();
-      return { ok: true, value: state };
+      const result = execute.correct({ kind: "correct", ...plan, s, r });
+      if (!result.ok) return result;
+      if (result.value === null) throw new Error("a program correction must produce a result");
+      return { ok: true, value: result.value };
     },
     /** The passed run: every step in order. Only a complete nonsymbolic run seals. */
     seal(): SharedState {
-      if (label !== null || done.length !== count) throw new Error("only a complete nonsymbolic run seals");
-      return sealState(stepper, sealer, prepared.names, done);
+      if (label !== null) throw new Error("only a complete nonsymbolic run seals");
+      return execute.seal(count);
     },
   };
 }
