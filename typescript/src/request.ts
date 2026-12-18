@@ -1011,13 +1011,21 @@ export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: numb
   const s = openBinding(binding);
   const m = meterOf(meter);
   const { key, pair } = keyAt(s, i, m);
-  const total = p.bytes.length + 1 + s.index.length + pair.length;
+  return writeQuestion(p, s.index, s.schema, s.row, key, pair, m);
+}
+
+/**
+ * The one writer of a q under a column prefix: the prefix, the index and the key pair. A whole q
+ * above MAX_REQUEST_OCTETS throws ExecutionLimit before it is built.
+ */
+function writeQuestion(p: PrefixState, index: IndexName, schema: ValueType, row: Row, key: Value, pair: Uint8Array, m: RequestWork): Request {
+  const total = p.bytes.length + 1 + index.length + pair.length;
   if (total > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
   const out = new Out(total);
   out.raw(p.bytes);
   const scope = out.at;
-  out.head(3, s.index.length);
-  for (let c = 0; c < s.index.length; c += 1) out.bytes[out.at++] = s.index.charCodeAt(c);
+  out.head(3, index.length);
+  for (let c = 0; c < index.length; c += 1) out.bytes[out.at++] = index.charCodeAt(c);
   out.raw(pair);
   if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
   Work.copy(RequestWork.budget(m), p.bytes.length);
@@ -1030,9 +1038,45 @@ export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: numb
     cutoffs: p.cutoffs,
     at: p.at,
     scope,
-    index: s.index,
+    index,
     key,
-    schema: s.schema,
-    row: s.row,
+    schema,
+    row,
   }));
+}
+
+/** One sized q of a single typed key, ready to be written (docs/alg2/4-18-replay-question.md). */
+export interface KeyQuestion {
+  /** The exact length of q. */
+  readonly octets: number;
+  /** Writes the checked q once, by the same writer as buildQuestion. */
+  readonly build: () => Request;
+}
+
+/**
+ * The q of one checked key under a checked column prefix (docs/alg2/4-18-replay-question.md): the
+ * key's exact schema among the index's own, found once as in keyResponseType, then the key pair
+ * encoded once (temporary) and the exact length of q. Nothing is allocated for q until build is
+ * called, so a caller can fit the whole q against its own allowance first. Null when the key has
+ * none of the index's schemas. An unknown index, a forged prefix, key or meter throws TypeError.
+ */
+export function sizeKeyQuestion(prefix: ColumnPrefix, index: unknown, key: Value, meter: RequestWork): KeyQuestion | null {
+  const p = openPrefix(prefix);
+  const m = meterOf(meter);
+  if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
+  if (!isValue(key)) throw new TypeError("the key must be a checked Value");
+  const vw = RequestWork.valueMeter(m);
+  const schema = keySchema(vw, index, key);
+  if (schema === null) return null;
+  const pair = encodeValuePair(key, vw).bytes;
+  const octets = p.bytes.length + 1 + index.length + pair.length;
+  let built = false;
+  return Object.freeze({
+    octets,
+    build: () => {
+      if (built) throw new Error("a sized q is written once");
+      built = true;
+      return writeQuestion(p, index, schema, INDEXES.get(index)!.row, key, pair, m);
+    },
+  });
 }

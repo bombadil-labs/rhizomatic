@@ -306,6 +306,15 @@ export function evaluationRequest(x: ReplayItem, i: number): {
     authorities: q.authorities.map((a) => ({ issuer: copy(a.issuer), observer: copy(a.observer), observation: copy(a.observation) })),
   };
 }
+/**
+ * The question fields of request entry i alone (docs/alg2/4-18-replay-question.md): the position of
+ * its exact name in the revision list, the index and the shared checked key. No copy, no authority.
+ */
+export function evaluationQuestion(x: ReplayItem, i: number): { readonly revision: number; readonly index: IndexName; readonly key: Value } {
+  const qs = evaluationOf(x).requests;
+  const q = qs[position(i, qs.length)]!;
+  return { revision: q.revision, index: q.index, key: q.key };
+}
 export function evaluationAuthentications(x: ReplayItem): number { return evaluationOf(x).authentications.length; }
 /** Authentication i in wire order: the complete 167 proof octets, its signer, Ref and signature, all fresh. */
 export function evaluationAuthentication(x: ReplayItem, i: number): {
@@ -349,7 +358,7 @@ const SIGNATURE_DOMAIN = "rhizomatic.signature";
 const PROOF_OCTETS = 167;
 
 /** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
+export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
   if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
   const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
   if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
