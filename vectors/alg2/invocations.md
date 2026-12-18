@@ -108,7 +108,14 @@ with digest `1e4ba2460fabfa5469cbb88e2e4c85cd172759fa0579b6c1ad860b0caac666bf`.
 | Deny permission to combine A and B | invalid-binding at slots[0] even with zero requests |
 | Try to pass component 1 of the child slot to a grandchild | No such component, even though B was ordinal 1 at the root |
 
-The last case adds a call at instruction 0 before the filter and updates the pins.
+Check the two shorter roots against these digests.
+
+| Change from E | Root octets | SHA-256 |
+|---|---:|---|
+| Retain B unchanged as [[1]] | 134 | `da2252400bf7c76763dfc25b0f81bd8dd52574b08d7db5870ad11512bd39c0d7` |
+| Remove all restrictions | 127 | `e202f8c72195fa154599cb3b6f79be3d338ace5e409aed6c0835f9bb1ed14512` |
+
+The grandchild case adds a call at instruction 0 before the filter and updates the pins.
 The grandchild has the interface of the child. Its slot 0
 maps to s. A restriction keeping [[1]] fails at instructions[0]/instructions[0]/slots[0].
 A restriction keeping [[0]] adds nothing and must be omitted.
@@ -592,10 +599,10 @@ position 0 at the call. These are the last two fields.
     restrictions   [[[1],0,[[0,"C",h'03',[[1,-1,false]]]]]]
 
 The child would receive exactly the same C from position 1.
-Only octet 174 changes, from 00 to 01. Neither choice enters
-the child under this selection. The argument flow and the
-child slot still need permission. The unused value z and
-the designation of alpha still travel.
+Only octet 174, counting from zero, changes from 00 to 01.
+Neither choice enters the child under this selection.
+The argument flow and the child slot still need permission.
+The unused value z and the designation of alpha still travel.
 
 | Start from the first row each time | Root octets | SHA-256 |
 |---|---:|---|
@@ -609,7 +616,13 @@ the designation of alpha still travel.
 | Supply Filter directly without a publication | 147 | `83b1111f195b149366446cfb66a0df26ae2170bef8788ea23b2c0d37e6f277f1` |
 | Bind (B,A), still through A, now at 1 | 184 | `730226fd54b3af4fae93773f4183b6f469990a3287d0d5775eba9325156bddf0` |
 | Pass s unchanged, omit the restriction | 168 | `a735fcd7e50a54cac0b7e0333f6662b53f0f97c68ae877b78bc265a2a184ef54` |
+| Give A the cutoff list [[1,0,true]], keep C as given | 188 | `6fd0cf1d60f4dd514cc927bef0863db4dabbecab7c68a1fc5ffd978ed4094a06` |
 | Select early and alpha, designate late and zulu | 186 | `bad054b2d154de1eafc0787879a506d663ca3ed9236d75d3e051fcc371f41205` |
+
+With the cutoff on A, A accepts untimed bodies and C excludes
+them. C keeps only [[1,-1,false]]. The extra four octets
+belong to the root slot. Appending A's cutoff to C would
+change the identity even if the same rows passed.
 
 In the last row the sequences are [1,3] and [0,2].
 Changing the order of supply within either selection or

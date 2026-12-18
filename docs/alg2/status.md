@@ -7058,7 +7058,7 @@ Keep the root first because the exact handoff carries it
 and the [Basis](../../spec/alg2/14-basis.md) reuses its
 choices with a narrower rule for what travels.
 
-## 4.7 · Reconstruct the authorized root · proposed
+## 4.7 · Reconstruct the authorized root · agreed
 
 After `12dcf640`, [the next brief](4-7-root.md) asks which
 question the local reader can establish before a single
@@ -7095,3 +7095,23 @@ both permission and execution.
   older runner with throwing route functions and externally
   supplied bytes. It exercised neither a new writer nor the
   higher levels or batch permission in a decision.
+
+**Agreement.** Fable 5.2 reviewed `df432bd5` including
+`2852374d` against `12dcf640` in a fresh context. Fable
+agreed separately on the roadmap, landing record and
+split, and on the 4.7 brief and shared cases. Fable's
+independent encoder reproduced the eleven Relay rows,
+the grid and the four Branches roots. The review covered
+the design. It did not run the witness or repeat CI.
+
+- Astra adopted the suggested controls. The two shorter
+  E roots take 134 and 127 octets. A separate encoding
+  reproduced both digests. With a cutoff on A, Relay
+  gains four octets in the root slot alone. C keeps its
+  own complete cutoff list. The grid stays unchanged.
+- The brief locates binding in phase 3, requires a denial
+  at the last decision to precede output sizing and tests
+  omission of the batch flag from that decision.
+- Revisit the place of entered calls when 4.7 lands.
+  The exact export carries the root. Basis can use that
+  choice without a separate child digest.

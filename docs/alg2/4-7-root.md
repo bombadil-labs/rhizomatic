@@ -1,6 +1,6 @@
 # 4.7 · Did we authorize the same question?
 
-**Proposed next slice** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed next slice** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 How can One ask the same question after a withdrawal?
@@ -69,7 +69,8 @@ Read [09 §§1 and 3–6](../../spec/alg2/09-programs.md),
    first binding failure return only `invalid-binding` with
    its full site, including the empty path for the root.
    No identity, observation or decision prefix escapes.
-6. Stop at successful binding, before execution reservations,
+6. The authorized binding is phase 3 of the run in 09 §4.
+   Stop at successful binding, before execution reservations,
    route checks, operation evaluation or call entry. No dry
    run and no second binding. Build from that very snapshot.
    Keep the point of separation usable for later execution
@@ -215,9 +216,11 @@ in the evidence.
    type and a repeated long component. Use a full fraction
    budget once and then twice. Exercise the Set neighbour
    guard on a filtered argument and a near case that fits.
-   Cross an output size stop with a later binding denial.
-   No emission or hash on either failure. Check linear work
-   as repetitions grow. Keep probes within the machine rules.
+   Give an oversized root and deny the final binding
+   decision. Require `invalid-binding` there. Allow that
+   decision and require ExecutionLimit. Neither case emits
+   or hashes a root. Check linear work as repetitions grow.
+   Keep probes within the machine rules.
 6. For each disposable fault run a named test alone green,
    then red for the intended reason. Restore from saved
    bytes and compare after each mutation.
@@ -233,8 +236,9 @@ in the evidence.
      a name. Drop a skipped restriction. Use root positions
      at the grandchild. Replace the parent with the first
      possible derivation. Append inherited cutoffs.
-   - Omit publications from the execution decision. Skip
-     the idle child's permission. Ask twice. Read a route
+   - Omit publications from the execution decision. Separately
+     omit batch from that decision. Skip the idle child's
+     permission. Ask twice. Read a route
      getter. Size before the last decision. Let a parsed
      root serve as a local binding. Compare only digests.
      Ignore the last octet.
