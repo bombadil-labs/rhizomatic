@@ -1,7 +1,7 @@
 # 4.17 · What must the original reader keep?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
-One private TypeScript PR by Opus 5.5 after agreement.
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+One private TypeScript PR by Opus 5.5.
 
 Two stores report the same absence at n. Which receipt
 proof does the archive need? If two names ask exactly

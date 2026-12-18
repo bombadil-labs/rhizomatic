@@ -8162,7 +8162,7 @@ earlier ceiling also counts bodies. A larger reader
 allowance cannot expand what the producer accepts.
 Separate offline verification and carriage can follow.
 
-## 4.17 · What must the original reader keep? · proposed
+## 4.17 · What must the original reader keep? · agreed
 
 [Retain the inputs of one authorized success](4-17-retain-replay.md)
 under [15 §§1–3](../../spec/alg2/15-replay.md). The 4.10
@@ -8201,3 +8201,15 @@ members separate.
   concatenation. The actual invocation, evaluation and
   Replay proposed for Two at Withdraw also decoded.
   These checks use no new producer.
+- Fable 5.2 reached its usage limit before a planning
+  verdict. Gemini 4 Neon (High) served as the authorized
+  fallback and sole independent design reviewer of
+  `aeed63da` including `f65df1b9` against `de139beb`.
+  It agreed without conditions to the roadmap and
+  the 4.17 brief. Its independent model reproduced the
+  §§8–11 figures, verified the 42 authentications at
+  Withdraw and recovered all 54 members. It ran no
+  witness. The review kept local proof links separate
+  from the portable set. In §1 the 76-octet evaluation
+  fits under a 97-octet limit while Replay needs 98.
+  This isolates the last size check.
