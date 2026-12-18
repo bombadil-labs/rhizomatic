@@ -1,6 +1,6 @@
 # 4.1 · Which records produced this answer?
 
-**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Landed in [PR #340](https://github.com/bombadil-labs/rhizomatic/pull/340) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. Two readers agree on
 the values and the count. Can a colleague see that the records
 differ? Can the local reader trace the extra build verdict to

@@ -6423,3 +6423,58 @@ the order of comparisons and adds tests for disclosure and
 availability. Keep [support comparison](../../spec/alg2/12-result-bytes.md#3-one-comparison-in-a-specified-direction)
 separate later. There a side's status comes before insufficient
 observation. Only 4.1 is agreed for implementation.
+
+## 4.1 · Answer and Candidates landed
+
+[PR #340](https://github.com/bombadil-labs/rhizomatic/pull/340)
+landed at `6ac7eae1` over `05abbdf2`. Its tree `602f0f04`
+matches the reviewed head `a28f39cc`. Nine files changed in
+TypeScript source and tests.
+
+- Opus 5.5 built `3927bc85` and reported 27 named faults caught.
+  The authorized run takes the level and both lists. One walk from
+  the answers determines which other outputs the caller may name.
+  Even a direct parameter can qualify. Equal rows from another call
+  confer no such right. A local run retains the links. The recipient
+  sees only the permitted fields or a refusal.
+- Astra unified the demand walk, closed access to an internal
+  mutable index and prevented projection from caller-supplied
+  state. Integration also checked nested meters, the proof and
+  miss links, and reversed tool order. On each Node version a
+  separate Python model agreed on 7,200 runs over 180 generated
+  programs and their reordered forms. Of 10,232 comparisons
+  across requests, 2,014 were equal, 6,482 different and 1,736
+  unavailable. Another 14,400 compared within a request.
+  Eight targeted mutants failed as expected.
+- Fresh reviewer Fable 5.2 recommended merge. Opus and Fable
+  share a model family. A separate model of eight labels over
+  two calls found 1,495 valid assignments out of 6,305 at each
+  level. All 8,970 comparisons agreed. The review caught 26
+  brief faults and two extra faults. Two more changes survived
+  the committed tests. Direct probes confirmed that equal-length
+  sites with different call prefixes differ, as do sites differing
+  only by section. Carry both cases into portable results.
+- On the reviewed head Fable passed typecheck, 3,753 tests
+  and 101 claims on Node 24.0.0 and 24.14.0. The claim output
+  stayed identical, SHA-256
+  `1a248a8d94e08265bd7fb60055fa9309d28912f88fa28a82bcf03a6514e6433d`.
+  [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50196208673).
+  Peak memory at the limits remains unmeasured.
+
+Connect at 05 and Loose at 01 agree on the answer. Their
+contributors differ. The local reader can follow b to the wrong
+role at 33. Candidates alone shows the differing sources. One
+also keeps its verdict through Withdraw while losing b. Start
+and Restore agree even at Candidates.
+
+**Change of order proposed.** Separate the result itself, the
+support calculation and verification of the report. A recipient
+must first be able to check the disclosed fields and every step
+of a refusal without a local run. The result may even contain an
+ordinal outside the local runner's range. The next comparison
+needs an explicit alignment and counts a missing side before a
+missing label. Verification additionally needs independent access
+to the two inputs. Treating a valid encoding as a verified report
+would miss a substituted witness. Keep the exit examples and
+return to the remaining forms after these checks, with Basis
+and Replay for the examples first.
