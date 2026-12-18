@@ -225,6 +225,13 @@
 // frozen list of designated ordinals and values, which
 // are borrowed from the run, never copied.
 //
+// Authorized roots (docs/alg2/4-7-root.md). bindRoot of ./root.ts takes the caller's sealed
+// Selection and runs the same preflight and binding walk as runProgramObserved, with any of the
+// four requested levels; its execution decision also carries batch (the caller's Boolean) and
+// publications (each selected [import path, Ref] in path order: bigint ordinals and lowercase hex).
+// It stops once binding succeeds, before any reservation, route, operation or call entry, and
+// builds the root item of 13 §1 from that snapshot. The entries here are unchanged.
+//
 // Misuse throws TypeError: a forged meter, plan, graph or run, a non-Uint8Array program or pin, a
 // malformed table answer, clock, argument, selection or column array, holes, inherited entries and
 // forged Values, a malformed table or union and duplicate column names. Bad inspection positions

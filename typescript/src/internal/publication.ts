@@ -252,6 +252,16 @@ export function publicationContents(p: Publication): Uint8Array { return copy(pu
 /** A fresh copy of the 32-octet program pin, the SHA-256 of the contents. */
 export function publicationPin(p: Publication): Uint8Array { return copy(publicationOf(p).pin); }
 
+/**
+ * The resolved graph and the links of a genuine selection, for the authorized root of
+ * ./root.ts (docs/alg2/4-7-root.md): each link's frozen import path and its admitted Ref, in path
+ * order. Share only frozen paths and the sealed graph. Copy every Ref.
+ */
+export function selectionChoices(x: unknown): { readonly graph: ProgramGraph; readonly links: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[] } {
+  const s = selectionOf(x);
+  return { graph: s.graph, links: s.links.map((l) => ({ path: l.path, ref: publicationRef(l.publication) })) };
+}
+
 /** Whether x is a genuine selection. Reads no caller-defined property. */
 export function isSelection(x: unknown): x is Selection { return openSelection(x) !== null; }
 /** The resolved graph, a shared sealed handle. Inspect its programs with ../program.ts. */

@@ -1536,7 +1536,54 @@ type Binding =
     readonly decide: unknown;
     /** An observed run (docs/alg2/4-1-observed-outputs.md): the candidate designations and the level, unread. */
     readonly observe: { readonly candidates: unknown; readonly level: unknown } | null;
+    /**
+     * An authorized root (docs/alg2/4-7-root.md): bind once and stop before execution. Present only
+     * with observe. Its level may be any of the four requested levels.
+     */
+    readonly root?: RootHook;
   };
+
+/** The requested level of an authorized root (13 §1). */
+export type RootLevel = "answer" | "candidates" | "basis" | "replay";
+
+/**
+ * The bound question of one successful binding (docs/alg2/4-7-root.md), handed to the root hook
+ * from the very snapshot the binding walk checked. Everything is owned and frozen or private to
+ * this module and the hook; the hook copies what it emits and retains nothing.
+ */
+export interface BoundRoot {
+  /** An independent copy of the root pin. */
+  readonly pin: Uint8Array;
+  /** One checked argument per root parameter, in parameter order. */
+  readonly args: readonly Value[];
+  /** The selected and designated root output ordinals, each strictly increasing. */
+  readonly outputs: readonly number[];
+  readonly candidates: readonly number[];
+  readonly level: RootLevel;
+  readonly at: bigint | null;
+  /** The owned metadata of every table column; positions below index it. */
+  readonly columns: readonly { readonly name: string; readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array }; readonly prefix: ColumnPrefix }[];
+  /** Each root slot's flattened column positions, in declaration order. */
+  readonly slots: readonly (readonly number[])[];
+  /**
+   * Each changed binding in lexicographic call path order, proper prefix first, then child slot
+   * order: the call path, the child slot and each retained member [parent, column, narrowed].
+   */
+  readonly changed: readonly {
+    readonly path: readonly number[];
+    readonly slot: number;
+    readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[];
+  }[];
+}
+
+/** The root entry's additions to one execution decision and the point where it stops. */
+export interface RootHook {
+  readonly batch: boolean;
+  /** The selected publications in path order: exact bigint ordinals and lowercase hex Refs, deeply frozen. */
+  readonly publications: readonly { readonly path: readonly bigint[]; readonly ref: string }[];
+  /** Called once, after the last binding decision, with the snapshot that binding checked. */
+  readonly emit: (bound: BoundRoot) => unknown;
+}
 
 /** A context run's clock: null for history, a bigint effective time for validity, or explicitly missing. */
 export type Clock = bigint | null | "missing";
@@ -1566,7 +1613,12 @@ export type Decision =
   | {
     readonly kind: "execution"; readonly path: readonly number[]; readonly pin: string; readonly selection: readonly string[];
     /** An observed run only (docs/alg2/4-1-observed-outputs.md): the requested level and the candidate list in caller order. */
-    readonly level?: "answer" | "candidates"; readonly candidates?: readonly string[];
+    readonly level?: RootLevel; readonly candidates?: readonly string[];
+    /**
+     * An authorized root only (docs/alg2/4-7-root.md): the batch permission and every selected
+     * publication in path order, each import path as bigint ordinals and its Ref as lowercase hex.
+     */
+    readonly batch?: boolean; readonly publications?: readonly { readonly path: readonly bigint[]; readonly ref: string }[];
   }
   | {
     readonly kind: "slot"; readonly path: readonly number[]; readonly ordinal: number;
@@ -1700,6 +1752,44 @@ export function runObservedWith(
     : null;
   ProgramWork.exposedFields(meter as ProgramWork, answer.length + (designated?.length ?? 0));
   return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(programKey, answer, designated) });
+}
+
+/** Any of the four requested levels of an authorized root (13 §1); anything else throws TypeError. */
+function rootLevel(level: unknown): RootLevel {
+  if (level === "answer" || level === "candidates" || level === "basis" || level === "replay") return level;
+  throw new TypeError("a level is \"answer\", \"candidates\", \"basis\" or \"replay\"");
+}
+
+/**
+ * Bind one authorized root and stop (docs/alg2/4-7-root.md): the observed context entry's
+ * preflight and its one binding walk, with the hook's batch flag and publications added to the
+ * execution decision. The graph is the caller's sealed selection's own. Returns the hook's value
+ * on success or invalid-binding with its full site; nothing is reserved, routed or executed.
+ */
+export function bindRootWith(
+  graph: ProgramGraph,
+  args: unknown,
+  selection: unknown,
+  candidates: unknown,
+  level: unknown,
+  clock: unknown,
+  table: unknown,
+  assignments: unknown,
+  restrictions: unknown,
+  decide: unknown,
+  hook: RootHook,
+  meter: ProgramWork,
+  limits: ProgramLimits,
+): { readonly ok: true; readonly bound: unknown } | { readonly ok: false; readonly reason: "invalid-binding"; readonly site: Site } {
+  if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
+  const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
+    meter, limits, DEFAULT_SEQUENCE_LIMITS, null);
+  if (!r.ok) {
+    if (r.reason !== "invalid-binding") throw new Error("a binding refuses only invalid-binding");
+    return Object.freeze({ ok: false, reason: r.reason, site: r.site });
+  }
+  if (!("bound" in r)) throw new Error("an authorized root stops after binding");
+  return Object.freeze({ ok: true, bound: r.bound });
 }
 
 /** The collision experiment through the context entry. It returns its outcome and never a handle. */
@@ -2039,7 +2129,7 @@ function execute(
   sequenceLimits: SequenceLimits,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   ruleLimits: unknown = RULE_LIMITS,
-): RunProgramResult | { readonly ok: true; readonly run: null } {
+): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   const pm: ProgramWork = meter;
   if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
@@ -2083,14 +2173,15 @@ function execute(
   // An observed run: the candidate list, bounded before any entry is read, then the level.
   const observe = binding.kind === "context" ? binding.observe : null;
   const designations: string[] = [];
-  let level: ObservationLevel = "answer";
+  const root = binding.kind === "context" && Object.hasOwn(binding, "root") ? binding.root ?? null : null;
+  let level: RootLevel = "answer";
   if (observe !== null) {
     for (const label of ownEntries(observe.candidates, limits.candidates, "the candidates")) {
       ProgramWork.designation(pm);
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
-    level = checkedLevel(observe.level);
+    level = root === null ? checkedLevel(observe.level) : rootLevel(observe.level);
   }
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
@@ -2223,6 +2314,37 @@ function execute(
   if (context !== null) {
     const bindFault = bindContext();
     if (bindFault !== null) return refuse("invalid-binding", bindFault);
+    // An authorized root stops here (docs/alg2/4-7-root.md, 09 §4 phase 3): no reservation,
+    // route, operation or call entry. The hook builds from the snapshot binding just checked.
+    if (root !== null) return { ok: true, run: null, bound: root.emit(boundRoot()) };
+  }
+
+  /** The bound question of the binding just checked, in the orders of 13 §§1–2. */
+  function boundRoot(): BoundRoot {
+    const candidates: number[] = [];
+    for (let o = 0; o < designated.length; o += 1) if (designated[o] === 1) candidates.push(o);
+    const changed: BoundRoot["changed"][number][] = [];
+    // Records are in preorder: lexicographic call path order, a proper prefix first.
+    for (let d = 1; d < records.length; d += 1) {
+      const rec = records[d]!;
+      for (let j = 0; j < rec.slots.length; j += 1) {
+        const b = rec.slots[j]!;
+        if (b.restriction < 0) continue;
+        const r = restricted[b.restriction]!;
+        changed.push(Object.freeze({ path: rec.path, slot: j, retained: r.retained }));
+      }
+    }
+    return Object.freeze({
+      pin: s.pin.slice(),
+      args: Object.freeze(rootArgs.slice()),
+      outputs: Object.freeze(requestedRoot.slice()),
+      candidates: Object.freeze(candidates),
+      level,
+      at: at0,
+      columns: meta,
+      slots: Object.freeze(records[0]!.slots.map((b) => b.columns)),
+      changed: Object.freeze(changed),
+    });
   }
 
   /** One declared instance under construction; its slots are filled by the binding walk. */
@@ -2306,9 +2428,14 @@ function execute(
     // The root: execution, then the clock, an unrecognized path and the 3.42 root faults.
     const execution: Decision = observe === null
       ? Object.freeze({ kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()) })
-      : Object.freeze({
+      : root === null
+      ? Object.freeze({
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()),
+      })
+      : Object.freeze({
+        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
+        candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications,
       });
     if (!ask(execution) || clock === "missing" || unknownPath || rootFault) return ROOT;
     // An observed run checks its designations with the other root faults, by the one root walk.
@@ -2829,7 +2956,7 @@ function execute(
       const r = top.instructions[link.instruction]!;
       return r.ports === null ? r.value! : r.ports[link.port]!;
     });
-    return Object.freeze({ level, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
+    return Object.freeze({ level: level as ObservationLevel, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
   }
 }
 

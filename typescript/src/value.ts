@@ -1938,6 +1938,110 @@ export function writeResultRecords(
   return Object.freeze({ bytes: out.bytes, spans: Object.freeze(spans) });
 }
 
+// ---- Invocation arguments (spec/alg2/13-invocations.md §1, docs/alg2/4-7-root.md) ------------
+//
+// ./internal/root.ts writes the root item of an authorized binding. Its arguments are embedded
+// pairs of checked Values, so their bounds, sizes and bytes come from the private representation.
+
+/** The ceilings an argument list must fit before it is written. All inclusive. */
+export interface ArgumentBounds {
+  /** Type levels of one pair, the outermost type at level one. */
+  readonly levels: number;
+  /** Expanded type plus payload nodes of one pair, each shared subtree per appearance. */
+  readonly pairNodes: number;
+  /** Expanded nodes across every pair of the list. */
+  readonly nodes: number;
+  /** Octets of the whole item the pairs belong to. */
+  readonly octets: number;
+}
+
+/** The measured arguments of one item, written later into storage of the exact size. */
+export interface SizedArguments {
+  /** The running item size after the pairs, starting from the given offset. */
+  readonly total: number;
+  /** Expanded nodes across the pairs, and the fraction units a fresh reader spends on them. */
+  readonly nodes: number;
+  readonly fractions: number;
+  /** Writes the pairs, without their array head, at `at` in `bytes`. Returns the offset after them. */
+  readonly write: (bytes: Uint8Array, at: number) => number;
+}
+
+/**
+ * Bounds and sizes the argument pairs of one invocation item in order, each appearance in full:
+ * per pair its type levels, then its expanded nodes against the pair and list ceilings, before its
+ * payload is walked; then its encoded size against the item ceiling, stopping at the first
+ * crossing addition. A Value at several positions is walked once and charged per appearance:
+ * octets, nodes and fraction units alike. One fresh fraction budget covers the list, as one
+ * fresh reader spends it, and the landed Number guard checks the neighbours a reader will compare
+ * within each Set. Report the size measured even if a later pair crosses a limit.
+ */
+export function sizeArgumentPairs(
+  values: readonly Value[], start: number, bounds: ArgumentBounds, meter: ValueWork,
+  charge: { readonly pair: (nodes: number) => void; readonly measured: (octets: number, units: number) => void },
+): SizedArguments {
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  // Keep opened payloads inside this module, including for caller-defined array methods.
+  const opened = [];
+  for (const value of values) opened.push({ value, ...open(value) });
+  const sizer = new PortableSizer(start, bounds.octets, "an invocation item", meter);
+  try {
+    return sizePairs(opened, sizer, bounds, meter, charge.pair);
+  } finally {
+    // Work spent before a crossing still counts.
+    charge.measured(sizer.total, sizer.receipt.fractions);
+  }
+}
+
+function sizePairs(
+  opened: readonly { readonly value: Value; readonly type: Ty; readonly payload: P }[], sizer: PortableSizer, bounds: ArgumentBounds,
+  meter: ValueWork, onPair: (nodes: number) => void,
+): SizedArguments {
+  const measured = new Map<Value, { octets: number; fractions: number }>();
+  let nodes = 0;
+  for (const { value, type, payload } of opened) {
+    if (typeLevels(type) > bounds.levels) throw new ExecutionLimit(`an argument exceeds ${bounds.levels} type levels`);
+    const n = typeNodes(type) + payloadNodes(type, payload);
+    if (n > bounds.pairNodes) throw new ExecutionLimit(`an argument exceeds ${bounds.pairNodes} expanded nodes`);
+    if (n > bounds.nodes - nodes) throw new ExecutionLimit(`the arguments exceed ${bounds.nodes} expanded nodes`);
+    nodes += n;
+    onPair(n);
+    sizer.add(1); // the pair head
+    const prior = measured.get(value);
+    if (prior === undefined) {
+      const before = sizer.total;
+      const spent = sizer.receipt.fractions;
+      sizer.type(type);
+      sizer.payload(type, payload);
+      measured.set(value, { octets: sizer.total - before, fractions: sizer.receipt.fractions - spent });
+    } else {
+      sizer.add(prior.octets);
+      // Charge the whole repeated field once more, without walking it again.
+      if (prior.fractions > 0) Work.chargeFraction(sizer.receipt, prior.fractions, 1);
+    }
+  }
+  return Object.freeze({
+    total: sizer.total,
+    nodes,
+    fractions: sizer.receipt.fractions,
+    write(bytes: Uint8Array, at: number): number {
+      // Write through an ordinary view. A caller-supplied subarray or set could retain
+      // the private payload passed to Out.raw.
+      if (!isUint8Array(bytes)) throw new TypeError("the destination must be a Uint8Array");
+      const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
+      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
+      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
+      if (!Number.isSafeInteger(at) || at < 0 || at > length) throw new RangeError("invalid argument offset");
+      const out = new Out(meter, new Uint8Array(buffer, offset + at, length - at));
+      for (const { type, payload } of opened) {
+        out.head(4, 2);
+        out.type(type);
+        out.payload(type, payload);
+      }
+      return at + out.at;
+    },
+  });
+}
+
 // ---- Support changes (spec/alg2/10-observations.md §4, 12-result-bytes.md §3, docs/alg2/4-3-support.md)
 //
 // ./internal/support.ts frames the report, its sides and the outcome tag and owns the sealed
