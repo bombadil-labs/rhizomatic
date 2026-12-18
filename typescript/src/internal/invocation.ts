@@ -78,7 +78,7 @@ function counters() {
     publications: 0, importOrdinals: 0, callOrdinals: 0, selected: 0, designated: 0,
     slots: 0, components: 0, restrictions: 0, retained: 0, narrowings: 0, cutoffs: 0,
     integerOctets: 0, orderComparisons: 0, disjointSteps: 0,
-    nameChecks: 0, nameOctets: 0, componentComparisons: 0, comparedOctets: 0,
+    nameChecks: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0, componentComparisons: 0, comparedOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
@@ -153,6 +153,9 @@ export class InvocationWork {
   /** Name index operations, one per name occurrence, and the UTF-8 octets of those names. */
   get nameChecks() { return this.#counts.nameChecks; }
   get nameOctets() { return this.#counts.nameOctets; }
+  /** Branch lookups by one octet, then octets compared within compressed edges. */
+  get nameBranches() { return this.#counts.nameBranches; }
+  get nameComparedOctets() { return this.#counts.nameComparedOctets; }
   /** Repeated root components compared with their representative, and the octets compared. */
   get componentComparisons() { return this.#counts.componentComparisons; }
   get comparedOctets() { return this.#counts.comparedOctets; }
@@ -458,6 +461,62 @@ interface Representative {
 }
 
 /**
+ * Compressed radix tree over the exact UTF-8 in the framed snapshot. Long strings of
+ * equal length can collide in a host string map. Here each branch has at most 256 keys.
+ * A non-root node labels its incoming edge with bytes [start, end). A value marks the
+ * end of a name, including the empty name at the root. Insertion adds at most two nodes.
+ */
+class NameNode<T> {
+  start: number;
+  readonly end: number;
+  readonly children = new Map<number, NameNode<T>>();
+  value?: T;
+
+  constructor(start = 0, end = 0) {
+    this.start = start;
+    this.end = end;
+  }
+
+  /** Locate or insert a terminal. Each input octet is a branch key or a comparison, once at most. */
+  locate(bytes: Uint8Array, at: number, end: number, counts: Counters): NameNode<T> {
+    let node: NameNode<T> = this;
+    while (at < end) {
+      const key = bytes[at]!;
+      counts.nameBranches++;
+      const child = node.children.get(key);
+      if (child === undefined) {
+        const leaf = new NameNode<T>(at, end);
+        node.children.set(key, leaf);
+        return leaf;
+      }
+      // The first octet matched by construction. Continue through the shared prefix.
+      let pos = child.start + 1;
+      at++;
+      while (pos < child.end && at < end) {
+        counts.nameComparedOctets++;
+        if (bytes[pos] !== bytes[at]) break;
+        pos++;
+        at++;
+      }
+      if (pos === child.end) {
+        node = child;
+        continue;
+      }
+      // Split before the first disagreement or at the end of a shorter new name.
+      const prefix = new NameNode<T>(child.start, pos);
+      node.children.set(key, prefix);
+      child.start = pos;
+      prefix.children.set(bytes[pos]!, child);
+      if (at === end) return prefix;
+      const leaf = new NameNode<T>(at, end);
+      prefix.children.set(bytes[at]!, leaf);
+      return leaf;
+    }
+    return node;
+  }
+}
+
+/**
  * The shape check of one item after the profile (13 §4 step 3). It visits the fields in item
  * order and the entries of each sequence in order. On reaching a sequence it checks the count
  * against the remaining allowance before reading any entry. The first fault (Shape) or crossing
@@ -677,7 +736,7 @@ class ShapeReader {
   }
 
   /** A Text name, its UTF-8 octets charged once per occurrence. */
-  #name(): string {
+  #name<T>(index: NameNode<T>): { name: string; node: NameNode<T> } {
     const start = this.#r.position;
     const s = this.#r.textOrNull();
     if (s === null) fault();
@@ -686,7 +745,7 @@ class ShapeReader {
     const info = this.#item[start]! & 31;
     const head = info < 24 ? 1 : 1 + (1 << (info - 24));
     this.#c.nameOctets += this.#r.position - start - head;
-    return s!;
+    return { name: s!, node: index.locate(this.#item, start + head, this.#r.position, this.#c) };
   }
 
   /** Field k of a repeated component against its representative, by exact bytes. */
@@ -704,7 +763,7 @@ class ShapeReader {
 
   #slots(): RootState["slots"] {
     const n = this.#sequence(this.#limits.slots, "slots");
-    const names = new Map<string, Representative>();
+    const names = new NameNode<Representative>();
     const out: (readonly ComponentState[])[] = [];
     for (let s = 0; s < n; s += 1) {
       this.#c.slots++;
@@ -715,8 +774,8 @@ class ShapeReader {
       for (let j = 0; j < m; j += 1) {
         this.#c.components++;
         if (this.#r.arrayHead() !== 5) fault();
-        const name = this.#name();
-        const rep = names.get(name);
+        const { name, node } = this.#name(names);
+        const rep = node.value;
         if (rep !== undefined && rep.slot === s) fault();
         if (rep !== undefined) this.#c.componentComparisons++;
         const spans: Span[] = [];
@@ -734,7 +793,7 @@ class ShapeReader {
           if (this.#r.arrayHead() !== 2) fault();
           return [this.#nonempty(), this.#nonempty()] as const;
         });
-        if (rep === undefined) names.set(name, { slot: s, spans });
+        if (rep === undefined) node.value = { slot: s, spans };
         else rep.slot = s;
         slot.push(Object.freeze({ name, source, boundary, cutoffs, authority, choice }));
       }
@@ -766,7 +825,7 @@ class ShapeReader {
     const n = this.#sequence(this.#limits.retained - this.#retained, "retained entries");
     if (n === 0) fault();
     this.#retained += n;
-    const names = new Set<string>();
+    const names = new NameNode<true>();
     const out: RetainedState[] = [];
     for (let i = 0; i < n; i += 1) {
       this.#c.retained++;
@@ -779,9 +838,9 @@ class ShapeReader {
         continue;
       }
       this.#c.narrowings++;
-      const name = this.#name();
-      if (names.has(name)) fault();
-      names.add(name);
+      const { name, node } = this.#name(names);
+      if (node.value) fault();
+      node.value = true;
       const boundary = this.#nonempty();
       const cutoffs = this.#cutoffList();
       out.push(Object.freeze({ parent, narrowed: Object.freeze({ name, boundary, cutoffs }) }));

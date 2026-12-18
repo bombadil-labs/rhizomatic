@@ -15,7 +15,7 @@ import {
 import { decodeInvocationWith, INVOCATION_LIMITS, loweredInvocation, type InvocationLimits } from "../src/internal/invocation.ts";
 import {
   A_DIGEST, A_PUBLISHED, ar, C_DIGEST, callHex, clean, COMP_A, COMP_B, D_DIGEST, D_PUBLISHED, E_DIGEST, E_PUBLISHED,
-  E_SPEC, hd, hex, int, pair, R_ARG, refOf, rootHex, SPARSE_SPEC, tx, unhex, type Component, type RootSpec,
+  E_SPEC, hd, hex, int, pair, R_ARG, refOf, rootHex, rootItems, SPARSE_SPEC, tx, unhex, type Component, type RootSpec,
 } from "./invocation-fixture.ts";
 
 type Domain = "root" | "call";
@@ -110,13 +110,23 @@ describe("host arguments and ownership", () => {
     const c = invocationComponent(r, 0, 1);
     c.cutoffs.pop();
     c.source.fill(0);
+    c.boundary.fill(0);
+    c.trust.authority.fill(0);
     c.trust.choice.fill(0);
+    assert.deepEqual(invocationComponent(r, 0, 1).boundary, unhex("01"));
+    assert.deepEqual(invocationComponent(r, 0, 1).trust.authority, unhex("54"));
     assert.equal(invocationComponent(r, 0, 1).cutoffs.length, 7);
     assert.deepEqual(invocationComponent(r, 0, 1).source, unhex("41"));
     assert.deepEqual(invocationComponent(r, 0, 1).trust.choice, unhex("01"));
     const rs = invocationRestriction(r, 0);
     rs.callPath.push(5n);
     rs.retained.pop();
+    const narrowed = rs.retained[1]!;
+    assert.ok("boundary" in narrowed);
+    narrowed.boundary.fill(0);
+    const again = invocationRestriction(r, 0).retained[1]!;
+    assert.ok("boundary" in again);
+    assert.deepEqual(again.boundary, unhex("02"));
     assert.deepEqual(invocationRestriction(r, 0).callPath, [0n]);
     assert.equal(invocationRestriction(r, 0).retained.length, 3);
     // A checked Value can be shared: the same object each time, and frozen.
@@ -265,6 +275,26 @@ describe("each private ceiling, fitted and crossed", () => {
     assert.equal(outcome("root", early, lim({ restrictions: 3 })), "invalid-invocation");
   });
 
+  test("an excess sequence count wins over a malformed first entry", () => {
+    // Each sequence starts with null. At allowance zero the head alone decides.
+    const malformed = ar("f6");
+    const cases: [keyof InvocationLimits, number, string][] = [
+      ["publications", 4, malformed],
+      ["arguments", 5, malformed],
+      ["selections", 6, malformed],
+      ["slots", 11, malformed],
+      ["components", 11, ar(malformed)],
+      ["cutoffs", 11, ar(ar(ar(tx("A"), "4153", "4101", malformed, ar("4154", "4101"))))],
+      ["retained", 12, ar(ar(ar("00"), "00", malformed))],
+    ];
+    for (const [key, field, value] of cases) {
+      const fields = rootItems(BASE);
+      fields[field] = value;
+      assert.equal(outcome("root", ar(...fields), lim({ [key]: 0 })), "limit", key);
+      assert.equal(outcome("root", ar(...fields), lim({ [key]: 1 })), "invalid-invocation", key);
+    }
+  });
+
   test("a path limit under a wrong profile is unsupported, after truncation invalid-encoding", () => {
     const h = rootHex({ ...BASE, publications: [[range(6), refOf(1)]] });
     assert.equal(outcome("root", h, lim({ pathOrdinals: 5 })), "limit");
@@ -385,6 +415,44 @@ describe("work grows with the input", () => {
     const narrow = new InvocationWork();
     outcome("root", rootWithE([[[0], 0, [[0, "C", "03", []], [1, "D", "03", []]]]]), INVOCATION_LIMITS, narrow);
     assert.deepEqual([narrow.nameChecks, narrow.narrowings, narrow.retained, narrow.restrictions], [4, 2, 2, 1]);
+  });
+
+  test("long equal-length names share one forward walk per occurrence in both indexes", () => {
+    const prefix = "a".repeat(16_399);
+    for (const n of [8, 32]) {
+      for (const late of [true, false]) {
+        const names = range(n).map((i) => {
+          const letter = String.fromCharCode(65 + i);
+          return late ? prefix + letter : letter + prefix;
+        });
+        const roots = rootHex({ ...BASE, slots: [names.map((x) => comp(x))] });
+        const narrowed = rootHex({ ...BASE, restrictions: [[[0], 0, names.map((x, i) => [i, x, "02", []] as const)]] });
+        for (const item of [roots, narrowed]) {
+          const m = new InvocationWork();
+          identity("root", Buffer.from(item, "hex"), undefined, m);
+          // A new first byte ends the search immediately. A late difference splits
+          // the first edge once, then each lookup branches on the first and last byte.
+          assert.equal(m.nameOctets, n * 16_400);
+          assert.equal(m.nameBranches, late ? 2 * n - 2 : n);
+          assert.equal(m.nameComparedOctets, late ? 16_399 + (n - 2) * 16_398 : 0);
+          assert.ok(m.nameBranches + m.nameComparedOctets <= m.nameOctets);
+        }
+      }
+    }
+  });
+
+  test("splitting a name at a shorter prefix preserves both terminals and all descendants", () => {
+    const names = ["abcé", "abcê", "abc", "", "a", "ab", "abd", "abcd"];
+    const slot = names.map((x) => comp(x));
+    const m = new InvocationWork();
+    identity("root", rootHex({ ...BASE, slots: [slot, [...slot].reverse()] }), undefined, m);
+    assert.equal(m.componentComparisons, names.length);
+    assert.ok(m.nameBranches + m.nameComparedOctets <= m.nameOctets);
+    for (const name of names) {
+      assert.equal(outcome("root", rootHex({ ...BASE, slots: [[...slot, comp(name)]] })), "invalid-invocation");
+      const retained = [...names, name].map((x, i) => [i, x, "02", []] as const);
+      assert.equal(outcome("root", rootHex({ ...BASE, restrictions: [[[0], 0, retained]] })), "invalid-invocation");
+    }
   });
 
   test("name octets count UTF-8 payloads across root and narrowed names", () => {

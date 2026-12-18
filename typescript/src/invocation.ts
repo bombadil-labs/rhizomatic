@@ -60,21 +60,25 @@
 // pair is invalid-invocation; the crossing stops before the pair is retained or the next is read.
 // Each item has its own Work: one fraction budget across all its arguments, fresh for the next
 // item even on the same meter; the Number comparison guard is the landed one. Strict order uses
-// adjacent comparisons, disjointness one ordered pass, names one index operation per occurrence,
-// each repeated component one field-by-field comparison with the representative (the first
-// occurrence), all counted. No all-pairs scan, digest shortcut, global cache or search beyond
-// the input. Retained storage is the snapshot, the decoded fields (byte fields are views into
-// the snapshot) and the checked Values.
+// adjacent comparisons and disjointness uses one ordered pass. A compressed radix tree indexes
+// each name by its exact UTF-8. Each input octet incurs at most one branch lookup or one comparison
+// inside an edge. The first occurrence supplies the fields for every repeated component check.
+// No all-pairs scan, digest shortcut, global cache or search beyond the input. Retained storage
+// is the snapshot, the decoded fields (byte fields are views into it) and the checked Values.
 //
 // An InvocationWork meter shows items begun, input octets, copies, framing, hashes and hashed
 // octets, argument pairs and their typed work including fraction units, publication entries,
 // import and call path ordinals, selected and designated ordinals, slots, components,
 // restrictions, retained entries, narrowings and cutoffs, ordering comparisons and integer
 // octets, the disjointness pass, name checks and octets, component comparisons and octets
-// compared. Outside the counters: each argument pair is framed once more within the owned
-// snapshot by the pair reader (counted as pairScans inside framedOctets), the name index of the
-// root slots (one map entry per distinct name) and of each retained list (one set entry per
-// narrowing), the frozen field arrays and inspection copies.
+// compared. nameBranches + nameComparedOctets is bounded by nameOctets. The pair reader frames
+// each argument once more within the snapshot (pairScans inside framedOctets).
+//
+// Temporary storage includes one tree for all root slots and a separate tree per retained list.
+// Each tree has a root and at most two extra nodes per distinct name. Edges refer to byte spans.
+// Reader.integer temporarily copies each bignum magnitude and builds a hex string. integerOctets
+// includes the encoded integer, while copiedOctets excludes that scratch copy. Field arrays and
+// inspection copies also consume space outside the counters.
 
 import { decodeInvocationWith, INVOCATION_LIMITS, InvocationWork, type DecodeInvocation, type IdentityKind } from "./internal/invocation.ts";
 
