@@ -1,6 +1,6 @@
 # 4.16 · Which evidence does the report name?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Which of 42 proofs names the archive observation at n?
@@ -80,8 +80,9 @@ and 15 §4 for what has to wait.
   differences. Equal revision bytes under different names
   are allowed. Unrequested names can be present.
 - Context is one canonical embedded pair for a named
-  record, empty or with any valid fields. Preserve Bytes
-  verbatim. An application/cbor field can carry h'ff'.
+  record, empty or with any valid fields. Read the complete
+  context pair before requiring a named record. Preserve
+  Bytes verbatim. An application/cbor field can carry h'ff'.
   Apply no relation, result-label or declaration rules.
 - Require [name, index, key, strict, authorities]. Check
   membership of name in revisions as soon as read. Use
@@ -144,7 +145,10 @@ privately. Keep every public path at the defaults.
 - Bound work and storage by bytes, expanded nodes and
   integer work. Use adjacent comparisons and a forward
   pass over revisions for the sorted requests, or an
-  equally bounded name index. Never rescan all revisions
+  equally bounded name index. Decide membership exactly
+  in both designs. A present name that sorts before the
+  previous request's name continues to its key, where a
+  crossing still throws. Never rescan all revisions
   for each request, copy a long revision for every use,
   sort received sequences or allocate from unchecked
   lengths. Check length before opening a proof Bstr.
@@ -185,7 +189,12 @@ privately. Keep every public path at the defaults.
    two signers for one Ref and one issuer repeated with a
    changed observation Ref. Check equal Replay digests.
 4. Fit and cross each ceiling by one. Use private
-   lowerings for wasteful or unreachable cases. Include
+   lowerings for wasteful or unreachable cases, including
+   the aggregate key nodes. Put a present name out of order
+   before a key that crosses the fraction budget and require
+   ExecutionLimit. With an absent name there, require
+   `invalid-evaluation`. Cross the per-pair node ceiling
+   inside a tuple context and require ExecutionLimit. Include
    aggregate authority use in a later request, a crossing
    key with competing faults, context and Target sharing
    the fraction budget, and the Number guard. Check
@@ -195,8 +204,10 @@ privately. Keep every public path at the defaults.
    handles and meters, wrong positions, copies, direct
    imports and equality counts. Load each changed source
    module first in a fresh process.
-5. Carry the 4.15 review control into the existing
-   two-source visit. Follow each source contributor
+5. Carry the 4.15 review control into "two sources at one
+   visit read in encounter order" in
+   [pointers-controls.test.ts](../../typescript/test/pointers-controls.test.ts).
+   Follow each source contributor
    back to its own read and union row. In particular
    (use 8, row 0) gives read 1, union row 1. Check the
    full projected pointers question without a revision
@@ -213,7 +224,8 @@ privately. Keep every public path at the defaults.
      equal Replay digests. Accept a forged handle.
    - Sort revisions by encoded length. Use UTF-16 order.
      Collapse equal revisions. Accept an empty revision.
-     Skip name membership. Return the first revision for
+     Skip name membership. Treat a present earlier name
+     as absent. Return the first revision for
      every request. Require every revision to be requested.
      Treat context as a tuple too. Parse a Bytes document.
    - Order keys by typed value. Compare only key types.

@@ -8065,7 +8065,7 @@ Later, test source pointers through a signed run such as
 discovery §18. A calculation over Split's supplied rows
 cannot establish their origin.
 
-## 4.16 · Which evidence does the report name? · proposed
+## 4.16 · Which evidence does the report name? · agreed
 
 [Read the evaluation and Replay items](4-16-replay-reader.md)
 under [15 §5](../../spec/alg2/15-replay.md#5-standalone-checks-and-bounds).
@@ -8096,3 +8096,22 @@ colleague can identify before resolving anything.
   It needs neither program access nor evidence retrieval.
   Carry the two-source inverse and question checks of
   4.15 into its tests.
+- Fable 5.2 reviewed `3d43a58d` including `fde41b2f`
+  against `8b02fe7e` as sole reviewer in a fresh context.
+  Fable agreed on the roadmap, reproduced the shared
+  figures with a separate codec and required one change
+  to the brief. Adoption settles it. After a request for
+  z, a request for aa can still name a present revision.
+  Check that membership exactly. The complete key comes
+  before the order check, as in 4.9. A fraction crossing
+  there stops. An absent name fails before its key.
+- Read the whole context pair before requiring a named
+  record. Test the aggregate key allowance by lowering it.
+  Keep the separate ceiling on authentications. For example,
+  1,024 requests with 33 speaking issuers each can need
+  67,584 distinct proofs with one observation and one
+  receipt per issuer per request. That can fit the byte
+  allowance and still stop locally. Revisit this cost
+  when retaining evidence. For verification, keep the
+  distinction between carrying Y and Y8 together and
+  having two valid author proofs of one assertion.
