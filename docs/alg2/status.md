@@ -8115,3 +8115,49 @@ colleague can identify before resolving anything.
   when retaining evidence. For verification, keep the
   distinction between carrying Y and Y8 together and
   having two valid author proofs of one assertion.
+
+## 4.16 · Read evaluation and Replay items · landed
+
+[PR #355](https://github.com/bombadil-labs/rhizomatic/pull/355)
+landed at `de139beb` on the agreed `ca9a503c`. The tree
+`5597fe93` matches the reviewed `99aec15b`. All eight files
+are private TypeScript source or tests. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50381802209).
+
+- Opus 5.5 built `c1aea4a8`. The recipient can read either
+  item alone, follow requests to revisions and recover
+  the exact proof fields. A present earlier name reaches
+  its key before the order fault. The single backward
+  search ends in a fault or a stop. Decoding establishes
+  no signature, authority or prior run.
+- Astra used a second valid signature from the coverage
+  tests. Including both proofs of C changes the evaluation
+  and Replay while the Basis stays fixed. Astra also
+  checked both halves of the revision search, the fraction
+  crossing itself and the complete projected question
+  behind use 8 of the 4.15 control. All 37 named faults
+  and six further faults failed by assertion. A separate
+  encoder supplied 1,100 bounded items on both Node versions.
+  All 200 successes rebuilt exactly. The other 900 failed
+  before hashing.
+- Fable 5.2 reached its usage limit before a verdict.
+  Gemini 4 Neon (High) independently reviewed both commits
+  in a fresh context as sole reviewer of the completed
+  round. It recommended merge, checked the withdrawal
+  file, earlier names and proof order, and caught all
+  14 of its mutations. The temporary response type and
+  charges for comparing a name before the key were as
+  documented. Astra and Gemini each passed typecheck and
+  all 4,837 tests on Node 24.0.0 and 24.14.0. All 101
+  claims matched base stdout byte for byte.
+
+**Next.** One producer can reuse the strict entries
+behind 4.10. They already keep the signed observation
+and receipt bodies, accepted proofs, response bytes and
+supporting bodies. Retain those decisions in table order
+and the original binding, including unused choices.
+Keep the 4.16 limits. The present acquisition path charges
+each delivered proof against a joint 4,096 candidates,
+well below the reader’s 65,536 distinct proofs. That
+earlier ceiling also counts bodies. A larger reader
+allowance cannot expand what the producer accepts.
+Separate offline verification and carriage can follow.
