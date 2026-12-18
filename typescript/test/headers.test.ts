@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationEndpointElement, calculationIncomingRow, calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow,
+  calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow, calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow,
   calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUse, calculationUseKind,
   calculationUses, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
@@ -138,6 +138,9 @@ describe("§26 which proofs support one signer", () => {
       { element: 0, contributors: [{ use: 3, row: 1 }] },
       { element: 1, contributors: [{ use: 4, row: 1 }] },
     ]);
+    for (const [use, row, unionRow, element] of [[3, 0, 0, 1], [4, 0, 0, 1], [3, 1, 1, 0], [4, 1, 2, 1]] as const) {
+      assert.deepEqual(calculationEndpointContributor(c, use, row), { correction: 0, read: 1, unionRow, element });
+    }
     // Both pairs lead to these same positions: read 1 answers B → A's sourceSigners and C → B's targetSigners.
     assert.deepEqual(r1.answers, [{ pair: 0, field: "sourceSigners" }, { pair: 1, field: "targetSigners" }]);
     // Uses 3 and 4 are its components z and aa (p = (z, aa)), at table positions 13 and 4.

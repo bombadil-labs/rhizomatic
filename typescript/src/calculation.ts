@@ -101,8 +101,9 @@
 // completed misses, response union, projected Value, elements and every (pair, field) it answers in
 // encounter then field order; calculationEndpointElement the union rows of an element (Some at 0,
 // a signer in Set order), ascending; calculationEndpointRow a union row's element and every
-// (global use, local row) contributor. Every link is a stored position: no sort, projection,
-// lookup or scan happens at inspection.
+// (global use, local row) contributor. calculationEndpointContributor follows that address back
+// to the correction, read, union row and element. Inspection copies requested lists from stored
+// positions, without sorting, projecting or searching the table.
 //
 // Work and limits. CALCULATION_LIMITS, inclusive per calculation; tests may lower them. Program
 // budgets shared by every call: 67,108,864 executed expression occurrences (each rule step spends
@@ -131,6 +132,7 @@
 // Outside the counters, bounded by the item, the graph and the reached work. For endpoint fields:
 // one Map entry and a 32-octet copy per endpoint read, its key Set of one element, its responses
 // array (one borrowed Value per component), the BuiltUnion arrays (counted in `strict`), the
+// inverse positions (one per component row) and global miss numbers, the
 // projection's row order and element bounds (n + E + 1 integers and an n-element merge sort
 // scratch), one signer array of borrowed Keys, four integers per pair for its fields, one integer
 // per (pair, field) answer, and the payload array of each resolved pair (Headers and signer Sets
@@ -156,7 +158,7 @@ export {
   calculationUse, calculationUses, isBasisCalculation,
   calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationHits, calculationIncomingRow,
   calculationIncomingUse, calculationMember, calculationPair, calculationUseKind, calculationVertex,
-  calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationPairField,
+  calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationPairField,
   type CalculationEndpointReadFields, type CalculationEndpointUseFields, type EndpointField,
   type CalculateBasis, type CalculationInstructionFields, type CalculationLimits, type CalculationQuestionFields, type CalculationReadFields,
   type CalculationUseFields, type CalculationCauseFields, type CalculationCorrectionFields, type CalculationIncomingUseFields,

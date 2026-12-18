@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import {
-  calculateBasis, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointElement, calculationEndpointRead,
+  calculateBasis, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead,
   calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair,
   calculationUse, calculationUseKind, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
@@ -126,6 +126,21 @@ function compared(o: Inputs, octets: number, digest: string) {
         const run = correctionRead(r.correction, u.read);
         assert.deepEqual([read, ours.index, hex(ours.ref), enc(ours.value), enc(ours.union)], [u.read, run.index, hex(run.ref), enc(run.value), enc(run.union)]);
       });
+    }
+    for (let read = 0; read < mine.endpointReads; read++) {
+      const x = calculationEndpointRead(c, k, read);
+      for (let use = x.first; use < x.first + x.width; use++) {
+        const n = calculationEndpointUse(c, use).rows;
+        assert.equal(x.misses.includes(use), n === 0);
+        for (let row = 0; row < n; row++) {
+          const back = calculationEndpointContributor(c, use, row);
+          assert.deepEqual([back.correction, back.read], [k, read]);
+          const merged = calculationEndpointRow(c, k, read, back.unionRow);
+          assert.ok(merged.contributors.some((p) => p.use === use && p.row === row));
+          assert.equal(merged.element, back.element);
+          assert.ok(calculationEndpointElement(c, k, read, back.element).includes(back.unionRow));
+        }
+      }
     }
     assert.equal(calculationEndpointReads(c, k), correctionEndpoints(r.correction)?.reads ?? 0, "endpoint reads");
   }

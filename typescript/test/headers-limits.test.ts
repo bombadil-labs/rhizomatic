@@ -137,6 +137,8 @@ describe("unions, pairs and rule work", () => {
     assert.equal(calculateLowered(T777(), { unionNodes: 30 }).ok, true);
     const m = new CalculationWork();
     throwsLimit(() => calculateLowered(T777(), { unionNodes: 29 }, m), /29 expanded nodes/);
+    // The first Header has two contributors in each direction, one row, two bounds and a field link.
+    assert.equal(m.endpointLinks, 4 + 1 + 1 + 2 + 1);
     assert.deepEqual([m.endpointUnions, m.projections, m.lookups, m.unionNodes], [2, 1, 5, 27 + 30]);
   });
   test("pair nodes: 58 fit; at 57 the first pair crosses after its reads, before any test runs", () => {

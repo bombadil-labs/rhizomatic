@@ -291,6 +291,9 @@ interface EndpointReadRun {
   readonly first: number;
   readonly union: BuiltUnion;
   readonly projection: CalculationProjection;
+  /** Slot position and local response row to union row. Empty arrays mark complete misses. */
+  readonly unionRows: readonly Uint32Array[];
+  readonly misses: readonly number[];
   /** Every (pair, field) it answers, as pair × 4 + field, in encounter then field order. */
   readonly answers: Int32Array;
 }
@@ -673,10 +676,19 @@ function calculate(
       if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`an endpoint union exceeds ${limits.unionNodes} expanded nodes`);
       c.projections++;
       const projection = projectCalculationRead(calculationKey, index, union.value, vm, c);
-      c.endpointLinks += union.demands.length + projection.rows.length + projection.rowElements.length + projection.starts.length;
+      // Invert the merge once. Equal copies have separate addresses, even when their rows coincide.
+      const unionRows = Array.from(union.sizes, (n) => new Uint32Array(n));
+      const misses: number[] = [];
+      for (let j = 0; j < w; j += 1) if (union.sizes[j] === 0) misses.push(first + j);
+      for (let row = 0; row + 1 < union.starts.length; row += 1) {
+        for (let i = union.starts[row]!; i < union.starts[row + 1]!; i += 1) {
+          unionRows[union.demands[i]!]![union.rows[i]!] = row;
+        }
+      }
+      c.endpointLinks += 2 * union.demands.length + misses.length + projection.rows.length + projection.rowElements.length + projection.starts.length;
       readOf.set(key, at);
       endpointReads.push({
-        run: { index, ref: new Uint8Array(ref), slot, components, first, union, projection },
+        run: { index, ref: new Uint8Array(ref), slot, components, first, union, projection, unionRows, misses },
         answers: [],
       });
       return at;
@@ -760,6 +772,7 @@ function calculate(
             const r = fieldRead(f, f < 2 ? source : t);
             pairFields[p * 4 + f] = r;
             endpointReads[r]!.answers.push(p * 4 + f);
+            c.endpointLinks++;
             out[f] = endpointReads[r]!.run.projection.value;
           }
           return out;
@@ -840,12 +853,7 @@ function calculate(
     const pairSource = Int32Array.from(j.pairSourceVertex);
     c.correctionLinks += 4 * v + 9 * p + j.effective.length + 2 * sizes.length + 2 * rowPair.length;
     const ports = Object.freeze([j.survivors, j.causes, j.decisions]);
-    let answers = 0;
-    const frozenReads = endpointReads.map((r) => {
-      answers += r.answers.length;
-      return Object.freeze({ ...r.run, answers: Int32Array.from(r.answers) });
-    });
-    c.endpointLinks += answers;
+    const frozenReads = endpointReads.map((r) => Object.freeze({ ...r.run, answers: Int32Array.from(r.answers) }));
     correctionRuns.push(Object.freeze({
       instance: x, instruction: k, operands: ins.operands, S: cf.S, H: cf.H, P: cf.P,
       components: Object.freeze([S, H, P]), seeds: D, roles, rule: cf.rule, parameters: bound.parameters, base: bound.base,
@@ -1568,14 +1576,26 @@ export function calculationEndpointRead(x: BasisCalculation, c: number, r: numbe
   const k = correctionOf(x, c);
   const read = endpointReadOf(k, r);
   const w = read.components.length;
-  const misses: number[] = [];
-  for (let j = 0; j < w; j += 1) if (read.union.sizes[j] === 0) misses.push(read.first + j);
   return {
-    index: read.index, ref: copy(read.ref), slot: read.slot, components: read.components.slice(), first: read.first, width: w, misses,
+    index: read.index, ref: copy(read.ref), slot: read.slot, components: read.components.slice(), first: read.first, width: w, misses: read.misses.slice(),
     union: read.union.value, rows: read.union.starts.length - 1, contributions: read.union.demands.length,
     value: read.projection.value, elements: read.projection.starts.length - 1,
     answers: Array.from(read.answers, (a) => ({ pair: a >> 2, field: FIELDS[a & 3]! })),
   };
+}
+
+/** Follow a local response row of global endpoint use u back to its union row and projected element. */
+export function calculationEndpointContributor(x: BasisCalculation, u: number, row: number):
+  { readonly correction: number; readonly read: number; readonly unionRow: number; readonly element: number } {
+  const s = stateOf(x);
+  const at = position(u, s.useEntry.length);
+  if (s.useKind[at] !== 2) throw new TypeError("expected an endpoint use");
+  const correction = s.useRead[at]!;
+  const read = s.useKey[at]!;
+  const r = s.corrections[correction]!.endpointReads[read]!;
+  const rows = r.unionRows[s.useMember[at]!]!;
+  const unionRow = rows[position(row, rows.length)]!;
+  return { correction, read, unionRow, element: r.projection.rowElements[unionRow]! };
 }
 
 /** The union rows behind element el of endpoint read r (Some at 0, or a signer in Set order), ascending. */

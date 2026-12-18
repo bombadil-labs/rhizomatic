@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads,
+  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads,
   calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationInstruction,
   calculationMember, calculationPair, calculationPairField, calculationUse, calculationUseKind, calculationUses, calculationVertex, CalculationWork,
   type BasisCalculation,
@@ -220,6 +220,8 @@ describe("an ordinary read before the correction on a shared answer", () => {
     });
     const c = calculated(claim, graphOf(prog, []));
     const t = trace(c);
+    assert.throws(() => calculationEndpointContributor(c, 0, 0), TypeError);
+    assert.deepEqual(calculationEndpointContributor(c, 7, 0), { correction: 0, read: 2, unionRow: 0, element: 0 });
     assert.deepEqual(t.slice(0, 2).map(([k]) => k), ["read", "read"]);
     const k = calculationCorrection(c, 0);
     assert.equal(k.first, 2);
@@ -277,6 +279,9 @@ describe("two corrections in two instances, the child narrowed", () => {
     const u = calculationEndpointUse(c, r0.first);
     assert.deepEqual([u.correction, u.instance, u.member, u.component], [1, 1, 0, k1.components.H[0]]);
     assert.notEqual(u.component, u.member);
+    // The same proof in two corrections has two distinct addresses. The narrower H shifts P.
+    assert.deepEqual(calculationEndpointContributor(c, 4, 1), { correction: 0, read: 1, unionRow: 2, element: 1 });
+    assert.deepEqual(calculationEndpointContributor(c, 13, 1), { correction: 1, read: 1, unionRow: 2, element: 1 });
     // Every entry of the child's reads also served the root's correction: each has uses from both.
     for (let j = 0; j < calculationEndpointRead(c, 1, 1).width; j += 1) {
       const e = calculationEndpointUse(c, calculationEndpointRead(c, 1, 1).first + j).entry;
@@ -386,6 +391,7 @@ describe("handles, positions, copies and direct imports", () => {
     for (const h of [forged, new Proxy(c, {}), {} as BasisCalculation]) {
       assert.throws(() => calculationEndpointRead(h, 0, 0), TypeError);
       assert.throws(() => calculationEndpointUse(h, 0), TypeError);
+      assert.throws(() => calculationEndpointContributor(h, 3, 1), TypeError);
       assert.throws(() => calculationPairField(h, 0, 0, 0), TypeError);
       assert.throws(() => calculationEndpointReads(h, 0), TypeError);
     }
@@ -394,6 +400,12 @@ describe("handles, positions, copies and direct imports", () => {
     assert.throws(() => calculationPairField(c, 0, 1, 0), RangeError);
     assert.throws(() => calculationEndpointElement(c, 0, 1, 2), RangeError);
     assert.throws(() => calculationEndpointRow(c, 0, 1, 3), RangeError);
+    assert.throws(() => calculationEndpointContributor(c, 0, 0), TypeError);
+    assert.throws(() => calculationEndpointContributor(c, 2, 0), RangeError);
+    assert.throws(() => calculationEndpointContributor(c, 3, 2), RangeError);
+    assert.throws(() => calculationEndpointContributor(c, -1, 0), RangeError);
+    calculationEndpointRead(c, 0, 0).misses.pop();
+    assert.deepEqual(calculationEndpointRead(c, 0, 0).misses, [2]);
     assert.throws(() => calculationEndpointUse(c, calculationUses(c)), RangeError);
     const r = calculationEndpointRead(c, 0, 1);
     r.ref.fill(0);
