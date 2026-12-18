@@ -7372,3 +7372,43 @@ The checked runner handles strict reads and corrections in both
 exit examples. It still stops locally on a program probe. Return
 to probe-only commitments and mixed uses with that operator.
 Keep calculation checking and verification of evidence separate.
+
+## 4.10 · Which responses explain this result? · proposed
+
+The [brief](4-10-produce-basis.md) starts from a single
+authorized run. The local caller needs the explanation on
+success without having to request the call diagnostic that
+can survive failure. Keep the selection, decisions and checked
+evidence together through the final projection.
+
+- Astra used a separate Python encoder for [§§9–12](../../vectors/alg2/basis.md#9-which-arguments-belong-to-the-explanation).
+  Gate uses the syntax of chapter 11. Its eight runs separate
+  an untested parameter from an undemanded instruction.
+  Relay has 800 successes but only 95 distinct explanations.
+  A changed parent position matters only at a demanded call.
+  Pair has 68 successes and 76 entries for 88 reads.
+- For the six lab runs Astra started with member 52 of the
+  withdrawal file. Remove seven requests and empty one
+  response for Start. For Restore change the archive miss
+  to a hit and add six requests. Use the two committed
+  Candidates results and change the pin and publication
+  for Two. The per-snapshot entry arrays agree across readers.
+- For the two tools Astra assembled the bodies from the
+  pointer lists, signed the dictionary proofs with the
+  public J fixture and ordered the rows by their typed
+  fields. The three tables have 21, 25 and 23 entries.
+  Removing the two I(b) answers from Loose leaves the
+  exact entry arrays of Connect at 01.
+- On Node 24.0.0 and 24.14.0 the landed runner and reader
+  agreed with these hand items on 1,770 projected results
+  from 885 successes, the included argument values and
+  269 entries serving 285 uses. Astra checked the Withdraw
+  permutation in both programs. Those checks used the
+  existing fixtures and authorized call entry. They did
+  not exercise a Basis producer or verify a claimed run.
+- In a separate size probe the direct export fits the
+  fraction allowance at 3,199 octets. Adding the alias
+  gives 4,761 octets. The root and the Candidates item
+  still fit individually. The combined item stops in the
+  4.9 reader before hashing on both Node versions. These
+  are private witness limits.

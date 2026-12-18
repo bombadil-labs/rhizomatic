@@ -371,3 +371,170 @@ The other 9,180 give `invalid-basis`. Concatenate the accepted
 items without framing in enumeration order. The 208,440 octets
 have SHA-256
 `e1ef648afd26031cde8e2af3599d7704612d01b716620cc8f15cd89781dc9358`.
+
+## 9. Which arguments belong to the explanation?
+
+For §§9–12 produce a Basis from one authorized success.
+Use [chapter 14 §§1–2](../../spec/alg2/14-basis.md).
+Each digest below covers one complete Basis unless stated otherwise.
+Read the item independently and compare both projections with the
+program's results. A refusal supplies no Basis.
+
+Take the [conditional example](observations.md#4-evidence-that-only-a-stronger-observation-can-see).
+Call the program Gate. In [chapter 11](../../spec/alg2/11-program-bytes.md)
+notation its last five arrays are
+
+    A = [13,[14,[["n",1]]]]
+    [["on","value",0],["a","relation",A],["limit","value",1]]
+    []
+    []
+    [["f",["where",["a"],["if",["param","on"],
+                         ["gt",["field",["row"],"n"],["param","limit"]],
+                         ["literal",[0,true]]]]]]
+    [["kept",A,["f","rows"]],["input",A,["a"]]]
+
+Gate has 194 octets and pin
+`3fbab351b658f1a1f9786303bd44b9cab35bcc31a8903dbabb4bf483e9dca485`.
+
+Use direct supply, history, batch false, Basis and no candidates.
+Select just the stated label. Supply each Number as an integer
+over 1. In the first two cases the comparison never runs.
+Both still include limit. In the third case keep just argument
+1, even though the caller supplied all three. In the fourth case
+the row passes at 5 and fails at 6.
+
+| Select, on, a, limit | Octets | SHA-256 |
+|---|---:|---|
+| kept, false, {(6)}, 5 | 128 | `5818e515c614cda78d98dbe1e03bf550060cd50cc084e502494fa8bfe9aa5253` |
+| kept, false, {(6)}, 6 | 128 | `19d3cbdd057f45397ebb8366a548b40fbcff6b280c615eef381dee2b3e9a8734` |
+| kept, true, ∅, 5 | 120 | `7c05b6379d8fd26240bd89ea3114ac6bb81af257729dee1552d982a95ec59865` |
+| kept, true, ∅, 6 | 120 | `065e43e44f5a4fab536874e2be4068385a70a30c56e8cc0598317133783b0ba6` |
+| input, true, {(6)}, 5 or 6 | 117 | `bcb196def0d4862fdb1cecc16b1f427700e76acfd57546d56b228b440a713425` |
+| kept, true, {(6)}, 5 | 128 | `67d53431ff6c994c58a508fbb84e0ba260243f4eb836efaafbef3bc0e989c1de` |
+| kept, true, {(6)}, 6 | 124 | `f03b7a95d8a4337d079ca205880d5aabba0572bf4eb89d6d0bb8441dbf175307` |
+
+Use [Relay](invocations.md#14-which-parent-authorized-the-same-scope)
+with the [four digits](invocations.md#15-what-may-relay-designate).
+Take only Basis and Replay, keeping all other choices and
+the enumeration order. Keep parameter 1, both root components
+and K's publication at [0] every time. Omit parameter 0.
+Keep the restriction at [1] only when the call runs.
+The restriction names the chosen parent even though Filter
+makes no request. No request table here has any entries.
+
+| Digits and parent position | Octets | SHA-256 |
+|---|---:|---|
+| 1200, either | 194 | `9968e5ddc5148e2b1eda97bb42399c6cf26434eba2aee939915317848cc44a4e` |
+| 2121, 0 | 249 | `5642b6b590ffad5407297e4cb162493726594319ab1321dbb4cc105579977ebb` |
+| 2121, 1 | 249 | `b809647b190aa6366dac3427691e596cda5b46d2d342a3c70960687991eb4699` |
+
+Of 1,040 attempts, 240 refuse at the root. Five valid assignments
+leave the call idle. Each gives one Basis across the sixteen
+choices of level, batch, z and parent. The other 45 each give
+two. Concatenate the 800 successes including repetitions,
+without separators.
+
+| Items | Octets | SHA-256 |
+|---|---:|---|
+| 95 distinct Bases among 800 | 178,176 | `a20241004821bd11a696c01e0da318f1353231f31164a71b038bc0f2878e8e5e` |
+
+## 10. Did both calls need an answer?
+
+Use [Pair](invocations.md#17-whose-echo-was-it) and the
+[enumeration](invocations.md#18-which-calls-did-the-reader-enter)
+restricted to Basis and Replay. Accept just K as issuer with
+J observing the one complete receipt, token byte 01 and
+qualification 1. In state 0 keep that coverage for state 2
+but withhold the actual response. Use the same evidence for
+both uses of a shared request.
+
+Both root slots travel, even for left alone. Every success
+keeps keys at ordinal 0. Echo's second argument follows from
+the body read. No child argument travels separately.
+With both outputs selected, a completed miss still explains
+a call. C and D in state 1 supply two identical empty sets.
+Using C twice gives one entry with two uses instead.
+
+| Slots and states, both outputs | Octets | SHA-256 |
+|---|---:|---|
+| C 1, D 1 | 640 | `9eeeec59e1838895677de94cbf2e15f6574b812c0d8fee5dc092a2251bdfd367` |
+| C 2, D 1 | 761 | `a69e0fb5541a88e754b778c55b42de5a3e5982794affeb1add65ad8bfca033af` |
+| C 2, D 2 | 882 | `4a94865b9bd9531f0954c80432affff3e1178295b1de8a1023c736aeaa3bf8d1` |
+| C twice in 1 | 447 | `7713a2e4fee9085c48930535d8c6441b5747150981ba80d8c7977bf729a5f4ea` |
+| C twice in 2 | 568 | `701c0a06b07042dc72b559b9d57c14d00e16f3811a2eab83c8251b6dccb8b8b7` |
+
+Of 108 runs, 24 refuse at 0/0 and 16 at 1/0. Of 68 successes,
+60 have one entry and eight have two. These 76 entries serve
+88 reads. In enumeration order concatenate all successful items,
+including repetitions and without separators.
+
+| Items | Octets | SHA-256 |
+|---|---:|---|
+| 14 distinct Bases among 68 | 33,970 | `e032c653514ae8cad60c542d9745c3a47716db1ce721ff7ecc6b6a3c75c697e1` |
+
+## 11. What returned with the second mapping?
+
+Run [One and Two](handoff.md#2-run-each-rule) at all three
+snapshots. Select verdicts and designate support. Keep Replay
+and the publication choices from the handoff. Use
+[the order of execution](program-bytes.md#13-which-withdrawal-changed-the-alert)
+for the two readers' identical questions at each snapshot.
+One at Withdraw must reproduce member 52 byte for byte.
+
+| Reader and snapshot | Octets | SHA-256 |
+|---|---:|---|
+| One at Start | 5806 | `34844949d673415efa71b63d7ad77590c7ff104eb8c71eef649551537022f90c` |
+| One at Withdraw | 7480 | `d66c6bf844da72f835527bc95cbf15ed9cebacb84142199be622d578108b20ca` |
+| One at Restore | 9244 | `984b17c7c0fa4928c5b3bc9d1d2a8741ad4658e305517722471b528f1ec1ed81` |
+| Two at Start | 5770 | `529981f643925590e8a03bc55662a201e5cd975475986db834c39b65b780e51d` |
+| Two at Withdraw | 7196 | `913e5a628fbcdca77b8ee34fa509cbffb367e445e5a57fa0e795997460de2c57` |
+| Two at Restore | 9208 | `8a28b96b6f3f8c2a96b9bf64042813e585c876c6877c15c42704ff8e429fdce9` |
+
+Start and Restore agree at Candidates. At Restore the
+archive supplies m at n and the table includes the questions
+about m. To reproduce the counts from [§6](#6-which-empty-answer-would-be-missing),
+at Start remove entries 0, 1, 4, 5, 9, 12 and 17 of Withdraw
+and empty the response at 10. At Restore instead change 4
+to the hit, insert questions 21–26 and sort the whole table.
+Concatenate just the entry arrays without the table head.
+
+| Snapshot, entries, rows, empty responses | Octets | SHA-256 |
+|---|---:|---|
+| Start, 14, 13, 4 | 4774 | `01f74884b2c612b5e57c2cd6bddcf4dc4d9e4846efbb8bb5caa5c2c3d4b38d69` |
+| Withdraw, 21, 16, 8 | 6589 | `1250e216d3568741528c67c999257ba0ff011bc268f998f2998b9ed56599164a` |
+| Restore, 27, 19, 11 | 8211 | `b6a0b94697fd3bf57242b2babc7a2522bd3fc2d00fbca886d66eb3f151a9e8e3` |
+
+For each distinct entry in order of first use at Withdraw,
+these are the zero-based positions in the portable table.
+
+    18 20 19 6 13 14 7 8 15 16 10 2 9 1 17 5 0 11 3 12 4
+
+Table position 7 is run entry 6. It answers both the read
+of b in M at 18 and the target lookup at 24. Position 4 corresponds to question 17,
+the last new entry. Withhold just that response and require
+`incomplete` at instructions[24] under either policy.
+
+## 12. Which two empty answers did Loose need?
+
+Use [Connect and Loose](observations.md#8-same-answer-and-count-different-tool-records)
+with the [root choices](invocations.md#7-same-count-different-questions).
+Include Connect at 01 as a control. Use [the tool evidence](two-tools.md#1-who-published-what)
+for each question. Keep the tools in order E then S.
+Select answer and designate contributors. Keep all three
+arguments. No publication or restriction travels.
+
+| Run, entries, rows, empty responses | Octets | SHA-256 |
+|---|---:|---|
+| Connect 01, 21, 24, 9 | 6827 | `3101311e6c12da2a21e8784b9e1a9765c12ac9dcd77eebe3fba20caea847950e` |
+| Connect 05, 25, 31, 10 | 8505 | `830dfa76a8f8cd0052c60ec53919ba5a8a73e05f5ba7f44686118ec8a9ed7df1` |
+| Loose 01, 23, 24, 11 | 7319 | `74f323b845e8a939c6f3d8e9caf06ebaa07b3dc0f55d216f56b5358c7cc71438` |
+
+Starting with Connect at 01, Loose adds I(b) in E and S
+at table positions 10 and 17 respectively. Drop just those
+two entries from Loose. The remaining entry arrays equal
+Connect's at 01, byte for byte. Neither missing response
+can be inferred from the other. Withhold either one alone
+and require `incomplete` at instructions[37] for Loose.
+Connect at 05 instead adds four questions about p and
+changes the destination response. Its Answer equals Loose's
+at 01. Its contributors and its Basis differ.
