@@ -8,7 +8,7 @@ import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import {
   calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointUse, calculationEntryUses,
-  calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationPair, calculationSite, calculationSourceContributor,
+  calculationIncomingRow, calculationIncomingUse, calculationPair, calculationSite, calculationSourceContributor,
   calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
   calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
@@ -21,17 +21,16 @@ import { item, record } from "./inputs-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
 import type { Ptr } from "./incoming-fixture.ts";
-import { CHECK, CHECK_PARAMS, checkDecide, worldClaim, type World } from "./headers-fixture.ts";
+import { CHECK, checkDecide, worldClaim, type World } from "./headers-fixture.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import {
-  A, B, C, C_ROWS, digitRows, J, K, pClaim, pEntries, pModel, pPorts, pPositions, PX, SPLIT, SPLIT_KINDS,
+  A, B, C, C_ROWS, J, K, pClaim, pEntries, pModel, pPorts, pPositions, PX, SPLIT,
   splitDecide, splitWorld, srcHex, tOcc, tRef, unionHex, Z, HOST, hostClaim, KID, type PModel, type PWorld, type SrcRow,
 } from "./pointers-fixture.ts";
 
 const enc = (v: Value) => hex(encodeValue(v).bytes);
 const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const ptr = (source: string, target: string, role: string, n: bigint, context: string | null = null): Ptr => ({ source, target, role, n, d: 1n, context });
-const D_ = "0d".repeat(32);
 
 /** Every use's kind and table position, in global use order. */
 function trace(c: BasisCalculation): [string, number][] {
@@ -148,7 +147,11 @@ describe("a sparse parameter used only in a skipped pointer predicate; a rule wi
       slots: [[Z], [Z], [Z]], restrictions: [], requests: pEntries(w, m),
       outputs: record([["survivors", SEEDS_T, pPorts(m)[0]]]), candidates: record([]),
     });
-    const c = calculated(claim, graphOf(prog, []));
+    const meter = new CalculationWork();
+    const c = calculated(claim, graphOf(prog, []), meter);
+    // Sparse binding searches once for wanted among idle and wanted. It checks both test
+    // roots and all five nodes of eq(field(field(row, p), role), param(wanted)).
+    assert.equal(meter.expression.lookups, 1 + 2 + 5);
     const k = calculationCorrection(c, 0);
     assert.deepEqual([k.parameters.map(([nm]) => nm), k.pointers, k.sourceReads], [["wanted"], true, 1]);
     // Union order: 1 (d), 2 (x), 0 (s, Some): the d row is union row 0.
@@ -170,7 +173,6 @@ describe("a sparse parameter used only in a skipped pointer predicate; a rule wi
     const c = calculated(worldClaim(w, CHECK), graphOf(CHECK, []), meter);
     assert.deepEqual([calculationCorrection(c, 0).pointers, calculationSourceReads(c, 0), calculationPair(c, 0, 0).sourceRead], [false, 0, null]);
     assert.deepEqual([meter.sourcePairs, meter.sourceReads, meter.sourceUses, meter.pointerRuns], [0, 0, 0, 0]);
-    void CHECK_PARAMS;
   });
 });
 
@@ -227,9 +229,11 @@ describe("a pointers entry shared by an ordinary read, a second correction and a
       }
       for (let r = 0; r < x.sourceReads; r += 1) {
         const read = calculationSourceRead(c, k, r);
+        assert.deepEqual([read.first, read.width], [x.first + 5, x.components.S.length]);
         for (let j = 0; j < read.width; j += 1) {
           const back = calculationSourceUse(c, read.first + j);
           assert.deepEqual([back.correction, back.read, back.member, back.component], [k, r, j, read.components[j]]);
+          assert.deepEqual([back.rows, back.slot, back.instruction, back.instance], [2, x.slots.S, x.instruction, x.instance]);
           for (let row = 0; row < back.rows; row += 1) {
             const to = calculationSourceContributor(c, read.first + j, row);
             assert.deepEqual([to.correction, to.read], [k, r]);
@@ -308,9 +312,6 @@ describe("handles, positions, copies and direct imports", () => {
     assert.throws(() => projectCalculationSource(undefined, union, vm), TypeError);
     assert.throws(() => projectCalculationSource(Symbol("basis calculation"), union, vm), TypeError);
     assert.throws(() => calculationEvaluator(Symbol("basis calculation"), new ExpressionWork(), 1, 1), TypeError);
-    void digitRows;
-    void SPLIT_KINDS;
-    void D_;
   });
 
   test("every source module loads first in a fresh process and then calculates true 35 of §28", () => {
@@ -340,5 +341,3 @@ describe("handles, positions, copies and direct imports", () => {
     }
   });
 });
-
-void calculationInstruction;

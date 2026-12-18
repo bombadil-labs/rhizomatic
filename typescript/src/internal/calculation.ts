@@ -112,9 +112,23 @@ export function loweredCalculation(limits: unknown): CalculationLimits {
 // ---------------------------------------------------------------------------------------------
 // Work
 
+// For both endpoint and source reads, invert each contributor once. A local row belongs to
+// one union row. A component with no rows still has a global use number.
+function indexUnion(union: BuiltUnion, first: number) {
+  const unionRows = Array.from(union.sizes, (n) => new Uint32Array(n));
+  const misses: number[] = [];
+  for (let j = 0; j < union.sizes.length; j += 1) if (union.sizes[j] === 0) misses.push(first + j);
+  for (let row = 0; row + 1 < union.starts.length; row += 1) {
+    for (let i = union.starts[row]!; i < union.starts[row + 1]!; i += 1) {
+      unionRows[union.demands[i]!]![union.rows[i]!] = row;
+    }
+  }
+  return { unionRows, misses };
+}
+
 function counters() {
   return {
-    calculations: 0, described: 0, negatives: 0, stops: 0,
+    calculations: 0, described: 0, negatives: 0, stops: 0, scanned: 0,
     entries: 0, entryOctets: 0, groups: 0, copiedOctets: 0,
     instances: 0, instructions: 0, calls: 0, relationArguments: 0, valueArguments: 0, results: 0,
     operandRows: 0,
@@ -164,7 +178,7 @@ export class CalculationWork {
   /** The unions of the reads: received rows, row comparisons, result rows and contributors. */
   get strict() { return this.#strict; }
   /** Rule work of every judgment: tests and sites evaluated, predicate runs (one per member at each
-   * matching site) and hits. Its expression counts are those of `expression`. */
+   * matching site and one per source row at each pointer site) and hits. Its expression counts are those of `expression`. */
   get rule() { return this.#rule; }
   /** The standing step of every correction: lookups, pairs, admissions, judgments, refusals and outputs. */
   get standing() { return this.#standing; }
@@ -173,6 +187,8 @@ export class CalculationWork {
   get described() { return this.#counts.described; }
   get negatives() { return this.#counts.negatives; }
   get stops() { return this.#counts.stops; }
+  /** Instructions scanned for unsupported rules before execution. No such scan remains in 4.15. */
+  get scanned() { return this.#counts.scanned; }
   /** Table entries indexed, the octets of their encoded key pairs, (component, index) groups, and
    * octets copied by the 4.9 accessors while indexing (issuer keys and commitments). */
   get entries() { return this.#counts.entries; }
@@ -252,8 +268,8 @@ export class CalculationWork {
    * of a rule with a pointer site; fresh pointers(n) reads within a correction and pair uses served
    * by an earlier read; uses reserved for fresh reads (each read's whole |S|, before its first
    * lookup); component uses looked up; rows received; unions built and their expanded nodes;
-   * predicate runs at pointer sites (one per source row at each pointer site of each pair) and
-   * their hits; and the links retained by source reads. Their lookups, key octets and union work
+   * pointer predicates started, including a run interrupted by a limit, and hits as they occur;
+   * links retained by source reads. Their lookups, key octets and union work
    * also reach the shared counts above and `strict`, and every predicate run reaches `rule`.
    */
   get sourcePairs() { return this.#counts.sourcePairs; }
@@ -370,8 +386,6 @@ interface CorrectionRun {
   readonly pointers: boolean;
   readonly sourceReads: readonly SourceReadRun[];
   readonly pairSources: Int32Array;
-  /** The flat site positions of the pointer sites, in test then tree order. */
-  readonly pointerSites: readonly number[];
   /** Pairs of visit v are visitPairs[v] .. visitPairs[v + 1]. */
   readonly visitPairs: Int32Array;
   /** Same visit ranges, with decision row numbers in ascending order within each visit. */
@@ -704,15 +718,7 @@ function calculate(
       if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`an endpoint union exceeds ${limits.unionNodes} expanded nodes`);
       c.projections++;
       const projection = projectCalculationRead(calculationKey, index, union.value, vm, c);
-      // Invert the merge once. Equal copies have separate addresses, even when their rows coincide.
-      const unionRows = Array.from(union.sizes, (n) => new Uint32Array(n));
-      const misses: number[] = [];
-      for (let j = 0; j < w; j += 1) if (union.sizes[j] === 0) misses.push(first + j);
-      for (let row = 0; row + 1 < union.starts.length; row += 1) {
-        for (let i = union.starts[row]!; i < union.starts[row + 1]!; i += 1) {
-          unionRows[union.demands[i]!]![union.rows[i]!] = row;
-        }
-      }
+      const { unionRows, misses } = indexUnion(union, first);
       c.endpointLinks += 2 * union.demands.length + misses.length + projection.rows.length + projection.rowElements.length + projection.starts.length;
       readOf.set(key, at);
       endpointReads.push({
@@ -726,13 +732,6 @@ function calculate(
     // of this correction, numbered on first need. A fresh read reserves the whole |S|, then charges
     // and looks up each component in slot order; a later pair using the read spends nothing again.
     const pointers = ruleNeeds(cf.rule).pointers;
-    const pointerSites: number[] = [];
-    if (pointers) {
-      const base = bound.base;
-      for (let t = 0; t + 1 < base.length; t += 1) {
-        for (let k = base[t]!; k < base[t + 1]!; k += 1) if (ruleSite(cf.rule, t, k - base[t]!) === "pointer") pointerSites.push(k);
-      }
-    }
     const sourceOf = new Map<string, number>();
     const sourceReads: { run: Omit<SourceReadRun, "pairs">; pairs: number[] }[] = [];
     const pairSources: number[] = [];
@@ -791,13 +790,7 @@ function calculate(
       c.sourceNodes += union.nodes;
       if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`a source union exceeds ${limits.unionNodes} expanded nodes`);
       const source = projectCalculationSource(calculationKey, union.value, vm);
-      // Invert the merge once: each (slot position, local row) to its union row.
-      const unionRows = Array.from(union.sizes, (n) => new Uint32Array(n));
-      const misses: number[] = [];
-      for (let j = 0; j < width; j += 1) if (union.sizes[j] === 0) misses.push(first + j);
-      for (let row = 0; row + 1 < union.starts.length; row += 1) {
-        for (let i = union.starts[row]!; i < union.starts[row + 1]!; i += 1) unionRows[union.demands[i]!]![union.rows[i]!] = row;
-      }
+      const { unionRows, misses } = indexUnion(union, first);
       c.sourceLinks += 2 * union.demands.length + misses.length + source.pointers.length;
       sourceOf.set(key, at);
       sourceReads.push({ run: { ref: new Uint8Array(ref), first, union, source, unionRows, misses }, pairs: [] });
@@ -925,14 +918,6 @@ function calculate(
           if (mask === 0) for (let f = 0; f < 4; f += 1) pairFields.push(-1);
           if (!pointers) pairSources.push(-1);
           if (pairSources.length !== pairs.length + 1) throw new Error("each pair records its source read");
-          // Every pointer site ran on every row of the pair's read; count runs and hits.
-          if (pointers) {
-            const n = sourceReads[pairSources[pairs.length]!]!.run.source.pointers.length;
-            for (const site of pointerSites) {
-              c.pointerRuns += n;
-              c.pointerHits += judged.hits[site]!.length;
-            }
-          }
           pairs.push(Object.freeze({ visit: v, judged, uses: judged.responses.map((r) => visitBase + r), reaches }));
         },
       }, vm);
@@ -989,7 +974,7 @@ function calculate(
       components: Object.freeze([S, H, P]), seeds: D, roles, rule: cf.rule, parameters: bound.parameters, base: bound.base,
       reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitFirst: Int32Array.from(visitFirst), mask,
       endpointReads: Object.freeze(frozenReads), pairFields: Int32Array.from(pairFields),
-      pointers, sourceReads: Object.freeze(frozenSources), pairSources: Int32Array.from(pairSources), pointerSites: Object.freeze(pointerSites),
+      pointers, sourceReads: Object.freeze(frozenSources), pairSources: Int32Array.from(pairSources),
       visitPairs: Int32Array.from(visitPairs), visitDecisions,
       pairs: Object.freeze(pairs), pairSource, reachedBy: Int32Array.from(reachedBy), sizes: Int32Array.from(sizes),
       rowStarts: Int32Array.from(rowStarts), rowPair: Int32Array.from(rowPair), rowMember: Int32Array.from(rowMember),

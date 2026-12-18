@@ -140,8 +140,8 @@
 // a field using an existing read spends neither. Source reads add no step and no slot width either:
 // each fresh read reserves |S| against the same 1,024 uses before its first lookup and charges its
 // 45-octet {ref Ref} key pair per component use; a reuse spends neither. Each one-key endpoint or
-// source union is checked on its own against 65,536 expanded nodes before its use (never summed), each resolved pair (a shared field at each appearance)
-// before its judgment. The embedded key pair of every logical use is charged against 16,777,216
+// source union is checked on its own against 65,536 expanded nodes before use. Each resolved pair
+// is checked before judgment, counting a shared field at each appearance. The embedded key pair of every logical use is charged against 16,777,216
 // octets in total before its lookup; each key is sized within what is left before its octets are written once. A
 // crossing throws ExecutionLimit with no answer; an earlier missing triple decides before any
 // later read's limits. CalculationWork counts each step (see its getters) and accumulates across
@@ -152,7 +152,7 @@
 // (one borrowed Value per component), the BuiltUnion arrays (counted in `strict`), the inverse
 // positions (one per component row), global miss numbers, one Pointer wrapper per union row (the
 // payloads borrowed, never copied per pair or site), one integer per pair for its read and one per
-// (read, pair) link, the flat positions of the pointer sites, and per judgment one temporary
+// (read, pair) link, and per judgment one temporary
 // environment per source row and the hit lists, each hit an integer. Every hit comes from one
 // predicate run charged to the shared rule allowance, so the retained hit lists of a calculation
 // hold at most 1,048,576 integers in all (one per rule step). For endpoint fields:

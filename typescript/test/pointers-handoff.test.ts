@@ -9,14 +9,14 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest, basisRequests } from "../src/basis.ts";
+import { basisBytes, basisRequest } from "../src/basis.ts";
 import {
   calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationIncomingUse, calculationMember, calculationPair,
   calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind,
   calculationUses, calculationVertex, calculationEndpointUse, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
 import {
-  correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSources,
+  correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources,
   correctionStanding, inspectCorrection,
 } from "../src/correct.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
@@ -25,7 +25,7 @@ import { linkPosition } from "../src/produce.ts";
 import { selectionGraph } from "../src/publication.ts";
 import { sharedUse, sharedUseCount } from "../src/shared.ts";
 import { inspectStanding, standingTarget } from "../src/standing.ts";
-import { encodeValue, inspectJudgment, judgmentSite, type Value } from "../src/value.ts";
+import { encodeValue, inspectJudgment, judgmentEntry, judgmentSite, judgmentSiteKind, ruleTest, type Value } from "../src/value.ts";
 import { ar, bodyHex, bs, HEADER_T, INCOMING_T, J, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, type BodySpec } from "./hand.ts";
 import { calculated, concatenation, fresh, produce } from "./calculation-fixture.ts";
 import { checkItem, runOf, type Inputs } from "./produce-fixture.ts";
@@ -151,40 +151,23 @@ function compared(o: Inputs) {
     assert.ok(j !== null);
     const jf = inspectJudgment(j);
     assert.deepEqual([ours.tests, ours.winner, ours.disposition], [jf.tests, jf.winner, jf.disposition]);
-    const occurrences = correctionOccurrences(x, ours.decision);
     for (let t = 0; t < ours.tests.length; t += 1) {
-      for (let s = 0; ; s += 1) {
-        let site: ReturnType<typeof calculationSite>;
-        try {
-          site = calculationSite(c, 0, q, t, s);
-        } catch (e) {
-          assert.ok(e instanceof RangeError);
-          break;
-        }
-        const w: number[] = judgmentSite(j, t, s).witnesses;
-        if (site.kind === "pointer") assert.deepEqual(site.hits, w);
+      const { sites } = ruleTest(k.rule, t);
+      for (let s = 0; s < sites; s += 1) {
+        const site = calculationSite(c, 0, q, t, s);
+        assert.equal(site.kind, judgmentSiteKind(j, t, s));
+        const { witnesses } = judgmentSite(j, t, s);
+        if (site.kind === "pointer") assert.deepEqual(site.hits, witnesses);
         else {
-          // The producer's occurrence i has an authored position; ours has the whole Pointer.
-          const theirsAt = w.map((i) => occurrences[i]!.position).sort((m, n) => m - n);
-          const oursAt = site.hits.map((h) => positionOf(enc(calculationMember(c, 0, q, h).pointer))).sort((m, n) => m - n);
-          assert.deepEqual(oursAt, theirsAt);
+          const producedPointers: string[] = witnesses.map((i) => enc(judgmentEntry(j, i))).sort();
+          const received = site.hits.map((i) => enc(calculationMember(c, 0, q, i).pointer)).sort();
+          assert.deepEqual(received, producedPointers);
         }
       }
     }
   }
   return { p, b, c, x, transported };
 }
-/** The authored position of a standalone Pointer Value whose position is an integer from 0 to 23. */
-function positionOf(standalone: string): number {
-  const prefix = "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + POINTER_T;
-  assert.ok(standalone.startsWith(prefix));
-  const payload = standalone.slice(prefix.length);
-  // [context, [n, d], ref, role, target]: context is 80 (None) or 81 followed by a short Text.
-  const ctx = payload.slice(2, 4) === "80" ? 2 : 4 + 2 * (parseInt(payload.slice(4, 6), 16) - 0x60);
-  assert.equal(payload.slice(2 + ctx, 2 + ctx + 2), "82");
-  return parseInt(payload.slice(2 + ctx + 2, 2 + ctx + 4), 16);
-}
-
 describe("§18 one source read behind two judgments, produced by 4.10 and calculated after transport", () => {
   test("W: visits f,a,b,c,d; reads a,b,c,d; decisions rows, hits, unions, contributors and misses as published", () => {
     const { c } = compared(inputs18(W));
@@ -245,7 +228,6 @@ describe("§18 one source read behind two judgments, produced by 4.10 and calcul
       }
     }
     assert.deepEqual(concatenation(responses), [2236, "49eb50c80ef9f663a212971439027514c7cc82ba751573406f8d3ad46473071f"]);
-    void basisRequests;
   });
 
   test("W0: visits f,b,c,d; read 2 first at b for c → b alone with P(X) [1]; decisions rows 0,2,1,3", () => {
@@ -325,6 +307,5 @@ describe("a matching group whose typed order differs from authored order", () =>
     // P(C) indexes the same source union on both sides: row 1.
     assert.deepEqual([calculationSite(c, 0, 0, 0, 1).hits, judgmentSite(j, 0, 1).witnesses], [[1], [1]]);
     assert.equal(q.disposition, "dispute");
-    void correctionSourceMisses;
   });
 });

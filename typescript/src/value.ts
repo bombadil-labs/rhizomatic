@@ -8196,6 +8196,7 @@ function judge(
   meter: RuleWork,
   budget: RunBudget,
   session: RuleSession,
+  counts?: CalculationVisitHooks["counts"],
 ): {
   outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[];
   exists: readonly (ExistsFound | CorrelateFound | null)[];
@@ -8240,10 +8241,12 @@ function judge(
       const found: number[] = [];
       for (let i = 0; i < domain.length; i += 1) {
         RuleWork.run(meter);
+        if (pointer && counts) counts.pointerRuns++;
         const env: Env = { row: domain[i], params, locals: [], xm, budget, arithmetic: budget };
         if (evaluate(env, site.predicate) === true) {
           found.push(i);
           RuleWork.hit(meter);
+          if (pointer && counts) counts.pointerHits++;
         }
       }
       RuleWork.sites(meter, 1);
@@ -9313,7 +9316,10 @@ export interface CalculationPair {
 export interface CalculationVisitHooks {
   /** Charge grouping as it happens, even when insertion or a later judgment stops; pairNodes sums
    * the expanded nodes of every assembled pair, a shared field counted at each appearance. */
-  readonly counts: { members: number; contributors: number; groupComparisons: number; pairNodes: number };
+  readonly counts: {
+    members: number; contributors: number; groupComparisons: number; pairNodes: number;
+    pointerRuns: number; pointerHits: number;
+  };
   /** The distinct members one group may hold, checked before each insertion. */
   readonly members: number;
   /** The expanded nodes one resolved pair may have, checked after assembly and before judgment. */
@@ -9493,7 +9499,7 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
               rows = sourcePayloads.get(hooks.source(g, sources[g]!)) ?? null;
               if (rows === null) throw new Error("a pointer site has its calculation source");
             }
-            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), rows, meter, shared, session);
+            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), rows, meter, shared, session, hooks.counts);
             const pair: CalculationPair = Object.freeze({
               source: sources[g]!, pair: construct(shape.ty, payload), members: Object.freeze(group.members),
               starts: group.starts, responses: group.responses, rows: group.rows,

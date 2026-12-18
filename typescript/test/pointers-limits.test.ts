@@ -82,6 +82,20 @@ describe("true 35: each allowance fits and crosses by one", () => {
     assert.deepEqual([m.endpointReads, m.sourcePairs, m.sourceReads, m.lookups], [1, 0, 0, 5]);
   });
 
+  test("the pointer counters include work before a predicate, test or reach stops", () => {
+    // C → A checks all three source rows for test 0. Only the third hits. C → B
+    // reuses the union and hits the first row. Count a run when its predicate starts.
+    for (const [steps, runs, hits] of [[9, 2, 0], [27, 3, 1], [68 + 9, 11, 6]] as const) {
+      const m = new CalculationWork();
+      throwsLimit(() => calculateLowered(T35(), { ruleSteps: steps }, m), /executed occurrences/);
+      assert.deepEqual([m.pointerRuns, m.pointerHits], [runs, hits], `after ${steps} steps`);
+    }
+    // C → A has finished all sites when the incoming reservation for C stops.
+    const m = new CalculationWork();
+    throwsLimit(() => calculateLowered(T35(), { uses: 14 }, m), /uses/);
+    assert.deepEqual([m.pointerRuns, m.pointerHits], [9, 5]);
+  });
+
   test("rule steps: 135 fit; at 134 the later pair crosses on its reused read, the earlier pair's work not reset", () => {
     assert.equal(calculateLowered(T35(), { ruleSteps: 135 }).ok, true);
     const m = new CalculationWork();
@@ -90,10 +104,11 @@ describe("true 35: each allowance fits and crosses by one", () => {
     // At 68 the first pair fits exactly and the second crosses at its first step.
     const n = new CalculationWork();
     throwsLimit(() => calculateLowered(T35(), { ruleSteps: 67 }, n), /executed occurrences/);
-    assert.deepEqual([n.sourcePairs, n.pointerRuns], [1, 0]);
+    // All nine source predicates of the first pair finished before the final test stopped.
+    assert.deepEqual([n.sourcePairs, n.pointerRuns, n.pointerHits], [1, 9, 5]);
     const o = new CalculationWork();
     throwsLimit(() => calculateLowered(T35(), { ruleSteps: 68 }, o), /executed occurrences/);
-    assert.deepEqual([o.sourcePairs, o.pointerRuns], [2, 9]);
+    assert.deepEqual([o.sourcePairs, o.pointerRuns, o.pointerHits], [2, 10, 5]);
   });
 });
 

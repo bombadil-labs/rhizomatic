@@ -338,4 +338,3 @@ function rowsOf(xs: readonly { m: PModel }[]): number {
 function hitsOf(xs: readonly { m: PModel }[]): number {
   return xs.reduce((t, x) => t + x.m.pointerHits, 0);
 }
-void B;
