@@ -1,6 +1,6 @@
 # 4.5 · Which question did the reader ask?
 
-**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Landed in [PR #344](https://github.com/bombadil-labs/rhizomatic/pull/344) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. At Start, One and Two
 give identical Candidates. Which part of their calls to the
 lab policy differs? What can change between Start and Restore

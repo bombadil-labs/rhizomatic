@@ -6882,3 +6882,59 @@ It ran no TypeScript. Fable and Opus share a model family.
   reconstruction after this reader lands. The exact export
   needs the root. Reconstructing each entered call separately
   may have a different place in the sequence.
+
+## 4.5 · Root and call identities landed
+
+[PR #344](https://github.com/bombadil-labs/rhizomatic/pull/344)
+landed as `70836ac6` on `16239bfb`. Its tree `f3e0b8fb` matches
+the reviewed head `56f2eef6`. Nine private TypeScript source
+and test files changed. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50236784345).
+Typecheck, 4,067 tests and the same 101 claims passed on Node
+24.0.0 and 24.14.0. The [brief](4-5-invocation-items.md) is history.
+
+- Opus 5.5 built `c56d41b0` and reported 33 faults caught.
+  The reader preserves all typed arguments and exact ordinals.
+  The policy calls differ only in the parent digest. A store
+  revision alone leaves One's invocation unchanged. Window's
+  impossible parent position passes the standalone checks.
+- Astra counted completed pair scans even on a type limit,
+  excluded Text headers from name widths and checked the
+  handoff envelope. On `3a086ae1` a separate encoder gave
+  4,480 cases on each Node version. All 640 successes and
+  3,840 refusals agreed. Four focused mutations failed.
+- Fable 5.2 required a revision. Long names of equal length
+  could make a host string index compare the same prefixes
+  repeatedly without charging the work. Astra reproduced this
+  in root slots and narrowings. Doubling 256 names to 512
+  took the root case from 45 to 166 ms in one local run.
+  The fix uses compressed radix trees over the original UTF-8.
+  Each input octet pays for at most one branch lookup or one
+  edge comparison. The same two cases took 12 and 20 ms.
+  Tests require the bound by counts. Astra's separate model
+  used the longest prior common prefix of each name. All
+  2,560 outcomes and 301,854 index steps on 419,506 name
+  octets agreed on both versions. Thirteen more mutations
+  failed their named tests on 24.14.0.
+- A fresh Fable 5.2 review recommended merge on `56f2eef6`.
+  Both reviews repeated the gates. Fable and Opus share a
+  model family. The final reviewer checked 6,000 generated
+  cases and three near-limit items. Peak heap is unmeasured.
+  One test gap remains. A shorter name can be followed by
+  bytes spelling the rest of an earlier name. Try aAS then a
+  with source 53 in hex, or xA followed by U+0002 then x
+  with boundary 02. Astra confirmed both cases on the pin
+  on both versions. Add them when next touching those tests.
+
+**Split publication checks from reconstruction.** The handoff
+needs J's publication and its proof, One's program and the
+policy it imports. These play different roles. A publication
+can pass admission even when its contents fail framing. A
+perfectly valid publication can name the wrong import.
+Check selected bodies first, then resolve the separately
+supplied programs and follow the selected import paths.
+Keep choices on unused paths for [Basis](../../spec/alg2/14-basis.md).
+This needs no call arguments or source access. Reconstruct
+the root and entered calls from an authorized run later.
+The [exact export](../../spec/alg2/16-files.md#4-export-one-successful-replay)
+carries only the root identity. Separate call items are
+useful for checking a claim about a child.
