@@ -116,6 +116,14 @@ describe("aggregates across kinds and appearances", () => {
     const m = new RootWork();
     assert.throws(() => run(lim({ argumentNodes: 15 }), m), /expanded nodes/);
     assert.deepEqual([m.arguments, m.argumentNodes], [1, 8]);
+    // Envelope, pin, empty publications and argument array head, then one complete pair.
+    const prefix = 34 + 34 + 1 + 1;
+    const pair = clean(R_ARG).length / 2;
+    assert.equal(m.sizedOctets, prefix + pair);
+    const crossed = new RootWork();
+    assert.throws(() => run(lim({ octets: prefix + 2 * pair - 1 }), crossed), /octets/);
+    assert.equal(crossed.sizedOctets, prefix + 2 * pair);
+    assert.equal(crossed.writtenOctets, 0);
     assert.throws(() => run(lim({ octets: n - 1 })), /octets/);
   });
 
@@ -141,9 +149,10 @@ describe("aggregates across kinds and appearances", () => {
     const m = new RootWork();
     assert.throws(() => run(2 * 8_190 + 7, m), /expanded nodes/);
     assert.deepEqual([m.arguments, m.argumentNodes], [2, 16_380]);
-    // The stop came before the third pair was sized: the measured prefix holds at most two of the three pairs.
-    const third = (rootBindingLength(fits) - m.sizedOctets);
-    assert.ok(third > (rootBindingLength(fits) - 60) / 3, `${third} octets left unmeasured`);
+    // The third pair contributes nothing. Each record encoding adds 9 octets to the
+    // two child types and one to the two child payloads. A leaf costs 1 + 1.
+    const pair = 1 + 10 * (2 ** 11 - 1) + 2 * 2 ** 11;
+    assert.equal(m.sizedOctets, 34 + 34 + 1 + 1 + 2 * pair);
   });
 
   test("a repeated long component: measured once, charged at each appearance", () => {

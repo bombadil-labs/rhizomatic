@@ -255,11 +255,11 @@ export function publicationPin(p: Publication): Uint8Array { return copy(publica
 /**
  * The resolved graph and the links of a genuine selection, for the authorized root of
  * ./root.ts (docs/alg2/4-7-root.md): each link's frozen import path and its admitted Ref, in path
- * order. Shared, never copied: the caller must not hand these arrays out. TypeError otherwise.
+ * order. Share only frozen paths and the sealed graph. Copy every Ref.
  */
 export function selectionChoices(x: unknown): { readonly graph: ProgramGraph; readonly links: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[] } {
   const s = selectionOf(x);
-  return { graph: s.graph, links: s.links.map((l) => ({ path: l.path, ref: publicationOf(l.publication).ref })) };
+  return { graph: s.graph, links: s.links.map((l) => ({ path: l.path, ref: publicationRef(l.publication) })) };
 }
 
 /** Whether x is a genuine selection. Reads no caller-defined property. */

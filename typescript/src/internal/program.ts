@@ -1552,7 +1552,7 @@ export type RootLevel = "answer" | "candidates" | "basis" | "replay";
  * this module and the hook; the hook copies what it emits and retains nothing.
  */
 export interface BoundRoot {
-  /** The root pin, owned by the plan. Never handed out. */
+  /** An independent copy of the root pin. */
   readonly pin: Uint8Array;
   /** One checked argument per root parameter, in parameter order. */
   readonly args: readonly Value[];
@@ -2173,7 +2173,7 @@ function execute(
   // An observed run: the candidate list, bounded before any entry is read, then the level.
   const observe = binding.kind === "context" ? binding.observe : null;
   const designations: string[] = [];
-  const root = binding.kind === "context" ? binding.root ?? null : null;
+  const root = binding.kind === "context" && Object.hasOwn(binding, "root") ? binding.root ?? null : null;
   let level: RootLevel = "answer";
   if (observe !== null) {
     for (const label of ownEntries(observe.candidates, limits.candidates, "the candidates")) {
@@ -2335,7 +2335,7 @@ function execute(
       }
     }
     return Object.freeze({
-      pin: s.pin,
+      pin: s.pin.slice(),
       args: Object.freeze(rootArgs.slice()),
       outputs: Object.freeze(requestedRoot.slice()),
       candidates: Object.freeze(candidates),

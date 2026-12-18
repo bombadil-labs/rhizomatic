@@ -10,7 +10,7 @@ import { sha256 } from "../assertion.ts";
 import { prefixItems } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments } from "../value.ts";
-import { INVOCATION_LIMITS, rootIdentityBytes } from "./invocation.ts";
+import { INVOCATION_LIMITS, compareRootBytes } from "./invocation.ts";
 import { bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits, type RootLevel, type Site } from "./program.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
@@ -92,6 +92,7 @@ function counters() {
 type Counters = ReturnType<typeof counters>;
 let countsOf: (meter: unknown) => Counters;
 let programOf: (meter: RootWork) => ProgramWork;
+let valueOfMeter: (meter: RootWork) => ValueWork;
 
 /**
  * Counts of binding authorized roots and comparing them with claims. It only accumulates; every
@@ -109,6 +110,7 @@ export class RootWork {
       return (meter as RootWork).#counts;
     };
     programOf = (meter) => meter.#program;
+    valueOfMeter = (meter) => meter.#value;
   }
 
   /** The binding walk: preflight, visits, decisions, marks, edges; execution work stays zero. */
@@ -233,7 +235,7 @@ export function bindRootFor(
   const publications = Object.freeze(links.map((l) => Object.freeze({ path: l.path, ref: hexOf(l.ref) })));
   const r = bindRootWith(chosen.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, {
     batch, publications,
-    emit: (bound) => emit(bound, selection as Selection, links, batch, limits, c, work.value),
+    emit: (bound) => emit(bound, selection as Selection, links, batch, limits, c, valueOfMeter(work)),
   }, programOf(work), programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
   if (!r.ok) {
     c.refusals++;
@@ -383,11 +385,11 @@ function emit(
         c.arguments++;
         c.argumentNodes += nodes;
       },
-      fractions: (units) => {
+      measured: (octets, units) => {
+        total = octets;
         c.fractions += units;
       },
     });
-    total = sized.total;
     // Outputs, then candidates, one allowance for both.
     if (bound.outputs.length > limits.selections) throw new ExecutionLimit(`an authorized root exceeds ${limits.selections} selections`);
     add(headSize(bound.outputs.length));
@@ -531,16 +533,11 @@ function emit(
 export function compareRootWith(binding: unknown, identity: unknown, meter: unknown): boolean {
   const c = countsOf(meter);
   const mine = bindingOf(binding).bytes;
-  const theirs = rootIdentityBytes(identity);
+  const { equal, compared } = compareRootBytes(identity, mine);
   c.comparisons++;
-  if (mine.length !== theirs.length) return false;
-  const n = mine.length;
-  let i = 0;
-  while (i < n && mine[i] === theirs[i]) i += 1;
-  c.comparedOctets += i < n ? i + 1 : n;
-  if (i < n) return false;
-  c.matches++;
-  return true;
+  c.comparedOctets += compared;
+  if (equal) c.matches++;
+  return equal;
 }
 
 export type { RootLevel };

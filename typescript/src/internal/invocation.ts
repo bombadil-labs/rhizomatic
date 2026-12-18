@@ -268,15 +268,16 @@ function position(i: unknown, length: number): number {
 const copy = (b: Uint8Array) => new Uint8Array(b);
 const cutoffsCopy = (cs: readonly Cutoff[]) => cs.map(([op, time, inc]) => [op, time, inc] as const);
 
-/**
- * The owned bytes of a genuine root identity, for the comparison of ./root.ts
- * (docs/alg2/4-7-root.md). A view, never handed out. A call identity or anything else throws TypeError.
- */
-export function rootIdentityBytes(x: unknown): Uint8Array {
-  const s = openIdentity(x);
-  if (s === null) throw new TypeError("expected an InvocationIdentity");
+/** Compare inside the identity module so that the received bytes always stay private. */
+export function compareRootBytes(x: unknown, expected: Uint8Array): { equal: boolean; compared: number } {
+  const s = stateOf(x);
   if (s.kind !== "root") throw new TypeError("a call identity is not a root");
-  return s.bytes;
+  const n = s.bytes.length;
+  if (expected.length !== n) return { equal: false, compared: 0 };
+  for (let i = 0; i < n; i++) {
+    if (expected[i] !== s.bytes[i]) return { equal: false, compared: i + 1 };
+  }
+  return { equal: true, compared: n };
 }
 
 /** Whether x is a genuine identity. Reads no caller-defined property. */

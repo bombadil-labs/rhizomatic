@@ -80,9 +80,9 @@
 // successive calls on one meter included; the meter only accumulates and no global cache exists.
 // Beyond preflight and binding the work is linear in the selected paths, the checked data and the
 // output, subject to the typed comparisons of the Number guard. Outside the counters: one frozen
-// decision record per selected publication with its hex Ref; one measured record per distinct
-// column and per distinct argument Value; the output buffer, its digest and the fresh copies
-// inspection returns.
+// decision record and Ref copy per selected publication, a pin copy, one measured record per
+// distinct column (with copies of source and scope) and per distinct argument Value, the output
+// buffer, its digest and the fresh copies inspection returns.
 
 import { bindRootFor, compareRootWith, ROOT_LIMITS, RootWork, type BindRootResult, type RootBinding } from "./internal/root.ts";
 import type { Assignment, Clock, Decision, Restriction } from "./internal/program.ts";

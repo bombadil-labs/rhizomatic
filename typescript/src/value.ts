@@ -1973,20 +1973,22 @@ export interface SizedArguments {
  * crossing addition. A Value at several positions is walked once and charged per appearance:
  * octets, nodes and fraction units alike. One fresh fraction budget covers the list, as one
  * fresh reader spends it, and the landed Number guard checks the neighbours a reader will compare
- * within each Set. `onPair` sees each pair's nodes once it fits. Throws ExecutionLimit at a crossing.
+ * within each Set. Report the size measured even if a later pair crosses a limit.
  */
 export function sizeArgumentPairs(
   values: readonly Value[], start: number, bounds: ArgumentBounds, meter: ValueWork,
-  charge: { readonly pair: (nodes: number) => void; readonly fractions: (units: number) => void },
+  charge: { readonly pair: (nodes: number) => void; readonly measured: (octets: number, units: number) => void },
 ): SizedArguments {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const opened = values.map((v) => ({ value: v, ...open(v) }));
+  // Keep opened payloads inside this module, including for caller-defined array methods.
+  const opened = [];
+  for (const value of values) opened.push({ value, ...open(value) });
   const sizer = new PortableSizer(start, bounds.octets, "an invocation item", meter);
   try {
     return sizePairs(opened, sizer, bounds, meter, charge.pair);
   } finally {
     // Work spent before a crossing still counts.
-    charge.fractions(sizer.receipt.fractions);
+    charge.measured(sizer.total, sizer.receipt.fractions);
   }
 }
 
@@ -2022,7 +2024,14 @@ function sizePairs(
     nodes,
     fractions: sizer.receipt.fractions,
     write(bytes: Uint8Array, at: number): number {
-      const out = new Out(meter, bytes.subarray(at));
+      // Write through an ordinary view. A caller-supplied subarray or set could retain
+      // the private payload passed to Out.raw.
+      if (!isUint8Array(bytes)) throw new TypeError("the destination must be a Uint8Array");
+      const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
+      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
+      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
+      if (!Number.isSafeInteger(at) || at < 0 || at > length) throw new RangeError("invalid argument offset");
+      const out = new Out(meter, new Uint8Array(buffer, offset + at, length - at));
       for (const { type, payload } of opened) {
         out.head(4, 2);
         out.type(type);
