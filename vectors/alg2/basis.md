@@ -1375,3 +1375,162 @@ In true 007 the ignored B → A still needs all eight
 component uses across the four reads. In true 700 B disputes
 A. C → B is ignored. C's body and proof misses still
 supply that judgment. No incoming question at C follows.
+
+## 28. Which pointer counted for each target?
+
+C cites both A and B. The reader has two reasons to ask
+for the pointers of C. Can one answer give different
+witnesses for the two decisions?
+
+Call the program Split. Take Check from [§26](#26-which-proofs-support-one-signer)
+and replace just the operation of fix.
+
+    ["correct",["D"],"u",["roles"],"h","p",
+     [[[["and",["param","act"],
+          ["pointer",["eq",["extract",6,["field",["field",["row"],"p"],"target"]],
+                           ["some",["field",["field",["row"],"pair"],"target"]]]]],
+        "suppress"],
+       [["and",["matching",["eq",["field",["field",["row"],"p"],"context"],
+                                 ["some",["literal",[2,"c"]]]]],
+               ["pointer",["is",9,["field",["field",["row"],"p"],"target"]]]],
+        "dispute"],
+       [["or",["literal",[0,true]],
+              ["pointer",["eq",["field",["field",["row"],"pair"],"sourceSigners"],
+                               ["literal",[[13,7],[]]]]]],
+        "ignore"]],
+      "ignore"]]
+
+Split has 680 octets and pin
+`0d177874fc404cf24c4517fe547f0b7c809f38bc5ebf0a30f172dd8f0fb462d2`.
+Use [§21](#21-which-withdrawal-still-acts) for direct supply,
+time, issuer, qualification, A, B, C, arguments and result
+selections. Give D both A and B. Keep both roles d and s.
+Take z and aa as in §26. Bind u to (z,aa), h to (aa)
+and p to (z). Ask incoming in u for both roles at each
+reached Ref, omitting the context constraint. Give z just
+row 0 at (s, Ref(A)) and aa just row 1 at (d, Ref(B)).
+Supply all remaining incoming answers empty. Give z a
+complete proof miss at C. No body question arises.
+
+These are Pointers of C. The position has denominator 1.
+Attach the whole request key to every response row.
+
+| Position | Role | Target | Context |
+|---:|---|---|---|
+| 0 | s | Ref(A) | Some("c") |
+| 1 | d | Ref(B) | None |
+| 2 | x | Occurrence(A,0) | None |
+
+Write two digits for the pointers(C) responses of z then
+aa. In each digit include position 0 for bit 1, position
+1 for bit 2 and position 2 for bit 4. Zero is a completed
+miss. In **35** z supplies positions 1,0 and aa supplies
+2,0 in typed row order. The keyed union orders them 1,2,0.
+As in [14 §3](../../spec/alg2/14-basis.md#3-recovering-the-graph),
+calculate on the supplied rows. Leave checks against the
+body and other answers for verification.
+
+Take act true and 35. Number uses from zero in the
+following traversal for inspection. Traversal order does
+not enter Basis equality. Visit A, B, C. At each visit
+ask incoming in role then component order. For the first
+pair ask proof(C) then pointers(C), each in its own slot.
+Reuse both reads for the second pair.
+
+| Uses | Question | Table positions |
+|---|---|---|
+| 0–3 | incoming at A | 7,0,10,3 |
+| 4 | proof at C | 14 |
+| 5–6 | pointers at C | 13,6 |
+| 7–10 | incoming at B | 8,1,11,4 |
+| 11–14 | incoming at C | 9,2,12,5 |
+
+At test 0 compare the extracted Ref to this pair's target.
+At test 1 check the context of a matching incoming Pointer
+and look for an Occurrence among all the source Pointers.
+At test 2 the left arm suffices. The right arm still needs
+the signer Set and all its witnesses. M indexes the pair's
+own incoming group. P indexes the shared source union.
+The table gives every hit, including in skipped arms.
+
+| Pair | Test 0 P | Test 1 M | Test 1 P | Test 2 P | True tests |
+|---|---|---|---|---|---|
+| C → A | [2] | [0] | [1] | [0,1,2] | 0,1,2 |
+| C → B | [0] | [] | [1] | [0,1,2] | 0,2 |
+
+For C → A the source hit at 2 comes from (use 5, row 1)
+and (use 6, row 1). The matching hit at 0 comes from
+(use 2, row 0). For C → B the source hit at 0 comes from
+(use 5, row 0). Both Occurrence hits use (6,0). Position 2
+has a role outside the incoming selection.
+
+Both suppressions act. C stands and neither seed survives.
+With act false keep the same requests and hits. Dispute at
+A and ignore at B. Both seeds survive. With false 04 the
+only source row is the Occurrence. It still suffices for
+the dispute with the incoming context from z. With true
+00 both pairs are ignored and neither needs a visit to C.
+The two pointers misses and the proof miss are still required.
+
+| Standalone Value for true 35 | Octets | SHA-256 |
+|---|---:|---|
+| Keyed source union | 446 | `3c68c1a4b8050ca1dd79e04fdf36a2d6e3fdb25a1409c4dab895792a0850ac7d` |
+| Pair C → A | 138 | `fef027997fe2fe3032a5e0a941a57e22949b2d9b9e94878ad6cbcbe86e853acd` |
+
+| Basis with exactly the used entries | Octets | SHA-256 |
+|---|---:|---|
+| true 35 | 4229 | `f9a687c690592cbd185f2ae0ca5a1f608267929c99f6ef25a2b682629bf7b6f6` |
+| false 35 | 4262 | `103527fd7c570c210fc1ae6a05c45f135a0ea2d6c8c75b5485b3efd93fa87dc9` |
+| false 04 | 3919 | `fab212c20ac12ba3ec9f0bef86af962ecffa87e706f1643b9cff7baada5072a9` |
+| true 00 | 2951 | `b4e9356c0c469d04f84f9ce2be368a46d5e6432387c696cd22ce9c51c2b928b0` |
+| true 77 | 4456 | `24d27548e7bad8adf3035fed83f2f5e25d7d9e692935e241df2c0e55faf629ad` |
+
+Return to true 35. Make each change alone. Give just the
+pointers responses position −1/2 on every row in the first
+change. Their order stays fixed. No body can supply these
+positions. Each Pointer still matches its own key and the
+three rows stay distinct. The calculation passes. The three
+omissions fail at the indicated use. None changes the
+claimed results or fails the input check.
+
+| Change | Calculation | Octets | SHA-256 |
+|---|---|---:|---|
+| All source positions −1/2 | Pass | 4229 | `72bca0e3476d67b0414dd54fad8cff478e90fe2271c6363760d913ddf9d354a9` |
+| Drop 14 | Fail at 4 | 4083 | `f0fa8fac45b3761feec48e115bd4f311f0a54949d122fa3be150c3e2d23c6c2c` |
+| Drop 13 | Fail at 5 | 3830 | `4cc1efc9f4a5ba20a26f4153b71d2727e0dd2c5443739798d253699ebc2b6ef6` |
+| Drop 6 | Fail at 6 | 3828 | `86c0ed60ab7983b9f356e67aec30216323633480fffbc6e14da4d50ed9bc6c8c` |
+
+## 29. When does the reader need the four misses at C?
+
+Use Split from [§28](#28-which-pointer-counted-for-each-target).
+Take act false then true. For each take 00 through 77 in
+base eight, aa varying faster. At each setting give the
+true results twice. First omit all four incoming answers
+at C, then supply all four empty. Keep every other entry
+described in §28. Concatenate whole items in that order
+without separators.
+
+- With act false, only position 2 can make the reader
+  follow C. It suffices in either source answer. C disputes
+  A and ignores B in 48 settings. In 16 both pairs are
+  ignored.
+- With act true, only 00 ignores both. For each target
+  suppress when the union contains its Ref. Failing that,
+  dispute A if position 2 is present. Otherwise ignore.
+  The two decisions in A,B order are suppress,suppress
+  36 times, suppress,ignore 12, dispute,suppress 9,
+  dispute,ignore 3, ignore,suppress 3 and ignore,ignore 1.
+
+All 256 pass the input check. Exactly 128 pass calculation.
+Of the rest 111 lack the first incoming answer at C and 17
+have four extra answers. Across the successes count 1,852
+component uses including 256 for source reads. Of those
+256 answers 32 are empty. The other answers supply 384
+rows giving 288 union rows. Count 960 hits of pointer
+sites over the two pairs per item, including every hit in
+test 2. Leave out the matching site.
+
+| Items | Octets | SHA-256 |
+|---|---:|---|
+| All 256 | 955710 | `e2d3045664cfe6f95c0bbf78e1a085f97414ba13c42dfe86af41798ddac06319` |
+| Passing 128 | 514609 | `d65b6b7d44cc5745608ae10fc8e9c64db72fd51ec9f3f1b59a45cdb6910a3ee8` |

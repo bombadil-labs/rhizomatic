@@ -7961,3 +7961,41 @@ both endpoint and source reads. Compare standing vertex by
 vertex as well as through the output relations. The
 remaining forms that use earlier relations still wait
 for the return to Unit 3.
+
+## 4.15 · Which pointer counted for each target? · proposed
+
+The [brief](4-15-source-pointers.md) takes the last
+correction form the current program runner accepts.
+[Split](../../vectors/alg2/basis.md#28-which-pointer-counted-for-each-target)
+keeps two candidate pairs fixed. The incoming answers
+say who cites each target. The rule also asks for all
+the source's pointers. Even a complete miss there says
+nothing about whether the incoming answers were complete.
+
+- Astra's separate Python encoder reproduced the Check pin
+  and true 2020 before building Split. The first draft
+  constructed the empty signer Set. The program checker
+  still stops locally on a Set constructor. A typed empty
+  literal gives the same comparison within the agreed
+  scope. The revised program has 680 octets.
+- In true 35 the two suppressions use source rows 2 and
+  0. Both tests for an Occurrence use row 1, whose role
+  was never requested in incoming. Changing act to false
+  leaves the witnesses alone. The decisions become
+  dispute and ignore. Changing all three source positions
+  to −1/2 keeps three distinct rows under the conditional
+  calculation. It could never establish an authored body.
+- With act false, four choices in each store omit position
+  2. That leaves 16 of 64 settings with no request at C.
+  With act true only 00 does so. A second model walked
+  the tables in request order, compared both result pairs
+  and recovered the same passing concatenation. It counted
+  111 missing entries at use 11 and 17 tables with extras.
+  The 128 successes gave 1,852 uses and 960 pointer hits.
+- In a private export of `4f078825` on Node 24.0.0 and
+  24.14.0 the revised program resolved. All 256 claims
+  and four changes passed the reader and input check,
+  then stopped at the source pointer boundary. The
+  proposal leaves the authorized path intact. Compare
+  decisions by the rows and questions behind each use.
+  Its batches and the recipient's pair order can differ.
