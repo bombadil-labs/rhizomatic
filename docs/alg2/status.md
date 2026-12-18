@@ -7559,3 +7559,61 @@ the exact demand set and both results. Evidence comes later.
   from an impossible body and consider conflicting Pointers
   at one position. Keep the body and evidence checks of a
   prior run with Replay. No such verification occurs here.
+
+## 4.11 · Recover demand and check recorded inputs · landed
+
+[PR #350](https://github.com/bombadil-labs/rhizomatic/pull/350)
+landed as `21552c8f` on `cd417ae4`. Tree `974f5877` matches
+the reviewed head `5b2a0bdc`. Nine private TypeScript files
+changed. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50302810399/job/155160854826)
+passed. The [brief](4-11-basis-inputs.md) is historical.
+
+- The recipient can now tell why Gate needs the limit
+  in an untested arm and why D can have two derivations
+  but only one source. An omitted archive answer still
+  escapes this check. A changed proof Ref fails against
+  its key. Neither a changed signer nor opaque proof bytes
+  alone break that match.
+- Opus 5.5 built `5b68fed9` from the agreed revision. The
+  four grids gave 140 of 2,080, 37 of 189, 7 of 25 and
+  48 of 288, with all eight concatenations as published.
+  The tests also recover inputs for 877 produced successes.
+  Opus reported 35 red fault probes. The idle import,
+  proof parsing and forged handle probes used particular
+  examples. Window exercises the retained parent position.
+- Astra measured 98 copied octets where the checker copied
+  130 and three units for a five-octet label. The integration
+  counts commitments and narrowing copies even on early
+  failure, compares Text by scalar with UTF-8 charges,
+  indexes output labels by octets and reuses checked output
+  types. It also pins both Loose refusals. Twelve further
+  mutations failed their named tests.
+- Astra's separate Python encoder varied two sites of one
+  import, selections, sources and restrictions. On each
+  Node version the checker matched all 3,800 decisions
+  (332 positive) and 750 parent, component and source links.
+  Typecheck and all 4,538 tests passed on Node 24.0.0 and
+  24.14.0. The 101 claims matched the base byte for byte.
+- Fresh reviewer Fable 5.2 recommended merge on both commits
+  with no required change. Fable and Opus share a model
+  family. Fable repeated the runs and base comparison and
+  challenged immediate parents, idle slots, handles and
+  work. Two distinct faults survived the tests. Carry
+  forward an undemanded direct parameter as candidate and
+  Headers differing only in a Number denominator. Both
+  already fail correctly. Scanning idle declarations during
+  sizing and marking costs at most the graph's instructions
+  times the instance bound. Peak memory remains unmeasured.
+
+**Next.** Keep the sealed inputs as the starting point.
+The existing evaluator expects a complete environment.
+Relay omits a value parameter even while a call runs.
+Reconstruct sparse bindings, ordinary strict reads and
+in-place calls together. Window already needs computed keys,
+different orders for slots and entries, and repeated uses
+of D. This supplies a full conditional check on programs
+without a demanded correction. Add recursive discovery and
+standing in a later slice. They generate questions from
+reached rows and need their own links and work bounds.
+Keep verification of bodies, pointer positions, proofs,
+authority and implied rows with the run evidence.

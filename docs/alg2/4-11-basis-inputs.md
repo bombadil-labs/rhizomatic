@@ -1,6 +1,6 @@
 # 4.11 · Which inputs fit the pinned program?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #350](https://github.com/bombadil-labs/rhizomatic/pull/350) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Why can a recipient spot an omitted limit before testing
