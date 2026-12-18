@@ -319,6 +319,26 @@ describe("ceilings when decoding", () => {
 
 describe("ceilings when encoding; the observation stays usable", () => {
   const listArgs = (sizes: number[]) => sizes.map((n, i): [string, Value] => [`p${i}`, value(standalone(LIST_T, listRows(n)))]);
+  test("a shared fraction counts under both labels before writing either record", () => {
+    const ty = ar("0d", rec(["x", "01"]));
+    const g = exposer([["a", ty], ["b", ty]], { 1: 0 });
+    const run = (n: bigint, both: boolean) => {
+      const v = value(standalone(ty, ar(ar(ar(int(n), int(2n ** 8184n + 1n))))));
+      return observed(observe(g, [["p0", v], ["p1", v]], both ? ["a", "b"] : ["a"], both ? [] : ["b"]));
+    };
+    for (const both of [false, true]) {
+      // 512 × 1,024 twice fits, 513 × 1,024 twice crosses even when the field is measured once.
+      const fit = encodeObservation(run(2n ** 4088n, both));
+      const reader = new ResultWork();
+      assert.ok(decodeResult(resultBytes(fit), resultDigest(fit), reader).ok);
+      assert.equal(reader.value.work.fractions, FRACTION_BUDGET);
+      const over = run(2n ** 4096n, both);
+      const m = new ResultWork();
+      assert.throws(() => encodeObservation(over, m), /fraction check exceeds/);
+      assert.deepEqual([m.outputOctets, m.value.valueNodes, m.value.work.hashed], [0, 0, 0]);
+      assert.equal(observationFields(over, "answer"), both ? 2 : 1);
+    }
+  });
   test("nodes: 65,536 per pair fit, one more Bool stops; four fields split across records each fit; a shared field counts per appearance", () => {
     const g = exposer([["a", LIST_T], ["b", LIST_T], ["c", LIST_T], ["d", LIST_T]]);
     const fit = observed(observe(g, listArgs([32_760, 32_760, 32_760, 32_760]), ["a", "b"], ["c", "d"]));

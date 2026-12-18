@@ -259,6 +259,69 @@ describe("the site ceiling", () => {
   });
 });
 
+describe("numeric limits on the report a fresh reader receives", () => {
+  const verdict = (q: string) => ar("0d", rec(["question", q], ["verdict", "00"]));
+  const support = (q: string, w: string) => ar("0d", rec(["question", q], ["verdict", "00"], ["witness", w]));
+  const number = (n: bigint, d: bigint = 1n) => ar(int(n), int(d));
+  const side = (q: string, w: string, v: string, s: string) =>
+    sideInput(B, received(candidatesItem([["v", verdict(q), v]], [["s", support(q, w), s]])));
+
+  test("an unmatched triple travels twice, even for identical sides", () => {
+    // A Number inside List(Target). Each side alone costs 512 × 1,024. One extra 0/1 costs one.
+    const target = ar("01", int(2n ** 4088n), int(2n ** 8184n + 1n));
+    const triple = (...extra: string[]) => ar(ar(tx("q"), "f5", ar(target, ...extra)));
+    const input = (...extra: string[]) => side("02", "820c0a", ar(), triple(...extra));
+    const fit = input();
+    const over = input(ar("01", "00", "01"));
+    const m = new SupportWork();
+    for (let i = 0; i < 2; i++) {
+      const report = compareSupport(fit, fit, m);
+      const reader = new SupportWork();
+      assert.ok(decodeSupport(supportBytes(report), supportDigest(report), reader).ok);
+      assert.equal(reader.value.work.fractions, FRACTION_BUDGET);
+    }
+    assert.equal(m.value.work.fractions, 0, "sizing predicts the next read without spending the caller's decode budget");
+    for (const [b, a] of [[fit, over], [over, fit], [over, over]] as const) {
+      const stop = new SupportWork();
+      assert.throws(() => compareSupport(b, a, stop), /fraction check exceeds/);
+      assert.deepEqual([stop.outputOctets, stop.value.valueNodes, stop.value.work.hashed], [0, 0, 0]);
+    }
+  });
+
+  test("only fractions that travel count, across both verdict deltas", () => {
+    const d = 2n ** 8184n + 1n;
+    const input = (n: bigint) => side("01", "00", ar(ar(number(n, d), "f5")), ar());
+    const b = input(2n ** 4088n);
+    // The two distinct fractions compare within the width guard but together cost 1,025 × 1,024.
+    const a = input(2n ** 4096n);
+    assert.throws(() => compareSupport(b, a), /fraction check exceeds/);
+    const same = compareSupport(a, a);
+    const m = new SupportWork();
+    assert.ok(decodeSupport(supportBytes(same), supportDigest(same), m).ok);
+    assert.equal(m.value.work.fractions, 0);
+  });
+
+  test("dropping a middle verdict makes a new pair of adjacent Numbers", () => {
+    // The small and large values each compare cheaply with 1. As neighbours their cross
+    // product costs 1,024 × 1,024 at the limit or 1,025 × 1,024 just over it.
+    const small = number(1n, 2n ** 8184n);
+    const one = number(1n);
+    const input = (...ns: string[]) => side("01", "02", ar(...ns.map(n => ar(n, "f5"))), ar());
+    const mid = input(one);
+    const fit = compareSupport(input(small, one, number(2n ** 8184n)), mid);
+    assert.ok(decodeSupport(supportBytes(fit), supportDigest(fit)).ok);
+    const wide = input(small, one, number(2n ** 8192n));
+    for (const [b, a] of [[wide, mid], [mid, wide]] as const) {
+      const m = new SupportWork();
+      assert.throws(() => compareSupport(b, a, m), /Number comparison exceeds/);
+      assert.deepEqual([m.outputOctets, m.value.valueNodes, m.value.work.hashed], [0, 0, 0]);
+    }
+    // The same extreme widths are fine with the middle row still present.
+    const all = compareSupport(wide, input());
+    assert.ok(decodeSupport(supportBytes(all), supportDigest(all)).ok);
+  });
+});
+
 describe("type levels, nodes and fractions on receipt (each implied relation separately)", () => {
   // Q Text, V Bool, W List(Bool). The support relation's type: Set, Record, Text, Bool, List, Bool = 6 nodes.
   // One triple of k Bools: Set 1 + row 1 + q 1 + v 1 + list 1 + k payload nodes. 6 + 5 + 65,525 = 65,536.
@@ -291,7 +354,7 @@ describe("type levels, nodes and fractions on receipt (each implied relation sep
     assert.throws(() => decodeSupport(unhex(q(126))), ExecutionLimit);
   });
   test("fractions: one budget split across two sets, and with any earlier use of the Work", () => {
-    // Q Number. 2^4088 has 512 octets and 2^8184 + 1 has 1,024: 524,288 units each, twice the budget exactly.
+    // Q Number. 2^4088 has 512 octets and 2^8184 + 1 has 1,024: 524,288 units each, together the budget exactly.
     const d = 2n ** 8184n + 1n;
     const row = (n: bigint) => ar(ar(int(n), int(d)), "f5");
     assert.equal(512 * 1024 * 2, FRACTION_BUDGET);

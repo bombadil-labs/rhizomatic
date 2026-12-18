@@ -42,8 +42,8 @@
 // and S and T the support rows, splitting each side's support against its own verdicts costs at
 // most |A| + |S| and |B| + |T| pair comparisons and merging the verdicts by the full pair at most
 // |A| + |B|; walking the two retained witness groups of each continuing pair together costs at most
-// one witness comparison per retained row. So with n = |A| + |B| + |S| + |T| a report makes at
-// most 2n row comparisons and keeps O(n + 1) temporary positions: one retained count per verdict
+// one witness comparison per retained row. So with n = |A| + |B| + |S| + |T| the two passes
+// use at most 2n row comparisons and O(n + 1) temporary positions: one retained count per verdict
 // and the retained and unmatched rows of each side. No product, group rescan, sort or hashing of
 // rows. The schemas are compared once per report, before any row.
 //
@@ -55,6 +55,12 @@
 // report. A host Text is bounded by its UTF-16 length before its UTF-8 length is measured, and
 // that before anything is written. The level and node ceilings cannot be crossed when computing,
 // because every computed relation is a subset of a field that already fit its result's own pair.
+// Fractions can cross the budget when two results are combined. While sizing, count their stored
+// width products per appearance across all six sets against one fresh reader's allowance. This
+// predicts receipt without spending the sender's fraction budget. Removing rows can also create
+// new neighbours. If the maximum widths could exceed the comparison guard, check adjacent elements
+// in typed order before allocation. These extra checks cost at most one comparison per output row
+// plus one per nested Set element and are counted on ValueWork separately from the two passes.
 //
 // Work: a SupportWork counts compared side pairs, decodings, result fields examined by label
 // lookup, supplied rows (once per input position), pair and witness comparisons (including

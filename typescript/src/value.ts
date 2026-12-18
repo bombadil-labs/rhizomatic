@@ -1198,6 +1198,44 @@ class Sizer {
   }
 }
 
+/**
+ * A result or report can combine numbers from independently checked inputs. Predict the work
+ * of one fresh reader while sizing, without repeating gcd checks or spending the sender's Work.
+ * Filtering a Set can also make formerly separated rows neighbours. Only when the largest widths
+ * could cross the guard do we need to check which Numbers the reader will actually compare.
+ */
+class PortableSizer extends Sizer {
+  readonly receipt = new Work();
+  readonly meter: ValueWork;
+  private maxNumerator = 0;
+  private maxDenominator = 0;
+
+  constructor(start: number, limit: number, what: string, meter: ValueWork) {
+    super(start, limit, what);
+    this.meter = meter;
+  }
+
+  override scalar(v: number, p: P, tagged: boolean): void {
+    if (KINDS[v] === "number") {
+      const { wn, wd } = p as Num;
+      Work.chargeFraction(this.receipt, wn, wd);
+      this.maxNumerator = Math.max(this.maxNumerator, wn);
+      this.maxDenominator = Math.max(this.maxDenominator, wd);
+    }
+    super.scalar(v, p, tagged);
+  }
+
+  override payload(ty: Ty, p: P): void {
+    super.payload(ty, p);
+    if (ty.k !== SET || this.maxNumerator * this.maxDenominator <= MAX_COMPARISON_WIDTH) return;
+    const of = (ty as { of: Ty }).of;
+    const items = p as readonly P[];
+    for (let i = 1; i < items.length; i++) {
+      if (element(this.meter, of, items[i - 1]!, items[i]!) >= 0) throw new Error("a checked Set is out of order");
+    }
+  }
+}
+
 /** Writes into storage of the exact size the Sizer measured. */
 class Out {
   at = 0;
@@ -1821,23 +1859,26 @@ export function writeResultRecords(
     if (nodes > MAX_NODES) throw new ExecutionLimit(`a result record exceeds ${MAX_NODES} expanded nodes`);
   }
   // Exact size first, each distinct value measured once in this call.
-  const measured = new Map<Value, number>();
-  const sizer = new Sizer(prefix.length, maxOctets, "a result");
+  const measured = new Map<Value, { octets: number; fractions: number }>();
+  const sizer = new PortableSizer(prefix.length, maxOctets, "a result", meter);
   for (const fields of opened) {
     sizer.add(3); // the pair head, the record type's array head and code 14
     sizer.head(fields.length);
     for (const f of fields) {
       sizer.add(1);
       sizer.text(f.label);
-      let n = measured.get(f.value);
-      if (n === undefined) {
-        const one = new Sizer(0, maxOctets, "a result");
-        one.type(f.ty);
-        one.payload(f.ty, f.p);
-        n = one.total;
-        measured.set(f.value, n);
+      const prior = measured.get(f.value);
+      if (prior === undefined) {
+        const start = sizer.total;
+        const spent = sizer.receipt.fractions;
+        sizer.type(f.ty);
+        sizer.payload(f.ty, f.p);
+        measured.set(f.value, { octets: sizer.total - start, fractions: sizer.receipt.fractions - spent });
+      } else {
+        sizer.add(prior.octets);
+        // Repeat the field's whole charge once, without walking it again.
+        if (prior.fractions > 0) Work.chargeFraction(sizer.receipt, prior.fractions, 1);
       }
-      sizer.add(n);
     }
     sizer.head(fields.length);
   }
@@ -2085,7 +2126,7 @@ function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctet
   const d = deltaOf(delta);
   if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
   if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid report size limit");
-  const sizer = new Sizer(prefixOctets, maxOctets, "a support report");
+  const sizer = new PortableSizer(prefixOctets, maxOctets, "a support report", meter);
   sizer.add(1);
   sizer.text(SUPPORT_CHANGES);
   sizer.type(d.q);

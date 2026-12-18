@@ -63,8 +63,8 @@ export type SupportChange = (typeof SUPPORT_CHANGES)[number];
 /**
  * Counts of computing and decoding support reports. Framing, copies and hashing are on the Work of
  * the ValueWork; typed reading, writing, type checks and row comparisons on the ValueWork. The
- * meter only accumulates. The Work's fraction budget is shared by every operation given this
- * meter, as for any reused Work; the other allowances start fresh per operation.
+ * meter only accumulates. Decoding shares the fraction budget of a reused Work. Calculation
+ * separately checks that the emitted numbers fit one fresh reader's budget.
  */
 export class SupportWork {
   readonly #value: ValueWork;
