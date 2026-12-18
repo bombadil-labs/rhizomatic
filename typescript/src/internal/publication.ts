@@ -12,7 +12,7 @@ import { decodeAssertion, sha256, type DecodeRefusal } from "../assertion.ts";
 import { equal, ExecutionLimit, Work } from "../restricted.ts";
 import {
   graphImport, graphProgram, graphPrograms, PROGRAM_LIMITS, programImportCount, programPin, resolveProgramWith,
-  type ProgramGraph, type ProgramLimits, type ResolveProgramResult, type Site,
+  type ProgramGraph, type ResolveProgramResult, type Site,
 } from "./program.ts";
 import { ProgramWork } from "./program-work.ts";
 
@@ -321,8 +321,12 @@ function hostList(x: unknown, what: string): { readonly n: number; readonly get:
   return {
     n,
     get(i: number) {
-      if (!Object.hasOwn(x, i)) throw new TypeError(`${what} has a missing entry`);
-      return x[i];
+      // A proxy can remove the entry after reporting it. A second lookup could fall
+      // through to an inherited value. Take the value or getter from the same descriptor.
+      const d = Reflect.getOwnPropertyDescriptor(x, i);
+      if (d === undefined) throw new TypeError(`${what} has a missing entry`);
+      if (Object.hasOwn(d, "value")) return d.value;
+      return d.get === undefined ? undefined : Reflect.apply(d.get, x, []);
     },
   };
 }
@@ -503,7 +507,6 @@ const INVALID_BINDING = Object.freeze({ ok: false, reason: "invalid-binding", si
  */
 export function selectPublicationsWith(
   rootPin: unknown, lookup: unknown, choices: unknown, meter: unknown, requested: PublicationLimits,
-  programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): SelectResult {
   const c = countsOf(meter);
   const limits = requested === PUBLICATION_LIMITS ? requested : loweredPublication(requested);
@@ -533,7 +536,7 @@ export function selectPublicationsWith(
   const pw = new ProgramWork();
   let resolved: ResolveProgramResult;
   try {
-    resolved = resolveProgramWith(root, lookup, pw, programLimits);
+    resolved = resolveProgramWith(root, lookup, pw, PROGRAM_LIMITS);
   } finally {
     const w = pw.work.toJSON();
     c.resolutions += pw.resolutions;

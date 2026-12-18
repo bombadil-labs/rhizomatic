@@ -153,16 +153,51 @@ describe("the choice list", () => {
     assert.equal(hex(publicationRef(selectionPublication(s, 3))), REF.DP);
   });
 
-  test("a proxied list reads its length once and each entry once", () => {
+  test("a proxied list reads its length once and each own entry once", () => {
     const traps: string[] = [];
     const list = new Proxy(fresh(), {
       get(target, key, receiver) {
-        traps.push(String(key));
+        traps.push("get " + String(key));
         return Reflect.get(target, key, receiver);
+      },
+      getOwnPropertyDescriptor(target, key) {
+        traps.push("own " + String(key));
+        return Reflect.getOwnPropertyDescriptor(target, key);
       },
     });
     assert.ok(selectPublications(u(PIN.BR), table(THREE), list).ok);
-    assert.deepEqual(traps, ["length", "0", "1", "2", "3"]);
+    assert.deepEqual(traps, ["get length", "own 0", "own 1", "own 2", "own 3"]);
+  });
+
+  test("a disappearing own choice cannot be replaced by an inherited one", () => {
+    const own = choice([], BODY.KB, PIN.BR);
+    const inherited = choice([], BODY.KB, PIN.BR, ZERO32);
+    const entries = [own];
+    Object.setPrototypeOf(entries, [inherited]);
+    const list = new Proxy(entries, {
+      getOwnPropertyDescriptor(target, key) {
+        const d = Reflect.getOwnPropertyDescriptor(target, key);
+        if (key === "0") delete target[0];
+        return d;
+      },
+    });
+    const s = selected(selectPublications(u(PIN.BR), table(THREE), list));
+    assert.equal(hex(publicationRef(selectionPublication(s, 0))), REF.KB);
+  });
+
+  test("an own accessor keeps its receiver and a thrown error stops preflight", () => {
+    const path = [0n];
+    const fault = new Error("ordinal");
+    let reads = 0;
+    Object.defineProperty(path, 0, { get() {
+      assert.equal(this, path);
+      reads++;
+      throw fault;
+    } });
+    const m = new PublicationWork();
+    assert.throws(() => selectPublications(u(PIN.H), NEVER, [choice(path, BODY.KP, PIN.P)], m), (e) => e === fault);
+    assert.equal(reads, 1);
+    assert.equal(m.admissions, 0);
   });
 
   test("mutation during lookup changes neither the snapshot nor a refusal", () => {

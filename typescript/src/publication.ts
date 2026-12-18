@@ -12,7 +12,7 @@
 // digest must equal the expected pin. A shape or pin failure is invalid-publication. No admission
 // refusal has a site. The contents are never decoded: a publication of a program that fails
 // framing or validation can admit. Admission establishes no signer or authorization; a caller
-// passes publicationBytes to ../proof.ts to check a proof.
+// passes publicationBytes to ./proof.ts to check a proof.
 //
 // selectPublications takes a root pin, a synchronous program lookup (as resolveProgram in
 // ./program.ts), the caller's choices and an optional meter. Each choice is a four-item array
@@ -52,7 +52,10 @@
 // Host misuse throws TypeError: a forged meter, a non-function lookup, a non-Uint8Array or detached
 // view, a Ref or pin not of 32 octets, a list or choice that is not a dense array of own entries
 // (a hole or inherited entry), a choice not of four items, a non-bigint or negative ordinal and a
-// duplicate path. Private ceilings (PUBLICATION_LIMITS, per call, inclusive): 1,024 choices, 16,384
+// duplicate path. Read each list entry from one own property descriptor, invoking an accessor
+// once with the list as its receiver.
+//
+// Private ceilings (PUBLICATION_LIMITS, per call, inclusive): 1,024 choices, 16,384
 // import ordinals in total, 256 bits per ordinal and 16,777,216 assertion octets in total, counting
 // repeats; admitPublication applies the octet ceiling to its one assertion. A crossing throws
 // ExecutionLimit. The ordinal width is checked during preflight, before sorting, so an ordinal the
