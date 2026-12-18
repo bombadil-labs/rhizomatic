@@ -1,12 +1,13 @@
 # 4.9 · What can a recipient read from a Basis?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
-Which of five identical empty commitments answers the archive
-question at n? How can two probes return the same Answer when
-only one carries a commitment? Why do the request keys for
-"z" and "aa" sort one way and the component names the other?
+Which of five empty responses with one digest answers the
+archive question at n? How can two probes return the same
+Answer when only one carries a commitment? Why do "z" and
+"aa" sort one way as targets in a key and the other way
+as request names?
 
 Implement the standalone check of [14 §§1, 2 and 4](../../spec/alg2/14-basis.md)
 and projection to [12 §§1–2](../../spec/alg2/12-result-bytes.md).
@@ -61,7 +62,9 @@ Read [10 §§1–2](../../spec/alg2/10-observations.md) and
    projection for Answer. The records alone must suffice.
    It is fine to assemble the Candidates bytes and use the
    existing reader with a fresh budget. Charge this work
-   separately. No reference back to the Basis from a result.
+   separately. The default result reader must accept both
+   projections. A refusal or local stop there is a witness
+   defect and throws. No reference back to the Basis from a result.
    No unvalidated route to either kind of handle.
 6. Read untrusted bytes only. Keep program resolution, binding,
    authorization, execution, Basis production, calculation
@@ -102,6 +105,9 @@ Read [10 §§1–2](../../spec/alg2/10-observations.md) and
   unsigned octets and may cross schemas. A repeated triple
   fails even with different issuer lists or responses.
   Compare adjacent triples as soon as the second key checks.
+  Do this before adding that key's nodes to the aggregate.
+  A repeated or misordered triple on the crossing key gives
+  `invalid-basis`.
   Never use wire order inside a typed Set.
 - Require strictly increasing 32-octet issuer keys in unsigned
   byte order and Boolean spoke flags with at least one true.
@@ -170,7 +176,9 @@ Keep spec, vectors, dependencies and the 101 claims unchanged.
    boundary. Include the K-only variant, F with the wrong
    attached key, both direct exports, each §4 edit and the
    [462-octet hit](../../vectors/alg2/replay.md#2-one-covered-read).
-   Recover the rejected input row from P. Distinguish S's
+   For §3 and §5 cases without bytes, test the relevant
+   shapes on S. No new program pin is needed. Recover both
+   input rows from P. Distinguish S's
    strict miss, T's unavailable probe and V's commitment.
    V and S agree on a response digest. T and V agree at
    Candidates. Show what cannot be decided from these bytes.
@@ -178,12 +186,16 @@ Keep spec, vectors, dependencies and the 101 claims unchanged.
    and reproduce all [§6](../../vectors/alg2/basis.md#6-which-empty-answer-would-be-missing)
    counts and concatenations. Inspect each indexed proof
    against its fixture. Read all three changes with their
-   own and the original digest. Also replace the proof contents
-   with the single octet ff. This still decodes. Compare claims,
-   including equal copies, length differences and a last-octet
-   difference. Use the received Candidates with the committed
-   Start result to verify the loss report through 4.4. Omit
-   Start and require `unverified` in all four cases. Explain
+   own and the original digest. Entries 0 and 1 also share
+   the digest V carries. As a separate test, replace the
+   proof contents at entry 20 of the original with the single
+   octet ff. This still decodes in 7,313 octets with digest
+   `4f67efee0144b812ac00553df2a8e76b0fe1af30dad053e9143fc60de88c5170`.
+   Compare claims, including equal copies, length differences
+   and a last-octet difference. Use the received Candidates
+   with the committed Start result to verify the loss report
+   through 4.4. Omit Start and require `unverified` for the
+   original and the three §6 edits. Explain
    why that check cannot detect any of the three edits.
 3. Reproduce Mixed, Wide, every §7 change and each §8 case.
    Derive individual outcomes, orders, strict commitments
@@ -197,9 +209,15 @@ Keep spec, vectors, dependencies and the 101 claims unchanged.
    around 2⁵³ and 2⁶⁴, both signs of time, cutoffs in a
    narrowing, conflicting root names, repeated names across
    retained lists, a higher slot on a shorter prefix path,
-   long shared prefixes and a split within UTF-8. Try both
-   shorter-prefix cases from 4.6. Check
-   malformed arities and fields, an empty input with its own
+   long shared prefixes and a split within UTF-8. Name two
+   entries U+E000 then U+10000. Accept that order and refuse
+   the reverse. Use two copies of S's entry, changing only
+   their names. The two items occupy 610 octets each. Their
+   SHA-256 digests in accepted then refused order are
+   `c3f2291b319ee600155378fe04f27255abd5c707cf7bcd95e1c329dbdd16e4f9`
+   and `66897e1ff9304f64eadeb7eed3650b876f6dfd2cb858f32995b235c6bc310f95`.
+   Try both shorter-prefix cases from 4.6. Check malformed
+   arities and fields, an empty input with its own
    digest, another domain, huge counts on short input, all
    truncations of S, wrong last digest octet and adjacent
    phases in conflict. Pin zero hash work before shape passes
@@ -212,7 +230,10 @@ Keep spec, vectors, dependencies and the 101 claims unchanged.
    before an oversized issuer list and a bad first issuer in
    an oversized list. Repeat under another profile and with
    truncation. Cross aggregate nodes with a mistyped response
-   and with a valid one. Divide one fraction budget between
+   and with a valid one. Cross it on a key that repeats the
+   previous triple. As a control, use a strictly increasing
+   triple at the same limit and require ExecutionLimit.
+   Divide one fraction budget between
    arguments, keys, strict responses and both result records.
    Fit exactly then exceed by a unit. Show linear counts with
    repeated long names, keys and identical empty commitments.
@@ -225,8 +246,9 @@ Keep spec, vectors, dependencies and the 101 claims unchanged.
      repeated root names. Round an argument ordinal. Permit
      duplicate argument positions. Sort restrictions by slot
      first. Share narrowing names between lists.
-   - Sort names by encoded length. Compare keys by typed value.
-     Compare only key schemas. Ignore the index in
+   - Sort names by encoded length. Compare names by UTF-16
+     code units. Compare keys by typed value. Compare only
+     key schemas. Ignore the index in
      table order. Let different issuers excuse a repeated
      triple. Drop silent issuers. Accept all silent. Treat a
      Boolean as a qualification. Accept an unordered issuer list.

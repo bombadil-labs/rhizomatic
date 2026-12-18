@@ -7263,9 +7263,9 @@ check the calculation given its stated inputs and use Replay
 to check those inputs against evidence. Keep permission for
 local call recording separate from disclosure.
 
-## 4.9 · What can a recipient read from a Basis? · proposed
+## 4.9 · What can a recipient read from a Basis? · agreed
 
-After `eb646bcd`, [the proposed brief](4-9-basis-reader.md)
+After `eb646bcd`, [the agreed brief](4-9-basis-reader.md)
 starts with a recipient who has only a Basis item. The table
 can preserve a miss, an unavailable probe or a commitment
 without rows. The recipient can recover
@@ -7302,3 +7302,21 @@ source actually supplied needs evidence.
   These probes exercised existing parts separately. No Basis
   reader, aggregate allowance, reconstruction or verification
   of the underlying run was tested.
+- Fable 5.2 reviewed `e7d6e3a0` including `e97da8c8` against
+  `eb646bcd` in a fresh context. Fable agreed with the roadmap,
+  Unit 4 split and landing record, and conditioned agreement
+  on the sole next brief on two changes. Both were adopted
+  as requested. Fable's separate encoder reproduced §§6–8,
+  including all 540 accepted items in the two-entry exercise.
+  This was a paper review. Fable and Opus 5.5 share a model
+  family.
+- Compare request names in UTF-8 order. Astra reproduced
+  both 610-octet cases and confirmed that JavaScript string
+  comparison reverses U+E000 and U+10000. Check triple order
+  before charging the current key to the aggregate. A duplicate
+  at the crossing key gives `invalid-basis`. An increasing
+  triple crosses the limit instead.
+- Astra also checked the 7,313-octet claim with opaque proof
+  contents and the common response digest at entries 0 and 1.
+  The brief now distinguishes a visible pair of input rows
+  from an explanation of which rule rejected one of them.
