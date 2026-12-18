@@ -8270,3 +8270,31 @@ distribution across routes cannot be recovered from it.
 The producer’s 4,096 delivered candidates already include
 bodies, so a verifier must account for the work of reuse
 explicitly. The reader alone allows 65,536 distinct proofs.
+
+## 4.18 · Did the recipient authorize the same question? · proposed
+
+[Match the recipient’s question](4-18-replay-question.md)
+starts 15 §4 with the expected digest, all four decoded
+items, the recipient’s exact premises and an independent
+4.7 binding. The resulting q are questions described in
+the evaluation. Repetition must establish which ones were
+actually asked. Even a report with no requests needs
+permission for the idle sites.
+
+- Astra derived [Replay §§12–13](../../vectors/alg2/replay.md#12-which-parent-did-the-recipient-authorize)
+  with a separate Python codec before calling the witness.
+  It reproduced the four §10 rows, the §2 request and the
+  21-question concatenation at Withdraw. Crossing 96 Relay
+  claims with 24 recipient choices gave 24 matches. In the
+  extra-entry case the questions take 271 octets. Changing
+  only the parent’s cutoff list brings that to 275.
+- In a private export of `e0a8c372` on Node 24.0.0 and
+  24.14.0 the existing readers accepted all 98 invocation,
+  evaluation and Replay triples. Of 96 runs with C inheriting
+  from its chosen parent, 24 reproduced the evaluation and
+  Replay. The request constructor agreed on all three q
+  and the changed parent q. The changed root matched 4.7.
+  This tested the components separately.
+- Myk chose Opus for routine reviews starting here and
+  reserved Fable for particularly challenging work. Keep
+  design, implementation and independent PR review separate.

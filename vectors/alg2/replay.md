@@ -516,3 +516,151 @@ The publication proof for One has no role here.
 | Embedded context pair | 892 | `c89d8ad734e22d28d9f72262039255c2c80105f1f4447c089dfa931f90db2c79` |
 | Evaluation | 11634 | `f212393f2f84af433d99f03d9054f7a29a8ab73f501d7cde3380db7066248f23` |
 | Replay | 98 | `90bb631c77c279bf3780650447bc5c0dc96d631a795dd1ec20f7ccc2c501501d` |
+
+## 12. Which parent did the recipient authorize?
+
+A colleague has the original Replay digest and all four items.
+Before repeating the calculation, compare the **bound question**
+and its revisions and premises under [15 §4 steps 1–2](../../spec/alg2/15-replay.md#4-what-a-recipient-checks).
+The recipient independently specifies the invocation, including
+the parent position and the publication choice, accepts the
+exact context and permits every declared site unless varied.
+Agreement here leaves evidence, actual demand and results to check.
+
+Use §10 at 1200, batch false, z false. Keep the same 194-octet
+Basis throughout. Filter stays idle. Unlike §10, let A and B
+refer to different snapshots of the same source. C must inherit
+the revision of its chosen parent. If A has revision 11 and B
+has 12, with the empty context, the two possible reports are
+as follows. Revisions here are single hex octets.
+
+| Parent | C | Item | Octets | SHA-256 |
+|---|---|---|---:|---|
+| A | 11 | Invocation | 184 | `60ea568ce34beb0e213ee2aeceb337e0434b9237c49e2e60a1840272802897f7` |
+| A | 11 | Evaluation | 91 | `5971913f0e706c5ec5e4ee80a430099b34b6a72186c0394583e97148bf9cabf1` |
+| A | 11 | Replay | 98 | `8be239b8fcfdb6b0202489ad10dd0be606786d16a2c397f162c1018ada4c0bd8` |
+| B | 12 | Invocation | 184 | `9ad274b06e50f0ab3736946926b3c5d802cd24b6c8339197a7d0d77fe3255328` |
+| B | 12 | Evaluation | 91 | `b89bb0ab4b3841c0c42271d4791516e45535d0c41ef6ddf9ab2b85e0d9569f2f` |
+| B | 12 | Replay | 98 | `718fffd31249606ef1efe34340c1be0de0baddf31f2ef8914d67c5bbff3c5aa3` |
+
+Generate 96 claims, in this order from slowest to fastest.
+
+1. Parent position 0 then 1 in the invocation.
+2. A’s revision 11 then 12.
+3. B’s revision 11 then 12.
+4. After A and B in the evaluation’s revision list put
+   nothing, C 11, C 12, then both C 11 and D 11.
+   D is unbound.
+5. Empty context, then the reviewed record of §10, then
+   that record with only the declaration replaced by the
+   ASCII octets of "checked external grant".
+
+Recompute all enclosing digests. Every item decodes on its
+own. Give each claim its own expected Replay digest. For each
+claim independently enumerate the 24 recipient choices in
+the same order, omitting step 4. The recipient binds C to
+the selected parent’s revision and leaves D unbound. Each
+nonempty context stands for a distinct premise assumed
+established for that choice.
+
+Of 2,304 comparisons, 1,536 differ in context. Of the rest,
+384 differ in the invocation at octet 174. Of the remaining
+384, 360 differ in revisions. The 24 matches each belong
+to a different claim. Write 01 for a match and 00 otherwise,
+one octet per comparison. The 2,304 octets have SHA-256
+`16182b11ad09a61924a60348d4d13611b8acd3431e3c9aa670666ef22c330fc6`.
+
+Concatenate each kind in claim order, retaining repetitions,
+first for all claims and then only those with a match.
+
+| Claims | Contents | Octets | SHA-256 |
+|---|---|---:|---|
+| 96 | Evaluation | 12384 | `77b9469331c887e0ef9a63034a5defa281205beb19046485928caeb4769af06e` |
+| 96 | Replay | 9408 | `c7e967edce35fa175a1779f3d919543adeb92bcae5294bc576921560900b9e2c` |
+| 24 | Evaluation | 3096 | `a836ceb670979f0c19c69e1bae39a825d33e135e44ceb91d2191b029799f53df` |
+| 24 | Replay | 2352 | `892ceb7b9e3119de3a4c1608f8e3530fef6dedc329896dfa51a64fb8157328c3` |
+
+Start with either matching row of the first table each time.
+
+- Fix the expected Replay digest. Substitute the other row’s
+  four items and matching recipient choices together. This
+  self-consistent replacement fails at the expected digest.
+- Keep Replay fixed and substitute the other evaluation, or keep
+  the evaluation fixed and substitute the other invocation. The
+  respective address fails. Both rows use identical Basis bytes.
+- Supply Filter directly, choose another trust coordinate, change
+  the unused z or deny the argument flow to Filter. Each loses
+  the match. A changed trust coordinate that the caller does
+  accept still names a different invocation.
+- Give the recipient’s C the other revision. Binding itself fails
+  at instructions[1]/slots[0]. With A and B both at 11 the two
+  parent choices still give distinct invocations even though C’s
+  revision agrees.
+
+## 13. Which questions do the recorded entries describe?
+
+Use the parent B row of §12 with A at 11 and B and C at 12.
+Leave the invocation, Basis, empty context and empty list of
+authentications alone. Replace the evaluation’s empty request
+list with three copies of §2’s entry in order, replacing L by
+A, B and C respectively. Change only B’s strict flag to false.
+Keep all three authority triples as in §2. Update Replay and
+take its new digest as expected.
+
+Recover [q](../../spec/alg2/06-receipts.md#1-request-bytes)
+for each entry using the authorized columns. All use source
+53 and Time(0). The boundaries are 01, 02 and 03. Only C has
+a cutoff, [[1,−1,false]]. Neither the strict flag nor the
+authority triple contributes to q.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Evaluation | 565 | `db7617c4812d465c6743ded9d81134047f930fbbc68eeaa8bba74db279d7df79` |
+| Replay | 98 | `9e95605ae76f091f2af01c83e44655fde1bb7a6ae6feaafb15cd2f700af9a0f0` |
+| A’s q | 89 | `fb385c7a89633ad9af90f3df841c6d70e756be35c99e13a58f768e97f3453fa3` |
+| B’s q | 89 | `da28507658a2bcbc38e7845f537da7c97cc9f7b5a8053c5c866197458445d1a3` |
+| C’s q | 93 | `5c617c49469d5bdc6004a16ad45b739ea4d1699284602f9d78e2b20d14dfddf1` |
+| The three q in order | 271 | `57f6759f6667551b6292aecf22ba2128289301b83e651de9a2541af7f6e04dba` |
+
+The binding still matches. **The claim cannot verify.**
+Relay demands none of these entries. In particular the
+recipient must never send a question just because it appeared
+in the evaluation.
+
+Now give B the cutoff list [[1,0,true]] in both the invocation
+and the recipient’s inputs. Keep C as given and deliberately
+leave the old Basis in place. Update the invocation address in
+the evaluation, then the evaluation address in Replay. Expect
+this new Replay. The binding matches again. Only B’s q changes.
+C’s list gives its whole scope after narrowing. Appending B’s
+cutoff would add four spurious octets. Repetition would also
+expose the stale Basis.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Invocation | 188 | `7bd540aa2cb1fb7a035a2d19cd4e8c7027c6ea5c86a0d36140009ca80d2c63b3` |
+| Evaluation | 565 | `2471aa4f7d23d6b88dbe5ebc84a5dc1a5b842ebc1f4628ffb4b86f7d9a174601` |
+| Replay | 98 | `afd6129e63de1fbbec29983115da415dc5f9f2537b75c7b89e597069fe81268c` |
+| B’s q | 93 | `b78457ec8faa01c0f9f357013c6acfd3e86921edef51962730fb75f3217e8974` |
+| The three q in order | 275 | `ab66edb7accacedd39a0fd6558b5a45e54c9e71cb4d3adff94ac2e28c2a3da3d` |
+
+Contrast §9, where both distinct entries describe the very
+same 89 octets of [receipts §1](receipts.md#1-question).
+At Withdraw in §11 the two empty answers at n have different
+questions. Each has 113 octets. Only offsets 32 (source 41
+versus 4d) and 34 (revision 01 versus 02) differ, counting
+from zero. These digests are for transcription.
+
+| Request | SHA-256 of q |
+|---|---|
+| 4 | `0843eb4cb005c8dd3955d9481e63bf3871ba6d76a4c7f9499886ef265695e052` |
+| 12 | `ed2677def4d356ba80a19c885b119378646d3e39d4cab5a135dec7056221c023` |
+
+Repeat the §5 edits one at a time with each new Replay
+digest independently identified and the original recipient
+choices. Replacing publicationProof in the context loses
+the match. The other edits preserve the bound question,
+revisions, premises and all 21 q. In particular replacing
+request 4’s pin with 12’s leaves the source and revision
+of request 4 intact. None of the edits can verify against
+the original expected Replay digest.
