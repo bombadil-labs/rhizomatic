@@ -69,7 +69,7 @@ export function loweredInvocation(limits: unknown): InvocationLimits {
 // ---------------------------------------------------------------------------------------------
 // Work
 
-function counters() {
+export function counters() {
   return {
     items: 0, roots: 0, calls: 0, inputOctets: 0, copiedOctets: 0,
     framedOctets: 0, framedItems: 0, pairScans: 0, pairScanOctets: 0, hashes: 0, hashedOctets: 0,
@@ -182,20 +182,21 @@ export type DecodeInvocation =
 /** One cutoff [op, time, includeUntimed] of 06 §1, exact. */
 export type Cutoff = readonly [op: bigint, time: bigint, includeUntimed: boolean];
 
-interface ComponentState {
+/** One root component. A Basis component (spec/alg2/14-basis.md §1) has no trust: both are null. */
+export interface ComponentState {
   readonly name: string;
   readonly source: Uint8Array;
   readonly boundary: Uint8Array;
   readonly cutoffs: readonly Cutoff[];
-  readonly authority: Uint8Array;
-  readonly choice: Uint8Array;
+  readonly authority: Uint8Array | null;
+  readonly choice: Uint8Array | null;
 }
 interface RetainedState {
   readonly parent: bigint;
   /** Present for a narrowing [i, name, boundary, cutoffs]. */
   readonly narrowed: { readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: readonly Cutoff[] } | null;
 }
-interface RestrictionState {
+export interface RestrictionState {
   readonly callPath: readonly bigint[];
   readonly slot: bigint;
   readonly retained: readonly RetainedState[];
@@ -343,7 +344,7 @@ export function invocationComponent(id: InvocationIdentity, slot: number, j: num
   const c = cs[position(j, cs.length)]!;
   return {
     name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs),
-    trust: { authority: copy(c.authority), choice: copy(c.choice) },
+    trust: { authority: copy(c.authority!), choice: copy(c.choice!) },
   };
 }
 export function invocationRestrictions(id: InvocationIdentity): number { return rootOf(id).restrictions.length; }
@@ -455,8 +456,8 @@ const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
 const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-invocation" });
 
 /** A shape fault, thrown inside the shape check and caught at its boundary. */
-class Shape {}
-function fault(): never {
+export class Shape {}
+export function fault(): never {
   throw new Shape();
 }
 
@@ -548,6 +549,9 @@ class NameNode<T> {
  * order and the entries of each sequence in order. On reaching a sequence it checks the count
  * against the remaining allowance before reading any entry. The first fault (Shape) or crossing
  * (ExecutionLimit) decides. Byte fields are views into the owned snapshot.
+ *
+ * The Basis reader of ./basis.ts reuses the publications, slots and restrictions here unchanged,
+ * with components of four fields and no trust (spec/alg2/14-basis.md §1). It builds no identity.
  */
 class ShapeReader {
   readonly #item: Uint8Array;
@@ -559,29 +563,32 @@ class ShapeReader {
   #cutoffs = 0;
   #components = 0;
   #retained = 0;
+  /** A Basis omits trust and counts the sequences read, including empty ones. */
+  readonly #basis: { sequences: number } | undefined;
 
-  constructor(item: Uint8Array, r: Reader, vm: ValueWork, c: Counters, limits: InvocationLimits) {
+  constructor(item: Uint8Array, r: Reader, vm: ValueWork, c: Counters, limits: InvocationLimits, basis?: { sequences: number }) {
     this.#item = item;
     this.#r = r;
     this.#vm = vm;
     this.#c = c;
     this.#limits = limits;
+    this.#basis = basis;
   }
 
   root(count: number): Fields {
     if (count !== 13) fault();
-    const pin = this.#ref();
-    const publications = this.#publications();
+    const pin = this.ref();
+    const publications = this.publications();
     const args = this.#arguments();
     const outputs = this.#outputs();
     const candidates = this.#candidates(outputs);
     const level = this.#r.textOrNull();
     if (level === null || !LEVELS.includes(level)) fault();
-    const at = this.#r.peekNull() ? null : this.#integer();
+    const at = this.#r.peekNull() ? null : this.integer();
     const batch = this.#r.bool();
     if (batch === null) fault();
-    const slots = this.#slots();
-    const restrictions = this.#restrictions();
+    const slots = this.slots();
+    const restrictions = this.restrictions();
     return {
       args, call: null,
       root: Object.freeze({ pin, publications, outputs, candidates, level: level as InvocationLevel, at, batch: batch!, slots, restrictions }),
@@ -590,21 +597,22 @@ class ShapeReader {
 
   call(count: number): Fields {
     if (count !== 6) fault();
-    const parent = this.#ref();
-    const instruction = this.#ordinal("instruction");
+    const parent = this.ref();
+    const instruction = this.ordinal("instruction");
     const args = this.#arguments();
     return { args, root: null, call: Object.freeze({ parent, instruction }) };
   }
 
   /** A sequence head: an array whose count fits the remaining allowance, checked before any entry. */
-  #sequence(remaining: number, what: string): number {
+  sequence(remaining: number, what: string): number {
     const n = this.#r.arrayHead();
     if (n === null) fault();
-    if (n! > remaining) throw new ExecutionLimit(`an invocation item exceeds its allowance of ${what}`);
+    if (this.#basis) this.#basis.sequences++;
+    if (n! > remaining) throw new ExecutionLimit(`an item exceeds its allowance of ${what}`);
     return n!;
   }
 
-  #ref(): Uint8Array {
+  ref(): Uint8Array {
     const v = this.#r.bstrView();
     if (v === null || v.length !== 32) fault();
     return v!;
@@ -616,7 +624,7 @@ class ShapeReader {
     return v!;
   }
 
-  #integer(): bigint {
+  integer(): bigint {
     const start = this.#r.position;
     const z = this.#r.integer();
     if (z === null) fault();
@@ -625,8 +633,8 @@ class ShapeReader {
   }
 
   /** A nonnegative integer of any size, charged to its role. */
-  #ordinal(role: "import" | "call" | "selected" | "designated" | "instruction" | "slot" | "parent"): bigint {
-    const z = this.#integer();
+  ordinal(role: "import" | "call" | "selected" | "designated" | "instruction" | "slot" | "parent" | "parameter"): bigint {
+    const z = this.integer();
     if (z < 0n) fault();
     if (role === "import") this.#c.importOrdinals++;
     else if (role === "call") this.#c.callOrdinals++;
@@ -636,18 +644,18 @@ class ShapeReader {
   }
 
   /** a < b by mathematical value, counted. */
-  #less(a: bigint, b: bigint): boolean {
+  less(a: bigint, b: bigint): boolean {
     this.#c.orderComparisons++;
     return a < b;
   }
 
   /** A path of import or call ordinals: its count fits the shared path allowance before any ordinal is read. */
   #path(role: "import" | "call", nonempty: boolean): readonly bigint[] {
-    const n = this.#sequence(this.#limits.pathOrdinals - this.#pathOrdinals, "path ordinals");
+    const n = this.sequence(this.#limits.pathOrdinals - this.#pathOrdinals, "path ordinals");
     if (nonempty && n === 0) fault();
     this.#pathOrdinals += n;
     const out: bigint[] = [];
-    for (let i = 0; i < n; i += 1) out.push(this.#ordinal(role));
+    for (let i = 0; i < n; i += 1) out.push(this.ordinal(role));
     return Object.freeze(out);
   }
 
@@ -661,22 +669,22 @@ class ShapeReader {
     return a.length - b.length;
   }
 
-  #publications(): RootState["publications"] {
-    const n = this.#sequence(this.#limits.publications, "publications");
+  publications(): RootState["publications"] {
+    const n = this.sequence(this.#limits.publications, "publications");
     const out: { readonly importPath: readonly bigint[]; readonly ref: Uint8Array }[] = [];
     for (let i = 0; i < n; i += 1) {
       this.#c.publications++;
       if (this.#r.arrayHead() !== 2) fault();
       const importPath = this.#path("import", false);
       if (i > 0 && this.#comparePaths(out[i - 1]!.importPath, importPath) >= 0) fault();
-      out.push(Object.freeze({ importPath, ref: this.#ref() }));
+      out.push(Object.freeze({ importPath, ref: this.ref() }));
     }
     return Object.freeze(out);
   }
 
   /** Each argument is one complete embedded pair, read and checked before its nodes join the aggregate. */
   #arguments(): readonly Value[] {
-    const n = this.#sequence(this.#limits.arguments, "arguments");
+    const n = this.sequence(this.#limits.arguments, "arguments");
     const out: Value[] = [];
     let nodes = 0;
     for (let i = 0; i < n; i += 1) {
@@ -703,12 +711,12 @@ class ShapeReader {
   }
 
   #outputs(): readonly bigint[] {
-    const n = this.#sequence(this.#limits.selections, "selections");
+    const n = this.sequence(this.#limits.selections, "selections");
     if (n === 0) fault();
     const out: bigint[] = [];
     for (let i = 0; i < n; i += 1) {
-      const z = this.#ordinal("selected");
-      if (i > 0 && !this.#less(out[i - 1]!, z)) fault();
+      const z = this.ordinal("selected");
+      if (i > 0 && !this.less(out[i - 1]!, z)) fault();
       out.push(z);
     }
     return Object.freeze(out);
@@ -716,15 +724,15 @@ class ShapeReader {
 
   /** Strictly increasing, and disjoint from the outputs by one ordered pass as they arrive. */
   #candidates(outputs: readonly bigint[]): readonly bigint[] {
-    const n = this.#sequence(this.#limits.selections - outputs.length, "selections");
+    const n = this.sequence(this.#limits.selections - outputs.length, "selections");
     const out: bigint[] = [];
     let j = 0;
     for (let i = 0; i < n; i += 1) {
-      const z = this.#ordinal("designated");
-      if (i > 0 && !this.#less(out[i - 1]!, z)) fault();
+      const z = this.ordinal("designated");
+      if (i > 0 && !this.less(out[i - 1]!, z)) fault();
       while (j < outputs.length) {
         this.#c.disjointSteps++;
-        if (!this.#less(outputs[j]!, z)) break;
+        if (!this.less(outputs[j]!, z)) break;
         j += 1;
       }
       if (j < outputs.length && outputs[j]! === z) fault();
@@ -735,15 +743,15 @@ class ShapeReader {
 
   /** A cutoff list in strict order: op, then signed time, then false before true. */
   #cutoffList(): readonly Cutoff[] {
-    const n = this.#sequence(this.#limits.cutoffs - this.#cutoffs, "cutoffs");
+    const n = this.sequence(this.#limits.cutoffs - this.#cutoffs, "cutoffs");
     this.#cutoffs += n;
     const out: Cutoff[] = [];
     for (let i = 0; i < n; i += 1) {
       this.#c.cutoffs++;
       if (this.#r.arrayHead() !== 3) fault();
-      const op = this.#integer();
+      const op = this.integer();
       if (op < 0n || op > 4n) fault();
-      const time = this.#integer();
+      const time = this.integer();
       const inc = this.#r.bool();
       if (inc === null) fault();
       const t = Object.freeze([op, time, inc!] as const);
@@ -788,19 +796,19 @@ class ShapeReader {
     if (i < limit || n !== b - a) fault();
   }
 
-  #slots(): RootState["slots"] {
-    const n = this.#sequence(this.#limits.slots, "slots");
+  slots(): RootState["slots"] {
+    const n = this.sequence(this.#limits.slots, "slots");
     const names = new NameNode<Representative>();
     const out: (readonly ComponentState[])[] = [];
     for (let s = 0; s < n; s += 1) {
       this.#c.slots++;
-      const m = this.#sequence(this.#limits.components - this.#components, "component appearances");
+      const m = this.sequence(this.#limits.components - this.#components, "component appearances");
       if (m === 0) fault();
       this.#components += m;
       const slot: ComponentState[] = [];
       for (let j = 0; j < m; j += 1) {
         this.#c.components++;
-        if (this.#r.arrayHead() !== 5) fault();
+        if (this.#r.arrayHead() !== (this.#basis ? 4 : 5)) fault();
         const { name, node } = this.#name(names);
         const rep = node.value;
         if (rep !== undefined && rep.slot === s) fault();
@@ -816,7 +824,7 @@ class ShapeReader {
         const source = field(0, () => this.#nonempty());
         const boundary = field(1, () => this.#nonempty());
         const cutoffs = field(2, () => this.#cutoffList());
-        const [authority, choice] = field(3, () => {
+        const [authority, choice] = this.#basis ? [null, null] : field(3, () => {
           if (this.#r.arrayHead() !== 2) fault();
           return [this.#nonempty(), this.#nonempty()] as const;
         });
@@ -829,18 +837,18 @@ class ShapeReader {
     return Object.freeze(out);
   }
 
-  #restrictions(): RootState["restrictions"] {
-    const n = this.#sequence(this.#limits.restrictions, "restrictions");
+  restrictions(): RootState["restrictions"] {
+    const n = this.sequence(this.#limits.restrictions, "restrictions");
     const out: RestrictionState[] = [];
     for (let i = 0; i < n; i += 1) {
       this.#c.restrictions++;
       if (this.#r.arrayHead() !== 3) fault();
       const callPath = this.#path("call", true);
-      const slot = this.#ordinal("slot");
+      const slot = this.ordinal("slot");
       if (i > 0) {
         const prev = out[i - 1]!;
         const order = this.#comparePaths(prev.callPath, callPath);
-        if (order > 0 || (order === 0 && !this.#less(prev.slot, slot))) fault();
+        if (order > 0 || (order === 0 && !this.less(prev.slot, slot))) fault();
       }
       out.push(Object.freeze({ callPath, slot, retained: this.#retainedList() }));
     }
@@ -849,7 +857,7 @@ class ShapeReader {
 
   /** Nonempty, parent ordinals strictly increasing, explicit narrowing names distinct within this list. */
   #retainedList(): readonly RetainedState[] {
-    const n = this.#sequence(this.#limits.retained - this.#retained, "retained entries");
+    const n = this.sequence(this.#limits.retained - this.#retained, "retained entries");
     if (n === 0) fault();
     this.#retained += n;
     const names = new NameNode<true>();
@@ -858,8 +866,8 @@ class ShapeReader {
       this.#c.retained++;
       const k = this.#r.arrayHead();
       if (k !== 1 && k !== 4) fault();
-      const parent = this.#ordinal("parent");
-      if (i > 0 && !this.#less(out[i - 1]!.parent, parent)) fault();
+      const parent = this.ordinal("parent");
+      if (i > 0 && !this.less(out[i - 1]!.parent, parent)) fault();
       if (k === 1) {
         out.push(Object.freeze({ parent, narrowed: null }));
         continue;
@@ -874,4 +882,24 @@ class ShapeReader {
     }
     return Object.freeze(out);
   }
+}
+
+/**
+ * Read the retained chapter 13 fields of a Basis. Lend only operations bound to this
+ * input. The parser prototype and the methods for whole invocations stay private.
+ */
+export function basisShape(
+  item: Uint8Array, r: Reader, vm: ValueWork, c: Counters & { sequences: number }, limits: Omit<InvocationLimits, "selections">,
+) {
+  const reader = new ShapeReader(item, r, vm, c, { ...limits, selections: 0 }, c);
+  return Object.freeze({
+    ref: reader.ref.bind(reader),
+    publications: reader.publications.bind(reader),
+    integer: reader.integer.bind(reader),
+    ordinal: reader.ordinal.bind(reader),
+    less: reader.less.bind(reader),
+    sequence: reader.sequence.bind(reader),
+    slots: reader.slots.bind(reader),
+    restrictions: reader.restrictions.bind(reader),
+  });
 }

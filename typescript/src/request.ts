@@ -384,6 +384,20 @@ export function keySetResponseType(index: unknown, keys: Value, meter: ValueWork
   return null;
 }
 
+/**
+ * The response type Set({key: R, value: V}) of the index for the exact key schema R of one checked
+ * key, or null when the key has none of the index's schemas (docs/alg2/4-9-basis-reader.md). The
+ * same schema checks as a request, without a request, revision or store. An unknown index throws
+ * TypeError. A fresh type each call.
+ */
+export function keyResponseType(index: unknown, key: Value, meter: ValueWork = new ValueWork()): ValueType | null {
+  if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
+  if (!isValue(key)) throw new TypeError("expected a checked Value");
+  const schema = keySchema(meter, index, key);
+  if (schema === null) return null;
+  return { kind: "set", of: { kind: "record", fields: [["key", copyType(schema)], ["value", copyType(ROWS.get(INDEXES.get(index)!.row)!)]] } };
+}
+
 /** Fresh copies of every field. No returned array changes the request or a later inspection. */
 export function inspectRequest(request: Request): RequestFields {
   const s = open(request);
