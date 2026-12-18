@@ -195,6 +195,36 @@
 // temporary arrays of its traversal and sealing as in 3.45; three port Values per executed
 // correction; and the shared run's use and entry arrays.
 //
+// Observed runs (docs/alg2/4-1-observed-outputs.md, 10 §1, 12 §§1–2, 13 §1). runProgramObserved
+// takes runProgramContext's inputs, an explicit level ("answer" or "candidates") and a separate
+// candidate list (default empty). The list is snapshotted with the selection: at most 128 entries
+// (ExecutionLimit before any entry is read), own Text entries only; then the level ("basis" and
+// "replay" stop locally with Unimplemented, anything else throws TypeError). The execution
+// decision also carries the level and the candidate list, both lists in caller order with any
+// duplicate or unknown strings. After a positive execution decision and the other root faults,
+// one static walk from the answer only marks each selected output's operand and every operand of
+// each marked instruction (a call's argument producers included) and each relation parameter so
+// named, once. A candidate that is unknown, repeated, selected, or whose export's operand is
+// unmarked is invalid-binding at the root, before parameter and slot checks or store callbacks,
+// at either level. A call's selected ports and a correction's three ports qualify with their
+// instruction; an equal result, a shared argument or an identical instruction confers nothing.
+// The root reuses these marks: the walk counts its marks and edges once, as before, plus
+// parameterMarks. The run then proceeds unchanged; the designation and level never change
+// marking, reservations, order, questions, assembly, charges or refusals.
+//
+// On success the local run is the usual one (its results are just the answers) and keeps the
+// level, both selections in declaration order and, for each designated output, its checked
+// operand and local value (runObserved, runCandidate); the execution decision stays in
+// runDecision(run, 0). The sealed Observation of ./observation.ts exposes only the answer fields
+// and, at Candidates, a separate record of the designated fields, each in root declaration
+// order. A semantic refusal gives a sealed refusal with its reason and full site and no run.
+// Exceptions and local stops give no observation. Work besides the context run's counts:
+// designations read, parameterMarks and exposedFields. Outside the counters: one mark byte per
+// root instruction and a temporary byte per parameter and output; per observation two frozen
+// field lists and one label index per record, each bounded by the root outputs; per run one
+// frozen list of designated ordinals and values, which
+// are borrowed from the run, never copied.
+//
 // Misuse throws TypeError: a forged meter, plan, graph or run, a non-Uint8Array program or pin, a
 // malformed table answer, clock, argument, selection or column array, holes, inherited entries and
 // forged Values, a malformed table or union and duplicate column names. Bad inspection positions
@@ -203,8 +233,9 @@
 
 import type { Value } from "./value.ts";
 import {
-  checkProgramWith, PROGRAM_LIMITS, resolveProgramWith, runContextWith, runProgramWith, runSlotsWith,
-  type Assignment, type Clock, type Decision, type Restriction, type CheckProgramResult, type ProgramGraph, type ProgramPlan, type ResolveProgramResult, type RunProgramResult,
+  checkProgramWith, PROGRAM_LIMITS, resolveProgramWith, runContextWith, runObservedWith, runProgramWith, runSlotsWith,
+  type Assignment, type Clock, type Decision, type Restriction, type CheckProgramResult, type ObservedResult, type ProgramGraph, type ProgramPlan,
+  type ResolveProgramResult, type RunProgramResult,
 } from "./internal/program.ts";
 import type { Column } from "./internal/acquire.ts";
 import { ProgramWork } from "./internal/program-work.ts";
@@ -219,7 +250,8 @@ export {
   runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
   runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
   runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
-  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection,
+  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection, runObserved, runCandidate,
+  type ObservedResult,
   type DemandSlotFields, type CorrectionRunFields, type CorrectFieldsView,
   type SlotFields, type Union, type Assignment, type Clock, type Retained, type Restriction, type Decision,
   type DeclaredFields, type BindingFields, type ComponentFields,
@@ -296,6 +328,28 @@ export function runProgramContext(
   meter: ProgramWork = new ProgramWork(),
 ): RunProgramResult {
   return runContextWith(plan, args, selection, clock, table, assignments, restrictions, decide, meter, PROGRAM_LIMITS);
+}
+
+/**
+ * Runs a checked plan or a resolved graph once in a supplied context and observes its root
+ * outputs (docs/alg2/4-1-observed-outputs.md): the arguments of runProgramContext with a candidate
+ * list and an explicit level, "answer" or "candidates". Returns the local run with a sealed
+ * Observation, or a sealed semantic refusal (see the module comment and ./observation.ts).
+ */
+export function runProgramObserved(
+  plan: ProgramPlan | ProgramGraph,
+  args: readonly (readonly [name: string, value: Value])[],
+  selection: readonly string[],
+  level: "answer" | "candidates",
+  clock: Clock,
+  table: readonly ContextColumn[],
+  assignments: readonly Assignment[],
+  restrictions: readonly Restriction[],
+  decide: (decision: Decision) => boolean | undefined,
+  candidates: readonly string[] = [],
+  meter: ProgramWork = new ProgramWork(),
+): ObservedResult {
+  return runObservedWith(plan, args, selection, candidates, level, clock, table, assignments, restrictions, decide, meter, PROGRAM_LIMITS);
 }
 
 /** One column of a context table: a 3.24 column with its generation, profile and trust pair. */

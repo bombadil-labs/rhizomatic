@@ -1,6 +1,7 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
-// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md and 3-46-handoff.md.
+// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
+// 4-1-observed-outputs.md.
 // ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
@@ -34,6 +35,9 @@ import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
 import { beginProgramShared } from "./shared.ts";
+import {
+  checkedLevel, sealRefusal, sealSuccess, type Observation, type ObservationLevel,
+} from "./observation.ts";
 
 // Only execute can start a continuing comparison or seal its results. The modules that
 // check this key call the guard only at run time, never during module initialization.
@@ -61,6 +65,8 @@ export interface ProgramLimits {
   /** Argument entries and selected labels of one run, each. */
   readonly arguments: number;
   readonly selection: number;
+  /** Candidate designation entries of one observed run (docs/alg2/4-1-observed-outputs.md), apart from the selection. */
+  readonly candidates: number;
   /** Import declarations of one body. */
   readonly imports: number;
   /** Distinct pins looked up by one resolution, the root included. */
@@ -111,6 +117,7 @@ export const PROGRAM_LIMITS: ProgramLimits = Object.freeze({
   reads: 16,
   arguments: 128,
   selection: 128,
+  candidates: 128,
   imports: 64,
   lookups: 256,
   views: 256,
@@ -417,6 +424,18 @@ interface RunState {
   readonly entries: readonly { readonly column: number; readonly uses: readonly (readonly [step: number, demand: number])[] }[];
   /** A context run's declared instances, decisions, column metadata and restrictions; null otherwise. */
   readonly context: ContextState | null;
+  /** An observed run's level, selections and designated values (docs/alg2/4-1-observed-outputs.md); null otherwise. */
+  readonly observed: ObservedState | null;
+}
+
+/** The local record of an observed run. Its execution decision is the first decision of its context. */
+interface ObservedState {
+  readonly level: ObservationLevel;
+  /** The selected and the designated root output ordinals, each in declaration order. */
+  readonly answer: readonly number[];
+  readonly candidates: readonly number[];
+  /** Each designated output's local value, borrowed from the run, in the order of candidates. */
+  readonly values: readonly Value[];
 }
 
 const sealedRun = Symbol("program run");
@@ -1515,6 +1534,8 @@ type Binding =
     readonly assignments: unknown;
     readonly restrictions: unknown;
     readonly decide: unknown;
+    /** An observed run (docs/alg2/4-1-observed-outputs.md): the candidate designations and the level, unread. */
+    readonly observe: { readonly candidates: unknown; readonly level: unknown } | null;
   };
 
 /** A context run's clock: null for history, a bigint effective time for validity, or explicitly missing. */
@@ -1542,7 +1563,11 @@ export type Restriction =
  * correct instruction: S, H and P in that order, each with its local slot and effective columns.
  */
 export type Decision =
-  | { readonly kind: "execution"; readonly path: readonly number[]; readonly pin: string; readonly selection: readonly string[] }
+  | {
+    readonly kind: "execution"; readonly path: readonly number[]; readonly pin: string; readonly selection: readonly string[];
+    /** An observed run only (docs/alg2/4-1-observed-outputs.md): the requested level and the candidate list in caller order. */
+    readonly level?: "answer" | "candidates"; readonly candidates?: readonly string[];
+  }
   | {
     readonly kind: "slot"; readonly path: readonly number[]; readonly ordinal: number;
     readonly columns: readonly number[]; readonly parents: readonly number[] | null;
@@ -1627,10 +1652,54 @@ export function runContextWith(
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide }, meter, limits, sequenceLimits, null,
-    ruleLimits);
+  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, meter, limits,
+    sequenceLimits, null, ruleLimits);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
+}
+
+/** The outcome of an observed run: the local run and its sealed observation, or a sealed semantic refusal. */
+export type ObservedResult =
+  | { readonly ok: true; readonly run: ProgramRun; readonly observation: Observation }
+  | {
+    readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle"; readonly site: Site;
+    readonly observation: Observation;
+  };
+
+/**
+ * An authorized context run that also observes its root outputs (docs/alg2/4-1-observed-outputs.md):
+ * the context run with a candidate list and an explicit level, both given to the execution
+ * decision, checked against the one static demand walk of the answer at the root.
+ */
+export function runObservedWith(
+  plan: unknown,
+  args: unknown,
+  selection: unknown,
+  candidates: unknown,
+  level: unknown,
+  clock: unknown,
+  table: unknown,
+  assignments: unknown,
+  restrictions: unknown,
+  decide: unknown,
+  meter: unknown,
+  limits: ProgramLimits,
+  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+  ruleLimits: unknown = RULE_LIMITS,
+): ObservedResult {
+  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level } },
+    meter, limits, sequenceLimits, null, ruleLimits);
+  if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(programKey, r.reason, r.site) });
+  if (r.run === null) throw new Error("a run without a label returns its run");
+  const local = openRun(r.run);
+  const o = local.observed!;
+  const top = local.instances[0]!;
+  const answer = top.results;
+  const designated = o.level === "candidates"
+    ? o.candidates.map((c, i) => ({ label: top.state.outputs[c]!.name, value: o.values[i]! }))
+    : null;
+  ProgramWork.exposedFields(meter as ProgramWork, answer.length + (designated?.length ?? 0));
+  return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(programKey, answer, designated) });
 }
 
 /** The collision experiment through the context entry. It returns its outcome and never a handle. */
@@ -1647,8 +1716,8 @@ export function runSymbolicContext(
   meter: unknown = new ProgramWork(),
 ): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide }, meter, PROGRAM_LIMITS,
-    DEFAULT_SEQUENCE_LIMITS, label);
+  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, meter,
+    PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
   return r.ok ? { ok: true } : r;
 }
 
@@ -2011,6 +2080,18 @@ function execute(
     if (typeof label !== "string") throw new TypeError("a selected label is Text");
     labels.push(label);
   }
+  // An observed run: the candidate list, bounded before any entry is read, then the level.
+  const observe = binding.kind === "context" ? binding.observe : null;
+  const designations: string[] = [];
+  let level: ObservationLevel = "answer";
+  if (observe !== null) {
+    for (const label of ownEntries(observe.candidates, limits.candidates, "the candidates")) {
+      ProgramWork.designation(pm);
+      if (typeof label !== "string") throw new TypeError("a candidate label is Text");
+      designations.push(label);
+    }
+    level = checkedLevel(observe.level);
+  }
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
   const width = arrayLength(columns);
@@ -2094,6 +2175,45 @@ function execute(
     sizes[b] = n;
     return n;
   };
+
+  const requestedRoot: number[] = [];
+  for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) requestedRoot.push(o);
+
+  // The same walk marks demand in every instance (09 §5). An observed root runs it early,
+  // recording relation parameters too so binding can check designations (10 §1).
+  function markDemand(st: PlanState, requested: readonly number[], parameters?: Uint8Array): Uint8Array {
+    const marked = new Uint8Array(st.instructions.length);
+    const touch = (link: Link): void => {
+      ProgramWork.edge(pm);
+      if (link.kind === "instruction") marked[link.instruction] = 1;
+      else if (parameters !== undefined && parameters[link.parameter] !== 1) {
+        parameters[link.parameter] = 1;
+        ProgramWork.parameterMark(pm);
+      }
+    };
+    for (const o of requested) touch(st.outputs[o]!.operand);
+    for (let k = marked.length - 1; k >= 0; k -= 1) {
+      if (marked[k] !== 1) continue;
+      ProgramWork.mark(pm);
+      for (const link of st.instructions[k]!.operands) touch(link);
+    }
+    return marked;
+  }
+
+  let rootMarks: Uint8Array | undefined;
+  const designated = new Uint8Array(observe === null ? 0 : s.outputs.length);
+  function designationFault(): boolean {
+    const parameters = new Uint8Array(s.parameters.length);
+    rootMarks = markDemand(s, requestedRoot, parameters);
+    for (const label of designations) {
+      const o = s.outputIndex.get(label);
+      if (o === undefined || designated[o] === 1 || selected[o] === 1) return true;
+      designated[o] = 1;
+      const link = s.outputs[o]!.operand;
+      if ((link.kind === "instruction" ? rootMarks[link.instruction] : parameters[link.parameter]) !== 1) return true;
+    }
+    return false;
+  }
 
   // A context binds before demand: decisions at every declared site of every declared instance.
   const records: DeclRecord[] = [];
@@ -2184,10 +2304,15 @@ function execute(
     };
 
     // The root: execution, then the clock, an unrecognized path and the 3.42 root faults.
-    const execution: Decision = Object.freeze({
-      kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()),
-    });
+    const execution: Decision = observe === null
+      ? Object.freeze({ kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()) })
+      : Object.freeze({
+        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
+        candidates: Object.freeze(designations.slice()),
+      });
     if (!ask(execution) || clock === "missing" || unknownPath || rootFault) return ROOT;
+    // An observed run checks its designations with the other root faults, by the one root walk.
+    if (observe !== null && designationFault()) return ROOT;
     const pf = parameterFault();
     if (pf !== null) return pf;
 
@@ -2323,28 +2448,16 @@ function execute(
   const prepared: Prepared[] = [];
   const instantiate = (
     b: number, parent: number, call: number, path: readonly number[], requested: readonly number[], origins: Int32Array,
-    slots: readonly SlotBinding[], declared: number,
+    slots: readonly SlotBinding[], declared: number, premarked?: Uint8Array,
   ): number => {
     const id = prepared.length;
     const st = bodies[b]!.state;
     const n = st.instructions.length;
-    const marked = new Uint8Array(n);
+    // An observed root reuses its one walk: no second mark or edge.
+    const marked = premarked ?? markDemand(st, requested);
     const children: number[] = new Array(n).fill(-1);
     prepared.push({ body: b, parent, call, path, requested, marked, children, origins, slots, declared });
     if (declared >= 0) records[declared]!.executed = id;
-    for (const o of requested) {
-      const link = st.outputs[o]!.operand;
-      ProgramWork.edge(meter);
-      if (link.kind === "instruction") marked[link.instruction] = 1;
-    }
-    for (let k = n - 1; k >= 0; k -= 1) {
-      if (marked[k] !== 1) continue;
-      ProgramWork.mark(meter);
-      for (const link of st.instructions[k]!.operands) {
-        ProgramWork.edge(meter);
-        if (link.kind === "instruction") marked[link.instruction] = 1;
-      }
-    }
     for (let k = 0; k < n; k += 1) {
       const c = st.instructions[k]!.call;
       if (marked[k] !== 1 || c === null) continue;
@@ -2375,11 +2488,9 @@ function execute(
   s.parameters.forEach((p, i) => {
     if (p.kind === "relation") rootOrigins[i] = i;
   });
-  const requestedRoot: number[] = [];
-  for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) requestedRoot.push(o);
   if (context !== null) {
     for (const r of records) Object.freeze(r.slots);
-    instantiate(0, -1, -1, records[0]!.path, Object.freeze(requestedRoot), rootOrigins, records[0]!.slots, 0);
+    instantiate(0, -1, -1, records[0]!.path, Object.freeze(requestedRoot), rootOrigins, records[0]!.slots, 0, rootMarks);
   } else {
     instantiate(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot), rootOrigins, Object.freeze(rootSlots), -1);
   }
@@ -2704,8 +2815,22 @@ function execute(
         restrictions: Object.freeze(restricted),
         targets: Object.freeze(targets),
       }),
+      observed: observe === null ? null : observedOf(sealed[0]!),
     })),
   };
+
+  /** The designated outputs of the root in declaration order and their local values. */
+  function observedOf(top: InstanceState): ObservedState {
+    const candidates: number[] = [];
+    for (let o = 0; o < s.outputs.length; o += 1) if (designated[o] === 1) candidates.push(o);
+    const values = candidates.map((o) => {
+      const link = s.outputs[o]!.operand;
+      if (link.kind === "parameter") return top.arguments[link.parameter]!;
+      const r = top.instructions[link.instruction]!;
+      return r.ports === null ? r.value! : r.ports[link.port]!;
+    });
+    return Object.freeze({ level, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3356,7 +3481,9 @@ function contextOf(run: Run): ContextState {
 
 function copyDecision(d: Decision): Decision {
   switch (d.kind) {
-    case "execution": return { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() };
+    case "execution": return d.candidates === undefined
+      ? { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() }
+      : { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice(), level: d.level!, candidates: d.candidates.slice() };
     case "slot": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, columns: d.columns.slice(), parents: d.parents === null ? null : d.parents.slice() };
     case "argument": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal };
     case "key": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
@@ -3561,4 +3688,33 @@ export function runRestriction(run: Run, restriction: number): {
     retained: r.retained.map(([i, j, narrowed]): [number] | [number, number] => (narrowed ? [i, j] : [i])),
     declared: c.targets[r.index]!,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Observed runs (docs/alg2/4-1-observed-outputs.md)
+
+function observedOfRun(run: Run): { r: RunState; o: ObservedState } {
+  const r = openRun(run);
+  if (r.observed === null) throw new TypeError("only an observed run keeps a level and designations");
+  return { r, o: r.observed };
+}
+
+/** An observed run's requested level and both selections by label in root declaration order, fresh copies. */
+export function runObserved(run: Run): { readonly level: "answer" | "candidates"; readonly answer: string[]; readonly candidates: string[] } {
+  const { r, o } = observedOfRun(run);
+  const outputs = r.instances[0]!.state.outputs;
+  return { level: o.level, answer: o.answer.map((k) => outputs[k]!.name), candidates: o.candidates.map((k) => outputs[k]!.name) };
+}
+
+/**
+ * Designated output i in root declaration order: its label, output ordinal, its checked operand
+ * and its local value. Follow the operand with runArgument, runInstanceInstruction, runCall or
+ * runCorrection on instance 0. Bad positions throw RangeError.
+ */
+export function runCandidate(run: Run, i: number): { readonly label: string; readonly output: number; readonly operand: OperandLink; readonly value: Value } {
+  const { r, o } = observedOfRun(run);
+  const k = position(i, o.candidates.length, "a candidate position");
+  const output = o.candidates[k]!;
+  const decl = r.instances[0]!.state.outputs[output]!;
+  return { label: decl.name, output, operand: copyLink(decl.operand), value: o.values[k]! };
 }
