@@ -218,7 +218,7 @@ const utf8 = new TextEncoder();
 const ENVELOPE = new Writer().head(4, 12).text("rhizomatic.basis").head(0, 2).text("preview.1").finish();
 
 /** One request entry, prepared once: its sort triple, its issuers and its response. */
-interface Prepared {
+export interface Prepared {
   readonly entry: number;
   readonly name: Uint8Array;
   readonly index: Uint8Array;
@@ -281,7 +281,11 @@ function order(xs: Prepared[], c: Counters): Prepared[] {
  * with its own fresh budget. A refusal of those bytes, or a strict commitment that differs from
  * the agreed coverage digest, is a defect of this witness and throws Error.
  */
-export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLimits, meter: unknown): { readonly basis: BasisItem; readonly links: BasisLinks } {
+export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLimits, meter: unknown): {
+  readonly basis: BasisItem; readonly links: BasisLinks;
+  /** The prepared entries in table order, for the Replay producer of ./retain.ts behind the same key. */
+  readonly order: readonly Prepared[];
+} {
   requireCallsKey(key);
   const { counts: c, value: vm, basis: bm } = produceMeter(key, meter);
   const n = parts.entries;
@@ -432,7 +436,7 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
   });
   c.links += 2 * n;
   c.bases++;
-  return Object.freeze({ basis: read.basis, links: constructLinks(Object.freeze({ entryAt, positionOf })) });
+  return Object.freeze({ basis: read.basis, links: constructLinks(Object.freeze({ entryAt, positionOf })), order: Object.freeze(ordered) });
 }
 
 function sameDigest(a: Uint8Array, b: Uint8Array): boolean {

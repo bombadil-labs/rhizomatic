@@ -1791,6 +1791,12 @@ function basisLevel(level: unknown): RootLevel {
   throw new TypeError("a Basis is produced for a \"basis\" or \"replay\" request");
 }
 
+/** A retained Replay (docs/alg2/4-17-retain-replay.md) accepts only "replay"; anything else throws TypeError. */
+function replayLevel(level: unknown): RootLevel {
+  if (level === "replay") return level;
+  throw new TypeError("a Replay is retained for a \"replay\" request only");
+}
+
 /**
  * Bind one authorized root and stop (docs/alg2/4-7-root.md): the observed context entry's
  * preflight and its one binding walk, with the hook's batch flag and publications added to the
@@ -1856,7 +1862,8 @@ export function runRootWith(
  * One authorized execution that produces a Basis (docs/alg2/4-10-produce-basis.md): the 4.7
  * preflight and binding walk once, with the 4.7 execution decision (no recordCalls); then the
  * hook's root from that snapshot and, in the same invocation, the observed run of 4.1 with no
- * call recorder. Only "basis" and "replay" pass the level check. Keep the projection inputs on success.
+ * call recorder. Only "basis" and "replay" pass the level check, only "replay" when replay is true
+ * (docs/alg2/4-17-retain-replay.md). Keep the projection inputs on success.
  */
 export function produceRootWith(
   graph: ProgramGraph,
@@ -1873,10 +1880,12 @@ export function produceRootWith(
   meter: ProgramWork,
   limits: ProgramLimits,
   key: unknown,
+  // docs/alg2/4-17-retain-replay.md: the same path, with the level fixed at "replay".
+  replay = false,
 ): { outcome: ObservedResult; inputs: BasisInputs | null } {
   requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
-  const capture: BasisCapture = { relations: null, demands: [] };
+  const capture: BasisCapture = { relations: null, demands: [], replay: replay === true };
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
     meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, null, capture);
   const outcome = observedOutcome(r, meter);
@@ -2276,7 +2285,7 @@ function execute(
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
-    level = root === null ? checkedLevel(observe.level) : produce ? basisLevel(observe.level) : rootLevel(observe.level);
+    level = root === null ? checkedLevel(observe.level) : produce ? (produce.replay ? replayLevel(observe.level) : basisLevel(observe.level)) : rootLevel(observe.level);
   }
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
@@ -3719,7 +3728,7 @@ export function runEntry(run: Run, entry: number): { readonly column: number; re
 }
 
 /** The inputs of one successful run that a Basis projects (docs/alg2/4-10-produce-basis.md). */
-interface BasisInputs {
+export interface BasisInputs {
   /** The demanded root parameter ordinals, strictly increasing, and the root's argument values. */
   readonly parameters: readonly number[];
   readonly args: readonly Value[];
@@ -3746,6 +3755,8 @@ interface BasisInputs {
 interface BasisCapture {
   relations: Uint8Array | null;
   readonly demands: DemandEntry[];
+  /** A retained Replay: the level must be "replay" at its usual position. */
+  readonly replay: boolean;
 }
 
 function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInputs {

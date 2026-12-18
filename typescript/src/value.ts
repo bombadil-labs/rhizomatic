@@ -843,6 +843,14 @@ export function isValue(x: unknown): x is Value {
 }
 
 /**
+ * Whether a checked Value is a named record, empty or not: its type constructor only, with no
+ * copy, walk or comparison (docs/alg2/4-17-retain-replay.md). A forged value throws TypeError.
+ */
+export function isRecordValue(value: Value): boolean {
+  return open(value).type.k === RECORD;
+}
+
+/**
  * Exact type equality between a checked value and a fully expanded type (docs/alg2/3-16-requests.md).
  * A forged value throws TypeError first. The expected type is then checked and built once, under
  * the 3.1 limits and charging its nodes; an invalid one throws TypeError. The comparison stops at
@@ -2047,9 +2055,9 @@ function sizePairs(
   });
 }
 
-// ---- Basis items (spec/alg2/14-basis.md §§1–2, docs/alg2/4-10-produce-basis.md) -------------
+// ---- Basis and evaluation items (spec/alg2/14-basis.md and 15-replay.md §§1–2) -------------
 //
-// ../internal/produce.ts assembles a Basis from one successful run. Its embedded pairs and result
+// ./internal/produce.ts and ./internal/retain.ts assemble items from a success. Embedded pairs and result
 // records are checked Values, so their bounds, sizes and bytes come from the private
 // representation. Everything else is raw octets the producer already encoded.
 
@@ -2058,7 +2066,7 @@ export const MAX_AGGREGATE_NODES = 262_144;
 
 /**
  * One piece of an item in item order: raw octets, an embedded pair counted against aggregate 0
- * (arguments) or 1 (request keys and strict responses), or one result record pair whose labels are
+ * (arguments or context) or 1 (request keys and any strict responses), or a result record whose labels are
  * already nonempty and in strict Text order.
  */
 export type Segment =
@@ -2098,6 +2106,7 @@ export interface SizedSegments {
 export function sizeSegments(
   segments: readonly Segment[], bounds: SegmentBounds, meter: ValueWork,
   charge: { readonly pair: (nodes: number, aggregate: 0 | 1) => void; readonly measured: (octets: number, units: number) => void },
+  kind: "basis" | "evaluation" = "basis",
 ): SizedSegments {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const within = (n: unknown, max: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
@@ -2137,7 +2146,9 @@ export function sizeSegments(
       opened.push({ kind: 2, fields });
     }
   }
-  const sizer = new PortableSizer(0, octets, "a Basis item", meter);
+  const item = kind === "evaluation" ? "an evaluation" : "a Basis item";
+  const aggregate = kind === "evaluation" ? "the evaluation key aggregate" : "a Basis aggregate";
+  const sizer = new PortableSizer(0, octets, item, meter);
   const measured = new Map<Value, { octets: number; fractions: number }>();
   const used = [0, 0];
   /** The type and payload of one Value, walked at its first appearance only. */
@@ -2165,7 +2176,7 @@ export function sizeSegments(
         if (typeLevels(x.ty) > levels) throw new ExecutionLimit(`an embedded pair exceeds ${levels} type levels`);
         const n = typeNodes(x.ty) + payloadNodes(x.ty, x.p);
         if (n > pairNodes) throw new ExecutionLimit(`an embedded pair exceeds ${pairNodes} expanded nodes`);
-        if (n > aggregates[x.aggregate] - used[x.aggregate]!) throw new ExecutionLimit(`a Basis aggregate exceeds ${aggregates[x.aggregate]} expanded nodes`);
+        if (n > aggregates[x.aggregate] - used[x.aggregate]!) throw new ExecutionLimit(`${aggregate} exceeds ${aggregates[x.aggregate]} expanded nodes`);
         used[x.aggregate]! += n;
         charge.pair(n, x.aggregate);
         sizer.add(1);
@@ -2201,7 +2212,7 @@ export function sizeSegments(
       const out = new Out(meter, new Uint8Array(total));
       for (const x of opened) {
         if (x.kind === 0) {
-          if (out.at + x.raw.length > total) throw new Error("a Basis item's size disagrees with its encoding");
+          if (out.at + x.raw.length > total) throw new Error(`${item}'s size disagrees with its encoding`);
           out.raw(x.raw);
         } else if (x.kind === 1) {
           out.head(4, 2);
@@ -2222,7 +2233,7 @@ export function sizeSegments(
           for (const f of x.fields) out.payload(f.ty, f.p);
         }
       }
-      if (out.at !== total) throw new Error("a Basis item's size disagrees with its encoding");
+      if (out.at !== total) throw new Error(`${item}'s size disagrees with its encoding`);
       return out.bytes;
     },
   });

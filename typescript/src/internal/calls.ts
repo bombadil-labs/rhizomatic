@@ -4,7 +4,9 @@
 // and the limits a test lowers never leave this module.
 //
 // The same key also guards the Basis producer of docs/alg2/4-10-produce-basis.md (runBasisFor below,
-// with ./produce.ts): it binds and executes like runCalls without a recorder or recordCalls.
+// with ./produce.ts): it binds and executes like runCalls without a recorder or recordCalls; and
+// the Replay producer of docs/alg2/4-17-retain-replay.md (runReplayFor below, with ./retain.ts),
+// which shares that path exactly and assembles the evaluation and Replay after the Basis.
 //
 // A CallTrace is a local diagnostic for the trusted caller whose execution decision granted
 // recordCalls. It holds the genuine RootBinding of that very binding walk and, in entry order,
@@ -13,13 +15,15 @@
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
+import { isRecordValue, isValue, MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
 import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
 import {
-  lowered, produceRootWith, PROGRAM_LIMITS, runInstances, runRootWith, type BoundRoot, type CallHook, type ObservedResult,
+  lowered, produceRootWith, PROGRAM_LIMITS, runInstances, runRootWith, type BasisInputs, type BoundRoot, type CallHook, type ObservedResult,
   type ProgramLimits,
 } from "./program.ts";
-import { assembleBasis, loweredProduce, produceMeter, type BasisLinks, type ProduceLimits } from "./produce.ts";
+import { assembleBasis, loweredProduce, produceMeter, type BasisLinks, type Prepared, type ProduceLimits } from "./produce.ts";
+import { assembleReplay, loweredRetain, retainMeter, type ReplayRecord, type RetainLimits } from "./retain.ts";
+import { REPLAY_LIMITS } from "./replay.ts";
 import { selectionChoices } from "./publication.ts";
 import { observationField, observationFields } from "./observation.ts";
 import { BASIS_LIMITS, type BasisItem } from "./basis.ts";
@@ -414,10 +418,40 @@ export function runBasisFor(
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
   requested: ProduceLimits = BASIS_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): RunBasisResult {
-  const m = produceMeter(callsKey, meter);
+  produceMeter(callsKey, meter);
   const limits = loweredProduce(requested);
+  const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, meter, limits, rootLimits,
+    programLimits, null);
+  if (r.ok === false) return Object.freeze({ outcome: r.outcome, basis: null, links: null });
+  return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links });
+}
+
+type Core =
+  | { readonly ok: false; readonly outcome: ObservedResult & { readonly ok: false } }
+  | {
+    readonly ok: true; readonly outcome: ObservedResult & { readonly ok: true }; readonly basis: BasisItem; readonly links: BasisLinks;
+    readonly order: readonly Prepared[]; readonly bound: BoundRoot; readonly binding: RootBinding; readonly inputs: BasisInputs;
+  };
+
+/**
+ * The shared 4.10 path: bind once, build the genuine root, execute once and, on success only,
+ * assemble the Basis once. With a context (docs/alg2/4-17-retain-replay.md) the level must be
+ * "replay" and the context one checked named record, checked after the meter, selection and batch
+ * flag and before any argument or table entry is read.
+ */
+function produceCore(
+  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
+  limits: ProduceLimits, rootLimits: RootLimits, programLimits: ProgramLimits,
+  context: { readonly value: unknown; readonly begun: () => void } | null,
+): Core {
+  const m = produceMeter(callsKey, meter);
   const begun = beginRoot(selection, batch, m.root, rootLimits, callsKey);
   m.counts.executions++;
+  context?.begun();
+  if (context !== null && (!isValue(context.value) || !isRecordValue(context.value))) {
+    throw new TypeError("the context is one checked Value of a named record");
+  }
   let bound: BoundRoot | null = null;
   const inner = begun.hook;
   const hook = Object.freeze({
@@ -429,17 +463,18 @@ export function runBasisFor(
     },
   });
   const { outcome, inputs } = produceRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
-    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey);
+    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey, context !== null);
   if (!outcome.ok) {
     if (begun.binding() === null) {
       if (outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
       begun.refused();
     }
     // A semantic refusal: the 4.1 refusal alone. No run, root, links, partial result or Basis.
-    return Object.freeze({ outcome, basis: null, links: null });
+    return Object.freeze({ ok: false, outcome });
   }
   const root = bound as BoundRoot | null;
-  if (root === null || begun.binding() === null || inputs === null) throw new Error("a success follows its root");
+  const binding = begun.binding();
+  if (root === null || binding === null || inputs === null) throw new Error("a success follows its root");
   m.counts.parameters += inputs.examined;
   m.counts.arguments += inputs.parameters.length;
   m.counts.changed += inputs.changed;
@@ -454,7 +489,7 @@ export function runBasisFor(
     }
     return out;
   };
-  const { basis, links } = assembleBasis(callsKey, {
+  const { basis, links, order } = assembleBasis(callsKey, {
     pin: root.pin,
     publications: selectionChoices(selection).links,
     at: root.at,
@@ -467,5 +502,46 @@ export function runBasisFor(
     outputs: fields("answer"),
     candidates: fields("candidates"),
   }, limits, meter);
-  return Object.freeze({ outcome, basis, links });
+  return Object.freeze({ ok: true, outcome, basis, links, order, bound: root, binding, inputs });
+}
+
+// ---------------------------------------------------------------------------------------------
+// One authorized success that retains its Replay (docs/alg2/4-17-retain-replay.md)
+
+export type RunReplayResult =
+  | { readonly outcome: ObservedResult & { readonly ok: true }; readonly basis: BasisItem; readonly links: BasisLinks; readonly record: ReplayRecord }
+  | { readonly outcome: ObservedResult & { readonly ok: false }; readonly basis: null; readonly links: null; readonly record: null };
+
+/**
+ * One authorized execution that retains its Replay (docs/alg2/4-17-retain-replay.md). The meter and
+ * the private limits first, then the 4.10 path unchanged with the level fixed at "replay" and the
+ * context checked as a named record after the selection and batch flag. On success the Basis and its
+ * links are produced once, then the evaluation and the Replay are assembled from the same execution,
+ * and the record sealed. A semantic refusal returns the 4.1 refusal alone, with no assembly.
+ */
+export function runReplayFor(
+  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown, meter: unknown,
+  requested: RetainLimits = REPLAY_LIMITS, basisLimits: ProduceLimits = BASIS_LIMITS, rootLimits: RootLimits = ROOT_LIMITS,
+  programLimits: ProgramLimits = PROGRAM_LIMITS,
+): RunReplayResult {
+  const rm = retainMeter(callsKey, meter);
+  const limits = loweredRetain(requested);
+  const produced = loweredProduce(basisLimits);
+  const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, rm.produce, produced,
+    rootLimits, programLimits, { value: context, begun: () => void rm.counts.executions++ });
+  if (r.ok === false) return Object.freeze({ outcome: r.outcome, basis: null, links: null, record: null });
+  const record = assembleReplay(callsKey, {
+    root: r.binding,
+    invocation: rootBindingDigest(r.binding),
+    columns: r.bound.columns,
+    slots: r.bound.slots,
+    changed: r.bound.changed,
+    context: context as Value,
+    order: r.order,
+    entry: r.inputs.entry,
+    basis: r.basis,
+    links: r.links,
+  }, limits, meter);
+  return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links, record });
 }
