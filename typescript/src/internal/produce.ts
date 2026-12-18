@@ -39,7 +39,7 @@ function counters() {
   return {
     executions: 0, bases: 0,
     parameters: 0, arguments: 0, changed: 0, restrictions: 0,
-    entries: 0, issuers: 0, keyOctets: 0, tripleComparisons: 0, tripleOctets: 0,
+    entries: 0, issuers: 0, nameOctets: 0, keyOctets: 0, tripleComparisons: 0, tripleOctets: 0,
     links: 0, lookups: 0, positions: 0,
     pairs: 0, pairNodes: 0, fractions: 0, sizedOctets: 0, writtenOctets: 0,
     commitmentChecks: 0,
@@ -83,7 +83,7 @@ export class ProduceWork {
   /** Executions begun after the meter, selection and batch flag passed; items sealed. */
   get executions() { return this.#counts.executions; }
   get bases() { return this.#counts.bases; }
-  /** Selection of arguments: output and operand links, value parameter reads and parameters examined; arguments kept. */
+  /** Root parameters and static value dependencies examined, then arguments kept. */
   get parameters() { return this.#counts.parameters; }
   get arguments() { return this.#counts.arguments; }
   /** Selection of restrictions: changed bindings examined and those kept at demanded calls. */
@@ -92,6 +92,8 @@ export class ProduceWork {
   /** Distinct entries, issuer appearances and the octets of the key pairs prepared once for ordering. */
   get entries() { return this.#counts.entries; }
   get issuers() { return this.#counts.issuers; }
+  /** UTF-8 octets prepared for distinct requested columns. */
+  get nameOctets() { return this.#counts.nameOctets; }
   get keyOctets() { return this.#counts.keyOctets; }
   /** Comparisons of two triples while ordering and the name, index and key octets they examined. */
   get tripleComparisons() { return this.#counts.tripleComparisons; }
@@ -285,6 +287,9 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
   const n = parts.entries;
   if (n > limits.requests) throw new ExecutionLimit(`a Basis exceeds ${limits.requests} request entries`);
   let appearances = 0;
+  // A long name can recur on every key. Keep one encoding per requested column,
+  // including when the repeated names alone would take the item over its limit.
+  const names = new Map<number, Uint8Array>();
   const prepared: Prepared[] = [];
   for (let e = 0; e < n; e += 1) {
     const { column, demand } = parts.entry(e);
@@ -299,8 +304,14 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
     const q = requestQuestion(demand.request);
     const keyBytes = encodeValuePair(q.key, vm).bytes;
     c.keyOctets += keyBytes.length;
+    let name = names.get(column);
+    if (name === undefined) {
+      name = utf8.encode(parts.columns[column]!.name);
+      names.set(column, name);
+      c.nameOctets += name.length;
+    }
     prepared.push(Object.freeze({
-      entry: e, name: utf8.encode(parts.columns[column]!.name), index: utf8.encode(q.index), keyBytes, key: q.key,
+      entry: e, name, index: utf8.encode(q.index), keyBytes, key: q.key,
       issuers: cov.issuers, qualification: cov.qualification, digest: cov.digest, response: responseValue(demand.response).value,
     }));
   }

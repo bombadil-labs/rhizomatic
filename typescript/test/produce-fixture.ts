@@ -127,7 +127,13 @@ export function againstRunner(o: Inputs, p: ReturnType<typeof produce>): Observe
     assert.deepEqual(entriesOf(run), entriesOf(old.run), "the same distinct entries and uses");
     assert.equal(runDecisions(run), runDecisions(old.run));
     const d0 = runDecision(run, 0);
-    assert.ok(d0.kind === "execution" && d0.level === (o.level ?? "replay") && d0.recordCalls === undefined);
+    assert.deepEqual(d0, e0, "inspection keeps the entire execution decision, including batch and publications");
+    if (d0.kind === "execution" && d0.publications?.length) {
+      const copy = d0.publications[0]!;
+      assert.notEqual(copy.path, e0.publications![0]!.path);
+      (copy.path as bigint[]).push(99n);
+      assert.deepEqual(runDecision(run, 0), e0);
+    }
   }
   return old;
 }
@@ -202,19 +208,28 @@ export const E_RESP = clean(response(REF_KEY_T, HEADER_T, []));
 const COORDS: Coords = { source: "53", revision: "01", boundary: "50" };
 
 /** One L column for R: K's receipt at the given qualification, J's observation of it, and J as given. */
-export function lColumn(o: { j?: "silent" | "absent"; qualification?: "01" | "02"; jFirst?: boolean; name?: string } = {}) {
+export function lColumn(o: { j?: "silent" | "absent" | "speaking"; qualification?: "01" | "02"; jFirst?: boolean; name?: string } = {}) {
   return (log: unknown[]) => {
     const s = store();
     const z = wrap(K, COVERAGE, receipt(QD, o.qualification ?? "02", sha(E_RESP)));
     const ob = wrap(J, OBSERVATION, observation(QD, K, "32", [sha(z)]));
-    const silence = wrap(K, OBSERVATION, observation(QD, J, "05", []));
     const roster = [pinOf(K, J, sha(ob))];
-    if ((o.j ?? "silent") === "silent") {
-      if (o.jFirst === true) roster.unshift(pinOf(J, K, sha(silence)));
-      else roster.push(pinOf(J, K, sha(silence)));
+    const bodies = [z, ob];
+    if (o.j !== "absent") {
+      const members: string[] = [];
+      if (o.j === "speaking") {
+        const other = wrap(J, COVERAGE, receipt(QD, o.qualification ?? "02", sha(E_RESP)));
+        bodies.push(other);
+        members.push(sha(other));
+      }
+      const observedJ = wrap(K, OBSERVATION, observation(QD, J, "05", members));
+      bodies.push(observedJ);
+      const pin = pinOf(J, K, sha(observedJ));
+      if (o.jFirst === true) roster.unshift(pin);
+      else roster.push(pin);
     }
     s.pins.set(QD, () => roster);
-    for (const body of [z, ob, silence]) s.held.set(sha(body), () => ({ bodies: [body], proofs: [author(body)] }));
+    for (const body of bodies) s.held.set(sha(body), () => ({ bodies: [body], proofs: [author(body)] }));
     s.answers.set(QD, () => ({ response: unhex(E_RESP), candidates: [] }));
     return [declared(column(o.name ?? "L", COORDS, s, log as Call[]))];
   };

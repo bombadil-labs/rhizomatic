@@ -71,9 +71,10 @@
 // checked. root counts the binding, the root and the whole execution as in 4.8; value the key
 // encoding and the sizing; basis the final check, its hash and commitments. Counts only
 // accumulate; each execution has fresh allowances, nested or successive ones on one meter
-// included. Outside the counters: one prepared record per entry (its name and index UTF-8, its
-// key pair, its issuer keys copied once and borrowed Values), the raw pieces of the item, one map
-// of measured sizes per distinct Value, the output buffer and the reader's snapshot of it, two
+// included. Outside the counters: the root's parameter marks and one first-use demand
+// reference per ordinary entry during production, one UTF-8 name per requested column, one
+// prepared record per entry (index, key pair, copied issuer keys and borrowed Values), one map
+// of measured sizes per distinct Value, the raw pieces, the output buffer and the reader's snapshot of it, two
 // Int32Arrays of links, one copy of each selected Ref, and the fresh copies inspection returns.
 
 import { runBasisFor, type RunBasisResult } from "./internal/calls.ts";

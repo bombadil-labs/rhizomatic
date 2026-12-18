@@ -16,17 +16,17 @@ import { makeValue, type Value } from "../src/value.ts";
 import { isBasisLinks, linkCount, linkEntry, linkPosition, ProduceWork, runBasis } from "../src/produce.ts";
 import { runBasisFor, runCallsFor, CALL_LIMITS, CallWork, loweredCalls } from "../src/internal/calls.ts";
 import { assembleBasis, BasisLinks, produceMeter } from "../src/internal/produce.ts";
-import { produceRootWith, runBasisInputs, PROGRAM_LIMITS } from "../src/internal/program.ts";
+import { produceRootWith, PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { ROOT_LIMITS, loweredRoot } from "../src/internal/root.ts";
 import { BASIS_LIMITS, loweredBasis } from "../src/internal/basis.ts";
 import { sizeSegments, ValueWork } from "../src/value.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
-import { A_T } from "./produce-fixture.ts";
+import { A_T, rInputs } from "./produce-fixture.ts";
+import { Q_ARG, S_PUBLISHED } from "./basis-fixture.ts";
 import { arm, catalogStore, ctxColumn, decider, directSelection, ECHO16, KEYS, PAIR, SCAN } from "./entered-fixture.ts";
 import { nColumns, produce, runOf, site, type Inputs } from "./produce-fixture.ts";
-import { PUBLISHED } from "./basis-fixture.ts";
 
 const lim = (o: Partial<typeof BASIS_LIMITS>) => loweredBasis({ ...BASIS_LIMITS, ...o });
 /** Run the entry with private limits, returning the result or the thrown stop. */
@@ -308,11 +308,36 @@ describe("host boundaries", () => {
     basisBytes(b).fill(0);
     assert.equal(hex(basisBytes(b)), first);
   });
+  test("the sender uses the authorized snapshot when an argument changes and the labels are removed", () => {
+    let reads = 0;
+    const r = pairValue(Q_ARG);
+    const arg: [string, Value] = ["r", r];
+    Object.defineProperty(arg, 1, { get: () => ++reads === 1 ? r : wideRow() });
+    const answers = ["o"];
+    const p = produce({ ...rInputs(), args: () => [arg], answers, decide: () => { answers.length = 0; return true; } });
+    assert.equal(hex(basisBytes(p.r.basis!)), clean(S_PUBLISHED));
+    assert.equal(reads, 1);
+  });
+  test("a changing pair getter cannot charge a small value and write a different one", () => {
+    const small = pairValue("8200f4");
+    const large = wideRow();
+    let reads = 0;
+    const pieces = [
+      { get pair() { return ++reads === 1 ? small : large; }, aggregate: 0 as const },
+      { pair: large, aggregate: 0 as const },
+    ];
+    assert.throws(() => sizeSegments(pieces, { octets: 6, levels: 128, pairNodes: 65_536, aggregates: [100, 0] },
+      new ValueWork(), { pair() {}, measured() {} }), ExecutionLimit);
+    assert.equal(reads, 1);
+  });
+  test("a shadowed view cannot reduce the octet charge of a raw segment", () => {
+    const raw = Object.defineProperty(new Uint8Array(7), "length", { value: 1 });
+    assert.throws(() => sizeSegments([raw], { octets: 6, levels: 128, pairNodes: 65_536, aggregates: [0, 0] },
+      new ValueWork(), { pair() {}, measured() {} }), ExecutionLimit);
+  });
   test("direct helper imports confer nothing: no key, no hook, no raised ceiling, no forged links", () => {
     const o = pairCase(1, 1);
     const p = produce(o);
-    const run = runOf(p.r);
-    assert.throws(() => runBasisInputs(run, Symbol("calls")), TypeError);
     assert.throws(() => assembleBasis(Symbol("calls"), {} as never, BASIS_LIMITS, new ProduceWork()), TypeError);
     assert.throws(() => produceMeter(Symbol("calls"), new ProduceWork()), TypeError);
     assert.throws(() => produceRootWith(selectionGraph(o.selection()), [], [], [], "basis", null, [], [], [], () => true,
@@ -354,6 +379,3 @@ describe("ordering and link work grows as N log N and lookups examine one positi
     }
   });
 });
-
-
-void (null as unknown as typeof PUBLISHED);

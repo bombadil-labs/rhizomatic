@@ -425,8 +425,6 @@ interface RunState {
   readonly names: readonly string[];
   /** Each distinct entry by number: its global column and every (step, demand) use in order. */
   readonly entries: readonly { readonly column: number; readonly uses: readonly (readonly [step: number, demand: number])[] }[];
-  /** A run without a correction: the shared DemandEntry of each distinct entry, by number. Empty with a correction. */
-  readonly entryDemands: readonly DemandEntry[];
   /** A context run's declared instances, decisions, column metadata and restrictions; null otherwise. */
   readonly context: ContextState | null;
   /** An observed run's level, selections and designated values (docs/alg2/4-1-observed-outputs.md); null otherwise. */
@@ -1855,7 +1853,7 @@ export function runRootWith(
  * One authorized execution that produces a Basis (docs/alg2/4-10-produce-basis.md): the 4.7
  * preflight and binding walk once, with the 4.7 execution decision (no recordCalls); then the
  * hook's root from that snapshot and, in the same invocation, the observed run of 4.1 with no
- * call recorder. Only "basis" and "replay" pass the level check. Returns the 4.1 outcome.
+ * call recorder. Only "basis" and "replay" pass the level check. Keep the projection inputs on success.
  */
 export function produceRootWith(
   graph: ProgramGraph,
@@ -1872,12 +1870,14 @@ export function produceRootWith(
   meter: ProgramWork,
   limits: ProgramLimits,
   key: unknown,
-): ObservedResult {
+): { outcome: ObservedResult; inputs: BasisInputs | null } {
   requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
+  const capture: BasisCapture = { relations: null, demands: [] };
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, null, true);
-  return observedOutcome(r, meter);
+    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, null, capture);
+  const outcome = observedOutcome(r, meter);
+  return { outcome, inputs: outcome.ok ? runBasisInputs(outcome.run, capture) : null };
 }
 
 /** The collision experiment through the context entry. It returns its outcome and never a handle. */
@@ -2220,7 +2220,7 @@ function execute(
   // Never take a recorder from a caller-supplied binding hook.
   calls: CallHook | null = null,
   // docs/alg2/4-10-produce-basis.md: continue after the root without recording calls.
-  produce = false,
+  produce: BasisCapture | null = null,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   const pm: ProgramWork = meter;
@@ -2388,6 +2388,7 @@ function execute(
   function designationFault(): boolean {
     const parameters = new Uint8Array(s.parameters.length);
     rootMarks = markDemand(s, requestedRoot, parameters);
+    if (produce !== null) produce.relations = parameters;
     for (const label of designations) {
       const o = s.outputIndex.get(label);
       if (o === undefined || designated[o] === 1 || selected[o] === 1) return true;
@@ -2530,7 +2531,7 @@ function execute(
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()),
       })
-      : calls === null || produce
+      : calls === null
       ? Object.freeze({
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications,
@@ -2812,7 +2813,6 @@ function execute(
   /** The global column and every (step, demand) use of each entry, by entry number. */
   const entryColumns: number[] = [];
   const entryUses: (readonly [number, number])[][] = [];
-  const entryDemands: DemandEntry[] = [];
   type Failure = { readonly reason: "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
 
   /** Each marked instruction once, in declaration order, a call evaluated in place. */
@@ -2852,7 +2852,7 @@ function execute(
             if (e === entryUses.length) {
               entryUses.push([]);
               entryColumns.push(slot[d % c]!);
-              entryDemands.push(demandAt(f.demands, d));
+              if (produce !== null) produce.demands.push(demandAt(f.demands, d));
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
@@ -3038,7 +3038,6 @@ function execute(
       stepKeys: Object.freeze(stepKeys),
       names,
       entries: Object.freeze(entryColumns.map((column, e) => Object.freeze({ column, uses: Object.freeze(entryUses[e]!) }))),
-      entryDemands: Object.freeze(entryDemands),
       context: context === null ? null : Object.freeze({
         declared: Object.freeze(records.map((r): DeclaredState => Object.freeze({
           body: r.body, plan: bodies[r.body]!.plan, state: bodies[r.body]!.state, parent: r.parent, call: r.call, path: r.path,
@@ -3706,11 +3705,11 @@ export function runEntry(run: Run, entry: number): { readonly column: number; re
 }
 
 /** The inputs of one successful run that a Basis projects (docs/alg2/4-10-produce-basis.md). */
-export interface BasisInputs {
+interface BasisInputs {
   /** The demanded root parameter ordinals, strictly increasing, and the root's argument values. */
   readonly parameters: readonly number[];
   readonly args: readonly Value[];
-  /** Root parameters examined, value parameter reads and relation operand links visited. */
+  /** Root parameters examined and checked value dependencies visited. */
   readonly examined: number;
   /** Changed bindings at demanded calls, in call path then child slot order, and the changed bindings examined. */
   readonly restrictions: readonly {
@@ -3722,38 +3721,30 @@ export interface BasisInputs {
   /** The table column of each distinct entry by number, and its strict DemandEntry. */
   readonly entries: number;
   readonly entry: (e: number) => { readonly column: number; readonly demand: DemandEntry };
-  /** The owned column metadata of the table: each name, trust pair and prefix. */
+  /** The name and owned prefix of each column. */
   readonly columns: readonly { readonly name: string; readonly prefix: ColumnPrefix }[];
   /** Each root slot's flattened column positions, in declaration order. */
   readonly slots: readonly (readonly number[])[];
 }
 
-/**
- * The parts of a successful authorized run that a Basis keeps, read from the sealed run state.
- * Arguments: each root relation parameter named by a selected output or by an operand of an
- * executed root instruction (4.1's marks), and each value parameter an executed root instruction
- * reads (its checked dependencies). Restrictions: the changed bindings of executed declared
- * instances only. Entries: by run entry number, each with its first use's DemandEntry. Only the
- * Basis producer holds the key.
- */
-export function runBasisInputs(run: unknown, key: unknown): BasisInputs {
-  requireCallsKey(key);
+// Only the producer borrows the original relation marks and the first demand of each
+// ordinary entry. A run with a correction already keeps its own shared entry index.
+interface BasisCapture {
+  relations: Uint8Array | null;
+  readonly demands: DemandEntry[];
+}
+
+function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInputs {
   const r = openRun(run);
   const c = r.context;
-  if (c === null || r.observed === null) throw new Error("a Basis comes from an observed context run");
+  const marks = capture.relations;
+  if (c === null || marks === null) throw new Error("a Basis requires a successful observed binding");
   const top = r.instances[0]!;
-  const st = top.state;
-  const marks = new Uint8Array(st.parameters.length);
   let examined = 0;
-  const mark = (link: Link) => {
-    examined += 1;
-    if (link.kind === "parameter") marks[link.parameter] = 1;
-  };
-  for (const o of top.requested) mark(st.outputs[o]!.operand);
-  for (let k = 0; k < st.instructions.length; k += 1) {
+  // Add the static value dependencies to the finished 4.1 marks. No second operand walk.
+  for (let k = 0; k < top.instructions.length; k += 1) {
     if (top.instructions[k] === null) continue;
-    const ins = st.instructions[k]!;
-    for (const link of ins.operands) mark(link);
+    const ins = top.state.instructions[k]!;
     for (const p of ins.parameters) {
       examined += 1;
       marks[p] = 1;
@@ -3784,7 +3775,7 @@ export function runBasisInputs(run: unknown, key: unknown): BasisInputs {
       const f = sharedEntryFields(shared, e);
       return { column: f.column, demand: f.demand };
     }
-    return { column: r.entries[e]!.column, demand: r.entryDemands[e]! };
+    return { column: r.entries[e]!.column, demand: capture.demands[e]! };
   };
   return Object.freeze({
     parameters: Object.freeze(parameters), args: top.arguments, examined, restrictions: Object.freeze(restrictions), changed,
@@ -3809,11 +3800,10 @@ function copyDecision(d: Decision): Decision {
     case "execution": {
       if (d.candidates === undefined) return { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() };
       const observed = { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice(), level: d.level!, candidates: d.candidates.slice() };
-      // An authorized execution (docs/alg2/4-8-calls.md) keeps its batch flag, publications and recordCalls.
-      if (d.recordCalls === undefined) return observed;
-      return {
-        ...observed, batch: d.batch!, publications: d.publications!.map((x) => ({ path: x.path.slice(), ref: x.ref })), recordCalls: d.recordCalls,
-      };
+      // Both authorized entries keep the root choices. Only 4.8 requested a trace.
+      if (d.publications === undefined) return observed;
+      const authorized = { ...observed, batch: d.batch!, publications: d.publications.map((x) => ({ path: x.path.slice(), ref: x.ref })) };
+      return d.recordCalls === undefined ? authorized : { ...authorized, recordCalls: d.recordCalls };
     }
     case "slot": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, columns: d.columns.slice(), parents: d.parents === null ? null : d.parents.slice() };
     case "argument": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal };

@@ -16,7 +16,7 @@ import { ExecutionLimit } from "../restricted.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
 import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
 import {
-  lowered, produceRootWith, PROGRAM_LIMITS, runBasisInputs, runInstances, runRootWith, type BoundRoot, type CallHook, type ObservedResult,
+  lowered, produceRootWith, PROGRAM_LIMITS, runInstances, runRootWith, type BoundRoot, type CallHook, type ObservedResult,
   type ProgramLimits,
 } from "./program.ts";
 import { assembleBasis, loweredProduce, produceMeter, type BasisLinks, type ProduceLimits } from "./produce.ts";
@@ -428,7 +428,7 @@ export function runBasisFor(
       return emitted;
     },
   });
-  const outcome = produceRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
+  const { outcome, inputs } = produceRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
     begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey);
   if (!outcome.ok) {
     if (begun.binding() === null) {
@@ -439,8 +439,7 @@ export function runBasisFor(
     return Object.freeze({ outcome, basis: null, links: null });
   }
   const root = bound as BoundRoot | null;
-  if (root === null || begun.binding() === null) throw new Error("a success follows its root");
-  const inputs = runBasisInputs(outcome.run, callsKey);
+  if (root === null || begun.binding() === null || inputs === null) throw new Error("a success follows its root");
   m.counts.parameters += inputs.examined;
   m.counts.arguments += inputs.parameters.length;
   m.counts.changed += inputs.changed;

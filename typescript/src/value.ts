@@ -2098,7 +2098,8 @@ export function sizeSegments(
   const within = (n: unknown, max: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
   if (typeof bounds !== "object" || bounds === null) throw new TypeError("the bounds are an object");
   const { octets, levels, pairNodes } = bounds;
-  const aggregates = [bounds.aggregates[0], bounds.aggregates[1]] as const;
+  const { aggregates: caps } = bounds;
+  const aggregates = [caps[0], caps[1]] as const;
   if (!within(octets, MAX_ITEM_OCTETS) || !within(levels, MAX_TYPE_LEVELS) || !within(pairNodes, MAX_NODES) ||
       !within(aggregates[0], MAX_AGGREGATE_NODES) || !within(aggregates[1], MAX_AGGREGATE_NODES)) {
     throw new TypeError("a ceiling can only be lowered");
@@ -2111,10 +2112,14 @@ export function sizeSegments(
   const opened: Opened[] = [];
   for (const segment of segments) {
     if (isUint8Array(segment)) {
-      opened.push({ kind: 0, raw: segment });
+      const length: number = Reflect.get(Uint8Array.prototype, "length", segment);
+      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", segment);
+      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", segment);
+      opened.push({ kind: 0, raw: new Uint8Array(buffer, offset, length) });
     } else if ("pair" in segment) {
-      const { type, payload } = open(segment.pair);
-      opened.push({ kind: 1, value: segment.pair, ty: type, p: payload as P, aggregate: segment.aggregate === 1 ? 1 : 0 });
+      const value = segment.pair;
+      const { type, payload } = open(value);
+      opened.push({ kind: 1, value, ty: type, p: payload as P, aggregate: segment.aggregate === 1 ? 1 : 0 });
     } else {
       const fields: { readonly label: string; readonly value: Value; readonly ty: Ty; readonly p: P }[] = [];
       for (const { label, value } of segment.record) {

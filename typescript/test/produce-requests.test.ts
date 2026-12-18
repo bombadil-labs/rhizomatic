@@ -13,21 +13,21 @@ import { Unimplemented } from "../src/restricted.ts";
 import type { Value } from "../src/value.ts";
 import {
   a, ar, author, clean, COVERAGE, HEADER_T, hex, J, K, lab, ma, mb, observation, OBSERVATION, receipt, REF_KEY_T, refKey, response, sha, tx, unhex, wrap,
-  bs,
+  INCOMING_T, N, n, P, P2, pointer, POINTER_T, PROOF_T, rec, tg, A as A_BODY, A_SPEC, header, row as handRow,
 } from "./hand.ts";
-import { column, decl, I_, I_T, opd, pinOf, program, qValue, store, X, type Call, type Coords } from "./policy-fixture.ts";
+import { column, decl, I_, I_T, opd, pinOf, program, qValue, store, X, offer, pr, proofResp, type Call } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { choiceOf, pairValue, selectionOf } from "./root-fixture.ts";
 import { BODY, P as P_BYTES, PIN } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import {
-  basisHex, E_PAIR, EMPTY_RECORD, entry, L, O_EMPTY, PUBLISHED, Q_ARG, R_PIN, S_K_SPEC, S_PUBLISHED, S_SPEC, U_PIN, DIRECT_PROGRAM,
-  P_PUBLISHED, PK_PUBLISHED, inspectedSpec, type BasisSpec,
+  basisHex, entry, emptyResponse, pair, responseT, standalone, PUBLISHED, Q_ARG, R_PIN, S_K_SPEC, S_PUBLISHED, S_SPEC, U_PIN, DIRECT_PROGRAM,
+  P_PUBLISHED, PK_PUBLISHED, inspectedSpec,
 } from "./basis-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1, labOf, tableOf as labTableOf } from "./handoff-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
-import { againstRunner, checkItem, E_RESP, lColumn, produce, R_PROGRAM, rInputs, site, U_PROGRAM, type Inputs } from "./produce-fixture.ts";
+import { againstRunner, checkItem, E_RESP, lColumn, produce, R_PROGRAM, rInputs, QD, entriesOf, runOf, U_PROGRAM, type Inputs } from "./produce-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §1 P
@@ -78,6 +78,16 @@ describe("§2 S: one strict covered miss with an established silence", () => {
     const k = produce(rInputs({ j: "absent" }));
     checkItem(k.r, PUBLISHED.sK.octets, PUBLISHED.sK.digest);
     assert.equal(hex(basisBytes(k.r.basis!)), clean(basisHex(S_K_SPEC)));
+  });
+  test("replacing J's established silence with a matching receipt changes only the spoke bit", () => {
+    const want = basisHex({ ...S_SPEC, requests: [entry({ issuers: [[J, true], [K, true]] })] });
+    const silent = unhex(S_PUBLISHED);
+    const speaking = unhex(want);
+    assert.deepEqual([...speaking].flatMap((v, i) => v === silent[i] ? [] : [[silent[i], v]]), [[0xf4, 0xf5]]);
+    const inputs = rInputs({ j: "speaking" });
+    const p = produce(inputs);
+    assert.equal(hex(basisBytes(checkItem(p.r, speaking.length, sha(want)))), want);
+    againstRunner(inputs, p);
   });
   test("change only the qualification under fresh coverage: only the qualification octet of the entry changes", () => {
     const one = produce(rInputs({ qualification: "01" }));
@@ -165,33 +175,20 @@ describe("a correction inside a child called twice: one table for the run, both 
   });
 });
 
-void site;
-void bs;
-void E_PAIR;
-void EMPTY_RECORD;
-void L;
-void O_EMPTY;
-void (null as unknown as BasisSpec);
-
 // ---------------------------------------------------------------------------------------------
 // Replay §2: one covered hit under K alone
-
-import { A as A_BODY, A_SPEC, header, row as handRow } from "./hand.ts";
-import { pinOf as pinOf2, store as store2, column as column2 } from "./policy-fixture.ts";
-import { declared as declared2 } from "./threshold-fixture.ts";
-import { QD as QD2 } from "./produce-fixture.ts";
 
 describe("replay §2: the covered hit H under K alone, with J observing C", () => {
   test("462 octets with the published digest; the commitment of H; o = {()}", () => {
     const H = clean(response(REF_KEY_T, HEADER_T, [handRow(refKey(a), header(a, A_SPEC))]));
-    const C = wrap(K, COVERAGE, receipt(QD2, "02", sha(H)));
-    const O = wrap(J, OBSERVATION, observation(QD2, K, "07", [sha(C)]));
+    const C = wrap(K, COVERAGE, receipt(QD, "02", sha(H)));
+    const O = wrap(J, OBSERVATION, observation(QD, K, "07", [sha(C)]));
     const table = (log: unknown[]) => {
-      const s = store2();
-      s.pins.set(QD2, () => [pinOf2(K, J, sha(O))]);
+      const s = store();
+      s.pins.set(QD, () => [pinOf(K, J, sha(O))]);
       for (const body of [C, O]) s.held.set(sha(body), () => ({ bodies: [body], proofs: [author(body)] }));
-      s.answers.set(QD2, () => ({ response: unhex(H), candidates: [typeof A_BODY === "string" ? unhex(A_BODY) : A_BODY] }));
-      return [declared2(column2("L", { source: "53", revision: "01", boundary: "50" }, s, log as Call[]))];
+      s.answers.set(QD, () => ({ response: unhex(H), candidates: [A_BODY] }));
+      return [declared(column("L", { source: "53", revision: "01", boundary: "50" }, s, log as Call[]))];
     };
     const o: Inputs = { selection: () => selectionOf(R_PROGRAM, []), args: () => [["r", pairValue(Q_ARG)]], answers: ["o"], level: "replay", table, assignments: [["s", [0]]] };
     const p = produce(o);
@@ -208,12 +205,12 @@ describe("replay §2: the covered hit H under K alone, with J observing C", () =
 // Reversed tool order in Loose: the slot order changes, the request table does not
 
 import { CASE, bindOf as connectBindOf } from "./connect-fixture.ts";
-import { argsOf as looseArgs2, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
+import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
 
 describe("reversed tool order", () => {
   test("Loose at 01 with tools (S, E): the same entry arrays, a different slot and Basis; the same Answer", () => {
     const run = (reversed: boolean) => produce({
-      selection: () => selectionOf(LOOSE, []), args: looseArgs2, answers: ["answer"], candidates: ["contributors"], level: "replay",
+      selection: () => selectionOf(LOOSE, []), args: looseArgs, answers: ["answer"], candidates: ["contributors"], level: "replay",
       table: (log) => looseTable(labFor(CASE["01"], looseUses(CASE["01"])), log as Call[]), assignments: connectBindOf(undefined, reversed),
     });
     const given = checkItem(run(false).r, 7319, "74f323b845e8a939c6f3d8e9caf06ebaa07b3dc0f55d216f56b5358c7cc71438");
@@ -225,4 +222,128 @@ describe("reversed tool order", () => {
     assert.deepEqual(v.slots.map((cs) => cs.map(([n]) => n)), [["C"], ["S", "E"]]);
     assert.notEqual(hex(basisBytes(given)), hex(basisBytes(reversed)));
   });
+});
+
+// Basis §3 and §7. Exercise the writer with signed replies in the same cases
+// where the standalone reader has to preserve every proof and order whole keys.
+import { linkEntry } from "../src/produce.ts";
+
+const atL = { source: "53", revision: "01", boundary: "50" };
+const spoke = [[K, true]] as const;
+
+test("one proof key carries both P and P2 signed by K, even with reversed delivery", () => {
+  const rows = proofResp([pr(a, P, K), pr(a, P2, K)]);
+  assert.equal(sha(rows), "214cdf183ba2c8b7b34946b913297c8c3871c509308cd7d81d56086d8ddecba2");
+  const type = responseT(REF_KEY_T, PROOF_T);
+  const body = program({
+    params: [decl.param("r", "relation", I_T)], slots: [decl.slot("s")],
+    instructions: [decl.ins("both", I_.read("s", "proof", opd("r")))],
+    outputs: [decl.out("proofs", type, opd("both", "rows"))],
+  });
+  const data = ar(pr(a, P, K), pr(a, P2, K));
+  const want = basisHex({
+    ...S_SPEC, pin: sha(body),
+    requests: [entry({ index: "proof", qualification: "01", issuers: spoke, response: pair(type, data) })],
+    outputs: pair(rec(["proofs", type]), ar(data)),
+  });
+  const inputs: Inputs = {
+    selection: () => selectionOf(body, []), args: () => [["r", pairValue(Q_ARG)]],
+    answers: ["proofs"], assignments: [["s", [0]]],
+    table: (log) => {
+      const s = store();
+      offer(s, lab("proof", REF_KEY_T, refKey(a)), rows, [unhex(P2), A_BODY, unhex(P)]);
+      return [declared(column("L", atL, s, log as Call[]))];
+    },
+  };
+  const p = produce(inputs);
+  assert.equal(hex(basisBytes(checkItem(p.r, want.length / 2, sha(want)))), want);
+  againstRunner(inputs, p);
+});
+
+test("two incoming schemas under long names, with z before aa in the table but aa before z in the request stream", () => {
+  const t = INCOMING_T.t;
+  const rt = INCOMING_T.rt;
+  const typed = (text: string) => ar(tg.text(text));
+  const constrained = ar(tx("r"), tg.text("z"));
+  const narrow = pair(ar("0d", rt), ar(constrained));
+  const broad = pair(ar("0d", t), ar(typed("aa"), typed("z")));
+  const body = program({
+    params: [decl.param("r", "relation", ar("0d", rt)), decl.param("t", "relation", ar("0d", t))],
+    slots: [decl.slot("s")],
+    instructions: [decl.ins("x", I_.read("s", "incoming", opd("r"))), decl.ins("y", I_.read("s", "incoming", opd("t")))],
+    outputs: [decl.out("xout", responseT(rt, POINTER_T), opd("x", "rows")), decl.out("yout", responseT(t, POINTER_T), opd("y", "rows"))],
+  });
+  const outputs = pair(rec(["xout", responseT(rt, POINTER_T)], ["yout", responseT(t, POINTER_T)]), ar("80", "80"));
+  // The shorter schema sorts first. Each name pair differs only after the prefix.
+  for (const width of [0, 512, 16_400]) {
+    const prefix = "p".repeat(width);
+    const names = [prefix + "aa", prefix + "z"];
+    const keys = [[t, typed("z")], [t, typed("aa")], [rt, constrained]] as const;
+    const want = basisHex({
+      ...S_SPEC, pin: sha(body), args: [[0, narrow], [1, broad]], outputs,
+      slots: [[...names].reverse().map((name) => [name, "53", "50", []] as const)],
+      requests: names.flatMap((name) => keys.map(([kt, key]) => entry({
+        name, index: "incoming", key: pair(kt, key), issuers: spoke, qualification: "01", response: emptyResponse(kt, POINTER_T),
+      }))),
+    });
+    const inputs: Inputs = {
+      selection: () => selectionOf(body, []), args: () => [["r", pairValue(narrow)], ["t", pairValue(broad)]],
+      answers: ["yout", "xout"], assignments: [["s", [1, 0]]],
+      table: (log) => names.map((name) => {
+        const s = store();
+        for (const [kt, key] of keys) offer(s, lab("incoming", kt, key), standalone(emptyResponse(kt, POINTER_T)), []);
+        return declared(column(name, atL, s, log as Call[]));
+      }),
+    };
+    const p = produce(inputs);
+    assert.equal(hex(basisBytes(checkItem(p.r, want.length / 2, sha(want)))), want);
+    assert.deepEqual(keys.flatMap((_, i) => [linkEntry(p.r.links!, i), linkEntry(p.r.links!, i + 3)]), [5, 4, 3, 2, 1, 0]);
+    assert.equal(p.meter.nameOctets, 2 * width + 3);
+    assert.ok(p.meter.tripleOctets <= 3 * (p.meter.keyOctets + 3 * p.meter.nameOctets + 6 * 8));
+    againstRunner(inputs, p);
+  }
+});
+
+test("a correction that tests a source pointer includes the full pointers answer and its source use", () => {
+  const predicate = RX.bin("eq", RX.field(RX.field(RX.row, "p"), "role"), RX.text("negates"));
+  const rule = ruleOf([[RX.pointer(predicate), "suppress"]], "ignore");
+  const body = program({
+    params: [decl.param("d", "relation", I_T), decl.param("roles", "relation", ROLES_T)],
+    slots: [decl.slot("s")],
+    instructions: [decl.ins("c", correctOp(opd("d"), "s", opd("roles"), "s", "s", rule))],
+    outputs: [decl.out("kept", I_T, opd("c", "survivors"))],
+  });
+  const d = pair(I_T, ar(refKey(mb)));
+  const roles = pair(ROLES_T, ar(ar(tx("negates"))));
+  const incoming = (target: string) => ar(tx("negates"), tg.ref(target));
+  const hit = pointer(null, 0, n, "negates", tg.ref(mb));
+  assert.ok(mb < n);
+  // n negates b, so b disappears. The rule reads pointers(n) before exploring incoming(n).
+  const queries = [
+    ["incoming", INCOMING_T.rt, incoming(mb), ar(handRow(incoming(mb), hit)), [N]],
+    ["incoming", INCOMING_T.rt, incoming(n), "80", []],
+    ["pointers", REF_KEY_T, refKey(n), ar(handRow(refKey(n), hit)), [N]],
+  ] as const;
+  const want = basisHex({
+    ...S_SPEC, pin: sha(body), args: [[0, d], [1, roles]], outputs: pair(rec(["kept", I_T]), ar("80")),
+    requests: queries.map(([index, kt, key, rows]) => entry({
+      index, key: pair(kt, key), issuers: spoke, qualification: "01", response: pair(responseT(kt, POINTER_T), rows),
+    })),
+  });
+  const inputs: Inputs = {
+    selection: () => selectionOf(body, []), args: () => [["d", pairValue(d)], ["roles", pairValue(roles)]],
+    answers: ["kept"], assignments: [["s", [0]]],
+    table: (log) => {
+      const s = store();
+      for (const [index, kt, key, rows, bodies] of queries) {
+        offer(s, lab(index, kt, key), standalone(pair(responseT(kt, POINTER_T), rows)), bodies);
+      }
+      return [declared(column("L", atL, s, log as Call[]))];
+    },
+  };
+  const p = produce(inputs);
+  assert.equal(hex(basisBytes(checkItem(p.r, want.length / 2, sha(want)))), want);
+  assert.equal(linkEntry(p.r.links!, 2), 1);
+  assert.deepEqual(entriesOf(runOf(p.r))[1]!.uses, ["0 source 0"]);
+  againstRunner(inputs, p);
 });
