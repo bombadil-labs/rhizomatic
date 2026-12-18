@@ -7214,3 +7214,51 @@ levels land.
   diagnostics, empty traces and small test limits. Astra
   independently encoded the nine additional result cases
   in §18 and matched Fable's lengths and digests.
+
+## 4.8 · Calls entered during one authorized run · landed
+
+[PR #347](https://github.com/bombadil-labs/rhizomatic/pull/347)
+landed as `eb646bcd` on `b5b81cc0`. Its tree matches the reviewed
+head `137efcfc`. Fourteen files changed, all under the private
+TypeScript source and tests. [The brief](4-8-calls.md) is history.
+
+- Opus 5.5 built `4c3e8394`. The execution decision covers
+  recording. A denied binding gives no trace. A later refusal
+  preserves the root and entered calls in a separate local
+  diagnostic. Basis and Replay requests still expose at most
+  Candidates. The 216 Pair cases pass in both answer orders.
+  All 38 named faults were caught, three by internal invariants.
+  The [PR](https://github.com/bombadil-labs/rhizomatic/pull/347)
+  records the approximations.
+- Astra reproduced two ways to bypass the public entry through
+  internal imports. A caller could get the root writer before
+  authorization or intercept child arguments and change the
+  run. The integration commit guards both continuations and
+  checks invalid positions even on a refused run. Six further
+  disposable faults failed their named tests.
+- On each Node version Astra's separate encoder and walk of
+  120 generated graphs matched 480 successes, 480 denials and
+  480 stops one octet short. The successes contained 2,519
+  entries in 306,989 octets, 221 at ordinals of at least 24.
+  Another 432 signed Pair runs using the test delivery helpers
+  gave 272 successes, 160 refusals, 896 entries and 480 requests.
+  All 432 lowered stops matched the expected prefixes too.
+- Fable 5.2 independently recommended merge on both commits
+  with no required changes. Fable reproduced the 216 cases,
+  compared 108 against the earlier runner and caught 20 further
+  faults. Fable and Opus share a model family. The guard adds
+  a module cycle. Each of nine modules loaded first on both
+  Node versions. Keep the guard out of top-level initialization.
+- Typecheck, 4,314 tests and the unchanged 101 claims passed on
+  Node 24.0.0 and 24.14.0. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50263790226)
+  passed on the head. Expensive cases used lowered ceilings.
+  Peak memory at the defaults remains unmeasured.
+
+**What changes next.** The local trace can distinguish failure
+before a call from failure inside it. Neither supplies a Basis.
+Even on success a trace has information a recipient need never
+receive. Start with what the recipient can recover from one
+Basis item. Then produce it from the same authorized execution,
+check the calculation given its stated inputs and use Replay
+to check those inputs against evidence. Keep permission for
+local call recording separate from disclosure.

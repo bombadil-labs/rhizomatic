@@ -1,6 +1,6 @@
 # 4.8 · What did the child actually receive?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #347](https://github.com/bombadil-labs/rhizomatic/pull/347) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 How can Echo return the same answer after receiving different
