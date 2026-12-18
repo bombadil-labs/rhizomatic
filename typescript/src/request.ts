@@ -890,6 +890,12 @@ export function prefixItems(prefix: ColumnPrefix): { readonly source: Uint8Array
   };
 }
 
+/** A fresh copy of the revision octets of a checked prefix alone (docs/alg2/4-17-retain-replay.md). */
+export function prefixRevision(prefix: ColumnPrefix): Uint8Array {
+  const p = openPrefix(prefix);
+  return p.bytes.slice(p.revision.start, p.revision.end);
+}
+
 /** Fresh copies of the coordinates and cutoffs of a checked prefix. */
 export function inspectPrefix(prefix: ColumnPrefix): {
   readonly source: Uint8Array; readonly revision: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];

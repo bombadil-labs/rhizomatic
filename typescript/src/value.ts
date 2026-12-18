@@ -843,6 +843,14 @@ export function isValue(x: unknown): x is Value {
 }
 
 /**
+ * Whether a checked Value is a named record, empty or not: its type constructor only, with no
+ * copy, walk or comparison (docs/alg2/4-17-retain-replay.md). A forged value throws TypeError.
+ */
+export function isRecordValue(value: Value): boolean {
+  return open(value).type.k === RECORD;
+}
+
+/**
  * Exact type equality between a checked value and a fully expanded type (docs/alg2/3-16-requests.md).
  * A forged value throws TypeError first. The expected type is then checked and built once, under
  * the 3.1 limits and charging its nodes; an invalid one throws TypeError. The comparison stops at
