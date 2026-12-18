@@ -7161,3 +7161,44 @@ run can establish what was actually passed and distinguish
 a failed argument producer from a failure inside its child.
 Only the latter has a child identity. Neither gives a
 partial Basis.
+
+## 4.8 · What did the child actually receive? · proposed
+
+After `160d8f3e`, [the proposed brief](4-8-calls.md)
+joins root binding and execution. Record the arguments at
+entry, including those a child ignores. Require the trusted
+caller's execution decision to cover this local diagnostic
+even on refusal. The semantic refusal stays just a reason
+and site. Keep the requested level in the root. Offer at
+most Candidates in the observation until the stronger
+levels land.
+
+- Astra derived [§§16–18](../../vectors/alg2/invocations.md#16-did-echo-receive-an-empty-argument)
+  with a separate Python encoder and traversal. The five
+  program diagrams reproduce the pins. An empty second
+  argument takes 35 fewer octets. Scan returns the same
+  99-octet Answer either way. A missing body response
+  prevents Echo's entry. A missing pointer response finds
+  Inspect already entered.
+- Across 216 Pair executions there are 264 entries to Scan,
+  counting both sites. Of these, 80 fail on
+  their read. The rest enter Echo. Consequently the call
+  sequence takes 264 × 112 + 92 × (125 + 160) = 55,788
+  octets. The 240 physical answer requests include no
+  repeats within a case.
+- On Node 24.0.0 and 24.14.0, Astra checked the 216 cases
+  and six Scan and Queue cases in an export of the landed
+  code. Binding at each requested level reproduced every
+  root. Pair asked 2,376 binding decisions. A separate
+  execution with signed coverage matched the answer
+  request order, success or refusal site and all 452
+  calls. A temporary probe at recursive entry built the
+  call items from the actual values using the pair writer.
+  The invocation reader accepted each with its digest.
+  The Scan and Queue successes under repeated and queue
+  also matched the hand result bytes.
+- This probe used the Candidates runner for the execution
+  part of Basis and Replay cases. It used the independently
+  bound root for the first parent digest. It did not check
+  a single continuous authorization, emission under limits
+  or inspection after failure. Those are build obligations.

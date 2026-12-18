@@ -680,3 +680,179 @@ The 296,880 octets have SHA-256
 All 2,080 proposed items, including the 480 with impossible
 designations, pass the standalone check. The program gives
 the ordinals their meaning.
+
+## 16. Did Echo receive an empty argument?
+
+Fix the examples of [§3](#3-when-a-child-identity-exists) to
+these bytes. Take only x from [programs §§2–3](programs.md).
+Use the assertion by [K](proofs.md) with authored time and
+both validity bounds null and one pointer
+`["published",[0,true],null]`. Its Ref is x. Give keys the
+one row (x).
+
+Use [11 §§1–3](../../spec/alg2/11-program-bytes.md). Below,
+each named program gives the last five arrays in order.
+Import(name, X) stands for [name, pin of X, interface of X],
+using X's declarations in their original order. Use these
+abbreviations throughout §§16–18.
+
+    T = [13,[14,[["ref",6]]]]
+    Kp = [["keys","relation",T]]
+    A = [["keys","relation",["keys"]]]
+    S = [["catalog","indexed"]]
+    V = ["field",["row"],"value"]
+    Project(n) = ["project",[n,"rows"],["record",[["ref",["field",V,"ref"]]]]]
+    B = ["body",["read","catalog","body",["keys"]]]
+    R = ["seen",Project("body")]
+    M = ["and",["eq",["field",V,"role"],["literal",[2,"published"]]],
+               ["eq",["field",V,"target"],["literal",[10,[0,true]]]]]
+
+    Echo
+      [["first","relation",T],["second","relation",T]]
+      []
+      []
+      []
+      [["kept",T,["first"]]]
+
+    Scan
+      Kp
+      S
+      [Import("echo",Echo)]
+      [B,R,["c",["call","echo",[["first","relation",["keys"]],
+                                 ["second","relation",["seen","rows"]]],[],["kept"]]]]
+      [["original",T,["keys"]],["repeated",T,["c","kept"]]]
+
+    Inspect
+      Kp
+      S
+      []
+      [B,R,["pointers",["read","catalog","pointers",["seen","rows"]]],
+       ["kept",["where",["pointers","rows"],M]],["marks",Project("kept")]]
+      [["present",T,["seen","rows"]],["marked",T,["marks","rows"]]]
+
+    Queue
+      Kp
+      [["evidence","indexed"]]
+      [Import("inspect",Inspect)]
+      [["c",["call","inspect",A,[["catalog","evidence"]],["present","marked"]]]]
+      [["queue",T,["c","present"]]]
+
+Use direct supply throughout, no candidates, Answer, history,
+batch false and no restrictions. Bind the one slot to C,
+`["C",h'43',h'01',[],[h'54',h'01']]`. Establish permission and
+supply signed coverage for all requests except where withheld.
+Use one of three deliveries for body(x).
+
+| State | Revision in hex | Delivery |
+|---|---|---|
+| 0 | 02 | Withhold the response for x |
+| 1 | 01 | Empty store, completed miss |
+| 2 | 02 | The store contains x, return its header |
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Assertion of x | 86 | `5b5e06856d72930334cb15cb350769c43eceb1fbd0caf3cedae6b3e13c790ddc` |
+| Echo | 115 | `b0f8890eeaa9a4ca2630df4304190ca969bfacc767d447a730778c1b38a75ea2` |
+| Scan | 423 | `36309565ab1993c43672182b35be818179a01fcf8edca1b5a60d18fe263a058f` |
+| Inspect | 493 | `64e0b07ecc0988450cb9533cb4f01932de06efea13f9462a257db1e807b54e89` |
+| Queue | 312 | `d804d8fe092d33c977d56d22626fd574c21b7b1fa008c470146f6dd70efaf99c` |
+| Scan, original alone | 146 | `76aacd80c3e14aaf95c7c5f5aa74b857d0a48850dbd883a10aa8ce81b3ea4077` |
+| Scan, repeated alone | 146 | `2e160eaa55557c6601c3d1a9d284cea0d41c9bda1e5a6e764a471c7fb8b95b83` |
+| Echo at 2, state 1 | 125 | `6799dc4a63c67b5be158832c2e367a2aaf5f0717e4a87961a728a10970b70e25` |
+| Echo at 2, state 2 | 160 | `16194ab71e5fa26fc15d4e1bd39077191c2329485ea2350cc97f9bb96ba3e6d2` |
+| Answer for repeated, either success | 99 | `c75e96c6d6182c56c75e97433e95999f8634593c691da3f0656a0f9d86a8a890` |
+| Queue, queue selected | 146 | `85d6435e87af0695552d2173f22ad522aa774febd68b797841ec4ba533007eb4` |
+| Inspect at 0 | 112 | `1dc9742d84b7b4bbb4a410fd756ca9cf00cdb6c3350e3efc0644a0c2d1e8c978` |
+| Answer for queue, state 2 | 96 | `fce2ff75359062f9a0a7f4d01d6a47ae10910a19d2e1a7db903580076c11d48c` |
+
+- Select original alone. Scan asks nothing and enters no call.
+- Select repeated alone. Scan has the same root in all three
+  states. In 0 it refuses `incomplete` at instructions[0]
+  before entering Echo. In 1 and 2 the first argument is
+  [T,[[x]]]. The second is [T,[]] in 1 and [T,[[x]]] in 2.
+  Both answers contain just (x). Both calls passed a second
+  argument even though Echo returned only the first.
+- Run Queue in 2. Supply pointers(x) and get (x). Withhold
+  just that response and get [the refusal at 0/2](result-bytes.md#2-a-refusal-inside-a-call).
+  Both executions enter Inspect with [T,[[x]]]. Instead deny
+  the key flow at 0/2. This gives `invalid-binding` there,
+  no request and no established root or child.
+- Only an authorized local diagnostic can show these entries.
+  The semantic refusal carries just the reason and site.
+
+## 17. Whose Echo was it?
+
+Give Pair two sites calling Scan. In the notation of §16
+its five arrays are
+
+    Kp
+    [["a","indexed"],["b","indexed"]]
+    [Import("scan",Scan)]
+    [["l",["call","scan",A,[["catalog","a"]],["repeated"]]],
+     ["r",["call","scan",A,[["catalog","b"]],["repeated"]]]]
+    [["left",T,["l","repeated"]],["right",T,["r","repeated"]]]
+
+Keep §16's choices. Bind a to C and b to D. D has name "D"
+and source h'44' with the same boundary, cutoffs and trust
+as C. Choose the two delivery states independently. Select
+both left and right. A path here lists call instructions.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Pair | 388 | `397470c94350e85bcf95d7ef4ef186bfbf7aa0c12170607c2345faaa7b021277` |
+| Root | 161 | `47d1080b5fbdcf3e5b2842c1642a156dd0fd5fdb0999f3168bb5b554887bbd09` |
+| Scan at [0] | 112 | `00d6a003f21c11489e21119e885f8b20af9d78104c89027403e2ebbbc1e7e106` |
+| Echo at [0,2], C in 1 | 125 | `aecae8835d83c3ebf6973e1782071cd9d2fff14297dd2a3b807151e20f1ca6ba` |
+| Echo at [0,2], C in 2 | 160 | `aa9f29dae3e4dceab8ec015982cb9464fb3c9f74d5d12a5254308cfe04a766c1` |
+| Scan at [1] | 112 | `29629b7127918f3fd30d5bcb38ce7c1d04be52fc03aa60a3199874a653e60ff7` |
+| Echo at [1,2], D in 1 | 125 | `ed654fe4d4503865dd44655f4a9bbd102d92c1321cc13a26634f05205c98c3c8` |
+| Echo at [1,2], D in 2 | 160 | `5c6a5a94b57b6bf795a205d69b2eae383200ab83b2fd012f727779ec90a32be1` |
+
+- With both bodies supplied, enter [0], [0,2], [1], [1,2]
+  in that order. Reversing the supplied answer list changes
+  nothing. The Scan items differ only at the instruction.
+  Their digests are the parent fields of the two Echo items.
+  Only that field differs between those grandchildren.
+- With C in 0, enter just [0]. Refuse `incomplete` at 0/0
+  without asking D. With C in 2 and D in 0, enter [0],
+  [0,2], [1]. Refuse at 1/0. Neither gives any output.
+- Instead bind b to C too. With C in 1 or 2, both Scan
+  reads use one store answer. All four calls still occur.
+  The changed root digest changes all four identities.
+
+## 18. Which calls did the reader enter?
+
+Enumerate Pair afresh in the following order, last choice
+varying fastest. Keep the other inputs of §17.
+
+1. Requested level answer, candidates, basis, replay.
+2. Bindings of a and b respectively (C,D), (C,C).
+3. Selected output ordinals [0], [1], [0,1].
+4. State of C from 0 to 2.
+5. State of D from 0 to 2, even when unused.
+
+Each binding asks eleven decisions. Ask for execution and
+the two root slots, then for each declared site in order
+ask for the argument flow to Scan, its slot, its body key
+flow and its argument flow to Echo. Denying the last flow
+in the right branch refuses at 1/2 even for [0] alone,
+before a request and without an identity. Keep this denial
+outside the enumeration.
+
+All 216 bindings succeed. Execution succeeds 136 times.
+Of the 80 incomplete runs, 48 stop at 0/0 and 32 at 1/0.
+There are 264 body reads and 240 answer requests. The
+24 reuses occur with both outputs selected, both slots
+bound to C and C in 1 or 2.
+
+Concatenate complete items without separators, including
+repetitions. Take one root per case. Separately take each
+case's calls in entry order, including the prefix up to
+a refusal. There are 24 distinct roots and 96 distinct call
+items. Of the 448 calls, 264 enter Scan and 184 enter Echo,
+92 with each second argument.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| All roots | 34794 | `ca7b139316e05107f08492305da5ea8849d3ae25e9d0ed44062dc930d7a15604` |
+| All entered calls | 55788 | `b4e7259cdded2347e026d382ff065bd4ba03dc0a0ac5c96e463a181f79690be2` |
