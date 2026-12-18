@@ -7911,3 +7911,53 @@ changed judgment. No new authority comes with the rows.
   007 table, which omits that row. The new §26 states both
   positions directly as Fable requested. This settles the
   review. The digests and the separate §21 case stand.
+
+## 4.14 · Recover headers and signers · landed
+
+[PR #353](https://github.com/bombadil-labs/rhizomatic/pull/353)
+landed as `4f078825` on `cf956eb3`. Its tree `19b1d98f`
+equals the reviewed head's tree. Ten private TypeScript
+files changed. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50355831840)
+passed on `a9b4344b`. The [brief](4-14-endpoints.md) is historical.
+
+- The recipient recalculates the six lab and three tool
+  examples with the routes closed. At Withdraw the archive
+  can supply the only proof row about n while answering
+  body(n) with a miss. This explains a claim conditional
+  on supplied inputs. Verification still needs the body
+  in the same component. Changing J to K in entry 17
+  makes the rule ignore the withdrawal. Two incoming
+  questions vanish. The table fails before either result
+  comparison.
+- Opus 5.5 built `74550035` and reported 34 isolated
+  faults caught. Some failed during checking or execution
+  before the intended assertion. All 184 exact tables
+  in §27 passed. For the 840 with extras the tests check
+  counts on the full table and inspect the order of uses
+  on the shortened one. A negative exposes no trace.
+- Astra added the direct path from a component row to
+  its union row and signer in `a9b4344b`. Store a miss
+  number once and count links even if a later read stops.
+  An independent encoder reproduced Check and varied its
+  proof answers across one to five components. Both Node
+  versions matched 200 items, 3,044 union rows, 3,695
+  copies and 162 misses. Eight focused faults failed
+  individual tests. The trace test missed a local miss
+  number that the inspection test caught.
+- Fable 5.2 reviewed both commits in a fresh context as
+  sole reviewer and recommended merge. Fable and Opus
+  share a model family. Fable checked four components
+  with nonadjacent signers, child offsets and 15 faults.
+  Astra and Fable each passed typecheck and 4,711 tests
+  on Node 24.0.0 and 24.14.0. All 101 claims matched
+  base stdout byte for byte. Peak heap remains unmeasured.
+
+**Next.** The authorized runner can already test a
+source's pointers. Close that gap before adding Replay.
+A source read may serve two different targets. Share the
+rows and their contributors. Judge separately. Test the
+incoming offsets with several roles and components across
+both endpoint and source reads. Compare standing vertex by
+vertex as well as through the output relations. The
+remaining forms that use earlier relations still wait
+for the return to Unit 3.
