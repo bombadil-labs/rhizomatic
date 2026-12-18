@@ -7738,3 +7738,47 @@ earlier withdrawal ineffective, and already need shared rule
 budgets and all three ports. Add endpoint and source reads
 after that. Their projections and reuse have separate costs.
 Member 52 needs endpoints, so its omission stays open.
+
+## 4.13 · Which withdrawal still acts? · proposed
+
+The [brief](4-13-incoming.md) extends the same calculation
+through incoming groups and standing. The test is whether
+a recipient can follow a withdrawal of a withdrawal and
+recover the ineffective decision even when A survives.
+Headers, proofs and extra source pointers wait.
+
+- Astra built [§§21–24](../../vectors/alg2/basis.md#21-which-withdrawal-still-acts)
+  with a separate Python encoder and a small graph model.
+  The model assigns roles to four possible edges, follows
+  admitted sources and evaluates a target once all those
+  sources have standing. Of the 512 cases, 48 with act false
+  and 135 with act true reach a cycle. The 329 successes
+  keep 688 pairs. Of those, 192 are ignored, 448 act and
+  48 admitted pairs lose their effect. An initial encoding
+  omitted the record payload array around survivors. The
+  4.9 reader caught that shape error. All figures use the
+  corrected record.
+- In a private export of `4a4f921f` on Node 24.0.0 and
+  24.14.0 both programs resolved and all 532 claims
+  decoded at their own digests, passed 4.11 and stopped
+  at the existing correction boundary. On the 530 cases
+  before §24 a separate scratch driver read the fields,
+  applied the two fixed role tests and used the landed
+  standing function. It agreed on 335 successes, 185
+  cycles, six omissions, three wrong results and one extra
+  table. This checked the fixture, without a general
+  matching evaluator or contributor links.
+- For §24 the encoder took the fourth slot and six entries
+  of member 52. The 4.10 producer using signed Withdraw
+  inputs reproduced the 1,941 octets at Basis and Replay on
+  both versions. The reduced program isolates question 17
+  without involving the original rule's endpoint checks.
+  The 1,740-octet omission must fail at the last use.
+- The existing rule entry checks supplied groups for
+  increasing integer positions and valid context and role.
+  The existing rule binder also needs every parameter.
+  Keep both contracts. A sparse conditional calculation
+  needs its own checked route to shared evaluation. In §23
+  choosing a single Pointer by position could reverse the
+  decision. Applying the earlier host checks could reject
+  the question before the reader sees either test.

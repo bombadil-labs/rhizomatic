@@ -981,6 +981,185 @@ row in v. No single body can witness both Pointers at that
 position. Chapter 14 §3 requires one Header per Ref before
 calculation and leaves the body checks of chapter 04 to
 verification against a run. This applies the row-by-row check
-of chapter 14 §3 step 1. Revisit the use of a position
-as an occurrence identity before extending the calculation
-to discovery.
+of chapter 14 §3 step 1. [Section 23](#23-what-if-two-roles-claim-the-same-position)
+applies the same distinction to correction decisions.
+
+## 21. Which withdrawal still acts?
+
+Sections 21–24 concern the [calculation on supplied rows](../../spec/alg2/14-basis.md#3-recovering-the-graph).
+Assume permission to inspect them. Use the following program,
+Review. I is Set({ref Ref}), R is Set({role Text}), and
+C and J in the program stand for the full types of causes
+and decisions in [08 §6](../../spec/alg2/08-discovery.md#6-standing-and-outputs).
+Both sets inside a cause contain scalar Refs. Use chapter 05
+field order. The five sections after the profile are
+
+    [["idle","value",0],["D","relation",I],["act","value",0],["roles","relation",R]]
+    [["u","indexed"]]
+    []
+    [["fix",["correct",["D"],"u",["roles"],"u","u",
+      [[[["and",["param","act"],["matching",["eq",["field",["field",["row"],"p"],"role"],["literal",[2,"s"]]]]],"suppress"],
+        [["matching",["eq",["field",["field",["row"],"p"],"role"],["literal",[2,"d"]]]],"dispute"]],
+       "ignore"]]]]
+    [["survivors",I,["fix","survivors"]],["causes",C,["fix","causes"]],["decisions",J,["fix","decisions"]]]
+
+The program has 478 octets and pin
+`f2eb6ea7517e54508ecf8b7421586fc54d35bc1f57e5da69010174c059b79098`.
+Supply it directly. Select survivors and designate causes
+and decisions. Give no restrictions. Use time 5 and one
+component z, source 4d and boundary 01 in hex, no cutoffs.
+Use K of [the proof cases](proofs.md) alone speaking,
+qualification 1. Keep arguments 1, 2 and 3. Use A, B and C
+as Refs of 32 copies of 0a, 0b and 0c respectively in hex.
+Give D just A, act true and roles d and s.
+
+At each reached t ask incoming for each role with target
+Ref(t) and context omitted. Supply both entries even at a
+leaf. Each digit describes one possible pair.
+
+| Pair number i | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| Source → target | B → A | C → A | C → B | B → C |
+
+0 supplies no Pointer for this pair. 1 supplies a d
+Pointer, 2 an s Pointer and 3 both. Use position 2i for
+d and 2i + 1 for s, denominator 1 and context None.
+Use exactly the reached questions. Attach the whole key
+to each matching row. Give the true results unless varied.
+A pair on an unreached target contributes nothing.
+
+In **2020** B suppresses A and C suppresses B. Only the
+latter acts. A survives. Keep empty cause sets on A and C,
+C in the suppressors of B, and both decisions. In table
+order d precedes s, then A, B, C within each role.
+The six uses visit positions 0,3 then 1,4 then 2,5.
+Compare **2000** where B stands and A drops out.
+In **3020** both tests pass on B → A. The first wins.
+With act false in **2020**, B → A is ignored, only A
+is reached and only its two entries remain.
+
+| act and digits | Octets | SHA-256 |
+|---|---:|---|
+| true 2020 | 2043 | `a757ceaa79f499c7632aa64e41a25ee1c1d57de5b94910a855e6403dcc84d498` |
+| true 2000 | 1385 | `3974b2efbfe0d0bd9c0d86689a23e301e7ecc49b43c3460d9bb543b61be21c97` |
+| true 3020 | 2160 | `5d0cf0ae5eb8db026663574048ee6e99d47816083a7540105940f4a959f8ffe2` |
+| false 2020 | 957 | `c256918153cfbf366afff875fdc25c2a7db9de73d83af60a86b57a94be826c8b` |
+
+The next changes all pass the input check and fail the
+calculation. Start afresh for each. Removing *any* one of
+the six entries in true 2020 fails at the corresponding
+use. For each wrong result change just the payload of
+that field to the empty Set. In the last row keep all six
+entries of true 2020 with the arguments and results of
+false 2020. Four entries have no use.
+
+| Change | Octets | SHA-256 |
+|---|---:|---|
+| Remove just the d miss at C | 1848 | `08a99bd76d19c9849608464d8ba77ae4fcd250f168b0e85ea7e60a0e8b4e3af9` |
+| Empty survivors | 2008 | `3d4e48591d60461c81c11644fe56b1d6f70af9bdafd4ea509c1e428a742e80af` |
+| Empty causes | 1898 | `dadd5a9db09feec614cc7693955c452c48dcb3497e6480b3733b79a2c2ab05dd` |
+| Empty decisions | 1885 | `c90b8e2b8cf670722104d58a802c6b98d65af59d62be6421fc7f8cc2c2161c61` |
+| Four extra entries | 1854 | `adeec81b3cb33ceac6b215e574b806e06256e6e6ea9bd1d77ceb18ee9d464fea` |
+
+## 22. Which cycles are reached?
+
+Enumerate §21 in order, act false then true, and within
+each from 0000 through 3333 in base four. A dispute reaches
+its source too. Visit each Ref once and keep back edges.
+On a reached admitted cycle supply the complete reached
+table and give all three result fields empty Sets. This
+claims a success that no calculation can give. Otherwise
+supply the true results. Concatenate whole items in
+enumeration order, keeping repeats.
+
+| Claims | Count | Octets | SHA-256 |
+|---|---:|---:|---|
+| All passing the input check | 512 | 972374 | `3250ba98436a72a588d89ef744f58bef5b65137e1b96609e52c70a63b36257d3` |
+| Passing the calculation | 329 | 597413 | `68b69276a7e38225e49bcea8594cbf522ee2394d40e7c1687c7ca547adb376fc` |
+
+Only B and C can form a cycle. At least one admitted edge
+to A and both admitted cross edges are necessary and
+sufficient. With act false two digits admit for each pair,
+giving (16 − 4) × 2 × 2 = 48 failures. With act true three
+admit, giving (16 − 1) × 3 × 3 = 135. False 1011 already
+fails on disputes alone. Its 1,822 octets have digest
+`b7d736d67bdc0519bc5f06889b5ff4703cb05310c643e3c2a50c852936707b39`.
+
+Over the 329 successes visit 739 Refs and use 1,478
+entries, 738 of them empty. The 896 Pointer rows give
+688 pairs, 192 ignored and 448 effective. A survives 261
+times. Count pairs even when the source has already been
+reached through another pair.
+
+For separate controls keep act true and use either zero
+role rows or one row. With one row supply just one Pointer
+from A to Ref(A) at position zero, matching that role,
+context None. Use the cycle convention above. The empty
+Text gives an ignored self-loop even though no author can
+supply this role. With zero roles there is no entry and
+no decision. Both cases keep A and its empty cause sets.
+
+| Roles | Calculation | Octets | SHA-256 |
+|---|---|---:|---|
+| No rows | Pass | 367 | `03e5f15a53a84ed24ea3222a56751df55d032abf26dfaca6c20b32b6d38ce4b2` |
+| Empty Text | Pass | 755 | `9b52b70a4a537e56d52268921e8ef21e18ad2dd9224435df451aee1c0b3505b3` |
+| d | Fail | 610 | `ee08a7a0e78857134e4a5421acc29c6eba0944b14422c8ed6cca4051cb6798f2` |
+| s | Fail | 610 | `b268152d90a6b673742c759e2d906c1452471e36f748885c49b07c65585ca252` |
+
+## 23. What if two roles claim the same position?
+
+Use §21 with u = (z,aa), both with z's coordinates.
+Keep d and s. At A supply a d Pointer in **both** components
+and an s Pointer in aa alone. Both claim B at position zero,
+target Ref(A), context None. Supply all four completed
+misses at B. There are eight entries. In table order use
+aa then z and within each d at A,B then s at A,B. The
+uses in traversal order are 4,0,6,2 then 5,1,7,3.
+
+The two copies of d give one matching row with both
+contributors. The s row still counts. Under 08 §§3–4
+each returned Pointer participates. The pair B → A is
+judged once and both tests pass. B stands and suppresses
+A. With act false the second test wins, B disputes A and
+A survives. Each variation below starts from the first row.
+All four claims pass both checks.
+
+| Change | Octets | SHA-256 |
+|---|---:|---|
+| As given | 2412 | `7411eb2626f4b1b915abe08bcf7df983dbd0d626f314a3cccc8a93db8469ed74` |
+| Supply s in z too | 2529 | `25569dfc572a79917563414afe436b171d5d7fcec5167c7b0d3625c692ce87bb` |
+| Set act false and give the dispute results | 2446 | `099caf7a009548cf4824b13887645a074d9007f28030a0cc733bc1593da6d822` |
+| Give every Pointer position −1/2 and context Some("") | 2415 | `d8f0fa41ea725a3ea17d5a79a4c6c0757cb89e81661c681b3715808d8f78ec99` |
+
+A single authored position cannot bear both roles. The
+last case also has no possible authored position or context.
+Keep the full rows as in [§20](#20-could-these-rows-come-from-one-body).
+The calculation establishes neither a body nor an occurrence
+in a particular store. Checking the evidence can still fail.
+
+## 24. Which archive miss finishes the search?
+
+Return to [member 52](#6-which-empty-answer-would-be-missing).
+In Review replace just the literal "s" by "negates".
+This gives 484 program octets and pin
+`57a8487db852f9e744f3afde22cdfa4ab4535ca0483b59d748456b69d5989694`.
+Keep the selections of §21. Use history, D with b and a,
+act true, just the role negates and u equal to member
+52's fourth slot (M,A). Copy entries 2,3,4,10,11,12
+unchanged in that order. No endpoint fields enter this rule.
+
+Visit b, a, n. Table positions 3,0 then 4,1 then 5,2
+supply the six uses. Only M at b has a row. It gives
+the effective suppression n → b. Keep a as sole survivor
+and both empty cause sets on a and n. Only b has a cause,
+its suppressor n.
+
+| Table | Calculation | Octets | SHA-256 |
+|---|---|---:|---|
+| Six entries | Pass | 1941 | `1268366bb05fa60951cdf8c4360e7f1340150f2d68b35885fc21d66d61f4c9dd` |
+| Drop position 2 and keep the results | Fail | 1740 | `7c9220b5d2e76e7e378f2b6158c5ec8417835aa4322bdff8eab88505d5db9dc2` |
+
+Both pass the prerequisites. Position 2 here is position 4
+in member 52, question 17 in the lab. Reuse of the identical
+empty response from M cannot answer for A. The original
+program One also needs endpoint headers and proofs.
