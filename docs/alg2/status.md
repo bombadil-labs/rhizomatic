@@ -6478,3 +6478,46 @@ to the two inputs. Treating a valid encoding as a verified report
 would miss a substituted witness. Keep the exit examples and
 return to the remaining forms after these checks, with Basis
 and Replay for the examples first.
+
+## 4.2 · Proposed result bytes
+
+[Brief](4-2-result-bytes.md) and [recipient cases](../../vectors/alg2/result-bytes.md#6-which-contributors-travel)
+after the roadmap change at `e7df9306`. Astra worked from
+[chapter 12](../../spec/alg2/12-result-bytes.md), the typed
+schemas in the programs and the published rows and Refs.
+
+- A separate Python encoder rebuilt the five successes of
+  handoff §3 and the refusal at 24. Start and Two at Withdraw
+  matched the two supplied binary items byte for byte. The
+  two tool results at count three share a 131-octet Answer
+  but differ at Candidates, both 512 octets. At zero, sending
+  the empty contributors field takes 101 more octets than
+  designating nothing. Trace at Restore carries the ineffective
+  withdrawal and the effective one. Its candidate labels sort
+  as causes, decisions, signed.
+- In a disposable export of `6ac7eae1` Astra joined 4.1 fields
+  into record pairs using the existing typed codec. The complete
+  items agreed with the independent bytes on Node 24.0.0 and
+  24.14.0. Each version ran One, Two and Trace at all three
+  snapshots and the three tool cases with and without designation
+  in both tool orders. Each pair decoded and encoded again
+  unchanged. The four direct outputs in §7 also agreed.
+- At each version Inspect and the two-call parent reproduced
+  [both refusal contrasts](../../vectors/alg2/result-bytes.md#8-which-declaration-refused).
+  The local comparisons distinguished each pair at both levels.
+  The existing restricted reader kept the ordinal 2⁶⁴ + 3 exact.
+  Keep this precision when receiving results. The local program
+  limit cannot decide what another reader may have reported.
+- A record of two fields with one tuple of one List(Bool) each
+  needs nine type nodes. The payload adds seven containers and
+  the elements of both lists. Two lengths of 32,760 therefore
+  fit exactly. Adding one Bool stopped the pair decoder. The
+  fields fit separately. Wrapping an empty set of tuples whose
+  field nests Bool under 124 lists reached 128 levels including
+  the outer record. One more list stopped on both versions.
+
+This exercise checked composition and the landed pair reader.
+It did not build the result decoder or measure peak heap.
+The adapter could copy a large relation before it learned the
+size of the enclosing result. Require sizing first in the build.
+The roadmap revision and 4.2 await independent agreement.

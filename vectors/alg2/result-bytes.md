@@ -176,3 +176,107 @@ with no other change.
 | Change the removed witness J to K in §3, leaving both sides intact | Decodes, verification fails |
 | Swap the two digests in §3 without changing the claimed loss | Decodes, verification fails |
 | Supply a different unit on both sides of the report while the verifier expects "label" | Decodes, verification fails against the intended alignment |
+
+## 6. Which contributors travel?
+
+Use [Connect at 05 and Loose at 01](observations.md#8-same-answer-and-count-different-tool-records).
+Select answer. Designate contributors unless stated otherwise.
+Encode each relation inside its named record. Each result below
+includes the domain, generation, profile and form.
+
+The two Answer items are byte-identical. In the Candidates items
+the outputs pair still agrees. Of the three contributor rows, the
+last is unchanged. The first two now name (m,b) and (m,e) in
+place of (m,e) and (p,e). A recipient sees the change of records.
+Checking why b entered requires more evidence.
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Either Answer | 131 | `bd891b6d247bd1e531a12883fa7fb683bc27b4dfae2fdebee2d7aa31c1510ee9` |
+| Connect Candidates | 512 | `abf698199da827adfd83b5a4839d2c8e050a0d60bccd606f4323ecaef463b211` |
+| Loose Candidates | 512 | `45bb166e600d672457a3981383c10b80a01d9114960590389e0378263828e043` |
+| Either Candidates, no designation | 140 | `1efb334d82b87e2c9a26d505c38d2ef947e5877d1406f8387fc5c75d2c4f4c2f` |
+| Loose, withhold either I(b), incomplete at instructions[37] | 66 | `b40ed8e539204ba5f81b2f6bd4be7b72731ec3ea2ef6c73c4ff99a4e3e69de10` |
+
+Repeat with [Connect at 03](two-tools.md#2-follow-the-positions).
+One answer row reports zero contributions. The designated
+contributors field has its entire schema and zero rows. Remove
+the designation and the record itself has no fields. Projecting
+either Candidates item gives the same Answer.
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 120 | `7543d5ea0516562e24d280dcc8722a7ff0b4bb5c50b8a3fb6113b8c09e8f6c3e` |
+| Candidates with contributors | 230 | `4d774ec651c9bc3a6f50e7ffdd613926be7a00716ca83494adca59b28e7d6e8b` |
+| Candidates without contributors | 129 | `77775b0df9500e89873702c62f2678d012aaddf4f232c5926e4887ef706742c2` |
+
+Use [One and Two](handoff.md#3-what-changed) at all three snapshots.
+The five successful result items and the refusal there apply.
+Start and Restore give the same Candidates bytes. Now use
+[Trace](program-bytes.md#select-an-explanation). Select survivors
+and designate decisions, signed and causes. The declaration order
+of these candidates is signed, causes, decisions. The wire order is
+causes, decisions, signed. The survivor rows again agree at Start
+and Restore. The candidate record now distinguishes them.
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Trace Candidates at Start | 421 | `8fd3b83439cef3ece700f87ac91a4e97601c509315a8b3b2ab5ecd0e560a891d` |
+| Trace Candidates at Withdraw | 536 | `b098b523bf17b3dc15f98e94fcbf0665c66e116c6d01c75d7736a6ba9d1ef37b` |
+| Trace Candidates at Restore | 687 | `b56bccdfa085be8e35c712c969f6f1701713b071a2cc260b488a513698605289` |
+
+## 7. Which order survives?
+
+Give a program four relation parameters of type Set({ok Bool}).
+Export each directly. Use the following output labels in declaration
+order. Each U+ expression stands for one scalar. Select all four in
+reverse order. The table gives the ok values in each relation.
+
+| Label | Rows |
+|---|---|
+| U+10000 | false, true |
+| z | true |
+| U+E000 | none |
+| aa | false |
+
+The Answer fields travel in order aa, z, U+E000, U+10000.
+Put their payloads in that order too. Shorter encoded strings
+first would move z ahead of aa. UTF-16 order would reverse the
+last two. Either change to the received schema gives
+`invalid-result`, even with matching payload changes.
+Exchanging only the payloads of aa and z gives a different,
+well-formed answer. This check cannot tell which input was used.
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Four fields | 112 | `9f64df20444e76e90f9e73716db89bc2fdd15c13bd14522f10bd922b894933dd` |
+
+## 8. Which declaration refused?
+
+Start with §2. Add an identical second call of Inspect and export
+its present port under a new label. Select only that label with
+the same missing pointers response. The call still selects both
+ports. The length and last step of the site remain unchanged.
+Only the call ordinal changes. Compare the two refusals at
+either level. They differ.
+
+Next compare two `invalid-binding` refusals at ordinal zero.
+Omit the first parameter in one run. In the other supply it
+and deny the key flow at instruction zero. Use Inspect itself
+with present selected and catalog supplied. Only the
+section changes. These two refusals differ too.
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| incomplete at instructions[1]/instructions[2] | 80 | `e727ea2c8af8f60dedadb11295b0b207f7de532ea4a0cb40125b71efb31b8ea3` |
+| invalid-binding at parameters[0] | 68 | `e71c310f1848a69f5d6d0e4f18e477a547f435c3955c4773f86a160baebfab06` |
+| invalid-binding at instructions[0] | 70 | `2c7acf6d3b08f5363e27b6293af35bf60e9dc6b18b2e7c564a31829a5d776f64` |
+| unsupported at imports[0] | 61 | `73d0f7518ee814e0ce68566a616de3c2a87d2dcc44b461d8926bbb23e8e35ec1` |
+| incomplete at instructions[18446744073709551619] | 75 | `2df3f8875b41b76e22a066eca821d01881f6a5252646930759a95f8a9c161110` |
+
+The last two rows test representation alone. An unsupported
+import is a result under preview.1. Changing the outer profile
+to an unknown one gives the decoder error `unsupported` with
+no result. The last ordinal is 2⁶⁴ + 3. Its spelling ends in
+`c2 49 01 00 00 00 00 00 00 00 03`. It differs from 2⁶⁴ + 2.
+No program of that size is supplied or needed.
