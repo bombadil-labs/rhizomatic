@@ -313,17 +313,18 @@ Loam stays on its existing dependency until its own adoption decision.
 
 1. Astra owns this roadmap, the next slice and merge decisions. Myk sets
    direction and decides consequential scope changes and irreversible
-   actions. Fable 5.2 challenges the plan and each unit. For each slice
+   actions. Opus 5.5 normally reviews the plan and each unit. For each slice
    Astra writes one brief covering behavior, examples, refusals, costs,
-   scope and the exit test. Fable explicitly agrees before work starts.
-   When the plan or unit changes, get its agreement too. A single review
-   can give separate decisions. Gemini 4 Neon is an occasional fallback
-   when Fable is unavailable.
+   scope and the exit test. Require explicit design agreement before work starts.
+   When the plan or unit changes, get a decision on that too. A single review
+   can give separate decisions. Reserve Fable 5.2 for particularly
+   challenging reviews. Gemini 4 Neon remains an occasional fallback.
+   Use a fresh context for each review, separate from the builder.
 2. Opus 5.5 implements that slice on a separate branch from the agreed
    `alg2` revision. Shared vectors precede or accompany code. A disagreement
    goes back to the contract. Never derive expectations from a witness.
 3. Astra checks the PR against the brief and tests its failure cases.
-   A fresh Fable review challenges the pinned head. Resolve findings,
+   A fresh reviewer, normally Opus 5.5, challenges the pinned head. Resolve findings,
    review changed heads and merge only with independent agreement and green
    applicable checks. Use one independent reviewer per round.
 4. **After merge, before writing the next brief**, record what landed,

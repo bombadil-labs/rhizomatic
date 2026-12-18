@@ -1,12 +1,14 @@
-## Owner's directions for the alg2 branch · 15 December 2026
+## Owner's directions for the alg2 branch · 18 December 2026
 
 Read [ALG2.md](ALG2.md) first. Myk assigned this rewrite to Astra.
-Astra owns direction, packets, review and merge. Fable 5.2 challenges the plan, each unit and the next slice.
-When Fable is unavailable, Myk permits occasional focused reviews by Gemini 4 Neon.
+Astra owns direction, packets, review and merge. Opus 5.5 normally challenges the plan, each unit,
+the next slice and the PR. Reserve Fable 5.2 for particularly challenging reviews.
+Use a fresh context for each review, separate from implementation. Myk permits occasional
+focused reviews by Gemini 4 Neon when the chosen reviewer is unavailable.
 Use one reviewer per review round and record who reviewed the pinned revision.
 **Iterative build.** Myk authorized one slice at a time. Only the current brief linked from ALG2.md sets build scope.
 Start with [the specification index](spec/alg2/README.md). Keep the merged corrections witness provisional.
-Opus 5.5 implements only the next agreed slice. Require Fable’s agreement first, then fresh independent
+Opus 5.5 implements only the next agreed slice. Require design agreement first, then fresh independent
 review and green checks before merge. Record lessons and revise the roadmap before specifying another slice.
 Archive removal requires separate inventory and review.
 Build TypeScript first. Rust follows the shareable preview from an isolated spec and vector export.
