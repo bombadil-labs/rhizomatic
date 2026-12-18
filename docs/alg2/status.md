@@ -6479,7 +6479,7 @@ would miss a substituted witness. Keep the exit examples and
 return to the remaining forms after these checks, with Basis
 and Replay for the examples first.
 
-## 4.2 · Proposed result bytes
+## 4.2 · Design and agreement on result bytes
 
 [Brief](4-2-result-bytes.md) and [recipient cases](../../vectors/alg2/result-bytes.md#6-which-contributors-travel)
 after the roadmap change at `e7df9306`. Astra worked from
@@ -6520,4 +6520,34 @@ This exercise checked composition and the landed pair reader.
 It did not build the result decoder or measure peak heap.
 The adapter could copy a large relation before it learned the
 size of the enclosing result. Require sizing first in the build.
-The roadmap revision and 4.2 await independent agreement.
+
+**Agreement.** Fable 5.2 reviewed `43e5c414`, including
+`e7df9306`, against `6ac7eae1` in fresh context. Fable agreed
+on the roadmap and landing record. Agreement on Unit 4 and
+4.2 required the changes below. Fable said adopting them
+sufficed without another round. Astra adopted all three.
+
+- Align the Unit 3 row and its return point with Unit 4.
+  Compare support and check reports first. Cover the two exit
+  examples through Basis and Replay before returning to the
+  remaining language forms.
+- Test ordinary unsigned integers above 2⁵³ as well as the
+  bignum path. A decoder could round the first while handling
+  the second correctly. Astra rebuilt the 73-octet result at
+  2⁵³ + 1, its neighbor and both sides of the 2⁶⁴ transition.
+- Apply the shape limits after generation and profile. A
+  well-framed generation 3 result within the octet allowance
+  with 1,025 site steps still gives `unsupported`.
+
+Fable independently reproduced the result sizes and digests
+from the contract without running the witness. Astra also
+rebuilt the two projected Trace answers directly from the
+mapping Refs. The 135 octets at Start recur at Restore.
+Withdraw gives 100. The brief distinguishes a malformed
+embedded pair from an error in the outer framing.
+
+**Local limit.** Two 40,000-node relations can each fit locally
+yet exceed the limit of one enclosing pair, even when the two
+labels share a value. The observation survives that stop.
+The wire contract sets no such node limit. Only 4.2 is agreed
+for implementation.

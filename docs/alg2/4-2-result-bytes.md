@@ -1,6 +1,6 @@
 # 4.2 · What did the recipient actually receive?
 
-**Proposed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
 One private TypeScript PR by Opus 5.5. A colleague has two
 131-octet answers. Can the colleague tell whether b contributed?
 What additional disclosure settles that? Why can two readers
@@ -60,7 +60,8 @@ Keep [4.1](4-1-observed-outputs.md) intact.
 
 1. Check the host arguments first. Use the true extent of each
    Uint8Array or Buffer. An expected digest, if supplied, must
-   have exactly 32 octets. Check the input extent before copying.
+   have exactly 32 octets. Any other length throws TypeError.
+   Check the input extent before copying.
    Own the result independently of both views, even with shared
    storage. Frame, decode, hash and retain the same snapshot.
    Reject forged or proxied handles, invalid meters, detached
@@ -74,14 +75,17 @@ Keep [4.1](4-1-observed-outputs.md) intact.
    representation, including a mismatch. No hashing before
    the form and both records or the refusal have passed.
    A decoding error returns only the error, never a result,
-   digest or local semantic refusal.
+   digest or local semantic refusal. A pair fault after framing
+   gives `invalid-result`. Keep the four decoder errors above.
 3. Implement the entire reason and path table of 12 §1, including
    reasons outside the current runner. Check every prefix step
    and the final section, root eligibility, exact step arity and
    nonnegative integer ordinals. Keep arbitrary ordinals exact,
    including bignums. Do no declaration lookup. An unknown
    profile on the envelope and an encoded `unsupported` refusal
-   are different outcomes.
+   are different outcomes. Check the same site table when
+   encoding a local refusal. A violation there is a witness
+   defect. Throw and emit no bytes.
 
 ## Bound work before materializing the output
 
@@ -97,9 +101,13 @@ Keep [4.1](4-1-observed-outputs.md) intact.
 - Excess throws ExecutionLimit with no partial result. The
   envelope can exceed a limit even when every field fits.
   A local observation remains usable if its encoding stops.
-  Finish framing before applying structural limits. Bound
-  lengths and counts before allocation or descent. On encode
-  size the expanded result before allocating its output.
+  Finish framing before applying structural limits. Apply the
+  field, step, level and node ceilings only inside the shape
+  check, after generation and profile. A well-framed result
+  with another generation or profile gives `unsupported` at any
+  size within the octet ceiling. Bound lengths and counts
+  before allocation or descent. On encode size the expanded
+  result before allocating its output.
   Stop on a crossing prefix. Avoid expanding a shared type
   or copying repeated payloads just to measure them. Reuse
   checked fields without exposing the internal constructor.
@@ -139,8 +147,9 @@ Arm all routes and decisions to throw after the runs.
    17 at Withdraw. Compare the exact
    [Start](../../vectors/alg2/handoff/start.cbor) and
    [Two at Withdraw](../../vectors/alg2/handoff/two-withdraw.cbor)
-   files. Run Trace at all three snapshots. Inspect the two
-   decisions at Restore and check all three candidate labels
+   files. Run Trace and check its projection at all three
+   snapshots. Inspect the two decisions at Restore and check
+   all three candidate labels
    in declaration order locally and in Text order on receipt.
 3. Run §7, plus permutations of declarations and selections.
    Include U+FEFF, prefix names, canonically equivalent but
@@ -155,16 +164,19 @@ Arm all routes and decisions to throw after the runs.
    `compareObservations` at both levels and after encoding.
    Exercise each reason with legal and illegal paths, including
    an import chain, a call chain, a wrong middle step, root,
-   a negative ordinal and adjacent integers beyond 2⁶⁴.
+   a negative ordinal and adjacent integers at 2⁵³, at
+   2⁶⁴ − 1 and 2⁶⁴, and beyond 2⁶⁴.
    Correct the old test comment about which refusals walk
    the answer dependencies if touching that test.
 5. Check ownership before and after projection, including
    altered views, offset, shared, shadowed and detached inputs,
    forged handles, bad positions and meter reuse. Fit and cross
    each ceiling. Lower the octet limit privately for the tests.
-   Include a late framing fault under a wrong profile, a huge
-   declared length on a short input and a shared value repeated
-   across labels. With two fields each holding one tuple row
+   Cross the step ceiling under a wrong generation and require
+   `unsupported`. Include a late framing fault under a wrong
+   profile, a huge declared length on a short input and a
+   shared value repeated across labels.
+   With two fields each holding one tuple row
    with one List(Bool) of length 32,760, the pair costs 65,536
    nodes. Add one element in one list to cross it. Also split
    those fields across records and show each gets its own node
@@ -184,12 +196,14 @@ Arm all routes and decisions to throw after the runs.
      the outputs pair. Keep the stronger digest on projection.
    - Compare local refusal paths by length and last step alone.
      Ignore the section. Accept a wrong intermediate section.
-     Round an ordinal. Confuse an unsupported program with an
-     unsupported envelope.
-   - Check the profile before framing. Check a digest before
-     the payload. Accept a corrupted expected digest. Retain
-     a caller view. Reset fractions between pairs. Reset the
-     field limit per record. Count a shared field's nodes once.
+     Round an ordinary unsigned ordinal above 2⁵³. Confuse an
+     unsupported program with an unsupported envelope.
+   - Check the profile before framing. Apply the step limit
+     before checking the generation. Return the pair reader’s
+     own error. Check a digest before the payload. Accept a
+     corrupted expected digest. Retain a caller view. Reset
+     fractions between pairs. Reset the field limit per record.
+     Count a shared field's nodes once.
      Omit the wrapper from the octet limit.
 
 Change only private TypeScript source and tests. Keep the

@@ -217,10 +217,14 @@ Start and Restore give the same Candidates bytes. Now use
 and designate decisions, signed and causes. The declaration order
 of these candidates is signed, causes, decisions. The wire order is
 causes, decisions, signed. The survivor rows again agree at Start
-and Restore. The candidate record now distinguishes them.
+and Restore. Projecting to Answer gives identical bytes at
+those snapshots. The causes and decisions in Candidates now
+distinguish them. The signed rows still agree.
 
 | Result | Octets | SHA-256 |
 |---|---:|---|
+| Trace Answer at Start and Restore | 135 | `74a452df28b38d657d88645179389cd9acd7d23fb667cbe6a30a6a9f83274363` |
+| Trace Answer at Withdraw | 100 | `47f8e8cae8cd92e2c4b69b55d0416b49715919b8fb2279b4d714cd92f6d08a58` |
 | Trace Candidates at Start | 421 | `8fd3b83439cef3ece700f87ac91a4e97601c509315a8b3b2ab5ecd0e560a891d` |
 | Trace Candidates at Withdraw | 536 | `b098b523bf17b3dc15f98e94fcbf0665c66e116c6d01c75d7736a6ba9d1ef37b` |
 | Trace Candidates at Restore | 687 | `b56bccdfa085be8e35c712c969f6f1701713b071a2cc260b488a513698605289` |
@@ -272,11 +276,17 @@ section changes. These two refusals differ too.
 | invalid-binding at parameters[0] | 68 | `e71c310f1848a69f5d6d0e4f18e477a547f435c3955c4773f86a160baebfab06` |
 | invalid-binding at instructions[0] | 70 | `2c7acf6d3b08f5363e27b6293af35bf60e9dc6b18b2e7c564a31829a5d776f64` |
 | unsupported at imports[0] | 61 | `73d0f7518ee814e0ce68566a616de3c2a87d2dcc44b461d8926bbb23e8e35ec1` |
+| incomplete at instructions[9007199254740993] | 73 | `88be1deb1e0ca4bb977bfd190aa5350e8d6b42ad5a0e98b8082abd5a113397be` |
 | incomplete at instructions[18446744073709551619] | 75 | `2df3f8875b41b76e22a066eca821d01881f6a5252646930759a95f8a9c161110` |
 
-The last two rows test representation alone. An unsupported
+The last three rows test representation alone. An unsupported
 import is a result under preview.1. Changing the outer profile
 to an unknown one gives the decoder error `unsupported` with
-no result. The last ordinal is 2⁶⁴ + 3. Its spelling ends in
+no result.
+
+The first large ordinal is 2⁵³ + 1. Its spelling ends in
+`1b 00 20 00 00 00 00 00 01`. It differs from 2⁵³ and must
+stay exact. Check the transition from 2⁶⁴ − 1 to 2⁶⁴ as well.
+The last ordinal is 2⁶⁴ + 3. Its spelling ends in
 `c2 49 01 00 00 00 00 00 00 00 03`. It differs from 2⁶⁴ + 2.
 No program of that size is supplied or needed.
