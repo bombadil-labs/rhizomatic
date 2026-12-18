@@ -19,7 +19,7 @@ import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 import { DiscoverWork } from "./internal/discover-work.ts";
 import { StrictWork } from "./internal/strict.ts";
 import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
-import { ExecutionLimit, framed, Unimplemented, Work } from "./restricted.ts";
+import { ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "./restricted.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export const MAX_TYPE_LEVELS = 128;
@@ -1084,14 +1084,19 @@ function magnitudeLength(a: bigint): number {
  */
 class Sizer {
   total: number;
-  constructor(start: number) {
+  readonly limit: number;
+  readonly what: string;
+  constructor(start: number, limit: number = MAX_ITEM_OCTETS, what = "a typed value item") {
     this.total = start;
+    this.limit = limit;
+    this.what = what;
+    if (start > limit) throw new ExecutionLimit(`${what} exceeds ${limit} octets`);
   }
 
   add(octets: number): void {
     this.total += octets;
-    if (this.total > MAX_ITEM_OCTETS) {
-      throw new ExecutionLimit(`a typed value item exceeds ${MAX_ITEM_OCTETS} octets`);
+    if (this.total > this.limit) {
+      throw new ExecutionLimit(`${this.what} exceeds ${this.limit} octets`);
     }
   }
   head(argument: number | bigint): void { this.add(headSize(argument)); }
@@ -1659,6 +1664,204 @@ function readInt(b: Build, c: Cursor): Int {
   const w = width(z);
   ValueWork.widths(b.m, w);
   return Object.freeze({ z, w });
+}
+
+// ---- Result records (spec/alg2/12-result-bytes.md §1, docs/alg2/4-2-result-bytes.md) --------
+//
+// The outputs and candidates records of a result item are embedded pairs [type, payload] whose
+// type is a named record of relations. ./internal/result.ts frames the envelope and owns the
+// portable result; the two functions below read and write the pairs here because they need the
+// private checked representation. Neither builds a Value from host records: the reader builds
+// each field from received bytes it has checked, the writer takes checked Values only.
+
+export const MAX_RESULT_FIELDS = 64;
+
+/** One field of a result record: an exact label and a checked relation. */
+export interface RecordField {
+  readonly label: string;
+  readonly value: Value;
+}
+
+/** One record read from a result item, and the offset just after it. */
+export interface RecordRead {
+  readonly fields: readonly RecordField[];
+  readonly end: number;
+}
+
+/** A relation: Set(T) with T a named record or a tuple. */
+function relationTy(ty: Ty): boolean {
+  if (ty.k !== SET) return false;
+  const of = (ty as { of: Ty }).of.k;
+  return of === RECORD || of === TUPLE;
+}
+
+/** The chapter 01 Text order of two labels: unsigned UTF-8, a proper prefix first. Charges the octets compared. */
+export function labelOrder(a: string, b: string, meter: ValueWork): number {
+  return compareText(meter, a, b);
+}
+
+/**
+ * Reads one record pair [[14, fields], payloads] at offset `at`. Check its own framing here
+ * (12 §1, 05 §§1–2). Returns null on any violation: the pair head, the record type, a field count
+ * below `minimum`, an empty or repeated label, labels out of strict Text order, a field type other than a relation
+ * of either row form, or a payload outside its type. A field count above `allowance` throws
+ * ExecutionLimit before any field is read. One construction allowance covers the pair: the outer
+ * record counts one type node and one payload node at level one, each field type starts at level
+ * two, and every shared subtree counts per appearance. The fraction budget is the meter's Work,
+ * shared with any other pair read on the same meter. Report comparisons after all byte access.
+ * Received order is checked once per neighbouring pair, never repaired.
+ */
+export function readResultRecord(
+  bytes: Uint8Array,
+  at: number,
+  allowance: number,
+  minimum: 0 | 1,
+  meter: ValueWork,
+  compared: (n: number) => void,
+): RecordRead | null {
+  // This helper is callable separately from the result reader. Never trust a caller's
+  // framing or use Buffer.slice for checked bytes. Read no caller properties between
+  // framing and construction, even via the meter callback.
+  if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(allowance) || allowance < 0 ||
+      allowance > MAX_RESULT_FIELDS || (minimum !== 0 && minimum !== 1)) throw new TypeError("invalid record bounds");
+  const input = snapshot(meter, bytes);
+  const end = itemEnd(input, at, ValueWork.budget(meter));
+  if (end === null) return null;
+  const c = new Cursor(input);
+  c.at = at;
+  const b = new Build(meter);
+  let comparisons = 0;
+  try {
+    if (c.array() !== 2) throw new Invalid();
+    b.node("type");
+    if (c.array() !== 2 || c.uint() !== BigInt(RECORD)) throw new Invalid();
+    const count = c.array();
+    if (count === null) throw new Invalid();
+    if (count > allowance) throw new ExecutionLimit("a result exceeds its field allowance");
+    if (count < minimum) throw new Invalid();
+    b.requireNodes(count);
+    const names: string[] = [];
+    const types: Ty[] = [];
+    for (let i = 0; i < count; i += 1) {
+      if (c.array() !== 2) throw new Invalid();
+      const name = c.text();
+      if (name === null) throw new Invalid();
+      ValueWork.octets(b.m, c.textOctets);
+      if (name === "") throw new Invalid();
+      if (i > 0) {
+        comparisons++;
+        if (compareText(b.m, names[i - 1]!, name) >= 0) throw new Invalid();
+      }
+      const ty = readType(b, c, 2);
+      if (!relationTy(ty)) throw new Invalid();
+      names.push(name);
+      types.push(ty);
+    }
+    b.node("value");
+    if (c.array() !== count) throw new Invalid();
+    b.requireNodes(count);
+    const fields: RecordField[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const ty = types[i]!;
+      fields.push(Object.freeze({ label: names[i]!, value: construct(ty, readPayload(b, c, ty)) }));
+    }
+    if (c.at !== end) throw new Error("a framed record was not fully consumed");
+    return Object.freeze({ fields: Object.freeze(fields), end });
+  } catch (error) {
+    if (error instanceof Invalid) return null;
+    throw error;
+  } finally {
+    compared(comparisons);
+  }
+}
+
+/**
+ * Writes a result item: `head` (the envelope up to and including the form), then one record pair
+ * per entry of `records`, each a nonempty-label list of relations already in strict Text order.
+ * Every bound is checked before any output is allocated: per record the type levels (the outer
+ * record at level one) and the expanded type and payload nodes (the outer record once in each,
+ * every shared subtree per appearance), then the octets of the whole item against `maxOctets`,
+ * stopping on the first crossing addition. A value under several labels is measured once and
+ * added per appearance, so a repeated large field stops without being walked or copied again.
+ * Returns the bytes and the span of each record pair. A field that is not a relation is a defect
+ * of the caller and throws Error.
+ */
+export function writeResultRecords(
+  head: Uint8Array,
+  records: readonly (readonly RecordField[])[],
+  maxOctets: number,
+  meter: ValueWork,
+): { readonly bytes: Uint8Array; readonly spans: readonly (readonly [start: number, end: number])[] } {
+  // No caller-provided array method may see the private type or payload.
+  if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid result size limit");
+  const prefix = snapshot(meter, head);
+  type Opened = { label: string; value: Value; ty: Ty; p: P };
+  const opened: Opened[][] = [];
+  let count = 0;
+  for (const fields of records) {
+    if (opened.length === 2) throw new TypeError("a result has at most two records");
+    const row: Opened[] = [];
+    for (const { label, value } of fields) {
+      if (++count > MAX_RESULT_FIELDS) throw new ExecutionLimit(`a result exceeds ${MAX_RESULT_FIELDS} fields`);
+      if (typeof label !== "string") throw new TypeError("expected a result label");
+      const { type, payload } = open(value);
+      if (!relationTy(type)) throw new Error("a result field must be a relation");
+      row.push({ label, value, ty: type, p: payload });
+    }
+    opened.push(row);
+  }
+  for (const fields of opened) {
+    let levels = 0;
+    let nodes = 2;
+    for (const f of fields) {
+      levels = Math.max(levels, typeLevels(f.ty));
+      nodes += typeNodes(f.ty) + payloadNodes(f.ty, f.p);
+    }
+    if (1 + levels > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result record exceeds ${MAX_TYPE_LEVELS} type levels`);
+    if (nodes > MAX_NODES) throw new ExecutionLimit(`a result record exceeds ${MAX_NODES} expanded nodes`);
+  }
+  // Exact size first, each distinct value measured once in this call.
+  const measured = new Map<Value, number>();
+  const sizer = new Sizer(prefix.length, maxOctets, "a result");
+  for (const fields of opened) {
+    sizer.add(3); // the pair head, the record type's array head and code 14
+    sizer.head(fields.length);
+    for (const f of fields) {
+      sizer.add(1);
+      sizer.text(f.label);
+      let n = measured.get(f.value);
+      if (n === undefined) {
+        const one = new Sizer(0, maxOctets, "a result");
+        one.type(f.ty);
+        one.payload(f.ty, f.p);
+        n = one.total;
+        measured.set(f.value, n);
+      }
+      sizer.add(n);
+    }
+    sizer.head(fields.length);
+  }
+  const out = new Out(meter, new Uint8Array(sizer.total));
+  out.raw(prefix);
+  const spans: (readonly [number, number])[] = [];
+  for (const fields of opened) {
+    const start = out.at;
+    ValueWork.nodes(meter, 1, 1);
+    out.head(4, 2);
+    out.head(4, 2);
+    out.head(0, RECORD);
+    out.head(4, fields.length);
+    for (const f of fields) {
+      out.head(4, 2);
+      out.text(f.label);
+      out.type(f.ty);
+    }
+    out.head(4, fields.length);
+    for (const f of fields) out.payload(f.ty, f.p);
+    spans.push(Object.freeze([start, out.at] as const));
+  }
+  if (out.at !== out.bytes.length) throw new Error("a result's size disagrees with its encoding");
+  return Object.freeze({ bytes: out.bytes, spans: Object.freeze(spans) });
 }
 
 // ---------------------------------------------------------------------------------------------
