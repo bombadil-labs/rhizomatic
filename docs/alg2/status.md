@@ -7501,7 +7501,7 @@ a missing question at n requires following the correction.
 Keep that calculation separate from both the preliminary
 checks and later verification of the evidence.
 
-## 4.11 · Which inputs fit the pinned program? · proposed
+## 4.11 · Which inputs fit the pinned program? · agreed
 
 The [brief](4-11-basis-inputs.md) takes a received Basis and
 a separately resolved program graph. Recover the declarations,
@@ -7537,3 +7537,25 @@ the exact demand set and both results. Evidence comes later.
   row fields caught the changed Ref and role. A commitment
   by itself lacks rows. Removing entry 4 escapes all three
   tests. No signature, correction or prior run was checked.
+- Fable 5.2 reviewed `ed3a2c73` including `99486342` against
+  `039e8799` in a fresh context. Fable agreed with the landing
+  record, roadmap and Unit 4 split. Agreement on the sole
+  brief required clarifying what a row match tests and which
+  link an entry exposes. Both changes are in place. Fable
+  reproduced all eight grid digests and the seven edits to
+  member 52 from the text and committed fixtures. This was
+  a paper review. Fable and Opus 5.5 share a model family.
+- Astra confirmed that 32 of 48 matching incoming cases
+  give an External target a context. The row check only
+  tests the fields constrained by the key. For two further
+  controls Astra changed the Header generation in the
+  462-octet hit and the Proof signer at offset 6983 in
+  member 52. The 4.9 reader on both Node versions retained
+  the changes, matching attached keys and Refs and the
+  original projection lengths. The checks grant no authority.
+  From an entry follow one component. From each slot position
+  follow its own parent link.
+- When planning calculation, distinguish a missing key
+  from an impossible body and consider conflicting Pointers
+  at one position. Keep the body and evidence checks of a
+  prior run with Replay. No such verification occurs here.

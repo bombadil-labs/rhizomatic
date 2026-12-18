@@ -1,6 +1,6 @@
 # 4.11 · Which inputs fit the pinned program?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Why can a recipient spot an omitted limit before testing
@@ -45,7 +45,8 @@ A program probe or batch slot still stops at program checking.
   check selections and demand, arguments, slots and restrictions,
   then table entries in order. Stop at failure. Local limits
   throw ExecutionLimit and give no answer. Preserve this order
-  when faults coincide. Do no expression evaluation, route
+  when faults coincide. Use counters and limit crossings
+  to show the order. Do no expression evaluation, route
   access, signature checking, result assembly or whole-item
   decoding or hashing.
 
@@ -106,6 +107,13 @@ full response pair, including for a miss. Check every
 supplied row, even in an entry the program might never use.
 Require typed equality of its attached key with the entire
 entry key. Independently check its value against that key.
+For this match test only the fields in the table below.
+A matching row can pass even when no [authored body](../../spec/alg2/01-values.md#2-authored-bodies)
+could carry it. Examples include a context on an External
+target, an empty context, a Header of another generation
+or profile and validity bounds out of order. Of the 48
+passing incoming items in §15, 32 hold such a Pointer.
+So does the §16 context edit.
 
 | Index | Required match |
 |---|---|
@@ -130,10 +138,11 @@ Defer the test that a particular instruction actually made
 a request, at which key, how often, and whether the table
 has exactly the right entries. This includes missing and
 extra entries for bound names and use of the all index.
-A missing entry has no response to inspect. A supplied
-digest alone cannot be consumed by any supported operation.
-Both changes defeat the full calculation. Only the second
-fails this preliminary check in §16. Likewise compare
+Even in S, where the key comes straight from r, defer the
+missing-entry check. In §16 both removing entry 4 and
+supplying only its digest defeat the full calculation.
+Only the digest substitution fails this preliminary check.
+Every supported request requires rows. Likewise compare
 declared result types now and result contents only later.
 
 ## Inspection and bounds
@@ -146,9 +155,12 @@ declared result types now and result contents only later.
   uses. Checked declarations may supply operand and argument
   links. Recover each effective slot in order, its parent
   slot and each immediate parent position, the restriction
-  position if present and each projected component. Follow
-  an entry to that component by position. Never report an
-  actual read or entered call. A claimed success can lie.
+  position if present and each projected component.
+  From an entry reach the one projected component of its
+  name. From a slot position reach that component and its
+  parent link. Never list every occurrence of a name.
+  Never report an actual read or entered call. A claimed
+  success can lie.
 - Use direct positional access. A bad position throws
   RangeError. Return fresh copies of lists, records and bytes.
   Sealed immutable handles may be shared. No retained view,
@@ -216,6 +228,8 @@ declared result types now and result contents only later.
    Include a known name with an extra entry, an unbound
    name, changes to silence and qualification, opaque proof
    contents and two conflicting Headers inside one response.
+   Use a Header of generation 3 and a changed Proof signer
+   as passing controls. Check each independently.
 5. Fit and cross the instance bound on a shared graph.
    Cross it with a bad pin, path, label and row separately.
    Exercise repeated meters, late differences on long

@@ -692,6 +692,14 @@ to verification against a run.
 | All 25 | 20189 | `932ba2efe63e17a6e704421ad507a18cd813ffe88d5208bfe935185cc2576d20` |
 | Passing 7 | 5265 | `08da704c2936282e61385a4f03ce7f38e813d050ba2c1d5d8002b833ab7b920a` |
 
+Outside the grid, start with the [462-octet hit](replay.md#2-one-covered-read).
+Change only the Header generation to Number(3). The Basis
+envelope still has generation 2. This passes the row check
+at 462 octets, digest
+`47baf2189a6a75f418a01bacc6aaedb0de77558187cceaa32cf8079aacebab83`.
+The Header still answers the key. It could never come from
+an accepted preview.1 body.
+
 Return to S with L alone. Replace the entry's index by
 incoming and supply a new key and the exact response type
 for that key. Give one row with that same attached key.
@@ -709,6 +717,9 @@ locator "l". Vary from slowest to fastest
 All 288 decode. Exactly 6 context pairs, 4 role pairs and
 2 version pairs match. All 48 passing items still fail the
 full calculation. R asks for body, never incoming.
+In 32 of the 48 the Pointer gives an External target a
+context. No [authored body](../../spec/alg2/01-values.md#2-authored-bodies)
+can carry such a Pointer. The row check does not test that.
 
 | Incoming claims | Octets | SHA-256 |
 |---|---:|---|
@@ -743,6 +754,9 @@ Make each additional edit below separately to the original.
 Keep the attached keys. All decode with unchanged projections.
 The incoming key at 10 constrains role and target, leaving
 context open. Even an empty Text inside Some differs from None.
+No [authored body](../../spec/alg2/01-values.md#2-authored-bodies)
+can carry the Pointer in the context edit because the text
+is empty. The row check does not test that.
 
 | Edit | Prerequisites | Octets | SHA-256 |
 |---|---|---:|---|
@@ -750,6 +764,12 @@ context open. Even an empty Text inside Some differs from None.
 | Entry 20, set the Proof row's ref to 32 zero octets | Fail | 7480 | `46283a8d48ea67fe126e6d54f89a9bfac6f10679fefbe093ea7ae2f76bfee38b` |
 | Entry 10, change the Pointer's role to "Negates" | Fail | 7480 | `f229ce1af0b20b86a5f2aa791351fdea2d2b0b438d20631b94e2893d2eb9a9ca` |
 | Entry 10, change the Pointer's context to Some("") | Pass | 7481 | `cb085c67905f9cf19938d34e92eb1dab95efca43ed6ce6d67a304cb58b9456e2` |
+
+As a separate control change only the signer field of the
+Proof row at 20 from K to J of §2. Keep the Bytes unchanged.
+The row still matches its Ref. The 7,480 octets have digest
+`4912e2ff54d2374753bc88ff7c5b76996bc2674ed03423141974415c8f22a967`.
+No signature has been checked.
 
 In [Loose at 01](#12-which-two-empty-answers-did-loose-need)
 drop either I(b). Both omissions pass these prerequisites.
