@@ -17,7 +17,7 @@ import { basisBytes } from "../src/basis.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
-import { a as A_REF, ar, bs, clean, hd, hex, qHex, REF_KEY_T, refKey, sha, tx, unhex } from "./hand.ts";
+import { a as A_REF, ar, bs, clean, hd, hex, O1_PROOF, qHex, REF_KEY_T, refKey, sha, tx, unhex } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { evaluationHex, fileMembers, FIVE, handoffFile, labFile, replayHex, TWO_REQUEST, WITHDRAW, withdrawalContext, type EvaluationSpec, X, Y } from "./replay-fixture.ts";
 import { arrayItems, questionParts, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
@@ -229,7 +229,7 @@ describe("One at Withdraw: the file's four items under the stipulated choices", 
     assert.deepEqual([a.meter.appearances, a.meter.names, a.meter.built, a.meter.questionOctets], [5, 4, 21, 2103]);
   });
 
-  test("every §5 edit: the original digest refuses each; under its own digest only the changed context loses the match", () => {
+  test("every §5 evaluation edit: the original digest refuses each; under its own digest only the changed context loses the match", () => {
     const original = member("evaluation");
     const items8 = arrayItems(original);
     const proofs = arrayItems(items8[7]!).map((b) => b.slice(4));
@@ -260,6 +260,34 @@ describe("One at Withdraw: the file's four items under the stipulated choices", 
       // The bound question, revisions, premises and all 21 q survive; request 4 keeps A's source and revision.
       checkMatch(a, items, c, { columns: WITHDRAW_COLUMNS, requests: WITHDRAW_Q.map((x) => ({ revision: revisionOf(x.name), q: x.q })) });
     }
+  });
+
+  test("§5 indexed proof edit: only the new Replay and matching Basis recover the same 21 questions", () => {
+    const original = ONE_CLAIM();
+    const offset = original.basis.indexOf(O1_PROOF);
+    assert.ok(offset >= 0);
+    assert.equal(original.basis.lastIndexOf(O1_PROOF), offset);
+    const bytes = unhex(original.basis);
+    const last = (offset + O1_PROOF.length) / 2 - 1;
+    bytes[last] = bytes[last]! ^ 1;
+    const changed = claimOf(original.evaluation, hex(bytes), original.invocation);
+    assert.deepEqual(sized(changed.basis), [7480, FIVE.flip.basis]);
+    assert.deepEqual(sized(changed.replay), [98, FIVE.flip.replay]);
+    const old = itemsOf(original);
+    const fresh = itemsOf({ ...changed, expected: FIVE.flip.replay });
+    const recipient = labRecipient("One", "One");
+    for (const [items, comparisons] of [
+      [{ ...fresh, expected: old.expected }, 1],
+      [{ ...fresh, basis: old.basis }, 3],
+      [{ ...old, basis: fresh.basis }, 3],
+    ] as const) {
+      const a = ask(items, recipient);
+      assert.deepEqual(a.r, { ok: false });
+      assert.deepEqual([a.meter.digestComparisons, a.meter.contexts, a.meter.bindings], [comparisons, 0, 0]);
+    }
+    checkMatch(ask(fresh, recipient), fresh, changed, {
+      columns: WITHDRAW_COLUMNS, requests: WITHDRAW_Q.map((x) => ({ revision: revisionOf(x.name), q: x.q })),
+    });
   });
 
   test("Two's own selection and premises, crossed with One's", () => {
