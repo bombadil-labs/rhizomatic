@@ -118,9 +118,11 @@ describe("reads, slot positions, uses and key octets when reached", () => {
     throwsLimit(() => calculateBasis(inputsOf(claim(1025, false), R), m2), /1024 uses/);
     assert.deepEqual([m2.reserved, m2.lookups, m2.keys], [1025, 0, 0]);
   });
-  test("key octets per logical use, repeats included: 212021 needs six 37-octet pairs", () => {
-    // Compare at 212021: uses b, b, n, n at 0 and b, b at 2; each pair is [{ref Ref}, [Ref]]: 1 + 9 + 2 + 2 + 34... counted by encoding.
+  test("key octets per logical use, repeats included: 212021 needs six 45-octet key pairs", () => {
+    // Compare at 212021: uses b, b, n, n at 0 and b, b at 2. Each embedded pair is the array head (1),
+    // the type [14, [["ref", 6]]] (9) and the payload [Ref] (1 + 2 + 32): 45 octets.
     const pairOctets = pair(REF_KEY_T, refKey(mb)).length / 2;
+    assert.equal(pairOctets, 45);
     assert.equal(pairOctets, pair(REF_KEY_T, refKey(N_REF)).length / 2);
     const spec = compareSpec();
     const inputs = inputsOf(item(spec), graphOf(COMPARE, []));
@@ -135,6 +137,23 @@ describe("reads, slot positions, uses and key octets when reached", () => {
     const early = new CalculationWork();
     throwsLimit(() => calculateLowered(inputs, { keyOctets: pairOctets - 1 }, early), /octets/);
     assert.deepEqual([early.lookups, early.encodedOctets], [0, 0]);
+  });
+});
+
+describe("4.12 regressions carried forward", () => {
+  test("212021: the projected component of each use is 0,1,0,1 then 1,2; time 5 and the full schema of each question", () => {
+    const spec = compareSpec();
+    const c = calculated(item({ ...(spec as object), at: 5 } as never), graphOf(COMPARE, []));
+    assert.deepEqual(Array.from({ length: 6 }, (_, u) => calculationUse(c, u).component), [0, 1, 0, 1, 1, 2]);
+    assert.deepEqual(Array.from({ length: 6 }, (_, u) => calculationUse(c, u).member), [0, 1, 0, 1, 0, 1]);
+    const q = calculationQuestion(c, 0);
+    assert.equal(q.at, 5n);
+    assert.deepEqual(q.schema, {
+      kind: "set", of: { kind: "record", fields: [["key", { kind: "record", fields: [["ref", { kind: "ref" }]] }], ["value", {
+        kind: "record", fields: [["author", { kind: "key" }], ["authored", { kind: "option", of: { kind: "time" } }], ["generation", { kind: "number" }],
+          ["lower", { kind: "option", of: { kind: "time" } }], ["profile", { kind: "text" }], ["ref", { kind: "ref" }], ["upper", { kind: "option", of: { kind: "time" } }]],
+      }]] },
+    });
   });
 });
 

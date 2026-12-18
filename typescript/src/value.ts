@@ -3506,6 +3506,13 @@ export function calculationEvaluator(key: unknown, meter: ExpressionWork, limit:
       runProgramValues(v, bindings, meter, budget, sparse),
     summary: (s: CheckedSummary, bindings: readonly Binding[], sparse: boolean) =>
       runProgramSummary(s, bindings, meter, budget, sparse),
+    /**
+     * The correction rules of the calculation (docs/alg2/4-13-incoming.md): one private allowance
+     * of rule steps, comparison components and arithmetic units across every pair and correction,
+     * each rule step also spending one of the calculation's executed occurrences. See
+     * calculationRules. Call once per calculation.
+     */
+    rules: (limits: RuleLimits) => calculationRules(budget, limits),
   };
 }
 
@@ -9268,6 +9275,179 @@ function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
      */
     judge(pair: Value, group: readonly Value[], source: SourcePointers | null, meter: RuleWork): RuleJudgment {
       return judgeResolved(bound, handle, pair, group, meter, budget, source, session);
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md), for the Basis
+// calculation alone: calculationEvaluator checks its key before handing out this factory. Nothing
+// here checks a group as judgeRule does: a calculation keeps every supplied row the 4.11 row check
+// admitted, positions and contexts as they are, and judges no endpoint or source pointer.
+
+/** One judged pair of a calculation visit: its group, judgment and decision. */
+export interface CalculationPair {
+  /** The citing Ref n, borrowed from a response payload. Never handed to a caller. */
+  readonly source: Uint8Array;
+  /** The pair record {source Ref, target Ref}. */
+  readonly pair: Value;
+  /** The distinct Pointers under full typed equality, in chapter 01 Pointer order. */
+  readonly members: readonly Value[];
+  /** Member m's contributors are (responses[i], rows[i]) for starts[m] <= i < starts[m + 1], in
+   * encounter order: the visit's response order, then the local row order. */
+  readonly starts: Int32Array;
+  readonly responses: Int32Array;
+  readonly rows: Int32Array;
+  /** Every test's Bool in test order. */
+  readonly outcomes: readonly boolean[];
+  /** The first true test, or -1 for the fallback. */
+  readonly winner: number;
+  readonly disposition: RuleDisposition;
+  /** The member positions satisfying each site, flat in test then tree order. */
+  readonly hits: readonly (readonly number[])[];
+}
+
+/** What a calculation visit asks of its caller while grouping and judging. */
+export interface CalculationVisitHooks {
+  /** The distinct members one group may hold, checked before each insertion. */
+  readonly members: number;
+  /** Called before each new pair is inserted, in first source encounter order. */
+  pair(): void;
+  /** Called after each judgment, in encounter order, before the next pair is judged. */
+  decided(pair: CalculationPair, index: number): void;
+}
+
+/** The pairs of one visit and the place of every received row. */
+export interface CalculationVisit {
+  readonly pairs: readonly CalculationPair[];
+  /** Row r of response k belongs to pair rowPair[rowStarts[k] + r] as its member rowMember[rowStarts[k] + r]. */
+  readonly rowStarts: Int32Array;
+  readonly rowPair: Int32Array;
+  readonly rowMember: Int32Array;
+}
+
+/** A fixed-width index key: one UTF-16 unit per octet, so equal Refs give equal strings. */
+const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byteOffset, ref.length).toString("latin1");
+
+/**
+ * The correction rules of one Basis calculation. `bind` binds a checked rule once in its own
+ * instance: completely, as bindRule binds, or sparsely at the root, where a declaration may stay
+ * unbound only when no node of any test or site refers to it. Nothing is filled in. It gives null
+ * for a binding that fails those checks and never a BoundRule. `visit` groups the responses of one
+ * target and judges each pair under the bound rule on the shared allowance.
+ */
+function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
+  const shared: RunBudget = { ...ruleBudget(limits), program };
+  return Object.freeze({
+    bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, meter: RuleWork) {
+      const p = openRule(plan);
+      if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+      if (p.shape.mask !== 0 || p.pointers) throw new Error("a calculation judges only rules on the pair and its incoming group");
+      const xm = RuleWork.expressionMeter(meter);
+      const supplied = readBindings(bindings, p.decls);
+      if (supplied === undefined) return null;
+      const values: Value[] = new Array(p.decls.names.length);
+      let reads: Node[] | undefined;
+      if (sparse) {
+        // Every reference: each test, each site's predicate and keys, reachable or not.
+        reads = [...p.roots];
+        for (const test of p.sites) {
+          for (const site of test) {
+            reads.push(site.predicate);
+            if (site.left !== null) reads.push(site.left);
+            if (site.right !== null) reads.push(site.right);
+          }
+        }
+      }
+      const params = placeBindings(ExpressionWork.valueMeter(xm), xm, p.decls, supplied, values, reads);
+      if (params === undefined) return null;
+      const session = newSession(p);
+      return Object.freeze({
+        /** The bound parameters in name order, absent ones left out. */
+        parameters: Object.freeze(presentBindings(p.decls.names, values).map((b) => Object.freeze(b) as Binding)),
+        /** The first flat site of each test, then the total. */
+        base: p.base,
+        /**
+         * Group the responses of one visit at Ref(target), then judge each pair once in encounter
+         * order. Pairs follow first source encounter over the responses in order and their rows
+         * in local order. Each group keeps every distinct Pointer under full typed equality,
+         * ordered by one stable counted merge sort and deduplicated by adjacent comparison, with
+         * every contributor in encounter order. Every test runs and every site evaluates every
+         * member; all hits are kept.
+         */
+        visit(target: Uint8Array, responses: readonly Value[], hooks: CalculationVisitHooks, vm: ValueWork): CalculationVisit {
+          const index = new Map<string, number>();
+          const sources: Uint8Array[] = [];
+          const found: number[][] = [];
+          const payloads: (readonly (readonly P[])[])[] = [];
+          const rowStarts = new Int32Array(responses.length + 1);
+          for (let k = 0; k < responses.length; k += 1) {
+            const rows = open(responses[k]!).payload as readonly (readonly P[])[];
+            payloads.push(rows);
+            rowStarts[k + 1] = rowStarts[k]! + rows.length;
+            for (let r = 0; r < rows.length; r += 1) {
+              const source = (rows[r]![1] as readonly P[])[2] as Uint8Array;
+              const key = refIndexKey(source);
+              let g = index.get(key);
+              if (g === undefined) {
+                hooks.pair();
+                g = sources.length;
+                index.set(key, g);
+                sources.push(source);
+                found.push([]);
+              }
+              found[g]!.push(k, r);
+            }
+          }
+          const total = rowStarts[responses.length]!;
+          const rowPair = new Int32Array(total);
+          const rowMember = new Int32Array(total);
+          const groups: { members: Value[]; payloads: P[]; starts: Int32Array; responses: Int32Array; rows: Int32Array }[] = [];
+          for (let g = 0; g < sources.length; g += 1) {
+            const f = found[g]!;
+            const n = f.length >> 1;
+            const pointerOf = (i: number): P => payloads[f[2 * i]!]![f[2 * i + 1]!]![1]!;
+            const order = mergeSort(Array.from({ length: n }, (_, i) => i), (x, y) => element(vm, POINTER_TY, pointerOf(x), pointerOf(y)));
+            const members: Value[] = [];
+            const memberPayloads: P[] = [];
+            const starts: number[] = [0];
+            const contributors = new Int32Array(n);
+            const rows = new Int32Array(n);
+            for (let t = 0; t < n; t += 1) {
+              const i = order[t]!;
+              if (t === 0 || element(vm, POINTER_TY, pointerOf(order[t - 1]!), pointerOf(i)) !== 0) {
+                if (members.length + 1 > hooks.members) throw new ExecutionLimit(`a matching group exceeds ${hooks.members} members`);
+                members.push(construct(POINTER_TY, pointerOf(i)));
+                memberPayloads.push(pointerOf(i));
+                starts.push(t);
+              }
+              starts[members.length] = t + 1;
+              const k = f[2 * i]!;
+              const r = f[2 * i + 1]!;
+              contributors[t] = k;
+              rows[t] = r;
+              rowPair[rowStarts[k]! + r] = g;
+              rowMember[rowStarts[k]! + r] = members.length - 1;
+            }
+            groups.push({ members, payloads: memberPayloads, starts: Int32Array.from(starts), responses: contributors, rows });
+          }
+          const pairs: CalculationPair[] = [];
+          for (let g = 0; g < sources.length; g += 1) {
+            const group = groups[g]!;
+            const payload = Object.freeze<P[]>([sources[g]!, target]);
+            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), null, meter, shared, session);
+            const pair: CalculationPair = Object.freeze({
+              source: sources[g]!, pair: construct(PAIR_TY, payload), members: Object.freeze(group.members),
+              starts: group.starts, responses: group.responses, rows: group.rows,
+              outcomes: judged.outcomes, winner: judged.winner,
+              disposition: judged.winner >= 0 ? p.dispositions[judged.winner]! : p.fallback, hits: judged.hits,
+            });
+            pairs.push(pair);
+            hooks.decided(pair, g);
+          }
+          return Object.freeze({ pairs: Object.freeze(pairs), rowStarts, rowPair, rowMember });
+        },
+      });
     },
   });
 }
