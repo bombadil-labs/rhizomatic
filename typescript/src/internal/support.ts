@@ -668,3 +668,67 @@ function readReport(item: Uint8Array, m: SupportWork, vm: ValueWork, limits: Sup
   }
   return { ok: true, before, after, outcome, delta };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Checks for report verification (docs/alg2/4-4-verify-support.md). Neither hands out the
+// report's private state; both read only owned, frozen records and bytes.
+
+/**
+ * Whether one side record of a sealed report equals an owned expected record, field by field in
+ * the order of 12 §3 up to the first difference: the expected pin's octets, the three Texts by
+ * every code unit, the actual pin's presence then octets, then the observation's tag and either
+ * its digest's octets or the refusal's reason and every step. `field` is called once per field
+ * examined, `step` once per refusal step compared.
+ */
+export function sideEquals(report: unknown, which: "before" | "after", expected: SupportSide, field: () => void, step: () => void): boolean {
+  const s = stateOf(report);
+  const r = which === "before" ? s.before : s.after;
+  field();
+  if (!equal(r.expectedPin, expected.expectedPin)) return false;
+  field();
+  if (r.verdictLabel !== expected.verdictLabel) return false;
+  field();
+  if (r.supportLabel !== expected.supportLabel) return false;
+  field();
+  if (r.unit !== expected.unit) return false;
+  field();
+  if (r.actualPin === null || expected.actualPin === null) {
+    if (r.actualPin !== expected.actualPin) return false;
+  } else if (!equal(r.actualPin, expected.actualPin)) {
+    return false;
+  }
+  field();
+  const o = r.observation;
+  const e = expected.observation;
+  if (o.form !== e.form) return false;
+  if (o.form === "answer" || o.form === "candidates") return equal(o.digest, (e as { readonly digest: Uint8Array }).digest);
+  if (o.form === "refusal") {
+    const f = e as { readonly reason: ResultReason; readonly site: ResultSite };
+    if (o.reason !== f.reason || o.site.length !== f.site.length) return false;
+    for (let i = 0; i < o.site.length; i += 1) {
+      step();
+      const [section, ordinal] = o.site[i]!;
+      const [fs, fo] = f.site[i]!;
+      if (section !== fs || ordinal !== fo) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether two sealed reports have the same canonical bytes: the lengths, then every octet in order
+ * up to the first difference. `compared` receives the octets compared: none on unequal lengths,
+ * the position of the first difference plus one, or the whole length on equality.
+ */
+export function sameReportBytes(a: unknown, b: unknown, compared: (n: number) => void): boolean {
+  const x = stateOf(a).bytes;
+  const y = stateOf(b).bytes;
+  if (x.length !== y.length) {
+    compared(0);
+    return false;
+  }
+  let i = 0;
+  while (i < x.length && x[i] === y[i]) i += 1;
+  compared(i === x.length ? i : i + 1);
+  return i === x.length;
+}
