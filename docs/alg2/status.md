@@ -6551,3 +6551,43 @@ yet exceed the limit of one enclosing pair, even when the two
 labels share a value. The observation survives that stop.
 The wire contract sets no such node limit. Only 4.2 is agreed
 for implementation.
+
+## 4.2 · Portable results landed
+
+[PR #341](https://github.com/bombadil-labs/rhizomatic/pull/341)
+merged at `9235289a` on `086299ce`. Its tree `9a9f389a` equals
+that of the reviewed head `464563de`. Ten private TypeScript
+source and test files changed. [CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50206383260)
+passed on that head. On Node 24.0.0 and 24.14.0 typecheck and
+3,807 tests passed. The 101 claims kept their exact output.
+
+- Opus 5.5 built `481b34bd` and caught 28 named faults.
+  Astra found a caller's array method could see a private payload.
+  Reading a record directly could also bypass framing or keep
+  a mutable Buffer view. The integration commit owns the arrays,
+  reads intrinsic views, frames each pair again within the owned
+  input and accounts for that scan. The result encoder checks
+  the labels before the lower-level writer sees them.
+- Astra checked 640 runs and 7,824 fields per Node version
+  against an independent encoder. Of 5,467 reason and section
+  paths through four steps, 55 were legal. All 22,950 single-byte
+  substitutions of a nested refusal agreed with a separate
+  decoder on the first error under a wrong digest. Eight
+  disposable faults were caught on the integration files.
+- Fable 5.2 reviewed both commits in fresh context and recommended
+  merge. Fable and Opus share a model family. Fable's independent
+  decoder matched 1,564,617 inputs per version and its writer
+  matched 500 runs per version. All nine probes were caught.
+  Early hashing survived the test named for digest order and
+  failed the adjacent-phase test. Test the hash charge directly
+  in the next reader. Peak heap at the ceilings is unmeasured.
+
+**Keep the split.** A colleague can see b enter the contributor
+rows while the Answer stays fixed. Those rows still lack the
+verdict and witness fields needed for a declared support comparison.
+Use the handoff to test the calculation. Its two rules even
+share the same Start result bytes, so a report needs each
+program pin separately. Keep calculation and the representation
+of a report together. A recipient can check its shape without
+the referenced successes. Establishing the intended sides and
+checking what the report claims still take a separate step.

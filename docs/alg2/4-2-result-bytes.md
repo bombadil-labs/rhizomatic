@@ -1,6 +1,6 @@
 # 4.2 · What did the recipient actually receive?
 
-**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Landed in [PR #341](https://github.com/bombadil-labs/rhizomatic/pull/341) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. A colleague has two
 131-octet answers. Can the colleague tell whether b contributed?
 What additional disclosure settles that? Why can two readers
