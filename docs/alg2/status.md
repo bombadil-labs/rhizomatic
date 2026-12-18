@@ -7680,3 +7680,61 @@ binding checks intact.
   mismatch. Probe this separately from Header agreement.
   When extending the check to corrections, a cycle defeats
   the claimed success under 14 §3 step 4.
+
+## 4.12 · Calculate through calls and strict reads · landed
+
+[PR #351](https://github.com/bombadil-labs/rhizomatic/pull/351)
+landed as `4a4f921f` on `501553bf`. Tree `7e87ef80` equals
+that of the reviewed head `b2fef903`. Thirteen private
+TypeScript files changed. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50316360337)
+passed. The [brief](4-12-calculation.md) is historical.
+
+- Only 212021 of the three explanations in §18 supplies
+  exactly the answers demanded. In §19 the questions alone
+  justify all 37 tables. Four still claim n when A misses
+  it. The check compares both results after all entries
+  have a use. A demanded correction still stops locally.
+- Opus 5.5 built `a8c6603d`. Gate gave 16 of 256 and
+  Compare 49 of 2,916, with the published totals and
+  concatenations. All 140 Relay cases and all 68 Pair
+  successes passed. Opus reported 35 red fault probes,
+  six through errors caused by the faults. Two altered
+  the shared evaluator.
+- Astra imported the key module first and obtained the
+  sparse evaluator. Loading the calculator then failed.
+  Keep the symbol inside its owner. Moving defaults out
+  of the resulting import cycle let every reader load
+  first. The tests now close the actual producer callbacks,
+  calculate after transport and count Gate's executed
+  branches. Seven more single faults failed their tests.
+- A separate Python encoder built two calls to one body
+  reader sharing a component. On each Node version Astra
+  matched 665 omissions, 64 wrong outputs, 64 wrong
+  candidates and 64 successes with all ranges, uses and
+  contributors. The 857 cases cost 3,259 lookups and 448
+  field comparisons. On Node 24.0.0 and 24.14.0 all 73
+  modules loaded first, typecheck and 4,602 tests passed
+  and the 101 claims matched the base byte for byte.
+- Fable 5.2 recommended merge on both commits in a fresh
+  review. Fable and Opus share a model family. Fable
+  derived Gate and Compare counts independently, repeated
+  both runs and import checks and caught ten targeted
+  faults. Three surviving inspection faults deserve tests
+  for the projected component number, a non-null clock
+  and the full response schema. The code gave the right
+  answers. A fourth removed a defensive check for a missing
+  value that 4.11 already rejects. Keep that check private.
+  Peak memory remains unmeasured.
+
+**Next.** Separate following and judging incoming rows
+from acquiring extra rule inputs. The authorized runner
+can group verified positions by number. A recipient may
+see distinct Pointers claiming the same position, even
+within a pair. Chapter 08 §§3–4 uses the returned Pointers
+and 14 §3 leaves body consistency to verification. A test
+must still see both. Start with matching, recursion and
+standing on the supplied table. These suffice to make an
+earlier withdrawal ineffective, and already need shared rule
+budgets and all three ports. Add endpoint and source reads
+after that. Their projections and reuse have separate costs.
+Member 52 needs endpoints, so its omission stays open.

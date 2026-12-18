@@ -1,6 +1,6 @@
 # 4.12 · Which questions did the calculation need?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #351](https://github.com/bombadil-labs/rhizomatic/pull/351) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Three readers send the same two results. One omits an answer
