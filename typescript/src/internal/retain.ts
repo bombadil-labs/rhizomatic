@@ -346,6 +346,57 @@ function mergeOrder(keys: readonly Uint8Array[], charge: (examined: number) => v
 }
 
 /**
+ * The distinct bound column positions of one binding (15 §1, docs/alg2/4-17-retain-replay.md and
+ * docs/alg2/4-18-replay-question.md), in first appearance order: every root slot member, then the
+ * column of every narrowing of every changed list, idle sites included. A retained parent adds no
+ * name; unbound table columns add none. One mark per table column; appearance is called once per
+ * member examined.
+ */
+export function boundColumns(
+  width: number, slots: readonly (readonly number[])[],
+  changed: readonly { readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[] }[], appearance: () => void,
+): number[] {
+  const bound = new Uint8Array(width);
+  const used: number[] = [];
+  const bind = (j: number) => {
+    appearance();
+    if (bound[j] === 1) return;
+    bound[j] = 1;
+    used.push(j);
+  };
+  for (const slot of slots) for (const j of slot) bind(j);
+  for (const r of changed) for (const [, j, narrowed] of r.retained) if (narrowed) bind(j);
+  return used;
+}
+
+/**
+ * The UTF-8 name of each used column, prepared once, and their order by unsigned octets, a proper
+ * prefix first: a stable balanced merge sort, then an adjacent equality check over complete names.
+ * Table names are distinct, so equal neighbours are a defect (Error). prepared is called with each
+ * name's octets; compared once per comparison with the octets it examined.
+ */
+export function orderNames(
+  columns: readonly { readonly name: string }[], used: readonly number[], prepared: (octets: number) => void, compared: (examined: number) => void,
+): { readonly names: readonly Uint8Array[]; readonly order: Int32Array } {
+  const names = used.map((j) => {
+    const name = utf8.encode(columns[j]!.name);
+    prepared(name.length);
+    return name;
+  });
+  const order = mergeOrder(names, compared);
+  for (let i = 1; i < order.length; i += 1) {
+    const [s, examined] = compare(names[order[i - 1]!]!, names[order[i]!]!);
+    compared(examined);
+    // Table names are distinct; one name, one column.
+    if (s === 0) throw new Error("two bound columns share one name");
+  }
+  return { names, order };
+}
+
+/** Unsigned octet order of two byte strings, a proper prefix first, with the octets examined. */
+export { compare as compareOctets };
+
+/**
  * Bound, write and check the evaluation (15 §§1–2), then the Replay (15 §3), and seal the record.
  * Every sequence is counted against its ceiling before the item is sized, and the whole item is
  * sized against the remaining ceilings before its buffer exists; the default 4.16 reader then
@@ -360,40 +411,17 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
   c.assemblies++;
 
   // Revisions: one per distinct bound name, from the root slots and every changed list.
-  const width = parts.columns.length;
-  const bound = new Uint8Array(width);
-  const used: number[] = [];
-  const bind = (j: number) => {
-    c.columns++;
-    if (bound[j] === 1) return;
-    bound[j] = 1;
-    used.push(j);
-  };
-  for (const slot of parts.slots) for (const j of slot) bind(j);
-  for (const r of parts.changed) for (const [, j, narrowed] of r.retained) if (narrowed) bind(j);
+  const used = boundColumns(parts.columns.length, parts.slots, parts.changed, () => void c.columns++);
   if (used.length > limits.revisions) throw new ExecutionLimit(`an evaluation exceeds ${limits.revisions} revisions`);
-  const names = used.map((j) => {
-    const name = utf8.encode(parts.columns[j]!.name);
-    c.nameOctets += name.length;
-    return name;
-  });
-  const byName = mergeOrder(names, (examined) => {
+  const { names, order: byName } = orderNames(parts.columns, used, (octets) => void (c.nameOctets += octets), (examined) => {
     c.nameComparisons++;
     c.nameCompared += examined;
   });
   const revisions: { readonly name: Uint8Array; readonly revision: Uint8Array }[] = [];
   for (let i = 0; i < byName.length; i += 1) {
-    const name = names[byName[i]!]!;
-    if (i > 0) {
-      const [s, examined] = compare(names[byName[i - 1]!]!, name);
-      c.nameComparisons++;
-      c.nameCompared += examined;
-      // Table names are distinct; one name, one column.
-      if (s === 0) throw new Error("two bound columns share one name");
-    }
     const revision = prefixRevision(parts.columns[used[byName[i]!]!]!.prefix);
     c.revisionOctets += revision.length;
-    revisions.push({ name, revision });
+    revisions.push({ name: names[byName[i]!]!, revision });
   }
   c.names += revisions.length;
 

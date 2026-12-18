@@ -18,7 +18,7 @@ import { ExecutionLimit } from "../restricted.ts";
 import { isRecordValue, isValue, MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
 import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
 import {
-  lowered, produceRootWith, PROGRAM_LIMITS, runInstances, runRootWith, type BasisInputs, type BoundRoot, type CallHook, type ObservedResult,
+  bindRootWith, lowered, produceRootWith, PROGRAM_LIMITS, runInstances, runRootWith, type BasisInputs, type BoundRoot, type CallHook, type ObservedResult,
   type ProgramLimits,
 } from "./program.ts";
 import { assembleBasis, loweredProduce, produceMeter, type BasisLinks, type Prepared, type ProduceLimits } from "./produce.ts";
@@ -29,6 +29,7 @@ import { observationField, observationFields } from "./observation.ts";
 import { BASIS_LIMITS, type BasisItem } from "./basis.ts";
 import type { RecordField } from "../value.ts";
 import { beginRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
+import { beginQuestion, finishQuestion, NEGATIVE, QUESTION_LIMITS, type MatchQuestionResult, type QuestionLimits } from "./question.ts";
 import { headSize } from "./result.ts";
 
 // Only this recorder can obtain the root writer and continue into a child. As with
@@ -544,4 +545,49 @@ export function runReplayFor(
     links: r.links,
   }, limits, meter);
   return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links, record });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Whether the recipient authorized the same question (docs/alg2/4-18-replay-question.md)
+
+/**
+ * Match a prior report's question with the recipient's own (docs/alg2/4-18-replay-question.md).
+ * The checks before binding first (./question.ts): host arguments, the four address links and the
+ * context, each mismatch a negative answer before any binding input is read. Then the 4.7 start and
+ * binding walk once, unchanged: the meter's RootWork counts exactly as bindRoot's would, and the
+ * root is emitted once from the snapshot that walk checked. A binding refusal is a negative answer.
+ * Then the checks after binding on that same snapshot. Host exceptions and local stops propagate.
+ */
+export function matchQuestionFor(
+  expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown,
+  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown, meter: unknown,
+  requested: QuestionLimits = QUESTION_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
+): MatchQuestionResult {
+  const begun = beginQuestion(callsKey, meter, requested, rootLimits, programLimits, expected, replay, evaluation, basis, invocation, context);
+  if (begun === null) return NEGATIVE;
+  const root = beginRoot(selection, batch, begun.root, begun.rootLimits, callsKey);
+  begun.counts.bindings++;
+  let bound: BoundRoot | null = null;
+  const inner = root.hook;
+  const hook = Object.freeze({
+    batch: inner.batch, publications: inner.publications,
+    emit: (b: BoundRoot) => {
+      const emitted = inner.emit(b);
+      bound = b;
+      return emitted;
+    },
+  });
+  const r = bindRootWith(root.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook, root.program,
+    begun.programLimits);
+  if (!r.ok) {
+    root.refused();
+    begun.counts.refusals++;
+    begun.counts.negatives++;
+    return NEGATIVE;
+  }
+  const snapshot = bound as BoundRoot | null;
+  const binding = root.binding();
+  if (snapshot === null || binding === null || r.bound !== binding) throw new Error("a successful binding emits its root once");
+  return finishQuestion(callsKey, begun, snapshot, binding, meter);
 }
