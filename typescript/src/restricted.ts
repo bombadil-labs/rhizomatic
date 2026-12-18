@@ -297,6 +297,12 @@ export class Reader {
     return this.at;
   }
 
+  /** Moves forward to `offset`, just after an item another reader consumed within these bytes. */
+  seek(offset: number): void {
+    if (!Number.isSafeInteger(offset) || offset < this.at || offset > this.bytes.length) throw new RangeError("a reader only moves forward within its bytes");
+    this.at = offset;
+  }
+
   private argument(info: number): bigint {
     if (info < 24) return BigInt(info);
     const width = 1 << (info - 24);
