@@ -9309,6 +9309,8 @@ export interface CalculationPair {
 
 /** What a calculation visit asks of its caller while grouping and judging. */
 export interface CalculationVisitHooks {
+  /** Charge grouping as it happens, even when insertion or a later judgment stops. */
+  readonly counts: { members: number; contributors: number; groupComparisons: number };
   /** The distinct members one group may hold, checked before each insertion. */
   readonly members: number;
   /** Called before each new pair is inserted, in first source encounter order. */
@@ -9407,7 +9409,11 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
             const f = found[g]!;
             const n = f.length >> 1;
             const pointerOf = (i: number): P => payloads[f[2 * i]!]![f[2 * i + 1]!]![1]!;
-            const order = mergeSort(Array.from({ length: n }, (_, i) => i), (x, y) => element(vm, POINTER_TY, pointerOf(x), pointerOf(y)));
+            const compare = (x: number, y: number): number => {
+              hooks.counts.groupComparisons++;
+              return element(vm, POINTER_TY, pointerOf(x), pointerOf(y));
+            };
+            const order = mergeSort(Array.from({ length: n }, (_, i) => i), compare);
             const members: Value[] = [];
             const memberPayloads: P[] = [];
             const starts: number[] = [0];
@@ -9415,7 +9421,8 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
             const rows = new Int32Array(n);
             for (let t = 0; t < n; t += 1) {
               const i = order[t]!;
-              if (t === 0 || element(vm, POINTER_TY, pointerOf(order[t - 1]!), pointerOf(i)) !== 0) {
+              if (t === 0 || compare(order[t - 1]!, i) !== 0) {
+                hooks.counts.members++;
                 if (members.length + 1 > hooks.members) throw new ExecutionLimit(`a matching group exceeds ${hooks.members} members`);
                 members.push(construct(POINTER_TY, pointerOf(i)));
                 memberPayloads.push(pointerOf(i));
@@ -9424,6 +9431,7 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
               starts[members.length] = t + 1;
               const k = f[2 * i]!;
               const r = f[2 * i + 1]!;
+              hooks.counts.contributors++;
               contributors[t] = k;
               rows[t] = r;
               rowPair[rowStarts[k]! + r] = g;

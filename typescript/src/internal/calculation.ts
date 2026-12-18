@@ -156,7 +156,7 @@ export class CalculationWork {
   get rule() { return this.#rule; }
   /** The standing step of every correction: lookups, pairs, admissions, judgments, refusals and outputs. */
   get standing() { return this.#standing; }
-  /** Calculations begun after the handles passed; descriptions sealed; negative answers; local stops. */
+  /** Calculations begun after the handles passed; descriptions sealed; negative answers; Unimplemented stops. */
   get calculations() { return this.#counts.calculations; }
   get described() { return this.#counts.described; }
   get negatives() { return this.#counts.negatives; }
@@ -275,6 +275,8 @@ interface CorrectionRun {
   readonly first: number;
   /** Pairs of visit v are visitPairs[v] .. visitPairs[v + 1]. */
   readonly visitPairs: Int32Array;
+  /** Same visit ranges, with decision row numbers in ascending order within each visit. */
+  readonly visitDecisions: Uint32Array;
   readonly pairs: readonly PairRun[];
   /** The reached vertex of each pair's source, or -1. */
   readonly pairSource: Int32Array;
@@ -601,12 +603,14 @@ function calculate(
           useMember.push(j);
           useEntry.push(e);
           responses[i * width + j] = entryRows[e]!;
-          sizes.push(setSize(entryRows[e]!));
+          const rows = setSize(entryRows[e]!);
+          c.incomingRows += rows;
+          sizes.push(rows);
         }
       }
       const base = first + v * perRef;
-      const before = ValueWork.comparisonCount(vm);
       const visited = bound.visit(t, responses, {
+        counts: c,
         members: limits.members,
         pair: () => {
           c.pairs++;
@@ -634,19 +638,15 @@ function calculate(
               reaches = true;
             }
           }
-          c.members += judged.members.length;
-          c.contributors += judged.responses.length;
           pairs.push(Object.freeze({ visit: v, judged, uses: judged.responses.map((r) => base + r), reaches }));
         },
       }, vm);
-      c.groupComparisons += ValueWork.comparisonCount(vm) - before;
       for (let r = 0; r < perRef; r += 1) rowStarts.push(rowPair.length + visited.rowStarts[r]!);
       const offset = visitPairs[v]!;
       for (let i = 0; i < visited.rowPair.length; i += 1) {
         rowPair.push(offset + visited.rowPair[i]!);
         rowMember.push(visited.rowMember[i]!);
       }
-      c.incomingRows += visited.rowPair.length;
       visitPairs.push(pairs.length);
     }
     rowStarts.push(rowPair.length);
@@ -675,14 +675,22 @@ function calculate(
     const vertexCause = new Uint32Array(v);
     for (let r = 0; r < v; r += 1) vertexCause[j.causeOrder[r]!] = r;
     const pairDecision = new Uint32Array(p);
-    for (let r = 0; r < p; r += 1) pairDecision[j.decisionOrder[r]!] = r;
+    // Fill each target's range once in typed decision order. Inspection only copies the range.
+    const visitDecisions = new Uint32Array(p);
+    const fill = visitPairs.slice(0, visits);
+    for (let r = 0; r < p; r += 1) {
+      const pair = j.decisionOrder[r]!;
+      pairDecision[pair] = r;
+      const target = j.pairTarget[pair]!;
+      visitDecisions[fill[target]!++] = r;
+    }
     const pairSource = Int32Array.from(j.pairSourceVertex);
-    c.correctionLinks += 3 * v + 4 * p + j.effective.length + 2 * sizes.length + 2 * rowPair.length;
+    c.correctionLinks += 3 * v + 5 * p + j.effective.length + 2 * sizes.length + 2 * rowPair.length;
     const ports = Object.freeze([j.survivors, j.causes, j.decisions]);
     correctionRuns.push(Object.freeze({
       instance: x, instruction: k, operands: ins.operands, S: cf.S, H: cf.H, P: cf.P,
       components: Object.freeze([S, H, P]), seeds: D, roles, rule: cf.rule, parameters: bound.parameters, base: bound.base,
-      reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitPairs: Int32Array.from(visitPairs),
+      reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitPairs: Int32Array.from(visitPairs), visitDecisions,
       pairs: Object.freeze(pairs), pairSource, reachedBy: Int32Array.from(reachedBy), sizes: Int32Array.from(sizes),
       rowStarts: Int32Array.from(rowStarts), rowPair: Int32Array.from(rowPair), rowMember: Int32Array.from(rowMember),
       ports, standing: j.standing, causeVertex: j.causeOrder, vertexCause, decisionPair: j.decisionOrder, pairDecision,
@@ -1295,9 +1303,7 @@ export function calculationCause(x: BasisCalculation, c: number, row: number): C
   const mid = lo + k.split[v]!;
   const hi = k.effStarts[v + 1]!;
   const rows = (from: number, to: number) => Array.from(k.effective.subarray(from, to), (pair) => k.pairDecision[pair]!);
-  const decisions: number[] = [];
-  if (v < k.visits) for (let p = k.visitPairs[v]!; p < k.visitPairs[v + 1]!; p += 1) decisions.push(k.pairDecision[p]!);
-  decisions.sort((a, b) => a - b);
+  const decisions = v < k.visits ? Array.from(k.visitDecisions.subarray(k.visitPairs[v], k.visitPairs[v + 1])) : [];
   return { vertex: v, target: copy(k.reached[v]!), standing: k.standing[v] === 1, suppressors: rows(lo, mid), disputes: rows(mid, hi), decisions };
 }
 

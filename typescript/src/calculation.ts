@@ -50,7 +50,7 @@
 // typed equality (positions and contexts as supplied, never collapsed by position) in chapter 01
 // Pointer order with every contributor. Each pair is judged once in encounter order: every site
 // runs on every member and every test runs; the first true test, otherwise the fallback, decides.
-// A disputed or suppressed source joins the queue at once on first reach. Then standing over the
+// A dispute or suppression queues its source on first reach. Then standing over the
 // complete reached graph (./internal/standing.ts): an admitted cycle is a negative at that
 // instruction; otherwise survivors, causes and decisions. No evidence, revision, store or grant is
 // synthesized and no supplied row becomes verified: these groups are not 3.30 groups and the sparse
@@ -108,7 +108,8 @@
 // (its payload is borrowed), the key Set of each visit, one array of response Values per visit, two
 // integers per received row while grouping plus one sort array per group and its scratch, one
 // Pointer wrapper per member and one pair record per pair (payloads borrowed), the outcome and hit
-// arrays of each judgment, the groups handed to standing and standing's own arrays, and per use and
+// arrays of each judgment, the groups handed to standing and standing's own arrays, one decision
+// row number per pair and a temporary cursor per visit for the reverse links, and per use and
 // per received row a few integers of links. Otherwise: one encoded key pair
 // per table entry and per read key; one group record per (component, index); one Value per bound
 // argument, result and key element; the union arrays of each read (k + 1 ranges, one size per

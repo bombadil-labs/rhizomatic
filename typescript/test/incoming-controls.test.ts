@@ -133,6 +133,20 @@ describe("grouping, roles and contexts", () => {
     assert.equal(causeA.suppressors.length, 2);
   });
 
+  test("a target lists all decisions in result order even when the pairs arrive in reverse order", () => {
+    // At A, position zero gives C before B. B also disputes a second
+    // target. Disputes precede suppressions in the decisions record.
+    const c: ReviewCase = { act: true, D: [A, C], roles: ["d", "s"], components: [[
+      p(C, A, "s"), p(B, A, "s", { n: 1n }), p(B, C, "d"),
+    ]] };
+    const calc = calculated(reviewClaim(c), GRAPH());
+    const at = (v: number) => calculationCause(calc, 0, calculationVertex(calc, 0, v).cause);
+    assert.deepEqual([0, 1, 2].map((i) => calculationPair(calc, 0, i).decision), [2, 1, 0]);
+    const first = at(0);
+    first.decisions.fill(-1);
+    assert.deepEqual([at(0).decisions, at(1).decisions, at(2).decisions], [[1, 2], [0], []]);
+  });
+
   test("a matching site in an untaken arm, with a parameter used only there: evaluated on every member and bound", () => {
     // Test 0: if act then matching(role = "s") else matching(role = alt); suppress. Fallback ignore.
     const arm = RX.matching(RX.bin("eq", RX.field(RX.field(RX.row, "p"), "role"), RX.param("alt")));

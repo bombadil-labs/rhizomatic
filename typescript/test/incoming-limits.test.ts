@@ -21,7 +21,8 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { calculationEvaluator, ExpressionWork } from "../src/value.ts";
-import { A, AA, B, BOTH, bothClaim, gridCase, incomingEntry, REVIEW, reviewClaim, reviewModel, tableOrder, Z, type Ptr, type ReviewCase } from "./incoming-fixture.ts";
+import { RX, ruleOf } from "./handoff-fixture.ts";
+import { A, AA, B, BOTH, bothClaim, gridCase, incomingEntry, REVIEW, reviewClaim, reviewModel, reviewProgram, tableOrder, Z, type Ptr, type ReviewCase } from "./incoming-fixture.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
 const throwsLimit = (f: () => unknown, what: RegExp) => assert.throws(f, (e: unknown) => e instanceof ExecutionLimit && what.test(e.message));
@@ -77,6 +78,36 @@ describe("each new allowance fits and crosses by one", () => {
       throwsLimit(() => calculateLowered(T2020(), lower, m), what);
       // The first pair was judged at A; the crossing is at B's pair, after its two lookups.
       assert.deepEqual([m.lookups, m.pairs, m.admissions], [4, 2, 1], JSON.stringify(lower));
+    }
+  });
+
+  test("matching squares the two positions on one arithmetic allowance across visits", () => {
+    // On true 2020 both s positions (1 and 5) have positive squares. Each multiplication
+    // charges 1×1 + 1×1 + (1+1)×(1+1) = 6 units before reduction (3.12).
+    const position = RX.field(RX.field(RX.row, "p"), "position");
+    const positive = RX.matching(RX.bin("gt", RX.bin("mul", position, position), RX.num(0)));
+    const rule = ruleOf([[RX.bin("and", RX.param("act"), positive), "suppress"]], "ignore");
+    const program = reviewProgram("s", rule);
+    const inputs = inputsOf(reviewClaim({ ...gridCase(true, "2020"), program }), graphOf(program, []));
+    const m = new CalculationWork();
+    throwsLimit(() => calculateLowered(inputs, { ruleUnits: 11 }, m), /arithmetic units/);
+    assert.deepEqual([m.lookups, m.expression.arithmeticUnits], [4, 6]);
+    assert.equal(calculateLowered(inputs, { ruleUnits: 12 }, m).ok, true);
+    assert.equal(m.expression.arithmeticUnits, 6 + 12);
+  });
+
+  test("grouping work survives a stop at insertion, judgment or reservation", () => {
+    // At A, true 3020 supplies d and s from B. The sort and adjacent comparison each
+    // compare the Pointers once. Both precede the second insertion and the first test.
+    const inputs = inputsOf(reviewClaim(gridCase(true, "3020")), GRAPH());
+    for (const [limit, reason, retained] of [
+      [{ members: 1 }, /1 members/, 1],
+      [{ ruleSteps: 0 }, /executed occurrences/, 2],
+      [{ uses: 2 }, /2 uses/, 2],
+    ] as const) {
+      const m = new CalculationWork();
+      throwsLimit(() => calculateLowered(inputs, limit, m), reason);
+      assert.deepEqual([m.incomingRows, m.pairs, m.members, m.contributors, m.groupComparisons], [2, 1, 2, retained, 2]);
     }
   });
 
