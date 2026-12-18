@@ -205,7 +205,7 @@
 // one static walk from the answer only marks each selected output's operand and every operand of
 // each marked instruction (a call's argument producers included) and each relation parameter so
 // named, once. A candidate that is unknown, repeated, selected, or whose export's operand is
-// unmarked is invalid-binding at the root, before any parameter, slot, decision or store callback,
+// unmarked is invalid-binding at the root, before parameter and slot checks or store callbacks,
 // at either level. A call's selected ports and a correction's three ports qualify with their
 // instruction; an equal result, a shared argument or an identical instruction confers nothing.
 // The root reuses these marks: the walk counts its marks and edges once, as before, plus
@@ -220,9 +220,9 @@
 // order. A semantic refusal gives a sealed refusal with its reason and full site and no run.
 // Exceptions and local stops give no observation. Work besides the context run's counts:
 // designations read, parameterMarks and exposedFields. Outside the counters: one mark byte per
-// root instruction and parameter and one designation byte per root output, retained with the
-// root marks; per observation two frozen field lists and one label index per record, each
-// bounded by the root outputs; per run one frozen list of designated ordinals and values, which
+// root instruction and a temporary byte per parameter and output; per observation two frozen
+// field lists and one label index per record, each bounded by the root outputs; per run one
+// frozen list of designated ordinals and values, which
 // are borrowed from the run, never copied.
 //
 // Misuse throws TypeError: a forged meter, plan, graph or run, a non-Uint8Array program or pin, a

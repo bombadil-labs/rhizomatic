@@ -37,67 +37,8 @@
 // outputs; each inspection copies the requested site or field entry. Inspection, projection and
 // comparison call no host route, consult no store and perform no execution.
 
-import {
-  compareStates, isObservation, MAX_FIELD_PAIRS, Observation, observationState, ObservationWork, projectState,
+export {
+  compareObservations, isObservation, MAX_FIELD_PAIRS, Observation, observationField, observationFields,
+  observationForm, observationLabels, observationRefusal, ObservationWork, projectObservation,
   type Comparison, type ObservationForm, type ObservationLevel, type RefusalReason,
 } from "./internal/observation.ts";
-import type { Site } from "./internal/program.ts";
-import type { Value } from "./value.ts";
-
-export { isObservation, MAX_FIELD_PAIRS, Observation, ObservationWork, type Comparison, type ObservationForm, type ObservationLevel, type RefusalReason };
-
-/** The form of an observation: "answer", "candidates" or "refusal". */
-export function observationForm(observation: Observation): ObservationForm {
-  return observationState(observation).form;
-}
-
-/** A refusal's exact reason and a fresh copy of its full site. A success throws TypeError. */
-export function observationRefusal(observation: Observation): { readonly reason: RefusalReason; readonly site: Site } {
-  const s = observationState(observation);
-  if (s.form !== "refusal") throw new TypeError("a successful observation has no refusal");
-  return { reason: s.reason!, site: s.site!.map(([section, ordinal]) => [section, ordinal] as const) };
-}
-
-function recordOf(observation: Observation, record: unknown) {
-  const s = observationState(observation);
-  if (s.form === "refusal") throw new TypeError("a refusal has no fields");
-  if (record === "answer") return s.answer!;
-  if (record === "candidates") {
-    if (s.candidates === null) throw new TypeError("an Answer observation exposes no candidates");
-    return s.candidates;
-  }
-  throw new TypeError("a record is \"answer\" or \"candidates\"");
-}
-
-/** The number of fields in one record of a success. */
-export function observationFields(observation: Observation, record: "answer" | "candidates"): number {
-  return recordOf(observation, record).fields.length;
-}
-
-/** Field i of one record in root declaration order: its label and its checked Value. Bad positions throw RangeError. */
-export function observationField(observation: Observation, record: "answer" | "candidates", i: number): { readonly label: string; readonly value: Value } {
-  const r = recordOf(observation, record);
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= r.fields.length) throw new RangeError("a field position is within the record");
-  const f = r.fields[i]!;
-  return { label: f.label, value: f.value };
-}
-
-/** The labels of one record, a fresh array in root declaration order. */
-export function observationLabels(observation: Observation, record: "answer" | "candidates"): string[] {
-  return recordOf(observation, record).fields.map((f) => f.label);
-}
-
-/** The Answer projection of a success; a refusal or an Answer is returned unchanged. */
-export function projectObservation(observation: Observation): Observation {
-  return projectState(observationState(observation), observation);
-}
-
-/** Compare two observations at an explicit level (see the module comment). */
-export function compareObservations(
-  a: Observation | null | undefined,
-  b: Observation | null | undefined,
-  level: ObservationLevel,
-  meter: ObservationWork = new ObservationWork(),
-): Comparison {
-  return compareStates(a, b, level, meter);
-}

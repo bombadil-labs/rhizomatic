@@ -36,7 +36,7 @@ import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
 import { beginProgramShared } from "./shared.ts";
 import {
-  checkedLevel, observedRecord, sealRefusal, sealSuccess, type Observation, type ObservationLevel,
+  checkedLevel, sealRefusal, sealSuccess, type Observation, type ObservationLevel,
 } from "./observation.ts";
 
 // Only execute can start a continuing comparison or seal its results. The modules that
@@ -1691,12 +1691,14 @@ export function runObservedWith(
     meter, limits, sequenceLimits, null, ruleLimits);
   if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(programKey, r.reason, r.site) });
   if (r.run === null) throw new Error("a run without a label returns its run");
-  const o = openRun(r.run).observed!;
-  const top = openRun(r.run).instances[0]!;
-  const answer = observedRecord(top.results.map((x) => ({ label: x.label, value: x.value })));
-  const outputs = top.state.outputs;
-  const designated = o.level === "candidates" ? observedRecord(o.candidates.map((c, i) => ({ label: outputs[c]!.name, value: o.values[i]! }))) : null;
-  ProgramWork.exposedFields(meter as ProgramWork, answer.fields.length + (designated === null ? 0 : designated.fields.length));
+  const local = openRun(r.run);
+  const o = local.observed!;
+  const top = local.instances[0]!;
+  const answer = top.results;
+  const designated = o.level === "candidates"
+    ? o.candidates.map((c, i) => ({ label: top.state.outputs[c]!.name, value: o.values[i]! }))
+    : null;
+  ProgramWork.exposedFields(meter as ProgramWork, answer.length + (designated?.length ?? 0));
   return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(programKey, answer, designated) });
 }
 
@@ -2174,51 +2176,41 @@ function execute(
     return n;
   };
 
-  /** An observed run's root marks from the answer only, walked once and reused by execution. */
-  const root: { walk: { readonly instructions: Uint8Array; readonly parameters: Uint8Array } | null } = { walk: null };
-  /** An observed run's designated outputs, by output ordinal. */
-  const designated = new Uint8Array(s.outputs.length);
+  const requestedRoot: number[] = [];
+  for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) requestedRoot.push(o);
 
-  /**
-   * The one static demand walk of an observed root from the answer selection only (09 §5, 10 §1):
-   * each selected output's operand, then back through every operand of each marked instruction,
-   * a call's argument producers included. A relation parameter is marked, once, when an operand
-   * names it, even directly as an output. The marks and edges count as the run's own marking.
-   */
-  function walkRoot(): { readonly instructions: Uint8Array; readonly parameters: Uint8Array } {
-    const n = s.instructions.length;
-    const instructions = new Uint8Array(n);
-    const parameters = new Uint8Array(s.parameters.length);
+  // The same walk marks demand in every instance (09 §5). An observed root runs it early,
+  // recording relation parameters too so binding can check designations (10 §1).
+  function markDemand(st: PlanState, requested: readonly number[], parameters?: Uint8Array): Uint8Array {
+    const marked = new Uint8Array(st.instructions.length);
     const touch = (link: Link): void => {
       ProgramWork.edge(pm);
-      if (link.kind === "instruction") instructions[link.instruction] = 1;
-      else if (parameters[link.parameter] !== 1) {
+      if (link.kind === "instruction") marked[link.instruction] = 1;
+      else if (parameters !== undefined && parameters[link.parameter] !== 1) {
         parameters[link.parameter] = 1;
         ProgramWork.parameterMark(pm);
       }
     };
-    for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) touch(s.outputs[o]!.operand);
-    for (let k = n - 1; k >= 0; k -= 1) {
-      if (instructions[k] !== 1) continue;
+    for (const o of requested) touch(st.outputs[o]!.operand);
+    for (let k = marked.length - 1; k >= 0; k -= 1) {
+      if (marked[k] !== 1) continue;
       ProgramWork.mark(pm);
-      for (const link of s.instructions[k]!.operands) touch(link);
+      for (const link of st.instructions[k]!.operands) touch(link);
     }
-    return { instructions, parameters };
+    return marked;
   }
 
-  /**
-   * Whether the candidate designations fault at the root: an unknown, repeated or selected label,
-   * or one whose export's actual operand the answer does not demand. Walks the root first.
-   */
+  let rootMarks: Uint8Array | undefined;
+  const designated = new Uint8Array(observe === null ? 0 : s.outputs.length);
   function designationFault(): boolean {
-    const walk = walkRoot();
-    root.walk = walk;
+    const parameters = new Uint8Array(s.parameters.length);
+    rootMarks = markDemand(s, requestedRoot, parameters);
     for (const label of designations) {
       const o = s.outputIndex.get(label);
       if (o === undefined || designated[o] === 1 || selected[o] === 1) return true;
       designated[o] = 1;
       const link = s.outputs[o]!.operand;
-      if ((link.kind === "instruction" ? walk.instructions[link.instruction] : walk.parameters[link.parameter]) !== 1) return true;
+      if ((link.kind === "instruction" ? rootMarks[link.instruction] : parameters[link.parameter]) !== 1) return true;
     }
     return false;
   }
@@ -2456,29 +2448,16 @@ function execute(
   const prepared: Prepared[] = [];
   const instantiate = (
     b: number, parent: number, call: number, path: readonly number[], requested: readonly number[], origins: Int32Array,
-    slots: readonly SlotBinding[], declared: number, premarked: Uint8Array | null = null,
+    slots: readonly SlotBinding[], declared: number, premarked?: Uint8Array,
   ): number => {
     const id = prepared.length;
     const st = bodies[b]!.state;
     const n = st.instructions.length;
     // An observed root reuses its one walk: no second mark or edge.
-    const marked = premarked ?? new Uint8Array(n);
+    const marked = premarked ?? markDemand(st, requested);
     const children: number[] = new Array(n).fill(-1);
     prepared.push({ body: b, parent, call, path, requested, marked, children, origins, slots, declared });
     if (declared >= 0) records[declared]!.executed = id;
-    for (const o of premarked === null ? requested : []) {
-      const link = st.outputs[o]!.operand;
-      ProgramWork.edge(meter);
-      if (link.kind === "instruction") marked[link.instruction] = 1;
-    }
-    for (let k = n - 1; k >= 0 && premarked === null; k -= 1) {
-      if (marked[k] !== 1) continue;
-      ProgramWork.mark(meter);
-      for (const link of st.instructions[k]!.operands) {
-        ProgramWork.edge(meter);
-        if (link.kind === "instruction") marked[link.instruction] = 1;
-      }
-    }
     for (let k = 0; k < n; k += 1) {
       const c = st.instructions[k]!.call;
       if (marked[k] !== 1 || c === null) continue;
@@ -2509,11 +2488,9 @@ function execute(
   s.parameters.forEach((p, i) => {
     if (p.kind === "relation") rootOrigins[i] = i;
   });
-  const requestedRoot: number[] = [];
-  for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) requestedRoot.push(o);
   if (context !== null) {
     for (const r of records) Object.freeze(r.slots);
-    instantiate(0, -1, -1, records[0]!.path, Object.freeze(requestedRoot), rootOrigins, records[0]!.slots, 0, root.walk?.instructions ?? null);
+    instantiate(0, -1, -1, records[0]!.path, Object.freeze(requestedRoot), rootOrigins, records[0]!.slots, 0, rootMarks);
   } else {
     instantiate(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot), rootOrigins, Object.freeze(rootSlots), -1);
   }

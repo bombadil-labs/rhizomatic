@@ -1,21 +1,21 @@
 // The sealed observation of one observed run (docs/alg2/4-1-observed-outputs.md, 10 §1, 12 §§1–2):
 // the first two levels, Answer and Candidates, and a semantic refusal. ../observation.ts holds the
-// public inspection, projection and comparison. Only program execution seals a new observation:
-// the seal checks the private program key at run time, so a caller cannot construct one, and an
+// public exports. The state and its mutable Map indexes never leave this module.
+// Each seal checks the private program key at run time, so a caller cannot construct one, and an
 // imitation of a result object is never accepted where an observation is expected.
 
-import { ExecutionLimit, Unimplemented } from "../restricted.ts";
+import { ExecutionLimit, Unimplemented, Work } from "../restricted.ts";
 import { compareValues, ValueWork, type Value } from "../value.ts";
 import { requireProgramKey, type Site } from "./program.ts";
 
 /** One exposed field: an exact root output label and its full checked value, type included. Borrowed, never copied. */
-export interface ObservedField {
+interface ObservedField {
   readonly label: string;
   readonly value: Value;
 }
 
 /** One record in root declaration order, with its labels indexed once at sealing. */
-export interface ObservedRecord {
+interface ObservedRecord {
   readonly fields: readonly ObservedField[];
   readonly index: ReadonlyMap<string, number>;
 }
@@ -57,7 +57,7 @@ export class Observation {
 }
 
 /** The state of a genuine observation; anything else throws TypeError. */
-export function observationState(x: unknown): ObservationState {
+function observationState(x: unknown): ObservationState {
   const s = openObservation(x);
   if (s === null) throw new TypeError("expected an Observation from an observed run");
   return s;
@@ -69,17 +69,18 @@ export function isObservation(x: unknown): x is Observation {
 }
 
 /** A record of the given fields, in the order given (root declaration order), labels indexed once. */
-export function observedRecord(fields: readonly ObservedField[]): ObservedRecord {
+function observedRecord(fields: readonly ObservedField[]): ObservedRecord {
   const index = new Map<string, number>();
   fields.forEach((f, i) => index.set(f.label, i));
   return Object.freeze({ fields: Object.freeze(fields.map((f) => Object.freeze({ label: f.label, value: f.value }))), index });
 }
 
 /** Seal a success at Answer or Candidates. Program execution only. */
-export function sealSuccess(key: unknown, answer: ObservedRecord, candidates: ObservedRecord | null): Observation {
+export function sealSuccess(key: unknown, answer: readonly ObservedField[], candidates: readonly ObservedField[] | null): Observation {
   requireProgramKey(key);
   return constructObservation(Object.freeze({
-    form: candidates === null ? "answer" : "candidates", answer, candidates, reason: null, site: null,
+    form: candidates === null ? "answer" : "candidates", answer: observedRecord(answer),
+    candidates: candidates === null ? null : observedRecord(candidates), reason: null, site: null,
   }));
 }
 
@@ -91,13 +92,55 @@ export function sealRefusal(key: unknown, reason: RefusalReason, site: Site): Ob
   }));
 }
 
+/** The form of an observation: "answer", "candidates" or "refusal". */
+export function observationForm(observation: Observation): ObservationForm {
+  return observationState(observation).form;
+}
+
+/** A refusal's exact reason and a fresh copy of its full site. A success throws TypeError. */
+export function observationRefusal(observation: Observation): { readonly reason: RefusalReason; readonly site: Site } {
+  const s = observationState(observation);
+  if (s.form !== "refusal") throw new TypeError("a successful observation has no refusal");
+  return { reason: s.reason!, site: s.site!.map(([section, ordinal]) => [section, ordinal] as const) };
+}
+
+function recordOf(observation: Observation, record: unknown) {
+  const s = observationState(observation);
+  if (s.form === "refusal") throw new TypeError("a refusal has no fields");
+  if (record === "answer") return s.answer!;
+  if (record === "candidates") {
+    if (s.candidates === null) throw new TypeError("an Answer observation exposes no candidates");
+    return s.candidates;
+  }
+  throw new TypeError("a record is \"answer\" or \"candidates\"");
+}
+
+/** The number of fields in one record of a success. */
+export function observationFields(observation: Observation, record: "answer" | "candidates"): number {
+  return recordOf(observation, record).fields.length;
+}
+
+/** Field i of one record in root declaration order: its label and its checked Value. Bad positions throw RangeError. */
+export function observationField(observation: Observation, record: "answer" | "candidates", i: number): { readonly label: string; readonly value: Value } {
+  const r = recordOf(observation, record);
+  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= r.fields.length) throw new RangeError("a field position is within the record");
+  const f = r.fields[i]!;
+  return { label: f.label, value: f.value };
+}
+
+/** The labels of one record, a fresh array in root declaration order. */
+export function observationLabels(observation: Observation, record: "answer" | "candidates"): string[] {
+  return recordOf(observation, record).fields.map((f) => f.label);
+}
+
 /** The projection of a success to Answer, or the refusal itself. The original is unchanged. */
-export function projectState(s: ObservationState, x: Observation): Observation {
+export function projectObservation(x: Observation): Observation {
+  const s = observationState(x);
   if (s.form !== "candidates") return x;
   return constructObservation(Object.freeze({ form: "answer", answer: s.answer, candidates: null, reason: null, site: null }));
 }
 
-export function copySite(site: Site): Site {
+function copySite(site: Site): Site {
   return Object.freeze(site.map(([section, ordinal]) => Object.freeze([section, ordinal] as const)));
 }
 
@@ -121,7 +164,7 @@ export class ObservationWork {
   #siteSteps = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
-    if (!(value instanceof ValueWork)) throw new TypeError("an ObservationWork needs a ValueWork");
+    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("an ObservationWork needs a ValueWork");
     this.#value = value;
   }
 
@@ -179,7 +222,12 @@ export type Comparison = "equal" | "different" | "unavailable";
  * included record; then answers before candidates, each in the left record's declaration order,
  * the type of each field before its value, stopping at the first difference.
  */
-export function compareStates(a: unknown, b: unknown, level: unknown, meter: unknown): Comparison {
+export function compareObservations(
+  a: Observation | null | undefined,
+  b: Observation | null | undefined,
+  level: ObservationLevel,
+  meter: ObservationWork = new ObservationWork(),
+): Comparison {
   if (!ObservationWork.isObservationWork(meter)) throw new TypeError("the meter must be an ObservationWork");
   const want = checkedLevel(level);
   const left = a === null || a === undefined ? null : observationState(a);

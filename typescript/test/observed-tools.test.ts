@@ -8,6 +8,8 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { correctionMisses, correctionStanding } from "../src/correct.ts";
+import { inspectStanding } from "../src/standing.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { encodeRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
@@ -86,6 +88,10 @@ const looseUses = (c: Case): Use[] => {
   const before = u.filter((x) => x.site !== 37);
   return [...before, { site: 37, ask: at("E", I("b")) }, { site: 37, ask: at("S", I("b")) }, ...u.filter((x) => x.site === 37)];
 };
+// Each key in tools goes to both columns. Exchange the routes and leave catalog untouched.
+const supportFirst = (uses: readonly Use[]): Use[] => uses.map((u) => u.ask.comp === "C" ? u : {
+  site: u.site, ask: { ...u.ask, comp: u.ask.comp === "E" ? "S" : "E" },
+});
 const distinct = (c: Case, uses: readonly Use[]) => {
   const seen = new Set<string>();
   return uses.filter((u) => {
@@ -159,6 +165,7 @@ const DECISIONS = (pin: string, labels: readonly string[], level: "answer" | "ca
 
 interface Go {
   graph: ProgramGraph;
+  reversed?: boolean;
   lab: Lab;
   labels?: readonly string[];
   candidates?: readonly string[];
@@ -169,7 +176,7 @@ interface Go {
   guard?: () => void;
 }
 const go = (o: Go): ObservedResult => runProgramObserved(o.graph, argsOf(), o.labels ?? ["answer"], o.level ?? "candidates", null,
-  tableOf(o.lab, o.log ?? [], o.guard), bindOf(), [], o.decide ?? (() => true), o.candidates ?? ["contributors"], o.meter);
+  tableOf(o.lab, o.log ?? [], o.guard), bindOf(undefined, o.reversed), [], o.decide ?? (() => true), o.candidates ?? ["contributors"], o.meter);
 const ok = (r: ObservedResult) => {
   assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
   return r;
@@ -273,6 +280,25 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
     }
   });
 
+  test("both catalogs with Support first: the tool order changes uses, never the observed records", () => {
+    for (const c of [CASE["01"], CASE["05"]]) {
+      for (const loose of [false, true]) {
+        const normal = loose ? looseUses(c) : usesOf(c);
+        const reversed = supportFirst(normal);
+        const graph = loose ? LOOSE_GRAPH() : CONNECT_GRAPH();
+        const log: Call[] = [];
+        const lab = labFor(c, normal);
+        const run = ok(go({ graph, lab, log, reversed: true }));
+        const rows = c === CASE["01"] ? (loose ? LOOSE_01 : CONNECT_01) : (loose ? LOOSE_05 : CONNECT_05);
+        assert.deepEqual(fields(run.observation, "answer"), [["answer", clean(answer(rows))]]);
+        assert.deepEqual(fields(run.observation, "candidates"), [["contributors", clean(contributors(rows))]]);
+        assert.deepEqual(log, callsFor(lab, reversed));
+        assert.deepEqual(usedKeys(run.run), reversed.map((u) => keyOfUse(c, u)));
+        assert.deepEqual(contributorsAt(op(run.run, 27).read!, 3), [{ demand: 0, row: 0 }]);
+      }
+    }
+  });
+
   test("equal at Answer, different at Candidates, equal again after projection; unavailable below the level", () => {
     const c = ok(observed("connect").r).observation;
     const l = ok(observed("loose").r).observation;
@@ -342,9 +368,15 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
     for (const comp of ["E", "S"] as const) {
       for (const [level, candidates] of [["answer", []], ["candidates", ["contributors"]]] as const) {
         const lab = labFor(c, looseUses(c), new Set([keyOfUse(c, { site: 37, ask: at(comp, I("b")) })]));
-        const r = go({ graph: LOOSE_GRAPH(), lab, level, candidates });
-        assert.deepEqual([r.ok, r.ok ? null : r.reason, r.ok ? null : r.site], [false, "incomplete", [["instructions", 37]]], `${comp} ${level}`);
-        refusals.push(r.observation);
+        for (const reversed of [false, true]) {
+          const log: Call[] = [];
+          const r = go({ graph: LOOSE_GRAPH(), lab, level, candidates, reversed, log });
+          assert.deepEqual([r.ok, r.ok ? null : r.reason, r.ok ? null : r.site], [false, "incomplete", [["instructions", 37]]], `${comp} ${level}`);
+          // The missing I(b) leaves the other seeds reachable through the end of 37.
+          const expected = reversed ? supportFirst(looseUses(c)) : looseUses(c);
+          assert.deepEqual(log, callsFor(lab, expected));
+          refusals.push(r.observation);
+        }
       }
     }
     for (const a of refusals) for (const b of refusals) for (const level of ["answer", "candidates"] as const) assert.equal(compareObservations(a, b, level), "equal");
@@ -522,15 +554,22 @@ describe("observation §8: follow the records behind ship", () => {
     assert.deepEqual(seen.map((s) => s.mapping), ["m", "p"]);
     assert.notEqual(seen[0]!.dictionary, seen[1]!.dictionary);
     // The proof match at 9: each verified row's body (5) and its J proof (6), with receipt and observation.
-    const verified = op(run, 9).operation!.links();
-    assert.equal(verified.kind, "match");
-    for (const y of ["m", "p"]) {
-      const hits: number[] = Array.from({ length: verified.kept.length }, (_, j) => j).filter((j) => {
-        const behind = readsBehind(run, 9, j);
-        return [...behind.get(5)!].some((r) => entryOf(run, 5, r).request === qOf(lab.c, at("C", F("body", y))));
-      });
-      assert.equal(hits.length, 1, `one verified row for ${y}`);
-      const reads = readsBehind(run, 9, hits[0]!);
+    const mappings = runCorrection(run, 0, 11);
+    assert.ok(mappings.executed);
+    const standing = inspectStanding(correctionStanding(mappings.correction));
+    assert.equal(standing.pairs, 0);
+    assert.equal(enc(standing.survivors), enc(standing.candidates));
+    assert.equal(enc(standing.candidates), enc(op(run, 10).value!));
+    for (const { mapping: y, dictionary } of seen) {
+      // One catalog column. Each pointer demand gives the key position in survivors.
+      // Every mapping stands at 05, so these positions also index the input to 11.
+      const positions = new Set([...readsBehind(run, 25, dictionary).get(12)!].map((r) =>
+        contributorsAt(op(run, 12).read!, r)[0]!.demand));
+      assert.equal(positions.size, 1);
+      const [seed] = positions;
+      const reads = readsBehind(run, 10, seed!);
+      const bodies = [...reads.get(5)!].map((r) => entryOf(run, 5, r));
+      assert.deepEqual(bodies.map((b) => b.request), [qOf(lab.c, at("C", F("body", y)))]);
       const proofs = [...reads.get(6)!].map((r) => entryOf(run, 6, r));
       assert.equal(proofs.length, 1);
       const p = proofs[0]!;
@@ -576,5 +615,12 @@ describe("observation §8: follow the records behind ship", () => {
     // At 37 Loose asks I(b) first; both tools answered empty.
     const corr = runCorrection(loose.run, 0, 37);
     assert.ok(corr.executed);
+    assert.deepEqual(correctionMisses(corr.correction), [0, 1, 2, 3, 4, 5]);
+    for (const [d, component] of (["E", "S"] as const).entries()) {
+      const shared = runShared(loose.run);
+      const e = sharedEntry(shared, stepOf(37), "incoming", d);
+      const f = sharedEntryFields(shared, e);
+      assert.deepEqual([f.name, hex(encodeRequest(f.request))], [component, qOf(c, at(component, I("b")))]);
+    }
   });
 });

@@ -14,6 +14,7 @@ import {
   runProgramObserved, runResults,
   type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan,
 } from "../src/program.ts";
+import * as internal from "../src/internal/observation.ts";
 import { lowered, PROGRAM_LIMITS, runObservedWith } from "../src/internal/program.ts";
 import {
   compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal,
@@ -847,6 +848,23 @@ describe("host inputs and the execution decision", () => {
 
 describe("handles, positions and copies", () => {
   const ok = () => succeeded(observe(TWIN_PLAN, { args: twinArgs(true, ONE_ROW), labels: ["keep"], candidates: ["input"] }));
+  test("internal entry points cannot mint observations by projecting supplied fields or release a mutable index", () => {
+    const { observation } = ok();
+    // The comparison index must stay private even on the internal module. A frozen Map can still be cleared.
+    assert.equal("observationState" in internal, false);
+    assert.equal("projectState" in internal, false);
+    const fake = { form: "candidates", answer: { fields: [], index: new Map() } };
+    assert.throws(() => projectObservation(fake as never), TypeError);
+    assert.throws(() => internal.sealSuccess(Symbol("program execution"), [], null), TypeError);
+    assert.throws(() => internal.sealRefusal(null, "invalid-binding", []), TypeError);
+    const projected = projectObservation(observation);
+    assert.equal(cmp(observation, projected, "answer"), "equal");
+    assert.equal(cmp(observation, projected, "candidates"), "unavailable");
+  });
+  test("the comparison meter requires a genuine nested value meter", () => {
+    assert.throws(() => new ObservationWork(new Proxy(new ValueWork(), {})), TypeError);
+    assert.throws(() => new ObservationWork(Object.create(ValueWork.prototype)), TypeError);
+  });
   test("forged, proxied and imitated observations and meters are refused", () => {
     const r = ok();
     const imitation = { ok: false, reason: "invalid-binding", site: [] };
