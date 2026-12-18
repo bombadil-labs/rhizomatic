@@ -1,11 +1,11 @@
 # 4.15 · Which pointer counted for each target?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 C cites A and B. How can one read support both suppressions
 with different witnesses? Why does true 00 still need
-both pointers answers? At a → f, can two hits at
+both answers to pointers(C)? At a → f, can two hits at
 index 2 name different authored positions?
 
 Complete the [recipient calculation](../../spec/alg2/14-basis.md#3-recovering-the-graph)
@@ -122,10 +122,9 @@ and [05](../../spec/alg2/05-typed-bytes.md).
   shared 1,024 uses before any component lookup. Charge
   45 embedded key octets per component before its lookup
   against the common 16,777,216. No such charges on reuse.
-  Keep the 65,536 expanded node bound on each source union,
-  checked before use. Share the existing union ceiling
-  with endpoint unions, separately applied to each Value.
-  Private lowerings only.
+  Apply one ceiling of 65,536 expanded nodes to each
+  source or endpoint union before use. Never sum across
+  unions. Only private tests may lower the ceiling.
 - Share the rule and program allowances across all pairs
   and instances. Charge actual predicate work again for
   each pair. Index fixed-width Refs. Keep one union,
@@ -148,10 +147,13 @@ and [05](../../spec/alg2/05-typed-bytes.md).
    and the §29 grid before calling the witness. Resolve
    from program bytes. Check each digest, decision, total
    and both concatenations. Distinguish missing at use 11
-   from four extras by counts. Check both paths through
-   every hit and copy in true 35, both empty answers in
-   true 00 and the separate matching and pointer hits of
-   false 04. Cross a missing entry and an extra entry with
+   from four extras by counts. In true 35 follow each
+   pointer hit to its union row and every copy, and each
+   copy address back to its read and union row. No index
+   from rows to hits is needed. Trace matching hits to
+   their incoming copies. Check both empty source answers
+   in true 00 and the separate matching and pointer hits
+   of false 04. Cross a missing entry and an extra entry with
    wrong results. No output comparison on either failure.
 2. Exercise [discovery §17](../../vectors/alg2/discovery.md#17-which-pointer-did-the-rule-inspect)
    through received items. Include the two hits at 2, the
@@ -172,8 +174,12 @@ and [05](../../spec/alg2/05-typed-bytes.md).
    pairs. Compare the producer and recipient by site,
    request and row, accounting for their different orders.
    Check every vertex's standing, all ports and both
-   results. Drop one nonempty and one empty source entry
-   separately. Leave failed delivery exploration to the
+   results. In a separate control put Some context on an
+   earlier authored occurrence and None on a later one
+   in the same matching group. Compare the actual Pointers
+   behind the hits when the two orders differ. In §18
+   drop one nonempty and one empty source entry separately.
+   Leave failed delivery exploration to the
    authorized runner. Retain the 4.14 lab and tool checks
    and compare standing at each vertex there too.
 4. Share a pointers entry with an ordinary read before a
@@ -196,9 +202,10 @@ and [05](../../spec/alg2/05-typed-bytes.md).
    its preceding pair size check, a later key charge and
    the next pair's endpoint reservation. The first two
    stops precede the missing lookup. The last two lose
-   to it. Check reuse after stops. Show
-   growth for several targets sharing one source and
-   several components supplying the same rows.
+   to it. Check reuse after stops. Show growth for several
+   targets sharing one source and several components
+   supplying the same rows. Give a paper bound for retained
+   hit lists under the shared rule allowance.
 6. Probe these faults in disposable copies. Each named
    test must pass alone first, then fail alone for the
    intended reason. Restore from saved bytes and compare.
@@ -210,8 +217,9 @@ and [05](../../spec/alg2/05-typed-bytes.md).
      parameter used only there. Skip an ignored pair.
    - Read at t. Use H for S. Infer a missed component
      from another. Substitute the incoming group. Filter
-     by roles. Merge by position. Sort by position.
-     Reject an impossible Pointer. Treat empty as absent.
+     by roles. Filter by target. Merge by position.
+     Sort by position. Reject an impossible Pointer.
+     Treat empty as absent.
    - Read again per pair. Share reads across corrections.
      Reuse hits on a new target. Swap the two domains.
      Keep just the first hit. Lose a copy. Use slot
@@ -220,8 +228,8 @@ and [05](../../spec/alg2/05-typed-bytes.md).
      Drop the offset of a later visit. Expose a mutable link.
    - Skip the width reservation. Charge one key per read.
      Charge reuse twice. Skip the source union limit.
-     Reset rule work on reuse. Accept extras. Weaken the
-     prepared path.
+     Reset rule work when a later pair reuses a source
+     read. Accept extras. Weaken the prepared path.
 
 Run typecheck, the full private suite at four workers
 and all 101 claims on Node 24.0.0 and 24.14.0. Compare

@@ -7962,7 +7962,7 @@ vertex as well as through the output relations. The
 remaining forms that use earlier relations still wait
 for the return to Unit 3.
 
-## 4.15 · Which pointer counted for each target? · proposed
+## 4.15 · Which pointer counted for each target? · agreed
 
 The [brief](4-15-source-pointers.md) takes the last
 correction form the current program runner accepts.
@@ -7996,6 +7996,20 @@ nothing about whether the incoming answers were complete.
   24.14.0 the revised program resolved. All 256 claims
   and four changes passed the reader and input check,
   then stopped at the source pointer boundary. The
-  proposal leaves the authorized path intact. Compare
+  slice leaves the authorized path intact. Compare
   decisions by the rows and questions behind each use.
   Its batches and the recipient's pair order can differ.
+- Fable 5.2 reviewed `f484aab0` including `3a597899` against
+  `4f078825` in a fresh context as sole reviewer. Fable
+  agreed with both the roadmap and the 4.15 build without
+  conditions. A separate encoder matched Split, all the
+  digests in §§28–29, the grid counts and every contributor
+  in true 35. Fable also traced the source uses in
+  discovery §18. The review was on paper.
+- Astra confirmed that the runner exposes the witnesses
+  of each site through the judgment of its decision row.
+  The brief clarifies which inverse links to keep, which
+  work to charge again on reuse and how to test differing
+  matching orders. Use a signed example such as discovery
+  §18 when testing these links through Replay. Split uses
+  symbolic Refs and conditional rows.
