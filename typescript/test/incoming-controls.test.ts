@@ -310,7 +310,7 @@ describe("a correction in a child", () => {
     assert.deepEqual(ins.ports.map(enc), kx.ports.map(enc));
   });
 
-  test("the static stop in a child after an earlier read, even under a constant winning test; not when idle", () => {
+  test("the static stop in a child after an earlier read, even under a constant winning test; an endpoint rule now runs (4.14)", () => {
     const endpointRule = ruleOf([[RX.bool(true), "suppress"], [ar(tx("eq"), RX.field(RX.row, "sourceHeader"), RX.field(RX.row, "targetHeader")), "dispute"]], "ignore");
     const pointerRule = ruleOf([[RX.bool(true), "suppress"], [RX.pointer(RX.bool(true)), "dispute"]], "ignore");
     for (const rule of [endpointRule, pointerRule]) {
@@ -325,6 +325,12 @@ describe("a correction in a child", () => {
       });
       const inputs = inputsOf(claim, graph);
       const meter = new CalculationWork();
+      if (rule === endpointRule) {
+        // Positive control: the earlier read takes its one use, the child's correction has no seeds.
+        assert.ok(calculateBasis(inputs, meter).ok);
+        assert.deepEqual([meter.stops, meter.lookups, meter.corrections, meter.fieldUses], [0, 1, 1, 0]);
+        continue;
+      }
       assert.throws(() => calculateBasis(inputs, meter), Unimplemented);
       assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.corrections], [1, 0, 0, 0]);
     }

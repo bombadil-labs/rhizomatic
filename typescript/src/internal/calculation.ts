@@ -1,6 +1,7 @@
 // The conditional calculation of a Basis (spec/alg2/14-basis.md §3 steps 2–4) under the local
-// policies of docs/alg2/4-12-calculation.md and, for a demanded correction whose rule needs only
-// the pair, value parameters and matching incoming Pointers, docs/alg2/4-13-incoming.md.
+// policies of docs/alg2/4-12-calculation.md and, for a demanded correction whose rule needs the
+// pair, value parameters, matching incoming Pointers and endpoint fields,
+// docs/alg2/4-13-incoming.md and docs/alg2/4-14-endpoints.md.
 // ../calculation.ts holds the public exports and documents the entry. The sealed description, its
 // constructor, the calculation key and the limits a test lowers never leave this module.
 //
@@ -10,10 +11,10 @@
 
 import { ExecutionLimit, Unimplemented } from "../restricted.ts";
 import {
-  buildUnion, calculationEvaluator, encodeValuePair, ExpressionWork, incomingRefKeys, makeValue, pairOctets, reachedNodes, ruleEndpointMask,
-  ruleNeeds, RuleWork, sameCanonical, seedRefs, setElement, setSize, ValueWork,
-  type Binding, type BuiltUnion, type CalculationPair, type CheckedRule, type OperationRun, type RuleDisposition, type SummaryRun, type Value,
-  type ValuesRun, type ValueType,
+  buildUnion, calculationEvaluator, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
+  projectCalculationRead, reachedNodes, ruleEndpointMask, ruleNeeds, RuleWork, sameCanonical, seedRefs, setElement, setSize, ValueWork,
+  type Binding, type BuiltUnion, type CalculationPair, type CalculationProjection, type CheckedRule, type OperationRun, type RuleDisposition,
+  type SummaryRun, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
 import { keyResponseType, keySetResponseType, type IndexName } from "../request.ts";
 import { StrictWork } from "./strict.ts";
@@ -67,6 +68,10 @@ export interface CalculationLimits {
   readonly pairs: number;
   /** Expanded nodes of each of a correction's three outputs. */
   readonly outputNodes: number;
+  /** Expanded nodes of the one-key union of an endpoint read, checked before its projection. */
+  readonly unionNodes: number;
+  /** Expanded nodes of one resolved pair, checked before its judgment. */
+  readonly pairNodes: number;
 }
 
 export const CALCULATION_LIMITS: CalculationLimits = Object.freeze({
@@ -84,6 +89,8 @@ export const CALCULATION_LIMITS: CalculationLimits = Object.freeze({
   members: 65_536,
   pairs: 65_536,
   outputNodes: 65_536,
+  unionNodes: 65_536,
+  pairNodes: 65_536,
 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
@@ -116,6 +123,8 @@ function counters() {
     unions: 0, visits: 0, fields: 0, links: 0,
     corrections: 0, seeds: 0, reachedRefs: 0, correctionVisits: 0, incomingRows: 0, pairs: 0, members: 0, contributors: 0,
     groupComparisons: 0, admissions: 0, cycles: 0, correctionLinks: 0,
+    fieldUses: 0, endpointReads: 0, endpointReserved: 0, endpointUses: 0, endpointRows: 0, endpointUnions: 0, unionNodes: 0,
+    projections: 0, elements: 0, signerComparisons: 0, pairNodes: 0, endpointLinks: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
@@ -216,6 +225,27 @@ export class CalculationWork {
   get admissions() { return this.#counts.admissions; }
   get cycles() { return this.#counts.cycles; }
   get correctionLinks() { return this.#counts.correctionLinks; }
+  /**
+   * Endpoint fields (docs/alg2/4-14-endpoints.md): field uses, one per selected field of every pair
+   * (both on a self-pair); fresh reads by (index, Ref) within a correction; uses reserved for them
+   * (each read's whole width, before its first lookup); component uses looked up; rows received;
+   * unions built and their expanded nodes; projections, elements projected and signer comparisons
+   * while ordering; expanded nodes of every assembled pair (also endpoint-free ones, a shared field
+   * counted at each appearance); and the links retained by endpoint reads. Their lookups, key octets
+   * and union work also reach the shared counts above and `strict`.
+   */
+  get fieldUses() { return this.#counts.fieldUses; }
+  get endpointReads() { return this.#counts.endpointReads; }
+  get endpointReserved() { return this.#counts.endpointReserved; }
+  get endpointUses() { return this.#counts.endpointUses; }
+  get endpointRows() { return this.#counts.endpointRows; }
+  get endpointUnions() { return this.#counts.endpointUnions; }
+  get unionNodes() { return this.#counts.unionNodes; }
+  get projections() { return this.#counts.projections; }
+  get elements() { return this.#counts.elements; }
+  get signerComparisons() { return this.#counts.signerComparisons; }
+  get pairNodes() { return this.#counts.pairNodes; }
+  get endpointLinks() { return this.#counts.endpointLinks; }
 
   toJSON() {
     return {
@@ -249,6 +279,25 @@ interface PairRun {
   readonly reaches: boolean;
 }
 
+/** One endpoint read of a correction (docs/alg2/4-14-endpoints.md): one (index, Ref) on first use. */
+interface EndpointReadRun {
+  readonly index: "body" | "proof";
+  /** A private copy of the Ref asked about. */
+  readonly ref: Uint8Array;
+  /** The local slot (H or P) and its projected components; component use j asks components[j]. */
+  readonly slot: number;
+  readonly components: readonly number[];
+  /** The global use of slot position 0; the read's uses are first .. first + width. */
+  readonly first: number;
+  readonly union: BuiltUnion;
+  readonly projection: CalculationProjection;
+  /** Slot position and local response row to union row. Empty arrays mark complete misses. */
+  readonly unionRows: readonly Uint32Array[];
+  readonly misses: readonly number[];
+  /** Every (pair, field) it answers, as pair × 4 + field, in encounter then field order. */
+  readonly answers: Int32Array;
+}
+
 /** One executed correction. */
 interface CorrectionRun {
   readonly instance: number;
@@ -271,8 +320,15 @@ interface CorrectionRun {
   /** Visits made: every reached Ref with roles, none without. */
   readonly visits: number;
   readonly roleCount: number;
-  /** The first global use; visit v, role i and slot position j use first + (v × roles + i) × |S| + j. */
+  /** The first global component use of the correction, incoming and endpoint uses together. */
   readonly first: number;
+  /** The first incoming use of each visit; visit v, role i and slot position j use visitFirst[v] + i × |S| + j. */
+  readonly visitFirst: Int32Array;
+  /** The endpoint weights of the rule and its endpoint reads in first-use order. */
+  readonly mask: number;
+  readonly endpointReads: readonly EndpointReadRun[];
+  /** The read answering field f of pair p at pairFields[p × 4 + f], or -1 when f is unselected. */
+  readonly pairFields: Int32Array;
   /** Pairs of visit v are visitPairs[v] .. visitPairs[v + 1]. */
   readonly visitPairs: Int32Array;
   /** Same visit ranges, with decision row numbers in ascending order within each visit. */
@@ -282,7 +338,8 @@ interface CorrectionRun {
   readonly pairSource: Int32Array;
   /** The pair that reached each vertex, -1 for a seed. */
   readonly reachedBy: Int32Array;
-  /** Per local use: its response size and the start of its rows in rowPair and rowMember. */
+  /** Per local use (incoming and endpoint): its response size and the start of its incoming rows in
+   * rowPair and rowMember (an endpoint use has none). */
   readonly sizes: Int32Array;
   readonly rowStarts: Int32Array;
   readonly rowPair: Int32Array;
@@ -329,7 +386,8 @@ interface CalculationState {
   readonly reads: readonly ReadRun[];
   readonly corrections: readonly CorrectionRun[];
   /** Per logical use, in execution order: 0 for an ordinary read, 1 for an incoming use of a
-   * correction; its read or correction; its key or visit; its role row (0 for a read). */
+   * correction, 2 for an endpoint use; its read or correction; its key, visit or endpoint read; its
+   * role row (0 otherwise). */
   readonly useKind: Uint8Array;
   readonly useRead: Int32Array;
   readonly useKey: Int32Array;
@@ -423,17 +481,17 @@ function calculate(
   const { basis, bodies } = state;
   const vm = meters.value;
 
-  // 1. Before any execution, a marked correction whose resolved rule selects an endpoint field or
-  // holds a source pointer test, in any test or arm, hidden ones included, stops locally. Idle
-  // sites do not. The flags come from the checked plan; no expression is searched.
+  // 1. Before any execution, a marked correction whose resolved rule holds a source pointer test,
+  // in any test or arm, hidden ones included, stops locally, even when it also selects endpoint
+  // fields. Idle sites do not. The flag comes from the checked plan; no expression is searched.
   for (const inst of state.instances) {
     const st = bodies[inst.body]!.state;
     for (let k = 0; k < st.instructions.length; k += 1) {
       c.scanned++;
       if (inst.marked[k] !== 1 || st.instructions[k]!.operation !== "correct") continue;
       const rule = st.instructions[k]!.correct!.rule;
-      if (ruleEndpointMask(rule) !== 0 || ruleNeeds(rule).pointers) {
-        throw new Unimplemented("a Basis calculation through a correction needing endpoint fields or source pointers is not implemented");
+      if (ruleNeeds(rule).pointers) {
+        throw new Unimplemented("a Basis calculation through a correction testing source pointers is not implemented");
       }
     }
   }
@@ -553,6 +611,89 @@ function calculate(
     const bound = rules.bind(cf.rule, bindings, sparse, meters.rule);
     if (bound === null) throw new Error("a checked rule refused its checked bindings");
 
+    // Endpoint reads (docs/alg2/4-14-endpoints.md): one per (index, Ref) within this correction,
+    // numbered on first use. A fresh read reserves its whole width, then charges and looks up each
+    // component in slot order; a field using an existing read spends nothing again.
+    const mask = ruleEndpointMask(cf.rule);
+    const readOf = new Map<string, number>();
+    const endpointReads: { run: Omit<EndpointReadRun, "answers">; answers: number[] }[] = [];
+    const pairFields: number[] = [];
+    // Set by each visit: where an endpoint use's (empty) incoming row range starts.
+    let rowsAfterVisit = 0;
+    const fieldRead = (f: number, ref: Uint8Array): number => {
+      c.fieldUses++;
+      const index = (f & 1) === 0 ? "body" : "proof";
+      const key = (f & 1) + refKey(ref);
+      const known = readOf.get(key);
+      if (known !== undefined) return known;
+      const slot = (f & 1) === 0 ? cf.H : cf.P;
+      const components = (f & 1) === 0 ? H : P;
+      const w = components.length;
+      c.reserved += w;
+      c.endpointReserved += w;
+      if (w > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
+      reserved += w;
+      const at = endpointReads.length;
+      c.endpointReads++;
+      const keyValue = setElement(pointersKeys(ref, vm), 0);
+      c.keys++;
+      const size = pairOctets(keyValue, limits.keyOctets - keyOctets);
+      let bytes: Uint8Array | null = null;
+      const first = useKind.length;
+      const responses: Value[] = new Array(w);
+      for (let j = 0; j < w; j += 1) {
+        c.keyOctets += size;
+        if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
+        keyOctets += size;
+        if (bytes === null) {
+          bytes = encodeValuePair(keyValue, vm).bytes;
+          c.encodedOctets += bytes.length;
+        }
+        const e = lookup(components[j]!, index, bytes);
+        if (e < 0) {
+          c.misses++;
+          no();
+        }
+        if (entryCount[e] === 0) c.hits++;
+        else c.reuses++;
+        entryCount[e] = entryCount[e]! + 1;
+        c.endpointUses++;
+        useKind.push(2);
+        useRead.push(correction);
+        useKey.push(at);
+        useRole.push(0);
+        useMember.push(j);
+        useEntry.push(e);
+        responses[j] = entryRows[e]!;
+        const rows = setSize(entryRows[e]!);
+        c.endpointRows += rows;
+        sizes.push(rows);
+        rowStarts.push(rowsAfterVisit);
+      }
+      const union = endpointUnion(index, ref, responses, w, vm, meters.strict);
+      c.endpointUnions++;
+      c.unionNodes += union.nodes;
+      if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`an endpoint union exceeds ${limits.unionNodes} expanded nodes`);
+      c.projections++;
+      const projection = projectCalculationRead(calculationKey, index, union.value, vm, c);
+      // Invert the merge once. Equal copies have separate addresses, even when their rows coincide.
+      const unionRows = Array.from(union.sizes, (n) => new Uint32Array(n));
+      const misses: number[] = [];
+      for (let j = 0; j < w; j += 1) if (union.sizes[j] === 0) misses.push(first + j);
+      for (let row = 0; row + 1 < union.starts.length; row += 1) {
+        for (let i = union.starts[row]!; i < union.starts[row + 1]!; i += 1) {
+          unionRows[union.demands[i]!]![union.rows[i]!] = row;
+        }
+      }
+      c.endpointLinks += 2 * union.demands.length + misses.length + projection.rows.length + projection.rowElements.length + projection.starts.length;
+      readOf.set(key, at);
+      endpointReads.push({
+        run: { index, ref: new Uint8Array(ref), slot, components, first, union, projection, unionRows, misses },
+        answers: [],
+      });
+      return at;
+    };
+
     const reached = seedRefs(D, vm);
     c.seeds += s;
     const vertexOf = new Map<string, number>();
@@ -565,6 +706,7 @@ function calculate(
     const rowStarts: number[] = [];
     const rowPair: number[] = [];
     const rowMember: number[] = [];
+    const visitFirst: number[] = [];
     const first = useKind.length;
     let visits = 0;
     let pairCount = 0;
@@ -575,6 +717,10 @@ function calculate(
       // Every lookup of the visit before any judgment; the first absent triple is a negative.
       const keys = incomingRefKeys(roles, t, vm);
       const responses: Value[] = new Array(perRef);
+      const visitBase = useKind.length;
+      visitFirst.push(visitBase);
+      const rowBase = rowPair.length;
+      let visitRows = 0;
       for (let i = 0; i < rc; i += 1) {
         const key = setElement(keys, i);
         c.keys++;
@@ -606,12 +752,31 @@ function calculate(
           const rows = setSize(entryRows[e]!);
           c.incomingRows += rows;
           sizes.push(rows);
+          rowStarts.push(rowBase + visitRows);
+          visitRows += rows;
         }
       }
-      const base = first + v * perRef;
+      rowsAfterVisit = rowBase + visitRows;
       const visited = bound.visit(t, responses, {
         counts: c,
         members: limits.members,
+        pairNodes: limits.pairNodes,
+        // Each selected field in field order: sourceHeader and sourceSigners at n, then targetHeader
+        // and targetSigners at t, each from its own read of H or P.
+        fields: (_g, source) => {
+          const p = pairs.length;
+          const out: (Value | null)[] = [null, null, null, null];
+          for (let f = 0; f < 4; f += 1) {
+            pairFields.push(-1);
+            if ((mask & (1 << f)) === 0) continue;
+            const r = fieldRead(f, f < 2 ? source : t);
+            pairFields[p * 4 + f] = r;
+            endpointReads[r]!.answers.push(p * 4 + f);
+            c.endpointLinks++;
+            out[f] = endpointReads[r]!.run.projection.value;
+          }
+          return out;
+        },
         pair: () => {
           c.pairs++;
           if (pairCount + 1 > limits.pairs) throw new ExecutionLimit(`a correction exceeds ${limits.pairs} pairs`);
@@ -638,10 +803,11 @@ function calculate(
               reaches = true;
             }
           }
-          pairs.push(Object.freeze({ visit: v, judged, uses: judged.responses.map((r) => base + r), reaches }));
+          if (mask === 0) for (let f = 0; f < 4; f += 1) pairFields.push(-1);
+          pairs.push(Object.freeze({ visit: v, judged, uses: judged.responses.map((r) => visitBase + r), reaches }));
         },
       }, vm);
-      for (let r = 0; r < perRef; r += 1) rowStarts.push(rowPair.length + visited.rowStarts[r]!);
+      if (visited.rowPair.length !== visitRows) throw new Error("every received row of a visit is grouped");
       const offset = visitPairs[v]!;
       for (let i = 0; i < visited.rowPair.length; i += 1) {
         rowPair.push(offset + visited.rowPair[i]!);
@@ -685,12 +851,14 @@ function calculate(
       visitDecisions[fill[target]!++] = r;
     }
     const pairSource = Int32Array.from(j.pairSourceVertex);
-    c.correctionLinks += 3 * v + 5 * p + j.effective.length + 2 * sizes.length + 2 * rowPair.length;
+    c.correctionLinks += 4 * v + 9 * p + j.effective.length + 2 * sizes.length + 2 * rowPair.length;
     const ports = Object.freeze([j.survivors, j.causes, j.decisions]);
+    const frozenReads = endpointReads.map((r) => Object.freeze({ ...r.run, answers: Int32Array.from(r.answers) }));
     correctionRuns.push(Object.freeze({
       instance: x, instruction: k, operands: ins.operands, S: cf.S, H: cf.H, P: cf.P,
       components: Object.freeze([S, H, P]), seeds: D, roles, rule: cf.rule, parameters: bound.parameters, base: bound.base,
-      reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitPairs: Int32Array.from(visitPairs), visitDecisions,
+      reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitFirst: Int32Array.from(visitFirst), mask,
+      endpointReads: Object.freeze(frozenReads), pairFields: Int32Array.from(pairFields), visitPairs: Int32Array.from(visitPairs), visitDecisions,
       pairs: Object.freeze(pairs), pairSource, reachedBy: Int32Array.from(reachedBy), sizes: Int32Array.from(sizes),
       rowStarts: Int32Array.from(rowStarts), rowPair: Int32Array.from(rowPair), rowMember: Int32Array.from(rowMember),
       ports, standing: j.standing, causeVertex: j.causeOrder, vertexCause, decisionPair: j.decisionOrder, pairDecision,
@@ -1054,7 +1222,7 @@ export interface CalculationUseFields {
 export function calculationUse(x: BasisCalculation, u: number): CalculationUseFields {
   const s = stateOf(x);
   const at = position(u, s.useEntry.length);
-  if (s.useKind[at] !== 0) throw new TypeError("an incoming use of a correction: use calculationIncomingUse");
+  if (s.useKind[at] !== 0) throw new TypeError("a use of a correction: use calculationIncomingUse or calculationEndpointUse");
   const read = s.reads[s.useRead[at]!]!;
   const key = s.useKey[at]!;
   const member = s.useMember[at]!;
@@ -1110,10 +1278,11 @@ export function calculationQuestion(x: BasisCalculation, e: number): Calculation
 // ---------------------------------------------------------------------------------------------
 // Inspection of corrections (docs/alg2/4-13-incoming.md, "Links and work")
 
-/** Whether use u belongs to an ordinary read or to a correction visit. */
-export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" {
+const USE_KINDS = Object.freeze(["read", "incoming", "endpoint"] as const);
+/** Whether use u belongs to an ordinary read, to a correction visit or to an endpoint read of a correction. */
+export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" {
   const s = stateOf(x);
-  return s.useKind[position(u, s.useEntry.length)] === 0 ? "read" : "incoming";
+  return USE_KINDS[s.useKind[position(u, s.useEntry.length)]!]!;
 }
 
 export interface CalculationIncomingUseFields {
@@ -1135,7 +1304,7 @@ export interface CalculationIncomingUseFields {
 export function calculationIncomingUse(x: BasisCalculation, u: number): CalculationIncomingUseFields {
   const s = stateOf(x);
   const at = position(u, s.useEntry.length);
-  if (s.useKind[at] !== 1) throw new TypeError("a use of an ordinary read: use calculationUse");
+  if (s.useKind[at] !== 1) throw new TypeError("not an incoming use: use calculationUse or calculationEndpointUse");
   const k = s.corrections[s.useRead[at]!]!;
   const member = s.useMember[at]!;
   return {
@@ -1166,7 +1335,11 @@ export interface CalculationCorrectionFields {
   /** The checked rule, and the parameters actually bound in name order: an absent root parameter is left out. */
   readonly rule: CheckedRule;
   readonly parameters: (readonly [name: string, value: Value])[];
-  /** Reached Refs (seeds first), visits made, pairs judged, the first use and the number of uses. */
+  /** The endpoint weights of the rule (sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8) and its endpoint reads. */
+  readonly mask: number;
+  readonly endpointReads: number;
+  /** Reached Refs (seeds first), visits made, pairs judged, the first component use and the number
+   * of component uses, incoming and endpoint ones together. */
   readonly reached: number;
   readonly seedCount: number;
   readonly visits: number;
@@ -1182,7 +1355,7 @@ export function calculationCorrection(x: BasisCalculation, c: number): Calculati
     instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slots: { S: k.S, H: k.H, P: k.P },
     components: { S: k.components[0]!.slice(), H: k.components[1]!.slice(), P: k.components[2]!.slice() },
     seeds: k.seeds, roles: k.roles, rule: k.rule, parameters: k.parameters.map(([n, v]) => [n, v] as const),
-    reached: k.reached.length, seedCount: k.seedCount, visits: k.visits, pairs: k.pairs.length, first: k.first, uses: k.sizes.length,
+    mask: k.mask, endpointReads: k.endpointReads.length, reached: k.reached.length, seedCount: k.seedCount, visits: k.visits, pairs: k.pairs.length, first: k.first, uses: k.sizes.length,
     ports: k.ports.slice(),
   };
 }
@@ -1193,7 +1366,8 @@ export interface CalculationVertexFields {
   readonly seed: boolean;
   /** The pair that first reached it, or null for a seed. */
   readonly reachedBy: number | null;
-  /** Whether it was visited, its uses first .. first + uses and its pairs [pairsStart, pairsEnd). */
+  /** Whether it was visited, its incoming uses first .. first + uses (an unvisited Ref has the
+   * correction's first use and none) and its pairs [pairsStart, pairsEnd). */
   readonly visited: boolean;
   readonly first: number;
   readonly uses: number;
@@ -1212,7 +1386,7 @@ export function calculationVertex(x: BasisCalculation, c: number, v: number): Ca
   const by = k.reachedBy[at]!;
   return {
     ref: copy(k.reached[at]!), seed: at < k.seedCount, reachedBy: by < 0 ? null : by, visited,
-    first: visited ? k.first + at * per : k.first, uses: visited ? per : 0,
+    first: visited ? k.visitFirst[at]! : k.first, uses: visited ? per : 0,
     pairsStart: visited ? k.visitPairs[at]! : 0, pairsEnd: visited ? k.visitPairs[at + 1]! : 0,
     cause: k.vertexCause[at]!, standing: k.standing[at] === 1,
   };
@@ -1222,10 +1396,13 @@ export interface CalculationPairFields {
   /** The visit of its target and the reached vertex of its source, or null if never reached. */
   readonly visit: number;
   readonly sourceVertex: number | null;
-  /** Fresh copies of both Refs and the checked pair record. */
+  /** Fresh copies of both Refs and the checked resolved pair record of the rule's pair type. */
   readonly source: Uint8Array;
   readonly target: Uint8Array;
   readonly pair: Value;
+  /** The endpoint read answering each field in field order (sourceHeader, sourceSigners,
+   * targetHeader, targetSigners), null for a field the rule does not select. */
+  readonly reads: (number | null)[];
   /** Distinct members of its incoming group. */
   readonly members: number;
   /** Every test's outcome, the first true test or null for the fallback, and the disposition. */
@@ -1246,6 +1423,7 @@ export function calculationPair(x: BasisCalculation, c: number, p: number): Calc
   const sv = k.pairSource[at]!;
   return {
     visit: r.visit, sourceVertex: sv < 0 ? null : sv, source: copy(r.judged.source), target: copy(k.reached[r.visit]!), pair: r.judged.pair,
+    reads: Array.from(k.pairFields.subarray(4 * at, 4 * at + 4), (e) => (e < 0 ? null : e)),
     members: r.judged.members.length, tests: r.judged.outcomes.slice(), winner: r.judged.winner < 0 ? null : r.judged.winner,
     disposition: r.judged.disposition, admitted: r.judged.disposition !== "ignore", effective: k.pairEffective[at] === 1, reaches: r.reaches,
     decision: k.pairDecision[at]!,
@@ -1275,7 +1453,7 @@ export function calculationHits(x: BasisCalculation, c: number, p: number, test:
 export function calculationIncomingRow(x: BasisCalculation, u: number, row: number): { readonly correction: number; readonly pair: number; readonly member: number } {
   const s = stateOf(x);
   const at = position(u, s.useEntry.length);
-  if (s.useKind[at] !== 1) throw new TypeError("a use of an ordinary read: use calculationContributors");
+  if (s.useKind[at] !== 1) throw new TypeError("not an incoming use: use calculationContributors or calculationEndpointRow");
   const k = s.corrections[s.useRead[at]!]!;
   const local = at - k.first;
   const start = k.rowStarts[local]!;
@@ -1311,4 +1489,130 @@ export function calculationCause(x: BasisCalculation, c: number, row: number): C
 export function calculationDecision(x: BasisCalculation, c: number, row: number): number {
   const k = correctionOf(x, c);
   return k.decisionPair[position(row, k.decisionPair.length)]!;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inspection of endpoint fields (docs/alg2/4-14-endpoints.md, "Inspection")
+
+const FIELDS = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"] as const);
+export type EndpointField = (typeof FIELDS)[number];
+
+function endpointReadOf(k: CorrectionRun, r: unknown): EndpointReadRun {
+  return k.endpointReads[position(r, k.endpointReads.length)]!;
+}
+
+/**
+ * Field f (0 sourceHeader, 1 sourceSigners, 2 targetHeader, 3 targetSigners) of pair p of
+ * correction c: unselected, or the endpoint read answering it and the shared Value it supplied,
+ * None and the empty Set included.
+ */
+export function calculationPairField(x: BasisCalculation, c: number, p: number, f: number):
+  { readonly selected: false; readonly field: EndpointField } | { readonly selected: true; readonly field: EndpointField; readonly read: number; readonly value: Value } {
+  const k = correctionOf(x, c);
+  const at = position(p, k.pairs.length);
+  const e = position(f, 4);
+  const r = k.pairFields[4 * at + e]!;
+  if (r < 0) return { selected: false, field: FIELDS[e]! };
+  return { selected: true, field: FIELDS[e]!, read: r, value: k.endpointReads[r]!.projection.value };
+}
+
+export interface CalculationEndpointUseFields {
+  readonly correction: number;
+  readonly instance: number;
+  readonly instruction: number;
+  /** Its endpoint read within the correction, that read's index and local slot (H or P). */
+  readonly read: number;
+  readonly index: "body" | "proof";
+  readonly slot: number;
+  /** The slot position and its projected component. */
+  readonly member: number;
+  readonly component: number;
+  /** The table position answering it and the size of that response. */
+  readonly entry: number;
+  readonly rows: number;
+}
+/** An endpoint use of a correction. Any other use throws TypeError. */
+export function calculationEndpointUse(x: BasisCalculation, u: number): CalculationEndpointUseFields {
+  const s = stateOf(x);
+  const at = position(u, s.useEntry.length);
+  if (s.useKind[at] !== 2) throw new TypeError("not an endpoint use: use calculationUse or calculationIncomingUse");
+  const k = s.corrections[s.useRead[at]!]!;
+  const r = k.endpointReads[s.useKey[at]!]!;
+  const member = s.useMember[at]!;
+  return {
+    correction: s.useRead[at]!, instance: k.instance, instruction: k.instruction, read: s.useKey[at]!, index: r.index, slot: r.slot,
+    member, component: r.components[member]!, entry: s.useEntry[at]!, rows: k.sizes[at - k.first]!,
+  };
+}
+
+/** The endpoint reads of correction c, in first-use order. */
+export function calculationEndpointReads(x: BasisCalculation, c: number): number {
+  return correctionOf(x, c).endpointReads.length;
+}
+
+export interface CalculationEndpointReadFields {
+  readonly index: "body" | "proof";
+  /** A fresh copy of the Ref asked about. */
+  readonly ref: Uint8Array;
+  /** The local slot, its projected components, and the read's global uses first .. first + width. */
+  readonly slot: number;
+  readonly components: number[];
+  readonly first: number;
+  readonly width: number;
+  /** The global uses whose component answered with no row, in slot order. */
+  readonly misses: number[];
+  /** The one-key response union, its distinct rows and its contributor pairs. */
+  readonly union: Value;
+  readonly rows: number;
+  readonly contributions: number;
+  /** The projected field Value and its elements (0 or 1 for a Header, one per signer). */
+  readonly value: Value;
+  readonly elements: number;
+  /** Every (pair, field) it answers, in encounter then field order, both uses of a self-pair included. */
+  readonly answers: { readonly pair: number; readonly field: EndpointField }[];
+}
+/** Endpoint read r of correction c. */
+export function calculationEndpointRead(x: BasisCalculation, c: number, r: number): CalculationEndpointReadFields {
+  const k = correctionOf(x, c);
+  const read = endpointReadOf(k, r);
+  const w = read.components.length;
+  return {
+    index: read.index, ref: copy(read.ref), slot: read.slot, components: read.components.slice(), first: read.first, width: w, misses: read.misses.slice(),
+    union: read.union.value, rows: read.union.starts.length - 1, contributions: read.union.demands.length,
+    value: read.projection.value, elements: read.projection.starts.length - 1,
+    answers: Array.from(read.answers, (a) => ({ pair: a >> 2, field: FIELDS[a & 3]! })),
+  };
+}
+
+/** Follow a local response row of global endpoint use u back to its union row and projected element. */
+export function calculationEndpointContributor(x: BasisCalculation, u: number, row: number):
+  { readonly correction: number; readonly read: number; readonly unionRow: number; readonly element: number } {
+  const s = stateOf(x);
+  const at = position(u, s.useEntry.length);
+  if (s.useKind[at] !== 2) throw new TypeError("expected an endpoint use");
+  const correction = s.useRead[at]!;
+  const read = s.useKey[at]!;
+  const r = s.corrections[correction]!.endpointReads[read]!;
+  const rows = r.unionRows[s.useMember[at]!]!;
+  const unionRow = rows[position(row, rows.length)]!;
+  return { correction, read, unionRow, element: r.projection.rowElements[unionRow]! };
+}
+
+/** The union rows behind element el of endpoint read r (Some at 0, or a signer in Set order), ascending. */
+export function calculationEndpointElement(x: BasisCalculation, c: number, r: number, el: number): number[] {
+  const read = endpointReadOf(correctionOf(x, c), r);
+  const p = read.projection;
+  const at = position(el, p.starts.length - 1);
+  return Array.from(p.rows.subarray(p.starts[at]!, p.starts[at + 1]!));
+}
+
+/** Union row `row` of endpoint read r: its element and every contributor (global use, local row), by use then row. */
+export function calculationEndpointRow(x: BasisCalculation, c: number, r: number, row: number):
+  { readonly element: number; readonly contributors: { readonly use: number; readonly row: number }[] } {
+  const read = endpointReadOf(correctionOf(x, c), r);
+  const u = read.union;
+  const at = position(row, u.starts.length - 1);
+  const out: { use: number; row: number }[] = [];
+  for (let q = u.starts[at]!; q < u.starts[at + 1]!; q += 1) out.push({ use: read.first + u.demands[q]!, row: u.rows[q]! });
+  return { element: read.projection.rowElements[at]!, contributors: out };
 }

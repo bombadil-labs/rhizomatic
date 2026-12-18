@@ -18,7 +18,6 @@ import {
   runCall, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runStepInstance, runStepInstruction, type ProgramRun,
 } from "../src/program.ts";
 import { selectionGraph } from "../src/publication.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { encodeValuePair, type Value } from "../src/value.ts";
 import {
   A_REF, BODY_T, DIRECT_PROGRAM, DIRECT_SPEC, E_DIGEST, E_PAIR, EMPTY_RECORD, entry, inspectedSpec, J, K, KEEP_BOTH, L, O_EMPTY, O_ONE, P_SPEC,
@@ -407,36 +406,38 @@ const fixClaim = (pin: string, outputs: string, args: readonly (readonly [number
   pin, publications: [], at: null, args, slots: C3, restrictions: [], requests: [], outputs, candidates: EMPTY_RECORD,
 });
 
-describe("a demanded correction stops locally before execution", () => {
-  test("at the root: Unimplemented after the scan, before any lookup; the description stays usable", () => {
+describe("a demanded correction with endpoint fields now runs (4.14); these were local stops under 4.12", () => {
+  test("at the root: no seeds, so no visit and no endpoint question; the description stays usable", () => {
     const graph = graphOf(FIX, []);
     const inputs = inputsOf(fixClaim(sha(FIX), record([["survivors", I_T, "80"]])), graph);
     const meter = new CalculationWork();
-    assert.throws(() => calculateBasis(inputs, meter), Unimplemented);
-    assert.deepEqual([meter.calculations, meter.stops, meter.negatives, meter.described, meter.scanned, meter.entries, meter.lookups, meter.instructions], [1, 1, 0, 0, 1, 0, 0, 0]);
-    assert.throws(() => calculateBasis(inputs, meter), Unimplemented);
-    assert.equal(meter.stops, 2);
+    const r = calculateBasis(inputs, meter);
+    assert.ok(r.ok);
+    assert.deepEqual([meter.calculations, meter.stops, meter.negatives, meter.described, meter.corrections, meter.lookups, meter.fieldUses],
+      [1, 0, 0, 1, 1, 0, 0]);
+    assert.ok(calculateBasis(inputs, meter).ok);
   });
   test("an idle correction does not stop a passing calculation of the direct export beside it", () => {
     const graph = graphOf(FIX, []);
     const c = calculated(fixClaim(sha(FIX), record([["direct", I_T, "80"]]), [[0, pair(I_T, "80")]]), graph);
     assert.equal(calculationInstruction(c, 0, 0).executed, false);
   });
-  test("in a child, even after an earlier read of the parent: no lookup happens", () => {
+  test("in a child, after an earlier read of the parent: the child's correction runs on empty seeds", () => {
     const graph = graphOf(FIX_PARENT, [FIX]);
     const inputs = inputsOf(fixClaim(sha(FIX_PARENT), record([["out", I_T, "80"]])), graph);
     const meter = new CalculationWork();
-    assert.throws(() => calculateBasis(inputs, meter), Unimplemented);
-    assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.scanned], [1, 0, 0, 3]);
+    assert.ok(calculateBasis(inputs, meter).ok);
+    assert.deepEqual([meter.stops, meter.lookups, meter.corrections, meter.calls], [0, 0, 1, 1]);
   });
-  test("member 52 under One, and its omission of entry 4, stop locally: the correction at 24 is demanded", () => {
+  test("member 52 under One passes; its omission of entry 4 fails at the correction's last use", () => {
     const graph = graphOf(hex(ONE_BYTES), [hex(POLICY)]);
     const spec = inspectedSpec(fresh(hex(withdrawalMember(52))));
-    for (const h of [item(spec), item({ ...spec, requests: spec.requests.filter((_, k) => k !== 4) })]) {
-      const meter = new CalculationWork();
-      assert.throws(() => calculateBasis(inputsOf(h, graph), meter), Unimplemented);
-      assert.deepEqual([meter.stops, meter.lookups, meter.entries], [1, 0, 0]);
-    }
+    const whole = new CalculationWork();
+    assert.ok(calculateBasis(inputsOf(item(spec), graph), whole).ok);
+    assert.deepEqual([whole.stops, whole.lookups, whole.misses], [0, 22, 0]);
+    const short = new CalculationWork();
+    assert.equal(calculateBasis(inputsOf(item({ ...spec, requests: spec.requests.filter((_, k) => k !== 4) }), graph), short).ok, false);
+    assert.deepEqual([short.stops, short.lookups, short.misses], [0, 22, 1]);
   });
 });
 
