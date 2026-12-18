@@ -6592,7 +6592,7 @@ of a report together. A recipient can check its shape without
 the referenced successes. Establishing the intended sides and
 checking what the report claims still take a separate step.
 
-## 4.3 · Proposed comparison of declared support
+## 4.3 · Design and agreement on declared support
 
 After `dd01fc3f`, the [brief](4-3-support.md) takes the disclosed
 results and separate pins. It computes a directional report and
@@ -6637,3 +6637,22 @@ a general comparison, a report decoder or any verification.
 The archived materialization cases inform the distinction
 between absent and empty evidence. No archived bytes or
 counts supply the new expectations.
+
+**Agreement.** Fable 5.2 reviewed `ae9bc530`, including
+`dd01fc3f`, against `9235289a` in fresh context. Fable agreed
+on the roadmap, Unit 4 landing record, order after PR #341 and
+4.3 as the sole next build in one private TypeScript PR. No
+changes were required. Fable independently reproduced both
+handoff reports, the new result and report digests, all 4,096
+calculations and the split of the 576 decoding cases into
+152 accepted and 424 refused. The review used a separate
+encoder and set calculation without running the witness.
+
+Astra adopted Fable's clarifications. Check that the outcome
+form is possible given the two sides before reading any set
+payload. The level and node ceilings can be reached on receipt.
+During calculation the outer record of each 4.2 input has
+already taken one level and two nodes. The caller remains
+responsible for disclosure. For the later verification brief,
+consider which errors a recipient can establish when a
+referenced success is missing.

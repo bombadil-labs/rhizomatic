@@ -1,6 +1,6 @@
-# 4.3 · Which verdict lost a witness?
+# 4.3 · Compare support in a declared unit
 
-**Proposed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
 One private TypeScript PR by Opus 5.5. A colleague has two
 results and knows which rule each came from. Did the alert lose
 a mapping or disappear? How can two acts replace one another
@@ -27,15 +27,17 @@ Keep [4.2](4-2-result-bytes.md) intact.
    cannot supply a success. Take a refusal from its result.
    Keep the full reason and site, including large ordinals.
    No store lookup, pin inference, alignment by position or
-   execution. Assume the caller may disclose the inputs.
+   execution. This slice checks no disclosure permission.
+   The caller answers for each row a report carries.
 2. Validate and own both sides before deciding the outcome.
    Require 32-octet pins and well-formed Text, preserving all
    scalar sequences, even empty and conflicting choices. Read
    each required property once per side. Take each pin's
    bytes when read. Use the 4.2 view rules. Reject malformed
    host inputs, bad handles and meters with TypeError. Let
-   host exceptions escape. Keep the order and all six side fields of 12 §3
-   even on failure. Use the exact success level and digest.
+   host exceptions escape. Keep the order and all six side
+   fields of 12 §3 on every outcome. Use the exact success
+   level and digest.
 3. Apply these checks in order, including when faults coexist.
    - If either side lacks a success, give `status`. Never
      inspect successful rows to decide this.
@@ -87,10 +89,13 @@ Keep [4.2](4-2-result-bytes.md) intact.
    representation checks pass. Hash that snapshot once, even
    on a mismatch. Return only the error on failure.
 3. Check every arity, pin, digest, tag and embedded refusal.
-   A nonsuccess requires status. Two successes forbid status.
-   With two successes and either actual pin absent only insufficient
-   observation is possible. With both actual pins supplied
-   allow any of the three non-status forms, even if the pins
+   Check the outcome form against the two side records before
+   reading any set payload. A nonsuccess requires status.
+   Two successes forbid status.
+   With two successes and either actual pin absent, require
+   `insufficient-observation`. With two successes and both pins
+   supplied, allow any of the three non-status forms even if
+   the pins
    disagree with expectations or labels or units conflict.
    Check each of the six payloads under the stated types,
    including strict typed order at every depth. Never repair
@@ -175,13 +180,17 @@ receipt. Compare canonical bytes as well as digests.
    changing getters, reused side objects, malformed replies
    to host reads, forged or proxied handles, inspection copies,
    nested and successive calls on a meter. Fit and cross each
-   reachable limit. Lower the private octet limit in tests for
-   both paths. Use the smallest safe prefixes. Cross a site
-   bound under a wrong profile. On receipt take Text, Bool
+   reachable limit. The level and node limits are reachable
+   only on receipt. On calculation test the octet limit.
+   Lower the private octet limit in tests for both paths.
+   Use the smallest safe prefixes. Cross a site bound under
+   a wrong profile. On receipt take Text, Bool
    and List(Bool) for Q, V and W. One triple with 65,525
-   Bools fills a set exactly. One more crosses. Test two
-   separately fitting sets together. Reach 128 levels with
-   125 Lists around Bool in W. Split fraction work between
+   Bools fills a set exactly. One more crosses. With two
+   successes and one null actual pin, this oversize changes
+   claim must give `invalid-comparison` before the set limit.
+   Test two separately fitting sets together. Reach 128 levels
+   with 125 Lists around Bool in W. Split fraction work between
    sets. Exercise disjoint, overlapping and identical groups
    with many witnesses per pair. State and test a linear
    comparison bound, including the large group on either side.
