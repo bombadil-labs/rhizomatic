@@ -110,6 +110,27 @@ export function coverageReport(coverage: Coverage): {
   return { request: s.request, disposition: s.disposition, qualification: s.qualification };
 }
 
+/**
+ * What a Basis keeps of a decided probe (spec/alg2/14-basis.md §2): each accepted issuer's Key in
+ * unsigned Key order with whether it supplied a receipt, the common qualification and the agreed
+ * digest. Fresh copies of the 32-octet keys and digest only: no observation, receipt body, proof or
+ * observer is copied. A forged handle throws TypeError.
+ */
+export function coverageIssuers(coverage: Coverage): {
+  readonly issuers: { readonly key: Uint8Array; readonly spoke: boolean }[];
+  readonly qualification: Qualification;
+  readonly disposition: Disposition;
+  readonly digest: Uint8Array | null;
+} {
+  const s = openCoverage(coverage);
+  return {
+    issuers: s.issuers.map((i) => ({ key: new Uint8Array(i.issuer), spoke: i.receipt !== null })),
+    qualification: s.qualification,
+    disposition: s.disposition,
+    digest: s.digest === null ? null : new Uint8Array(s.digest),
+  };
+}
+
 /** Fresh copies of every field. No returned array changes the result or a later inspection. */
 export function inspectCoverage(coverage: Coverage): CoverageFields {
   const s = openCoverage(coverage);

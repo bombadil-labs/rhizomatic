@@ -1,7 +1,8 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
 // 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
-// 4-1-observed-outputs.md, with the root binding of 4-7-root.md and the recorded entries of 4-8-calls.md.
+// 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md and the
+// Basis inputs of 4-10-produce-basis.md.
 // ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
@@ -25,7 +26,8 @@ import {
 import {
   correctionDemandOf, correctionRead, correctionReadOf, correctionSourceReadOf, correctionStanding, type Correction,
 } from "../correct.ts";
-import { sealProgramShared, sharedDemands, sharedEntries, type SharedKind, type SharedRun } from "../shared.ts";
+import { sealProgramShared, sharedDemands, sharedEntries, sharedEntryFields, type SharedKind, type SharedRun } from "../shared.ts";
+import { demandAt, type DemandEntry } from "../demands.ts";
 import { inspectStanding } from "../standing.ts";
 import { distinctNames, type Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
@@ -423,6 +425,8 @@ interface RunState {
   readonly names: readonly string[];
   /** Each distinct entry by number: its global column and every (step, demand) use in order. */
   readonly entries: readonly { readonly column: number; readonly uses: readonly (readonly [step: number, demand: number])[] }[];
+  /** A run without a correction: the shared DemandEntry of each distinct entry, by number. Empty with a correction. */
+  readonly entryDemands: readonly DemandEntry[];
   /** A context run's declared instances, decisions, column metadata and restrictions; null otherwise. */
   readonly context: ContextState | null;
   /** An observed run's level, selections and designated values (docs/alg2/4-1-observed-outputs.md); null otherwise. */
@@ -1780,6 +1784,12 @@ function rootLevel(level: unknown): RootLevel {
   throw new TypeError("a level is \"answer\", \"candidates\", \"basis\" or \"replay\"");
 }
 
+/** A Basis production (docs/alg2/4-10-produce-basis.md) accepts only "basis" and "replay"; anything else throws TypeError. */
+function basisLevel(level: unknown): RootLevel {
+  if (level === "basis" || level === "replay") return level;
+  throw new TypeError("a Basis is produced for a \"basis\" or \"replay\" request");
+}
+
 /**
  * Bind one authorized root and stop (docs/alg2/4-7-root.md): the observed context entry's
  * preflight and its one binding walk, with the hook's batch flag and publications added to the
@@ -1838,6 +1848,35 @@ export function runRootWith(
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
     meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
+  return observedOutcome(r, meter);
+}
+
+/**
+ * One authorized execution that produces a Basis (docs/alg2/4-10-produce-basis.md): the 4.7
+ * preflight and binding walk once, with the 4.7 execution decision (no recordCalls); then the
+ * hook's root from that snapshot and, in the same invocation, the observed run of 4.1 with no
+ * call recorder. Only "basis" and "replay" pass the level check. Returns the 4.1 outcome.
+ */
+export function produceRootWith(
+  graph: ProgramGraph,
+  args: unknown,
+  selection: unknown,
+  candidates: unknown,
+  level: unknown,
+  clock: unknown,
+  table: unknown,
+  assignments: unknown,
+  restrictions: unknown,
+  decide: unknown,
+  hook: RootHook,
+  meter: ProgramWork,
+  limits: ProgramLimits,
+  key: unknown,
+): ObservedResult {
+  requireCallsKey(key);
+  if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
+  const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
+    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, null, true);
   return observedOutcome(r, meter);
 }
 
@@ -2180,6 +2219,8 @@ function execute(
   ruleLimits: unknown = RULE_LIMITS,
   // Never take a recorder from a caller-supplied binding hook.
   calls: CallHook | null = null,
+  // docs/alg2/4-10-produce-basis.md: continue after the root without recording calls.
+  produce = false,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   const pm: ProgramWork = meter;
@@ -2232,7 +2273,7 @@ function execute(
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
-    level = root === null ? checkedLevel(observe.level) : rootLevel(observe.level);
+    level = root === null ? checkedLevel(observe.level) : produce ? basisLevel(observe.level) : rootLevel(observe.level);
   }
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
@@ -2371,7 +2412,7 @@ function execute(
     // before any route getter is read, and continues in this invocation.
     if (root !== null) {
       const emitted = root.emit(boundRoot());
-      if (calls === null) return { ok: true, run: null, bound: emitted };
+      if (calls === null && !produce) return { ok: true, run: null, bound: emitted };
     }
   }
 
@@ -2489,7 +2530,7 @@ function execute(
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()),
       })
-      : calls === null
+      : calls === null || produce
       ? Object.freeze({
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications,
@@ -2771,6 +2812,7 @@ function execute(
   /** The global column and every (step, demand) use of each entry, by entry number. */
   const entryColumns: number[] = [];
   const entryUses: (readonly [number, number])[][] = [];
+  const entryDemands: DemandEntry[] = [];
   type Failure = { readonly reason: "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
 
   /** Each marked instruction once, in declaration order, a call evaluated in place. */
@@ -2810,6 +2852,7 @@ function execute(
             if (e === entryUses.length) {
               entryUses.push([]);
               entryColumns.push(slot[d % c]!);
+              entryDemands.push(demandAt(f.demands, d));
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
@@ -2995,6 +3038,7 @@ function execute(
       stepKeys: Object.freeze(stepKeys),
       names,
       entries: Object.freeze(entryColumns.map((column, e) => Object.freeze({ column, uses: Object.freeze(entryUses[e]!) }))),
+      entryDemands: Object.freeze(entryDemands),
       context: context === null ? null : Object.freeze({
         declared: Object.freeze(records.map((r): DeclaredState => Object.freeze({
           body: r.body, plan: bodies[r.body]!.plan, state: bodies[r.body]!.state, parent: r.parent, call: r.call, path: r.path,
@@ -3659,6 +3703,93 @@ export function runEntry(run: Run, entry: number): { readonly column: number; re
   if (r.shared !== null) throw new TypeError("a run with a correction qualifies each use by kind: use runShared");
   const e = r.entries[position(entry, r.entries.length, "an entry")]!;
   return { column: e.column, name: r.names[e.column]!, uses: e.uses.map(([t, d]) => [t, d]) };
+}
+
+/** The inputs of one successful run that a Basis projects (docs/alg2/4-10-produce-basis.md). */
+export interface BasisInputs {
+  /** The demanded root parameter ordinals, strictly increasing, and the root's argument values. */
+  readonly parameters: readonly number[];
+  readonly args: readonly Value[];
+  /** Root parameters examined, value parameter reads and relation operand links visited. */
+  readonly examined: number;
+  /** Changed bindings at demanded calls, in call path then child slot order, and the changed bindings examined. */
+  readonly restrictions: readonly {
+    readonly path: readonly number[];
+    readonly slot: number;
+    readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[];
+  }[];
+  readonly changed: number;
+  /** The table column of each distinct entry by number, and its strict DemandEntry. */
+  readonly entries: number;
+  readonly entry: (e: number) => { readonly column: number; readonly demand: DemandEntry };
+  /** The owned column metadata of the table: each name, trust pair and prefix. */
+  readonly columns: readonly { readonly name: string; readonly prefix: ColumnPrefix }[];
+  /** Each root slot's flattened column positions, in declaration order. */
+  readonly slots: readonly (readonly number[])[];
+}
+
+/**
+ * The parts of a successful authorized run that a Basis keeps, read from the sealed run state.
+ * Arguments: each root relation parameter named by a selected output or by an operand of an
+ * executed root instruction (4.1's marks), and each value parameter an executed root instruction
+ * reads (its checked dependencies). Restrictions: the changed bindings of executed declared
+ * instances only. Entries: by run entry number, each with its first use's DemandEntry. Only the
+ * Basis producer holds the key.
+ */
+export function runBasisInputs(run: unknown, key: unknown): BasisInputs {
+  requireCallsKey(key);
+  const r = openRun(run);
+  const c = r.context;
+  if (c === null || r.observed === null) throw new Error("a Basis comes from an observed context run");
+  const top = r.instances[0]!;
+  const st = top.state;
+  const marks = new Uint8Array(st.parameters.length);
+  let examined = 0;
+  const mark = (link: Link) => {
+    examined += 1;
+    if (link.kind === "parameter") marks[link.parameter] = 1;
+  };
+  for (const o of top.requested) mark(st.outputs[o]!.operand);
+  for (let k = 0; k < st.instructions.length; k += 1) {
+    if (top.instructions[k] === null) continue;
+    const ins = st.instructions[k]!;
+    for (const link of ins.operands) mark(link);
+    for (const p of ins.parameters) {
+      examined += 1;
+      marks[p] = 1;
+    }
+  }
+  const parameters: number[] = [];
+  for (let i = 0; i < marks.length; i += 1) {
+    examined += 1;
+    if (marks[i] === 1) parameters.push(i);
+  }
+  const restrictions: BasisInputs["restrictions"][number][] = [];
+  let changed = 0;
+  // Declared records are in preorder: lexicographic call path order, a proper prefix first.
+  for (let d = 1; d < c.declared.length; d += 1) {
+    const rec = c.declared[d]!;
+    for (let j = 0; j < rec.slots.length; j += 1) {
+      const b = rec.slots[j]!;
+      if (b.restriction < 0) continue;
+      changed += 1;
+      if (rec.executed < 0) continue;
+      restrictions.push(Object.freeze({ path: rec.path, slot: j, retained: c.restrictions[b.restriction]!.retained }));
+    }
+  }
+  const shared = r.shared;
+  const entries = shared === null ? r.entries.length : sharedEntries(shared);
+  const entry = (e: number) => {
+    if (shared !== null) {
+      const f = sharedEntryFields(shared, e);
+      return { column: f.column, demand: f.demand };
+    }
+    return { column: r.entries[e]!.column, demand: r.entryDemands[e]! };
+  };
+  return Object.freeze({
+    parameters: Object.freeze(parameters), args: top.arguments, examined, restrictions: Object.freeze(restrictions), changed,
+    entries, entry, columns: c.columns, slots: Object.freeze(c.declared[0]!.slots.map((x) => x.columns)),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
