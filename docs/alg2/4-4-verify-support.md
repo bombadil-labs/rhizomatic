@@ -1,6 +1,6 @@
 # 4.4 · Did the colleague check the right report?
 
-**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Landed in [PR #343](https://github.com/bombadil-labs/rhizomatic/pull/343) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. Someone sends a report
 saying One lost a. Can a colleague show the wrong mapping
 was named? Which change of direction can the colleague reject

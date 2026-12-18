@@ -6763,3 +6763,58 @@ decode. When both matches are present, check each use through
 its level before decoding the next item. A wrong level before
 therefore decides the claim even if reading the after item
 would cross a private limit. Only 4.4 goes to Opus 5.5.
+
+## 4.4 · Checking a support report landed
+
+[PR #343](https://github.com/bombadil-labs/rhizomatic/pull/343)
+landed as `7b15b4d3` on `abbcac64`. Its tree `dc504beb` matches
+the reviewed head `b22e0752`. Eight private TypeScript source
+and test files changed. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50227527835).
+Typecheck, 3,967 tests and the same 101 claims passed on Node
+24.0.0 and 24.14.0. The [brief](4-4-verify-support.md) is history.
+
+- Opus 5.5 built `9b6e2682` and reported 31 named faults caught.
+  The 36 transported handoff pairs and all 1,216 choices of
+  [§14](../../vectors/alg2/result-bytes.md#14-which-of-the-reports-can-be-verified)
+  agree. A colleague can reject a reversed direction before
+  looking up either success. With the expected sides intact,
+  only the exact items let the colleague check which witness
+  disappeared. A refusal carries its own site. A success on
+  the other side still has to be supplied.
+- Astra closed the meter's public update paths and counted
+  the nested hashes separately from their octets. A separate
+  Python encoder and delivery model tried 11 claims. Six need
+  two distinct digests, four need one and one needs none.
+  Each reply has 1 + 5 + 25 possible sequences. On each Node
+  version all 5,891 decisions, lookup logs and work counts
+  agreed, including 20,680 views. There were 765 verified,
+  764 failed and 4,362 unverified. Eleven individual mutation
+  probes on 24.14.0 turned their named tests red.
+- Fable 5.2 independently recommended merge at `b22e0752` and
+  repeated both gates. Fable and Opus share a model family.
+  A separate model matched 16,220 received reports and 1,141
+  local calculations. Eighteen host cases passed, including
+  checks at the default byte limits. Peak heap is unmeasured.
+  Fourteen of 17 reviewer mutations failed their named tests.
+  The digest check in the reader repeats an earlier check.
+  A symbolic collision exercises resolution through the choice
+  to decode, without replacing SHA-256 in the verifier.
+  The empty view lacked a test. Astra checked it in both
+  directions on this head. Its own digest resolves to a real
+  item of length zero. Decoding fails if both items arrive.
+  With either absent there is no decode. Keep this distinction
+  when resolving later identities.
+
+**Split invocation from evaluation.** One at Start and One
+at Restore have byte-identical results. One and Two at Start
+also have byte-identical results. In the first pair the source
+revisions changed. In the second the program and publication
+choice changed. A support comparison establishes neither fact
+on its own. Keep the [inventory](inventory.md) questions about
+transitive pins and coherent snapshots separate. First check
+exact root and call items on receipt, including sparse paths,
+scopes, trust and complete typed arguments. Then admit selected
+publications and check the identities against the authorized
+run. A standalone reader cannot decide whether an import
+exists or an ignored argument reached a call. Revisions and
+evidence still belong with evaluation and Replay.
