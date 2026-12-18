@@ -7617,3 +7617,46 @@ standing in a later slice. They generate questions from
 reached rows and need their own links and work bounds.
 Keep verification of bodies, pointer positions, proofs,
 authority and implied rows with the run evidence.
+
+## 4.12 · Which questions did the calculation need? · proposed
+
+The [brief](4-12-calculation.md) follows marked calls and
+ordinary reads through both results. A demanded correction
+stops locally before execution in this slice. The recipient
+has the checked inputs of 4.11 and no store or evidence
+handles. Sparse bindings must leave the existing complete
+binding checks intact.
+
+- Astra derived [§§17–20](../../vectors/alg2/basis.md#17-did-the-candidate-come-from-this-input)
+  in Python using a separate byte encoder. Starting with
+  program declarations and member 52 reproduced Gate,
+  Compare, Parent, Window, the first Gate control, the three
+  Window items and both §14 concatenations. The model
+  varied candidate contents independently of the Answer.
+  Of 256 Gate claims, 64 give the right Answer and 16
+  give both results.
+- In Compare the first read fixes which keys need a second
+  answer. For each key one first miss in both components
+  or three possible first hits with two possible second
+  responses give seven choices. Among 2,916 claims, the
+  49 successes use 280 entries 364 times. In Window
+  all 37 claims passing the first check have the exact
+  table. Four still predict n where the second Compare
+  gets an empty response from A.
+- In a private export of `21552c8f` on Node 24.0.0 and
+  24.14.0, Astra read all 3,361 claims from the three grids
+  at their digests. The input check accepted 256, 2,916
+  and 37. A separate scratch calculation using the inspected
+  fields, slot links and response sizes reproduced the
+  passing bytes for 16, 49 and 33. That calculation relied
+  on the fixed hit rows in these grids. It exercised
+  neither a general evaluator nor the new work bounds.
+- The six extra controls in §§17 and 20 all decoded on
+  both versions. The input check rejected just the idle
+  direct parameter and the unequal Header fractions.
+  For the two Pointer claims, distinguish preserving
+  every supplied typed row in a calculation from proving
+  a body can supply them. A full run needs the body.
+  Correction discovery can depend directly on occurrences.
+  Check the treatment of conflicting positions again
+  before extending the calculation to discovery.

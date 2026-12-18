@@ -775,3 +775,202 @@ In [Loose at 01](#12-which-two-empty-answers-did-loose-need)
 drop either I(b). Both omissions pass these prerequisites.
 Following the requests of instruction 37 is what exposes
 the missing question.
+
+## 17. Did the candidate come from this input?
+
+For §§17–20 reconstruct the calculation under
+[14 §3](../../spec/alg2/14-basis.md#3-recovering-the-graph).
+Assume permission and the pinned program graph. Give each
+claim its own digest. Use no outside responses. A pass says
+what follows from these rows. Only verification against
+a run can establish the inputs. Concatenate whole items
+without separators in enumeration order, once for all
+claims and once for those that pass the calculation.
+
+Use [Gate](#9-which-arguments-belong-to-the-explanation).
+Select kept and designate input. Carry all three arguments.
+Use subsets in order ∅, {5}, {6}, {5,6}, as rows of A.
+Vary from slowest to fastest
+
+1. on false, true
+2. a over the four subsets
+3. limit 5, 6
+4. claimed kept over the four subsets
+5. claimed input over the four subsets.
+
+All 256 pass the input checks. Input must equal a. When
+on is false every row passes. Otherwise keep just rows
+strictly above limit. Of 16 input assignments, each gives one
+passing claim and three more that have the right Answer
+and the wrong Candidates. In the 16 passes follow the 16
+input rows to ten kept and six rejected. Only eight rows
+reach the comparison.
+
+| Gate | Octets | SHA-256 |
+|---|---:|---|
+| All 256 | 38144 | `bcd586ffd2c9b4c1187ee7d943d55692ea276069ac448ad6b7b139a2600dac04` |
+| Passing 16 | 2360 | `cbecb6898664d3bc6d9adcb7044cebdca4dd0a3d697013f8ce2569f02bafe820` |
+
+Add ["idle","value",1] before Gate's parameters and
+["q","relation",A] after them. Append output
+["other",A,["q"]]. The program is 247 octets with pin
+`061e9b58500b5f028bba2bf7b346fa66262204d7e2458719ce02c8988196e496`.
+Give only arguments 1, 2, 3, respectively true, {5,6}, 5.
+Claim kept = {6}. Designate one field with {5,6}.
+Neither absent parameter has a default.
+
+| Field | Octets | SHA-256 | Result |
+|---|---:|---|---|
+| input | 157 | `aa4e74e756206b776e43019939fbf8de9a1f425cb4bd8afbe70b211113579962` | Pass |
+| other | 157 | `f53f8864d9d4cf70d1059e243ab336f8409b39db151c4e9e74cc7b204a6141db` | Fail before calculation. No marked operand uses q. |
+
+## 18. Which second questions follow from the first read?
+
+Use [Compare](program-bytes.md#10-one-store-in-two-slots)
+as root, directly supplied. Use history and no restrictions.
+Take q with b and n in that order. Take look = (z,aa)
+and check = (aa,x). Each name has source 4d, boundary 01
+in hex and no cutoffs. Select again and designate seen.
+Each relation is H. For entries use K alone speaking
+with qualification 1.
+
+Write six digits in table order. Use aa, x, z and within
+each name b then n. A digit has one of three meanings.
+
+- 0 omits the entry.
+- 1 supplies the complete empty body response for the key.
+- 2 supplies the complete hit for the key.
+
+Copy [member 52](#6-which-empty-answer-would-be-missing)
+entries 0 and 1 for the misses, 7 and 9 for the hits,
+replacing just the name. Build seen from the distinct hit
+rows supplied for look, even when constructing a false
+claim with an omitted entry. Vary the six digits from 000000
+to 222222 in base three. For each vary again fastest over
+∅, b only, n only, both, using the same complete rows.
+
+All 2,916 pass the prerequisites. Instruction 0 needs
+z and aa for each key. Instruction 1 projects the exact
+keys of those hits. Only for those keys does instruction 2
+need aa again and x for the first time.
+
+| First discrepancy | Claims |
+|---|---:|
+| Absent at 0 | 2340 |
+| Absent at 2 | 252 |
+| Entry for x that no read needs | 128 |
+| Wrong again | 147 |
+| None | 49 |
+
+Per key there is one way for both first responses to miss
+and x to be absent. In each of three ways to have a first
+hit, x must supply a hit or a miss. Thus seven choices
+per key give 49 passes. One has empty ids, twelve have
+one key and 36 have both. In all, 280 entries serve 364
+logical uses, including 84 repeated uses and 154 completed
+misses. Follow 210 contributing response rows to 154 union
+rows across the 98 reads, before projection.
+
+| Compare | Octets | SHA-256 |
+|---|---:|---|
+| All 2,916 | 4915728 | `8ee57d4f2655332fe84411da83b25479e993fc11c1bd938ec2dac5e324d7f759` |
+| Passing 49 | 111741 | `0e19ba3b6dce6536746765ea5fbd972eb04af734f2e664ba457776adf64d9559` |
+
+For the first three rows below both seen and again have
+b alone. They project to identical results. In 212021
+the local uses at 0 visit table positions 3,0,4,1.
+The row for b has two contributors and n has two misses.
+At 2 visit positions 0,2. Both contribute b. Follow
+position 0 to two sites, and the second key to the first
+union row. In 110011 both results are empty and the second
+read still has a typed empty result.
+
+| Digits | Octets | SHA-256 | Result |
+|---|---:|---|---|
+| 210021 | 1673 | `f3eac90a5f554ab4f12309881b54ba4a0b31383b696b652db23dee0ad4f4d685` | Missing x at b |
+| 212021 | 1987 | `692cf08e413d3a82a28b04e9080e3aca8cb67fcace9ae94714e6c759aed7a145` | Pass |
+| 212121 | 2180 | `25147420f00babf66e69d2fd59c60873e461340ac030a9a24b39b3f1fb765ebd` | Extra x at n |
+| 110011 | 1189 | `873c33622e6b42ce8623a0609ce3feb410981bcdac815e7aa1cc04c3dd23c54b` | Pass |
+
+Outside the grid, change just seen in 212021 to the empty
+relation. The claim is 1,866 octets, digest
+`15a0248b8c220b750ad684ae83db9591a81bd85dbec966bcbc09fd8805d03589`.
+All six uses still follow from the calculation. The
+candidate comparison fails.
+
+## 19. How many paths really return n?
+
+Continue [the Window grid](#14-where-did-d-come-from).
+For the original selection alone its single passing input
+also passes calculation. For each active selection, every
+one of the 18 passing inputs uses all six entries. Two give
+the wrong limited result. Retain A alone in maps, narrow
+either parent of changes to D and pass maps unchanged to
+the second Compare. D returns n to look, then check asks
+A at n and gets a miss. The other 16 give n as claimed.
+
+Across the 33 successes count 161 reads, 196 entries,
+452 uses, 216 completed misses and 236 union rows.
+The passing concatenation occupies 70,262 octets with digest
+`5f5949d2a9cd8455fe21ff7a35df8e39dc281631b3427c8dc526bfd756483dae`.
+
+In [the original three items](#9-which-arguments-belong-to-the-explanation)
+the two active selections give the same eleven uses each.
+Here are the portable table positions for either selection.
+
+| Site | Positions |
+|---|---|
+| 0 | 0,4,1,5 |
+| 2/0/0 | 4,5 |
+| 2/0/2 | 2,3 |
+| 2/1/0 | 2,3 |
+| 2/1/2 | 3 |
+
+With limited alone, still calculate h at 0 because it
+produces ids. Position 3 serves both derivations of D.
+Moving just its last use to position 5 would keep the
+same Header and lose the component that actually supplied it.
+
+## 20. Could these rows come from one body?
+
+Use Compare and the coordinates of §18. Keep just b in q,
+look = (z,aa), check = (aa), select seen alone and designate
+nothing. Give aa and z the hit for b. Replace generation in
+both Headers by 1/2 and give seen that one altered row.
+Then change only z's generation to 1/3.
+
+| Generations | Octets | SHA-256 | Result |
+|---|---:|---|---|
+| 1/2 and 1/2 | 1014 | `597416417e394337a0558f12f986bcf5eb45e557895349200752f7f19d7d8f0a` | Pass the calculation |
+| 1/2 and 1/3 | 1014 | `6b51a49e2ea5940e50dcd2becd972dbf9b336608b773b4050599bd66948c1c8c` | Fail the Header check |
+
+For a Pointer control use the same single key, issuers and
+coordinates. Here are the program sections after the profile,
+with I as in Compare.
+
+    [["q","relation",I]]
+    [["s","indexed"]]
+    []
+    [["h",["read","s","pointers",["q"]]],
+     ["v",["project",["h","rows"],["record",[]]]]]
+    [["o",[13,[14,[]]],["v","rows"]]]
+
+The pin of this 138-octet program is
+`c96d5b057f4d49f671ca48058bae98556ef2f60e6e348f324d025747a58533e9`.
+Select o with no candidates. Supply two rows at the key of b.
+Both Pointers have ref b, position 0 over 1, context None and
+Text target "t". Give one role "r" and the other "s".
+First put both in aa alone. Then give aa just "r" and z just
+"s" in slot order aa,z. Claim o = {()} in both.
+
+| Slot | Octets | SHA-256 |
+|---|---:|---|
+| aa | 483 | `9b4cf491a641436b0472ef1a4746d1b1187148dd53468e2623389236413195bb` |
+| aa,z | 662 | `36c967546544c82abb0d711420ccfc70727d39c2aca752afc29dfa17701ed10b` |
+
+Both rows answer the supplied key. The conditional calculation
+keeps two distinct rows in h and both contributors to one
+row in v. No single body can witness both Pointers at that
+position. Chapter 14 §3 requires one Header per Ref before
+calculation and leaves the body checks of chapter 04 to
+verification against a run.
