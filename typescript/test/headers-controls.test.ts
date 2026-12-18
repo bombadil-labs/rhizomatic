@@ -14,7 +14,6 @@ import {
   type BasisCalculation,
 } from "../src/calculation.ts";
 import { projectCalculationRead, projectEndpoints, EndpointWork, decodeValue, encodeValue, setSize, ValueWork, type Value } from "../src/value.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { ar, bs, header, HEADER_T, hex, J, K, PROOF_T, proofRow, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -324,7 +323,7 @@ describe("two corrections in two instances, the child narrowed", () => {
   });
 });
 
-describe("the source pointer stop", () => {
+describe("the former source pointer stop, now controls (4.15)", () => {
   const pointerTest = RX.pointer(lit(true));
   const claimFor = (prog: string, outputs: string, act = false, roles = true) => item({
     pin: sha(prog), publications: [], at: 5,
@@ -332,15 +331,16 @@ describe("the source pointer stop", () => {
     slots: [[["z", "4d", "01", []]], [["aa", "4d", "01", []], ["z", "4d", "01", []]], [["z", "4d", "01", []], ["aa", "4d", "01", []]]],
     restrictions: [], requests: [], outputs, candidates: record([]),
   });
-  test("alone and with endpoint fields, even with no seeds: Unimplemented before any lookup", () => {
+  test("alone and with endpoint fields, with no seeds: the correction runs, no pair, no source question", () => {
     for (const rule of [ruleOf([[pointerTest, "dispute"]], "ignore"), ruleOf([[selfEq(field("sourceHeader")), "ignore"], [pointerTest, "dispute"]], "ignore")]) {
       const prog = checkProgram(rule);
       const meter = new CalculationWork();
-      assert.throws(() => calculateBasis(inputsOf(claimFor(prog, record([["survivors", SEEDS_T, "80"]])), graphOf(prog, [])), meter), Unimplemented);
-      assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.corrections], [1, 0, 0, 0]);
+      const c = calculated(claimFor(prog, record([["survivors", SEEDS_T, "80"]])), graphOf(prog, []), meter);
+      assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.corrections, meter.sourcePairs, meter.sourceReads], [0, 0, 1, 1, 0, 0]);
+      assert.deepEqual([calculationCorrection(c, 0).pointers, calculationCorrection(c, 0).sourceReads], [true, 0]);
     }
   });
-  test("a marked child after an earlier read stops; an idle child does not", () => {
+  test("a marked child after an earlier read runs with no seeds; an idle child does not run", () => {
     const kid = program({
       params: CHECK_PARAMS.slice(1), slots: KID_SLOTS,
       instructions: [decl.ins("fix", correctOp(opd("D"), "u", opd("roles"), "h", "p", ruleOf([[pointerTest, "dispute"]], "ignore")))],
@@ -358,8 +358,10 @@ describe("the source pointer stop", () => {
     });
     const graph = graphOf(host, [kid]);
     const meter = new CalculationWork();
-    assert.throws(() => calculateBasis(inputsOf(claimFor(host, record([["kid", SEEDS_T, "80"]]), true), graph), meter), Unimplemented);
-    assert.deepEqual([meter.stops, meter.lookups, meter.instructions], [1, 0, 0]);
+    // The earlier body read feeds no selected output and stays idle; the call and the child's
+    // correction run (two instructions), with no seed and so no source question.
+    assert.ok(calculateBasis(inputsOf(claimFor(host, record([["kid", SEEDS_T, "80"]]), true), graph), meter).ok);
+    assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.corrections, meter.calls, meter.sourceReads], [0, 0, 2, 1, 1, 0]);
     // Selecting only the direct export leaves the call idle: the calculation passes.
     const c = calculated(claimFor(host, record([["direct", SEEDS_T, "80"]]), false, false), graph);
     assert.equal(calculationInstruction(c, 0, 1).executed, false);
@@ -379,7 +381,7 @@ describe("an idle correction with a pointer test beside a demanded one", () => {
     const w: World = { D: [A], act: true, slots: SLOTS, pointers: { z: [s(B, A, 1n)] }, ...SEVEN([A, B]), mask: 15, decide: checkDecide(true) };
     const meter = new CalculationWork();
     const c = calculated(worldClaim(w, prog), graphOf(prog, []), meter);
-    assert.deepEqual([calculationInstruction(c, 0, 1).executed, calculationCorrections(c), meter.stops, meter.scanned], [false, 1, 0, 2]);
+    assert.deepEqual([calculationInstruction(c, 0, 1).executed, calculationCorrections(c), meter.stops, meter.sourcePairs, meter.pointerRuns], [false, 1, 0, 0, 0]);
   });
 });
 

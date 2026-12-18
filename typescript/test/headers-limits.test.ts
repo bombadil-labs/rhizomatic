@@ -19,7 +19,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculateBasis, calculationCorrection, CalculationWork } from "../src/calculation.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { ar, INCOMING_T, incomingKey, REF_KEY_T, refKey, tg } from "./hand.ts";
 import { calculateLowered, calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -217,10 +217,11 @@ describe("the meter after a negative and after a stop", () => {
     const pointerRule = checkProgram(ruleOf([[RX.pointer(RX.bool(true)), "dispute"]], "ignore"));
     const w: World = { D: [A], act: true, slots: SLOTS, pointers: { z: [] }, bodies: { aa: [], z: [] }, proofs: { z: {}, aa: {} }, mask: 0,
       decide: () => ({ tests: [false], disposition: "ignore" }) };
-    assert.throws(() => calculateBasis(inputsOf(worldClaim(w, pointerRule, { actArg: false }), graphOf(pointerRule, [])), m), Unimplemented);
+    // Formerly a local stop: the pointer rule now runs, one empty incoming use at A, no pair, no source read.
+    assert.equal(calculateBasis(inputsOf(worldClaim(w, pointerRule, { actArg: false }), graphOf(pointerRule, [])), m).ok, true);
     assert.equal(calculateBasis(T777(), m).ok, true);
     // The negative began read 0 before its first lookup missed: 1 + 6 + 6 fresh reads.
-    assert.deepEqual([m.calculations, m.negatives, m.stops, m.described, m.endpointReads, m.lookups], [4, 1, 1, 2, 13, 2 + 15 + 15]);
+    assert.deepEqual([m.calculations, m.negatives, m.stops, m.described, m.endpointReads, m.lookups, m.sourceReads], [4, 1, 0, 3, 13, 2 + 15 + 1 + 15, 0]);
     void calculationCorrection;
     void C;
     void ar;

@@ -8196,6 +8196,7 @@ function judge(
   meter: RuleWork,
   budget: RunBudget,
   session: RuleSession,
+  counts?: CalculationVisitHooks["counts"],
 ): {
   outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[];
   exists: readonly (ExistsFound | CorrelateFound | null)[];
@@ -8240,10 +8241,12 @@ function judge(
       const found: number[] = [];
       for (let i = 0; i < domain.length; i += 1) {
         RuleWork.run(meter);
+        if (pointer && counts) counts.pointerRuns++;
         const env: Env = { row: domain[i], params, locals: [], xm, budget, arithmetic: budget };
         if (evaluate(env, site.predicate) === true) {
           found.push(i);
           RuleWork.hit(meter);
+          if (pointer && counts) counts.pointerHits++;
         }
       }
       RuleWork.sites(meter, 1);
@@ -9280,11 +9283,12 @@ function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md) and endpoint fields
-// (docs/alg2/4-14-endpoints.md), for the Basis calculation alone: calculationEvaluator checks its
-// key before handing out this factory. Nothing here checks a group or a Header as judgeRule does: a
+// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md), endpoint fields
+// (docs/alg2/4-14-endpoints.md) and source pointers (docs/alg2/4-15-source-pointers.md), for the
+// Basis calculation alone: calculationEvaluator checks its key before handing out this factory.
+// Nothing here checks a group, a Header or a source row as judgeRule or prepareSource does: a
 // calculation keeps every supplied row the 4.11 row check admitted, positions and contexts as they
-// are, takes each selected field from the caller's read, and judges no source pointer.
+// are, takes each selected field and each source union from the caller's reads.
 
 /** One judged pair of a calculation visit: its group, judgment and decision. */
 export interface CalculationPair {
@@ -9312,7 +9316,10 @@ export interface CalculationPair {
 export interface CalculationVisitHooks {
   /** Charge grouping as it happens, even when insertion or a later judgment stops; pairNodes sums
    * the expanded nodes of every assembled pair, a shared field counted at each appearance. */
-  readonly counts: { members: number; contributors: number; groupComparisons: number; pairNodes: number };
+  readonly counts: {
+    members: number; contributors: number; groupComparisons: number; pairNodes: number;
+    pointerRuns: number; pointerHits: number;
+  };
   /** The distinct members one group may hold, checked before each insertion. */
   readonly members: number;
   /** The expanded nodes one resolved pair may have, checked after assembly and before judgment. */
@@ -9325,6 +9332,12 @@ export interface CalculationVisitHooks {
    * (sourceHeader, sourceSigners, targetHeader, targetSigners), null for an unselected one.
    */
   fields(index: number, source: Uint8Array): readonly (Value | null)[];
+  /**
+   * Called once per pair in encounter order, after its assembly and size check and before its
+   * judgment, only for a rule with a pointer site (docs/alg2/4-15-source-pointers.md): the rows of
+   * the caller's one pointers(source) read, from projectCalculationSource.
+   */
+  source(index: number, source: Uint8Array): CalculationSource;
   /** Called after each judgment, in encounter order, before the next pair is judged. */
   decided(pair: CalculationPair, index: number): void;
 }
@@ -9347,8 +9360,9 @@ const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byt
  * unbound only when no node of any test or site refers to it. Nothing is filled in. It gives null
  * for a binding that fails those checks and never a BoundRule. `visit` groups the responses of one
  * target, then takes each pair in encounter order: its selected fields from the caller (a rule with
- * endpoint fields), its resolved pair of the plan's exact type within the caller's node limit, and
- * its judgment under the bound rule on the shared allowance.
+ * endpoint fields), its resolved pair of the plan's exact type within the caller's node limit, the
+ * rows of its source read from the caller (a rule with a pointer site), and its judgment under the
+ * bound rule on the shared allowance.
  */
 function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
   const shared: RunBudget = { ...ruleBudget(limits), program };
@@ -9356,7 +9370,8 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
     bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, meter: RuleWork) {
       const p = openRule(plan);
       if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-      if (p.pointers) throw new Error("a calculation judges no source pointer test");
+      // A program rule has no exists or correlate site (11 §4, checked before 4.11 runs).
+      if (p.kinds.includes(EXISTS_SITE) || p.kinds.includes(CORRELATE_SITE)) throw new Error("a calculation judges no exists or correlate site");
       const xm = RuleWork.expressionMeter(meter);
       const supplied = readBindings(bindings, p.decls);
       if (supplied === undefined) return null;
@@ -9386,8 +9401,9 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
          * order. Pairs follow first source encounter over the responses in order and their rows
          * in local order. Each group keeps every distinct Pointer under full typed equality,
          * ordered by one stable counted merge sort and deduplicated by adjacent comparison, with
-         * every contributor in encounter order. Every test runs and every site evaluates every
-         * member; all hits are kept.
+         * every contributor in encounter order. Every test runs; a matching site evaluates every
+         * member of the pair's group and a pointer site every row of its source read, p bound to
+         * the row's Pointer; all hits are kept, each in its own domain.
          */
         visit(target: Uint8Array, responses: readonly Value[], hooks: CalculationVisitHooks, vm: ValueWork): CalculationVisit {
           const index = new Map<string, number>();
@@ -9477,7 +9493,13 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
             const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
             hooks.counts.pairNodes += nodes;
             if (nodes > hooks.pairNodes) throw new ExecutionLimit(`a resolved pair exceeds ${hooks.pairNodes} expanded nodes`);
-            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), null, meter, shared, session);
+            // Every source row of the pair's one read, the empty union included; never filtered.
+            let rows: readonly (readonly P[])[] | null = null;
+            if (p.pointers) {
+              rows = sourcePayloads.get(hooks.source(g, sources[g]!)) ?? null;
+              if (rows === null) throw new Error("a pointer site has its calculation source");
+            }
+            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), rows, meter, shared, session, hooks.counts);
             const pair: CalculationPair = Object.freeze({
               source: sources[g]!, pair: construct(shape.ty, payload), members: Object.freeze(group.members),
               starts: group.starts, responses: group.responses, rows: group.rows,
@@ -9590,4 +9612,32 @@ export function sourceUnion(address: Uint8Array, responses: readonly Value[], wi
  */
 export function prepareSourceRead(address: Uint8Array, union: Value, meter: SourceWork): SourcePointers {
   return prepareSource(construct(D_REF, copyEndpointRef(address)), union, meter);
+}
+
+/**
+ * The rows of one pointers(n) read of a Basis calculation (docs/alg2/4-15-source-pointers.md): the
+ * Pointer of every union row as a sealed Value, in union row order. Projected once per read and
+ * shared by every pair using that read; the payloads the rule sees stay private to this module.
+ */
+export interface CalculationSource {
+  readonly pointers: readonly Value[];
+}
+const sourcePayloads = new WeakMap<CalculationSource, readonly (readonly P[])[]>();
+
+/**
+ * The calculation source of one checked keyed pointers(n) union: one Pointer Value per row and the
+ * borrowed payloads a pointer site runs on. Nothing is checked beyond the response type: a position
+ * no body could carry, a role outside the request or a row the incoming answers do not imply is
+ * kept as supplied (prepareSource keeps its own checks for its own callers). Only the calculation
+ * holds the key.
+ */
+export function projectCalculationSource(key: unknown, union: Value, vm: ValueWork): CalculationSource {
+  requireCalculationKey(key);
+  const u = open(union);
+  if (!typeEqual(vm, POINTERS_RESPONSE_TY, u.type)) throw new Error("a source read has the pointers response type");
+  const rows = u.payload as readonly (readonly P[])[];
+  const payloads = Object.freeze(rows.map((r) => r[1] as readonly P[]));
+  const out: CalculationSource = Object.freeze({ pointers: Object.freeze(payloads.map((p) => construct(POINTER_TY, p))) });
+  sourcePayloads.set(out, payloads);
+  return out;
 }

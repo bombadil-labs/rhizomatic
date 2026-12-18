@@ -1,7 +1,7 @@
 // The conditional calculation of a Basis (spec/alg2/14-basis.md §3 steps 2–4) under the local
 // policies of docs/alg2/4-12-calculation.md and, for a demanded correction whose rule needs the
-// pair, value parameters, matching incoming Pointers and endpoint fields,
-// docs/alg2/4-13-incoming.md and docs/alg2/4-14-endpoints.md.
+// pair, value parameters, matching incoming Pointers, endpoint fields and source pointers,
+// docs/alg2/4-13-incoming.md, docs/alg2/4-14-endpoints.md and docs/alg2/4-15-source-pointers.md.
 // ../calculation.ts holds the public exports and documents the entry. The sealed description, its
 // constructor, the calculation key and the limits a test lowers never leave this module.
 //
@@ -12,9 +12,10 @@
 import { ExecutionLimit, Unimplemented } from "../restricted.ts";
 import {
   buildUnion, calculationEvaluator, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
-  projectCalculationRead, reachedNodes, ruleEndpointMask, ruleNeeds, RuleWork, sameCanonical, seedRefs, setElement, setSize, ValueWork,
-  type Binding, type BuiltUnion, type CalculationPair, type CalculationProjection, type CheckedRule, type OperationRun, type RuleDisposition,
-  type SummaryRun, type Value, type ValuesRun, type ValueType,
+  projectCalculationRead, projectCalculationSource, reachedNodes, ruleEndpointMask, ruleNeeds, ruleSite, RuleWork, sameCanonical, seedRefs,
+  setElement, setSize, sourceUnion, ValueWork,
+  type Binding, type BuiltUnion, type CalculationPair, type CalculationProjection, type CalculationSource, type CheckedRule, type OperationRun,
+  type RuleDisposition, type SiteKind, type SummaryRun, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
 import { keyResponseType, keySetResponseType, type IndexName } from "../request.ts";
 import { StrictWork } from "./strict.ts";
@@ -52,7 +53,8 @@ export interface CalculationLimits {
   readonly reads: number;
   /** Slot positions summed over the reads reached, empty reads included, and S, H and P of each correction. */
   readonly widths: number;
-  /** Logical uses: key count times width per read, |roles| × |S| per reached Ref of a correction. */
+  /** Logical uses: key count times width per read, |roles| × |S| per reached Ref of a correction,
+   * the width of each endpoint read and |S| per source read. */
   readonly uses: number;
   /** Octets of the complete embedded key pair, charged once per logical use. */
   readonly keyOctets: number;
@@ -68,7 +70,7 @@ export interface CalculationLimits {
   readonly pairs: number;
   /** Expanded nodes of each of a correction's three outputs. */
   readonly outputNodes: number;
-  /** Expanded nodes of the one-key union of an endpoint read, checked before its projection. */
+  /** Expanded nodes of the one-key union of each endpoint or source read, checked before its use; never summed. */
   readonly unionNodes: number;
   /** Expanded nodes of one resolved pair, checked before its judgment. */
   readonly pairNodes: number;
@@ -110,10 +112,23 @@ export function loweredCalculation(limits: unknown): CalculationLimits {
 // ---------------------------------------------------------------------------------------------
 // Work
 
+// For both endpoint and source reads, invert each contributor once. A local row belongs to
+// one union row. A component with no rows still has a global use number.
+function indexUnion(union: BuiltUnion, first: number) {
+  const unionRows = Array.from(union.sizes, (n) => new Uint32Array(n));
+  const misses: number[] = [];
+  for (let j = 0; j < union.sizes.length; j += 1) if (union.sizes[j] === 0) misses.push(first + j);
+  for (let row = 0; row + 1 < union.starts.length; row += 1) {
+    for (let i = union.starts[row]!; i < union.starts[row + 1]!; i += 1) {
+      unionRows[union.demands[i]!]![union.rows[i]!] = row;
+    }
+  }
+  return { unionRows, misses };
+}
+
 function counters() {
   return {
-    calculations: 0, described: 0, negatives: 0, stops: 0,
-    scanned: 0,
+    calculations: 0, described: 0, negatives: 0, stops: 0, scanned: 0,
     entries: 0, entryOctets: 0, groups: 0, copiedOctets: 0,
     instances: 0, instructions: 0, calls: 0, relationArguments: 0, valueArguments: 0, results: 0,
     operandRows: 0,
@@ -125,6 +140,8 @@ function counters() {
     groupComparisons: 0, admissions: 0, cycles: 0, correctionLinks: 0,
     fieldUses: 0, endpointReads: 0, endpointReserved: 0, endpointUses: 0, endpointRows: 0, endpointUnions: 0, unionNodes: 0,
     projections: 0, elements: 0, signerComparisons: 0, pairNodes: 0, endpointLinks: 0,
+    sourcePairs: 0, sourceReads: 0, sourceReuses: 0, sourceReserved: 0, sourceUses: 0, sourceRows: 0, sourceUnions: 0, sourceNodes: 0,
+    pointerRuns: 0, pointerHits: 0, sourceLinks: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
@@ -161,7 +178,7 @@ export class CalculationWork {
   /** The unions of the reads: received rows, row comparisons, result rows and contributors. */
   get strict() { return this.#strict; }
   /** Rule work of every judgment: tests and sites evaluated, predicate runs (one per member at each
-   * matching site) and hits. Its expression counts are those of `expression`. */
+   * matching site and one per source row at each pointer site) and hits. Its expression counts are those of `expression`. */
   get rule() { return this.#rule; }
   /** The standing step of every correction: lookups, pairs, admissions, judgments, refusals and outputs. */
   get standing() { return this.#standing; }
@@ -170,7 +187,7 @@ export class CalculationWork {
   get described() { return this.#counts.described; }
   get negatives() { return this.#counts.negatives; }
   get stops() { return this.#counts.stops; }
-  /** Instructions examined for a marked correction before execution, over every instance. */
+  /** Instructions scanned for unsupported rules before execution. No such scan remains in 4.15. */
   get scanned() { return this.#counts.scanned; }
   /** Table entries indexed, the octets of their encoded key pairs, (component, index) groups, and
    * octets copied by the 4.9 accessors while indexing (issuer keys and commitments). */
@@ -246,6 +263,26 @@ export class CalculationWork {
   get signerComparisons() { return this.#counts.signerComparisons; }
   get pairNodes() { return this.#counts.pairNodes; }
   get endpointLinks() { return this.#counts.endpointLinks; }
+  /**
+   * Source pointers (docs/alg2/4-15-source-pointers.md): pair uses of a source answer, one per pair
+   * of a rule with a pointer site; fresh pointers(n) reads within a correction and pair uses served
+   * by an earlier read; uses reserved for fresh reads (each read's whole |S|, before its first
+   * lookup); component uses looked up; rows received; unions built and their expanded nodes;
+   * pointer predicates started, including a run interrupted by a limit, and hits as they occur;
+   * links retained by source reads. Their lookups, key octets and union work
+   * also reach the shared counts above and `strict`, and every predicate run reaches `rule`.
+   */
+  get sourcePairs() { return this.#counts.sourcePairs; }
+  get sourceReads() { return this.#counts.sourceReads; }
+  get sourceReuses() { return this.#counts.sourceReuses; }
+  get sourceReserved() { return this.#counts.sourceReserved; }
+  get sourceUses() { return this.#counts.sourceUses; }
+  get sourceRows() { return this.#counts.sourceRows; }
+  get sourceUnions() { return this.#counts.sourceUnions; }
+  get sourceNodes() { return this.#counts.sourceNodes; }
+  get pointerRuns() { return this.#counts.pointerRuns; }
+  get pointerHits() { return this.#counts.pointerHits; }
+  get sourceLinks() { return this.#counts.sourceLinks; }
 
   toJSON() {
     return {
@@ -298,6 +335,22 @@ interface EndpointReadRun {
   readonly answers: Int32Array;
 }
 
+/** One source read of a correction (docs/alg2/4-15-source-pointers.md): pointers(n) in S on first need. */
+interface SourceReadRun {
+  /** A private copy of the Ref n asked about. */
+  readonly ref: Uint8Array;
+  /** The global use of slot position 0; the read's uses are first .. first + |S|. */
+  readonly first: number;
+  readonly union: BuiltUnion;
+  /** The Pointer of each union row, projected once and shared by every pair using the read. */
+  readonly source: CalculationSource;
+  /** Slot position and local response row to union row. Empty arrays mark complete misses. */
+  readonly unionRows: readonly Uint32Array[];
+  readonly misses: readonly number[];
+  /** Every pair using it, in encounter order. */
+  readonly pairs: Int32Array;
+}
+
 /** One executed correction. */
 interface CorrectionRun {
   readonly instance: number;
@@ -329,6 +382,10 @@ interface CorrectionRun {
   readonly endpointReads: readonly EndpointReadRun[];
   /** The read answering field f of pair p at pairFields[p × 4 + f], or -1 when f is unselected. */
   readonly pairFields: Int32Array;
+  /** Whether the rule has a pointer site; its source reads in first-need order; each pair's read or -1. */
+  readonly pointers: boolean;
+  readonly sourceReads: readonly SourceReadRun[];
+  readonly pairSources: Int32Array;
   /** Pairs of visit v are visitPairs[v] .. visitPairs[v + 1]. */
   readonly visitPairs: Int32Array;
   /** Same visit ranges, with decision row numbers in ascending order within each visit. */
@@ -338,8 +395,8 @@ interface CorrectionRun {
   readonly pairSource: Int32Array;
   /** The pair that reached each vertex, -1 for a seed. */
   readonly reachedBy: Int32Array;
-  /** Per local use (incoming and endpoint): its response size and the start of its incoming rows in
-   * rowPair and rowMember (an endpoint use has none). */
+  /** Per local use (incoming, endpoint and source): its response size and the start of its incoming
+   * rows in rowPair and rowMember (an endpoint or source use has none). */
   readonly sizes: Int32Array;
   readonly rowStarts: Int32Array;
   readonly rowPair: Int32Array;
@@ -386,8 +443,8 @@ interface CalculationState {
   readonly reads: readonly ReadRun[];
   readonly corrections: readonly CorrectionRun[];
   /** Per logical use, in execution order: 0 for an ordinary read, 1 for an incoming use of a
-   * correction, 2 for an endpoint use; its read or correction; its key, visit or endpoint read; its
-   * role row (0 otherwise). */
+   * correction, 2 for an endpoint use, 3 for a source use; its read or correction; its key, visit,
+   * endpoint read or source read; its role row (0 otherwise). */
   readonly useKind: Uint8Array;
   readonly useRead: Int32Array;
   readonly useKey: Int32Array;
@@ -481,22 +538,7 @@ function calculate(
   const { basis, bodies } = state;
   const vm = meters.value;
 
-  // 1. Before any execution, a marked correction whose resolved rule holds a source pointer test,
-  // in any test or arm, hidden ones included, stops locally, even when it also selects endpoint
-  // fields. Idle sites do not. The flag comes from the checked plan; no expression is searched.
-  for (const inst of state.instances) {
-    const st = bodies[inst.body]!.state;
-    for (let k = 0; k < st.instructions.length; k += 1) {
-      c.scanned++;
-      if (inst.marked[k] !== 1 || st.instructions[k]!.operation !== "correct") continue;
-      const rule = st.instructions[k]!.correct!.rule;
-      if (ruleNeeds(rule).pointers) {
-        throw new Unimplemented("a Basis calculation through a correction testing source pointers is not implemented");
-      }
-    }
-  }
-
-  // 2. Index the supplied entries once: each (component, index) group is a contiguous run of the
+  // 1. Index the supplied entries once: each (component, index) group is a contiguous run of the
   // table in encoded key order, so a lookup is one group probe and a binary search inside it.
   const n = basisRequests(basis);
   const entryKeys: Uint8Array[] = new Array(n);
@@ -540,7 +582,7 @@ function calculate(
     return -1;
   };
 
-  // 3. Execute every demanded instance in place, the root on its sparse arguments.
+  // 2. Execute every demanded instance in place, the root on its sparse arguments.
   const evaluator = calculationEvaluator(calculationKey, meters.expression, limits.occurrences, limits.resultNodes);
   const rules = evaluator.rules({ steps: limits.ruleSteps, components: limits.ruleComponents, units: limits.ruleUnits });
   let rows = 0;
@@ -676,21 +718,82 @@ function calculate(
       if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`an endpoint union exceeds ${limits.unionNodes} expanded nodes`);
       c.projections++;
       const projection = projectCalculationRead(calculationKey, index, union.value, vm, c);
-      // Invert the merge once. Equal copies have separate addresses, even when their rows coincide.
-      const unionRows = Array.from(union.sizes, (n) => new Uint32Array(n));
-      const misses: number[] = [];
-      for (let j = 0; j < w; j += 1) if (union.sizes[j] === 0) misses.push(first + j);
-      for (let row = 0; row + 1 < union.starts.length; row += 1) {
-        for (let i = union.starts[row]!; i < union.starts[row + 1]!; i += 1) {
-          unionRows[union.demands[i]!]![union.rows[i]!] = row;
-        }
-      }
+      const { unionRows, misses } = indexUnion(union, first);
       c.endpointLinks += 2 * union.demands.length + misses.length + projection.rows.length + projection.rowElements.length + projection.starts.length;
       readOf.set(key, at);
       endpointReads.push({
         run: { index, ref: new Uint8Array(ref), slot, components, first, union, projection, unionRows, misses },
         answers: [],
       });
+      return at;
+    };
+
+    // Source reads (docs/alg2/4-15-source-pointers.md): one pointers(n) in S per distinct source n
+    // of this correction, numbered on first need. A fresh read reserves the whole |S|, then charges
+    // and looks up each component in slot order; a later pair using the read spends nothing again.
+    const pointers = ruleNeeds(cf.rule).pointers;
+    const sourceOf = new Map<string, number>();
+    const sourceReads: { run: Omit<SourceReadRun, "pairs">; pairs: number[] }[] = [];
+    const pairSources: number[] = [];
+    const sourceRead = (ref: Uint8Array): number => {
+      c.sourcePairs++;
+      const key = refKey(ref);
+      const known = sourceOf.get(key);
+      if (known !== undefined) {
+        c.sourceReuses++;
+        return known;
+      }
+      c.reserved += width;
+      c.sourceReserved += width;
+      if (width > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
+      reserved += width;
+      const at = sourceReads.length;
+      c.sourceReads++;
+      const keyValue = setElement(pointersKeys(ref, vm), 0);
+      c.keys++;
+      const size = pairOctets(keyValue, limits.keyOctets - keyOctets);
+      let bytes: Uint8Array | null = null;
+      const first = useKind.length;
+      const responses: Value[] = new Array(width);
+      for (let j = 0; j < width; j += 1) {
+        c.keyOctets += size;
+        if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
+        keyOctets += size;
+        if (bytes === null) {
+          bytes = encodeValuePair(keyValue, vm).bytes;
+          c.encodedOctets += bytes.length;
+        }
+        const e = lookup(S[j]!, "pointers", bytes);
+        if (e < 0) {
+          c.misses++;
+          no();
+        }
+        if (entryCount[e] === 0) c.hits++;
+        else c.reuses++;
+        entryCount[e] = entryCount[e]! + 1;
+        c.sourceUses++;
+        useKind.push(3);
+        useRead.push(correction);
+        useKey.push(at);
+        useRole.push(0);
+        useMember.push(j);
+        useEntry.push(e);
+        responses[j] = entryRows[e]!;
+        const rows = setSize(entryRows[e]!);
+        c.sourceRows += rows;
+        sizes.push(rows);
+        rowStarts.push(rowsAfterVisit);
+      }
+      // One typed union of the keyed responses: equal whole rows merge, every copy is kept.
+      const union = sourceUnion(ref, responses, width, vm, meters.strict);
+      c.sourceUnions++;
+      c.sourceNodes += union.nodes;
+      if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`a source union exceeds ${limits.unionNodes} expanded nodes`);
+      const source = projectCalculationSource(calculationKey, union.value, vm);
+      const { unionRows, misses } = indexUnion(union, first);
+      c.sourceLinks += 2 * union.demands.length + misses.length + source.pointers.length;
+      sourceOf.set(key, at);
+      sourceReads.push({ run: { ref: new Uint8Array(ref), first, union, source, unionRows, misses }, pairs: [] });
       return at;
     };
 
@@ -777,6 +880,15 @@ function calculate(
           }
           return out;
         },
+        // The pair's one source read, after its fields, assembly and size check.
+        source: (_g, source) => {
+          const p = pairs.length;
+          const r = sourceRead(source);
+          pairSources.push(r);
+          sourceReads[r]!.pairs.push(p);
+          c.sourceLinks++;
+          return sourceReads[r]!.run.source;
+        },
         pair: () => {
           c.pairs++;
           if (pairCount + 1 > limits.pairs) throw new ExecutionLimit(`a correction exceeds ${limits.pairs} pairs`);
@@ -804,6 +916,8 @@ function calculate(
             }
           }
           if (mask === 0) for (let f = 0; f < 4; f += 1) pairFields.push(-1);
+          if (!pointers) pairSources.push(-1);
+          if (pairSources.length !== pairs.length + 1) throw new Error("each pair records its source read");
           pairs.push(Object.freeze({ visit: v, judged, uses: judged.responses.map((r) => visitBase + r), reaches }));
         },
       }, vm);
@@ -854,11 +968,14 @@ function calculate(
     c.correctionLinks += 4 * v + 9 * p + j.effective.length + 2 * sizes.length + 2 * rowPair.length;
     const ports = Object.freeze([j.survivors, j.causes, j.decisions]);
     const frozenReads = endpointReads.map((r) => Object.freeze({ ...r.run, answers: Int32Array.from(r.answers) }));
+    const frozenSources = sourceReads.map((r) => Object.freeze({ ...r.run, pairs: Int32Array.from(r.pairs) }));
     correctionRuns.push(Object.freeze({
       instance: x, instruction: k, operands: ins.operands, S: cf.S, H: cf.H, P: cf.P,
       components: Object.freeze([S, H, P]), seeds: D, roles, rule: cf.rule, parameters: bound.parameters, base: bound.base,
       reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitFirst: Int32Array.from(visitFirst), mask,
-      endpointReads: Object.freeze(frozenReads), pairFields: Int32Array.from(pairFields), visitPairs: Int32Array.from(visitPairs), visitDecisions,
+      endpointReads: Object.freeze(frozenReads), pairFields: Int32Array.from(pairFields),
+      pointers, sourceReads: Object.freeze(frozenSources), pairSources: Int32Array.from(pairSources),
+      visitPairs: Int32Array.from(visitPairs), visitDecisions,
       pairs: Object.freeze(pairs), pairSource, reachedBy: Int32Array.from(reachedBy), sizes: Int32Array.from(sizes),
       rowStarts: Int32Array.from(rowStarts), rowPair: Int32Array.from(rowPair), rowMember: Int32Array.from(rowMember),
       ports, standing: j.standing, causeVertex: j.causeOrder, vertexCause, decisionPair: j.decisionOrder, pairDecision,
@@ -1025,13 +1142,13 @@ function calculate(
   };
   run(0, Object.freeze(rootValues));
 
-  // 4. Every supplied entry answers some use.
+  // 3. Every supplied entry answers some use.
   for (let e = 0; e < n; e += 1) {
     c.visits++;
     if (entryCount[e] === 0) no();
   }
 
-  // 5. The actual outputs, then the candidates, each record in its Text order: full typed equality.
+  // 4. The actual outputs, then the candidates, each record in its Text order: full typed equality.
   const top = runs[0]!;
   const rootOf = (o: number): Value => {
     const link = rootState.outputs[o]!.operand;
@@ -1222,7 +1339,7 @@ export interface CalculationUseFields {
 export function calculationUse(x: BasisCalculation, u: number): CalculationUseFields {
   const s = stateOf(x);
   const at = position(u, s.useEntry.length);
-  if (s.useKind[at] !== 0) throw new TypeError("a use of a correction: use calculationIncomingUse or calculationEndpointUse");
+  if (s.useKind[at] !== 0) throw new TypeError("a use of a correction: use calculationIncomingUse, calculationEndpointUse or calculationSourceUse");
   const read = s.reads[s.useRead[at]!]!;
   const key = s.useKey[at]!;
   const member = s.useMember[at]!;
@@ -1278,9 +1395,9 @@ export function calculationQuestion(x: BasisCalculation, e: number): Calculation
 // ---------------------------------------------------------------------------------------------
 // Inspection of corrections (docs/alg2/4-13-incoming.md, "Links and work")
 
-const USE_KINDS = Object.freeze(["read", "incoming", "endpoint"] as const);
-/** Whether use u belongs to an ordinary read, to a correction visit or to an endpoint read of a correction. */
-export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" {
+const USE_KINDS = Object.freeze(["read", "incoming", "endpoint", "source"] as const);
+/** Whether use u belongs to an ordinary read, to a correction visit, or to an endpoint or source read of a correction. */
+export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" | "source" {
   const s = stateOf(x);
   return USE_KINDS[s.useKind[position(u, s.useEntry.length)]!]!;
 }
@@ -1304,7 +1421,7 @@ export interface CalculationIncomingUseFields {
 export function calculationIncomingUse(x: BasisCalculation, u: number): CalculationIncomingUseFields {
   const s = stateOf(x);
   const at = position(u, s.useEntry.length);
-  if (s.useKind[at] !== 1) throw new TypeError("not an incoming use: use calculationUse or calculationEndpointUse");
+  if (s.useKind[at] !== 1) throw new TypeError("not an incoming use: use calculationUse, calculationEndpointUse or calculationSourceUse");
   const k = s.corrections[s.useRead[at]!]!;
   const member = s.useMember[at]!;
   return {
@@ -1338,8 +1455,11 @@ export interface CalculationCorrectionFields {
   /** The endpoint weights of the rule (sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8) and its endpoint reads. */
   readonly mask: number;
   readonly endpointReads: number;
+  /** Whether the rule has a pointer site, and its source reads. */
+  readonly pointers: boolean;
+  readonly sourceReads: number;
   /** Reached Refs (seeds first), visits made, pairs judged, the first component use and the number
-   * of component uses, incoming and endpoint ones together. */
+   * of component uses, incoming, endpoint and source ones together. */
   readonly reached: number;
   readonly seedCount: number;
   readonly visits: number;
@@ -1355,7 +1475,7 @@ export function calculationCorrection(x: BasisCalculation, c: number): Calculati
     instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slots: { S: k.S, H: k.H, P: k.P },
     components: { S: k.components[0]!.slice(), H: k.components[1]!.slice(), P: k.components[2]!.slice() },
     seeds: k.seeds, roles: k.roles, rule: k.rule, parameters: k.parameters.map(([n, v]) => [n, v] as const),
-    mask: k.mask, endpointReads: k.endpointReads.length, reached: k.reached.length, seedCount: k.seedCount, visits: k.visits, pairs: k.pairs.length, first: k.first, uses: k.sizes.length,
+    mask: k.mask, endpointReads: k.endpointReads.length, pointers: k.pointers, sourceReads: k.sourceReads.length, reached: k.reached.length, seedCount: k.seedCount, visits: k.visits, pairs: k.pairs.length, first: k.first, uses: k.sizes.length,
     ports: k.ports.slice(),
   };
 }
@@ -1403,6 +1523,8 @@ export interface CalculationPairFields {
   /** The endpoint read answering each field in field order (sourceHeader, sourceSigners,
    * targetHeader, targetSigners), null for a field the rule does not select. */
   readonly reads: (number | null)[];
+  /** The source read behind its pointer sites, or null for a rule without one: no source question. */
+  readonly sourceRead: number | null;
   /** Distinct members of its incoming group. */
   readonly members: number;
   /** Every test's outcome, the first true test or null for the fallback, and the disposition. */
@@ -1424,6 +1546,7 @@ export function calculationPair(x: BasisCalculation, c: number, p: number): Calc
   return {
     visit: r.visit, sourceVertex: sv < 0 ? null : sv, source: copy(r.judged.source), target: copy(k.reached[r.visit]!), pair: r.judged.pair,
     reads: Array.from(k.pairFields.subarray(4 * at, 4 * at + 4), (e) => (e < 0 ? null : e)),
+    sourceRead: k.pairSources[at]! < 0 ? null : k.pairSources[at]!,
     members: r.judged.members.length, tests: r.judged.outcomes.slice(), winner: r.judged.winner < 0 ? null : r.judged.winner,
     disposition: r.judged.disposition, admitted: r.judged.disposition !== "ignore", effective: k.pairEffective[at] === 1, reaches: r.reaches,
     decision: k.pairDecision[at]!,
@@ -1440,7 +1563,8 @@ export function calculationMember(x: BasisCalculation, c: number, p: number, m: 
   return { pointer: r.judged.members[at]!, contributors: out };
 }
 
-/** The member positions satisfying site `site` of test `test` at pair p, ascending. */
+/** The positions satisfying site `site` of test `test` at pair p, ascending, in the site's own domain:
+ * members of the pair's group at a matching site, union rows of its source read at a pointer site. */
 export function calculationHits(x: BasisCalculation, c: number, p: number, test: number, site: number): number[] {
   const k = correctionOf(x, c);
   const r = k.pairs[position(p, k.pairs.length)]!;
@@ -1615,4 +1739,108 @@ export function calculationEndpointRow(x: BasisCalculation, c: number, r: number
   const out: { use: number; row: number }[] = [];
   for (let q = u.starts[at]!; q < u.starts[at + 1]!; q += 1) out.push({ use: read.first + u.demands[q]!, row: u.rows[q]! });
   return { element: read.projection.rowElements[at]!, contributors: out };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inspection of source pointers (docs/alg2/4-15-source-pointers.md, "What a recipient can follow")
+
+function sourceReadOf(k: CorrectionRun, r: unknown): SourceReadRun {
+  return k.sourceReads[position(r, k.sourceReads.length)]!;
+}
+
+/**
+ * Site `site` of test `test` at pair p of correction c: its kind, read from the checked plan, and
+ * its hits in ascending order in its own domain, the empty list included. A matching hit is a
+ * member of the pair's group (calculationMember); a pointer hit is a union row of the pair's source
+ * read (calculationSourceRow).
+ */
+export function calculationSite(x: BasisCalculation, c: number, p: number, test: number, site: number): { readonly kind: SiteKind; readonly hits: number[] } {
+  const k = correctionOf(x, c);
+  const r = k.pairs[position(p, k.pairs.length)]!;
+  const t = position(test, k.base.length - 1);
+  const at = position(site, k.base[t + 1]! - k.base[t]!);
+  return { kind: ruleSite(k.rule, t, at), hits: r.judged.hits[k.base[t]! + at]!.slice() };
+}
+
+export interface CalculationSourceUseFields {
+  readonly correction: number;
+  readonly instance: number;
+  readonly instruction: number;
+  /** Its source read within the correction and the local slot S. */
+  readonly read: number;
+  readonly slot: number;
+  /** The slot position and its projected component. */
+  readonly member: number;
+  readonly component: number;
+  /** The table position answering it and the size of that response. */
+  readonly entry: number;
+  readonly rows: number;
+}
+/** A source use of a correction. Any other use throws TypeError. */
+export function calculationSourceUse(x: BasisCalculation, u: number): CalculationSourceUseFields {
+  const s = stateOf(x);
+  const at = position(u, s.useEntry.length);
+  if (s.useKind[at] !== 3) throw new TypeError("not a source use: use calculationUse, calculationIncomingUse or calculationEndpointUse");
+  const k = s.corrections[s.useRead[at]!]!;
+  const member = s.useMember[at]!;
+  return {
+    correction: s.useRead[at]!, instance: k.instance, instruction: k.instruction, read: s.useKey[at]!, slot: k.S,
+    member, component: k.components[0]![member]!, entry: s.useEntry[at]!, rows: k.sizes[at - k.first]!,
+  };
+}
+
+/** The source reads of correction c, in first-need order. */
+export function calculationSourceReads(x: BasisCalculation, c: number): number {
+  return correctionOf(x, c).sourceReads.length;
+}
+
+export interface CalculationSourceReadFields {
+  /** A fresh copy of the Ref n asked about. */
+  readonly ref: Uint8Array;
+  /** The local slot S, its projected components, and the read's global uses first .. first + width. */
+  readonly slot: number;
+  readonly components: number[];
+  readonly first: number;
+  readonly width: number;
+  /** The global uses whose component answered with no row, in slot order. */
+  readonly misses: number[];
+  /** The keyed response union, its distinct rows and its contributor pairs. */
+  readonly union: Value;
+  readonly rows: number;
+  readonly contributions: number;
+  /** Every pair using it, in encounter order. */
+  readonly pairs: number[];
+}
+/** Source read r of correction c. */
+export function calculationSourceRead(x: BasisCalculation, c: number, r: number): CalculationSourceReadFields {
+  const k = correctionOf(x, c);
+  const read = sourceReadOf(k, r);
+  const S = k.components[0]!;
+  return {
+    ref: copy(read.ref), slot: k.S, components: S.slice(), first: read.first, width: S.length, misses: read.misses.slice(),
+    union: read.union.value, rows: read.union.starts.length - 1, contributions: read.union.demands.length, pairs: Array.from(read.pairs),
+  };
+}
+
+/** Union row `row` of source read r: its Pointer and every contributor (global use, local row), by use then row. */
+export function calculationSourceRow(x: BasisCalculation, c: number, r: number, row: number):
+  { readonly pointer: Value; readonly contributors: { readonly use: number; readonly row: number }[] } {
+  const read = sourceReadOf(correctionOf(x, c), r);
+  const u = read.union;
+  const at = position(row, u.starts.length - 1);
+  const out: { use: number; row: number }[] = [];
+  for (let q = u.starts[at]!; q < u.starts[at + 1]!; q += 1) out.push({ use: read.first + u.demands[q]!, row: u.rows[q]! });
+  return { pointer: read.source.pointers[at]!, contributors: out };
+}
+
+/** Follow a local response row of global source use u back to its correction, source read and union row. */
+export function calculationSourceContributor(x: BasisCalculation, u: number, row: number):
+  { readonly correction: number; readonly read: number; readonly unionRow: number } {
+  const s = stateOf(x);
+  const at = position(u, s.useEntry.length);
+  if (s.useKind[at] !== 3) throw new TypeError("expected a source use");
+  const correction = s.useRead[at]!;
+  const read = s.useKey[at]!;
+  const rows = s.corrections[correction]!.sourceReads[read]!.unionRows[s.useMember[at]!]!;
+  return { correction, read, unionRow: rows[position(row, rows.length)]! };
 }
