@@ -295,6 +295,17 @@ describe("rows: the attached key, then the value under its index", () => {
     ];
     for (const [label, c, want] of cases) assert.equal(verdict(rows(one(c)), R_GRAPH()), want, label);
   });
+  test("location counts both UTF-8 comparisons and ignores the version", () => {
+    const cost = (locator: string, version: string) => {
+      const k = locationKey(locator, "s");
+      const e = one(["location", LOCATION_KEY_T, k, POINTER_T, [row(k, P0(A_REF, "r", tg.ext("s", locator, version)))]]);
+      const m = new InputsWork();
+      assert.equal(verdict(rows(e), R_GRAPH(), m), "pass");
+      return m.value.octets;
+    };
+    // Three extra octets on each side, once in the attached key and once in the target.
+    assert.equal(cost("𐀀", "another version") - cost("x", "0"), 12);
+  });
   test("incoming: Target variants, versions and contexts", () => {
     const k = (target: string, context?: string | null) => ar(...(context === undefined ? [] : [ctxP(context)]), tx("r"), target);
     const inc = (keyTarget: string, rowTarget: string, keyContext?: string | null, rowContext: string | null = null): One => {
@@ -358,4 +369,3 @@ describe("rows: the attached key, then the value under its index", () => {
     assert.deepEqual([inputsEntry(i, 0), inputsEntry(i, 1)], [0, 1]);
   });
 });
-

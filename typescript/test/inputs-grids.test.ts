@@ -415,4 +415,3 @@ describe("§15 does each row answer its own question?", () => {
     assert.equal(contextual, 32);
   });
 });
-

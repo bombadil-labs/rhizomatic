@@ -6279,6 +6279,7 @@ export function sameElement(set: Value, position: number, x: Value, meter: Value
 export function recordField(record: Value, name: string, meter: ValueWork): Value {
   const r = open(record);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  if (typeof name !== "string") throw new TypeError("expected a field name");
   if (r.type.k !== RECORD) throw new TypeError("expected a checked record");
   const t = r.type as Extract<Ty, { k: typeof RECORD }>;
   for (let i = 0; i < t.names.length; i += 1) {
@@ -6291,6 +6292,7 @@ export function recordField(record: Value, name: string, meter: ValueWork): Valu
 export function hasField(record: Value, name: string, meter: ValueWork): boolean {
   const r = open(record);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  if (typeof name !== "string") throw new TypeError("expected a field name");
   if (r.type.k !== RECORD) throw new TypeError("expected a checked record");
   for (const n of (r.type as Extract<Ty, { k: typeof RECORD }>).names) if (compareText(meter, n, name) === 0) return true;
   return false;
@@ -6355,23 +6357,19 @@ function equalScalar(m: ValueWork, k: number, a: P, b: P): boolean {
   return scalarOrder(m, k, a, b) === 0;
 }
 
-/**
- * The scheme, locator and version of a checked value of type External, or of type Target holding
- * the External variant; null for any other Target variant. Anything else throws TypeError.
- */
-export function externalParts(target: Value): { readonly scheme: string; readonly locator: string; readonly version: string } | null {
+/** A location key matches an External target at any version. Compare only the two key fields. */
+export function matchesLocation(target: Value, scheme: Value, locator: Value, meter: ValueWork): boolean {
   const t = open(target);
-  let k = t.type.k;
-  let p = t.payload;
-  if (k === TARGET) {
-    k = (p as Tgt).v;
-    p = (p as Tgt).p;
-  } else if (KINDS[k] !== "external") {
-    throw new TypeError("expected a checked Target or External");
+  const s = open(scheme);
+  const l = open(locator);
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  if (t.type.k !== TARGET || KINDS[s.type.k] !== "text" || KINDS[l.type.k] !== "text") {
+    throw new TypeError("expected a Target and two Text values");
   }
-  if (KINDS[k] !== "external") return null;
-  const [scheme, locator, version] = p as readonly string[];
-  return { scheme: scheme!, locator: locator!, version: version! };
+  const tagged = t.payload as Tgt;
+  if (KINDS[tagged.v] !== "external") return false;
+  const [a, b] = tagged.p as readonly string[];
+  return compareText(meter, a!, s.payload as string) === 0 && compareText(meter, b!, l.payload as string) === 0;
 }
 
 /** A fresh copy of the octets of a checked Ref, Key or Entity. Anything else throws TypeError. */
@@ -6380,13 +6378,6 @@ export function scalarOctets(v: Value): Uint8Array {
   const kind = t.type.k < TARGET ? KINDS[t.type.k] : undefined;
   if (kind !== "ref" && kind !== "key" && kind !== "entity") throw new TypeError("expected a checked Ref, Key or Entity");
   return new Uint8Array(t.payload as Uint8Array);
-}
-
-/** The scalars of a checked Text. Anything else throws TypeError. */
-export function textOf(v: Value): string {
-  const t = open(v);
-  if (t.type.k >= TARGET || KINDS[t.type.k] !== "text") throw new TypeError("expected a checked Text");
-  return t.payload as string;
 }
 
 /** The report type: Set of {component Text, disposition Text, key R, qualification Text}. */

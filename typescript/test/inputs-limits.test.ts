@@ -110,6 +110,40 @@ describe("the bound on declared instances", () => {
 // Names, sources and Headers: linear work
 
 describe("work grows with the supplied data", () => {
+  test("count copied commitments on hits, misses and stops", () => {
+    for (const [spec, outcome, copies] of [
+      [S_SPEC, "pass", 130], // pin, source and boundary, two issuer keys, commitment
+      [{ ...S_SPEC, requests: [entry({ name: "unknown" })] }, "fail", 130],
+      [{ ...S_SPEC, requests: [entry({ response: "f6" })] }, "fail", 98],
+      [{ ...S_SPEC, requests: [entry({ response: "5820" + "00".repeat(32) })] }, "fail", 130],
+      [{ ...S_SPEC, requests: [entry({ response: pair(responseT(REF_KEY_T, HEADER_T), ar(ar(refKey(A_REF), header(A_REF, BODY_A)))) })] }, "pass", 162],
+    ] as const) {
+      const m = new InputsWork();
+      assert.equal(verdict(item(spec), R_GRAPH(), m), outcome);
+      assert.equal(m.copiedOctets, copies);
+    }
+    // The accessor copies the narrowing boundary before the path check fails.
+    const m = new InputsWork();
+    assert.equal(verdict(item({ ...S_SPEC, restrictions: [[[0], 0, [[0, "D", "010203", []]]]] }), R_GRAPH(), m), "fail");
+    assert.deepEqual([m.copiedOctets, m.entries], [32 + 2 + 3, 0]);
+  });
+  test("charge UTF-8 label octets and reuse checked output types", () => {
+    const prefix = "a".repeat(16_384);
+    const labels = [prefix + "𐀀", prefix + "\ue000", prefix];
+    const g = clean(program({ params: [R_PARAM], outputs: labels.map((l) => decl.out(l, OK_T, opd("r"))) }));
+    const m = new InputsWork();
+    const claim = shared(sha(g), {
+      slots: [], requests: [], outputs: record([[labels[2]!, R_T, ROWS], [labels[0]!, R_T, ROWS]]),
+      candidates: record([[labels[1]!, R_T, ROWS]]),
+    });
+    const i = described(claim, graphOf(g, []), m);
+    assert.deepEqual([inputsField(i, "outputs", 0), inputsField(i, "outputs", 1), inputsField(i, "candidates", 0)], [2, 0, 1]);
+    assert.equal(m.labelOctets, 3 * prefix.length + 4 + 3);
+    assert.equal(m.declaredLabelOctets, m.labelOctets);
+    assert.ok(m.labelBranches + m.labelComparedOctets <= m.labelOctets + m.declaredLabelOctets);
+    assert.equal(m.value.typeNodes, 0);
+    assert.ok(m.value.typeChecks > 0);
+  });
   test("late differences on long names: each octet costs one branch or one edge comparison", () => {
     const long = "n".repeat(4095);
     const comps: Component4[] = Array.from({ length: 64 }, (_, k) => [`${long}${String.fromCharCode(0x30 + k)}`, "53", "50", []]);
@@ -289,9 +323,9 @@ describe("4.10 regressions", () => {
       (e) => e instanceof TypeError && /only the call recorder/.test(e.message));
     assert.deepEqual([meter.entries, meter.bases, meter.basis.items], [0, 0, 0]);
   });
-  test("Loose withholding I(b) in E: the exact refusal bytes, no Basis", () => {
+  for (const tool of ["E", "S"] as const) test(`Loose withholding I(b) in ${tool}: the exact refusal bytes, no Basis`, () => {
     const c = CASE["01"];
-    const w = new Set([keyOfUse(c, { site: 37, ask: askAt("E", incomingOf("b")) })]);
+    const w = new Set([keyOfUse(c, { site: 37, ask: askAt(tool, incomingOf("b")) })]);
     const o: Inputs = {
       selection: () => selectionOf(LOOSE, []), args: looseArgs, answers: ["answer"], candidates: ["contributors"], level: "replay",
       table: (log) => looseTable(labFor(c, looseUses(c), w), log as Call[]), assignments: connectBind(),

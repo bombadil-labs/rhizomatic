@@ -9,7 +9,7 @@
 
 import { ExecutionLimit } from "../restricted.ts";
 import {
-  externalParts, hasField, hasType, recordField, sameCanonical, scalarOctets, setElement, setSize, textOf, ValueWork, type Value,
+  hasField, matchesLocation, recordField, sameCanonical, scalarOctets, setElement, setSize, ValueWork, type Value,
 } from "../value.ts";
 import type { IndexName } from "../request.ts";
 import {
@@ -55,12 +55,12 @@ function counters() {
     checks: 0, described: 0, negatives: 0,
     pinOctets: 0, publications: 0, pathSteps: 0,
     bodiesSized: 0, sizeEdges: 0,
-    fields: 0, labelOctets: 0,
+    fields: 0, labelOctets: 0, declaredLabelOctets: 0, labelBranches: 0, labelComparedOctets: 0,
     instances: 0, marks: 0, edges: 0, parameterUses: 0,
     arguments: 0,
     slots: 0, components: 0, restrictions: 0, pathOrdinals: 0, retained: 0, narrowings: 0, effectiveSlots: 0, sharedSlots: 0,
     names: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0, sourceBranches: 0, sourceComparedOctets: 0,
-    componentComparisons: 0, comparedOctets: 0,
+    componentComparisons: 0, comparedOctets: 0, cutoffComparisons: 0,
     entries: 0, rows: 0, headers: 0, headerBranches: 0, headerComparedOctets: 0, headerComparisons: 0,
     copiedOctets: 0,
   };
@@ -101,9 +101,12 @@ export class InputsWork {
   /** Expansion bound: bodies sized once each and call edges followed while sizing. */
   get bodiesSized() { return this.#counts.bodiesSized; }
   get sizeEdges() { return this.#counts.sizeEdges; }
-  /** Result fields resolved to outputs and the UTF-16 units of their labels looked up. */
+  /** Result fields, UTF-8 label octets on each side and work indexing and matching the labels. */
   get fields() { return this.#counts.fields; }
   get labelOctets() { return this.#counts.labelOctets; }
+  get declaredLabelOctets() { return this.#counts.declaredLabelOctets; }
+  get labelBranches() { return this.#counts.labelBranches; }
+  get labelComparedOctets() { return this.#counts.labelComparedOctets; }
   /** Demanded instances, marked instructions, operand edges and distinct parameter uses. */
   get instances() { return this.#counts.instances; }
   get marks() { return this.#counts.marks; }
@@ -133,6 +136,7 @@ export class InputsWork {
    * name, boundary and cutoff entries compared in those and in the change test against the parent. */
   get componentComparisons() { return this.#counts.componentComparisons; }
   get comparedOctets() { return this.#counts.comparedOctets; }
+  get cutoffComparisons() { return this.#counts.cutoffComparisons; }
   /** Table entries checked, rows checked, Header rows indexed, their Ref branch lookups and edge
    * octets, and Headers compared with the representative of their Ref. */
   get entries() { return this.#counts.entries; }
@@ -326,7 +330,7 @@ function sameOctets(a: Uint8Array, b: Uint8Array, c: Counters): boolean {
 function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[], c: Counters): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
-    c.comparedOctets++;
+    c.cutoffComparisons++;
     const x = a[i]!;
     const y = b[i]!;
     if (x[0] !== y[0] || x[1] !== y[1] || x[2] !== y[2]) return false;
@@ -400,15 +404,26 @@ function recover(
   if (size(0) > ceiling) throw new ExecutionLimit(`a program exceeds ${ceiling} declared call instances`);
 
   // 3. Both selections by exact label and declared type, then demand from the answers alone.
+  const labels = new Trie<number>();
+  const indexLabel = (label: string, insert: boolean) => {
+    const bytes = utf8.encode(label);
+    if (insert) c.declaredLabelOctets += bytes.length;
+    else c.labelOctets += bytes.length;
+    const steps = { branches: 0, compared: 0 };
+    const node = labels.locate(bytes, insert, steps);
+    c.labelBranches += steps.branches;
+    c.labelComparedOctets += steps.compared;
+    return node;
+  };
+  root.outputs.forEach((output, i) => { indexLabel(output.name, true)!.value = i; });
   const select = (record: "outputs" | "candidates"): number[] => {
     const out: number[] = [];
     for (let k = 0; k < basisFields(basis, record); k += 1) {
       const f = basisField(basis, record, k);
       c.fields++;
-      c.labelOctets += f.label.length;
-      const o = root.outputIndex.get(f.label);
+      const o = indexLabel(f.label, false)?.value;
       if (o === undefined) no();
-      if (!hasType(f.value, root.outputs[o]!.type, vm)) no();
+      if (!root.outputs[o]!.checked.matches(f.value, vm)) no();
       out.push(o);
     }
     return out;
@@ -484,8 +499,7 @@ function recover(
   // slots of every demanded instance in preorder, each ancestor before its children.
   const names = new Trie<number>();
   const nameSteps: Steps = { branches: 0, compared: 0 };
-  const locateName = (name: string, insert: boolean): TrieNode<number> | null => {
-    const bytes = utf8.encode(name);
+  const locateName = (bytes: Uint8Array, insert: boolean): TrieNode<number> | null => {
     c.names++;
     c.nameOctets += bytes.length;
     const before = [nameSteps.branches, nameSteps.compared] as const;
@@ -510,7 +524,8 @@ function recover(
       const x = basisComponent(basis, j, p);
       c.components++;
       c.copiedOctets += x.source.length + x.boundary.length;
-      const node = locateName(x.name, true)!;
+      const nameBytes = utf8.encode(x.name);
+      const node = locateName(nameBytes, true)!;
       // The 4.9 reader already requires one projected component per root name.
       if (node.value === undefined) {
         // Index the source octets once per distinct root name, so that a narrowing never compares
@@ -522,7 +537,7 @@ function recover(
         if (at.value === undefined) at.value = sourceCount++;
         node.value = components.length;
         components.push(Object.freeze({
-          name: x.name, nameBytes: utf8.encode(x.name), source: x.source, sourceId: at.value, boundary: x.boundary, cutoffs: x.cutoffs,
+          name: x.name, nameBytes, source: x.source, sourceId: at.value, boundary: x.boundary, cutoffs: x.cutoffs,
           origin: Object.freeze({ kind: "slot", slot: j, position: p }),
         }));
       }
@@ -537,6 +552,7 @@ function recover(
   const retainedOf: ReturnType<typeof basisRestriction>[] = [];
   for (let r = 0; r < basisRestrictions(basis); r += 1) {
     const x = basisRestriction(basis, r);
+    for (const e of x.retained) if ("name" in e) c.copiedOctets += e.boundary.length;
     retainedOf.push(x);
     c.restrictions++;
     let inst = 0;
@@ -557,7 +573,6 @@ function recover(
       placed.set(inst, at);
     }
     at[Number(x.slot)] = r;
-    for (const e of x.retained) if ("name" in e) c.copiedOctets += e.boundary.length;
   }
 
   const narrow = (parent: SlotList, r: number): SlotList => {
@@ -581,11 +596,11 @@ function recover(
         unchanged = false;
         const f = components[from]!;
         const bytes = utf8.encode(e.name);
+        const node = locateName(bytes, true)!;
         // A narrowing changes the name and the boundary or the cutoffs; it inherits the source.
         c.componentComparisons++;
         if (sameOctets(bytes, f.nameBytes, c)) no();
         if (sameOctets(e.boundary, f.boundary, c) && sameCutoffs(e.cutoffs, f.cutoffs, c)) no();
-        const node = locateName(e.name, true)!;
         if (node.value === undefined) {
           node.value = components.length;
           components.push(Object.freeze({
@@ -639,8 +654,8 @@ function recover(
     const q = basisRequest(basis, e);
     c.entries++;
     for (const i of q.issuers) c.copiedOctets += i.key.length;
-    if (q.response.form === "commitment") c.copiedOctets += q.response.commitment.length;
-    const node = locateName(q.name, false);
+    if (q.response.form !== "unavailable") c.copiedOctets += q.response.commitment.length;
+    const node = locateName(utf8.encode(q.name), false);
     if (node === null || node.value === undefined) no();
     entries.push(node.value);
     if (q.response.form !== "rows") no();
@@ -666,15 +681,9 @@ function recover(
           if (hasField(key, "role", vm) && !sameCanonical(got("role"), want("role"), vm)) no();
           if (hasField(key, "context", vm) && !sameCanonical(got("context"), want("context"), vm)) no();
           break;
-        case "location": {
-          const parts = externalParts(got("target"));
-          if (parts === null) no();
-          const scheme = textOf(want("scheme"));
-          const locator = textOf(want("locator"));
-          c.comparedOctets += Math.min(parts.scheme.length, scheme.length) + Math.min(parts.locator.length, locator.length);
-          if (parts.scheme !== scheme || parts.locator !== locator) no();
+        case "location":
+          if (!matchesLocation(got("target"), want("scheme"), want("locator"), vm)) no();
           break;
-        }
         case "author":
           if (!sameCanonical(got("author"), want("author"), vm)) no();
           break;

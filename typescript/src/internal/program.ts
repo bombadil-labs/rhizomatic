@@ -296,6 +296,7 @@ interface Instruction {
 }
 
 interface Output {
+  readonly checked: ProgramType;
   readonly name: string;
   readonly type: ValueType;
   readonly operand: Link;
@@ -1165,9 +1166,10 @@ function checkTree(
     const type = typeOf(typeItem);
     if (type === null || !isRelation(type)) throw new Fault(site);
     const link = operand(x, site);
-    if (!linkType(link).matches(emptyOf(type), vm)) throw new Fault(site);
+    const checked = linkType(link);
+    if (!checked.matches(emptyOf(type), vm)) throw new Fault(site);
     outputIndex.set(label, o);
-    out.push(Object.freeze({ name: label, type, operand: link }));
+    out.push(Object.freeze({ name: label, type, checked, operand: link }));
   }
 
   return {
@@ -3301,10 +3303,7 @@ export function graphBodies(graph: unknown, key: unknown): readonly Body[] {
   requireInputsKey(key);
   return graphState(graph).bodies;
 }
-export type {
-  Body as CheckedBody, PlanState as CheckedBodyState, Instruction as CheckedInstruction, Link as CheckedLink, Output as CheckedOutput,
-  Parameter as CheckedParameter,
-};
+export type { Body as CheckedBody, Link as CheckedLink };
 
 // ---------------------------------------------------------------------------------------------
 // The run

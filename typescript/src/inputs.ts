@@ -66,7 +66,8 @@
 // sites included, are bounded inclusively by the program runner's 256 (INPUTS_LIMITS; tests may
 // lower it): each body's subtree is sized once, saturating at one over, following call edges only.
 // Demand marks once per instance; unchanged slots share their parent's list and implicit parent
-// links. Names and Header Refs are indexed by exact octets in compressed radix trees: each octet
+// links. Output labels, component names, sources
+// and Header Refs are indexed by exact octets in compressed radix trees: each octet
 // costs at most one branch lookup or one edge comparison. Repeated components and Headers are
 // compared with one representative, charged to the incoming occurrence. Equality is canonical,
 // field by field: Numbers by their reduced numerators and denominators, no cross products. No
@@ -75,8 +76,8 @@
 //
 // Outside the counters, all bounded by the item and the graph: the 4.9 accessors' fresh copies
 // taken once per field during preparation (charged as copiedOctets where they are octets); one
-// UTF-8 encoding per name occurrence; one Value wrapper per row, field and key field examined; one
-// trie node or two per distinct name and Header Ref; one mark byte per instruction, one use byte per
+// UTF-8 encoding per label and name occurrence; one Value wrapper per row, field and key field examined; one
+// trie node or two per distinct label, name, source and Header Ref; one mark byte per instruction, one use byte per
 // parameter, one child link per instruction and one path per demanded instance (at most the
 // instance bound times the depth); one list per root slot and per restriction, shared otherwise;
 // and inspection copies proportional to what is returned.
@@ -95,4 +96,3 @@ export {
 export function checkBasisInputs(basis: BasisItem, graph: ProgramGraph, meter: InputsWork = new InputsWork()): CheckInputs {
   return checkInputsWith(basis, graph, meter, INPUTS_LIMITS);
 }
-
