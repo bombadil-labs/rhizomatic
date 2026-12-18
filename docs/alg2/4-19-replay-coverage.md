@@ -1,6 +1,6 @@
 # 4.19 · Who vouched for each recorded answer?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Why does S2 with UJ pass for one question and fail when
@@ -46,10 +46,11 @@ and [15](../../spec/alg2/15-replay.md).
    roster entries, or null for no established roster.
    The caller has established the trust coordinates’ meanings
    and fixed the pins under 06 §3. Its choices must be stable
-   under that binding, including across calls. Give the
-   function neither a claim to approve nor an authority
-   inferred from the report. Equal q alone never permits
-   borrowing another column’s choice.
+   under that binding, including across calls. Stability
+   is a caller premise. Repeating (column, q) would repeat
+   a triple, which the evaluation reader already rejects.
+   Supply just the column position and q. Equal q alone
+   never permits borrowing another column’s choice.
 3. Require a local synchronous resolver by Ref over one fixed
    authorized collection of observation and receipt bodies.
    Pass just an independent copy of the Ref. Accept an array
@@ -75,8 +76,10 @@ order for a program.
    Sort by unsigned issuer Key. Compare the count and then
    every (issuer, observer, observation Ref) in order by
    exact bytes. A null or empty roster, missing pin or
-   discrepancy gives a negative at once. Finish the entire
-   comparison before indexing proofs or asking for bodies.
+   discrepancy fails the comparison. Return the negative
+   at the first failed roster comparison, with no further
+   roster calls. Otherwise complete every comparison before
+   indexing proofs or asking for bodies.
 3. Fit the evaluation authentication count, then index its
    proofs once by exact Ref. Keep the original positions
    and complete bytes in wire order within each group.
@@ -110,6 +113,9 @@ order for a program.
 6. Group the established observation and receipt occurrences
    by exact Ref. Use only the bodies accepted in the
    decisions. Silence has an observation and no receipt.
+   In a pass each speaker has exactly one receipt. Distinct
+   receipts by the same issuer for the same q would differ
+   in disposition, qualification or digest (04 §3, 06 §2).
    In evaluation authentication order require each proof
    to have a reached body. For each first proof rely on
    the comparison that accepted it. For each additional
@@ -212,7 +218,13 @@ claims. Run with all routes closed.
    Check every decision, digest and count, both strict
    choices and all three full tables. Give every observation
    its exact members in the local collection. Test both
-   roster orders. Ensure a pin mismatch reaches no body.
+   roster orders. In the restored 21-entry S2,UJ case
+   change only the recipient’s pin at entry 0. Require
+   one roster call, no proof indexing and no body lookup.
+   Arm later calls to throw. Repeat with a roster allowance
+   that fits just the first entry. With default allowances
+   and a mismatch at the last entry alone require 21
+   calls and still no body lookup.
    Test the wrong-question member of receipts §5 and
    wrong observer and issuer cases of §6. Check the
    traversal at Both with W missing and with the observation
@@ -223,7 +235,11 @@ claims. Run with all routes closed.
    the changed issuer positions. Test a valid co-signature
    sorted **after** a valid author proof (K co-signs O),
    an invalid proof after a valid one, and a bad first
-   proof followed by a valid one. Verify all 36 successful
+   proof followed by a valid one. In §2 insert a copy of Y
+   with its first signature octet changed from da to 00
+   in hex. Keep Y and X and update the addresses. The bad
+   copy sorts first. Require a negative and a resolver log
+   containing O’s Ref alone. Verify all 36 successful
    combinations of §9 against independent holdings. Compare
    support with the producer’s route contributions. Also
    use §§1–3 and 8, including an extra recorded proof when
@@ -272,7 +288,8 @@ claims. Run with all routes closed.
      first roster for equal q. Accept a proper subset.
      Ignore a changed observer, then a changed Ref. Borrow
      a pin from the report. Start body lookup before the
-     last roster comparison. Reread a roster after lookup.
+     last roster comparison. Keep asking after a roster
+     mismatch. Reread a roster after lookup.
    - Supply the next proof after a bad first one. Drop
      silence. Follow an unauthenticated list. Skip a second
      member. Ignore the receipt’s q. Use availability from

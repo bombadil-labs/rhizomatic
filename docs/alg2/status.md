@@ -8358,7 +8358,7 @@ proofs. Later repetition must establish which entries were
 needed. Use a fresh authorization and share its binding
 within that invocation only.
 
-## 4.19 · Who vouched for each recorded answer? · proposed
+## 4.19 · Who vouched for each recorded answer? · agreed
 
 [Check signed coverage](4-19-replay-coverage.md) on the
 recipient’s matched description. Compare the independently
@@ -8390,3 +8390,16 @@ check both statements without seeing a single result row.
   matching pins and checked the components separately.
   They did not implement the proposed entry or check
   the independent roster comparison.
+- Opus 5.5 independently reviewed `fe236b3a` with
+  `c5f93f2a` against `790041c1`. It agreed to the roadmap,
+  split and #357 record. Its own codec reproduced the 16
+  coverage bodies, both grids and the archive proof links.
+  It used the published addresses for the two 160-octet
+  invocations and ran no witness.
+- Agreement on the brief required one clarification.
+  Stop at the first roster mismatch with no further roster
+  calls. Astra adopted it and added a one-call case with
+  20 later entries. The brief also tests a bad observation
+  proof sorted before a valid one. Astra checked that the
+  edited proof fails and the original verifies. The reviewer
+  required no further round on adoption.
