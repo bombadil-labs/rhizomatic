@@ -7010,3 +7010,50 @@ review. Fable and Opus share a model family.
   entry limits each ordinal to 256 bits. Carry this local
   limit into reconstruction. Revisit whether to separate
   root and call reconstruction once selection lands.
+
+## 4.6 · Publication admission and selected paths landed
+
+[PR #345](https://github.com/bombadil-labs/rhizomatic/pull/345)
+landed as `12dcf640` on `ff378976`. Its tree `29fdaafe`
+matches reviewed head `f747ba52`. Only private TypeScript
+source and tests changed. [CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50244633281)
+passed on that head. Typecheck, all 4,136 tests and the
+unchanged 101 claims passed on Node 24.0.0 and 24.14.0.
+The [brief](4-6-publications.md) is history.
+
+- Opus 5.5 built `fae4406d`. All 34 disposable faults
+  failed their named tests after extending the inspection
+  trace for one original miss. All 4,096 choices of §13
+  agreed in both orders. Four selections on Branches reach
+  three programs. The reverse links from P keep KP and DP
+  separate. J's old proof on JTwo fails against the new
+  Ref. K's signed W admits and fails at instruction 0.
+- Astra found that a proxy could remove an own entry after
+  reporting it and substitute an inherited one. The new
+  regression failed on that head. The integration commit
+  reads each entry through a single own descriptor. Eight
+  focused mutations failed, including both shorter-name
+  cases from 4.5. On both Node versions a separate Python
+  model agreed on 1,600 generated selections, 6,388 lookup
+  visits and 1,102 links on the 468 successes.
+- Fable 5.2 recommended merge in a fresh review of both
+  commits, repeated the gates and checked 3,000 selections
+  against its own model on both Node versions. All 18
+  focused mutants failed. Fable and Opus share a model
+  family. Peak memory and the cost of using the full
+  fraction allowance in every body remain unmeasured.
+  A view beyond a resized buffer still reads as empty
+  under the same convention as 4.5. Detached views throw.
+
+**Separate root binding from entered calls.** The selected
+graph now fixes every program and publication. The declared
+binding walk already establishes even unused slots and
+restrictions before any source access. This suffices to
+reconstruct the [root](../../spec/alg2/13-invocations.md#1-the-root).
+A child may need a computed argument. Echo can even receive
+two different arguments and return the same answer. A
+failure before entry and a refusal inside the child need
+different evidence. Leave call identities for execution.
+Keep the root first because the exact handoff carries it
+and the [Basis](../../spec/alg2/14-basis.md) reuses its
+choices with a narrower rule for what travels.

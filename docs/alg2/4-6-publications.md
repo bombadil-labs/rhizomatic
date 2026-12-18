@@ -1,6 +1,6 @@
 # 4.6 · Which program did the reader select?
 
-**Agreed next slice** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #345](https://github.com/bombadil-labs/rhizomatic/pull/345) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. Why does J's committed
 proof for One fail on the edit to Two? Can the author sign a
 publication whose program cannot run? How can two paths
