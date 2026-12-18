@@ -21,7 +21,8 @@ import {
 } from "../src/retain.ts";
 import { decodeValuePair, encodeValuePair, type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
-import { clean, hex, sha, unhex } from "./hand.ts";
+import type { Evidence } from "./computed-fixture.ts";
+import { clean, hex, J, K, sha, unhex } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { checkItem, type Inputs } from "./produce-fixture.ts";
 import { evaluationHex, rebuild, replayHex, type Authority, type EvaluationSpec, type Request } from "./replay-fixture.ts";
@@ -144,6 +145,11 @@ export interface Use {
   readonly q: string;
   readonly authorities: readonly Authority[];
   readonly proofs: readonly string[];
+}
+
+/** The signed fixtures with K speaking and J observing, one receipt each (06 §2). */
+export function coveredUse(name: string, q: string, ev: Evidence): Use {
+  return { name, q: clean(q), authorities: [[K, J, sha(ev.o)]], proofs: [hex(ev.po), hex(ev.pz)] };
 }
 
 const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));

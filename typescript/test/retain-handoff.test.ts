@@ -13,59 +13,25 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { rootBindingBytes, rootBindingSelection } from "../src/root.ts";
-import { evaluationRevision, evaluationRevisions, replayItemBytes } from "../src/replay.ts";
-import { replayRecordEntry, replayRecordEvaluation, replayRecordProof, replayRecordReplay, replayRecordRoot, type ReplayRecord } from "../src/retain.ts";
+import { evaluationRequests, evaluationRevision, evaluationRevisions, replayItemBytes } from "../src/replay.ts";
+import { replayRecordBasis, replayRecordEntry, replayRecordEvaluation, replayRecordProof, replayRecordReplay, replayRecordRoot, type ReplayRecord } from "../src/retain.ts";
 import { graphProgram, graphPrograms, programBytes } from "../src/program.ts";
 import { publicationBytes, selectionGraph, selectionLinks, selectionPublication } from "../src/publication.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
 import { JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
-import { bindOf, labOf, tableOf as labTableOf, type Lab, type Snapshot } from "./handoff-fixture.ts";
+import { bindOf, entriesOf, labOf, tableOf as labTableOf, type Lab, type Snapshot } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
-import { CASE, CONNECT, bindOf as connectBind, coords, keyOfUse, at as askAt, I as incomingOf, usesOf } from "./connect-fixture.ts";
+import { CASE, CONNECT, bindOf as connectBind, coords, qOf, keyOfUse, at as askAt, I as incomingOf, usesOf } from "./connect-fixture.ts";
 import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { evaluationHex, fileMembers, FIVE, handoffFile, labFile, replayHex, WITHDRAW, withdrawalContext } from "./replay-fixture.ts";
-import { checkRecord, expectedSpec, handRoot, retain, valueOf, type ColumnLike, type RetainInputs, type Use } from "./retain-fixture.ts";
+import { checkRecord, coveredUse, expectedSpec, handRoot, retain, valueOf, type ColumnLike, type RetainInputs } from "./retain-fixture.ts";
 import { againstRunner, produce } from "./produce-fixture.ts";
 
 const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
-
-// ---------------------------------------------------------------------------------------------
-// The expected uses of a run, from the fixture's own stores
-
-type StoreLike = { readonly pins: Map<string, () => unknown>; readonly held: Map<string, () => unknown> };
-type Roster = readonly { readonly issuer: Uint8Array; readonly pin: { readonly observer: Uint8Array; readonly observation: Uint8Array } }[];
-type Held = { readonly bodies: readonly Uint8Array[]; readonly proofs: readonly Uint8Array[] };
-
-/**
- * Each q asked of a store's pins in the run's callbacks, with the roster that store lists for it and
- * the author proofs it holds for each pinned observation and each receipt the observation names. The
- * callbacks only say which q a component was asked; the evidence comes from the fixture.
- */
-function storeUses(log: readonly unknown[], stores: Readonly<Record<string, StoreLike>>): Use[] {
-  const out: Use[] = [];
-  for (const c of log as readonly Call[]) {
-    if (c.kind !== "pins") continue;
-    const s = stores[c.route]!;
-    const roster = s.pins.get(c.arg)!() as Roster;
-    const proofs: string[] = [];
-    for (const r of roster) {
-      const ref = hex(r.pin.observation);
-      const o = s.held.get(ref)!() as Held;
-      proofs.push(...o.proofs.map(hex));
-      const body = hex(o.bodies[0]!);
-      for (const [k, f] of s.held) {
-        if (k === ref || !body.includes(k)) continue;
-        proofs.push(...(f() as Held).proofs.map(hex));
-      }
-    }
-    out.push({ name: c.route, q: c.arg, authorities: roster.map((r) => [hex(r.issuer), hex(r.pin.observer), hex(r.pin.observation)] as const), proofs });
-  }
-  return out;
-}
 
 // ---------------------------------------------------------------------------------------------
 // One and Two at each snapshot
@@ -115,13 +81,15 @@ const labInputs = (name: "One" | "Two", lab: Lab): RetainInputs => ({
   assignments: bindOf(),
   context: () => valueOf(name === "One" ? ONE_CONTEXT : TWO_CONTEXT),
 });
-const stores = (lab: Lab) => ({ R: lab.R, E: lab.E, M: lab.M, A: lab.A });
-/** The expected evaluation of a lab run, from its own callbacks and the lab's stores. */
-const labSpec = (name: "One" | "Two", s: Snapshot, lab: Lab, log: readonly unknown[]) => expectedSpec({
+/** The handoff fixture lists each question and its own signed evidence by number. */
+const labSpec = (name: "One" | "Two", s: Snapshot, lab: Lab) => expectedSpec({
   invocation: ROOTS[name][1],
   revisions: [["R", "01"], ["E", "01"], ["M", REV[s].M], ["A", REV[s].A]],
   context: name === "One" ? ONE_CONTEXT : TWO_CONTEXT,
-  uses: storeUses(log, stores(lab)),
+  uses: entriesOf(s).map((k) => {
+    const { component, q } = lab.questions.get(k)!;
+    return coveredUse(component, q, lab.evidence.get(k)!);
+  }),
 });
 
 const member = (k: keyof typeof WITHDRAW) => hex(fileMembers(handoffFile("withdrawal.cbor"))[WITHDRAW[k].member]!.member);
@@ -130,9 +98,8 @@ describe("One at Withdraw: the committed file byte for byte", () => {
   test("members 0, 51, 52 and 53 reproduced; the hand derivation from the stores agrees with member 51", () => {
     for (const k of ["replay", "evaluation", "basis", "invocation"] as const) assert.deepEqual([unhex(member(k)).length, sha(member(k))], [WITHDRAW[k].octets, WITHDRAW[k].digest]);
     const lab = labOf("withdraw");
+    assert.equal(evaluationHex(labSpec("One", "withdraw", lab)), member("evaluation"));
     const p = retain(labInputs("One", lab));
-    // Derived from the stores before any inspection of the record.
-    assert.equal(evaluationHex(labSpec("One", "withdraw", lab, p.log)), member("evaluation"));
     const rec = checkRecord(p, { evaluation: member("evaluation"), basis: BASES.One.withdraw, invocation: member("invocation") });
     assert.equal(hex(replayItemBytes(replayRecordReplay(rec))), member("replay"));
     assert.equal(hex(basisBytes(p.r.basis!)), member("basis"));
@@ -208,7 +175,7 @@ describe("§11: which receipt backs the archive miss?", () => {
     for (let p = 0; p < 21; p += 1) {
       const { demand } = replayRecordEntry(rec, p);
       assert.equal(demand.mode, "strict");
-      if (demand.mode !== "strict") continue;
+      assert.equal(demand.mode, "strict");
       cat.q += hex(encodeRequest(demand.request));
       for (const i of inspectCoverage(demand.coverage).issuers) {
         cat.observations += hex(i.observation.bytes);
@@ -230,7 +197,7 @@ describe("§11: which receipt backs the archive miss?", () => {
   test("the 54 members of 16 §4, recovered from the success alone by a test walk, equal the file's members as a set", () => {
     const p = retain(labInputs("One", labOf("withdraw")));
     const rec = p.r.record!;
-    const walked = exportWalk(rec, p);
+    const walked = exportWalk(rec);
     const f = files();
     assert.equal(f.length, 54);
     assert.equal(walked.size, 54);
@@ -261,31 +228,25 @@ describe("§11: which receipt backs the archive miss?", () => {
 });
 
 /** The exact export of 16 §4 walked from the record alone: identity items, programs, publications, coverage bodies, row bodies. */
-function exportWalk(rec: ReplayRecord, p: { r: { basis: unknown } }): Set<string> {
+function exportWalk(rec: ReplayRecord): Set<string> {
   const out = new Set<string>();
   const root = replayRecordRoot(rec);
   out.add(hex(replayItemBytes(replayRecordReplay(rec))));
   out.add(hex(replayItemBytes(replayRecordEvaluation(rec))));
-  out.add(hex(basisBytes(p.r.basis as never)));
+  out.add(hex(basisBytes(replayRecordBasis(rec))));
   out.add(hex(rootBindingBytes(root)));
   const sel = rootBindingSelection(root);
   const g = selectionGraph(sel);
   for (let i = 0; i < graphPrograms(g); i += 1) out.add(hex(programBytes(graphProgram(g, i))));
   for (let i = 0; i < selectionLinks(sel); i += 1) out.add(hex(publicationBytes(selectionPublication(sel, i))));
-  for (let k = 0; ; k += 1) {
-    let entry;
-    try {
-      entry = replayRecordEntry(rec, k);
-    } catch (error) {
-      assert.ok(error instanceof RangeError);
-      break;
-    }
-    const { demand } = entry;
+  const count = evaluationRequests(replayRecordEvaluation(rec));
+  for (let k = 0; k < count; k += 1) {
+    const { demand } = replayRecordEntry(rec, k);
     for (const i of inspectCoverage(demand.coverage).issuers) {
       out.add(hex(i.observation.bytes));
       if (i.receipt !== null) out.add(hex(i.receipt.bytes));
     }
-    if (demand.mode !== "strict") continue;
+    assert.equal(demand.mode, "strict");
     const r = inspectResponse(demand.response);
     for (let j = 0; j < r.rows; j += 1) out.add(hex(rowEvidence(demand.response, j).body));
   }
@@ -296,14 +257,13 @@ describe("the other five lab runs and Two at Withdraw as published", () => {
   test("Two's context and items by hand: 892 octets; the published evaluation and Replay", () => {
     assert.deepEqual([unhex(TWO_CONTEXT).length, sha(TWO_CONTEXT)], TWO_ELEVEN.context);
     const lab = labOf("withdraw");
-    const p = retain(labInputs("Two", lab));
-    const spec = labSpec("Two", "withdraw", lab, p.log);
+    const spec = labSpec("Two", "withdraw", lab);
     const h = evaluationHex(spec);
     assert.deepEqual([unhex(h).length, sha(h)], TWO_ELEVEN.evaluation);
     // One's revisions, requests and authentications exactly.
-    const one = retain(labInputs("One", labOf("withdraw")));
-    const oneSpec = labSpec("One", "withdraw", labOf("withdraw"), one.log);
+    const oneSpec = labSpec("One", "withdraw", lab);
     assert.deepEqual([spec.revisions, spec.requests, spec.authentications], [oneSpec.revisions, oneSpec.requests, oneSpec.authentications]);
+    const p = retain(labInputs("Two", lab));
     const rec = checkRecord(p, { evaluation: h, basis: BASES.Two.withdraw });
     assert.deepEqual([rootBindingBytes(replayRecordRoot(rec)).length, sha(hex(rootBindingBytes(replayRecordRoot(rec))))], ROOTS.Two);
     assert.equal(sha(hex(replayItemBytes(replayRecordReplay(rec)))), TWO_ELEVEN.replay[1]);
@@ -315,8 +275,9 @@ describe("the other five lab runs and Two at Withdraw as published", () => {
       for (const s of ["start", "withdraw", "restore"] as const) {
         const lab = labOf(s);
         const o = labInputs(name, lab);
+        const evaluation = evaluationHex(labSpec(name, s, lab));
         const p = retain(o);
-        const rec = checkRecord(p, { evaluation: evaluationHex(labSpec(name, s, lab, p.log)), basis: BASES[name][s] });
+        const rec = checkRecord(p, { evaluation, basis: BASES[name][s] });
         assert.deepEqual([rootBindingBytes(replayRecordRoot(rec)).length, sha(hex(rootBindingBytes(replayRecordRoot(rec))))], ROOTS[name], `${name} ${s}`);
         // The same decisions, callbacks, program work, entries and Basis as 4.10 under the same inputs.
         const q = produce({ ...o, level: "replay", table: (log) => labTableOf(labOf(s), log as Call[]) });
@@ -347,24 +308,24 @@ const TOOL_ROOTS = {
 } as const;
 function tool(which: "connect01" | "connect05" | "loose01", withhold: ReadonlySet<string> = new Set()) {
   const c = which === "connect05" ? CASE["05"] : CASE["01"];
-  const lab = labFor(c, which === "loose01" ? looseUses(c) : usesOf(c), withhold);
+  const uses = which === "loose01" ? looseUses(c) : usesOf(c);
+  const lab = labFor(c, uses, withhold);
   const o: RetainInputs = {
     selection: () => selectionOf(which === "loose01" ? LOOSE : CONNECT, []), args: looseArgs, answers: ["answer"], candidates: ["contributors"],
     table: (log) => looseTable(lab, log as Call[]), assignments: connectBind(),
   };
-  return { o, lab, c };
+  return { o, lab, c, uses };
 }
 
 describe("the three tool runs of Basis §12, authorized directly with empty context", () => {
   test("Connect at 01 and 05 and Loose at 01: each evaluation by hand from the stores; published roots and Bases", () => {
     for (const which of ["connect01", "connect05", "loose01"] as const) {
-      const { o, lab, c } = tool(which);
-      const p = retain(o);
+      const { o, lab, c, uses } = tool(which);
       const spec = expectedSpec({
         invocation: TOOL_ROOTS[which], revisions: (["C", "E", "S"] as const).map((k) => [k, coords(c, k).revision] as const),
-        uses: storeUses(p.log, { C: lab.C, E: lab.E, S: lab.S }),
+        uses: uses.map((u) => coveredUse(u.ask.comp, qOf(c, u.ask), lab.evidence.get(keyOfUse(c, u))!)),
       });
-      const rec = checkRecord(p, { evaluation: evaluationHex(spec), basis: TWELVE[which] });
+      const rec = checkRecord(retain(o), { evaluation: evaluationHex(spec), basis: TWELVE[which] });
       assert.equal(sha(hex(rootBindingBytes(replayRecordRoot(rec)))), TOOL_ROOTS[which]);
     }
   });
@@ -386,11 +347,12 @@ import { bs as bsH, J as JK, tg } from "./hand.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
-import { a as A_W, dOf, f as F_W, lab as pointersLab, ROLES2, W } from "./shared-pointers-fixture.ts";
+import { fresh } from "./computed-fixture.ts";
+import { ENDPOINT20, INCOMING20, SOURCE8, a as A_W, dOf, f as F_W, lab as pointersLab, ROLES2, W } from "./shared-pointers-fixture.ts";
 import { PX } from "./pointers-fixture.ts";
 import { HEADER_T, rec } from "./hand.ts";
 import { runCorrection, runShared } from "../src/program.ts";
-import { correctionSources, inspectCorrection } from "../src/correct.ts";
+import { correctionSourceUses, correctionSources, inspectCorrection } from "../src/correct.ts";
 import { sharedUses, sharedEntries } from "../src/shared.ts";
 import { linkCount, linkEntry } from "../src/produce.ts";
 
@@ -429,15 +391,21 @@ describe("W of signed discovery §18: a source read shared across targets", () =
       return { L, o };
     };
     const { L, o } = run();
-    const p = retain(o);
-    L.armed.on = true;
     const columns = L.columns.map((c) => declared(c)) as unknown as ColumnLike[];
     const root = handRoot({ program: P18, args: [dOf(F_W), W, ROLES2()], outputs: [0], candidates: [1, 2], at: null, columns, slots: [[0, 1], [2, 0], [1, 0]] });
     const spec = expectedSpec({
       invocation: sha(root), revisions: columns.map((c, i) => [c.name, hex(L.columns[i]!.revision)] as const),
-      uses: storeUses(L.log, L.stores),
+      // Discovery §18 gives each demand in slot order. Body uses H, proof uses P.
+      uses: [
+        ...INCOMING20.map(({ q, resp }, i) => coveredUse(i % 2 ? "R" : "L", q, fresh(q, resp))),
+        ...ENDPOINT20.map(({ q, resp }, i) => coveredUse(["E", "L", "R", "L"][i % 4]!, q, fresh(q, resp))),
+        ...SOURCE8.map(({ q, resp }, i) => coveredUse(i % 2 ? "R" : "L", q, fresh(q, resp))),
+      ],
     });
-    const rec = checkRecord(p, { evaluation: evaluationHex(spec), invocation: root });
+    const evaluation = evaluationHex(spec);
+    const p = retain(o);
+    L.armed.on = true;
+    const rec = checkRecord(p, { evaluation, invocation: root });
     // Against 4.10 on a fresh lab: the same callbacks, decisions, program work and Basis.
     const again = run();
     const q = produce({ ...again.o, level: "replay" });
@@ -457,6 +425,7 @@ describe("W of signed discovery §18: a source read shared across targets", () =
     const r = runCorrection(p.r.outcome.ok ? p.r.outcome.run : (assert.fail() as never), 0, 0);
     assert.ok(r.executed);
     assert.deepEqual([inspectCorrection(r.correction).pairs, correctionSources(r.correction)!.reads], [5, 4]);
+    assert.deepEqual(correctionSourceUses(r.correction, 2), [1, 0]);
     assert.deepEqual([p.meter.entries, p.meter.authorities, p.meter.appearances / 2], [sharedEntries(shared), sharedEntries(shared), sharedEntries(shared)]);
   });
 });

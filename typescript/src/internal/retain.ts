@@ -480,31 +480,28 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
     if (bytes.length > 0) segments.push(bytes);
     w = new Writer();
   };
-  const raw = (b: Uint8Array) => {
+  const append = (b: Segment) => {
     flush();
     segments.push(b);
   };
-  const typed = (s: Segment) => {
-    flush();
-    segments.push(s);
-  };
-  raw(EVALUATION_ENVELOPE);
+
+  append(EVALUATION_ENVELOPE);
   w.stableBstr(parts.invocation);
   w.head(4, revisions.length);
   for (const r of revisions) {
     w.head(4, 2).head(3, r.name.length);
-    raw(r.name);
+    append(r.name);
     w.stableBstr(r.revision);
   }
-  typed({ pair: parts.context, aggregate: 0 });
+  append({ pair: parts.context, aggregate: 0 });
   w.head(4, n);
   for (let p = 0; p < n; p += 1) {
     const q = parts.order[p]!;
     w.head(4, 5).head(3, q.name.length);
-    raw(q.name);
+    append(q.name);
     w.head(3, q.index.length);
-    raw(q.index);
-    typed({ pair: q.key, aggregate: 1 });
+    append(q.index);
+    append({ pair: q.key, aggregate: 1 });
     w.simple(0xf5);
     const list = authorities[p]!;
     w.head(4, list.length);
@@ -513,7 +510,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
   w.head(4, distinct.length);
   for (const proof of distinct) {
     w.head(2, proof.length);
-    raw(proof);
+    append(proof);
   }
   flush();
 
@@ -528,7 +525,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
       c.sizedOctets += octets;
       c.fractions += units;
     },
-  });
+  }, "evaluation");
   const bytes = sized.write();
   c.writtenOctets += bytes.length;
   c.items++;

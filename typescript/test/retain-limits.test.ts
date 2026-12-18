@@ -6,23 +6,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { runReplayFor } from "../src/internal/calls.ts";
 import { assembleReplay, loweredRetain, retainMeter } from "../src/internal/retain.ts";
 import { coverageAuthorities } from "../src/internal/decisions.ts";
-import { REPLAY_LIMITS, type ReplayLimits } from "../src/internal/replay.ts";
-import { BASIS_LIMITS } from "../src/internal/basis.ts";
-import { ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
-import { decodeReplayItem, evaluationRequests, replayItemBytes, ReplayWork } from "../src/replay.ts";
+import { REPLAY_LIMITS } from "../src/internal/replay.ts";
+import { ROOT_LIMITS } from "../src/internal/root.ts";
+import { decodeReplayItem, replayItemBytes, ReplayWork } from "../src/replay.ts";
 import { ProduceWork, runBasis } from "../src/produce.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
   isReplayRecord, replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordProof, ReplayRecord, RetainWork, runReplay,
 } from "../src/retain.ts";
-import { makeValue, type Value } from "../src/value.ts";
+import { type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
-import { ar, bs, clean, HEADER_T, hex, INCOMING_T, J, K, POINTER_T, qHex, REF_KEY_T, refKey, response, sha, tg, tx, unhex } from "./hand.ts";
-import { column, decl, I_, opd, pinOf, program, stipulated, store, type Call } from "./policy-fixture.ts";
+import { ar, bs, clean, HEADER_T, hex, J, K, qHex, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";
+import { column, pinOf, stipulated, store, type Call } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { author } from "./hand.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
@@ -30,9 +27,9 @@ import { P as P_BYTES } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
-import { evaluationHex, TWO_EVALUATION_PUBLISHED, TWO_SPEC, X, Y } from "./replay-fixture.ts";
+import { evaluationHex, TWO_EVALUATION_PUBLISHED, TWO_SPEC, X } from "./replay-fixture.ts";
 import { checkRecord, emptyContext, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
-import { drive, four, lowered, nineInputs, nineSpec, numInputs, numberRecord, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
+import { drive, four, lowered, nineSpec, numInputs, numberRecord, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 
 const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 
@@ -44,7 +41,7 @@ describe("ceilings of the two new items, fitted and crossed by one", () => {
     const fit = drive(two(), lowered({ octets: 577 }));
     assert.ok(fit.r.outcome.ok);
     const m = new RetainWork();
-    assert.throws(() => drive(two(), lowered({ octets: 576 }), m), ExecutionLimit);
+    assert.throws(() => drive(two(), lowered({ octets: 576 }), m), { name: ExecutionLimit.name, message: /evaluation exceeds 576 octets/ });
     // The Basis was produced; the evaluation stopped while sized: nothing written, read, hashed or sealed.
     assert.deepEqual([m.produce.bases, m.assemblies, m.items, m.writtenOctets, m.reader.items, m.reader.hashes, m.records], [1, 1, 0, 0, 0, 0, 0]);
     assert.ok(m.sizedOctets > 0 && m.sizedOctets <= 577);
@@ -60,7 +57,7 @@ describe("ceilings of the two new items, fitted and crossed by one", () => {
     assert.deepEqual([m.assemblies, m.items, m.writtenOctets, m.reader.items, m.reader.hashes, m.reader.hashedOctets, m.records], [2, 1, 76, 1, 1, 76, 0]);
   });
 
-  test("revisions: Relay-like three names fit at 3; §9's two names fit at 2 and stop at 1 before sizing", () => {
+  test("revisions: §9's two names fit at 2 and stop at 1 before sizing", () => {
     assert.ok(drive(four(), lowered({ revisions: 2 })).r.outcome.ok);
     const m = new RetainWork();
     assert.throws(() => drive(four(), lowered({ revisions: 1 }), m), /revisions/);
@@ -102,7 +99,7 @@ describe("ceilings of the two new items, fitted and crossed by one", () => {
     assert.equal(w.keyNodes, 8);
     assert.ok(drive(four(), lowered({ keyNodes: 8 })).r.outcome.ok);
     const m = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ keyNodes: 7 }), m), ExecutionLimit);
+    assert.throws(() => drive(four(), lowered({ keyNodes: 7 }), m), { name: ExecutionLimit.name, message: /evaluation key aggregate exceeds 7/ });
     assert.deepEqual([m.items, m.writtenOctets], [0, 0]);
   });
 });
@@ -294,7 +291,7 @@ describe("host boundaries", () => {
     const e = replayRecordEntry(rec, 0);
     (e as { entry: number }).entry = 7;
     (e.demand as { mode: string }).mode = "probe";
-    assert.deepEqual([replayRecordEntry(rec, 0).entry, replayRecordEntry(rec, 0).demand.mode], [p.r.links ? replayRecordEntry(rec, 0).entry : -1, "strict"]);
+    assert.deepEqual([replayRecordEntry(rec, 0).entry, replayRecordEntry(rec, 0).demand.mode], [1, "strict"]);
     assert.equal(replayRecordEntry(rec, 0).demand.coverage, replayRecordEntry(rec, 0).demand.coverage, "sealed handles are shared");
     // A lookup examines a bounded number of positions.
     const m = new RetainWork();
@@ -305,7 +302,10 @@ describe("host boundaries", () => {
 
   test("direct helper imports confer nothing: no key, no constructor, no raised ceiling", () => {
     const p = retain(two());
-    assert.throws(() => assembleReplay(Symbol("calls"), {} as never, REPLAY_LIMITS, new RetainWork()), TypeError);
+    const untouched = new Proxy({}, { get() { throw new Error("private parts read without the key"); } });
+    const meter = new RetainWork();
+    assert.throws(() => assembleReplay(Symbol("calls"), untouched as never, REPLAY_LIMITS, meter), TypeError);
+    assert.equal(meter.assemblies, 0);
     assert.throws(() => retainMeter(undefined, new RetainWork()), TypeError);
     assert.throws(() => coverageAuthorities(undefined, replayRecordEntry(p.r.record!, 0).demand.coverage), TypeError);
     assert.throws(() => new (ReplayRecord as unknown as new (t: symbol, s: unknown) => unknown)(Symbol("replay record"), {}), TypeError);
@@ -349,14 +349,14 @@ describe("host boundaries", () => {
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
         const load = (name) => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { runReplay, RetainWork, isReplayRecord } = await load("retain");
+        const { RetainWork, replayRecordProof } = await load("retain");
         const { assembleReplay } = await load("internal/retain");
         try { assembleReplay(undefined, {}, {}, new RetainWork()); process.exit(3); } catch (e) { if (!(e instanceof TypeError)) process.exit(4); }
-        if (typeof runReplay !== "function" || typeof isReplayRecord !== "function") process.exit(5);
+        const { retain } = await import(${JSON.stringify(new URL("./retain-fixture.ts", import.meta.url))});
+        const { four } = await import(${JSON.stringify(new URL("./retain-cases.ts", import.meta.url))});
+        if (replayRecordProof(retain(four()).r.record, 0, 1, "receipt", 0) !== 2) process.exit(5);
       `], { encoding: "utf8", timeout: 60_000 });
       assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
     }
   });
 });
-
-void [K, Y, sha, evaluationRequests, basisBytes];

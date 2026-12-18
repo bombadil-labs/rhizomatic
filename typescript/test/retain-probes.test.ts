@@ -12,7 +12,7 @@ import { replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, rep
 import { ProduceWork, runBasis } from "../src/produce.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import type { Decision } from "../src/program.ts";
-import { ar, bs, hex, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, hex, sha, tx } from "./hand.ts";
 import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf } from "./root-fixture.ts";
 import { P as P_BYTES, JONE, PIN, POLICY, ONE as ONE_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB, R_ARG } from "./invocation-fixture.ts";
@@ -20,11 +20,11 @@ import { bindOf, labOf, tableOf as labTableOf } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
 import type { Call } from "./policy-fixture.ts";
-import { evaluationHex, FIVE, handoffFile, replayHex, TWO, TWO_EVALUATION_PUBLISHED, TWO_REPLAY_PUBLISHED, TWO_SPEC, WITHDRAW, withdrawalContext, X, Y } from "./replay-fixture.ts";
+import { evaluationHex, FIVE, handoffFile, replayHex, TWO, TWO_EVALUATION_PUBLISHED, TWO_REPLAY_PUBLISHED, TWO_SPEC, WITHDRAW, withdrawalContext, X } from "./replay-fixture.ts";
 import { fileMembers } from "./replay-fixture.ts";
 import { produce } from "./produce-fixture.ts";
-import { checkRecord, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
-import { drive, four, lowered, nineInputs, nineSpec, numberRecord, numInputs, p1, rColumn, rInputs, two, X2, Z } from "./retain-cases.ts";
+import { retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
+import { drive, four, lowered, nineSpec, numberRecord, numInputs, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 
 const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 const evaluationOf = (p: { r: { record: unknown } }) => hex(replayItemBytes(replayRecordEvaluation(p.r.record as ReplayRecord)));
@@ -191,7 +191,6 @@ describe("probes: requests, authorities and proofs", () => {
     const rec = retain(four()).r.record!;
     // Y and Z each occur at both names.
     assert.deepEqual([0, 1, 2, 3].map((a) => replayRecordOccurrences(rec, a).length), [2, 2, 1, 1]);
-    void [Y, Z];
   });
   test("probe: return request zero's evidence for all entries", () => {
     const rec = retain(one()).r.record!;
@@ -238,5 +237,3 @@ describe("probes: digests and limits", () => {
     }
   });
 });
-
-void [checkRecord, unhex, TWO_SPEC];

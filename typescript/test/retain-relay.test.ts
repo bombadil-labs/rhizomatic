@@ -180,7 +180,17 @@ describe("§10: what changes when Relay reads nothing?", () => {
     }
   });
 
-  test("changing C's parent changes the invocation; advancing the revisions or adding the premise leaves it; all three keep the Basis", () => {
+  test("idle Filter still requires C to inherit its parent revision", () => {
+    const inputs = relayInputs([1, 2, 0, 0], false, false, 0, "11", EMPTY_RECORD);
+    const p = retain({ ...inputs, table: (log) => inputs.table(log).map((col, i) =>
+      i === 2 ? { ...(col as object), revision: unhex("12") } : col) });
+    const { outcome } = p.r;
+    assert.ok(!outcome.ok);
+    assert.deepEqual([outcome.reason, outcome.site], ["invalid-binding", [["instructions", 1], ["slots", 0]]]);
+    assert.deepEqual([p.r.record, p.meter.assemblies], [null, 0]);
+  });
+
+  test("an active call keeps the chosen parent in both invocation and Basis, while revisions and premises change only the evaluation and Replay", () => {
     const run = (parent: 0 | 1, revision: string, context: string) => {
       const p = retain(relayInputs([1, 2, 1, 0], false, false, parent, revision, context));
       const rec = p.r.record!;
@@ -199,12 +209,13 @@ describe("§10: what changes when Relay reads nothing?", () => {
     assert.notEqual(parent.basis, base.basis);
   });
 
-  test("a declaration-only change of the premise changes the evaluation and nothing else", () => {
+  test("a declaration-only change affects evaluation and Replay while preserving invocation and Basis", () => {
     const a = retain(relayInputs([1, 2, 0, 0], false, false, 0, "11", reviewed()));
     const b = retain(relayInputs([1, 2, 0, 0], false, false, 0, "11", reviewed("checked external grant")));
     const root = relayRoot([1, 2, 0, 0], false, false, 0);
     checkRecord(b, { evaluation: evaluationHex(relaySpec(root, "11", reviewed("checked external grant"))), basis: TEN.basis, invocation: root });
     assert.notEqual(hex(replayItemBytes(replayRecordEvaluation(a.r.record!))), hex(replayItemBytes(replayRecordEvaluation(b.r.record!))));
+    assert.notEqual(hex(replayItemBytes(replayRecordReplay(a.r.record!))), hex(replayItemBytes(replayRecordReplay(b.r.record!))));
     assert.equal(hex(basisBytes(a.r.basis!)), hex(basisBytes(b.r.basis!)));
   });
 
@@ -223,29 +234,13 @@ describe("§10: what changes when Relay reads nothing?", () => {
 // ---------------------------------------------------------------------------------------------
 // Window: D derived twice, with and without the call
 
-import { COMPARE, PARENT, WINDOW, tableOf as fiveTable, five } from "./restrictions-fixture.ts";
+import { Q8, Q10, Q18, Q19 } from "./slots-fixture.ts";
+import { COMPARE, PARENT, QDB, QDN, WINDOW, tableOf as fiveTable, five } from "./restrictions-fixture.ts";
 import { ARGS as WINDOW_ARGS, BIND as WINDOW_BIND, RESTRICT } from "./restrictions-helpers.ts";
 import { evaluationRevision, evaluationRevisions } from "../src/replay.ts";
-import { expectedSpec, type Use } from "./retain-fixture.ts";
+import { coveredUse, expectedSpec } from "./retain-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import type { Restriction } from "../src/program.ts";
-
-/** Each q asked of a store with stipulated K/J evidence: the roster it lists and the proofs it holds. */
-function storeUses(log: readonly unknown[], stores: Readonly<Record<string, { pins: Map<string, () => unknown>; held: Map<string, () => unknown> }>>): Use[] {
-  type Held = { bodies: Uint8Array[]; proofs: Uint8Array[] };
-  return (log as Call[]).filter((c) => c.kind === "pins").map((c) => {
-    const s = stores[c.route]!;
-    const roster = s.pins.get(c.arg)!() as { issuer: Uint8Array; pin: { observer: Uint8Array; observation: Uint8Array } }[];
-    const proofs: string[] = [];
-    for (const r of roster) {
-      const ref = hex(r.pin.observation);
-      const o = s.held.get(ref)!() as Held;
-      proofs.push(...o.proofs.map(hex));
-      for (const [k, f] of s.held) if (k !== ref && hex(o.bodies[0]!).includes(k)) proofs.push(...(f() as Held).proofs.map(hex));
-    }
-    return { name: c.route, q: c.arg, authorities: roster.map((r) => [hex(r.issuer), hex(r.pin.observer), hex(r.pin.observation)] as const), proofs };
-  });
-}
 
 const WINDOW_ROOTS = {
   both: [255, "2d239c16d44b3b844edd22fc5e6170cd7428f4e5b06d8e87fd850541b8ff7f14"],
@@ -258,17 +253,19 @@ describe("Window: D's two derivations give one name with or without the call", (
     for (const [k, answers] of [["both", ["original", "limited"]], ["original", ["original"]]] as const) {
       for (const rs of [RESTRICT, RESTRICT.slice().reverse()] as Restriction[][]) {
         const f = five();
+        const questions = [["A", Q18], ["M", Q8], ["A", Q19], ["M", Q10], ["D", QDB], ["D", QDN]] as const;
+        const uses = questions.slice(0, k === "both" ? 6 : 4).map(([name, q]) => coveredUse(name, q, f.evidence.get(q)!));
+        const spec = expectedSpec({ invocation: WINDOW_ROOTS[k][1], revisions: WINDOW_REVISIONS, uses });
         const p = retain({
           selection: () => selectionOf(WINDOW, [PARENT, COMPARE]), args: WINDOW_ARGS, answers, table: (log) => fiveTable(f, log as Call[]),
           assignments: WINDOW_BIND, restrictions: rs,
         });
-        const spec = expectedSpec({ invocation: WINDOW_ROOTS[k][1], revisions: WINDOW_REVISIONS, uses: storeUses(p.log, f as never) });
         const rec = checkRecord(p, { evaluation: evaluationHex(spec) });
         const root = rootBindingBytes(replayRecordRoot(rec));
         assert.deepEqual([root.length, sha(hex(root))], WINDOW_ROOTS[k]);
         const ev = replayRecordEvaluation(rec);
         assert.deepEqual(Array.from({ length: evaluationRevisions(ev) }, (_, i) => evaluationRevision(ev, i).name), ["A", "D", "E", "M", "R"]);
-        // Slots R, E, (A, M) and two narrowings to D: five appearances, four root members, five names.
+        // Slots R, E, (A, M) and two narrowings to D: six appearances, four root members, five names.
         assert.deepEqual([p.meter.columns, p.meter.names], [6, 5]);
       }
     }
@@ -278,7 +275,7 @@ describe("Window: D's two derivations give one name with or without the call", (
 // ---------------------------------------------------------------------------------------------
 // Names: z and aa, the empty name, a proper prefix, U+E000 and U+10000
 
-import { author, COVERAGE, J, K, OBSERVATION, observation, receipt, wrap, A as A_BODY } from "./hand.ts";
+import { J, K, A as A_BODY } from "./hand.ts";
 import { column, pinOf, store } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
@@ -311,6 +308,5 @@ describe("names: UTF-8 order with a proper prefix first, every name its own entr
     checkRecord(p, { evaluation: evaluationHex(spec), invocation: root });
     // Six entries with byte-equal q and revisions under distinct names; twelve appearances, two proofs.
     assert.deepEqual([p.meter.names, p.meter.entries, p.meter.appearances, p.meter.proofs], [6, 6, 12, 2]);
-    void [author, COVERAGE, OBSERVATION, observation, receipt, wrap];
   });
 });

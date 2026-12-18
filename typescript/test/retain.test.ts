@@ -21,23 +21,18 @@ import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { decodeReplayItem, replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
+import { replayRecordOccurrences, replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
 import { P as P_BYTES } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
-import { a as A_REF, A as A_BODY, author, COVERAGE, hex, J, K, OBSERVATION, observation, proofOf, SEED_J, sha, signBy, unhex, wrap } from "./hand.ts";
-import { column, pinOf, store, type Call } from "./policy-fixture.ts";
-import { declared } from "./threshold-fixture.ts";
+import { A as A_BODY, hex, SEED_J, sha, signBy, unhex } from "./hand.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
-import { Q_ARG } from "./basis-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
-import { component, rootHex, type RootSpec } from "./invocation-fixture.ts";
 import {
-  C_BODY, C_REF, evaluationHex, G, H_PAIR, HA, O_BODY, O_REF, ONE, ONE_EVALUATION_PUBLISHED, ONE_REPLAY_PUBLISHED, ONE_SPEC, Q, TWO,
+  C_BODY, evaluationHex, replayHex, O_BODY, ONE, ONE_EVALUATION_PUBLISHED, ONE_REPLAY_PUBLISHED, ONE_SPEC, TWO,
   TWO_EVALUATION_PUBLISHED, TWO_REPLAY_PUBLISHED, TWO_SPEC, X, Y, type EvaluationSpec,
 } from "./replay-fixture.ts";
-import { standalone } from "./basis-fixture.ts";
 import { checkRecord, followLinks, retain } from "./retain-fixture.ts";
-import { CHOICES, H, HA_SILENCE, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, TWO_INVOCATION, X2, Z } from "./retain-cases.ts";
+import { CHOICES, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, TWO_INVOCATION, X2, Z } from "./retain-cases.ts";
 
 const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 
@@ -110,8 +105,7 @@ describe("§8: which proof can the sender leave out?", () => {
     const both: EvaluationSpec = { ...TWO_SPEC, authentications: [Y, X2, X] };
     for (const [spec, [octets, ev, rp]] of [[one, EIGHT.one], [both, EIGHT.both]] as const) {
       const h = evaluationHex(spec);
-      assert.deepEqual([unhex(h).length, sha(h)], [octets, ev]);
-      void rp;
+      assert.deepEqual([unhex(h).length, sha(h), sha(replayHex(ev, TWO.basis))], [octets, ev, rp]);
     }
     const check = (cProofs: readonly string[], spec: EvaluationSpec, rp: string) => {
       const rec = checkRecord(retain(rInputs(rColumn("L", { cProofs }))), { evaluation: evaluationHex(spec), basis: [462, TWO.basis] });
@@ -170,7 +164,6 @@ describe("§9: two names for one question", () => {
     assert.deepEqual([unhex(ev).length, sha(ev)], NINE.evaluation);
     // Y, Z, X′, X in that order.
     assert.deepEqual(nineSpec("z,aa", true, [X], [X2]).authentications, [Y, Z, X2, X]);
-    void HA;
   });
 
   test("the four-proof case: published items; each route contributes to Y and Z; six appearances, four proofs", () => {
@@ -192,6 +185,22 @@ describe("§9: two names for one question", () => {
       assert.equal(hex(replayItemBytes(replayRecordEvaluation(q.r.record!))), hex(replayItemBytes(replayRecordEvaluation(rec))));
       assert.equal(hex(basisBytes(q.r.basis!)), hex(basisBytes(p.r.basis!)));
     }
+  });
+
+  test("one receipt proof has different issuer and proof positions at the two names", () => {
+    // aa accepts only K with both proofs of C. At z, J is silent and K supplies X alone.
+    const both = nineSpec("z,aa", true, [X], [X2, X]);
+    const alone = nineSpec("z,aa", false, [X], [X2, X]);
+    const evaluation = evaluationHex({ ...both, requests: [alone.requests[0]!, both.requests[1]!] });
+    const p = retain(rInputs((log) => [
+      ...rColumn("aa", { cProofs: [X, X2] })(log),
+      ...rColumn("z", { j: true })(log),
+    ], [["s", [1, 0]]]));
+    const rec = checkRecord(p, { evaluation });
+    assert.deepEqual(replayRecordOccurrences(rec, 3), [
+      { request: 0, issuer: 0, role: "receipt", proof: 1 },
+      { request: 1, issuer: 1, role: "receipt", proof: 0 },
+    ]);
   });
 
   test("all 64 runs: 28 refuse incomplete at instructions[0]; the 36 successes and the four concatenations", () => {
@@ -242,7 +251,3 @@ describe("§9: two names for one question", () => {
     }
   });
 });
-
-void H_PAIR;
-void A_REF;
-void COVERAGE;
