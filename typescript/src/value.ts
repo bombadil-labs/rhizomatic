@@ -2042,6 +2042,187 @@ function sizePairs(
   });
 }
 
+// ---- Basis items (spec/alg2/14-basis.md §§1–2, docs/alg2/4-10-produce-basis.md) -------------
+//
+// ../internal/produce.ts assembles a Basis from one successful run. Its embedded pairs and result
+// records are checked Values, so their bounds, sizes and bytes come from the private
+// representation. Everything else is raw octets the producer already encoded.
+
+/** The ceiling of the two node aggregates of one Basis: argument pairs, and request keys with strict responses. */
+export const MAX_AGGREGATE_NODES = 262_144;
+
+/**
+ * One piece of an item in item order: raw octets, an embedded pair counted against aggregate 0
+ * (arguments) or 1 (request keys and strict responses), or one result record pair whose labels are
+ * already nonempty and in strict Text order.
+ */
+export type Segment =
+  | Uint8Array
+  | { readonly pair: Value; readonly aggregate: 0 | 1 }
+  | { readonly record: readonly RecordField[] };
+
+/** The ceilings of one item, inclusive, none above the 4.9 defaults. */
+export interface SegmentBounds {
+  readonly octets: number;
+  /** Type levels and expanded nodes of one embedded pair, each result record included. */
+  readonly levels: number;
+  readonly pairNodes: number;
+  /** Expanded nodes across the pairs of each aggregate. */
+  readonly aggregates: readonly [number, number];
+}
+
+/** A measured item, written later into storage of the exact size. */
+export interface SizedSegments {
+  readonly total: number;
+  /** Fraction units a fresh reader spends across every pair and record of the item. */
+  readonly fractions: number;
+  /** Allocates the measured item and writes every segment. */
+  readonly write: () => Uint8Array;
+}
+
+/**
+ * Bounds and sizes one item in order before any output exists (docs/alg2/4-10-produce-basis.md).
+ * For each pair its type levels, then its expanded nodes against the pair and aggregate ceilings,
+ * before its payload is walked; for each record the levels and nodes of 4.2, the outer record
+ * counting once in each. Every addition is checked against the octet ceiling, the first crossing
+ * throwing ExecutionLimit. One fresh fraction budget covers every pair and record of the item, as
+ * one fresh reader spends it, with the landed Number guard on the actual neighbours of each Set. A
+ * Value at several places, in pairs and records alike, is walked once and then charged per
+ * appearance: octets, nodes and fraction units. Bounds above the defaults throw TypeError.
+ */
+export function sizeSegments(
+  segments: readonly Segment[], bounds: SegmentBounds, meter: ValueWork,
+  charge: { readonly pair: (nodes: number, aggregate: 0 | 1) => void; readonly measured: (octets: number, units: number) => void },
+): SizedSegments {
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const within = (n: unknown, max: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
+  if (typeof bounds !== "object" || bounds === null) throw new TypeError("the bounds are an object");
+  const { octets, levels, pairNodes } = bounds;
+  const { aggregates: caps } = bounds;
+  const aggregates = [caps[0], caps[1]] as const;
+  if (!within(octets, MAX_ITEM_OCTETS) || !within(levels, MAX_TYPE_LEVELS) || !within(pairNodes, MAX_NODES) ||
+      !within(aggregates[0], MAX_AGGREGATE_NODES) || !within(aggregates[1], MAX_AGGREGATE_NODES)) {
+    throw new TypeError("a ceiling can only be lowered");
+  }
+  // Open every piece first, so no caller-defined method sees a private payload later.
+  type Opened =
+    | { readonly kind: 0; readonly raw: Uint8Array }
+    | { readonly kind: 1; readonly value: Value; readonly ty: Ty; readonly p: P; readonly aggregate: 0 | 1 }
+    | { readonly kind: 2; readonly fields: readonly { readonly label: string; readonly value: Value; readonly ty: Ty; readonly p: P }[] };
+  const opened: Opened[] = [];
+  for (const segment of segments) {
+    if (isUint8Array(segment)) {
+      const length: number = Reflect.get(Uint8Array.prototype, "length", segment);
+      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", segment);
+      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", segment);
+      opened.push({ kind: 0, raw: new Uint8Array(buffer, offset, length) });
+    } else if ("pair" in segment) {
+      const value = segment.pair;
+      const { type, payload } = open(value);
+      opened.push({ kind: 1, value, ty: type, p: payload as P, aggregate: segment.aggregate === 1 ? 1 : 0 });
+    } else {
+      const fields: { readonly label: string; readonly value: Value; readonly ty: Ty; readonly p: P }[] = [];
+      for (const { label, value } of segment.record) {
+        if (typeof label !== "string") throw new TypeError("expected a result label");
+        const { type, payload } = open(value);
+        if (!relationTy(type)) throw new Error("a result field must be a relation");
+        fields.push({ label, value, ty: type, p: payload as P });
+      }
+      if (fields.length > MAX_RESULT_FIELDS) throw new ExecutionLimit(`a result exceeds ${MAX_RESULT_FIELDS} fields`);
+      opened.push({ kind: 2, fields });
+    }
+  }
+  const sizer = new PortableSizer(0, octets, "a Basis item", meter);
+  const measured = new Map<Value, { octets: number; fractions: number }>();
+  const used = [0, 0];
+  /** The type and payload of one Value, walked at its first appearance only. */
+  const body = (value: Value, ty: Ty, p: P): void => {
+    const prior = measured.get(value);
+    if (prior === undefined) {
+      const before = sizer.total;
+      const spent = sizer.receipt.fractions;
+      sizer.type(ty);
+      sizer.payload(ty, p);
+      measured.set(value, { octets: sizer.total - before, fractions: sizer.receipt.fractions - spent });
+    } else {
+      sizer.add(prior.octets);
+      // The whole repeated charge once more, without walking it again.
+      if (prior.fractions > 0) Work.chargeFraction(sizer.receipt, prior.fractions, 1);
+    }
+  };
+  try {
+    for (const x of opened) {
+      if (x.kind === 0) {
+        sizer.add(x.raw.length);
+        continue;
+      }
+      if (x.kind === 1) {
+        if (typeLevels(x.ty) > levels) throw new ExecutionLimit(`an embedded pair exceeds ${levels} type levels`);
+        const n = typeNodes(x.ty) + payloadNodes(x.ty, x.p);
+        if (n > pairNodes) throw new ExecutionLimit(`an embedded pair exceeds ${pairNodes} expanded nodes`);
+        if (n > aggregates[x.aggregate] - used[x.aggregate]!) throw new ExecutionLimit(`a Basis aggregate exceeds ${aggregates[x.aggregate]} expanded nodes`);
+        used[x.aggregate]! += n;
+        charge.pair(n, x.aggregate);
+        sizer.add(1);
+        body(x.value, x.ty, x.p);
+        continue;
+      }
+      let deepest = 0;
+      let nodes = 2;
+      for (const f of x.fields) {
+        deepest = Math.max(deepest, typeLevels(f.ty));
+        nodes += typeNodes(f.ty) + payloadNodes(f.ty, f.p);
+      }
+      if (1 + deepest > levels) throw new ExecutionLimit(`a result record exceeds ${levels} type levels`);
+      if (nodes > pairNodes) throw new ExecutionLimit(`a result record exceeds ${pairNodes} expanded nodes`);
+      sizer.add(3); // the pair head, the record type's array head and code 14
+      sizer.head(x.fields.length);
+      for (const f of x.fields) {
+        sizer.add(1);
+        sizer.text(f.label);
+        body(f.value, f.ty, f.p);
+      }
+      sizer.head(x.fields.length);
+    }
+  } finally {
+    // Work spent before a crossing still counts.
+    charge.measured(sizer.total, sizer.receipt.fractions);
+  }
+  const total = sizer.total;
+  return Object.freeze({
+    total,
+    fractions: sizer.receipt.fractions,
+    write(): Uint8Array {
+      const out = new Out(meter, new Uint8Array(total));
+      for (const x of opened) {
+        if (x.kind === 0) {
+          if (out.at + x.raw.length > total) throw new Error("a Basis item's size disagrees with its encoding");
+          out.raw(x.raw);
+        } else if (x.kind === 1) {
+          out.head(4, 2);
+          out.type(x.ty);
+          out.payload(x.ty, x.p);
+        } else {
+          ValueWork.nodes(meter, 1, 1);
+          out.head(4, 2);
+          out.head(4, 2);
+          out.head(0, RECORD);
+          out.head(4, x.fields.length);
+          for (const f of x.fields) {
+            out.head(4, 2);
+            out.text(f.label);
+            out.type(f.ty);
+          }
+          out.head(4, x.fields.length);
+          for (const f of x.fields) out.payload(f.ty, f.p);
+        }
+      }
+      if (out.at !== total) throw new Error("a Basis item's size disagrees with its encoding");
+      return out.bytes;
+    },
+  });
+}
+
 // ---- Support changes (spec/alg2/10-observations.md §4, 12-result-bytes.md §3, docs/alg2/4-3-support.md)
 //
 // ./internal/support.ts frames the report, its sides and the outcome tag and owns the sealed

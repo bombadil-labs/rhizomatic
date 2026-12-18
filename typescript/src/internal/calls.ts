@@ -3,6 +3,9 @@
 // ../calls.ts holds the public exports. The sealed trace, its constructor, the owned call items
 // and the limits a test lowers never leave this module.
 //
+// The same key also guards the Basis producer of docs/alg2/4-10-produce-basis.md (runBasisFor below,
+// with ./produce.ts): it binds and executes like runCalls without a recorder or recordCalls.
+//
 // A CallTrace is a local diagnostic for the trusted caller whose execution decision granted
 // recordCalls. It holds the genuine RootBinding of that very binding walk and, in entry order,
 // one complete 13 §3 item per entered call. It is never part of an observation or a portable
@@ -12,7 +15,15 @@ import { sha256 } from "../assertion.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
 import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
-import { lowered, PROGRAM_LIMITS, runInstances, runRootWith, type CallHook, type ObservedResult, type ProgramLimits } from "./program.ts";
+import {
+  lowered, produceRootWith, PROGRAM_LIMITS, runInstances, runRootWith, type BoundRoot, type CallHook, type ObservedResult,
+  type ProgramLimits,
+} from "./program.ts";
+import { assembleBasis, loweredProduce, produceMeter, type BasisLinks, type ProduceLimits } from "./produce.ts";
+import { selectionChoices } from "./publication.ts";
+import { observationField, observationFields } from "./observation.ts";
+import { BASIS_LIMITS, type BasisItem } from "./basis.ts";
+import type { RecordField } from "../value.ts";
 import { beginRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
 import { headSize } from "./result.ts";
 
@@ -380,4 +391,81 @@ export function compareCallWith(trace: unknown, i: unknown, identity: unknown, m
   c.comparedOctets += compared;
   if (equal) c.matches++;
   return equal;
+}
+
+// ---------------------------------------------------------------------------------------------
+// One authorized success that produces a Basis (docs/alg2/4-10-produce-basis.md)
+
+export type RunBasisResult =
+  | { readonly outcome: ObservedResult & { readonly ok: true }; readonly basis: BasisItem; readonly links: BasisLinks }
+  | { readonly outcome: ObservedResult & { readonly ok: false }; readonly basis: null; readonly links: null };
+
+/**
+ * One authorized execution that produces a Basis (docs/alg2/4-10-produce-basis.md). The meter,
+ * the selection handle and the batch flag first (TypeError); then the 4.7 preflight with the level
+ * restricted to "basis" and "replay" and its one binding walk, whose execution decision carries
+ * the level, both label lists, batch and publications but no recordCalls; then the genuine 4.7
+ * root from that snapshot, kept private; then the observed execution of 4.1 in the same
+ * invocation. Only a success is projected: the arguments, slots, demanded restrictions, request
+ * table and both result records, assembled once and checked by the default Basis reader.
+ */
+export function runBasisFor(
+  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
+  requested: ProduceLimits = BASIS_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
+): RunBasisResult {
+  const m = produceMeter(callsKey, meter);
+  const limits = loweredProduce(requested);
+  const begun = beginRoot(selection, batch, m.root, rootLimits, callsKey);
+  m.counts.executions++;
+  let bound: BoundRoot | null = null;
+  const inner = begun.hook;
+  const hook = Object.freeze({
+    batch: inner.batch, publications: inner.publications,
+    emit: (b: BoundRoot) => {
+      const emitted = inner.emit(b);
+      bound = b;
+      return emitted;
+    },
+  });
+  const { outcome, inputs } = produceRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
+    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey);
+  if (!outcome.ok) {
+    if (begun.binding() === null) {
+      if (outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
+      begun.refused();
+    }
+    // A semantic refusal: the 4.1 refusal alone. No run, root, links, partial result or Basis.
+    return Object.freeze({ outcome, basis: null, links: null });
+  }
+  const root = bound as BoundRoot | null;
+  if (root === null || begun.binding() === null || inputs === null) throw new Error("a success follows its root");
+  m.counts.parameters += inputs.examined;
+  m.counts.arguments += inputs.parameters.length;
+  m.counts.changed += inputs.changed;
+  m.counts.restrictions += inputs.restrictions.length;
+  const o = outcome.observation;
+  const fields = (record: "answer" | "candidates"): RecordField[] => {
+    const out: RecordField[] = [];
+    const n = observationFields(o, record);
+    for (let i = 0; i < n; i += 1) {
+      const f = observationField(o, record, i);
+      out.push({ label: f.label, value: f.value });
+    }
+    return out;
+  };
+  const { basis, links } = assembleBasis(callsKey, {
+    pin: root.pin,
+    publications: selectionChoices(selection).links,
+    at: root.at,
+    args: inputs.parameters.map((i) => ({ ordinal: i, value: inputs.args[i]! })),
+    columns: inputs.columns,
+    slots: inputs.slots,
+    restrictions: inputs.restrictions,
+    entries: inputs.entries,
+    entry: inputs.entry,
+    outputs: fields("answer"),
+    candidates: fields("candidates"),
+  }, limits, meter);
+  return Object.freeze({ outcome, basis, links });
 }

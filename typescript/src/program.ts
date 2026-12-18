@@ -241,6 +241,13 @@
 // request stays in runDecision(run, 0), which there also keeps batch, publications and
 // recordCalls. runProgramObserved still stops locally on "basis" and "replay".
 //
+// Basis production (docs/alg2/4-10-produce-basis.md). runBasis of ./produce.ts runs the same
+// preflight, accepting only "basis" or "replay" at the level check, and one binding walk whose
+// execution decision is 4.7's (no recordCalls); it emits the 4.7 root at the same point and
+// continues with the execution of runProgramObserved unchanged, with no call recorder. A run
+// without a correction also keeps, for each distinct entry, the DemandEntry of its first use, so
+// that a Basis reads each entry's question, coverage and response by direct access.
+//
 // Misuse throws TypeError: a forged meter, plan, graph or run, a non-Uint8Array program or pin, a
 // malformed table answer, clock, argument, selection or column array, holes, inherited entries and
 // forged Values, a malformed table or union and duplicate column names. Bad inspection positions

@@ -1,7 +1,8 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
 // 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
-// 4-1-observed-outputs.md, with the root binding of 4-7-root.md and the recorded entries of 4-8-calls.md.
+// 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md and the
+// Basis inputs of 4-10-produce-basis.md.
 // ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
@@ -25,7 +26,8 @@ import {
 import {
   correctionDemandOf, correctionRead, correctionReadOf, correctionSourceReadOf, correctionStanding, type Correction,
 } from "../correct.ts";
-import { sealProgramShared, sharedDemands, sharedEntries, type SharedKind, type SharedRun } from "../shared.ts";
+import { sealProgramShared, sharedDemands, sharedEntries, sharedEntryFields, type SharedKind, type SharedRun } from "../shared.ts";
+import { demandAt, type DemandEntry } from "../demands.ts";
 import { inspectStanding } from "../standing.ts";
 import { distinctNames, type Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
@@ -1780,6 +1782,12 @@ function rootLevel(level: unknown): RootLevel {
   throw new TypeError("a level is \"answer\", \"candidates\", \"basis\" or \"replay\"");
 }
 
+/** A Basis production (docs/alg2/4-10-produce-basis.md) accepts only "basis" and "replay"; anything else throws TypeError. */
+function basisLevel(level: unknown): RootLevel {
+  if (level === "basis" || level === "replay") return level;
+  throw new TypeError("a Basis is produced for a \"basis\" or \"replay\" request");
+}
+
 /**
  * Bind one authorized root and stop (docs/alg2/4-7-root.md): the observed context entry's
  * preflight and its one binding walk, with the hook's batch flag and publications added to the
@@ -1839,6 +1847,37 @@ export function runRootWith(
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
     meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
   return observedOutcome(r, meter);
+}
+
+/**
+ * One authorized execution that produces a Basis (docs/alg2/4-10-produce-basis.md): the 4.7
+ * preflight and binding walk once, with the 4.7 execution decision (no recordCalls); then the
+ * hook's root from that snapshot and, in the same invocation, the observed run of 4.1 with no
+ * call recorder. Only "basis" and "replay" pass the level check. Keep the projection inputs on success.
+ */
+export function produceRootWith(
+  graph: ProgramGraph,
+  args: unknown,
+  selection: unknown,
+  candidates: unknown,
+  level: unknown,
+  clock: unknown,
+  table: unknown,
+  assignments: unknown,
+  restrictions: unknown,
+  decide: unknown,
+  hook: RootHook,
+  meter: ProgramWork,
+  limits: ProgramLimits,
+  key: unknown,
+): { outcome: ObservedResult; inputs: BasisInputs | null } {
+  requireCallsKey(key);
+  if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
+  const capture: BasisCapture = { relations: null, demands: [] };
+  const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
+    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, null, capture);
+  const outcome = observedOutcome(r, meter);
+  return { outcome, inputs: outcome.ok ? runBasisInputs(outcome.run, capture) : null };
 }
 
 /** The collision experiment through the context entry. It returns its outcome and never a handle. */
@@ -2180,6 +2219,8 @@ function execute(
   ruleLimits: unknown = RULE_LIMITS,
   // Never take a recorder from a caller-supplied binding hook.
   calls: CallHook | null = null,
+  // docs/alg2/4-10-produce-basis.md: continue after the root without recording calls.
+  produce: BasisCapture | null = null,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   const pm: ProgramWork = meter;
@@ -2232,7 +2273,7 @@ function execute(
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
-    level = root === null ? checkedLevel(observe.level) : rootLevel(observe.level);
+    level = root === null ? checkedLevel(observe.level) : produce ? basisLevel(observe.level) : rootLevel(observe.level);
   }
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
@@ -2347,6 +2388,7 @@ function execute(
   function designationFault(): boolean {
     const parameters = new Uint8Array(s.parameters.length);
     rootMarks = markDemand(s, requestedRoot, parameters);
+    if (produce !== null) produce.relations = parameters;
     for (const label of designations) {
       const o = s.outputIndex.get(label);
       if (o === undefined || designated[o] === 1 || selected[o] === 1) return true;
@@ -2371,7 +2413,7 @@ function execute(
     // before any route getter is read, and continues in this invocation.
     if (root !== null) {
       const emitted = root.emit(boundRoot());
-      if (calls === null) return { ok: true, run: null, bound: emitted };
+      if (calls === null && !produce) return { ok: true, run: null, bound: emitted };
     }
   }
 
@@ -2810,6 +2852,7 @@ function execute(
             if (e === entryUses.length) {
               entryUses.push([]);
               entryColumns.push(slot[d % c]!);
+              if (produce !== null) produce.demands.push(demandAt(f.demands, d));
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
@@ -3661,6 +3704,85 @@ export function runEntry(run: Run, entry: number): { readonly column: number; re
   return { column: e.column, name: r.names[e.column]!, uses: e.uses.map(([t, d]) => [t, d]) };
 }
 
+/** The inputs of one successful run that a Basis projects (docs/alg2/4-10-produce-basis.md). */
+interface BasisInputs {
+  /** The demanded root parameter ordinals, strictly increasing, and the root's argument values. */
+  readonly parameters: readonly number[];
+  readonly args: readonly Value[];
+  /** Root parameters examined and checked value dependencies visited. */
+  readonly examined: number;
+  /** Changed bindings at demanded calls, in call path then child slot order, and the changed bindings examined. */
+  readonly restrictions: readonly {
+    readonly path: readonly number[];
+    readonly slot: number;
+    readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[];
+  }[];
+  readonly changed: number;
+  /** The table column of each distinct entry by number, and its strict DemandEntry. */
+  readonly entries: number;
+  readonly entry: (e: number) => { readonly column: number; readonly demand: DemandEntry };
+  /** The name and owned prefix of each column. */
+  readonly columns: readonly { readonly name: string; readonly prefix: ColumnPrefix }[];
+  /** Each root slot's flattened column positions, in declaration order. */
+  readonly slots: readonly (readonly number[])[];
+}
+
+// Only the producer borrows the original relation marks and the first demand of each
+// ordinary entry. A run with a correction already keeps its own shared entry index.
+interface BasisCapture {
+  relations: Uint8Array | null;
+  readonly demands: DemandEntry[];
+}
+
+function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInputs {
+  const r = openRun(run);
+  const c = r.context;
+  const marks = capture.relations;
+  if (c === null || marks === null) throw new Error("a Basis requires a successful observed binding");
+  const top = r.instances[0]!;
+  let examined = 0;
+  // Add the static value dependencies to the finished 4.1 marks. No second operand walk.
+  for (let k = 0; k < top.instructions.length; k += 1) {
+    if (top.instructions[k] === null) continue;
+    const ins = top.state.instructions[k]!;
+    for (const p of ins.parameters) {
+      examined += 1;
+      marks[p] = 1;
+    }
+  }
+  const parameters: number[] = [];
+  for (let i = 0; i < marks.length; i += 1) {
+    examined += 1;
+    if (marks[i] === 1) parameters.push(i);
+  }
+  const restrictions: BasisInputs["restrictions"][number][] = [];
+  let changed = 0;
+  // Declared records are in preorder: lexicographic call path order, a proper prefix first.
+  for (let d = 1; d < c.declared.length; d += 1) {
+    const rec = c.declared[d]!;
+    for (let j = 0; j < rec.slots.length; j += 1) {
+      const b = rec.slots[j]!;
+      if (b.restriction < 0) continue;
+      changed += 1;
+      if (rec.executed < 0) continue;
+      restrictions.push(Object.freeze({ path: rec.path, slot: j, retained: c.restrictions[b.restriction]!.retained }));
+    }
+  }
+  const shared = r.shared;
+  const entries = shared === null ? r.entries.length : sharedEntries(shared);
+  const entry = (e: number) => {
+    if (shared !== null) {
+      const f = sharedEntryFields(shared, e);
+      return { column: f.column, demand: f.demand };
+    }
+    return { column: r.entries[e]!.column, demand: capture.demands[e]! };
+  };
+  return Object.freeze({
+    parameters: Object.freeze(parameters), args: top.arguments, examined, restrictions: Object.freeze(restrictions), changed,
+    entries, entry, columns: c.columns, slots: Object.freeze(c.declared[0]!.slots.map((x) => x.columns)),
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // A supplied context (docs/alg2/3-43-restrictions.md): declared instances, effective bindings,
 // components, restrictions and decisions. Each answer is a direct lookup by position or a walk
@@ -3678,11 +3800,10 @@ function copyDecision(d: Decision): Decision {
     case "execution": {
       if (d.candidates === undefined) return { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() };
       const observed = { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice(), level: d.level!, candidates: d.candidates.slice() };
-      // An authorized execution (docs/alg2/4-8-calls.md) keeps its batch flag, publications and recordCalls.
-      if (d.recordCalls === undefined) return observed;
-      return {
-        ...observed, batch: d.batch!, publications: d.publications!.map((x) => ({ path: x.path.slice(), ref: x.ref })), recordCalls: d.recordCalls,
-      };
+      // Both authorized entries keep the root choices. Only 4.8 requested a trace.
+      if (d.publications === undefined) return observed;
+      const authorized = { ...observed, batch: d.batch!, publications: d.publications.map((x) => ({ path: x.path.slice(), ref: x.ref })) };
+      return d.recordCalls === undefined ? authorized : { ...authorized, recordCalls: d.recordCalls };
     }
     case "slot": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, columns: d.columns.slice(), parents: d.parents === null ? null : d.parents.slice() };
     case "argument": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal };
