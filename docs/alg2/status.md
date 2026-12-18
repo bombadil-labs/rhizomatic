@@ -7262,3 +7262,43 @@ Basis item. Then produce it from the same authorized execution,
 check the calculation given its stated inputs and use Replay
 to check those inputs against evidence. Keep permission for
 local call recording separate from disclosure.
+
+## 4.9 · What can a recipient read from a Basis? · proposed
+
+After `eb646bcd`, [the proposed brief](4-9-basis-reader.md)
+starts with a recipient who has only a Basis item. The table
+can preserve a miss, an unavailable probe or a commitment
+without rows. The recipient can recover
+the results before deciding whether to run the program.
+Checking the calculation needs the program. Checking what a
+source actually supplied needs evidence.
+
+- Astra used a separate Python reader and encoder for
+  [§§6–8](../../vectors/alg2/basis.md#6-which-empty-answer-would-be-missing).
+  The 54 members of the handoff file re-encoded exactly.
+  Member 52 has eight empty responses. Five share a digest,
+  including A's answer at n. Removing that entry saves 201
+  octets. Replacing its rows with the digest saves 52.
+  Changing the last proof preserves the length. All three
+  edits preserve both result records byte for byte.
+- Mixed covers the ten key schemas. The two Text target
+  payloads sort by encoded length here because the key types
+  agree and the first differing octet is a Text head. The
+  same strings as names sort by scalar sequence. For the
+  two-entry exercise six triples give 15 increasing pairs.
+  Four issuer lists, three qualifications and three response
+  forms give 540 accepted items in 208,440 octets.
+- On Node 24.0.0 and 24.14.0 Astra probed the landed readers
+  on the original and three altered handoff claims, S, T, V,
+  Mixed and Wide. Each version accepted 18 argument pairs,
+  112 keys in test requests with fixed sample coordinates,
+  109 strict response pairs under their derived schemas and
+  18 result projections. All strict commitments and Answer
+  projections matched the separate encoder.
+- The 4.4 verifier accepted the loss report against Start
+  and each of the four handoff Candidates items. With Start
+  omitted it returned unverified each time. This gives the
+  reader a way to demonstrate the boundary of that check.
+  These probes exercised existing parts separately. No Basis
+  reader, aggregate allowance, reconstruction or verification
+  of the underlying run was tested.

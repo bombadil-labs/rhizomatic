@@ -227,3 +227,147 @@ The 118-octet Basis has digest
 Replacing arguments with [] gives 100 octets and digest
 `bd89dd6d00e25def6a1915589a64d4c017c659dc39c6b234ce628746334e441b`.
 It decodes but the calculation lacks r.
+
+## 6. Which empty answer would be missing?
+
+Sections 6–8 concern received claims. Assume no program,
+authority or evidence check unless explicitly given.
+
+Take member 52, counting from zero, of the [withdrawal file](handoff/withdrawal.cbor).
+Read just its bytes. [One at Withdraw](handoff.md#4-what-must-travel)
+carries arguments 0, 1 and 2. The four slots name R, E, M and
+then M followed by A. The table groups requests by A, E, M, R,
+with 6, 1, 11 and 3 entries respectively. Each has one speaking
+issuer and qualification 1. All 21 responses are pairs. They
+contain 16 rows in total, including four proofs.
+
+Number entries from zero in table order. Entries 0–5, 11 and 12
+have empty sets. Entries 2, 3, 4, 11 and 12 share the same
+response digest
+`a102b480c0a226f29e03a4350af35a8be3ff1ed988e098a9b9ea3b3f3082b768`.
+Only 4 answers A's incoming negates at n. The others answer
+different questions even though their empty relations agree.
+
+Concatenate without extra framing, in table order.
+
+| Contents | Octets | SHA-256 |
+|---|---:|---|
+| The 21 entry arrays | 6589 | `1250e216d3568741528c67c999257ba0ff011bc268f998f2998b9ed56599164a` |
+| The 21 standalone response values | 5032 | `2b9588b4738e9fb6410f09c635c6eead1f0f59e445d742953c6cf5b07d15b610` |
+| Their 21 raw digests | 672 | `49c8ba40c44852e4fc9dfeece501f3b83b5e7296a29aeb110aa0812cf0ef1d6b` |
+
+Make each change separately, updating array lengths. Check
+each item with its own digest. All decode. Each projects to the
+same [Candidates with a only and Answer with x](handoff.md#3-what-changed)
+as the original. None matches the original Basis digest.
+
+| Change | Octets | SHA-256 |
+|---|---:|---|
+| Remove entry 4 | 7279 | `24741c7646620f66047b9dcd74a14811bb81afa91e3ed2ef08780bef8844f78f` |
+| Replace just its response by the 32-octet digest above | 7428 | `e6c95d1b32913abc112f1d1fed43ce118dfca9f9bce2011ade9af4a810851772` |
+| In entry 20, R's proof, flip the low bit of the last octet of the 167-octet Bytes contents | 7480 | `ad4799d131f45351246b320ebf3884e035bfcad8e198982f9321df8e9f957cc9` |
+
+The first two changes leave a strict demand without its rows.
+A recipient checking the calculation must reject both. The last
+change leaves a typed Bytes value. Checking that signature needs
+the body and evidence. A standalone reader never authenticates it.
+
+With Start supplied independently, the loss report verifies
+against the Candidates extracted from any of the four items.
+Omit Start and each comparison stays unverified. The report
+compares the two results. It makes no commitment to these
+request tables.
+
+## 7. Three different orders
+
+These are standalone claims. Do not assume they came from R.
+Start with S of §2. In the sole slot replace L by two copies
+of its projected component named `z` then `aa`. Replace the
+whole table as follows. Use S's issuer list and qualification
+at every entry. Supply the empty strict response for each
+[index and exact key schema](../../spec/alg2/04-coverage.md#2-the-exact-question).
+
+Use the following entries for `aa`, in order. Literal strings
+inside a Target here mean the Text variant. For an incoming
+key use target "z" except where changed.
+
+| Position | Index | Key |
+|---|---|---|
+| 0 | all | Empty record |
+| 1 | author | author K of §2 |
+| 2 | body | S's key |
+| 3 | incoming | target alone |
+| 4 | incoming | target alone, "aa" |
+| 5 | incoming | role "r" and target |
+| 6 | incoming | context None and target |
+| 7 | incoming | context Some("c") and target |
+| 8 | incoming | context None, role "r" and target |
+| 9 | location | locator "l" and scheme "s" |
+| 10 | pointers | S's key |
+| 11 | proof | S's key |
+
+Append position 12 for `z`, identical to 2 except for the name.
+Keep the declaration order of components. Compare request names
+and indexes in Text order. Compare the complete encoded key
+pairs as unsigned octets. Thus 3 precedes 4 (`61` before `62`),
+and 5 precedes 6 (`64` before `67` in the first field name).
+In a typed set of those two targets "aa" would precede "z".
+The pairs at 3 and 4 differ but their response digests agree.
+The responses at 5 and 6 have different types and digests.
+
+The **Mixed** item occupies 2,845 octets with digest
+`ddaf56133f9ee8138ca961d973139916b818c01444b9ea6f631d2c87ee8f1df9`.
+The 13 raw response digests concatenate to 416 octets with SHA-256
+`6034484f832983f24713a4e96da4d96737b1f0f087c8c849c1e6ee3117524d01`.
+Swap any two adjacent entries or copy the response at 5 over 6.
+Each gives `invalid-basis`. Swapping the two components instead
+decodes and changes the Basis.
+
+For **Wide**, let N = 2⁵³ + 1, M = 2⁶⁴. Change Mixed as follows.
+
+- Select §1's publication Ref at each of [], [N] and [N,M].
+  Set at to −M−1.
+- Replace the arguments with S's original pair at ordinal N
+  and the Boolean pair [0,false] at ordinal M.
+- Append a second slot holding just the same `z` component.
+- Use these two restrictions, with h'50' a one-octet Bstr.
+
+```text
+[[[N],   0, [[0],[M,"C",h'50',[[1,-M-1,false],[1,-M-1,true]]]]],
+ [[N,M], 0, [[0]]]]
+```
+
+Wide decodes in 3,110 octets with digest
+`1e3c0a5eef8fd9201e38dd488fa2c3743ded21708fe2848610329f5f28ad2cd6`.
+The item cannot establish that the indicated slots or parameters
+exist. Change just the second slot's boundary to h'51' and get
+`invalid-basis`. Change just C to `z` and the claim still decodes.
+Both Mixed and Wide project to S's results.
+
+## 8. Which pairs of requests can travel together?
+
+Use S with the request table replaced. Vary these five choices
+in the given order, last fastest. Keep the slot as it was.
+Neither name resolution nor a program check enters this exercise.
+
+1. First triple. Use the six combinations of name "", "aa", "z"
+   in that order and, within each name, the incoming key at
+   §7 position 3 then 4. Give it S's issuer list, qualification
+   2 and null response.
+2. Second triple. Use the same six choices independently.
+3. Second issuer list. Let J− denote [J,false] and J+ denote
+   [J,true], likewise for K. Use [], [K−], [K+], [J−,K−],
+   [J−,K+], [J+,K−], [J+,K+], [K+,J−], [K−,K+].
+4. Second qualification. Use 0, 1, 2, 3, false.
+5. Second response. Use null, D, the embedded pair for Z,
+   the first 31 octets of D, the embedded pair for E of §2,
+   false. Z is the empty response at §7 position 3. Its
+   standalone value has 107 octets and digest D =
+   `7e5349b80f754488ebb19392de999191b6b47de06bf561f6667465688e69aeff`.
+
+Of 9,720 items, 15 ordered pairs of triples × 4 issuer lists
+× 3 qualifications × 3 response forms give 540 that decode.
+The other 9,180 give `invalid-basis`. Concatenate the accepted
+items without framing in enumeration order. The 208,440 octets
+have SHA-256
+`e1ef648afd26031cde8e2af3599d7704612d01b716620cc8f15cd89781dc9358`.
