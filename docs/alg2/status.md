@@ -7858,3 +7858,44 @@ a different signer. Preserve all three rows and their
 contributors. Check the full archive omission here.
 A separate source pointer test adds another group of
 occurrences and another kind of witness.
+
+## 4.14 · Which proof changed the withdrawal? · proposed
+
+The [brief](4-14-endpoints.md) extends the same recipient
+calculation to the four endpoint fields. The
+[shared examples](../../vectors/alg2/basis.md#25-which-change-makes-the-archive-question-disappear)
+separate a missing answer, a changed contributor and a
+changed judgment. No new authority comes with the rows.
+
+- Astra decoded and re-encoded the withdrawal file and
+  member 52 with a separate Python codec. Moving the row
+  about n to A changes its contributor but keeps J in
+  the signer Set. Replacing J with K at M makes ignore
+  win. The table then has two extra entries. Removing
+  those fixes the requests. Restoring support b,a fixes
+  the calculation. It still cannot validate that proof.
+  A small model followed the fixed lab questions, rule
+  and result choices on thirteen inputs.
+- The encoder reproduced Review before building Check.
+  A source or target passes Check's author test in two
+  of eight states. With act false both targets must pass,
+  giving 2 × 2 × 8 tables. With act true, B passing
+  suffices for both admissions. Otherwise A and C must
+  pass, giving 8 × 2 × 8 + 2 × 6 × 2. A second pass
+  over encoded entries reconstructed the decisions,
+  requests and results. Of 1,024 tables, 672 leave six
+  extras, 168 leave one and 184 use every entry.
+- In a private export of `77b1bbf1` on Node 24.0.0 and
+  24.14.0 both programs resolved. The 13 lab controls,
+  1,024 grid items, two shortened tables and five
+  omissions decoded at their digests, passed 4.11 and
+  stopped on endpoint demand. The verified projection
+  helper rejected the 457-octet union with signer order
+  K,J,K on both versions, as expected. The new path must
+  derive J,K and preserve the nonadjacent rows behind K.
+- Within one correction two fields may share a read.
+  Across corrections they can share a table entry while
+  requiring separate uses. Incoming blocks can now be
+  separated by endpoint questions. The brief carries
+  forward the review lesson on offsets and requires both
+  directions after earlier reads, including in a child.

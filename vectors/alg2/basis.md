@@ -1175,3 +1175,201 @@ Both pass the prerequisites. Position 2 here is position 4
 in member 52, question 17 in the lab. Reuse of the identical
 empty response from M cannot answer for A. The original
 program One also needs endpoint headers and proofs.
+
+## 25. Which change makes the archive question disappear?
+
+Calculate [§11](#11-what-returned-with-the-second-mapping)
+on the supplied rows. Assume permission and the exact
+program closure. Keep [chapter 14 §3](../../spec/alg2/14-basis.md#3-recovering-the-graph)
+separate from verification throughout §§25–27.
+
+At Withdraw, start from member 52. Number component uses
+from zero in execution order. After the first ten uses
+of [One](program-bytes.md#13-which-withdrawal-changed-the-alert),
+the following table positions supply instruction 24.
+
+| Uses | Reason | Positions |
+|---|---|---|
+| 10–11 | incoming at b | 10, 2 |
+| 12–13 | sourceHeader at n | 9, 1 |
+| 14–15 | sourceSigners at n | 17, 5 |
+| 16–17 | targetHeader at b | 7, 0 |
+| 18–19 | incoming at a | 11, 3 |
+| 20–21 | incoming at n | 12, 4 |
+
+The **entry** at 7 serves uses 6 and 16. Entry 4 is the
+archive answer to **question** 17. It has the last use,
+21. At Restore use the new table. The next pair m → n
+uses the very same body read at n that n → b used. Only
+four new component uses supply the three fields of m → n.
+The two incoming misses at m bring the total to 28.
+
+Of the [§16 edits](#16-which-change-needs-the-calculation)
+that pass the prerequisites, the flipped proof bit, the
+single ff octet at 20 and the context edit pass the
+calculation. The missing archive answer fails. Changing
+the signer at 20 to J also fails. Only K is eligible for
+O1. In Loose at 01 dropping either I(b) fails.
+
+Now edit **entry 17**, M's proof response at n. Each
+line starts afresh from member 52. Keep all keys, issuer
+lists, qualifications and results unless varied. Positions
+refer to the original item throughout.
+
+| Change | Calculation | Octets | SHA-256 |
+|---|---|---:|---|
+| Drop entry 5, A's empty proof response | Fail | 7334 | `25055fd6e236f3a16c07f08a1540128ab3210cfb8b812f4e3e95f683e5c85804` |
+| Drop entry 17 | Fail | 7042 | `dbdb42ac3882e67e3171f4d520abb698daa2e149a677f59788bb1355e708b055` |
+| Replace the proof contents at 17 by one octet ff | Pass | 7313 | `741641a4516e3ca04955786b4d2092b70e4a5c630a549fa6d8d961f3ff2c6275` |
+| Move the row from 17 to 5, leaving a complete miss at 17 | Pass | 7480 | `c3d5e23eff0318f4013f8d9d893683169b8ccb5dced46957dcf4ad6da663c8f0` |
+| Copy that row to 5 and keep it at 17 | Pass | 7772 | `ae353f225d4fb51dab6e4e9f9c7cb5c5511285ca5adfc197d95346736ce97890` |
+| Add a copy at 5 with signer K and contents ff | Pass | 7605 | `97a8b497d1aecd0c81da1f79794fdeb1b96bdee358c2855db01a35ff8c7acc20` |
+| Change only the signer at 17 from J to K | Fail | 7480 | `b26ef42bb7ab89c819457a754814f89a0a28721e4ee2fdede885692644bbe290` |
+| Change that signer and drop entries 4 and 12 | Fail | 7078 | `71a88e9993e0cf149b9a268356f9f76a016c839dd8ce43fc74ae2cf0870530a4` |
+| Make both changes and take both result pairs from [Start](handoff/start.cbor) | Pass | 7219 | `b4da44bfc4eb0718cde85b2226ac7f2861d4e242e208ea0732dccb7caddd8667` |
+
+All nine pass the input check. Moving the proof changes
+the contributor from use 14 to 15. Copying it leaves one
+union row with both contributors. A's body miss at n
+remains. These bytes establish no valid proof in A.
+
+With only K in sourceSigners both tests now pass. Ignore
+wins. Keep n's header and proof questions, even though n
+is never visited. Both incoming questions at n are now
+extra. Removing them corrects the table. It leaves the
+same verdict but the wrong support until both b and a
+are recorded. This last claim still differs from Start.
+
+## 26. Which proofs support one signer?
+
+Take Review from [§21](#21-which-withdrawal-still-acts).
+Call the new program Check. Give it three indexed slots
+u, h, p in that order. Replace the instruction's operation
+by the following one. Keep parameters, imports and outputs.
+
+    ["correct",["D"],"u",["roles"],"h","p",
+     [[[["and",["param","act"],
+          ["case",["field",["row"],"sourceHeader"],["literal",[0,false]],"x",
+           ["member",["field",["local","x"],"author"],["field",["row"],"sourceSigners"]]]],
+        "suppress"],
+       [["matching",
+          ["case",["field",["field",["row"],"pair"],"targetHeader"],["literal",[0,false]],"y",
+           ["member",["field",["local","y"],"author"],["field",["field",["row"],"pair"],"targetSigners"]]]],
+        "dispute"]],
+      "ignore"]]
+
+The program has 632 octets and pin
+`95d6ea4f50577bf4b4a5b437ac10b6d3f0437cf0f8e32b0eb706f7e0e28c51fa`.
+Use the same direct supply, arguments, time, selections
+and issuer as §21, except give roles just s. Let aa be
+a second component with the same source, boundary and
+cutoffs as z. Use u = (z), h = (aa,z), p = (z,aa).
+Take the s Pointers of 2020. In z the response at A
+names B at position 1, the one at B names C at position
+5 and the one at C is empty.
+
+Give A, B and C one digit each, in that order. At each Ref supply body
+and proof answers from **both** components. A digit of
+4 or more gives aa the Header. At B alone z also has
+that same Header when present. Every other body answer
+is empty. Use the Ref in question, author K, generation
+2, profile preview.1 and no times. Use K and J of
+[the proof cases](proofs.md). The remainder modulo four
+gives the proof rows below. A number names the single
+octet of the Bytes contents in hex. Use media
+application/cbor, the current Ref and the indicated
+signer. Attach the request key to every response row.
+
+| Remainder | z | aa |
+|---:|---|---|
+| 0 | empty | empty |
+| 1 | empty | 01 J |
+| 2 | 00 K | empty |
+| 3 | 00 K, 01 J | 00 K, 02 K |
+
+Use **777** and act true. Supply all fifteen entries.
+Both pairs give true,true with the single member a hit.
+Suppress wins twice. As in true 2020 A survives. In
+execution order the table positions are
+
+    9   1 7   13 4   0 6   12 3
+    10  2 8   14 5
+    11
+
+Number reads within this correction in first field order,
+sourceHeader, sourceSigners, targetHeader, targetSigners.
+The two pairs use reads 0,1,2,3 then 4,5,0,1. Use 9 asks
+incoming at B even though both fields about B are already
+known. Use 14 is the leaf miss. Read 1 has union rows
+00,01,02 in that order. Its signer sequence before taking
+the Set is K,J,K. The signer Set has J then K. Its element
+0 comes from union row 1, element 1 from rows 0 and 2.
+Union row 0 has contributors (use 3,row 0) and (4,0),
+row 1 has (3,1) and row 2 has (4,1). Both pairs lead
+to these same positions.
+
+| Standalone value | Octets | SHA-256 |
+|---|---:|---|
+| Read 1 response union | 457 | `a04280b02da3f11831be1d3d500b7a62924c01188067cebf027d38bcbaef3e00` |
+| Its signer Set | 101 | `7dc3dd99731783aa813f9650c7a7478163c98089859b053b14136c5012ba5b37` |
+| Resolved pair B → A | 645 | `3f31678783a6f0d23d6396538ae453b4ad78141247ce3d163b2f55371a20b6f8` |
+
+Drop one entry at a time, retaining the results. All
+five claims pass the input check and fail the calculation.
+
+| Drop | First absent use | Octets | SHA-256 |
+|---:|---:|---:|---|
+| 13 | 3 | 5119 | `843edb9c74880697ad046abab921e93612edce52310656f76d2d1d708d0185f0` |
+| 4 | 4 | 5118 | `d8d5eca73de333f15c543a8b5999b4785da4195fbc9dd861fbb67b9bcac5deb1` |
+| 0 | 5 | 5200 | `68736a5aa4137a39314038317212bf77d8667b2e706812a56f9bb98b7658e6bb` |
+| 6 | 6 | 5322 | `5d6ca6757dddfe35e34afe1428ef0db40708050c577b1e00a294c536a686d42a` |
+| 11 | 14 | 5320 | `a6ba2f085360a81b4e72b57dd81185fc5c44e20c2cad8dc2cdc4ab8d7a1f70df` |
+
+## 27. Which tables ask too much?
+
+Vary act false then true. For each take the three
+[§26 digits](#26-which-proofs-support-one-signer) in
+order 000 through 777 in base eight, C varying fastest.
+Always supply the full fifteen entries, even for a target
+never visited. Compute the three claimed relations from
+just the reached pairs. Record survivors as the sole
+output and causes and decisions as candidates, as in §21.
+
+Only 6 and 7 have both a Header and its author's key
+in the signer Set. A pair suppresses if act and the
+source passes that test. Otherwise it disputes if the
+target passes. Otherwise ignore it. Only admitting both
+edges uses all fifteen entries. Stopping at A leaves six
+extra entries, including incoming at B. Stopping at B
+leaves just incoming at C.
+
+| act | Stop at A | Stop at B | Visit C and pass |
+|---|---:|---:|---:|
+| false | 384 | 96 | 32 |
+| true | 288 | 72 | 152 |
+
+All pass the prerequisites. Among the 184 successes
+there are 32 dispute then dispute, 96 suppress then
+dispute, 32 suppress then suppress and 24 dispute then
+suppress. A survives 88 times. Count 1,164 complete
+misses and 1,988 component rows across the successes.
+Concatenate in enumeration order with no separator.
+
+| Items | Octets | SHA-256 |
+|---|---:|---|
+| All 1,024 | 4306632 | `309f1b0aefdd95d52b7023cac947793aad9bfc092794f068b5053c23700c1015` |
+| Passing 184 | 850772 | `aa7daa40937c7819403280e1f26da0d5e0e4b35dd10c2c530a7d9ec292762a3b` |
+
+| act and digits | Calculation | Octets | SHA-256 |
+|---|---|---:|---|
+| false 777 | Pass | 5547 | `6f9de48a2af05280521bc6de9f43704a47990c556ab923a365745218f3889ef8` |
+| true 777 | Pass | 5515 | `ecbb7563d0696f7e837342ffb8db7ac3fd7f304c10780017f826b55b50ac0f35` |
+| true 070 | Pass | 4271 | `976bbeff490ec723135100f698a7deb05e6b4d937c394696a1d9db4f03bd04c8` |
+| true 007 | Fail | 3963 | `3fb408e8a23995eef5c90cc154217ca2a073c5af058cb73fdaaeb6d2f30f2b94` |
+| true 007 with only the nine used entries | Pass | 2155 | `2142e839a22145f3b4855d0d8b283dd6a0d381adea5f3316fc4245d2c0594851` |
+| true 700 with only the fourteen used entries | Pass | 3917 | `4df0bb06ee915a0d0f97d98456f218d8fc3639a7889a7b79a65a0246ddb5ef2e` |
+
+In true 007 the ignored B → A still needs all eight
+component uses across the four reads. In true 700 B disputes
+A. C → B is ignored. C's body and proof misses still
+supply that judgment. No incoming question at C follows.
