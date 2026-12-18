@@ -664,3 +664,199 @@ revisions, premises and all 21 q. In particular replacing
 request 4’s pin with 12’s leaves the source and revision
 of request 4 intact. None of the edits can verify against
 the original expected Replay digest.
+
+## 14. Who vouched for the archive answer?
+
+In §§14–16 check just the [coverage](../../spec/alg2/06-receipts.md#4-checking-portable-evidence)
+of the entries a report lists. Identify each Replay by its
+own expected digest and match the authorized question as
+in §§12–13. Compare each recorded issuer set and every
+pin with the recipient’s independent choices. Use only
+the authentications in the evaluation. Each must be a
+valid author proof of a required observation or receipt.
+Keep even a second proof of the same body. Check agreement
+within each question and inventory qualification across
+questions. A strict entry needs a complete disposition.
+Leave actual demand, strictness, rows and results for
+[repetition](../../spec/alg2/15-replay.md#4-what-a-recipient-checks).
+A passing case here can still fail repetition.
+
+Use One at Withdraw from §11. For A alone change trust
+from (T,01) to (T,02), with T the ASCII octet and the
+choices in hex. T now accepts J and K for A’s incoming
+negates question at n, K alone for all other questions.
+The resulting invocation occupies 461 octets at
+`02f69d02f146f4c7e721ae0f3a17edf62863cefb159b2a83bfbeeb8c0b96a18d`.
+Keep the four revisions, context and original Basis.
+Use the new invocation digest in the evaluation.
+Update both addresses in Replay as needed throughout.
+
+First keep just request 4, now at position 0. It is
+the only entry left in the evaluation. Use the bodies
+and letters of [receipts §§5–6](receipts.md#5-did-the-archive-report-zero-rows).
+Use the deterministic author proofs under the public
+test keys. For each claim include exactly the proofs
+of both named observations and every listed receipt.
+Use the observer who authored each observation, including
+K for Self. Order the triples by issuer J then K.
+
+Enumerate claims from slowest to fastest changing choice.
+
+1. For K use P, T, S2, Both, Self in order. Here T names
+   the observation listing W.
+2. For J use SJ, PJ, TJ, UJ, VJ in order.
+3. Set strict false, then true.
+
+For each claim independently try all 25 recipient choices
+in the order of the first two lists. Make every body
+available by Ref. Only matching pins can pass. Here is
+the result with those pins. A dash means neither strict
+choice passes. C passes both. U passes only false.
+
+| K / J | SJ | PJ | TJ | UJ | VJ |
+|---|---|---|---|---|---|
+| P | C | C | — | — | — |
+| T | U | — | U | — | — |
+| S2 | — | C | U | C | C |
+| Both | — | — | — | — | — |
+| Self | C | C | — | — | — |
+
+For C the disposition is complete with qualification 1
+and digest D except in S2,UJ (qualification 2) and
+S2,VJ (32 zero octets instead of D). U is unavailable
+with qualification 1 and no digest. Both lists two
+contradictory receipts. S2 and SJ together establish
+silence for both issuers. Neither situation supports a
+decision. In all, 1,200 comparisons differ in the pins.
+Of the remaining 50, 30 lack agreement or a speaker,
+three require rows despite unavailability and 17 pass.
+The passing evaluations contain 56 proofs in total.
+
+Concatenate items in claim order without framing or
+separators. Take each claim once before varying the
+recipient. For decisions concatenate one octet per
+comparison, 01 for a pass and 00 otherwise.
+
+| Contents | Octets | SHA-256 |
+|---|---:|---|
+| All 50 evaluations | 106610 | `7e4e00ead23ea11b55d0ca96024ed720a590c90df884a0662e5a76614ef910d4` |
+| All 50 Replays | 4900 | `53e0e991013b2f0f591aa6b609c21432d3e4d992fe65a8294211595bf95ba360` |
+| Passing evaluations | 34794 | `44a5fd4eafb69c0be23b7e0510cb888fc331465ae7579a13816c01b44395779b` |
+| Passing Replays | 1666 | `9fc8db85c046cc3654d91bc860aaf4c47efcec73dd968dd597565c7b19ec8bec` |
+| Decisions | 1250 | `74df8e29cbd4932e66800f34398b363322e4fd57883268d8c234d0c19a64366a` |
+
+Restore the other 20 entries with their original proofs
+and pins around the changed entry at position 4. Keep
+the changed invocation. In each row use matching pins.
+
+| K, J, strict | Evaluation octets | Evaluation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| S2, UJ, true | 12128 | `45bee5bbc4d93d1d5c8cd3c1fd5eb8b2054e5b4df16960700d9607c3adc63bb2` | `cb72ed6f65fc1db0589347c091885968c61c0b1b2613efb63461231abcc65f36` |
+| S2, VJ, true | 12128 | `de6ce0eda862a2295807d7d95acb81ecf9ea138667c7268cce88a8795fa156f3` | `eff5bbd832abebf632b8e69be2f9f3466b84d118cf02b96a70160f498df0db99` |
+| T, TJ, false | 12297 | `b4c938741ded8a5b50682f520811fb925425cd11b7f9c4f94b72c71adbe0f8b6` | `1642209a8dfb8c080ea083ad662fd4d51fb493148c487f724d1548d981def0a7` |
+
+The first now fails. The other archive questions establish
+qualification 1 for that same inventory. The second still
+passes coverage. The committed digest differs from the
+actual response digest. The last passes coverage too.
+The program needs rows from the archive at n even though this
+entry claims only a probe. Neither can verify as a run.
+
+## 15. Which copies can a recipient distinguish?
+
+Return to the four-proof case of §9 with (z, aa).
+Both entries ask the same q and both require evidence
+of J’s silence as well as K’s receipt. J’s deterministic
+co-signature on C has proof digest
+`4a68cfe500866a557949335bd67257acde687f706394074d63b988cc60d304eb`.
+It establishes no authorship of C.
+
+For masks 0 through 63 set authentications to the
+indicated subset, with bits from low to high selecting
+Y, Z, X′, X, Y8 of §7 and the co-signature. Sort by
+complete bytes. The order with all six is co-signature,
+Y, Y8, Z, X′, X. Update the evaluation address in Replay.
+For each claim vary the available bodies by a second mask
+0 through 7, low bit first for K’s observation of J’s
+silence, then O, then C. Use the same local holdings for
+both entries. Require both independent rosters.
+
+Only proof masks 7, 11 and 15 with body mask 7 pass.
+Y8 inside the report defeats the check even alongside Y.
+A valid co-signature inside it also defeats the check.
+Either beside the report is irrelevant. Neither X nor X′
+alongside the report can supply a missing authentication.
+A missing silent observation fails even if both proofs
+of C verify. Use the concatenation rules of §14.
+
+| Contents | Octets | SHA-256 |
+|---|---:|---|
+| All 64 evaluations | 71488 | `34cf7a720420b13ac4cbefd4469e9f2d994f56eb4e47176f1fabdb38a09360e4` |
+| All 64 Replays | 6272 | `b56d908196f25571776d47d8910fd58d2907bda7b399a360c15201f2129ccf6f` |
+| Passing evaluations | 3520 | `3865b6ea0a752c011eb04ee26fd170f98951077e21df0cf44d1c3774a27fabc4` |
+| Passing Replays | 294 | `c3fb56785c8da56c7a50b323984e230e30cc2acde2db313c46f12961728848a8` |
+| Decisions | 512 | `1970ea1996f3cdfb3c94d868220c82f345dcd9fdbf051a57c9eb37f035638503` |
+
+At mask 15 each entry leads to proof 1 of the silent
+observation, proof 0 of O and proofs 2 and 3 of C.
+There are six body appearances and three distinct bodies.
+Each proof leads back to both entries. Those links express
+what the proof supports. They cannot tell which delivery
+of §9 occurred.
+
+Change only z’s trust to (54,08) in hex. Under that
+choice the recipient accepts only K observed by J at O.
+Keep both issuers for aa. Remove the triple for J at z,
+retain all four proofs and update the invocation and
+evaluation addresses. Keep the Basis address to isolate
+this check. Both q are unchanged.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Invocation | 160 | `00b9bd17c525716d4ba51cbe373f8e030e3e1a2db06293a178bcc186d5d1b5b1` |
+| Evaluation | 1183 | `30d95609652b93a3c10984511bfb09d8a536f9614bb176e722373e4b21bf1ebc` |
+| Replay | 98 | `1a50513561f86e946b81ca6bbf98da00e50a27b3dead9c134f4e43f31869d8ee` |
+
+This passes with five body appearances. Proof 1 now
+supports only aa. K is issuer position 1 at aa and 0
+at z. Both receipt proofs still support both entries.
+Applying either roster to both names fails. So does
+exchanging the two rosters. Repetition would expose
+the unchanged Basis.
+
+## 16. Does the receipt still have an author?
+
+Return to the original 21 questions and independent
+[handoff pins](handoff.md#4-what-must-travel). Use the
+coverage bodies alone from the withdrawal file, without
+the row bodies. For each entry in evaluation order take
+the four positions of §11 in column order after Request,
+each as a single octet. For request 4 these are decimal
+21, 14, 44, 40. For 12 they are 24, 13, 47, 22.
+The 84 octets concatenate at
+`76489d78c275fe53d790c22a491751756fa1e101e099a1ae24f507ef6d6f1d83`.
+All 21 commitments pass, including eight to empty sets.
+The same coverage suffices for Two with its own inputs.
+
+Add the [second proof of the archive receipt](receipts.md#two-proofs-of-one-receipt)
+to the evaluation and update Replay. Separately, remove
+authentication 40 from the original and update Replay.
+
+| Edit | Evaluation octets | Evaluation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| Add | 12025 | `09be12963f52707a960947d7828d2cdb286a3ad022d6905c01876ef246d547d3` | `d1db679e9b6ded5bdc9cc4299948225d5220fc048f08be6fe2d8c43b7c9f5eb2` |
+| Remove | 11687 | `723dd7175632a4f8a636a6a6d309ebd58c7d519bdf6eb20f869a5b3dc9bd9f2c` | `8ac095f04664060fa9dc44eb72915d18f6529dd315a21c01e91087e9e286e7e3` |
+
+The addition passes. Both positions 40 and 41 support
+member 44. The removal fails even if the second proof is
+available separately. Withholding member 44 itself defeats
+both positive cases.
+
+Try the §5 edits under their new addresses. A changed
+publication premise already lost the match in §13.
+Giving 4 the pin of 12 fails the independent pin check.
+Removing proof 14 leaves the archive observation without
+authentication. The added publication proof is valid
+in its own role but extraneous here. All three fail.
+The edit confined to the Basis still passes coverage.
+A later check must compare that Basis with what ran.

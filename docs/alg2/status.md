@@ -8357,3 +8357,36 @@ proofs by body and account for both appearances and distinct
 proofs. Later repetition must establish which entries were
 needed. Use a fresh authorization and share its binding
 within that invocation only.
+
+## 4.19 · Who vouched for each recorded answer? · proposed
+
+[Check signed coverage](4-19-replay-coverage.md) on the
+recipient’s matched description. Compare the independently
+chosen issuers and pins, authenticate each required body
+and account for every proof. The archive can change its
+reported inventory even when its answer digest stays put.
+Conversely the archive can sign a different answer digest
+without changing its reported inventory. A reader can
+check both statements without seeing a single result row.
+
+- Astra built [Replay §§14–16](../../vectors/alg2/replay.md#14-who-vouched-for-the-archive-answer)
+  in private scratch with a separate Python codec and
+  the public test keys. It reproduced the receipt and
+  observation addresses of receipts §§5–6, verified
+  the 42 withdrawal signatures and both alternative
+  receipt proofs, and supplied all 26 new digests.
+  The grids give 17 passes among 1,250 pin comparisons
+  and three among 512 choices of proofs and bodies.
+- After deriving the expectations Astra exercised 569
+  cases with the 4.16 reader and 3.20 comparison from
+  a private export of `790041c1` on Node 24.0.0 and
+  24.14.0. One experiment offered all proofs for each Ref
+  and compared the accepted set. Another supplied just
+  the first at each lookup and checked the remaining
+  proofs against the established bodies. Both agreed
+  with the model on all 569, including 25 positives.
+  At §15 masks 15 and 7 the second used 12 candidates
+  and 2,702 comparison octets. These experiments assumed
+  matching pins and checked the components separately.
+  They did not implement the proposed entry or check
+  the independent roster comparison.
