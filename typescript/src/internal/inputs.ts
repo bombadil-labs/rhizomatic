@@ -17,8 +17,10 @@ import {
   basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, isBasis, type BasisItem,
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
+import { requireCalculationKey } from "./calculation-key.ts";
 
-// Only this module opens the checked bodies of a graph (./program.ts, graphBodies).
+// Only this module opens the checked bodies of a graph (./program.ts, graphBodies); it hands them
+// on with a description to the Basis calculation alone (inputsStateFor, ./calculation.ts).
 const inputsKey = Symbol("basis inputs");
 export function requireInputsKey(key: unknown): void {
   if (key !== inputsKey) throw new TypeError("only the Basis input check reads a graph's checked bodies");
@@ -276,6 +278,8 @@ interface InstanceState {
 interface InputsState {
   readonly basis: BasisItem;
   readonly graph: ProgramGraph;
+  /** The graph's checked bodies, opened once by this check; only the calculation reads them. */
+  readonly bodies: readonly CheckedBody[];
   readonly publications: readonly number[];
   readonly outputs: readonly number[];
   readonly candidates: readonly number[];
@@ -710,7 +714,7 @@ function recover(
 
   for (const inst of instances) Object.freeze(inst);
   return Object.freeze({
-    basis, graph,
+    basis, graph, bodies,
     publications: Object.freeze(publications),
     outputs: Object.freeze(outputs),
     candidates: Object.freeze(candidates),
@@ -734,6 +738,16 @@ function position(i: unknown, length: number): number {
   return i;
 }
 const copy = (b: Uint8Array) => new Uint8Array(b);
+
+/**
+ * The sealed state of a description and its checked bodies, for the Basis calculation alone
+ * (docs/alg2/4-12-calculation.md). A forged or proxied handle throws TypeError.
+ */
+export function inputsStateFor(key: unknown, x: unknown): InputsState {
+  requireCalculationKey(key);
+  return stateOf(x);
+}
+export type { InputsState, InstanceState as InputsInstanceState, SlotState as InputsSlotState, ComponentState as InputsComponentState };
 
 export function isBasisInputs(x: unknown): x is BasisInputs {
   return openInputs(x) !== null;
