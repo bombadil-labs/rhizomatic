@@ -1,5 +1,6 @@
 // Preflight and exact question lookup for a fixed sequence of already authorized operations.
 // Only ./decisions.ts can turn the resulting inputs into checked handles.
+import { MAX_USE_OCTETS, DEFAULT_SEQUENCE_LIMITS } from "./limits.ts";
 import {
   bindKeys, isIndexName, PrefixBudget, prefixOctets, RequestWork,
   type ColumnPrefix, type IndexName, type KeyBinding, type Request,
@@ -12,7 +13,7 @@ import type { Coverage, Failure, IndividualResponse, Position } from "./decision
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork, type Supplied } from "./response.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import { LIMITS, type Limits } from "./totals.ts";
+import type { Limits } from "./totals.ts";
 
 /** The local ceilings of one sequence, inclusive. A private execution policy, not a wire rule. */
 export const MAX_STEPS = 16;
@@ -22,7 +23,7 @@ export const MAX_SLOT_ENTRIES = 1_024;
 /** Logical uses summed over steps: each step's key count times its slot width. */
 export const MAX_USES = 1_024;
 /** Octets of every logical q, repeats included. */
-export const MAX_USE_OCTETS = 16_777_216;
+export { MAX_USE_OCTETS };
 
 /** One operation of the sequence: its mode, access, index, checked key Set and slot of column positions. */
 export interface SequenceStep {
@@ -46,7 +47,7 @@ export interface SequenceLimits {
   readonly widths?: number;
 }
 
-export const DEFAULT_SEQUENCE_LIMITS: SequenceLimits = Object.freeze({ joint: LIMITS, useOctets: MAX_USE_OCTETS });
+export { DEFAULT_SEQUENCE_LIMITS };
 
 export interface Plan {
   readonly mode: "probe" | "strict";

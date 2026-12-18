@@ -20,10 +20,15 @@ import { DiscoverWork } from "./internal/discover-work.ts";
 import { StrictWork } from "./internal/strict.ts";
 import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
 import { ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "./restricted.ts";
+import {
+  MAX_NODES, MAX_TYPE_LEVELS, MAX_ITEM_OCTETS, MAX_RESULT_FIELDS,
+  MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS,
+} from "./internal/limits.ts";
+import { requireCalculationKey } from "./internal/calculation.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
-export const MAX_TYPE_LEVELS = 128;
-export const MAX_NODES = 65_536;
+export { MAX_TYPE_LEVELS };
+export { MAX_NODES };
 /** Each numerator by opposite denominator width product of one Number comparison. */
 export const MAX_COMPARISON_WIDTH = 1_048_576;
 
@@ -992,7 +997,7 @@ function showScalar(k: number, p: P, copy: CopyBytes): Target {
  * The local ceiling on one input or output item, standalone or pair, inclusive. A private
  * execution policy of this witness, not a wire rule. Above it the operation throws ExecutionLimit.
  */
-export const MAX_ITEM_OCTETS = 16_777_216;
+export { MAX_ITEM_OCTETS };
 
 export type ValueDecodeRefusal = "invalid-encoding" | "unsupported" | "invalid-value" | "type-mismatch";
 export type PairDecodeRefusal = "invalid-encoding" | "invalid-value" | "type-mismatch";
@@ -1712,7 +1717,7 @@ function readInt(b: Build, c: Cursor): Int {
 // private checked representation. Neither builds a Value from host records: the reader builds
 // each field from received bytes it has checked, the writer takes checked Values only.
 
-export const MAX_RESULT_FIELDS = 64;
+export { MAX_RESULT_FIELDS };
 
 /** One field of a result record: an exact label and a checked relation. */
 export interface RecordField {
@@ -3333,6 +3338,7 @@ function runProgramExpression(
   bindings: readonly Binding[],
   meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
+  sparse = false,
 ): RunExpressionResult {
   const { root, row: rowTy, decls } = openExpression(expression);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
@@ -3343,7 +3349,7 @@ function runProgramExpression(
   if (supplied === undefined) return refused;
   if ((rowTy === undefined) !== (current === undefined)) return refused;
   if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
-  const params = placeBindings(vm, meter, decls, supplied);
+  const params = placeBindings(vm, meter, decls, supplied, undefined, sparse ? [root] : undefined);
   if (params === undefined) return refused;
   // A standalone expression has no step or component allowance, only its own arithmetic allowance.
   const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(program) };
@@ -3380,24 +3386,45 @@ function readBindings(bindings: unknown, decls: Declarations): readonly Supplied
 }
 
 /** Each supplied binding by declaration position, every one checked against its whole declared
- * type, or undefined for an unknown, duplicate, mistyped or missing binding. */
+ * type, or undefined for an unknown, duplicate, mistyped or missing binding. With `reads` (only
+ * the sparse root of a Basis calculation, docs/alg2/4-12-calculation.md) a declaration may stay
+ * unbound, but only when no node of `reads` refers to it; its position then stays a hole. */
 function placeBindings(
   vm: ValueWork,
   xm: ExpressionWork,
   decls: Declarations,
   supplied: readonly Supplied[],
   values?: Value[],
+  reads?: readonly Node[],
 ): readonly P[] | undefined {
   const params: (P | undefined)[] = new Array(decls.names.length).fill(undefined);
+  const placed = new Uint8Array(decls.names.length);
   for (const s of supplied) {
     const at = findName(vm, decls.names, s.name, xm);
-    if (at < 0 || params[at] !== undefined) return undefined;
+    if (at < 0 || placed[at] === 1) return undefined;
     if (!typeEqual(vm, decls.types[at]!, s.type)) return undefined;
     params[at] = s.payload;
+    placed[at] = 1;
     if (values !== undefined) values[at] = s.value;
   }
-  if (supplied.length !== decls.names.length) return undefined;
+  if (supplied.length === decls.names.length) return params as readonly P[];
+  if (reads === undefined) return undefined;
+  // Every parameter reference of the item, wherever it sits, must be bound.
+  const stack: Node[] = [...reads];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    ExpressionWork.lookup(xm);
+    if (n.op === X_PARAM && placed[n.at] !== 1) return undefined;
+    for (const k of n.kids) stack.push(k);
+  }
   return params as readonly P[];
+}
+
+/** The bound entries of a run in name order, skipping a declaration a sparse binding left unbound. */
+function presentBindings(names: readonly string[], values: readonly Value[]): [string, Value][] {
+  const out: [string, Value][] = [];
+  for (let i = 0; i < names.length; i += 1) if (Object.hasOwn(values, i)) out.push([names[i]!, values[i]!]);
+  return out;
 }
 
 /**
@@ -3407,7 +3434,7 @@ function placeBindings(
  * call draws on it, across nested expressions, rows, both sides of a keyed operation and every
  * root of values. A separate call starts afresh, even on the same meter.
  */
-export const MAX_ARITHMETIC_UNITS = 1_048_576;
+export { MAX_ARITHMETIC_UNITS };
 /** The same allowance under its 3.12 name. Products share it with the other three tags. */
 export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
@@ -3452,6 +3479,50 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
       return (rule: BoundRule) => endpointSession(openBound(rule), rule, shared);
     },
   };
+}
+
+/**
+ * The evaluator of one Basis calculation (docs/alg2/4-12-calculation.md): programEvaluator's one
+ * shared budget of executed occurrences and result nodes, plus `sparse` entries for the root of
+ * a calculation, whose value parameters absent from the Basis stay unbound. A sparse entry checks
+ * every supplied binding exactly as the ordinary one does (unknown, duplicate or mistyped entries
+ * refuse invalid-binding) and refuses unless every parameter reference of the checked item, in
+ * every arm, is bound: nothing is filled in, and a run's bindings() lists only what was bound.
+ * Only the calculation holds the key.
+ */
+export function calculationEvaluator(key: unknown, meter: ExpressionWork, limit: number, nodeLimit: number) {
+  requireCalculationKey(key);
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
+  if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
+  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit };
+  return {
+    get remaining() { return budget.remaining; },
+    get nodes() { return budget.nodes; },
+    argument: (x: CheckedExpression, bindings: readonly Binding[], sparse: boolean) =>
+      runProgramExpression(x, undefined, bindings, meter, budget, sparse),
+    operation: (op: CheckedOperation, bindings: readonly Binding[], sparse: boolean) =>
+      runProgramOperation(op, bindings, meter, budget, sparse),
+    values: (v: CheckedValues, bindings: readonly Binding[], sparse: boolean) =>
+      runProgramValues(v, bindings, meter, budget, sparse),
+    summary: (s: CheckedSummary, bindings: readonly Binding[], sparse: boolean) =>
+      runProgramSummary(s, bindings, meter, budget, sparse),
+  };
+}
+
+/**
+ * The octets of the embedded [type, payload] pair of a checked value (05 §1), measured without
+ * writing: the pair head, the type and the payload. Crossing `limit` throws ExecutionLimit as soon
+ * as the running size passes it, before the rest of the value is walked. A forged value throws
+ * TypeError.
+ */
+export function pairOctets(value: Value, limit: number): number {
+  const { type, payload } = open(value);
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid octet limit");
+  const sizer = new Sizer(0, limit, "a key pair");
+  sizer.add(1);
+  sizer.type(type);
+  sizer.payload(type, payload);
+  return sizer.total;
 }
 
 /**
@@ -3783,9 +3854,9 @@ function elapsed(env: Env, x: Int, y: Int): Num {
 // Positions are zero-based in the retained ordered sets.
 
 /** Executed expression occurrences across all rows of one operation run, inclusive. */
-export const MAX_OPERATION_STEPS = 1_048_576;
+export { MAX_OPERATION_STEPS };
 /** Value components visited in comparisons across one operation run, inclusive. */
-export const MAX_OPERATION_COMPONENTS = 1_048_576;
+export { MAX_OPERATION_COMPONENTS };
 
 export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand";
 /** What one expand opens: the constructor of the type its expression returns. */
@@ -4397,7 +4468,7 @@ export class OperationRun {
   /** Every bound argument in name order, in a fresh array. */
   bindings(): [string, Value][] {
     const { op, values } = this.#ran;
-    return values.map((v, i) => [op.decls.names[i]!, v]);
+    return presentBindings(op.decls.names, values);
   }
   /** The input row at a zero-based position of the bound (left) operand. */
   inputRow(position: number): Value {
@@ -4557,6 +4628,7 @@ function runProgramOperation(
   bindings: readonly Binding[],
   meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
+  sparse = false,
 ): RunOperationResult {
   const op = openOperation(operation);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
@@ -4565,7 +4637,8 @@ function runProgramOperation(
   const supplied = readBindings(bindings, op.decls);
   if (supplied === undefined) return refused;
   const values: Value[] = new Array(op.decls.names.length);
-  const params = placeBindings(vm, meter, op.decls, supplied, values);
+  const reads = !sparse ? undefined : op.right === undefined ? [op.root] : [op.root, op.right.root];
+  const params = placeBindings(vm, meter, op.decls, supplied, values, reads);
   if (params === undefined) return refused;
   const input = params[op.at] as readonly P[];
   // Only join and expand of a program draw on the run's shared result allowance.
@@ -5264,7 +5337,7 @@ export class ValuesRun {
   /** Every bound argument in name order, in a fresh array. */
   bindings(): [string, Value][] {
     const { vals, bound } = this.#ran;
-    return bound.map((v, i) => [vals.decls.names[i]!, v]);
+    return presentBindings(vals.decls.names, bound);
   }
   /** The result row at a zero-based position of the result. */
   resultRow(position: number): Value {
@@ -5306,6 +5379,7 @@ function runProgramValues(
   bindings: readonly Binding[],
   meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
+  sparse = false,
 ): RunValuesResult {
   const vals = openValues(values);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
@@ -5314,7 +5388,7 @@ function runProgramValues(
   const supplied = readBindings(bindings, vals.decls);
   if (supplied === undefined) return refused;
   const bound: Value[] = new Array(vals.decls.names.length);
-  const params = placeBindings(vm, meter, vals.decls, supplied, bound);
+  const params = placeBindings(vm, meter, vals.decls, supplied, bound, sparse ? vals.roots : undefined);
   if (params === undefined) return refused;
   resultLimit(typeNodes(vals.result) + 1);
   const budget = freshBudget(program);
@@ -5809,7 +5883,7 @@ export class SummaryRun {
   /** Every bound argument in name order, in a fresh array. */
   bindings(): [string, Value][] {
     const { summ, bound } = this.#ran;
-    return bound.map((v, i) => [summ.decls.names[i]!, v]);
+    return presentBindings(summ.decls.names, bound);
   }
   /** The reducer names in declaration order, in a fresh array. */
   reducers(): string[] { return [...this.#ran.summ.reducers]; }
@@ -5944,6 +6018,7 @@ function runProgramSummary(
   bindings: readonly Binding[],
   meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
+  sparse = false,
 ): RunSummaryResult {
   const summ = openSummary(summary);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
@@ -5952,7 +6027,9 @@ function runProgramSummary(
   const supplied = readBindings(bindings, summ.decls);
   if (supplied === undefined) return refused;
   const bound: Value[] = new Array(summ.decls.names.length);
-  const params = placeBindings(vm, meter, summ.decls, supplied, bound);
+  const reads: Node[] | undefined = sparse ? [summ.root] : undefined;
+  if (reads !== undefined) for (const t of summ.terms) if (t !== undefined) reads.push(t);
+  const params = placeBindings(vm, meter, summ.decls, supplied, bound, reads);
   if (params === undefined) return refused;
   const domainTy = summ.decls.types[summ.domainAt]!;
   const domain = params[summ.domainAt] as readonly P[];
@@ -7789,11 +7866,7 @@ export interface RuleLimits {
   readonly components: number;
   readonly units: number;
 }
-export const RULE_LIMITS: RuleLimits = Object.freeze({
-  steps: MAX_OPERATION_STEPS,
-  components: MAX_OPERATION_COMPONENTS,
-  units: MAX_ARITHMETIC_UNITS,
-});
+export { RULE_LIMITS };
 
 function ruleBudget(limits: unknown): RunBudget {
   if (typeof limits !== "object" || limits === null) throw new TypeError("the limits must be RuleLimits");

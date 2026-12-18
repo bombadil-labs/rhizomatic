@@ -9,6 +9,7 @@
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { equal, ExecutionLimit, framed, Reader, Work } from "../restricted.ts";
+import { INVOCATION_LIMITS } from "./limits.ts";
 import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -38,19 +39,7 @@ export interface InvocationLimits {
   readonly cutoffs: number;
 }
 
-export const INVOCATION_LIMITS: InvocationLimits = Object.freeze({
-  octets: 16_777_216,
-  arguments: 64,
-  argumentNodes: 262_144,
-  selections: 64,
-  publications: 1_024,
-  slots: 64,
-  components: 1_024,
-  restrictions: 1_024,
-  pathOrdinals: 16_384,
-  retained: 16_384,
-  cutoffs: 65_536,
-});
+export { INVOCATION_LIMITS };
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredInvocation(limits: unknown): InvocationLimits {
