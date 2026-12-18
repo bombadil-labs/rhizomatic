@@ -8161,3 +8161,43 @@ well below the reader’s 65,536 distinct proofs. That
 earlier ceiling also counts bodies. A larger reader
 allowance cannot expand what the producer accepts.
 Separate offline verification and carriage can follow.
+
+## 4.17 · What must the original reader keep? · proposed
+
+[Retain the inputs of one authorized success](4-17-retain-replay.md)
+under [15 §§1–3](../../spec/alg2/15-replay.md). The 4.10
+permutation already connects each table entry to the run.
+Keep those decisions and a local index of which accepted
+proofs they contributed. Use 4.16 to check the two new items.
+Leave verifying the original report and transporting its
+members separate.
+
+- Astra assembled [§§8–11](../../vectors/alg2/replay.md#8-which-proof-can-the-sender-leave-out)
+  with a separate Python codec. The fixed alternate signature
+  comes from the public receipt fixture used in 4.16. Both
+  signatures verified for C. A deterministic signature by
+  the test key K covers the new observation of J’s silence.
+  Two names can share q and still require separate evidence.
+  Six appearances can yield four distinct proofs. Which
+  route supplied which copy is useful locally and absent
+  from the portable equality test.
+- The Relay model reproduced the earlier 1,600-root and
+  800-Basis concatenations before varying revision and
+  premise at Replay. The 400 successful questions now yield
+  1,600 evaluations but only 95 Bases. The call stays idle
+  in 160 successes and C still needs its revision.
+- Astra followed the withdrawal file’s 21 pins through
+  their signed bodies, matched each receipt to q and its
+  response digest and located the 16 supporting body
+  appearances. The archive receipt at file position 44 has
+  proof 40. The mapper’s at 47 has proof 22. Two can use
+  the same coverage. Its reader chooses the fork directly
+  and drops One’s publication proof from the premises.
+- In a private export on Node 24.0.0 and 24.14.0 the
+  landed readers accepted all four items for every one
+  of the 1,636 modeled successes of §§9–10. The Basis
+  calculations passed. The 4.10 entry agreed with the
+  two-name cases on all 64 outcomes and the 36-Basis
+  concatenation. The actual invocation, evaluation and
+  Replay proposed for Two at Withdraw also decoded.
+  These checks use no new producer.

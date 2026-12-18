@@ -3,8 +3,8 @@
 Astra assembled these examples by hand under [chapter 15](../../spec/alg2/15-replay.md).
 Each hex block is a complete item. Ignore whitespace. Every digest uses SHA-256.
 The test caller directly authorizes the exact programs, bindings and flows below.
-Use the empty context record in both runs. No publication is selected. Both
-request Replay, history, batch false, their sole output and no candidates.
+For §§1–2 use the empty context record and no selected publication. Both
+runs request Replay, history, batch false, their sole output and no candidates.
 
 ## 1. No sources
 
@@ -319,3 +319,200 @@ without separators.
 |---|---:|---:|---|
 | All | 3888 | 2127060 | `ba11595a06539810a21fef7fde0d84d753a7505e84afb7294d65ee5ed29feaae` |
 | Decoded | 180 | 97998 | `d0e7f8489f6b3fc436f5e5ec2d1831a07590a8d68e9574aff03e264446633a81` |
+
+## 8. Which proof can the sender leave out?
+
+Sections 8–11 start from authorized runs. Request Replay.
+Use zero-based positions and SHA-256 throughout. Reproduce
+the exact invocation, Basis, evaluation and Replay of every
+success. When concatenating, keep repeats in enumeration
+order without heads or separators. A semantic refusal
+contributes no item.
+
+In [§2](#2-one-covered-read), call the proof of O **Y**
+and the proof of C **X**. Keep Y. A second valid proof
+**X′** has the same signer K and Ref of C as X.
+Replace only the 64 signature octets by
+
+```text
+93c9449be4e3975f799a691f11d3bdab8ac6348ba2afbdfb9310fdb6b32ebdd7
+14741be5b3a1b60c5b676a70cb3baffed12727495c5836b631ff027e5dcaf606
+```
+
+Use this fixed public test fixture. Verify it under
+[chapter 03](../../spec/alg2/03-proofs.md) on K’s exact
+message for C. Its 167 octets have digest
+`1ce100ecc22f6eee9896c07ec5df4957d13f08184790bbc13f529a2f25dd916c`.
+X′ sorts before X. The Basis stays at 462 octets.
+
+| Proofs in the evaluation | Evaluation octets | Evaluation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| Y, X′ | 577 | `6ef91b0e583f3055b103592bab4a15f26229c79fbdea5a2c5fbe925bf65d2268` | `9accc06d7aa1725dcfc41aceead59b7affb62262d23d99732f4da29f76b3ac0f` |
+| Y, X′, X | 746 | `753f031b70d3de7bd11d47209624a5045b2e26c2d5efccafd192aec04dd8be5c` | `f4d5477111dfd67858458429bde4f70cb58510b8f27f8cf3b95077d4d4d16564` |
+
+Offer both to the lookup of C, in either order. Repeat
+either. Also offer J’s valid co-signature of C and a
+copy of X with its last bit flipped. Each time obtain
+the second row. With only the co-signature and the bad
+copy for C, require `incomplete` at instructions[0].
+A copy of X′ alongside an already issued §2 report
+cannot change that report.
+
+## 9. Two names for one question
+
+Return to §2. In place of L give s the union (z, aa).
+Both names have exactly L’s coordinates and trust.
+Supply separate routes. Both must answer the same q
+with H and support its row with A. The read returns
+one row with two contributors. Order both request
+tables and the revisions by aa then z. Retain two
+entries even though their q bytes agree.
+
+Vary the accepted issuers together for both names.
+Always keep K observed by J under O. When also accepting
+J, require K’s observation of J’s silence. Use token
+h'09' and no members in [06 §2](../../spec/alg2/06-receipts.md#2-two-ordinary-assertions).
+Its 244 octets have Ref
+`b22102166a522289cb8668e960293fc9b0c1fe971dcb1a85ff0d4a7d52c02eb4`.
+Call K’s deterministic author proof **Z**. Its digest is
+`1e984f4aad2dc0fd70c6ce3e47bf4c3405c1af643fccc2deda5852d132d1e0d7`.
+List J before K in each authority list. Only K speaks.
+Keep qualification 2.
+
+Enumerate from slowest to fastest changing choice.
+
+1. Slot (z, aa), then (aa, z).
+2. Accept K alone, then both J and K.
+3. At z give C no proof, X, X′, then both.
+4. At aa use the same four choices independently.
+
+Either component missing a proof of C gives `incomplete`
+at instructions[0], even when the other has both.
+Of 64 runs, 28 refuse. In the 36 successes take the
+union of the accepted proofs. With both issuers and X
+at z and X′ at aa, each route supplies three proofs.
+The evaluation keeps four in order Y, Z, X′, X. Each
+route contributes to Y and Z. Exchanging the two receipt
+proof deliveries preserves every item. Giving both proofs
+to both routes also preserves every item.
+
+| Item for that case, slot (z, aa) | Octets | SHA-256 |
+|---|---:|---|
+| Invocation | 160 | `3ac7e05adf2742c14eb77df823d380e8c672ef797bb734a05be00d9fc3120c1f` |
+| Basis | 858 | `2863f28a6f791962ea45eff23ecbbc0b31776b83e2ec5fbe553122169b6df0b6` |
+| Evaluation | 1286 | `290b6f14d76acf69c6ad69e74528ae38f2611394c25793eedd0fe22204c4bac9` |
+| Replay | 98 | `3731fefb00d353360354475fa11e17fdc731ace8a3e4d01fe93d76a2623a64ae` |
+
+| Concatenate the 36 successes | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Invocation | 2 | 5760 | `cee9531dbd58dbb382f828d583b7183654c69ee7b94cef8356089afeabe55e32` |
+| Basis | 4 | 29592 | `c17e3b2ad6998083e70c97d6e78419b8885017a262d13b2225608d398794785d` |
+| Evaluation | 12 | 38194 | `76393ef37ebe0188585754b06e57dd56f8ab084b9d9ba0f195c595f826ec7cc8` |
+| Replay | 12 | 3528 | `51b76277561765194727c5e84b1a1436a16aa08848c3d2df5568f374fdad83cd` |
+
+Start from the four-proof case each time. Withhold
+the observation of silence at z alone. Separately,
+withhold A from aa alone. Each gives `incomplete` at
+instructions[0]. Sharing a proof in the final evaluation
+does not repair a missing input during the run.
+
+## 10. What changes when Relay reads nothing?
+
+Use [Relay](invocations.md#14-which-parent-authorized-the-same-scope)
+and the four digits of [invocations §15](invocations.md#15-what-may-relay-designate).
+Keep only Replay. Enumerate the digits, batch, z and
+parent as there. Inside each such case vary the following
+two choices, context fastest.
+
+1. Give A, B and C revision h'11', then all three h'12'.
+2. Use the empty record, then use the single field
+   reviewed of §3. Its type is [15,[3,0]] and its
+   payload is the array of Bytes (text/plain, the ASCII
+   octets of "verified publication authorship") and true.
+   In the second case the caller relies on that premise.
+
+On success retain the selected publication by K and
+the whole closure. List the three revisions in A, B, C
+order in the evaluation. Requests and authentications
+are empty. With 1200 the call is idle. Changing C’s
+parent changes the invocation. Advancing the revisions
+or adding the premise leaves that invocation fixed.
+All three changes preserve the Basis.
+
+For 1200, batch false, z false, parent 0, the invocation
+is the 184-octet Replay row of invocations §14 and the
+Basis is the 194-octet row of [Basis §9](basis.md#9-which-arguments-belong-to-the-explanation).
+
+| Revision and context | Evaluation octets | Evaluation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| 11, empty | 91 | `51bbd88eb284a627ca4ae1308116181ddd8185c1fb617bad60c44854fe1645fb` | `e33b7219b2400e186601a8793bafc7d45eb35d6240a014cadb1d94fc13508621` |
+| 11, reviewed | 153 | `3bbc45c902e06c9b14f67e8b435e9763e6a7f4697dadc5c181c439ac89ee0849` | `25dc863efd8072af7c3037a53f06d01b71e309e74e8a1e1e82f8dabfec11eb92` |
+| 12, empty | 91 | `e5df69c3612854e36b332d15c953c1f2a484ea3a0340ce13ac185971ef2ef87e` | `74e855e6f57a11638725293e9be54e84bec1c2afed471f58554c1c69e94bc6b0` |
+| 12, reviewed | 153 | `809e528865bd3f17f651e0e2d7bbd5fc0f2b372dbc706e6f8c09e9db79bb253c` | `f87ce8043ccd5835edb00fb9445a2754bfad55ed1235285d57d2d5ab30b24d4c` |
+
+Of 2,080 attempts, 480 refuse `invalid-binding` at the
+root. Each of the 400 successful invocation items occurs
+four times. There are 160 successes with an idle call.
+
+| Concatenate the 1,600 successes | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Invocation | 400 | 295680 | `5d95fa672d57a1b3fe1ddbee535425302f2a40c3f933ec0e5505e3550f6074ac` |
+| Basis | 95 | 356352 | `56c5b9742cf8fe3b46d230a90e00ac328cdbe32a2cd1cc0399473c8f56e3a5d0` |
+| Evaluation | 1600 | 195200 | `8b2c5dfec873df532a4961044a168439584e49b6187d83254fd252df6acdfb4d` |
+| Replay | 1600 | 156800 | `aa840cfde977279f756d8d909acbfb113a5cf050dc7f133318b27d7a41fcf003` |
+
+## 11. Which receipt backs the archive miss?
+
+Produce [One at Withdraw](handoff.md#4-what-must-travel).
+Close every route. Use the positions of the committed
+file to identify the retained bytes. A recipient who
+has the observation bodies can now follow both pins
+of §5 to their receipts. Each observation lists one
+member. Each receipt names the same complete empty
+response at its own q.
+
+| Request | Observation body | Its proof in evaluation | Receipt body | Its proof in evaluation |
+|---|---:|---:|---:|---:|
+| 4, A | 21 | 14 | 44 | 40 |
+| 12, M | 24 | 13 | 47 | 22 |
+
+Walk the 21 entries in table order. Concatenate each
+column separately. In the last row of the table below,
+take one body per response row in typed order, keeping
+copies. The 16 row bodies occupy file positions
+4, 28, 27, 3, 3, 28, 27, 28, 27, 28, 27, 3, 50, 50,
+50, 50. Only five distinct bodies support these rows.
+
+| Contents | Octets | SHA-256 |
+|---|---:|---|
+| Complete questions q | 2103 | `4b947c7d84b3b1dd7615b5117062402cd91ae9df0c4c01fdc225b36799f0fca2` |
+| Observation bodies | 6072 | `e374a0b0d87ec5ac628c60e615ca810b55a072bdfb595eeabe34fa1601b1dd5e` |
+| Receipt bodies | 5253 | `a7b178baf7f374f21f87d4f792d4531ded2b866b896c16e1f7f8b1fea63ab0d8` |
+| Standalone responses | 5032 | `2b9588b4738e9fb6410f09c635c6eead1f0f59e445d742953c6cf5b07d15b610` |
+| Bodies behind response rows | 2737 | `5795550c2b80c3fae297befd9345ab08bcb08ee4126d51da58ba0369c3fd388a` |
+
+Withhold the sole receipt proof behind request 4 during
+acquisition. The new run refuses `incomplete` at
+instructions[24]. Withholding only a copy after the
+original run cannot change the bytes the reader retained.
+
+### What can Two reuse?
+
+Use [Two at Withdraw](invocations.md#6-which-lab-question-survived-the-withdrawal).
+The reader chooses Two directly. Keep the same roster
+and rosterProof, drop publicationProof and give terms
+the following ASCII line without a newline.
+
+    terms declares these three fields. At Time(0) reader T directly accepted the experiment report use in g, J as its roster issuer and exactly the edition in roster under rosterProof. Reader T chose O1 as the report, E by Ref as its budget and J as mapper. Reader T chose Two directly. roster is the roster body. rosterProof is the selected author proof.
+
+Keep One’s revisions, requests and authentications
+exactly. Use the 425-octet invocation and the
+[7,196-octet Basis](basis.md#11-what-returned-with-the-second-mapping)
+of Two. The roster proof stays inside context.
+The publication proof for One has no role here.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Embedded context pair | 892 | `c89d8ad734e22d28d9f72262039255c2c80105f1f4447c089dfa931f90db2c79` |
+| Evaluation | 11634 | `f212393f2f84af433d99f03d9054f7a29a8ab73f501d7cde3380db7066248f23` |
+| Replay | 98 | `90bb631c77c279bf3780650447bc5c0dc96d631a795dd1ec20f7ccc2c501501d` |
