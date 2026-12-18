@@ -349,7 +349,7 @@ describe("result bytes §11", () => {
     // Linear bound per report (n rows): pairs ≤ 2(|A| + |B|) + |S| + |T|, witnesses ≤ |S| + |T|.
     // Summed over all 4,096: rows per mask average 3, so n totals 4,096 × 6 = 24,576.
     assert.equal(m.rows, 24_576);
-    assert.ok(m.pairComparisons + m.witnessComparisons <= 3 * m.rows, `${m.pairComparisons} + ${m.witnessComparisons}`);
+    assert.ok(m.pairComparisons + m.witnessComparisons <= 2 * m.rows, `${m.pairComparisons} + ${m.witnessComparisons}`);
   });
 });
 

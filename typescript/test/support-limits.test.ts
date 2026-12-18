@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
+import * as values from "../src/value.ts";
 import { ValueWork } from "../src/value.ts";
-import { PortableResult, ResultWork } from "../src/result.ts";
+import { PortableResult, resultField, ResultWork } from "../src/result.ts";
 import {
   compareSupport, decodeSupport, isSupportReport, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, SupportReport,
   supportSide, supportTypes, SupportWork, type SupportSideInput,
@@ -323,8 +324,8 @@ describe("the comparison bound: many witnesses per pair, either side large", () 
     const r = compareSupport(sideInput(base(obs.candidates(sha(bi))), received(bi)), sideInput(base(obs.candidates(sha(ai))), received(ai)), m);
     assert.equal(supportOutcome(r), "changes");
     const n = m.rows;
-    // The stated bound: pairs ≤ 2(|A| + |B|) + |S| + |T|, witnesses ≤ |S| + |T|, so at most 3n comparisons.
-    assert.ok(m.pairComparisons + m.witnessComparisons <= 3 * n);
+    // The stated bound: pairs ≤ 2(|A| + |B|) + |S| + |T|, witnesses ≤ |S| + |T|, so at most 2n comparisons.
+    assert.ok(m.pairComparisons + m.witnessComparisons <= 2 * n);
     assert.equal(m.value.comparisons, m.pairComparisons + m.witnessComparisons, "no other row comparison");
     return m;
   };
@@ -360,8 +361,72 @@ describe("the comparison bound: many witnesses per pair, either side large", () 
     // addedVerdicts d; removedVerdicts a; e loses 0..149 and gains 300..449; c unchanged;
     // unmatchedBefore b and d (600); unmatchedAfter b (300).
     assert.deepEqual(m.outputRows, [1, 1, 150, 150, 600, 300]);
-    assert.ok(m.pairComparisons + m.witnessComparisons <= 3 * m.rows);
+    assert.ok(m.pairComparisons + m.witnessComparisons <= 2 * m.rows);
     assert.equal(supportOutcome(r), "changes");
   });
 });
 
+describe("checked changes across module boundaries", () => {
+  test("only a calculation can write changes, even with a received delta in hand", () => {
+    const meter = new ValueWork();
+    const alleged = outcome.changes("02", "00", "02", ["80", "80", "80", ar(Krow), "80", "80"]);
+    const claim = values.readSupportChanges(unhex(alleged), 0, meter);
+    assert.ok(claim);
+    assert.equal("write" in claim, false);
+    assert.equal("write" in claim.delta, false);
+    assert.equal("writeSupportChanges" in values, false);
+
+    const pair = (h: string) => {
+      const r = received(h);
+      return [resultField(r, "answer", 0).value, resultField(r, "candidates", 0).value] as const;
+    };
+    const calc = values.computeSupportDelta(...pair(ITEM.before), ...pair(ITEM.after), meter);
+    assert.ok(calc);
+    const actual = outcome.changes("02", "00", "02", SETS);
+    const n = unhex(actual).length;
+    const bytes = calc.write.call(claim, 3, n + 3);
+    assert.equal(hex(bytes), "000000" + actual);
+    bytes.fill(0);
+    assert.equal(hex(calc.write(0, n)), actual);
+    assert.throws(() => calc.write(4, n + 3), ExecutionLimit);
+    assert.throws(() => calc.write(-1, n), TypeError);
+    assert.throws(() => calc.write(0, SUPPORT_LIMITS.octets + 1), TypeError);
+  });
+
+  test("a forged typed meter fails before an early return on a mismatched schema", () => {
+    const scalar = values.makeValue({ kind: "bool" }, { kind: "bool", value: false });
+    assert.ok(scalar.ok);
+    const v = scalar.value;
+    assert.equal(values.computeSupportDelta(v, v, v, v, new ValueWork()), null);
+    for (const fake of [Object.create(ValueWork.prototype), new Proxy(new ValueWork(), {}), new ValueWork(Object.create(Work.prototype))]) {
+      assert.throws(() => values.computeSupportDelta(v, v, v, v, fake), TypeError);
+      assert.throws(() => values.readSupportChanges(new Uint8Array(), 0, fake), TypeError);
+    }
+  });
+
+  test("a standalone changes read owns byte payloads and checks framing at the offset", () => {
+    const row = ar(tx("z"), "f5", bs(P1));
+    const h = outcome.changes("02", "00", "06", ["80", "80", ar(row), "80", "80", "80"]);
+    const pool = Buffer.from("ff" + h + "ff", "hex");
+    const m = new ValueWork();
+    const read = values.readSupportChanges(pool, 1, m);
+    assert.ok(read);
+    assert.equal(read.end, pool.length - 1);
+    pool.fill(0);
+    const set = values.supportDeltaSet(read.delta, 2);
+    const ty = ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "06"]));
+    assert.equal(hex(values.encodeValuePair(set).bytes), ar(ty, ar(row)));
+    assert.equal(values.readSupportChanges(unhex("980a" + h.slice(2)), 0, m), null);
+    assert.throws(() => values.supportDeltaSet(new Proxy(read.delta, {}), 0), TypeError);
+    assert.throws(() => values.supportDeltaSet(read.delta, 6), RangeError);
+  });
+
+  test("a missing pin settles availability without inspecting any result fields", () => {
+    const [b, a] = inputs();
+    for (const [left, right] of [[{ ...b, actualPin: null }, a], [b, { ...a, actualPin: null }]] as const) {
+      const m = new SupportWork();
+      assert.equal(supportOutcome(compareSupport(left, right, m)), "insufficient-observation");
+      assert.deepEqual([m.fields, m.rows, m.value.typeChecks, m.value.comparisons], [0, 0, 0, 0]);
+    }
+  });
+});

@@ -43,7 +43,7 @@
 // most |A| + |S| and |B| + |T| pair comparisons and merging the verdicts by the full pair at most
 // |A| + |B|; walking the two retained witness groups of each continuing pair together costs at most
 // one witness comparison per retained row. So with n = |A| + |B| + |S| + |T| a report makes at
-// most 3n row comparisons and keeps O(n + 1) temporary positions: one retained count per verdict
+// most 2n row comparisons and keeps O(n + 1) temporary positions: one retained count per verdict
 // and the retained and unmatched rows of each side. No product, group rescan, sort or hashing of
 // rows. The schemas are compared once per report, before any row.
 //
@@ -57,13 +57,13 @@
 // because every computed relation is a subset of a field that already fit its result's own pair.
 //
 // Work: a SupportWork counts compared side pairs, decodings, result fields examined by label
-// lookup, supplied rows read (each once; the second visit of a retained support row in the merge
-// is counted as a witness comparison instead), pair and witness comparisons, the rows of each of
-// the six outputs, site steps and the input and output octets. Its ValueWork counts the typed work
+// lookup, supplied rows (once per input position), pair and witness comparisons (including
+// repeated visits during the merge), the rows of each output, site steps and the input and
+// output octets. Its ValueWork counts the typed work
 // of schema checks, comparisons and reading or writing the sets; that ValueWork's Work the octets
 // framed, copied (pins, digests, the input snapshot, received byte strings) and hashed. Outside the
-// counters: when computing, the six output row arrays and the temporaries above; the prefix of a
-// changes report (envelope and sides) is written once and copied once into the output; on receipt
+// counters: when computing, the six output row arrays and the temporaries above; the envelope and
+// sides are written directly into the space reserved in the measured report. On receipt
 // the outcome item is framed a second time by the set reader, and the snapshot and frozen side
 // records are kept; inspection copies.
 

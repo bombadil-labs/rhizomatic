@@ -9,18 +9,17 @@
 // supplied bytes. A decoded report states a claim; neither path verifies a run, an alignment or
 // the authorship of evidence.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { equal, ExecutionLimit, framed, Reader, Work } from "../restricted.ts";
 import {
-  computeSupportDelta, labelOrder, readSupportChanges, setSize, supportDeltaSet, supportDeltaTypes, ValueWork, writeSupportChanges,
-  type SupportDelta, type Value, type ValueType,
+  computeSupportDelta, labelOrder, readSupportChanges, setSize, supportDeltaSet, supportDeltaTypes, ValueWork,
+  type SupportComputed, type SupportDelta, type Value, type ValueType,
 } from "../value.ts";
 import {
+  extent, headSize, ordinalSize, readRefusal, siteFits,
   isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal,
   type PortableResult, type ResultReason, type ResultSite,
 } from "./result.ts";
-import type { Section } from "./program.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -293,49 +292,9 @@ export function supportChange(report: SupportReport, name: SupportChange): Value
 
 const DOMAIN = "rhizomatic.support";
 const PROFILE = "preview.1";
-const SECTIONS: readonly Section[] = ["parameters", "slots", "imports", "instructions", "outputs"];
-const REASONS: readonly ResultReason[] = [
-  "unsupported", "invalid-program", "invalid-binding", "identity-conflict", "incomplete", "ambiguous", "cycle",
-];
-
-/** The site table of 12 §1, as for results. Counts each step examined. */
-function siteFits(reason: ResultReason, site: ResultSite, m: SupportWork): boolean {
-  const n = site.length;
-  if (n === 0) return reason === "unsupported" || reason === "invalid-program" || reason === "invalid-binding";
-  for (let i = 0; i < n; i += 1) {
-    SupportWork.siteStep(m);
-    const [section, ordinal] = site[i]!;
-    if (typeof ordinal !== "bigint" || ordinal < 0n || !SECTIONS.includes(section)) return false;
-    const last = i === n - 1;
-    switch (reason) {
-      case "unsupported":
-        if (section !== "imports") return false;
-        break;
-      case "invalid-program":
-        if (!last && section !== "imports") return false;
-        break;
-      case "invalid-binding":
-        if (last ? section === "imports" || section === "outputs" : section !== "instructions") return false;
-        break;
-      default:
-        if (section !== "instructions") return false;
-    }
-  }
-  return true;
-}
-
-function headSize(a: number | bigint): number {
-  return a < 24 ? 1 : a < 0x100 ? 2 : a < 0x10000 ? 3 : a < 0x100000000 ? 5 : 9;
-}
 /** Octets of an already measured UTF-8 length as a text item. */
 function textItem(n: number): number {
   return headSize(n) + n;
-}
-function ordinalSize(z: bigint): number {
-  if (z < 1n << 64n) return headSize(z);
-  let hex = z.toString(16);
-  if (hex.length % 2 === 1) hex = `0${hex}`;
-  return 1 + headSize(hex.length / 2) + hex.length / 2;
 }
 const utf8 = new TextEncoder();
 
@@ -343,8 +302,8 @@ const utf8 = new TextEncoder();
 class Out {
   at = 0;
   readonly bytes: Uint8Array;
-  constructor(size: number) {
-    this.bytes = new Uint8Array(size);
+  constructor(bytes: Uint8Array) {
+    this.bytes = bytes;
   }
   head(major: number, argument: number | bigint): void {
     const top = major << 5;
@@ -381,18 +340,6 @@ class Out {
 
 // ---------------------------------------------------------------------------------------------
 // Reading one side
-
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) {
-    throw new TypeError(`${what} is detached`);
-  }
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
 
 /** An owned copy of a 32-octet pin, taken when read. */
 function pinOf(x: unknown, what: string, work: Work): Uint8Array {
@@ -446,7 +393,7 @@ function sideOf(input: unknown, what: string, m: SupportWork, limits: SupportLim
       const { reason, site } = resultRefusal(o);
       if (site.length > limits.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.steps} steps`);
       const frozen: ResultSite = Object.freeze(site.map((step) => Object.freeze(step)));
-      if (!siteFits(reason, frozen, m)) throw new Error("a portable refusal has a site outside 12 §1");
+      if (!siteFits(reason, frozen, () => SupportWork.siteStep(m))) throw new Error("a portable refusal has a site outside 12 §1");
       observation = Object.freeze({ form, reason, site: frozen });
     } else {
       observation = Object.freeze({ form, digest: resultDigest(o) });
@@ -498,31 +445,32 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
   const a = sideOf(after, "after", m, limits);
   const vm = SupportWork.valueMeter(m);
   let outcome: SupportOutcome;
-  let delta: SupportDelta | null = null;
+  let computed: SupportComputed | null = null;
   if (b.result === null || a.result === null) {
     outcome = "status";
+  } else if (b.record.actualPin === null || a.record.actualPin === null) {
+    outcome = "insufficient-observation";
   } else {
     const fields = [
       lookup(b.result, b.record.verdictLabel, m), lookup(b.result, b.record.supportLabel, m),
       lookup(a.result, a.record.verdictLabel, m), lookup(a.result, a.record.supportLabel, m),
     ];
-    if (b.record.actualPin === null || a.record.actualPin === null || fields.includes(null)) {
+    if (fields.includes(null)) {
       outcome = "insufficient-observation";
     } else if (b.record.verdictLabel === b.record.supportLabel || a.record.verdictLabel === a.record.supportLabel ||
       !equal(b.record.actualPin, b.record.expectedPin) || !equal(a.record.actualPin, a.record.expectedPin) ||
       b.record.unit === "" || b.record.unit !== a.record.unit) {
       outcome = "incompatible-comparison";
     } else {
-      const computed = computeSupportDelta(fields[0]!, fields[1]!, fields[2]!, fields[3]!, vm);
+      computed = computeSupportDelta(fields[0]!, fields[1]!, fields[2]!, fields[3]!, vm);
       if (computed === null) {
         outcome = "incompatible-comparison";
       } else {
         outcome = "changes";
-        delta = computed.delta;
         SupportWork.rows(m, computed.rows);
         SupportWork.pairs(m, computed.pairComparisons);
         SupportWork.witnesses(m, computed.witnessComparisons);
-        SupportWork.outputs(m, delta);
+        SupportWork.outputs(m, computed.delta);
       }
     }
   }
@@ -543,10 +491,10 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
     size += sideSize(s);
     if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
   }
-  const prefixSize = size;
   if (outcome !== "changes") size += 1 + textItem(outcome.length);
   if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
-  const out = new Out(outcome === "changes" ? prefixSize : size);
+  const bytes = computed === null ? new Uint8Array(size) : computed.write(size, limits.octets);
+  const out = new Out(bytes);
   out.head(4, 6);
   out.text(DOMAIN, DOMAIN.length);
   out.head(0, 2);
@@ -580,17 +528,12 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
       out.text(o.form, o.form.length);
     }
   }
-  let bytes: Uint8Array;
-  if (outcome === "changes") {
-    if (out.at !== prefixSize) throw new Error("a support report's prefix disagrees with its size");
-    bytes = writeSupportChanges(out.bytes, delta!, limits.octets, vm);
-  } else {
+  if (computed === null) {
     out.head(4, 1);
     out.text(outcome, outcome.length);
-    if (out.at !== size) throw new Error("a support report's size disagrees with its encoding");
-    bytes = out.bytes;
   }
-  return seal(m, bytes, b.record, a.record, outcome, delta);
+  if (out.at !== size) throw new Error("a support report's prefix disagrees with its size");
+  return seal(m, bytes, b.record, a.record, outcome, computed?.delta ?? null);
 }
 
 /** Seal a report over owned bytes, hashing them once. */
@@ -676,23 +619,9 @@ function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work):
     observation = Object.freeze({ form, digest });
   } else if (form === "refusal") {
     if (arity !== 3) return null;
-    const reason = r.textOrNull();
-    if (reason === null || !(REASONS as readonly string[]).includes(reason)) return null;
-    const steps = r.arrayHead();
-    if (steps === null) return null;
-    if (steps > limits.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.steps} steps`);
-    const site: (readonly [Section, bigint])[] = [];
-    for (let i = 0; i < steps; i += 1) {
-      if (r.arrayHead() !== 2) return null;
-      const section = r.textOrNull();
-      if (section === null || !(SECTIONS as readonly string[]).includes(section)) return null;
-      const ordinal = r.integer();
-      if (ordinal === null || ordinal < 0n) return null;
-      site.push(Object.freeze([section as Section, ordinal] as const));
-    }
-    const frozen = Object.freeze(site);
-    if (!siteFits(reason as ResultReason, frozen, m)) return null;
-    observation = Object.freeze({ form, reason: reason as ResultReason, site: frozen });
+    const refusal = readRefusal(r, limits.steps, () => SupportWork.siteStep(m));
+    if (refusal === null) return null;
+    observation = Object.freeze({ form, ...refusal });
   } else if (form !== null && (STATUSES as readonly string[]).includes(form)) {
     if (arity !== 1) return null;
     observation = Object.freeze({ form: form as SideStatus });

@@ -1867,11 +1867,11 @@ export function writeResultRecords(
 // ---- Support changes (spec/alg2/10-observations.md §4, 12-result-bytes.md §3, docs/alg2/4-3-support.md)
 //
 // ./internal/support.ts frames the report, its sides and the outcome tag and owns the sealed
-// report. The three functions below handle the typed part of a "changes" outcome because they
+// report. The helpers below handle the typed part of a "changes" outcome because they
 // need the private checked representation: computing the six relations from four checked
-// relations, writing them after a supplied prefix, and reading them from received bytes. A
-// SupportDelta holds the checked Q, V and W types and the six sets. Only computeSupportDelta and
-// readSupportChanges make one, so writeSupportChanges never encodes caller-supplied changes.
+// relations, reserving room for the sides, and reading them from received bytes. A
+// SupportDelta holds the checked Q, V and W types and the six sets. Only a calculation supplies a writer.
+// Decoding changes for inspection grants no way to reissue that claim under new side records.
 
 const SUPPORT_CHANGES = "changes";
 const VERDICT_NAMES: readonly string[] = Object.freeze(["question", "verdict"]);
@@ -1944,6 +1944,8 @@ function supportRelation(q: Ty, v: Ty, w?: Ty): Ty {
 
 /** The work of one calculation, beside the typed work on the meter. */
 export interface SupportComputed {
+  /** Allocate the measured report and fill its outcome. The caller fills the reserved prefix. */
+  readonly write: (prefixOctets: number, maxOctets: number) => Uint8Array;
   readonly delta: SupportDelta;
   /** Supplied rows read, each once: both verdict relations and both support relations. */
   readonly rows: number;
@@ -1965,7 +1967,7 @@ export interface SupportComputed {
  * A forged Value or meter throws TypeError.
  */
 export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value, afterVerdicts: Value, afterSupport: Value, meter: ValueWork): SupportComputed | null {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  if (!Work.isWork(ValueWork.budget(meter))) throw new TypeError("the meter must be a ValueWork");
   const m = meter;
   const bv = open(beforeVerdicts);
   const bs = open(beforeSupport);
@@ -2070,23 +2072,20 @@ export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value,
       set(supportTy, before.unmatched), set(supportTy, after.unmatched),
     ]),
   }));
-  return Object.freeze({ delta, rows: A.length + S.length + B.length + T.length, pairComparisons: pairs, witnessComparisons: witnesses });
+  const write = (prefixOctets: number, maxOctets: number) => writeSupportChanges(prefixOctets, delta, maxOctets, m);
+  return Object.freeze({ delta, write, rows: A.length + S.length + B.length + T.length, pairComparisons: pairs, witnessComparisons: witnesses });
 }
 
 /**
- * Writes a support report whose outcome is changes: `prefix` (the envelope and both side records,
- * owned bytes the caller has already sized against `maxOctets`), then the ten-item outcome
- * ["changes", Q, V, W, followed by the six Set payloads]. The type items are written once. The
- * whole item is sized before its output is allocated and stops on the first crossing addition.
- * Precondition: the prefix is a well-formed report prefix of six items whose last is this outcome;
- * this function checks only its size. A forged delta or meter throws TypeError.
+ * Reserve space for the measured prefix, then write the changes computed above.
+ * The caller must fill exactly that prefix with the envelope and both sides.
+ * No output storage is allocated until the whole item fits.
  */
-export function writeSupportChanges(prefix: Uint8Array, delta: SupportDelta, maxOctets: number, meter: ValueWork): Uint8Array {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctets: number, meter: ValueWork): Uint8Array {
   const d = deltaOf(delta);
+  if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
   if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid report size limit");
-  const head = snapshot(meter, prefix);
-  const sizer = new Sizer(head.length, maxOctets, "a support report");
+  const sizer = new Sizer(prefixOctets, maxOctets, "a support report");
   sizer.add(1);
   sizer.text(SUPPORT_CHANGES);
   sizer.type(d.q);
@@ -2094,7 +2093,7 @@ export function writeSupportChanges(prefix: Uint8Array, delta: SupportDelta, max
   sizer.type(d.w);
   d.sets.forEach((x, i) => sizer.payload(i < 2 ? d.verdictTy : d.supportTy, open(x).payload));
   const out = new Out(meter, new Uint8Array(sizer.total));
-  out.raw(head);
+  out.at = prefixOctets;
   out.head(4, 10);
   out.text(SUPPORT_CHANGES);
   out.type(d.q);
@@ -2117,7 +2116,7 @@ export function writeSupportChanges(prefix: Uint8Array, delta: SupportDelta, max
  * frames the outcome item again and charges that scan.
  */
 export function readSupportChanges(bytes: Uint8Array, at: number, meter: ValueWork): { readonly delta: SupportDelta; readonly end: number } | null {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  if (!Work.isWork(ValueWork.budget(meter))) throw new TypeError("the meter must be a ValueWork");
   if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid offset");
   const input = snapshot(meter, bytes);
   const end = itemEnd(input, at, ValueWork.budget(meter));
