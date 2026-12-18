@@ -7802,3 +7802,59 @@ Headers, proofs and extra source pointers wait.
   the review. The brief also specifies how to share the
   step budget, test the reached Set bound and load each
   module first in a fresh process.
+
+## 4.13 · Corrections from incoming rows landed
+
+[PR #352](https://github.com/bombadil-labs/rhizomatic/pull/352)
+landed as `77b1bbf1` on `4a6ec96f`. Its tree `9dae172c`
+equals the reviewed head's tree. Ten private TypeScript
+files changed. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50340557210)
+passed on `45cedfc8`. The [brief](4-13-incoming.md) is historical.
+
+- In §21 A survives both versions of 2020. Only the reader
+  who admits the first withdrawal needs the two answers
+  at C. In §23 the second role changes the decision even
+  though both Pointers claim one position. In §24 the last
+  use needs the archive's own miss. The reduced program
+  reproduces the 1,941 octets from the signed inputs at
+  Basis and Replay. One still needs headers and proofs.
+- Opus 5.5 built `5dc20bc6`. All 329 successes and 183
+  cycles in §22 matched. Both all-standing controls failed.
+  Opus reported 34 red probes, five through errors caused
+  by the faults. In `bfc93c43` Astra kept grouping counts
+  through local stops, indexed decisions before inspection
+  and checked a predicate costing twelve arithmetic units.
+  A separate model on 600 claims matched 437 successes,
+  163 cycles, 568 pairs, 2,614 uses and 1,159 contributor
+  links on both Node versions. Eight further faults failed
+  and each of the 73 modules loaded first.
+- Fable 5.2 reviewed `bfc93c43` and matched 1,500 more
+  generated cases. Fable requested coverage of discovery
+  §§11–13, later visits and repeated key charges. Astra
+  added those tests in `5c95a3eb`. A fresh Fable review
+  confirmed all four fixes but showed that a correction
+  after an ordinary read could lose its offset undetected.
+  Fable and Opus share a model family.
+- Astra's tests in `45cedfc8` caught six faults that had
+  survived all 53 incoming tests. A use number belongs to
+  the whole calculation. A row offset belongs to one
+  correction. A visit with no pairs can still ask four
+  questions. Test each direction, including after other
+  work. Fable reached its usage limit before returning a
+  verdict on this head. Gemini 4 Neon (High) conducted the
+  independent cross-family recheck and recommended merge.
+  It confirmed all four reported faults were caught.
+  Astra and Gemini each passed typecheck and 4,656 tests
+  on Node 24.0.0 and 24.14.0. All 101 claims matched base
+  stdout byte for byte. Peak memory remains unmeasured.
+
+**Next.** Separate endpoint fields from source pointer
+tests. Both lab policies and both tools need endpoint
+fields. An authorized proof read can exploit the order
+of verified proof contents. A supplied Proof can carry
+arbitrary Bytes. A recipient must recover a sorted set
+of signers even when two rows for one signer surround
+a different signer. Preserve all three rows and their
+contributors. Check the full archive omission here.
+A separate source pointer test adds another group of
+occurrences and another kind of witness.

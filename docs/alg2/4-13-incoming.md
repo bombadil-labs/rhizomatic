@@ -1,6 +1,6 @@
 # 4.13 · Which withdrawal still acts?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #352](https://github.com/bombadil-labs/rhizomatic/pull/352) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 A survives in two explanations. Which one needs an answer
