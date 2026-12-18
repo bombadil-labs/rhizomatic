@@ -1,6 +1,6 @@
 # 4.4 · Did the colleague check the right report?
 
-**Proposed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
 One private TypeScript PR by Opus 5.5. Someone sends a report
 saying One lost a. Can a colleague show the wrong mapping
 was named? Which change of direction can the colleague reject
@@ -28,7 +28,9 @@ the readers and calculator. No new wire form.
 2. On each side require the expected program pin, verdict
    label, support label, unit, actual pin or explicit null,
    then the observation. For a success take Answer or Candidates
-   and the exact 32-octet result digest. For a refusal take a
+   and the exact 32-octet result digest. A sealed success
+   handle as an expectation throws TypeError. Only the lookup
+   supplies success bytes. For a refusal take a
    sealed 4.2 refusal with the full reason and site. Otherwise
    take missing, withheld or interrupted. No implicit defaults.
    A digest cannot substitute for a refusal. Keep conflicting
@@ -78,9 +80,12 @@ outcome. Do not attach a flag to a report or cache a decision.
    or inference from familiar digests. A failed retrieval
    cannot change a claimed success to a missing observation.
 5. With all matches available, decode each distinct success
-   once in first-use order. Require a valid 4.2 success at
-   the exact level named at **every** use. Check the before
-   use first. A matching item that fails decoding, a refusal
+   once in first-use order. Pass the expected digest to the
+   4.2 reader. Require a valid success at the exact level
+   named at **every** use. Finish each use, decode then level,
+   before starting the next. A fault at the before use decides
+   before the after item is decoded.
+   A matching item that fails decoding, a refusal
    or a wrong level gives `failed` at the first such use.
    No projection, upgrade or substitution. Keep separate
    alignment, pin and level checks even at one shared digest.
@@ -165,7 +170,13 @@ Use real digests except for the explicit collision test.
    a complete miss then a conflict, and a conflict then a miss.
    Mix unrelated and equal copies, deliver both items in one
    reply, and reverse delivery order. Prove that a conflict
-   or absence prevents decoding. Check exact compared octets
+   or absence prevents decoding. Supply a refusal, a wrong
+   profile and an item beyond a reader limit at one digest
+   while the other is absent. Expect `unverified`, with no
+   decode and no ExecutionLimit. Then supply V where Candidates
+   is named before and a 65-field result after, each at its
+   true digest. Expect `failed` with one decode. Reverse the
+   sides and expect ExecutionLimit. Check exact compared octets
    on equal bytes, a last-octet difference and unequal lengths.
    In X to Y change only the final octet of the last unmatched
    Key from 33 to 34 hex. The two questions still sort the rows.
@@ -200,7 +211,8 @@ Use real digests except for the explicit collision test.
      a shared digest.
    - Accept a false change after checking only the sides.
      Skip recomputation for X against X. Accept equal counts.
-     Compare only report digests. Cache an earlier success.
+     Compare only report digests (check the compared-octets
+     counter). Cache an earlier success.
      Keep a caller view. Reset the byte limit per reply.
      Share the two reader fraction budgets. Turn a calculation
      stop into a verification answer.

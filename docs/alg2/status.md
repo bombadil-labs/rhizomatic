@@ -6710,7 +6710,7 @@ sets reads without that comparison. Recomputing can stop locally
 even when every required item is present. Preserve that stop
 separately from missing evidence and a false report.
 
-## 4.4 · Proposed check against the intended results
+## 4.4 · Design and agreement on checking the intended results
 
 After `f7d2aee6`, the [brief](4-4-verify-support.md) keeps
 the recipient's expectations separate from the reported sides.
@@ -6749,3 +6749,17 @@ missing witnesses still look right.
   exact 307-octet report. Give each distinct item a fresh
   reader and count every decode. No change to the portable
   number domain or to a reused 4.2 reader's allowance.
+
+**Agreement.** Fable 5.2 reviewed `2be7a5df`, including
+`f7d2aee6`, against `80b6ce50` in fresh context. Fable agreed
+on the roadmap, Unit 4 record and order after PR #342. Its
+independent encoder reproduced the new lengths and digests.
+Its case analysis matched all eight rows of §14.
+
+Astra adopted both conditions for agreement on 4.4 without
+another round. The shared examples now keep the unusable
+match and omit the other success. Absence wins before either
+decode. When both matches are present, check each use through
+its level before decoding the next item. A wrong level before
+therefore decides the claim even if reading the after item
+would cross a private limit. Only 4.4 goes to Opus 5.5.

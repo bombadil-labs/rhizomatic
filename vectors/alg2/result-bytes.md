@@ -531,6 +531,11 @@ was missing differs from being unable to obtain the first result.
 - Omit the exact bytes in each case. A wrong digest alone
   cannot establish what the missing item would have said.
   Leave the claim unverified.
+- Supply those exact bytes but omit JK. Each report stays
+  unverified. An absent success decides before a supplied
+  match is read. A well-framed result under another profile
+  at its own digest fails when JK is present, and stays
+  unverified when JK is absent.
 - Simulate an identity conflict at JK's address. Assume two
   unequal strings both match it. Try V and JK, then JK and
   a truncated copy of JK, in either order. The conflict must
