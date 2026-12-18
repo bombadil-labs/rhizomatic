@@ -1,7 +1,7 @@
 # 4.13 · Which withdrawal still acts?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
-One private TypeScript PR by Opus 5.5 after agreement.
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+One private TypeScript PR by Opus 5.5.
 
 A survives in two explanations. Which one needs an answer
 at C? Can a second role change a decision when the first
@@ -147,8 +147,9 @@ contract except where extended below.
   calculation during inspection.
 - Keep the 4.12 program and read limits shared through
   all calls. At each executed correction charge D and roles
-  as operand rows before execution. Reserve one step of
-  16, then S, H and P widths against 1,024 in that order
+  as operand rows before execution. Reserve one of the 16
+  steps shared with ordinary reads, then S, H and P
+  widths against 1,024 in that order
   even for the same slot, unused fields or zero roles.
   Reserve all seeds together at this instruction. Reserve
   for each newly reached source before enqueueing. Each
@@ -192,7 +193,8 @@ contract except where extended below.
    programs from bytes. Check every claim at its digest,
    every prerequisite, decision, length, count and
    concatenation. Distinguish cycles by counters from
-   mismatched results. Trace true 2020 and both tests
+   mismatched results. Reject both all-standing claims
+   of §22 by the answer alone. Trace true 2020 and both tests
    of 3020, then account for every §23 contribution
    and every §24 miss in both directions. Compare §24
    with a 4.10 run from the signed Withdraw fixture at
@@ -220,8 +222,10 @@ contract except where extended below.
 4. Check the static stop in a child after an earlier
    read, even under a constant winning test. Keep the
    idle case. Test handles, copies and direct imports.
-   Fit and cross each new allowance by one using small
-   lowerings. True 2020 needs one step, three slot
+   Load each module of typescript/src first in a fresh
+   process. Fit and cross each new allowance by one using
+   small lowerings. Lower the reached Set limit to test
+   it before the use limit. True 2020 needs one step, three slot
    positions, six uses and 354 key octets. Cross a budget
    in a later visit and a sibling. Combine an earlier
    missing entry with a later crossing and the reverse.

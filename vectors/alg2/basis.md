@@ -1085,6 +1085,18 @@ admit, giving (16 − 1) × 3 × 3 = 135. False 1011 already
 fails on disputes alone. Its 1,822 octets have digest
 `b7d736d67bdc0519bc5f06889b5ff4703cb05310c643e3c2a50c852936707b39`.
 
+Now give false 1011 the results of a reader that lets
+every reached Ref stand. In this version A survives,
+each target lists its disputing source and all three
+decisions are effective. Give the d control below the
+same treatment. Both pass the input check and fail
+the calculation. Keep these two claims outside the grid.
+
+| Claim | Octets | SHA-256 |
+|---|---:|---|
+| False 1011, all standing | 2304 | `1e701e0106de02cd98195141c6d70ce4a58910fe65e826faf656cf766bf6e3ae` |
+| Role d self-loop, standing | 794 | `0640ce7a7ea2f0fa022adbfb88b66ee97f799f32ca03e1b52a21636c985d5361` |
+
 Over the 329 successes visit 739 Refs and use 1,478
 entries, 738 of them empty. The 896 Pointer rows give
 688 pairs, 192 ignored and 448 effective. A survives 261

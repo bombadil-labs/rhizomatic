@@ -7739,7 +7739,7 @@ budgets and all three ports. Add endpoint and source reads
 after that. Their projections and reuse have separate costs.
 Member 52 needs endpoints, so its omission stays open.
 
-## 4.13 · Which withdrawal still acts? · proposed
+## 4.13 · Which withdrawal still acts? · agreed
 
 The [brief](4-13-incoming.md) extends the same calculation
 through incoming groups and standing. The test is whether
@@ -7782,3 +7782,23 @@ Headers, proofs and extra source pointers wait.
   choosing a single Pointer by position could reverse the
   decision. Applying the earlier host checks could reject
   the question before the reader sees either test.
+- Fable 5.2 reviewed `e49fb034` including `d747d027`
+  against `4a4f921f` in a fresh context, as sole reviewer.
+  Fable agreed with the landing record, split and roadmap
+  and required one change to agree on the build. Fable
+  independently reproduced the figures and pointed out
+  that every cycle in the grid claims empty causes. A
+  reader that let every disputed Ref stand would reject
+  those claims on the rows alone.
+- Added both requested [§22 controls](../../vectors/alg2/basis.md#22-which-cycles-are-reached)
+  outside the grid. False 1011 and the d self-loop now
+  also claim the results of letting every Ref stand.
+  Astra independently encoded the 2,304 and 794 octets
+  and matched Fable's digests. In the same two Node
+  versions at `4a4f921f` both new claims and their empty
+  controls decoded at their digests, passed 4.11 and
+  stopped at the 4.12 boundary. The brief requires both
+  new claims to fail by the answer alone. This settles
+  the review. The brief also specifies how to share the
+  step budget, test the reached Set bound and load each
+  module first in a fresh process.
