@@ -268,6 +268,17 @@ function position(i: unknown, length: number): number {
 const copy = (b: Uint8Array) => new Uint8Array(b);
 const cutoffsCopy = (cs: readonly Cutoff[]) => cs.map(([op, time, inc]) => [op, time, inc] as const);
 
+/**
+ * The owned bytes of a genuine root identity, for the comparison of ./root.ts
+ * (docs/alg2/4-7-root.md). A view, never handed out. A call identity or anything else throws TypeError.
+ */
+export function rootIdentityBytes(x: unknown): Uint8Array {
+  const s = openIdentity(x);
+  if (s === null) throw new TypeError("expected an InvocationIdentity");
+  if (s.kind !== "root") throw new TypeError("a call identity is not a root");
+  return s.bytes;
+}
+
 /** Whether x is a genuine identity. Reads no caller-defined property. */
 export function isInvocationIdentity(x: unknown): x is InvocationIdentity {
   return openIdentity(x) !== null;

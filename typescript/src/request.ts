@@ -856,6 +856,27 @@ export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix, meter: Request
   };
 }
 
+/**
+ * The component fields of a checked prefix as encoded items (13 §2, docs/alg2/4-7-root.md): the
+ * source Bstr item, and the boundary Bstr item followed by the cutoff array, exactly as they
+ * follow the revision in q. Both are views of the owned prefix: a caller copies them into its
+ * own output at once and never retains or writes them. Also the cutoff count.
+ */
+export function prefixItems(prefix: ColumnPrefix): { readonly source: Uint8Array; readonly scope: Uint8Array; readonly cutoffs: number } {
+  const p = openPrefix(prefix);
+  const at = p.at;
+  const a = at === null ? 0n : argumentOf(at);
+  const w = a < TWO_64 ? 0 : Math.ceil(a.toString(16).length / 2);
+  const clock = at === null ? 1 : a < TWO_64 ? headSize(a) : 1 + headSize(w) + w;
+  const sourceStart = p.source.start - headSize(p.source.end - p.source.start);
+  const scopeStart = p.boundary.start - headSize(p.boundary.end - p.boundary.start);
+  return {
+    source: p.bytes.subarray(sourceStart, p.source.end),
+    scope: p.bytes.subarray(scopeStart, p.bytes.length - clock),
+    cutoffs: p.cutoffs.length,
+  };
+}
+
 /** Fresh copies of the coordinates and cutoffs of a checked prefix. */
 export function inspectPrefix(prefix: ColumnPrefix): {
   readonly source: Uint8Array; readonly revision: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];
