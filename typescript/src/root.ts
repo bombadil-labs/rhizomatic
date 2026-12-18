@@ -53,6 +53,9 @@
 // leaves the claim unverified and the binding intact. Equality establishes the same bound question
 // under the supplied decisions; it proves no execution, revision, evaluation, result or access.
 //
+// runCalls of ./calls.ts (docs/alg2/4-8-calls.md) shares this binding start and emitter, counting
+// on the RootWork of its CallWork, and continues into execution after the root.
+//
 // Work and limits. The per-entry program and binding ceilings of ./program.ts stay. After binding
 // the 4.5 item ceilings apply to the emitted form (ROOT_LIMITS, inclusive): 16,777,216 octets,
 // 64 arguments, 128 type levels and 65,536 nodes per pair, 262,144 nodes across arguments, 64

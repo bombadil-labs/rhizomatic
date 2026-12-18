@@ -280,6 +280,21 @@ export function compareRootBytes(x: unknown, expected: Uint8Array): { equal: boo
   return { equal: true, compared: n };
 }
 
+/**
+ * The same comparison for a call identity (docs/alg2/4-8-calls.md): lengths first, then octets up to
+ * and including the first difference, or to the end. A root identity throws TypeError.
+ */
+export function compareCallBytes(x: unknown, expected: Uint8Array): { equal: boolean; compared: number } {
+  const s = stateOf(x);
+  if (s.kind !== "call") throw new TypeError("a root identity is not a call");
+  const n = s.bytes.length;
+  if (expected.length !== n) return { equal: false, compared: 0 };
+  for (let i = 0; i < n; i++) {
+    if (expected[i] !== s.bytes[i]) return { equal: false, compared: i + 1 };
+  }
+  return { equal: true, compared: n };
+}
+
 /** Whether x is a genuine identity. Reads no caller-defined property. */
 export function isInvocationIdentity(x: unknown): x is InvocationIdentity {
   return openIdentity(x) !== null;

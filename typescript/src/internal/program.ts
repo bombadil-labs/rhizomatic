@@ -1,7 +1,7 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
 // 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
-// 4-1-observed-outputs.md.
+// 4-1-observed-outputs.md, with the root binding of 4-7-root.md and the recorded entries of 4-8-calls.md.
 // ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
@@ -31,6 +31,7 @@ import { distinctNames, type Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
 import { SequenceWork } from "./sequence-work.ts";
+import { requireCallsKey } from "./calls.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
@@ -1585,6 +1586,18 @@ export interface RootHook {
   readonly emit: (bound: BoundRoot) => unknown;
 }
 
+/**
+ * The recording side of one authorized execution (docs/alg2/4-8-calls.md). enter is called once
+ * per demanded call, in execution order, after all its arguments are produced and charged and
+ * before the child's first instruction, even for a child with no instructions. It receives the
+ * caller's and the child's instance numbers, the call instruction's ordinal in the caller, the
+ * child's full call path (frozen, shared) and the actual arguments in child parameter order
+ * (borrowed checked Values). It may throw ExecutionLimit; the child then never runs.
+ */
+export interface CallHook {
+  readonly enter: (caller: number, instruction: number, child: number, path: readonly number[], args: readonly Value[]) => void;
+}
+
 /** A context run's clock: null for history, a bigint effective time for validity, or explicitly missing. */
 export type Clock = bigint | null | "missing";
 
@@ -1619,6 +1632,8 @@ export type Decision =
      * publication in path order, each import path as bigint ordinals and its Ref as lowercase hex.
      */
     readonly batch?: boolean; readonly publications?: readonly { readonly path: readonly bigint[]; readonly ref: string }[];
+    /** An authorized execution that records its entered calls only (docs/alg2/4-8-calls.md): always true there. */
+    readonly recordCalls?: boolean;
   }
   | {
     readonly kind: "slot"; readonly path: readonly number[]; readonly ordinal: number;
@@ -1741,6 +1756,11 @@ export function runObservedWith(
 ): ObservedResult {
   const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level } },
     meter, limits, sequenceLimits, null, ruleLimits);
+  return observedOutcome(r, meter);
+}
+
+/** Seal the 4.1 outcome of an observed execution: the run and its observation, or a refusal alone. */
+function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }, meter: unknown): ObservedResult {
   if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(programKey, r.reason, r.site) });
   if (r.run === null) throw new Error("a run without a label returns its run");
   const local = openRun(r.run);
@@ -1790,6 +1810,35 @@ export function bindRootWith(
   }
   if (!("bound" in r)) throw new Error("an authorized root stops after binding");
   return Object.freeze({ ok: true, bound: r.bound });
+}
+
+/**
+ * One authorized execution that records its entered calls (docs/alg2/4-8-calls.md): the 4.7
+ * preflight and binding walk once, with recordCalls in the execution decision; then the hook's
+ * root from that snapshot and, in the same invocation, the observed run of 4.1 with every entry
+ * reported to the hook. Returns the 4.1 outcome; the diagnostic stays with the hook.
+ */
+export function runRootWith(
+  graph: ProgramGraph,
+  args: unknown,
+  selection: unknown,
+  candidates: unknown,
+  level: unknown,
+  clock: unknown,
+  table: unknown,
+  assignments: unknown,
+  restrictions: unknown,
+  decide: unknown,
+  hook: RootHook & { readonly calls: CallHook },
+  meter: ProgramWork,
+  limits: ProgramLimits,
+  key: unknown,
+): ObservedResult {
+  requireCallsKey(key);
+  if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
+  const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
+    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
+  return observedOutcome(r, meter);
 }
 
 /** The collision experiment through the context entry. It returns its outcome and never a handle. */
@@ -2129,6 +2178,8 @@ function execute(
   sequenceLimits: SequenceLimits,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   ruleLimits: unknown = RULE_LIMITS,
+  // Never take a recorder from a caller-supplied binding hook.
+  calls: CallHook | null = null,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   const pm: ProgramWork = meter;
@@ -2316,7 +2367,12 @@ function execute(
     if (bindFault !== null) return refuse("invalid-binding", bindFault);
     // An authorized root stops here (docs/alg2/4-7-root.md, 09 §4 phase 3): no reservation,
     // route, operation or call entry. The hook builds from the snapshot binding just checked.
-    if (root !== null) return { ok: true, run: null, bound: root.emit(boundRoot()) };
+    // An authorized execution (docs/alg2/4-8-calls.md) builds the same root at the same point,
+    // before any route getter is read, and continues in this invocation.
+    if (root !== null) {
+      const emitted = root.emit(boundRoot());
+      if (calls === null) return { ok: true, run: null, bound: emitted };
+    }
   }
 
   /** The bound question of the binding just checked, in the orders of 13 §§1–2. */
@@ -2433,9 +2489,14 @@ function execute(
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()),
       })
-      : Object.freeze({
+      : calls === null
+      ? Object.freeze({
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications,
+      })
+      : Object.freeze({
+        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
+        candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications, recordCalls: true,
       });
     if (!ask(execution) || clock === "missing" || unknownPath || rootFault) return ROOT;
     // An observed run checks its designations with the other root faults, by the one root walk.
@@ -2826,6 +2887,9 @@ function execute(
           bound.push(r.value);
         }
         const child = p.children[k]!;
+        // docs/alg2/4-8-calls.md: every argument is produced and charged; record the entry
+        // before the child's first instruction.
+        if (calls !== null) calls.enter(id, k, child, prepared[child]!.path, bound);
         const failed = run(child, bound);
         if (failed !== null) return { reason: failed.reason, site: prefixed("instructions", k, failed.site) };
         const results = instances[child]!.results;
@@ -2956,7 +3020,10 @@ function execute(
       const r = top.instructions[link.instruction]!;
       return r.ports === null ? r.value! : r.ports[link.port]!;
     });
-    return Object.freeze({ level: level as ObservationLevel, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
+    // An authorized execution requesting Basis or Replay exposes only the lower Candidates
+    // projection (docs/alg2/4-8-calls.md); the request stays in the decision and the root.
+    const exposed: ObservationLevel = level === "answer" ? "answer" : "candidates";
+    return Object.freeze({ level: exposed, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
   }
 }
 
@@ -3608,9 +3675,15 @@ function contextOf(run: Run): ContextState {
 
 function copyDecision(d: Decision): Decision {
   switch (d.kind) {
-    case "execution": return d.candidates === undefined
-      ? { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() }
-      : { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice(), level: d.level!, candidates: d.candidates.slice() };
+    case "execution": {
+      if (d.candidates === undefined) return { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() };
+      const observed = { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice(), level: d.level!, candidates: d.candidates.slice() };
+      // An authorized execution (docs/alg2/4-8-calls.md) keeps its batch flag, publications and recordCalls.
+      if (d.recordCalls === undefined) return observed;
+      return {
+        ...observed, batch: d.batch!, publications: d.publications!.map((x) => ({ path: x.path.slice(), ref: x.ref })), recordCalls: d.recordCalls,
+      };
+    }
     case "slot": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, columns: d.columns.slice(), parents: d.parents === null ? null : d.parents.slice() };
     case "argument": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal };
     case "key": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };

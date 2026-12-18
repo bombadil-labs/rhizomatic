@@ -232,6 +232,15 @@
 // It stops once binding succeeds, before any reservation, route, operation or call entry, and
 // builds the root item of 13 §1 from that snapshot. The entries here are unchanged.
 //
+// Authorized executions (docs/alg2/4-8-calls.md). runCalls of ./calls.ts runs the same preflight
+// and one binding walk, its execution decision additionally carrying recordCalls: true; it emits
+// the 4.7 root at the same point, before any route getter is read, then continues with the
+// execution of runProgramObserved unchanged, reporting each demanded call to its recorder after
+// the call's arguments are produced and charged and before the child's first instruction. A Basis
+// or Replay request exposes the Candidates observation and runObserved reports "candidates"; the
+// request stays in runDecision(run, 0), which there also keeps batch, publications and
+// recordCalls. runProgramObserved still stops locally on "basis" and "replay".
+//
 // Misuse throws TypeError: a forged meter, plan, graph or run, a non-Uint8Array program or pin, a
 // malformed table answer, clock, argument, selection or column array, holes, inherited entries and
 // forged Values, a malformed table or union and duplicate column names. Bad inspection positions
