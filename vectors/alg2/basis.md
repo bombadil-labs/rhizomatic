@@ -398,9 +398,9 @@ Gate has 194 octets and pin
 
 Use direct supply, history, batch false, Basis and no candidates.
 Select just the stated label. Supply each Number as an integer
-over 1. In the first two cases the comparison never runs.
-Both still include limit. In the third case keep just argument
-1, even though the caller supplied all three. In the fourth case
+over 1. In rows 1–4 the comparison never runs. Each Basis
+still includes limit. In row 5 keep just argument 1, even
+though the caller supplied all three. In the last two rows
 the row passes at 5 and fails at 6.
 
 | Select, on, a, limit | Octets | SHA-256 |
@@ -437,6 +437,28 @@ without separators.
 | Items | Octets | SHA-256 |
 |---|---:|---|
 | 95 distinct Bases among 800 | 178,176 | `a20241004821bd11a696c01e0da318f1353231f31164a71b038bc0f2878e8e5e` |
+
+Use [Window](program-bytes.md#11-which-keys-may-reach-a-narrower-store)
+with [the root choices of invocations §8](invocations.md#8-whose-parent-authorized-d).
+Keep Replay and no candidates. Change only the selected outputs.
+Use K as sole issuer with qualification 1. D narrows M to
+boundary 03. D appears in no root slot.
+
+| Window selection | Entries | Octets | SHA-256 |
+|---|---:|---:|---|
+| Both | 6 | 2336 | `c5a37b72b67ff1a62cb57adeba717f6efadd4fd3237e6bab2663675c48776ca6` |
+| limited alone | 6 | 1983 | `7e9b29d1fbd98e56756f81d29c45da1cd4d8c8148658a5ef2ced6f827d3ef357` |
+| original alone | 4 | 1566 | `4a27c2b73b3ad4319705f4664a16d28ff5e6e2cc14f70bf8ea02c79368f012c1` |
+
+When the call runs, keep all three restrictions, including
+the unchanged M retained at position 1 of catalog. Order the
+six body entries by A, D, M and within each name by b, n.
+D answers with a miss at b and a hit at n. The three uses
+of that hit at 2/0/2, 2/1/0 and 2/1/2 reach one table
+entry at position 3 through two derivations of D.
+With original alone keep the four entries for A and M.
+All three restrictions stay in the invocation and none
+travels in the Basis.
 
 ## 10. Did both calls need an answer?
 

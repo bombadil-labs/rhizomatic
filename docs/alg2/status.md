@@ -7373,7 +7373,7 @@ exit examples. It still stops locally on a program probe. Return
 to probe-only commitments and mixed uses with that operator.
 Keep calculation checking and verification of evidence separate.
 
-## 4.10 · Which responses explain this result? · proposed
+## 4.10 · Which responses explain this result? · agreed
 
 The [brief](4-10-produce-basis.md) starts from a single
 authorized run. The local caller needs the explanation on
@@ -7412,3 +7412,28 @@ evidence together through the final projection.
   still fit individually. The combined item stops in the
   4.9 reader before hashing on both Node versions. These
   are private witness limits.
+- Fable 5.2 reviewed `1d3f8c48` including `bcfdfdb5` against
+  `fdb90932` in a fresh context. Fable agreed with the roadmap,
+  Unit 4 order and landing record. Agreement on the sole build
+  required pinning Window after an independent byte check and
+  identifying the withheld archive response. Both are done.
+  Fable independently reproduced Gate, both grids, the lab
+  items and the size case. For the tools Fable checked counts
+  and positions only. This was a paper review. Fable and
+  Opus 5.5 share a model family.
+- Astra built the three Window items from the bodies of b
+  and n and the declared restrictions. All three digests
+  matched Fable’s. On both Node versions, with restrictions
+  supplied in either order, the reader’s projections matched
+  the signed runs. The keys and rows matched at all 11 uses
+  when limited was selected and all four with original alone.
+  The three uses of D at n reach table position 3.
+- At Withdraw remove question 17 at table position 4.
+  Table position 17 holds M’s proof of n, question 11.
+  Astra withheld each in turn from One and Two on both
+  Node versions. The 66 refusal octets at instruction 24
+  were identical. The archive omission took 84 callbacks
+  and the missing proof took 76.
+- The sender keeps its root binding private even on success.
+  A caller needing both a call diagnostic and a Basis will
+  need two authorized executions in this slice.

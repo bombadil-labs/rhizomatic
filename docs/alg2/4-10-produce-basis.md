@@ -1,7 +1,7 @@
 # 4.10 · Which responses explain this result?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
-One private TypeScript PR by Opus 5.5 after review.
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+One private TypeScript PR by Opus 5.5.
 
 Why does changing a limit that nobody tested change one
 explanation and leave another alone? Which two uses lead
@@ -49,7 +49,8 @@ come with that operator.
    call item or new source request.
 4. On success give the usual local run and Candidates
    observation, plus a sealed [BasisItem](../../typescript/src/basis.ts)
-   and the local links below. Both levels produce Basis here.
+   and the local links below. Keep the root binding private.
+   Both levels produce Basis here.
    Replay remains a request. Neither the projected observation
    nor a portable result carries a link back. Keep local links
    separate from a received item. Do not mark any item verified.
@@ -164,18 +165,21 @@ spec, vector, dependency or 101-claim change.
    uses and results with the existing runner. Walk the
    permutation both ways and follow every use. At Withdraw
    distinguish 4 from 12 and both uses of 7. At Restore
-   trace both decisions through the run. Withhold 17 and
-   withhold each I(b) separately. Check refusal bytes, site,
-   callback prefix and zero Basis attempts.
+   trace both decisions through the run. At Withdraw withhold
+   question 17, table position 4. Check the missing request
+   itself. For Loose withhold each I(b) separately. Check
+   refusal bytes, site, callback prefix and zero Basis attempts.
 2. Run [§§9–10](../../vectors/alg2/basis.md#9-which-arguments-belong-to-the-explanation)
    including every grid case and both concatenations.
    Reverse inputs without changing their meaning. Vary only
    publication, trust choice, revision, effective time and
-   slot order separately. Use Window with reversed restrictions,
-   with the call idle and with the impossible grandchild
-   position. Cover a used value parameter only in collect,
-   a value passed to an ignoring child, a direct relation
-   parameter, and two equal relations with only one demanded.
+   slot order separately. Reproduce the three Window items
+   with restrictions supplied in both orders. Trace all three
+   uses of D at n. Try the impossible grandchild position
+   even with original alone. Cover a value parameter used
+   only in collect, a value passed to an ignoring child,
+   a direct relation parameter and two equal relations with
+   only one demanded.
 3. Reproduce both P items, S, K alone, the [covered hit](../../vectors/alg2/replay.md#2-one-covered-read)
    and the direct export in §5. Supply the issuers out of
    order. Change only an established silence, then change
@@ -231,7 +235,8 @@ spec, vector, dependency or 101-claim change.
      dependency. Drop an unused publication. Emit trust.
      Omit an unused root slot. Include idle restrictions.
      Drop a restriction on a child with no reads. Substitute
-     a different permitted parent.
+     a different permitted parent. Keep a restriction with
+     original alone. Take D’s entry from its parent M.
    - Emit in first-use order. Compare names as UTF-16.
      Compare keys by typed value. Collapse two equal empty
      responses. Repeat an entry on reuse. Drop a silent
