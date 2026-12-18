@@ -7,10 +7,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses,
-  calculationHits, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair,
+  calculationHits, calculationInputs, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair,
   calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, calculationVertex, CalculationWork,
   isBasisCalculation, type BasisCalculation,
 } from "../src/calculation.ts";
+import { inputsComponent, inputsMember } from "../src/inputs.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { bindRule, checkRule, encodeValue, judgeRule, makeValue, RuleWork, setSize, type Value } from "../src/value.ts";
 import { ar, bs, hex, INCOMING_T, K, sha, tg, tx } from "./hand.ts";
@@ -261,7 +262,7 @@ const hostOf = (kid: string, before: string[] = []) => program({
 });
 
 describe("a correction in a child", () => {
-  test("computed seeds and roles, the child's slot narrowed to aa: slot position 0 projects component 1", () => {
+  test("the restricted child shares aa with its ancestor at a different slot position", () => {
     const host = hostOf(KID);
     const graph = graphOf(host, [KID]);
     const ptrs = gridPointers("2020");
@@ -277,6 +278,11 @@ describe("a correction in a child", () => {
     });
     const calc = calculated(claim, graph);
     const kx = calculationCorrection(calc, 0);
+    const inputs = calculationInputs(calc);
+    const member = inputsMember(inputs, 1, 0, 0);
+    assert.deepEqual(member, { component: 1, parent: 1 });
+    assert.equal(member.component, inputsMember(inputs, 0, 0, member.parent).component);
+    assert.equal(inputsComponent(inputs, member.component).name, "aa");
     assert.deepEqual([kx.instance, kx.components.S, kx.parameters.map(([nm]) => nm)], [1, [1], ["act"]]);
     for (let u = 0; u < kx.uses; u += 1) assert.deepEqual([calculationIncomingUse(calc, u).member, calculationIncomingUse(calc, u).component], [0, 1]);
     const ins = calculationInstruction(calc, 0, 2);

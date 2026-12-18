@@ -4,9 +4,9 @@
 // expected reached set, pair, decision, standing and cycle comes from the hand model there.
 //
 // The opening questions of the brief.
-// A survives in two explanations. Which one needs an answer at C? True 2020: C suppresses B, so C
-//   is reached and both its entries (d and s at C) are used; True 2000 never reaches C (B stands,
-//   A drops out) and supplies no entry at C. Removing just the d miss at C defeats the first.
+// A survives in two explanations. Which one needs an answer at C? In true 2020 C suppresses B,
+//   so both entries at C are needed. In false 2020 the rule ignores B → A and stops at A.
+//   Removing just the d miss at C defeats the first explanation.
 // Can a second role change a decision when the first role already claimed the same position? Yes
 //   (§23): the d and s Pointers at position zero are two distinct members of one group; the s
 //   member makes the first test true, so B suppresses A, where d alone would only dispute.
@@ -116,7 +116,11 @@ describe("§21 which withdrawal still acts", () => {
     assert.deepEqual(refs, [A, B, C]);
     assert.deepEqual([0, 1, 2].map((v) => calculationVertex(c, 0, v).reachedBy), [null, 0, 1]);
     assert.deepEqual([0, 1, 2].map((v) => calculationVertex(c, 0, v).standing), [true, false, true]);
-    // Each visit: role d then s, one component: uses 2v and 2v + 1.
+    // Each visit asks d then s, even the last visit with two misses.
+    assert.deepEqual([0, 1, 2].map((v) => {
+      const visit = calculationVertex(c, 0, v);
+      return [visit.first, visit.uses];
+    }), [[0, 2], [2, 2], [4, 2]]);
     for (let u = 0; u < 6; u += 1) {
       const f = calculationIncomingUse(c, u);
       assert.deepEqual([f.correction, f.instance, f.instruction, f.slot, f.visit, f.role, f.member, f.component], [0, 0, 0, 0, u >> 1, u & 1, 0, 0]);
@@ -131,6 +135,7 @@ describe("§21 which withdrawal still acts", () => {
       [B, A, "suppress", 0, [true, false], true, false, true]);
     assert.deepEqual([hex(p1.source), hex(p1.target), p1.disposition, p1.effective, p1.reaches], [C, B, "suppress", true, true]);
     assert.deepEqual(calculationMember(c, 0, 0, 0).contributors, [{ use: 1, row: 0 }]);
+    assert.deepEqual(calculationMember(c, 0, 1, 0).contributors, [{ use: 3, row: 0 }]);
     assert.deepEqual(calculationIncomingRow(c, 3, 0), { correction: 0, pair: 1, member: 0 });
     assert.deepEqual([calculationHits(c, 0, 0, 0, 0), calculationHits(c, 0, 0, 1, 0)], [[0], []]);
     // Causes in typed order A, C (both empty), then B with suppressor C; decisions in typed order.

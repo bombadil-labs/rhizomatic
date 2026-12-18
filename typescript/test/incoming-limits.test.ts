@@ -71,6 +71,19 @@ describe("each new allowance fits and crosses by one", () => {
     assert.deepEqual([m.keyOctets, m.lookups, m.encodedOctets], [295, 5, 295]);
   });
 
+  test("§23 charges eight uses of four keys even when two components return the same row", () => {
+    const c: ReviewCase = { act: true, D: [A], roles: ["d", "s"], slot: [Z, AA],
+      components: [[p(B, A, "d")], [p(B, A, "d"), p(B, A, "s")]] };
+    const inputs = inputsOf(reviewClaim(c), GRAPH());
+    // A and B, two roles each, each 59-octet key used in z and aa. The last use is a miss.
+    const fit = new CalculationWork();
+    assert.equal(calculateLowered(inputs, { keyOctets: 472 }, fit).ok, true);
+    assert.deepEqual([fit.keys, fit.lookups, fit.keyOctets], [4, 8, 472]);
+    const short = new CalculationWork();
+    throwsLimit(() => calculateLowered(inputs, { keyOctets: 471 }, short), /471 key octets/);
+    assert.deepEqual([short.lookups, short.keyOctets], [7, 472]);
+  });
+
   test("rule steps 28 and program occurrences 28; each crosses at 27 in the later visit", () => {
     for (const lower of [{ ruleSteps: 28 }, { occurrences: 28 }]) assert.equal(calculateLowered(T2020(), lower).ok, true, JSON.stringify(lower));
     for (const [lower, what] of [[{ ruleSteps: 27 }, /executed occurrences/], [{ occurrences: 27 }, /27 executed expression occurrences/]] as const) {
