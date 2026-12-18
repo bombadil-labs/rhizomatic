@@ -49,9 +49,11 @@
 // Private ceilings, inclusive, in either direction: 16,777,216 octets for the whole item, 64
 // fields across both records, 1,024 steps per site, and per embedded pair 128 type levels and
 // 65,536 expanded type and payload nodes (the outer record counts once in each, shared subtrees
-// per appearance). Excess throws ExecutionLimit with no partial result. The numeric guards and the
-// fraction budget of the meter's Work are shared across both records and with any earlier use of
-// that Work; the other allowances start fresh per operation.
+// per appearance). Excess throws ExecutionLimit with no partial result. On decode both records
+// share the fraction budget of the meter's Work with any earlier use of that Work. On encode the
+// sizer checks one fresh reader's budget across both records, counting stored width products per
+// appearance even for a shared field. If widths could exceed the comparison guard, it also checks
+// adjacent Set elements in typed order on ValueWork. Sizing spends no caller fraction budget.
 //
 // Work: a ResultWork counts encodings, decodings and projections, the input and output octets,
 // fields, site steps and label comparisons; its ValueWork counts the typed decoding and writing,

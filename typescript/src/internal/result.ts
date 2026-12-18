@@ -259,11 +259,11 @@ const CANDIDATES_HEAD = envelope(6, "candidates");
  * The site table of 12 §1, checked step by step: each step's section against its position (the
  * prefix or the final step), the root's eligibility and nonnegative ordinals. Counts each step.
  */
-function siteFits(reason: ResultReason, site: ResultSite, m: ResultWork): boolean {
+export function siteFits(reason: ResultReason, site: ResultSite, countStep: () => void): boolean {
   const n = site.length;
   if (n === 0) return reason === "unsupported" || reason === "invalid-program" || reason === "invalid-binding";
   for (let i = 0; i < n; i += 1) {
-    ResultWork.siteStep(m);
+    countStep();
     const [section, ordinal] = site[i]!;
     if (typeof ordinal !== "bigint" || ordinal < 0n || !SECTIONS.includes(section)) return false;
     const last = i === n - 1;
@@ -288,10 +288,10 @@ function textSize(s: string): number {
   const n = Buffer.byteLength(s, "utf8");
   return headSize(n) + n;
 }
-function headSize(a: number | bigint): number {
+export function headSize(a: number | bigint): number {
   return a < 24 ? 1 : a < 0x100 ? 2 : a < 0x10000 ? 3 : a < 0x100000000 ? 5 : 9;
 }
-function ordinalSize(z: bigint): number {
+export function ordinalSize(z: bigint): number {
   if (z < 1n << 64n) return headSize(z);
   let hex = z.toString(16);
   if (hex.length % 2 === 1) hex = `0${hex}`;
@@ -368,7 +368,7 @@ function encodeRefusal(o: Observation, m: ResultWork, limits: ResultLimits): Por
     if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw new Error("an observed site ordinal is not a nonnegative integer");
     return Object.freeze([section, BigInt(ordinal)] as const);
   }));
-  if (!REASONS.includes(reason) || !siteFits(reason, site, m)) throw new Error(`an observed ${reason} refusal has a site outside 12 §1`);
+  if (!REASONS.includes(reason) || !siteFits(reason, site, () => ResultWork.siteStep(m))) throw new Error(`an observed ${reason} refusal has a site outside 12 §1`);
   let size = 1 + textSize(DOMAIN) + 1 + textSize(PROFILE) + textSize("refusal") + textSize(reason) + headSize(site.length);
   for (const [section, ordinal] of site) size += 1 + textSize(section) + ordinalSize(ordinal);
   if (size > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
@@ -421,7 +421,7 @@ export function projectResultWith(result: unknown, meter: unknown): PortableResu
 // Decoding
 
 /** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
+export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
   if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
   const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
   if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) {
@@ -503,22 +503,30 @@ function readItem(item: Uint8Array, m: ResultWork, vm: ValueWork, limits: Result
     };
   }
   if (form !== "refusal" || count !== 6) return INVALID;
+  const refusal = readRefusal(r, limits.steps, () => ResultWork.siteStep(m));
+  if (refusal === null) return INVALID;
+  if (r.position !== item.length) throw new Error("a framed refusal was not fully consumed");
+  return { ok: true, state: { form, answer: null, candidates: null, outputs: null, ...refusal } };
+}
+
+/** The reason and site follow the refusal tag in both a standalone result and a report side.
+ * The caller has checked the framing, arity and tag and owns the reader. */
+export function readRefusal(r: Reader, limit: number, countStep: () => void): { reason: ResultReason; site: ResultSite } | null {
   const reason = r.textOrNull();
-  if (reason === null || !(REASONS as readonly string[]).includes(reason)) return INVALID;
+  if (reason === null || !(REASONS as readonly string[]).includes(reason)) return null;
   const steps = r.arrayHead();
-  if (steps === null) return INVALID;
-  if (steps > limits.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.steps} steps`);
+  if (steps === null) return null;
+  if (steps > limit) throw new ExecutionLimit(`a refusal site exceeds ${limit} steps`);
   const site: (readonly [Section, bigint])[] = [];
   for (let i = 0; i < steps; i += 1) {
-    if (r.arrayHead() !== 2) return INVALID;
+    if (r.arrayHead() !== 2) return null;
     const section = r.textOrNull();
-    if (section === null || !(SECTIONS as readonly string[]).includes(section)) return INVALID;
+    if (section === null || !(SECTIONS as readonly string[]).includes(section)) return null;
     const ordinal = r.integer();
-    if (ordinal === null || ordinal < 0n) return INVALID;
+    if (ordinal === null || ordinal < 0n) return null;
     site.push(Object.freeze([section as Section, ordinal] as const));
   }
-  if (r.position !== item.length) throw new Error("a framed refusal was not fully consumed");
   const frozen = Object.freeze(site);
-  if (!siteFits(reason as ResultReason, frozen, m)) return INVALID;
-  return { ok: true, state: { form: "refusal", answer: null, candidates: null, outputs: null, reason: reason as ResultReason, site: frozen } };
+  if (!siteFits(reason as ResultReason, frozen, countStep)) return null;
+  return { reason: reason as ResultReason, site: frozen };
 }
