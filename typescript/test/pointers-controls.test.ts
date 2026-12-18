@@ -9,11 +9,12 @@ import { describe, test } from "node:test";
 import {
   calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointUse, calculationEntryUses,
   calculationIncomingRow, calculationIncomingUse, calculationPair, calculationSite, calculationSourceContributor,
-  calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
+  calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
   calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
 import { calculationEvaluator, encodeValue, ExpressionWork, projectCalculationSource, ValueWork, type Value } from "../src/value.ts";
-import { ar, bs, hex, sha, tx } from "./hand.ts";
+import { ar, bs, hex, REF_KEY_T, sha, tx, unhex } from "./hand.ts";
+import { valuePairHex } from "./invocation-fixture.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { pair } from "./basis-fixture.ts";
@@ -83,6 +84,42 @@ describe("several sources in one visit, unequal slots, a self-pair, a dispute cy
     assert.deepEqual([calculationSourceRead(c, 0, 0).misses.length, calculationSourceRead(c, 0, 1).rows], [1, 2]);
     // The pair from B has signers {K}: test 2's pointer site finds no row.
     assert.deepEqual(calculationSite(c, 0, 0, 2, 0).hits, []);
+    // Carried from the 4.15 review (docs/alg2/4-16-replay-reader.md, evidence 5): each source
+    // contributor goes back to its own read and union row, never read 0's. By the model, use 8 is
+    // z's pointers of C, the first member of C's read (read 1). z's only row there is C_ROWS[2]; in
+    // C's union, C_ROWS[1] (position 1) is row 0 and C_ROWS[2] (position 2) row 1, shared with aa's row 1.
+    assert.deepEqual(m.questions[8], ["source", "z", "pointers", C]);
+    assert.deepEqual(m.sourceReads[1]!.union.map((u) => u.from), [[[9, 0]], [[8, 0], [9, 1]]]);
+    const back = calculationSourceContributor(c, 8, 0);
+    assert.deepEqual(back, { correction: 0, read: 1, unionRow: 1 });
+    assert.deepEqual(calculationSourceRow(c, 0, 1, 1).contributors, [{ use: 8, row: 0 }, { use: 9, row: 1 }]);
+    for (const [r, read] of m.sourceReads.entries()) {
+      for (const [row, u] of read.union.entries()) {
+        for (const [use, local] of u.from) assert.deepEqual(calculationSourceContributor(c, use, local), { correction: 0, read: r, unionRow: row });
+      }
+    }
+    // The full projected pointers question of use 8, with no revision: its table entry's name,
+    // index and complete key pair, and the read's slot member and component.
+    const use = calculationSourceUse(c, 8);
+    const table = pEntries(w, m);
+    const entry = table[use.entry]!;
+    assert.deepEqual([entry.name, entry.index, entry.key], ["z", "pointers", pair(REF_KEY_T, ar(bs(C)))]);
+    assert.deepEqual([use.correction, use.read, use.member, use.entry, use.rows], [0, 1, 0, pPositions(table, m.questions)[8], 1]);
+    assert.deepEqual(calculationSourceRead(c, 0, 1).components[use.member], use.component);
+    const { key, ...question } = calculationQuestion(c, use.entry);
+    assert.equal(valuePairHex(key), entry.key);
+    const text = { kind: "text" };
+    assert.deepEqual(question, {
+      component: 0, name: "z", source: Uint8Array.of(0x4d), boundary: Uint8Array.of(1), cutoffs: [],
+      at: 5n, profile: "preview.1", index: "pointers", issuers: [{ key: unhex(K), spoke: true }], qualification: 1,
+      schema: { kind: "set", of: { kind: "record", fields: [
+        ["key", { kind: "record", fields: [["ref", { kind: "ref" }]] }],
+        ["value", { kind: "record", fields: [
+          ["context", { kind: "option", of: text }], ["position", { kind: "number" }],
+          ["ref", { kind: "ref" }], ["role", text], ["target", { kind: "target" }],
+        ] }],
+      ] } },
+    });
   });
 
   test("a self-pair reads pointers of its own target once; an ignored self-pair passes and an admitted one is a cycle", () => {
