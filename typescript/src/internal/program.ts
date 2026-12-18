@@ -2,7 +2,7 @@
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
 // 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
 // 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md and the
-// Basis inputs of 4-10-produce-basis.md.
+// Basis inputs of 4-10-produce-basis.md; graphBodies opens the checked bodies for 4-11-basis-inputs.md only.
 // ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
@@ -34,6 +34,7 @@ import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import { requireCallsKey } from "./calls.ts";
+import { requireInputsKey } from "./inputs.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
@@ -295,6 +296,7 @@ interface Instruction {
 }
 
 interface Output {
+  readonly checked: ProgramType;
   readonly name: string;
   readonly type: ValueType;
   readonly operand: Link;
@@ -1164,9 +1166,10 @@ function checkTree(
     const type = typeOf(typeItem);
     if (type === null || !isRelation(type)) throw new Fault(site);
     const link = operand(x, site);
-    if (!linkType(link).matches(emptyOf(type), vm)) throw new Fault(site);
+    const checked = linkType(link);
+    if (!checked.matches(emptyOf(type), vm)) throw new Fault(site);
     outputIndex.set(label, o);
-    out.push(Object.freeze({ name: label, type, operand: link }));
+    out.push(Object.freeze({ name: label, type, checked, operand: link }));
   }
 
   return {
@@ -3290,6 +3293,17 @@ export function graphImport(graph: ProgramGraph, body: number, k: number): numbe
   const b = g.bodies[position(body, g.bodies.length, "a body")]!;
   return b.targets[position(k, b.targets.length, "an import")]!;
 }
+
+/**
+ * The checked bodies of a resolved graph, the root first, for the Basis input check of
+ * docs/alg2/4-11-basis-inputs.md only: it reads the checked declarations and import targets in
+ * place and copies nothing. Any other caller throws TypeError, as does a forged graph.
+ */
+export function graphBodies(graph: unknown, key: unknown): readonly Body[] {
+  requireInputsKey(key);
+  return graphState(graph).bodies;
+}
+export type { Body as CheckedBody, Link as CheckedLink };
 
 // ---------------------------------------------------------------------------------------------
 // The run
