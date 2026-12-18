@@ -944,6 +944,13 @@ Then change only z's generation to 1/3.
 | 1/2 and 1/2 | 1014 | `597416417e394337a0558f12f986bcf5eb45e557895349200752f7f19d7d8f0a` | Pass the calculation |
 | 1/2 and 1/3 | 1014 | `6b51a49e2ea5940e50dcd2becd972dbf9b336608b773b4050599bd66948c1c8c` | Fail the Header check |
 
+Return to 1/2 in both responses. Change only the generation
+in the claimed seen row to 1/3. This gives 1,014 octets,
+digest `df7b47fcbe9a5fc432f7a4fa267f49e492e271ae623bb9d861089cee3a49d11c`.
+The Headers now agree across the requests. The calculation
+keeps their common row with both contributors and fails
+when comparing seen.
+
 For a Pointer control use the same single key, issuers and
 coordinates. Here are the program sections after the profile,
 with I as in Compare.
@@ -973,4 +980,7 @@ keeps two distinct rows in h and both contributors to one
 row in v. No single body can witness both Pointers at that
 position. Chapter 14 §3 requires one Header per Ref before
 calculation and leaves the body checks of chapter 04 to
-verification against a run.
+verification against a run. This applies the row-by-row check
+of chapter 14 §3 step 1. Revisit the use of a position
+as an occurrence identity before extending the calculation
+to discovery.

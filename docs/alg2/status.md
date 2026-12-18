@@ -7618,7 +7618,7 @@ reached rows and need their own links and work bounds.
 Keep verification of bodies, pointer positions, proofs,
 authority and implied rows with the run evidence.
 
-## 4.12 · Which questions did the calculation need? · proposed
+## 4.12 · Which questions did the calculation need? · agreed
 
 The [brief](4-12-calculation.md) follows marked calls and
 ordinary reads through both results. A demanded correction
@@ -7660,3 +7660,23 @@ binding checks intact.
   Correction discovery can depend directly on occurrences.
   Check the treatment of conflicting positions again
   before extending the calculation to discovery.
+- Fable 5.2 reviewed `a848bd8c` including `eb89ded4` against
+  `21552c8f` in a fresh context. Fable agreed with the 4.11
+  landing record, roadmap and split and separately agreed
+  to the sole build brief. The independent paper model
+  reproduced the three grids, controls and links in §§17–20.
+  Fable and Opus 5.5 share a model family.
+- Following review Astra rebuilt Filter and checked that
+  it keeps the true row. The five idle and 45 active Relay
+  choices give 140 passes. Pair gives 68 passes and 88
+  uses. The 48 incoming claims lack R's required body
+  entry. That failure precedes the check for extra entries.
+- To isolate the second Number comparison Astra varied
+  just the denominator in the claimed result of §20.
+  The new control and the two original Header items decode
+  on Node 24.0.0 and 24.14.0 at `21552c8f`. The input check
+  accepts the new control. Comparing the claimed relation
+  with either identical supplied relation detects the
+  mismatch. Probe this separately from Header agreement.
+  When extending the check to corrections, a cycle defeats
+  the claimed success under 14 §3 step 4.

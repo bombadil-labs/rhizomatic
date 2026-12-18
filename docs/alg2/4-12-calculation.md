@@ -1,12 +1,12 @@
 # 4.12 · Which questions did the calculation need?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
-One private TypeScript PR by Opus 5.5, after agreement.
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+One private TypeScript PR by Opus 5.5.
 
 Three readers send the same two results. One omits an answer
 from x, one gives exactly the required answers, one adds a
 completed miss. How can a recipient tell them apart?
-Why do four of Window's 37 plausible claims lose n?
+Why do four of Window's 37 plausible claims wrongly keep n?
 Can a recipient reproduce two different rows at one pointer
 position without establishing either as an authored fact?
 
@@ -43,7 +43,8 @@ and the [4.11 prerequisites](4-11-basis-inputs.md).
   instance is correct, even after an earlier read. An
   idle correct or unused import does not stop this check.
   Count this scan. Other unsupported operators already
-  stop at program checking.
+  stop at program checking. No supported operation here
+  can give `ambiguous` or `cycle`.
 - No ambient or caller-supplied responses, hooks, lookups,
   decisions, previous runs, proof checks or full invocation.
   No synthetic revisions, receipts, trust, permissions or
@@ -218,12 +219,16 @@ supplies the next call's allowance.
    model. Compare with [4.10](4-10-produce-basis.md)
    successes after transport with the routes armed to throw.
 2. Recover P's rejected row, the direct export, S, its
-   edits in §4 and the covered hit. Apply to §13's 140
-   passing Relay items, §15's seven Header and 48 incoming
-   items, and the generation-3 control. Reconstruct the
-   68 Pair successes in §10 including both calls' second
-   arguments and the 88 uses. Vary the level, qualification
-   and issuer silence without changing any response rows.
+   edits in §4 and the covered hit. All 140 Relay items
+   that passed §13 must pass here. In §15 the seven Header items
+   that passed the row check and the generation-3 control
+   all pass. The 48 incoming items that passed the row
+   check fail here at R's first read. The body entry is
+   missing. Reconstruct all 68
+   Pair successes in §10, including each entered Echo's
+   second argument and the 88 uses. Vary the requested level
+   at production, qualification and issuer silence without
+   changing any response rows.
    Distinguish extra entries even for a bound name. Show
    the local stop for a marked correction in a child,
    for member 52 and for the omission at position 4.
@@ -258,11 +263,12 @@ supplies the next call's allowance.
    then failing alone for its intended fault. Restore and
    byte-compare after each change.
    - Accept a candidate on an undemanded direct parameter.
-     Compare only Number numerators. Fill a missing value
-     parameter and expose it in bindings. Shift a sparse
-     argument. Weaken ordinary
-     complete binding. Run an idle instruction. Stop on
-     an idle correction. Ignore a marked correction.
+     Compare only Number numerators in Header agreement,
+     then separately in result equality. Fill a missing
+     value parameter and expose it in bindings. Shift a
+     sparse argument. Weaken ordinary complete binding.
+     Run an idle instruction. Stop on an idle correction.
+     Ignore a marked correction.
    - Skip an ignored argument. Use just the first selected
      child port. Merge siblings by pin. Substitute an equal
      producer. Lose a collect contributor. Skip a failed
