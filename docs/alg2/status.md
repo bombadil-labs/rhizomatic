@@ -8013,3 +8013,54 @@ nothing about whether the incoming answers were complete.
   matching orders. Use a signed example such as discovery
   §18 when testing these links through Replay. Split uses
   symbolic Refs and conditional rows.
+
+## 4.15 · Which pointer counted for each target? · landed
+
+[PR #354](https://github.com/bombadil-labs/rhizomatic/pull/354)
+landed as `8b02fe7e` on `db03f7d9`. Its tree `75005900`
+matches reviewed head `37768058`. Thirteen private
+TypeScript files changed. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50369699916)
+passed. The [brief](4-15-source-pointers.md) is historical.
+
+- One read of C's pointers explains two suppressions.
+  In [true 35](../../vectors/alg2/basis.md#28-which-pointer-counted-for-each-target)
+  C → A uses union row 2 from two components. C → B
+  uses row 0 from one. Both empty responses in true 00
+  are needed. Of 256 claims, 128 passed, 111 lacked an
+  incoming answer at C and 17 had four extra entries.
+- Opus 5.5 built `b79c9cef`. Of 35 faults, 34 failed
+  their tests after strengthening the same-position case.
+  Skipping a sparse binding check survived. Omitting the
+  parameter already fails the earlier input check. With
+  it present, skipping its predicate costs three lookups
+  instead of eight. Astra pinned this difference, compared
+  full Pointer bytes across the handoff and fixed counters
+  that lost work when judgment or a later reservation
+  stopped. All 35 faults then failed individual tests,
+  some through errors, as did nine focused faults and
+  two further variants with valid row positions.
+- Astra's separate encoder and model agreed on 240 more
+  claims across two to five components, 977 decisions,
+  859 source union rows, 1,380 copies and 233 empty
+  answers. Fable 5.2 reviewed both commits in a fresh
+  context as sole reviewer and recommended merge. Fable
+  and Opus share a model family. Astra and Fable each
+  passed typecheck and all 4,753 tests on Node 24.0.0
+  and 24.14.0. The 101 claims matched base stdout byte
+  for byte. Peak heap remains unmeasured.
+- Fable ran 15 probe groups and caught 19 of 20 further
+  faults. The surviving fault used read 0's inverse for
+  every source read. In a disposable copy Astra checked
+  the existing two-source visit. Global use 8, local row
+  0 maps to read 1, union row 1. The fault gives row 0.
+  Carry this assertion and the full source question into
+  the next build.
+
+**Next.** Separate reading the two chapter 15 items
+from retaining evidence and from establishing a prior
+claim. The withdrawal can teach this before the producer
+changes. Its coverage proofs, proofs returned by indexes
+and proofs in the caller's context serve different roles.
+Later, test source pointers through a signed run such as
+discovery §18. A calculation over Split's supplied rows
+cannot establish their origin.

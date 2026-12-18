@@ -1,6 +1,6 @@
 # 4.15 · Which pointer counted for each target?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #354](https://github.com/bombadil-labs/rhizomatic/pull/354) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 C cites A and B. How can one read support both suppressions
