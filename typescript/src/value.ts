@@ -9280,10 +9280,11 @@ function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md), for the Basis
-// calculation alone: calculationEvaluator checks its key before handing out this factory. Nothing
-// here checks a group as judgeRule does: a calculation keeps every supplied row the 4.11 row check
-// admitted, positions and contexts as they are, and judges no endpoint or source pointer.
+// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md) and endpoint fields
+// (docs/alg2/4-14-endpoints.md), for the Basis calculation alone: calculationEvaluator checks its
+// key before handing out this factory. Nothing here checks a group or a Header as judgeRule does: a
+// calculation keeps every supplied row the 4.11 row check admitted, positions and contexts as they
+// are, takes each selected field from the caller's read, and judges no source pointer.
 
 /** One judged pair of a calculation visit: its group, judgment and decision. */
 export interface CalculationPair {
@@ -9309,12 +9310,21 @@ export interface CalculationPair {
 
 /** What a calculation visit asks of its caller while grouping and judging. */
 export interface CalculationVisitHooks {
-  /** Charge grouping as it happens, even when insertion or a later judgment stops. */
-  readonly counts: { members: number; contributors: number; groupComparisons: number };
+  /** Charge grouping as it happens, even when insertion or a later judgment stops; pairNodes sums
+   * the expanded nodes of every assembled pair, a shared field counted at each appearance. */
+  readonly counts: { members: number; contributors: number; groupComparisons: number; pairNodes: number };
   /** The distinct members one group may hold, checked before each insertion. */
   readonly members: number;
+  /** The expanded nodes one resolved pair may have, checked after assembly and before judgment. */
+  readonly pairNodes: number;
   /** Called before each new pair is inserted, in first source encounter order. */
   pair(): void;
+  /**
+   * Called once per pair in encounter order, before its assembly, only for a rule selecting an
+   * endpoint field (docs/alg2/4-14-endpoints.md): one Value per selected field in field order
+   * (sourceHeader, sourceSigners, targetHeader, targetSigners), null for an unselected one.
+   */
+  fields(index: number, source: Uint8Array): readonly (Value | null)[];
   /** Called after each judgment, in encounter order, before the next pair is judged. */
   decided(pair: CalculationPair, index: number): void;
 }
@@ -9336,7 +9346,9 @@ const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byt
  * instance: completely, as bindRule binds, or sparsely at the root, where a declaration may stay
  * unbound only when no node of any test or site refers to it. Nothing is filled in. It gives null
  * for a binding that fails those checks and never a BoundRule. `visit` groups the responses of one
- * target and judges each pair under the bound rule on the shared allowance.
+ * target, then takes each pair in encounter order: its selected fields from the caller (a rule with
+ * endpoint fields), its resolved pair of the plan's exact type within the caller's node limit, and
+ * its judgment under the bound rule on the shared allowance.
  */
 function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
   const shared: RunBudget = { ...ruleBudget(limits), program };
@@ -9344,7 +9356,7 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
     bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, meter: RuleWork) {
       const p = openRule(plan);
       if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-      if (p.shape.mask !== 0 || p.pointers) throw new Error("a calculation judges only rules on the pair and its incoming group");
+      if (p.pointers) throw new Error("a calculation judges no source pointer test");
       const xm = RuleWork.expressionMeter(meter);
       const supplied = readBindings(bindings, p.decls);
       if (supplied === undefined) return null;
@@ -9440,12 +9452,34 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
             groups.push({ members, payloads: memberPayloads, starts: Int32Array.from(starts), responses: contributors, rows });
           }
           const pairs: CalculationPair[] = [];
+          const shape = p.shape;
           for (let g = 0; g < sources.length; g += 1) {
             const group = groups[g]!;
-            const payload = Object.freeze<P[]>([sources[g]!, target]);
+            // The resolved pair of exactly the plan's type (11 §4): the selected fields come from
+            // the caller's reads of this pair, each Value borrowed as it is, in field order.
+            let payload: readonly P[];
+            if (shape.mask === 0) {
+              payload = Object.freeze<P[]>([sources[g]!, target]);
+            } else {
+              const fields = hooks.fields(g, sources[g]!);
+              const out: P[] = [sources[g]!];
+              for (let e = 0; e < 4; e += 1) {
+                if (e === 2) out.push(target);
+                if ((shape.mask & (1 << e)) === 0) continue;
+                const x = fields[e];
+                if (x === null || x === undefined) throw new Error(`${ENDPOINTS[e]} has its Value`);
+                const v = open(x);
+                if (v.type !== ENDPOINT_TYPES[e] && !typeEqual(vm, ENDPOINT_TYPES[e]!, v.type)) throw new Error(`${ENDPOINTS[e]} has its field type`);
+                out.push(v.payload);
+              }
+              payload = Object.freeze(out);
+            }
+            const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
+            hooks.counts.pairNodes += nodes;
+            if (nodes > hooks.pairNodes) throw new ExecutionLimit(`a resolved pair exceeds ${hooks.pairNodes} expanded nodes`);
             const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), null, meter, shared, session);
             const pair: CalculationPair = Object.freeze({
-              source: sources[g]!, pair: construct(PAIR_TY, payload), members: Object.freeze(group.members),
+              source: sources[g]!, pair: construct(shape.ty, payload), members: Object.freeze(group.members),
               starts: group.starts, responses: group.responses, rows: group.rows,
               outcomes: judged.outcomes, winner: judged.winner,
               disposition: judged.winner >= 0 ? p.dispositions[judged.winner]! : p.fallback, hits: judged.hits,
@@ -9458,6 +9492,82 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
       });
     },
   });
+}
+
+/** The projection of one endpoint read of a calculation to its field Value, with direct links. */
+export interface CalculationProjection {
+  /** Option(Header) for a body read, Set(Key) of the distinct signers for a proof read. */
+  readonly value: Value;
+  /** Expanded type and payload nodes of value. */
+  readonly nodes: number;
+  /** Element g's union rows are rows[starts[g]] .. rows[starts[g + 1]], ascending; E + 1 bounds. */
+  readonly starts: Uint32Array;
+  readonly rows: Uint32Array;
+  /** The element of each union row. */
+  readonly rowElements: Uint32Array;
+}
+
+/**
+ * The field Value of one complete endpoint read of a Basis calculation (docs/alg2/4-14-endpoints.md,
+ * "At a visit", item 4), from its checked one-key union. A body union gives None when empty and Some
+ * of the borrowed Header of its single row otherwise: 4.11 already admitted a single Header per Ref
+ * across the table, so a second row is an internal fault. A proof union gives the Set(Key) of the
+ * distinct signer fields in unsigned key octet order, the empty Set when empty. The rows of a typed
+ * proof union follow the opaque Bytes of each proof, so their signers come in any order: one stable
+ * merge sort of the row positions by signer (a logarithmic number of rounds, each comparison
+ * counted), then one adjacent comparison per row after the first. Every row keeps its element and
+ * every element its rows in union order. Nothing is decoded, verified or copied; the signers and the
+ * Header are borrowed. Only the calculation holds the key.
+ */
+export function projectCalculationRead(
+  key: unknown, index: "body" | "proof", union: Value, vm: ValueWork, counts: { elements: number; signerComparisons: number },
+): CalculationProjection {
+  requireCalculationKey(key);
+  const u = open(union);
+  if (!typeEqual(vm, index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, u.type)) throw new Error("an endpoint read has its response type");
+  const rows = u.payload as readonly (readonly P[])[];
+  const n = rows.length;
+  const rowElements = new Uint32Array(n);
+  let value: Value;
+  let starts: Uint32Array;
+  let order: Uint32Array;
+  if (index === "body") {
+    if (n > 1) throw new Error("4.11 admits a single Header per Ref");
+    if (n === 0) {
+      value = construct(ENDPOINT_TYPES[0]!, NONE);
+      starts = Uint32Array.of(0);
+      order = new Uint32Array(0);
+    } else {
+      counts.elements++;
+      value = construct(ENDPOINT_TYPES[0]!, Object.freeze({ some: rows[0]![1]! }));
+      starts = Uint32Array.of(0, 1);
+      order = Uint32Array.of(0);
+    }
+  } else {
+    const signerOf = (r: number): P => (rows[r]![1] as readonly P[])[PROOF_SIGNER]!;
+    const compare = (a: number, b: number): number => {
+      counts.signerComparisons++;
+      return element(vm, SCALARS[7]!, signerOf(a), signerOf(b));
+    };
+    const sorted = mergeSort(Array.from({ length: n }, (_, i) => i), compare);
+    const signers: P[] = [];
+    const bounds: number[] = [];
+    for (let t = 0; t < n; t += 1) {
+      const r = sorted[t]!;
+      if (t === 0 || compare(sorted[t - 1]!, r) !== 0) {
+        counts.elements++;
+        bounds.push(t);
+        signers.push(signerOf(r));
+      }
+      rowElements[r] = signers.length - 1;
+    }
+    bounds.push(n);
+    value = construct(ENDPOINT_TYPES[1]!, Object.freeze(signers));
+    starts = Uint32Array.from(bounds);
+    order = Uint32Array.from(sorted);
+  }
+  const o = open(value);
+  return { value, nodes: typeNodes(o.type) + payloadNodes(o.type, o.payload), starts, rows: order, rowElements };
 }
 
 /** The pointers response type for the key {ref Ref}, with no rows. */
