@@ -59,6 +59,7 @@ function againstRun(c: BasisCalculation, run: ProgramRun, links: Parameters<type
         assert.deepEqual(f.ports.map(enc), theirs.ports.map((p) => enc(p.value)), `ports at ${mine.path}/${k}`);
         continue;
       }
+      if (f.operation === "correct") assert.fail("these produced items demand no correction");
       const theirs = runInstanceInstruction(run, id, k);
       assert.ok(theirs.executed);
       assert.equal(enc(f.value), enc(theirs.value), `value at ${mine.path}/${k}`);

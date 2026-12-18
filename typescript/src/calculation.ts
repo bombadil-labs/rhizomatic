@@ -1,5 +1,7 @@
-// The conditional calculation of a Basis: spec/alg2/14-basis.md §3 steps 2–4 for programs with no
-// demanded correction, under the local policy of docs/alg2/4-12-calculation.md.
+// The conditional calculation of a Basis: spec/alg2/14-basis.md §3 steps 2–4, under the local
+// policies of docs/alg2/4-12-calculation.md and docs/alg2/4-13-incoming.md. A demanded correction
+// is calculated when its rule needs only the pair's Refs, value parameters and matching incoming
+// Pointers.
 //
 // calculateBasis takes a sealed BasisInputs of ./inputs.ts (4.11) and an optional meter. There is
 // no ambient or caller-supplied response, hook, lookup, decision, previous run, proof check or
@@ -15,8 +17,9 @@
 //
 // Order. Misuse first, TypeError: a forged or proxied meter or description, then a limit that is
 // not a lowering. Then, before execution, a local stop with Unimplemented when any marked
-// instruction of any demanded instance is a correction, even one after an earlier read; an idle
-// correction or an unused import does not stop it. Then the supplied entries are indexed once.
+// correction of any demanded instance has a rule that selects an endpoint field or holds a source
+// pointer test, in any test or arm, read from the checked plan, even one after an earlier read and
+// with no seeds or roles; an idle correction or an unused import does not stop it. Then the supplied entries are indexed once.
 // Then the demanded instances run from the root, each marked instruction once in declaration
 // order, each call in place: every argument once in the imported parameter order (ignored ones
 // included), value arguments evaluated in the caller, relation arguments taken from their
@@ -36,6 +39,23 @@
 // reduced numerator and denominator, empty relations included), stopping at the first mismatch.
 // No claimed result is read as an operand, and no digest stands in for equality.
 //
+// A correction (docs/alg2/4-13-incoming.md) runs in place with the actual D and roles and the
+// instance's S, H and P, its rule bound once in its own instance: sparsely at the root, where an
+// absent parameter stays unbound because no node of the rule refers to it, completely in a child.
+// D is reached. With roles, each reached Ref is visited once in queue order: for every role in
+// typed order and every component of S in slot order, one charged lookup of the incoming key
+// {role, target = Ref(t)}, context omitted, through the same index, uses and charges as a read; the
+// first absent triple is a negative at once. Then the rows of the visit, in use then row order,
+// form one pair per source in first encounter order, each keeping every distinct Pointer under full
+// typed equality (positions and contexts as supplied, never collapsed by position) in chapter 01
+// Pointer order with every contributor. Each pair is judged once in encounter order: every site
+// runs on every member and every test runs; the first true test, otherwise the fallback, decides.
+// A dispute or suppression queues its source on first reach. Then standing over the
+// complete reached graph (./internal/standing.ts): an admitted cycle is a negative at that
+// instruction; otherwise survivors, causes and decisions. No evidence, revision, store or grant is
+// synthesized and no supplied row becomes verified: these groups are not 3.30 groups and the sparse
+// binding is never a BoundRule.
+//
 // Inspection. Direct positional access; a bad position throws RangeError and a forged or proxied
 // handle TypeError; values, run handles and the 4.11 description are sealed and shared, arrays
 // fresh. calculationInputs gives the description (instances, slots, components, links of the
@@ -48,22 +68,49 @@
 // From a read: its site, local slot, index, keys, union, ranges per key and the contributors of
 // each union row as (use, response row). From a use: its read, generating key, slot position,
 // component, table position and response size. From an entry: every use in execution order, and
-// with calculationQuestion its question without revision.
+// with calculationQuestion its question without revision. calculationUseKind tells an ordinary
+// read's use from a correction's incoming use; calculationUse refuses the latter and
+// calculationIncomingUse the former, which gives its correction, instance, instruction, local slot,
+// visit, role row, slot position, component, entry and response size. Ordinary read ordinals count
+// ordinary reads only. From a correction (calculationCorrection): its operand links, slots and
+// components, actual D and roles, checked rule and the parameters actually bound, reached Refs,
+// visits, pairs and use range; calculationVertex gives each reached Ref in traversal order with its
+// visit, use range, pairs, the pair that reached it, its causes row and standing; calculationPair
+// each pair in encounter order with its record, members, test outcomes, winner or fallback,
+// disposition, admission, effect and decisions row; calculationMember a member's Pointer and every
+// contributor (use, row); calculationHits the members satisfying one site; calculationIncomingRow a
+// received row's pair and member; calculationCause a causes row (typed order) with the decisions
+// row behind each element and every decision at its target; calculationDecision a decisions row's
+// pair.
 //
 // Work and limits. CALCULATION_LIMITS, inclusive per calculation; tests may lower them. Program
-// budgets shared by every call: 67,108,864 executed expression occurrences, 8,388,608 operand rows
-// (read keys, relation arguments and every operand position, both roles even when shared, charged
-// before the instruction) and 4,194,304 result nodes of expand, join and summarize; the landed
-// operation, arithmetic, Number comparison, collect and Set limits stay. Each read when reached:
-// one read against 16, then its width against 1,024 slot positions in total, then key count times
-// width against 1,024 uses in total, each checked before the work it covers; empty reads count.
+// budgets shared by every call: 67,108,864 executed expression occurrences (each rule step spends
+// one), 8,388,608 operand rows (read keys, relation arguments, D and roles, and every operand
+// position, both roles even when shared, charged before the instruction) and 4,194,304 result nodes
+// of expand, join and summarize; the landed operation, arithmetic, Number comparison, collect and
+// Set limits stay. Each read when reached: one step against 16, then its width against 1,024 slot
+// positions in total, then key count times width against 1,024 uses in total, each checked before
+// the work it covers; empty reads count. Each correction when executed: one of the same 16 steps,
+// then the widths of S, H and P in that order, then the reached Set's room (65,536 expanded nodes)
+// and |D| × |roles| × |S| uses for all seeds together; each newly reached source then checks the
+// Set's room and reserves |roles| × |S| uses before it joins the queue. One allowance each of
+// 1,048,576 rule steps, comparison components and arithmetic units covers every pair and correction.
+// Per correction: 65,536 distinct members per group (checked before insertion), 65,536 pairs
+// (checked before insertion) and 65,536 expanded nodes per output (checked after the cycle check).
 // The embedded key pair of every logical use is charged against 16,777,216 octets in total before
 // its lookup; each key is sized within what is left before its octets are written once. A
 // crossing throws ExecutionLimit with no answer; an earlier missing triple decides before any
 // later read's limits. CalculationWork counts each step (see its getters) and accumulates across
 // calculations and failures; allowances are per calculation.
 //
-// Outside the counters, bounded by the item, the graph and the reached work: one encoded key pair
+// Outside the counters, bounded by the item, the graph and the reached work. For a correction: one
+// 32-octet copy per reached Ref and its fixed-width index key, one per pair source while grouping
+// (its payload is borrowed), the key Set of each visit, one array of response Values per visit, two
+// integers per received row while grouping plus one sort array per group and its scratch, one
+// Pointer wrapper per member and one pair record per pair (payloads borrowed), the outcome and hit
+// arrays of each judgment, the groups handed to standing and standing's own arrays, one decision
+// row number per pair and a temporary cursor per visit for the reverse links, and per use and
+// per received row a few integers of links. Otherwise: one encoded key pair
 // per table entry and per read key; one group record per (component, index); one Value per bound
 // argument, result and key element; the union arrays of each read (k + 1 ranges, one size per
 // use, two positions per received row); four integers per use and one per entry for the use
@@ -76,8 +123,11 @@ export {
   BasisCalculation, CalculationWork, CALCULATION_LIMITS, calculationArgument, calculationContributors, calculationEntryUses, calculationField,
   calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult,
   calculationUse, calculationUses, isBasisCalculation,
+  calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationHits, calculationIncomingRow,
+  calculationIncomingUse, calculationMember, calculationPair, calculationUseKind, calculationVertex,
   type CalculateBasis, type CalculationInstructionFields, type CalculationLimits, type CalculationQuestionFields, type CalculationReadFields,
-  type CalculationUseFields,
+  type CalculationUseFields, type CalculationCauseFields, type CalculationCorrectionFields, type CalculationIncomingUseFields,
+  type CalculationPairFields, type CalculationVertexFields,
 } from "./internal/calculation.ts";
 
 /** Calculates one Basis from its checked inputs (see the module comment). */
