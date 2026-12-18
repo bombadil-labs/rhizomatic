@@ -15,6 +15,7 @@ import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, SEEDS_T } from "
 import { incomingEntry, keyHex, model, ports, ptrHex, tableOrder, type Disposition, type Ptr } from "./incoming-fixture.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { calculated } from "./calculation-fixture.ts";
+import { split } from "./result-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 
 const f = "21062aaee092a24b81ec054a41d2819704810201e0ed72af0cd34f602555cbe5";
@@ -149,6 +150,16 @@ function links(calc: BasisCalculation, pair: number, member: number, expected: n
 function checkPaths(run: ReturnType<typeof check>, reverse: boolean, visits: string[], decisions: number[]) {
   const { calc, pairs, pairAt, uses, misses, demands } = run;
   assert.deepEqual(run.visits, visits);
+  // Four questions even at d, which has no pairs. Both a and b cite f.
+  let start = 0;
+  for (const [v, target] of visits.entries()) {
+    const vertex = calculationVertex(calc, 0, v);
+    const end = start + (target === f ? 2 : target === d ? 0 : 1);
+    assert.deepEqual([vertex.first, vertex.uses, vertex.pairsStart, vertex.pairsEnd], [4 * v, 4, start, end]);
+    for (let i = start; i < end; i++) assert.equal(pairs[i]!.visit, v);
+    start = end;
+  }
+  assert.equal(start, pairs.length);
   assert.deepEqual([uses.length, misses, pairs.length],
     visits.length === 1 ? [4, 0, 2] : visits.length === 4 ? [16, 10, 4] : [20, 13, 5]);
   const use = (target: string, role: number, store: number) => visits.indexOf(target) * 4 + role * 2 + (reverse ? 1 - store : store);
@@ -210,6 +221,12 @@ describe("discovery §11 through a Basis with no rule tests", () => {
         if (fallback !== "ignore") links(run.calc, run.pairAt(m, n), 0, [[reverse ? 4 : 5, 0]]);
         else assert.equal(run.pairs[0]!.sourceVertex, null);
       }
+      // With n itself seeded, even ignore visits n and records m → n, without reaching m.
+      const seeded = check({ ...data, seeds: [mb, ma, n] }, reverse, ruleOf([], "ignore"), null, () => "ignore");
+      assert.deepEqual(seeded.visits, [mb, ma, n]);
+      const sources = [0, 1].map((r) => seeded.pairs[calculationDecision(seeded.calc, 0, r)]!.sourceVertex);
+      assert.deepEqual(sources, [null, 2]);
+      links(seeded.calc, seeded.pairAt(m, n), 0, [[reverse ? 4 : 5, 0]]);
     }
   });
 });
@@ -252,9 +269,19 @@ describe("discovery §§12–13 through the same five tests at every visit", () 
         assert.equal(pairs[af]!.winner, { uses: 1, quotes: 0, absent: 2 }[wanted]);
         const u = { uses: [0, 1], quotes: [2], absent: [] }[wanted];
         assert.deepEqual(hits(calc, af), [wanted === "quotes" ? [2] : [], u, [2], [2], u, u, u]);
-        for (const [j, p] of shared.entries()) {
-          assert.equal(encoded(calculationMember(calc, 0, af, j).pointer), standalone(POINTER_T, ptrHex(p)));
-        }
+        // Reassemble the three §12 predicate environments from the inspected Pointers and pair.
+        const [pairType, pairPayload] = split(encoded(pairs[af]!.pair));
+        const environments = shared.map((p, j) => {
+          const pointer = encoded(calculationMember(calc, 0, af, j).pointer);
+          assert.equal(pointer, standalone(POINTER_T, ptrHex(p)));
+          const [type, payload] = split(pointer);
+          return digest(standalone(rec(["p", type], ["pair", pairType]), ar(payload, pairPayload)));
+        });
+        assert.deepEqual(environments, [
+          [260, "693c16da755b42bb3de05dff0e61243b0c3a6f919f5b2f92836aaeb125eeef21"],
+          [260, "dc4de7524af4301af5fd7f159d9e450d848a76478a54a4287390834341b8c9dc"],
+          [264, "28e7333d6439091bce6d36dddbcaae0ad57da30d24c6d76037b2da1b2ffbea0f"],
+        ]);
         for (const [i, pair] of pairs.entries()) {
           if (i === af) continue;
           const quotes = hex(pair.source) === b;

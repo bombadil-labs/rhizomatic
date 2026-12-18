@@ -221,6 +221,26 @@ describe("two corrections share one answer; ordinary reads of the same key befor
       ["read", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "read"]);
     // (d, A) is table position 0: asked by r0, each correction's first use, then r1.
     assert.deepEqual(calculationEntryUses(c, 0), [0, 1, 5, 9]);
+    // Global uses include r0 and r1. Pair and member numbers start over in each correction.
+    for (const [correction, first] of [[0, 1], [1, 5]] as const) {
+      const fix = calculationCorrection(c, correction);
+      assert.deepEqual([fix.first, fix.uses], [first, 4]);
+      const ranges = [0, 1].map((v) => {
+        const vertex = calculationVertex(c, correction, v);
+        return [vertex.first, vertex.uses, vertex.pairsStart, vertex.pairsEnd];
+      });
+      assert.deepEqual(ranges, [[first, 2, 0, 1], [first + 2, 2, 1, 1]]);
+      const member = calculationMember(c, correction, 0, 0);
+      assert.deepEqual(member.contributors, [{ use: first, row: 0 }]);
+      const { use, row } = member.contributors[0]!;
+      assert.deepEqual(calculationIncomingRow(c, use, row), { correction, pair: 0, member: 0 });
+      for (let i = 0; i < 4; i++) {
+        const u = calculationIncomingUse(c, first + i);
+        assert.deepEqual([u.correction, u.visit, u.role, u.rows], [correction, i >> 1, i % 2, i === 0 ? 1 : 0]);
+        assert.throws(() => calculationIncomingRow(c, first + i, u.rows), RangeError);
+      }
+    }
+    for (const u of [0, 9]) assert.throws(() => calculationIncomingRow(c, u, 0), TypeError);
     assert.deepEqual([calculationRead(c, 0).instruction, calculationRead(c, 1).instruction, calculationRead(c, 1).first], [0, 3, 9]);
     assert.throws(() => calculationUse(c, 1), TypeError);
     assert.throws(() => calculationIncomingUse(c, 0), TypeError);
