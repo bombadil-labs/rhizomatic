@@ -176,3 +176,195 @@ bytes as the root pin. Keep P and its publication intact unless stated.
 | Truncate parent and give a different expected Ref for K's publication | address-mismatch before program framing |
 | Truncate parent with admissible publication at [0] | invalid-encoding before evaluation |
 | At [] give K's publication with a wrong expected Ref, at [0] give it with the right Ref but Q's expected pin | address-mismatch at admission, even if [0] is supplied first |
+
+## 6. Which lab question survived the withdrawal?
+
+Take [One and Two](handoff.md#2-run-each-rule) with the exact
+choices of that exercise. Use [13 §§1–3](../../spec/alg2/13-invocations.md).
+All numbers in the tables below count octets before hashing.
+Derive the items independently of the delivered file.
+
+For One select its publication at [] and no other. Give
+[O1](at-references.md#1-source-and-observer) and the budget E
+as Ref values, then [g for edition 01](lab-authority.md#1-fixed-inputs).
+Use outputs [0], candidates [1], Replay, history and batch false.
+In order give R, E, M and (M,A), each with its one ASCII source
+octet, boundary 01, no cutoffs and trust (54,01) in hex. Give
+no restrictions. The edition Ref inside g travels as an argument.
+The revisions of the four stores stay outside this item.
+
+For the child at instruction 1 use the root digest, then that
+ordinal and two arguments in [policy order](../../spec/alg2/21-lab-authority.md#3-the-portable-rule).
+Supply q of type I with the one O1 row and the complete g.
+Keep the same child program in all cases.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| One | 461 | `b8d1b6e7edc8b936e49c29302e7a00c622a76001afe8c3ad8f2d111ab266e05c` |
+| One, child | 311 | `e66a259b6d5db081cb91a682de55f6903c75a8764f02d364ea7034c1759c4e00` |
+| Two, no publication | 425 | `a927d1408be81a67b471b1b711671af83ca7e650c11cc38e6a5f7f2324aa033a` |
+| Two, child | 311 | `7c6ce79a71fa8ba5a7d86b77d5f3e02bab6338083d0d049052fc74cc718d9b68` |
+| One supplied directly, no publication | 425 | `ad8797687e8e5fcd47a376c5a3bd2af7959784d585e848855a616e3c52075e12` |
+| Direct One, child | 311 | `67adacf89f326d3c01211758abc4758ea5cd65788dbbe0888ac7d25cbebe89e7` |
+| One with edition 02 | 461 | `471b2dea003e206dcbb2b4c4e3ed2978b65e649dba3d9c811f1d1df17ad3c22e` |
+| Edition 02, child | 311 | `91df76b3e80abb1d1266762d62f726fb80dbd8111d245ba7f0cb832e78ba4b30` |
+| One at Answer, still designating support | 461 | `737d8a9b2124cc5e26d67fe43c03dd44cdf6c262560aade6d847387f2cbac3ec` |
+| One at Answer without that designation | 460 | `b9bb624a47db93625a1eb62283b406ae0129f82bb2457804dfb9962cc8b68947` |
+| One with changes in order (A,M) | 461 | `df5263d6434982cacdde99a21910f7fce29bd5d116655701081e99391abda6c8` |
+
+Each variation starts from One. The first two rows hold at
+Start, Withdraw and Restore. In [the file](handoff/withdrawal.cbor)
+member 53, counting from zero, is the first row. No call item
+travels as a separate member. The call can be reconstructed.
+
+- One and Two at Start return identical Candidates. The two
+  child items have identical instruction and arguments. Only
+  the parent digest changes. Removing the publication alone
+  gives a third parent digest.
+- Edition 02 also recognizes K. Now the child arguments
+  themselves change. Updating a store revision alone has
+  neither effect here.
+- Asking for Answer still commits to the designation. Disclosing
+  just Answer after requesting Replay leaves the original
+  invocation intact. An Answer cannot tell which happened.
+
+## 7. Same count, different questions
+
+Use [Connect and Loose](observations.md#8-same-answer-and-count-different-tool-records).
+Pin each directly. Use [the two tools](two-tools.md#1-who-published-what)
+with arguments Entity(R), Entity(release) and Key(J) in that
+order. Select answer at 0, designate contributors at 1, request
+Replay in history, batch false. Bind catalog to C and tools to
+(E,S). Each name is one letter. Each source is the UTF-8 of
+`tools/` followed by its letter. Use boundary 01, no cutoffs,
+trust (54,01) in hex for all three and no restrictions.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Connect | 194 | `6bec089ca5870fda40e7b446922bcd7c60d2b507405c2b23703fd1e1a047545a` |
+| Loose | 194 | `52ae1ec7459891bce7c0ff5eb039fbe6dbfc57116ad2fbe901ff68fc7b9f684f` |
+| Connect, tools in order (S,E) | 194 | `1054a15fce7e18d67d35a5d2113b18b7faf6bba1a2dcc42117c662fa1fd95d6f` |
+| Connect, both outputs selected and none designated | 194 | `92dec81550317f394e490cb2019301d15fd3590b4aae5e0b705835bbd562419f` |
+| Connect, request Candidates | 198 | `1fee88550113347ee5aec0864ba37aad0f7af9ded397cea9c5284cbec0f79898` |
+| Connect, request Basis | 193 | `90a76c77a0a41de8310056419d4585a99ca5665febb478f66245ca47af5915f3` |
+| Connect, change only S's trust choice to 02 | 194 | `77805b88811a5b69b989d9b6a88d097277e5eab6f849695b44ef9290929ccf9e` |
+
+Each change starts from Connect. Advancing C from 01 to 05
+keeps the first identity. Connect on 05 and Loose on 01 give
+the same Answer yet have different identities. Changing only
+the trust choice can preserve every [request](../../spec/alg2/06-receipts.md#1-request-bytes)
+and change the identity. No permission follows from reading it.
+
+## 8. Whose parent authorized D?
+
+Use [Window](program-bytes.md#11-which-keys-may-reach-a-narrower-store)
+exactly as given. Pin directly, no publications. Use both
+outputs [0,1], no candidates, Replay, history and batch false.
+The sole argument is q with b and n. Use slots R, E and
+(A,M) with the single ASCII source octets, boundary 01, no
+cutoffs and trust (54,08) in hex. Include all three restrictions.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Window | 255 | `2d239c16d44b3b844edd22fc5e6170cd7428f4e5b06d8e87fd850541b8ff7f14` |
+| Enter Parent at 2 | 147 | `f17d0d5902630173dacc9a900c14c0205f7830dec95562c8bd903d86ef63ea10` |
+| Enter Compare at 2/0 | 147 | `5ac33570a0d84501f18944748c940b7b68562f194c218044a1a7bffce3bd04f4` |
+| Enter Compare at 2/1 | 147 | `4356eaecf25d5de569361855d58289fd830e5cba9b83895fcd8e01e0f74354f6` |
+| Window, select original alone | 254 | `2902d3636af3dccd2195c840342cd425f78301305494b17cea47f3469b98b02b` |
+| Window, change retained ordinal at [2,1] from 0 to 1 | 255 | `2290da8f85ab6a445224b18d62623b57bce797e6c62c3c56d7aae6abf907903f` |
+
+All three calls take the same q as Window. Parent receives
+the projected keys. Both Compare items use **Parent's** digest
+and differ only at the instruction ordinal. Using Window's
+digest there still decodes but cannot document those calls.
+
+Selecting original alone leaves all three restrictions in
+the root. No call is entered. The final row also decodes.
+It cannot bind. Parent's maps has only position 0 after the
+first restriction. The fault belongs to
+`instructions[2]/instructions[1]/slots[1]` even if the
+reader also changes the selection to original alone.
+
+## 9. Sparse paths and large ordinals
+
+Check structure alone. No program is supplied. Let T = 2^53 and
+B = 2^64. Use 32 zero octets for the root pin. In order select
+these publication paths, giving path number j the Ref of 32
+copies of octet j, counting from zero.
+
+    []  [0]  [0,1]  [0,1,T]  [0,1,T+1]  [0,2]  [1]  [B−1]  [B]
+
+Use no arguments. Give outputs [0,T,T+1,B+3], candidates
+[1,B−1,B], Basis, time −B−1 and batch true. Use slots (Z,A)
+and (Z) with their one ASCII source octets, boundary 01 and
+trust (54,01) in hex. Z has no cutoffs. A has exactly these
+seven, even though their intersection excludes all times.
+
+    [[0,B,true],[1,−B−1,false],[1,−1,true],[1,0,false],
+     [1,0,true],[1,B,false],[4,−2,true]]
+
+Use the following restrictions. The accented name is U+00E9.
+
+    [[[0],T,[[0],[T,"",h'02',[]],[T+1,"é",h'03',[]]]],
+     [[0],T+1,[[0]]],
+     [[0,0],0,[[B,"",h'01',[]]]],
+     [[1],0,[[0,"A",h'01',[]]]]]
+
+For a call use that root's digest, instruction B+3 and two
+embedded pairs, Number −1/3 and an empty named record,
+`[[1,[-1,3]],[[14,[]],[]]]`.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Sparse root | 708 | `8d1b93c8bf74c4bf79c03c2e5403534ccfea8fff1242b35132158f5de982a59e` |
+| Call | 84 | `53e3cbd6c25146fb791e2b29ea729af5ea801c392661ee6b6e179b5740d0da78` |
+
+Both decode. Preserve exact integers and Text, including
+the empty name. Compare paths lexicographically by mathematical
+ordinal, proper prefix first. A publication path and a restriction
+path may spell the same sequence. They name different things.
+
+- Exchange any two adjacent publications, outputs, candidates,
+  restrictions, retained entries in the first restriction or
+  cutoffs. Each change gives `invalid-invocation`. So does
+  repeating any entry in one of these sequences.
+- Set the first candidate to T, leaving the next two
+  unchanged. The selections overlap. Give `invalid-invocation`.
+- Exchange Z and A in the first slot. Accept the resulting
+  different root. Replace the repeated Z's trust choice alone
+  with 02 instead. Give `invalid-invocation`.
+- Change the call instruction to B+2. Accept a different item.
+  Check it with the original digest and give `address-mismatch`.
+  Encode T as a bignum or B with an extra leading zero and give
+  `invalid-encoding` before checking any digest.
+
+## 10. Which repeated names can the recipient reject?
+
+Start with E in §2. Replace its slots with two slots of two
+components each. Choose each of the four positions independently
+from A, A′, B, C in that order. A and B are the original root
+components of E. A′ is A with trust choice 09 instead of 07,
+still named A. Here C is A renamed C. Keep the pin. The
+declared slot count is outside this standalone check.
+
+Replace E's restrictions with just
+
+    [[[0],0,[[0,m,h'03',[]],[1,n,h'04',[]]]]]
+
+For m and n independently choose Text A, empty Text, U+00E9 or
+U+0065 U+0301 in that order. Try the four component positions
+in slot order, then m, then n, varying n fastest.
+
+- Each root slot needs distinct names. A and A′ cannot
+  appear together, even across slots. A and C can. Of 256
+  root choices 68 pass these tests.
+- Each restriction needs distinct explicit narrowing names.
+  Exactly 12 of 16 choices pass. Even a name equal to the
+  parent's name passes this check if it differs from the other
+  narrowing name. Checking a real change of scope and the
+  resulting names requires the bindings.
+- Of 4,096 items 816 decode. The other 3,280 give
+  `invalid-invocation`. Concatenate the accepted items
+  without framing in the stated order. The 141,984 octets
+  have SHA-256
+  `408d2a116a32ad8c45bc94c4b73977eccf351c01e8a8fd000143afe56f4b06b1`.

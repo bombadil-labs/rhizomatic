@@ -6818,3 +6818,42 @@ publications and check the identities against the authorized
 run. A standalone reader cannot decide whether an import
 exists or an ignored argument reached a call. Revisions and
 evidence still belong with evaluation and Replay.
+
+## 4.5 · Proposal to read root and call identities
+
+After `5c0d93da`, the [proposed brief](4-5-invocation-items.md)
+covers only the two standalone readers in chapter 13. It
+prepares the fields shared with [Basis](../../spec/alg2/14-basis.md).
+The root includes even unused arguments and restrictions.
+Basis will keep only demanded arguments and the restrictions
+on demanded calls. Do not discard the difference on receipt.
+
+- Astra wrote a separate Python encoder and reader for
+  [invocations §§6–9](../../vectors/alg2/invocations.md#6-which-lab-question-survived-the-withdrawal).
+  All 26 lengths and SHA-256 digests match the tables. One's
+  461 octets match member 53 of the 54-member delivery.
+  Its sole publication takes 37 octets including the list.
+  Direct supply replaces that list with one octet. Both
+  forks call the policy at 1 with the same singleton and g.
+  Changing the root alone changes their 311-octet calls.
+- Window's three restrictions use four path ordinals and
+  three retained positions. The two 147-octet Compare items
+  differ only at offset 62. The sparse case has 14 import
+  ordinals and five call ordinals, six retained entries
+  and seven cutoffs. These path sizes count occurrences.
+  Never allocate by the largest ordinal.
+- For [§10](../../vectors/alg2/invocations.md#10-which-repeated-names-can-the-recipient-reject)
+  choose one meaning of A. Each slot has six ordered pairs
+  from three distinct names. The two choices of A share the
+  four configurations using only B and C. This gives
+  2 × 36 − 4 = 68 root choices. Each admits 4 × 3 pairs of
+  narrowing names. Enumeration over all 4,096 choices and
+  a separate hex construction over just the 816 accepted
+  choices gave the same 141,984 bytes.
+- Astra tried the landed framing and embedded pair reader in
+  a disposable export of `7b15b4d3` on Node 24.0.0 and 24.14.0.
+  The 26 table items, A–E and three additional child variants
+  gave 69 argument pairs. Each re-encoded exactly. A List of
+  65,533 Bools fit and one more stopped. The invocation reader
+  does not exist yet. These checks say nothing about admission,
+  correct execution or peak memory.
