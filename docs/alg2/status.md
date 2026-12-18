@@ -7437,3 +7437,66 @@ evidence together through the final projection.
 - The sender keeps its root binding private even on success.
   A caller needing both a call diagnostic and a Basis will
   need two authorized executions in this slice.
+
+## 4.10 · Produce a Basis from one success · landed
+
+[PR #349](https://github.com/bombadil-labs/rhizomatic/pull/349)
+landed on `alg2` as `039e8799` on `973fdd09`. Tree `5b8ba8bd`
+matches reviewed head `0e741f44`. Thirteen private TypeScript
+source and test files changed. [TypeScript passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50289204011).
+
+- [runBasis](../../typescript/src/produce.ts) binds once,
+  builds the root before opening routes and uses one execution
+  for the local Candidates observation, portable Basis and
+  links in both directions between requests and run entries.
+  Both Basis and Replay requests yield that much. A refusal
+  exposes neither links nor a Basis. The 4.8 diagnostic still
+  requires its own authorized run.
+- One at Withdraw reproduces member 52. Request 7 in table
+  order supplies the read at 18 and the correction at 24.
+  Dropping the archive answer at 4 defeats the run. Both
+  omissions of I(b) in Loose fail at 37, even though each
+  missing response would have been empty. Each run still
+  asks all 23 questions. Window reaches D at n three times
+  through two derivations. The portable table keeps one entry.
+- Opus 5.5 built `19dc7ff7` and caught all 36 listed faults
+  after repairing three ineffective mutations. Astra found
+  that inspection dropped batch and publications from the
+  grant when call recording was absent. The integration commit
+  fixes that copy, reuses the relation marks, keeps extra
+  first-use references local to production, encodes a requested
+  column name once and sizes the same pieces it writes.
+  Added signed cases cover silence becoming speech, two proofs
+  by one signer, long names with two incoming schemas and a
+  correction requiring the source pointers.
+- Astra's separate Python model covered 1,995 assignments at
+  each of two levels. On each Node version 1,314 successes
+  matched 271,428 octets and 2,676 designations refused at
+  the root. All eleven integration mutations failed their
+  named test, two at internal checks. Typecheck, all 4,476
+  tests and the same 101 claims passed on Node 24.0.0 and
+  24.14.0. Claim output matched the base byte for byte.
+- A fresh Fable 5.2 reviewed both commits and recommended
+  merge with no required changes. Fable and Opus share a
+  model family. Fable repeated both suites and claims,
+  typechecked on 24.14.0 and caught all 36 listed faults
+  (seven at internal checks) and 14 of 20 additional faults.
+  Direct probes confirmed two private key checks and a value
+  parameter used only by a correction rule. The tests did
+  not isolate those cases. Carry them forward. Also pin the
+  Loose refusal bytes and the identity of a route exception.
+  Private ceiling validation has redundant checks. Slot name
+  copies before sizing are bounded by the root. First-use
+  references can accumulate before a later refusal. Peak
+  memory at the ceilings remains unmeasured.
+
+**Next.** Split the [calculation check](../../spec/alg2/14-basis.md#3-recovering-the-graph)
+at its first step. The producer had full arguments, permissions
+and signed evidence. The recipient has sparse arguments and
+projected bindings. Recover the demanded sites and check those
+inputs, including row keys and Header agreement, before using
+any responses. This already distinguishes two impossible
+derivations of D from two valid uses of one component. Finding
+a missing question at n requires following the correction.
+Keep that calculation separate from both the preliminary
+checks and later verification of the evidence.
