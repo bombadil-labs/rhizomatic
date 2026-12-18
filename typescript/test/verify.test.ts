@@ -161,6 +161,17 @@ describe("the identity conflict, symbolically, through the same resolution", () 
       assert.deepEqual(go({ JK: [pair[0]!], K: [pair[1]!] }), ["identity-conflict", ["JK", "K"], 2, 1], "one copy in each reply");
     }
   });
+  test("equal lengths with a different final octet still conflict before a missing item", () => {
+    // Replace K with L in the last witness. Both items are 137 octets.
+    const jl = ITEM.JK.slice(0, -2) + "4c";
+    const bound = new Map(BOUND).set(jl, "JK");
+    for (const [first, last] of [[ITEM.JK, jl], [jl, ITEM.JK]] as const) {
+      const m = new VerifyWork();
+      const decision = resolveSymbolically(["JK", "K"], bound, (label) => [unhex(label === "JK" ? first : last)], m);
+      assert.equal(decision, "identity-conflict");
+      assert.deepEqual([m.lookups, m.equalities, m.equalOctets, m.decodes], [2, 1, 137, 0]);
+    }
+  });
   test("equal copies never conflict; unrelated items are ignored; a conflict needs a second unequal match", () => {
     assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK], K: [ITEM.K, ITEM.zero] }), ["decode", ["JK", "K"], 4, 1]);
     assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK] }), ["unverified", ["JK", "K"], 2, 1]);

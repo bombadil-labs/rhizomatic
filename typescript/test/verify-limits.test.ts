@@ -159,6 +159,35 @@ describe("host inputs", () => {
     assert.equal(verifySupport(r(), b, a, lookup, m), "verified");
     assert.deepEqual([calls, m.views, m.equalities, m.suppliedOctets], [2, 3, 1, 137 + 131 + 131]);
   });
+  test("meter snapshots are independent and callers cannot submit work to the verifier", () => {
+    const m = new VerifyWork();
+    const [b, a] = exp();
+    assert.equal(verifySupport(r(), b, a, views(), m), "verified");
+    const rows = [0, 0, 0, 1, 0, 0];
+    assert.deepEqual(m.support.outputRows, rows);
+    const snapshot = m.toJSON();
+    (snapshot.support.outputRows as number[]).fill(20);
+    (m.results.work as { hashes: number }).hashes = 20;
+    assert.deepEqual(m.support.outputRows, rows);
+    assert.equal((m.results.work as { hashes: number }).hashes, 2);
+    assert.equal((m.support.work as { hashes: number }).hashes, 1);
+    for (const name of ["addSupport", "addResults", "recomputation", "compared"]) {
+      assert.equal(Object.hasOwn(VerifyWork, name), false, name);
+    }
+  });
+  test("each pin and digest is owned before reading the next property", () => {
+    const [b, a] = exp();
+    const pin = b.expectedPin;
+    const actual = b.actualPin!;
+    const digest = unhex(sha(ITEM.JK));
+    const before = {
+      ...b,
+      get verdictLabel() { pin.fill(0); return b.verdictLabel; },
+      get observation() { actual.fill(0); return { level: "candidates" as const, digest }; },
+    };
+    const after = { ...a, get expectedPin() { digest.fill(0); return a.expectedPin; } };
+    assert.equal(verifySupport(r(), before, after, views()), "verified");
+  });
   test("nested calls on one meter accumulate; neither check sees the other's allowance", () => {
     const m = new VerifyWork();
     const [b, a] = exp();

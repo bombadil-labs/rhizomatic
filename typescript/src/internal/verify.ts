@@ -10,7 +10,6 @@
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit, Work } from "../restricted.ts";
-import { ValueWork } from "../value.ts";
 import {
   decodeResultWith, extent, isPortableResult, loweredResult, RESULT_LIMITS, resultForm, resultRefusal, ResultWork,
   type PortableResult, type ResultLimits, type ResultSite,
@@ -78,7 +77,22 @@ function addCounts(into: Counts, from: Counts): void {
     }
   }
 }
-const copyCounts = (c: Counts): Counts => JSON.parse(JSON.stringify(c)) as Counts;
+
+// Work.toJSON includes the byte total. Keep the independent SHA-256 call count as well.
+function accumulate(into: Counts, source: ResultWork | SupportWork): void {
+  const counts = source.toJSON();
+  addCounts(into, { ...counts, work: { ...counts.work, hashes: Work.hashCount(source.value.work) } });
+}
+
+function counters() {
+  return {
+    checks: 0, textOctets: 0, copiedOctets: 0, sideFields: 0, siteSteps: 0, lookups: 0, views: 0,
+    suppliedOctets: 0, hashes: 0, hashedOctets: 0, equalities: 0, equalOctets: 0, decodes: 0,
+    recomputations: 0, comparedOctets: 0, results: {} as Counts, support: {} as Counts,
+  };
+}
+type Counters = ReturnType<typeof counters>;
+let meterOf: (meter: unknown) => Counters;
 
 /**
  * Counts of verifying support reports. It only accumulates: each check gives every distinct item a
@@ -86,89 +100,51 @@ const copyCounts = (c: Counts): Counts => JSON.parse(JSON.stringify(c)) as Count
  * even when they stop. No allowance is shared between items, checks or nested calls.
  */
 export class VerifyWork {
-  #checks = 0;
-  #textOctets = 0;
-  #copied = 0;
-  #fields = 0;
-  #siteSteps = 0;
-  #lookups = 0;
-  #views = 0;
-  #supplied = 0;
-  #hashes = 0;
-  #hashed = 0;
-  #equalities = 0;
-  #equalOctets = 0;
-  #decodes = 0;
-  #recomputations = 0;
-  #compared = 0;
-  readonly #results: Counts = {};
-  readonly #support: Counts = {};
+  readonly #counts = counters();
 
-  static isVerifyWork(x: unknown): x is VerifyWork {
-    return typeof x === "object" && x !== null && #equalities in x;
-  }
-
-  /** Checks begun, whatever the answer. */
-  get checks() { return this.#checks; }
-  /** UTF-8 octets of host Texts measured, each appearance. */
-  get textOctets() { return this.#textOctets; }
-  /** Octets copied: expected pins and digests, request digests and candidate snapshots. */
-  get copiedOctets() { return this.#copied; }
-  /** Side fields compared with the report, up to the first difference. */
-  get sideFields() { return this.#fields; }
-  /** Refusal steps compared with the report. */
-  get siteSteps() { return this.#siteSteps; }
-  /** Calls of the lookup. */
-  get lookups() { return this.#lookups; }
-  /** Candidate views snapshot. */
-  get views() { return this.#views; }
-  /** Octets of the candidate snapshots. */
-  get suppliedOctets() { return this.#supplied; }
-  /** SHA-256 calls over candidate snapshots, and their octets. */
-  get hashes() { return this.#hashes; }
-  get hashedOctets() { return this.#hashed; }
-  /** Comparisons of a matching snapshot with its address's representative, and the octets compared. */
-  get equalities() { return this.#equalities; }
-  get equalOctets() { return this.#equalOctets; }
-  /** Distinct items given to a fresh 4.2 reader. */
-  get decodes() { return this.#decodes; }
-  /** 4.3 calculations begun. */
-  get recomputations() { return this.#recomputations; }
-  /** Octets of the recomputed and supplied reports compared. */
-  get comparedOctets() { return this.#compared; }
-  /** The summed ResultWork counts of every reader, including their own copies and hashes. */
-  get results(): Counts { return copyCounts(this.#results); }
-  /** The summed SupportWork counts of every recomputation, including their own copies and hashes. */
-  get support(): Counts { return copyCounts(this.#support); }
-
-  toJSON() {
-    return {
-      checks: this.#checks, textOctets: this.#textOctets, copiedOctets: this.#copied, sideFields: this.#fields, siteSteps: this.#siteSteps,
-      lookups: this.#lookups, views: this.#views, suppliedOctets: this.#supplied, hashes: this.#hashes, hashedOctets: this.#hashed,
-      equalities: this.#equalities, equalOctets: this.#equalOctets, decodes: this.#decodes, recomputations: this.#recomputations,
-      comparedOctets: this.#compared, results: copyCounts(this.#results), support: copyCounts(this.#support),
+  static {
+    meterOf = (meter) => {
+      if (typeof meter !== "object" || meter === null || !(#counts in meter)) {
+        throw new TypeError("the meter must be a VerifyWork");
+      }
+      return meter.#counts;
     };
   }
 
-  static check(m: VerifyWork): void { m.#checks++; }
-  static text(m: VerifyWork, n: number): void { m.#textOctets += n; }
-  static copy(m: VerifyWork, n: number): void { m.#copied += n; }
-  static field(m: VerifyWork): void { m.#fields++; }
-  static siteStep(m: VerifyWork): void { m.#siteSteps++; }
-  static lookup(m: VerifyWork): void { m.#lookups++; }
-  static view(m: VerifyWork, n: number): void { m.#views++; m.#supplied += n; }
-  static hash(m: VerifyWork, n: number): void { m.#hashes++; m.#hashed += n; }
-  static equality(m: VerifyWork, n: number): void { m.#equalities++; m.#equalOctets += n; }
-  static decode(m: VerifyWork): void { m.#decodes++; }
-  static recomputation(m: VerifyWork): void { m.#recomputations++; }
-  static compared(m: VerifyWork, n: number): void { m.#compared += n; }
-  static addResults(m: VerifyWork, r: ResultWork): void { addCounts(m.#results, r.toJSON() as unknown as Counts); }
-  static addSupport(m: VerifyWork, s: SupportWork): void { addCounts(m.#support, s.toJSON() as unknown as Counts); }
-}
+  /** Checks begun, whatever the answer. */
+  get checks() { return this.#counts.checks; }
+  /** UTF-8 octets of host Texts measured, each appearance. */
+  get textOctets() { return this.#counts.textOctets; }
+  /** Octets copied: expected pins and digests, request digests and candidate snapshots. */
+  get copiedOctets() { return this.#counts.copiedOctets; }
+  /** Side fields compared with the report, up to the first difference. */
+  get sideFields() { return this.#counts.sideFields; }
+  /** Refusal steps compared with the report. */
+  get siteSteps() { return this.#counts.siteSteps; }
+  /** Calls of the lookup. */
+  get lookups() { return this.#counts.lookups; }
+  /** Candidate views snapshot. */
+  get views() { return this.#counts.views; }
+  /** Octets of the candidate snapshots. */
+  get suppliedOctets() { return this.#counts.suppliedOctets; }
+  /** SHA-256 calls over candidate snapshots, and their octets. */
+  get hashes() { return this.#counts.hashes; }
+  get hashedOctets() { return this.#counts.hashedOctets; }
+  /** Comparisons of a matching snapshot with its address's representative, and the octets compared. */
+  get equalities() { return this.#counts.equalities; }
+  get equalOctets() { return this.#counts.equalOctets; }
+  /** Distinct items given to a fresh 4.2 reader. */
+  get decodes() { return this.#counts.decodes; }
+  /** 4.3 calculations begun. */
+  get recomputations() { return this.#counts.recomputations; }
+  /** Octets of the recomputed and supplied reports compared. */
+  get comparedOctets() { return this.#counts.comparedOctets; }
+  /** The summed ResultWork counts of every reader, including their own copies and hashes. */
+  get results(): Counts { return structuredClone(this.#counts.results); }
+  /** The summed SupportWork counts of every recomputation, including their own copies and hashes. */
+  get support(): Counts { return structuredClone(this.#counts.support); }
 
-function meterOf(meter: unknown): VerifyWork {
-  if (!VerifyWork.isVerifyWork(meter)) throw new TypeError("the meter must be a VerifyWork");
-  return meter;
+  toJSON() { return structuredClone(this.#counts); }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -217,28 +193,28 @@ class Budget {
   }
 }
 
-function pinOf(x: unknown, what: string, m: VerifyWork): Uint8Array {
+function pinOf(x: unknown, what: string, m: Counters): Uint8Array {
   const e = extent(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
   const pin = new Uint8Array(new Uint8Array(e.buffer, e.offset, 32));
-  VerifyWork.copy(m, 32);
+  m.copiedOctets += 32;
   return pin;
 }
 
 /** Well-formed host Text within the remaining Text allowance: UTF-16 length first, then UTF-8. */
-function textOf(x: unknown, what: string, budget: Budget, m: VerifyWork): string {
+function textOf(x: unknown, what: string, budget: Budget, m: Counters): string {
   if (typeof x !== "string") throw new TypeError(`${what} must be a string`);
   // UTF-8 never takes fewer octets than UTF-16 code units.
   if (x.length > budget.texts) throw new ExecutionLimit("the expected Texts exceed their octet allowance");
   if (!x.isWellFormed()) throw new TypeError(`${what} is not well-formed Unicode`);
   const n = Buffer.byteLength(x, "utf8");
-  VerifyWork.text(m, n);
+  m.textOctets += n;
   if (n > budget.texts) throw new ExecutionLimit("the expected Texts exceed their octet allowance");
   budget.texts -= n;
   return x;
 }
 
-function expectationOf(input: unknown, what: string, budget: Budget, m: VerifyWork, limits: VerifyLimits): Owned {
+function expectationOf(input: unknown, what: string, budget: Budget, m: Counters, limits: VerifyLimits): Owned {
   if (typeof input !== "object" || input === null) throw new TypeError(`${what} must be an object`);
   const x = input as Record<string, unknown>;
   // Each property is read once, in the order of 12 §3; each pin's octets are taken when read.
@@ -300,10 +276,10 @@ function gather(
   address: (snapshot: Uint8Array) => string | null,
   budget: Budget,
   limits: VerifyLimits,
-  m: VerifyWork,
+  m: Counters,
 ): void {
   for (let i = 0; i < slots.length; i += 1) {
-    VerifyWork.lookup(m);
+    m.lookups++;
     const reply = ask(i);
     if (!Array.isArray(reply)) throw new TypeError("a lookup returns an array of byte views");
     const n: unknown = reply.length;
@@ -319,8 +295,9 @@ function gather(
       if (e.length > budget.supplied) throw new ExecutionLimit(`the replies exceed ${limits.supplied} octets`);
       budget.supplied -= e.length;
       const snapshot = new Uint8Array(new Uint8Array(e.buffer, e.offset, e.length));
-      VerifyWork.view(m, e.length);
-      VerifyWork.copy(m, e.length);
+      m.views++;
+      m.suppliedOctets += e.length;
+      m.copiedOctets += e.length;
       const key = address(snapshot);
       if (key === null) continue;
       for (const slot of slots) {
@@ -334,14 +311,12 @@ function gather(
 }
 
 /** Lengths, then octets up to the first difference, counted on the meter. */
-function sameBytes(a: Uint8Array, b: Uint8Array, m: VerifyWork): boolean {
-  if (a.length !== b.length) {
-    VerifyWork.equality(m, 0);
-    return false;
-  }
+function sameBytes(a: Uint8Array, b: Uint8Array, m: Counters): boolean {
+  m.equalities++;
+  if (a.length !== b.length) return false;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i += 1;
-  VerifyWork.equality(m, i === a.length ? i : i + 1);
+  m.equalOctets += i === a.length ? i : i + 1;
   return i === a.length;
 }
 
@@ -384,14 +359,14 @@ export function verifySupportWith(report: unknown, before: unknown, after: unkno
   const limits = requested === VERIFY_LIMITS ? VERIFY_LIMITS : loweredVerify(requested);
   if (!isSupportReport(report)) throw new TypeError("expected a SupportReport");
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
-  VerifyWork.check(m);
+  m.checks++;
   const budget = new Budget(limits);
   const b = expectationOf(before, "before", budget, m, limits);
   const a = expectationOf(after, "after", budget, m, limits);
 
   // 1. Every side field, before to before and after to after, up to the first difference.
-  const field = () => VerifyWork.field(m);
-  const step = () => VerifyWork.siteStep(m);
+  const field = () => { m.sideFields++; };
+  const step = () => { m.siteSteps++; };
   if (!sideEquals(report, "before", b.record, field, step) || !sideEquals(report, "after", a.record, field, step)) return "failed";
 
   // 2–4. The distinct success digests in first-use order, resolved by their actual SHA-256.
@@ -412,10 +387,11 @@ export function verifySupportWith(report: unknown, before: unknown, after: unkno
   });
   gather(slots, (i) => {
     const copy = new Uint8Array(digests[i]!);
-    VerifyWork.copy(m, 32);
+    m.copiedOctets += 32;
     return Reflect.apply(lookup, undefined, [copy]);
   }, (s) => {
-    VerifyWork.hash(m, s.length);
+    m.hashes++;
+    m.hashedOctets += s.length;
     return hexOf(sha256(s));
   }, budget, limits, m);
   const decision = decide(slots);
@@ -431,13 +407,13 @@ export function verifySupportWith(report: unknown, before: unknown, after: unkno
     }
     let r = decoded[use.slot];
     if (r === null || r === undefined) {
-      VerifyWork.decode(m);
+      m.decodes++;
       const rw = new ResultWork();
       let d;
       try {
         d = decodeResultWith(slots[use.slot]!.item!, use.digest, rw, limits.result);
       } finally {
-        VerifyWork.addResults(m, rw);
+        accumulate(m.results, rw);
       }
       if (!d.ok) return "failed";
       r = d.result;
@@ -456,13 +432,13 @@ export function verifySupportWith(report: unknown, before: unknown, after: unkno
       observation: result ?? side.refusal ?? (o.form as SideStatus),
     });
   };
-  VerifyWork.recomputation(m);
-  const sw = new SupportWork(new ValueWork(new Work()));
+  m.recomputations++;
+  const sw = new SupportWork();
   let recomputed: SupportReport;
   try {
     recomputed = compareSupportWith(input(b, results[0] ?? null), input(a, results[1] ?? null), sw, limits.support);
   } finally {
-    VerifyWork.addSupport(m, sw);
+    accumulate(m.support, sw);
   }
-  return sameReportBytes(report, recomputed, (n) => VerifyWork.compared(m, n)) ? "verified" : "failed";
+  return sameReportBytes(report, recomputed, (n) => { m.comparedOctets += n; }) ? "verified" : "failed";
 }
