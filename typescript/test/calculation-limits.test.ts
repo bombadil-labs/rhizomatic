@@ -4,6 +4,7 @@
 // counted by hand from the program text and the claim before the witness runs.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import {
   BasisCalculation, calculateBasis, CALCULATION_LIMITS, calculationArgument, calculationContributors, calculationEntryUses, calculationField,
@@ -11,7 +12,6 @@ import {
   calculationUse, calculationUses, CalculationWork, isBasisCalculation,
 } from "../src/calculation.ts";
 import { calculateWith, loweredCalculation } from "../src/internal/calculation.ts";
-import { claimCalculationKey } from "../src/internal/calculation-key.ts";
 import { inputsStateFor } from "../src/internal/inputs.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculationEvaluator, checkOperation, ExpressionWork, makeValue, programEvaluator, runOperation } from "../src/value.ts";
@@ -354,8 +354,32 @@ describe("orders, handles, copies and positions", () => {
     assert.equal(calculationField(c, "outputs", 0), calculationField(c, "outputs", 0));
     assert.ok(Object.isFrozen(calculationField(c, "outputs", 0)));
   });
+  test("the key stays private whichever module a direct caller loads first", () => {
+    // A prior import by this test file would hide a cycle or a first-caller key claim.
+    for (const first of ["value", "internal/inputs", "internal/calculation", "internal/sequence", "invocation"]) {
+      const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
+        import assert from "node:assert/strict";
+        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
+        if (${JSON.stringify(first)} === "internal/calculation") {
+          const leaf = await load("internal/calculation-key").catch(e => {
+            if (e.code !== "ERR_MODULE_NOT_FOUND") throw e;
+            return {};
+          });
+          assert.equal("claimCalculationKey" in leaf, false);
+        }
+        await load(${JSON.stringify(first)});
+        const { calculationEvaluator, ExpressionWork } = await load("value");
+        const guard = await load("internal/calculation");
+        assert.equal("claimCalculationKey" in guard, false);
+        for (const key of [undefined, guard, guard.requireCalculationKey, Symbol("basis calculation")]) {
+          assert.throws(() => calculationEvaluator(key, new ExpressionWork(), 1, 1), TypeError);
+        }
+        assert.equal(typeof (await load("calculation")).calculateBasis, "function");
+      `], { timeout: 15_000, encoding: "utf8" });
+      assert.equal(probe.status, 0, first + ": " + probe.stderr);
+    }
+  });
   test("direct helper imports keep the boundary: the key has one holder; the sparse evaluator and the inputs state need it", () => {
-    assert.throws(() => claimCalculationKey(), TypeError);
     assert.throws(() => calculationEvaluator(Symbol("basis calculation"), new ExpressionWork(), 1, 1), TypeError);
     assert.throws(() => inputsStateFor(Symbol("basis calculation"), calculationInputs(calculated(item(S_SPEC), graphOf(R_PROGRAM, [])))), TypeError);
   });

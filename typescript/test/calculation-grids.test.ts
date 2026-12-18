@@ -35,11 +35,11 @@ import { inspectedSpec, K, pair, withdrawalMember, type BasisSpec, type Componen
 import { ar, bs, header, hex, mb, MB_SPEC, n as N_REF, REF_KEY_T, refKey, sha, tg, POINTER_T, pointer, rec } from "./hand.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
-import { A_T, aPair, boolPair, checkItem, GATE, GATE_PIN, num, numberPair, produce } from "./produce-fixture.ts";
+import { A_T, aPair, boolPair, checkItem, GATE, GATE_PIN, num, numberPair } from "./produce-fixture.ts";
 import { decl, I_, I_T, opd, program, X } from "./policy-fixture.ts";
 import { COMPARE, H_T } from "./slots-fixture.ts";
 import { WINDOW_GRAPH, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
-import { calculated, concatenation, fresh, inputsOf, stage } from "./calculation-fixture.ts";
+import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §17 Gate: 256 claims
@@ -96,7 +96,8 @@ describe("§17 did the candidate come from this input?", () => {
     let compared = 0;
     for (const g of gateGrid()) {
       if (!g.pass) continue;
-      const c = calculated(gateClaim(g.on, g.a, g.limit, g.kept, g.input), graph);
+      const meter = new CalculationWork();
+      const c = calculated(gateClaim(g.on, g.a, g.limit, g.kept, g.input), graph, meter);
       const f = calculationInstruction(c, 0, 0);
       assert.ok(f.executed && f.operation === "where");
       const links = f.run.links();
@@ -111,7 +112,10 @@ describe("§17 did the candidate come from this input?", () => {
       // The comparison is the then-arm: it runs for a row only when on is true.
       const on = calculationArgument(c, 0, 0);
       assert.ok(on.present);
-      if (hex(encodeValuePair(on.value).bytes) === boolPair(true)) compared += f.run.inputSize;
+      // if and on, then either one literal or gt, field, row and limit.
+      const active = hex(encodeValuePair(on.value).bytes) === boolPair(true);
+      assert.equal(meter.expression.executed, f.run.inputSize * (active ? 6 : 3));
+      if (active) compared += f.run.inputSize;
       // The candidate is the parameter itself; the answer is f's rows.
       const a = calculationArgument(c, 0, 1);
       assert.ok(a.present);

@@ -16,10 +16,12 @@ import { keyResponseType, keySetResponseType, type IndexName } from "../request.
 import { StrictWork } from "./strict.ts";
 import { basisArgument, basisAt, basisField, basisRequest, basisRequests, type Qualification } from "./basis.ts";
 import { inputsStateFor, type BasisInputs, type InputsState } from "./inputs.ts";
-import { claimCalculationKey } from "./calculation-key.ts";
 import type { CheckedLink } from "./program.ts";
 
-const calculationKey = claimCalculationKey();
+const calculationKey = Symbol("basis calculation");
+export function requireCalculationKey(key: unknown): void {
+  if (key !== calculationKey) throw new TypeError("only the Basis calculation can use this entry");
+}
 
 // ---------------------------------------------------------------------------------------------
 // Limits

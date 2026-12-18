@@ -17,7 +17,7 @@ import {
   basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, isBasis, type BasisItem,
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
-import { requireCalculationKey } from "./calculation-key.ts";
+import { requireCalculationKey } from "./calculation.ts";
 
 // Only this module opens the checked bodies of a graph (./program.ts, graphBodies); it hands them
 // on with a description to the Basis calculation alone (inputsStateFor, ./calculation.ts).

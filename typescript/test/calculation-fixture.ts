@@ -11,6 +11,7 @@ import { calculateBasis, CalculationWork, type BasisCalculation, type CalculateB
 import { calculateWith, loweredCalculation, CALCULATION_LIMITS, type CalculationLimits } from "../src/internal/calculation.ts";
 import { checkBasisInputs, InputsWork, type BasisInputs } from "../src/inputs.ts";
 import type { ProgramGraph } from "../src/program.ts";
+import { produce as runProducer, type Inputs } from "./produce-fixture.ts";
 import { fresh } from "./inputs-fixture.ts";
 
 export { fresh };
@@ -52,4 +53,26 @@ export function calculated(item: string | BasisItem | BasisInputs, graph: Progra
 /** The calculation under private lower limits: every unnamed limit stays at its default. */
 export function calculateLowered(inputs: BasisInputs, lower: Partial<CalculationLimits>, meter: CalculationWork = new CalculationWork()): CalculateBasis {
   return calculateWith(inputs, meter, loweredCalculation({ ...CALCULATION_LIMITS, ...lower }));
+}
+
+/** Keep the guard on the callbacks themselves, including any copy taken during execution. */
+export function produce(o: Inputs) {
+  let closed = false;
+  const p = runProducer({
+    ...o,
+    table: (log) => o.table(log).map((column) => {
+      const fields = { ...column as Record<string, unknown> };
+      for (const name of ["pins", "lookup", "answer"]) {
+        const route = fields[name];
+        assert.ok(typeof route === "function");
+        fields[name] = function (this: unknown, ...args: unknown[]) {
+          if (closed) throw new Error("a calculated read reached the producer's " + name);
+          return Reflect.apply(route, this, args);
+        };
+      }
+      return fields;
+    }),
+  });
+  closed = true;
+  return p;
 }

@@ -28,13 +28,13 @@ import { A_SPEC as BODY_A, PROOF_T as PROOF_ROW_T, ar, ctxP, header, hex, INCOMI
 import { item, record, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { FILTER, K_FILTER_REF, RELAY, RELAY_LABELS } from "./root-fixture.ts";
-import { checkItem, produce, R_PROGRAM, runOf, type Inputs } from "./produce-fixture.ts";
+import { checkItem, R_PROGRAM, runOf, type Inputs } from "./produce-fixture.ts";
 import { P as P_BYTES, POLICY, ONE as ONE_BYTES } from "./publication-fixture.ts";
 import { arm, catalogStore, cases, ctxColumn, directSelection, ECHO16, KEYS, LABELS, PAIR, SCAN, type PairCase } from "./entered-fixture.ts";
 import { decl, H_T, I_T, opd, program, X, I_ } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1 } from "./handoff-fixture.ts";
-import { calculated, concatenation, fresh, inputsOf, stage } from "./calculation-fixture.ts";
+import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
 
 const enc = (v: Value) => hex(encodeValuePair(v).bytes);
 
@@ -81,7 +81,7 @@ function againstRun(c: BasisCalculation, run: ProgramRun, links: Parameters<type
 
 /** Produce, check the item against its published length and digest, arm every route, then calculate. */
 function producedAndCalculated(o: Inputs, octets: number | null = null, digest: string | null = null, p = produce(o)) {
-  const b = checkItem(p.r, octets, digest);
+  const b = fresh(hex(basisBytesOf(checkItem(p.r, octets, digest))));
   const calls = p.log.length;
   const graph = selectionGraph(o.selection());
   const c = calculated(b, graph);

@@ -20,11 +20,15 @@ import { DiscoverWork } from "./internal/discover-work.ts";
 import { StrictWork } from "./internal/strict.ts";
 import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
 import { ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "./restricted.ts";
-import { requireCalculationKey } from "./internal/calculation-key.ts";
+import {
+  MAX_NODES, MAX_TYPE_LEVELS, MAX_ITEM_OCTETS, MAX_RESULT_FIELDS,
+  MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS,
+} from "./internal/limits.ts";
+import { requireCalculationKey } from "./internal/calculation.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
-export const MAX_TYPE_LEVELS = 128;
-export const MAX_NODES = 65_536;
+export { MAX_TYPE_LEVELS };
+export { MAX_NODES };
 /** Each numerator by opposite denominator width product of one Number comparison. */
 export const MAX_COMPARISON_WIDTH = 1_048_576;
 
@@ -993,7 +997,7 @@ function showScalar(k: number, p: P, copy: CopyBytes): Target {
  * The local ceiling on one input or output item, standalone or pair, inclusive. A private
  * execution policy of this witness, not a wire rule. Above it the operation throws ExecutionLimit.
  */
-export const MAX_ITEM_OCTETS = 16_777_216;
+export { MAX_ITEM_OCTETS };
 
 export type ValueDecodeRefusal = "invalid-encoding" | "unsupported" | "invalid-value" | "type-mismatch";
 export type PairDecodeRefusal = "invalid-encoding" | "invalid-value" | "type-mismatch";
@@ -1713,7 +1717,7 @@ function readInt(b: Build, c: Cursor): Int {
 // private checked representation. Neither builds a Value from host records: the reader builds
 // each field from received bytes it has checked, the writer takes checked Values only.
 
-export const MAX_RESULT_FIELDS = 64;
+export { MAX_RESULT_FIELDS };
 
 /** One field of a result record: an exact label and a checked relation. */
 export interface RecordField {
@@ -3430,7 +3434,7 @@ function presentBindings(names: readonly string[], values: readonly Value[]): [s
  * call draws on it, across nested expressions, rows, both sides of a keyed operation and every
  * root of values. A separate call starts afresh, even on the same meter.
  */
-export const MAX_ARITHMETIC_UNITS = 1_048_576;
+export { MAX_ARITHMETIC_UNITS };
 /** The same allowance under its 3.12 name. Products share it with the other three tags. */
 export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
@@ -3850,9 +3854,9 @@ function elapsed(env: Env, x: Int, y: Int): Num {
 // Positions are zero-based in the retained ordered sets.
 
 /** Executed expression occurrences across all rows of one operation run, inclusive. */
-export const MAX_OPERATION_STEPS = 1_048_576;
+export { MAX_OPERATION_STEPS };
 /** Value components visited in comparisons across one operation run, inclusive. */
-export const MAX_OPERATION_COMPONENTS = 1_048_576;
+export { MAX_OPERATION_COMPONENTS };
 
 export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand";
 /** What one expand opens: the constructor of the type its expression returns. */
@@ -7862,11 +7866,7 @@ export interface RuleLimits {
   readonly components: number;
   readonly units: number;
 }
-export const RULE_LIMITS: RuleLimits = Object.freeze({
-  steps: MAX_OPERATION_STEPS,
-  components: MAX_OPERATION_COMPONENTS,
-  units: MAX_ARITHMETIC_UNITS,
-});
+export { RULE_LIMITS };
 
 function ruleBudget(limits: unknown): RunBudget {
   if (typeof limits !== "object" || limits === null) throw new TypeError("the limits must be RuleLimits");
