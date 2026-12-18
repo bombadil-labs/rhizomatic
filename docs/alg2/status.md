@@ -6656,3 +6656,56 @@ already taken one level and two nodes. The caller remains
 responsible for disclosure. For the later verification brief,
 consider which errors a recipient can establish when a
 referenced success is missing.
+
+## 4.3 · Compare support in a declared unit landed
+
+[PR #342](https://github.com/bombadil-labs/rhizomatic/pull/342)
+merged at `80b6ce50` on `8a3730ea`. Its tree `a8b63bdf` equals
+that of the reviewed head `04eac3f4`. Thirteen private TypeScript
+source and test files changed. [CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50220263338)
+passed on that head. On Node 24.0.0 and 24.14.0 typecheck and
+3,889 tests passed. The 101 claims kept their exact output.
+
+- Opus 5.5 built `ebe0ffa3` and caught 30 named faults.
+  Astra found a direct import could write a received delta under
+  another prefix. A forged meter also passed an early return.
+  At `3cb8d7dc` the writer belongs to one calculation. The two
+  readers share refusal checks. On each Node version Astra's
+  separate model matched 1,700 pairs and all 5,467 reason and
+  section paths through four steps, standalone and on either side.
+- Fable 5.2 requested revision on `3cb8d7dc`. Its model matched
+  4,000 pairs and its 20 faults were caught. Yet a result with
+  150 unmatched triples cost 614,400 fraction units. Comparing
+  it with itself sent those triples twice. The sender produced
+  41,993 octets that a fresh reader could not accept.
+- Astra reproduced that stop and two more. A 4.2 result can
+  repeat a field under two labels. Removing a middle row can
+  also make two Numbers neighbours that cost too much to compare.
+  Both writers now check one fresh reader's numeric limits before
+  allocating output. The two comparison passes use at most twice
+  the input row count in comparisons. When widths could cross the
+  guard, sizing also checks actual neighbours in typed order.
+- Against the previous readers on both Node versions, 420 of
+  538 reports and 84 of 160 results kept their exact bytes.
+  The writers stopped on the other 194. Six additional faults
+  were caught. A fresh Fable 5.2 review of `04eac3f4` recommended
+  merge after checking the boundary at 128 and 129 triples,
+  nested Targets, new neighbours, reuse and ten mutations.
+  Fable and Opus share a model family. Peak heap at the ceilings
+  remains unmeasured.
+
+**Keep verification next.** One loses b. Two loses its verdict.
+A report that says One lost a instead can pass every check on
+its representation. A recipient needs the intended direction,
+the alignment and both exact successes to check that claim.
+The withdrawal export alone lacks Start. Use separately supplied
+results now and revisit their provenance with Basis and Replay.
+Keep the archive's distinction between partial delivery and a
+change to the underlying evidence.
+
+The converse of the new sizing guarantee fails. Comparing a
+verdict at 1/2^8184 against one at 2^8192 needs a cross product
+of widths 1,024 and 1,025. A report with one row in each of two
+sets reads without that comparison. Recomputing can stop locally
+even when every required item is present. Preserve that stop
+separately from missing evidence and a false report.

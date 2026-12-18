@@ -1,6 +1,6 @@
 # 4.3 · Compare support in a declared unit
 
-**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Landed in [PR #342](https://github.com/bombadil-labs/rhizomatic/pull/342) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. A colleague has two
 results and knows which rule each came from. Did the alert lose
 a mapping or disappear? How can two acts replace one another
