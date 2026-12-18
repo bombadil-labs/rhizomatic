@@ -1,6 +1,6 @@
 # 4.9 · What can a recipient read from a Basis?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #348](https://github.com/bombadil-labs/rhizomatic/pull/348) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Which of five empty responses with one digest answers the

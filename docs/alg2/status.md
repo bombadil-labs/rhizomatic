@@ -7320,3 +7320,55 @@ source actually supplied needs evidence.
   contents and the common response digest at entries 0 and 1.
   The brief now distinguishes a visible pair of input rows
   from an explanation of which rule rejected one of them.
+
+## 4.9 · Read a Basis and recover its results · landed
+
+[PR #348](https://github.com/bombadil-labs/rhizomatic/pull/348)
+landed on `alg2` as `fdb90932` on `95b94c17`. Tree `c8a732ab`
+matches the reviewed head `b20df428`. Ten private TypeScript
+source and test files changed. [TypeScript passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50275484904).
+
+- The [reader](../../typescript/src/basis.ts) checks the representation
+  and expected digest, exposes the fields in order and derives the
+  commitment for each strict response. A probe may instead carry
+  only a digest, or report unavailable. S and V agree on a digest.
+  T and V agree on both result records. All three Bases differ.
+- Entry 4 of [member 52](../../vectors/alg2/basis.md#6-which-empty-answer-would-be-missing)
+  answers A's incoming negates question at n. Entry 12 answers
+  the same key under M. Dropping 4, replacing its rows by a
+  commitment or changing the final proof preserves both results.
+  The 4.4 loss report still verifies against Start in every case.
+  That check cannot tell which explanation the sender supplied.
+- Opus 5.5 built `db710a61`. All 35 named mutations failed
+  their tests after Opus corrected one faulty mutation and
+  isolated one assertion. Astra found that replacing a method
+  on the newly exported parser prototype could expose a writable
+  view of a retained pin. The integration commit keeps that
+  class private, counts sequence heads including empty and
+  over-limit lists, and tests the 462-octet hit and a strict
+  response at 65,536 and 65,537 nodes.
+- Astra's separate encoder supplied 250 items with 2,500
+  requests, 1,261 strict commitments and 500 result projections.
+  Both Node versions matched them and rejected 2,750 malformed
+  variants before hashing. Eight focused faults each failed
+  their named test. The final head passed typecheck, all 4,374
+  tests and the same 101 claims on Node 24.0.0 and 24.14.0.
+- Fable 5.2 reviewed both commits in a fresh context and
+  recommended merge with no required change. Fable and Opus
+  share a model family. Fable repeated both local runs, checked
+  the 9,720 cases and both projections, and rebuilt all 9,807
+  accepted items among 31,873 byte variants. All 28 independent
+  mutations failed. Fable relied on the suite for the loss
+  report, F and the covered hit. Peak heap remains unmeasured.
+- The triple comparison follows the complete key check. An
+  excessive key can therefore stop before a descending name
+  is reported. A duplicate triple still wins over the aggregate
+  charge for that key. Invalid positions follow 4.5 and throw
+  RangeError. A shared component type permits absent trust
+  fields only on the Basis path. A private limit message changed.
+
+**Next.** Produce the same bytes from one authorized success.
+The checked runner handles strict reads and corrections in both
+exit examples. It still stops locally on a program probe. Return
+to probe-only commitments and mixed uses with that operator.
+Keep calculation checking and verification of evidence separate.
