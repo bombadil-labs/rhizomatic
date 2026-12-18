@@ -2,7 +2,7 @@
 
 Astra assembled these items by hand under [chapter 12](../../spec/alg2/12-result-bytes.md).
 Ignore whitespace inside hex. Each block is a complete item. Digests are SHA-256 over
-the decoded octets. Symbolic program pins in §3 carry no claim of actual execution.
+the decoded octets. Symbolic program pins in §§3–4 and §§9–11 carry no claim of actual execution.
 
 ## 1. Same result from different programs
 
@@ -290,3 +290,148 @@ stay exact. Check the transition from 2⁶⁴ − 1 to 2⁶⁴ as well.
 The last ordinal is 2⁶⁴ + 3. Its spelling ends in
 `c2 49 01 00 00 00 00 00 00 00 03`. It differs from 2⁶⁴ + 2.
 No program of that size is supplied or needed.
+
+## 9. Where did the witness go?
+
+Use [the continuing verdicts](observations.md#2-a-verdict-can-persist-without-a-witness)
+with all six changes. Each of u, x and y is a Ref consisting of
+32 repetitions of one hex octet, respectively 00, 11 and 22.
+Use 33, 44 and 55 in the same way for Keys J, K and L.
+These are synthetic values. Q, V and W have type codes 6, 2 and 7.
+Use unit "signer Key". Use 32 repetitions of 01 for the before
+program pin and of 02 for the after pin, both expected and actual.
+
+- Before X discloses **Answer**. Both relations are outputs.
+  Label the verdicts v and the support s. Write s first.
+- After Y discloses **Candidates**. The only output is backing,
+  the support relation. The only candidate is decisions, the
+  verdict relation. Align v to decisions and s to backing.
+
+The verdict (x,hold) disappears and (x,ship) appears. J moves
+between those pairs. Neither pair continues, so neither gets a
+support delta. The two continuing pairs move in opposite directions.
+Only (x,review,K) leaves and only (y,review,L) joins their support.
+Both unmatched sets begin with (u,hold,J). Then come (x,ship,L)
+before and (x,hold,J) after. In reverse, exchange the two side
+records, swap additions with removals and swap the unmatched sets.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| X | 534 | `ec74c7d46f418fb12bc43b9b75e17da3c706857545dd752c9700e03cf9c77d0e` |
+| Y | 557 | `b2ea7a932473509141fdd71c2d7061cfc0ae7009cbfb81bfe6343ead73c349fe` |
+| X to Y | 847 | `8b5450b84a93c6398f8ae3c5be56e1bd26194534c968e95c5c518593bdef17b1` |
+| Y to X | 847 | `ea763be54c2dfb850ce9ad13666352f1f281aaba8f7c4aa372b09923c99ff04b` |
+| X to X | 597 | `068e66ed0d7a7a3b1708ae6f39c45375654cceec984f3d72bab51a97dbdbaf25` |
+| X to projected Y | 324 | `36879fa1c524260afd588736c6f03bd76e56c55866e68b188ac8dae6f1a8f84f` |
+| X to Y with empty unit after | 316 | `db4c6f492ddf850fa2b4582d7a64eec71213eb8aad4a2600d65341e0e9ce7641` |
+| X to Y with null actual pin before | 295 | `14d067cfef96a96b0126e342c2b5e0e7d1722f1f0e3dd0f5aa3a9e6f3495f9c9` |
+| Same null pin, replace Y with the refusal below | 289 | `212e9173c8a5cc444ef45b3fe66232bd3657652a43cd52f63fd1b08f518a4a7c` |
+
+Projecting Y removes decisions. This gives `insufficient-observation`,
+as does the missing actual pin. The empty unit gives
+`incompatible-comparison`. Combine the empty unit with the
+projection and the missing relation wins. In the final row
+keep Y's pin, alignment and original unit. Supply the refusal
+`incomplete` at instructions[1]/instructions[9007199254740993].
+Use `status`, even though X lacks an actual pin.
+
+Check these further changes separately.
+
+- X to X repeats both unmatched rows in **both** unmatched sets.
+  Its other four sets are empty. Equal digests do not justify
+  skipping the comparison.
+- Put both relations of X in outputs and also disclose an empty
+  candidate record. Use this success against X. The six sets
+  stay the same. The new side names Candidates and its digest.
+- Ask for v twice on X. The labels are available but identical.
+  This is incompatible. Ask for an empty label instead. It is
+  unavailable. Repeat with an additional pin mismatch.
+- Use [Connect and Loose](#6-which-contributors-travel) with
+  their own matching pins, labels answer and contributors and
+  unit "tool Ref". Both Candidates items supply the labels.
+  Neither gives the declared verdict and support schemas.
+  The comparison is incompatible. Projecting either to Answer
+  makes it insufficient. Withhold either I(b) on Loose and
+  compare with the resulting refusal. Now the outcome is status.
+
+## 10. Witness order inside a continuing verdict
+
+Set Q to Number, V to Option(Text), W to Set(Text). Use the pin
+of 32 octets of 03 throughout, labels v and s and unit "tags".
+Both results are Candidates with only v in outputs and only s
+in candidates. Keep the two verdicts (1/3,None) and (1/2,Some("ok")).
+Start with no support. End with two witnesses per verdict, the
+singleton sets {"aa"} and {"z"}. Only addedSupport has rows.
+
+The changes item starts with "changes", 1, [11,2], [13,2].
+Its third set payload is exactly
+
+    [[[1,3],[],["aa"]], [[1,3],[],["z"]],
+     [[1,2],["ok"],["aa"]], [[1,2],["ok"],["z"]]]
+
+The fractions use numeric order and the inner texts use Text
+order. Sorting encoded rows or encoded witness sets reverses
+a required comparison.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Before | 140 | `0b19945e382ffd1f8a406120089804df0ba5751390b0eb343f9e541d24a1fb24` |
+| After | 180 | `f88430b23fd45af306665a317db40e88ae0d994d3a80723db99f34ca1e0a5884` |
+| Before to after | 341 | `4e6a1cbee6b8bee01342ed4ccf10ba30e6525abe1a575aec555d7cee0d3e7e23` |
+
+Swap the two groups, swap the first two rows, replace ["aa"]
+with ["z","aa"], duplicate an element inside W or use 2/6.
+Each change alone is `invalid-comparison`. Replace the first
+witness with the empty set. That reported calculation is false
+but the item still decodes. A receiver needs both inputs to check it.
+
+## 11. Two verdicts for one question
+
+Use §3's pin, labels, unit, types and Candidates disclosure.
+Take every subset of the six rows below. Number the rows from
+zero in this order. Bit i of a mask includes row i.
+
+| Bit | Field | Row |
+|---:|---|---|
+| 0 | v | ("x",false) |
+| 1 | v | ("x",true) |
+| 2 | s | ("x",false,"J") |
+| 3 | s | ("x",false,"K") |
+| 4 | s | ("x",true,"J") |
+| 5 | s | ("x",true,"K") |
+
+Keep both fields even on mask 0. Compare the 64 results in all
+4,096 directions. Concatenate the whole support items with no
+separator, increasing before mask first as the outer loop and
+increasing after mask as the inner loop. The 1,302,528 octets
+have SHA-256 `2fa69244487acec07700edde759ce009f9f0310262f4a852ee029af55910581f`.
+
+Total rows in the six sets in wire order are 2,048, 2,048,
+1,024, 1,024, 4,096 and 4,096. Exactly 25 reports have all
+six empty. For each verdict either it is absent with no
+witnesses on either side, or it is present on both with one
+of four identical witness subsets. The two verdicts vary
+independently.
+
+## 12. What can the recipient reject before recomputing?
+
+Take the two side records of §3. Vary only the observation
+and actual pin on each. Independently choose the original
+Candidates entry, its Answer projection with the Answer digest,
+the refusal of §2, missing, withheld or interrupted. Independently
+keep each actual pin or use null. These are synthetic side records
+for **decoding**. They make no assertion about which program ran.
+
+For each of the 144 pairs try the four outcome forms of chapter
+12 §3. Use the unchanged §3 changes item for the fourth form.
+
+| Side records | Pairs | Outcomes that decode |
+|---|---:|---|
+| At least one nonsuccess | 128 | Only status |
+| Two successes, at least one null actual pin | 12 | Only insufficient-observation |
+| Two successes, both actual pins | 4 | Everything except status |
+
+Of 576 reports, 152 decode. The other 424 give
+`invalid-comparison`. For instance two Answer sides with pins
+and a claim that J was removed decode. Computing on those inputs
+instead gives `insufficient-observation`. Neither Answer carries s.

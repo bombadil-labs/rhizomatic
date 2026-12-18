@@ -6591,3 +6591,49 @@ program pin separately. Keep calculation and the representation
 of a report together. A recipient can check its shape without
 the referenced successes. Establishing the intended sides and
 checking what the report claims still take a separate step.
+
+## 4.3 · Proposed comparison of declared support
+
+After `dd01fc3f`, the [brief](4-3-support.md) takes the disclosed
+results and separate pins. It computes a directional report and
+checks a received item's representation. Verifying the claims
+against independently established sides stays next.
+
+- Astra wrote a separate Python encoder from chapters 02, 05,
+  10 and 12. The label example gives 305 and 311 octets.
+  Rebuilding x from E, O1 and the lab use gave the exact Start
+  and Two at Withdraw files. One loses b while Two loses the
+  verdict. The two reports match the committed 540 and 506 octets.
+  There are only 16 distinct reports from the 36 ordered pairs
+  of runs. Start and Restore supply the same inputs per rule.
+- In a disposable export of `9235289a` Astra ran both programs
+  on all three signed fixtures. After arming the routes, a
+  small adapter took the fields of their received results,
+  computed the six differences and wrote the 36 items. They
+  matched the independent bytes on Node 24.0.0 and 24.14.0.
+- In [the new cases](../../vectors/alg2/result-bytes.md#9-where-did-the-witness-go),
+  labels and disclosure levels differ across the two sides.
+  A support row can be unmatched on both. Even comparing X
+  with itself gives two rows in each unmatched set. The six
+  sets together distinguish replacing a verdict, losing a
+  witness and retaining a verdict with no witnesses.
+- A second adapter merged the four ordered relations of §11
+  by pair, then compared witnesses within each continuing pair.
+  Each of the 4,096 reports matched the Python set calculation
+  on both versions. Each verdict enters in one quarter of all
+  pairs. Each of four triples joins continuing support in one
+  sixteenth, or is unmatched before in one quarter. These
+  account for 2,048 added verdict rows, 1,024 added support
+  rows and 4,096 unmatched rows before. The reverse totals agree.
+- For the node limit, a Set of triples over Text, Bool and
+  List(Bool) has six type nodes. One row adds the Set, record,
+  Text, Bool and List payload nodes before the list elements.
+  The limit applies to each implied relation on receipt.
+  On calculation each relation is a subset of one checked
+  input and the complete report can still cross the byte limit.
+
+These probes tested composition with 4.2. They did not build
+a general comparison, a report decoder or any verification.
+The archived materialization cases inform the distinction
+between absent and empty evidence. No archived bytes or
+counts supply the new expectations.
