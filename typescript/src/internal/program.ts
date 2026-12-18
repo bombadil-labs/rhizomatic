@@ -31,6 +31,7 @@ import { distinctNames, type Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
 import { SequenceWork } from "./sequence-work.ts";
+import { requireCallsKey } from "./calls.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
@@ -1583,12 +1584,6 @@ export interface RootHook {
   readonly publications: readonly { readonly path: readonly bigint[]; readonly ref: string }[];
   /** Called once, after the last binding decision, with the snapshot that binding checked. */
   readonly emit: (bound: BoundRoot) => unknown;
-  /**
-   * An authorized execution that records its calls (docs/alg2/4-8-calls.md): the execution
-   * decision also carries recordCalls true, and the run continues after emit in the same
-   * invocation instead of stopping. Absent at the 4.7 entry.
-   */
-  readonly calls?: CallHook;
 }
 
 /**
@@ -1834,14 +1829,15 @@ export function runRootWith(
   assignments: unknown,
   restrictions: unknown,
   decide: unknown,
-  hook: RootHook,
+  hook: RootHook & { readonly calls: CallHook },
   meter: ProgramWork,
   limits: ProgramLimits,
+  key: unknown,
 ): ObservedResult {
+  requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
-  if (hook.calls === undefined) throw new Error("an authorized execution records its calls");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    meter, limits, DEFAULT_SEQUENCE_LIMITS, null);
+    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
   return observedOutcome(r, meter);
 }
 
@@ -2182,6 +2178,8 @@ function execute(
   sequenceLimits: SequenceLimits,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   ruleLimits: unknown = RULE_LIMITS,
+  // Never take a recorder from a caller-supplied binding hook.
+  calls: CallHook | null = null,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
   const pm: ProgramWork = meter;
@@ -2373,11 +2371,9 @@ function execute(
     // before any route getter is read, and continues in this invocation.
     if (root !== null) {
       const emitted = root.emit(boundRoot());
-      if (root.calls === undefined) return { ok: true, run: null, bound: emitted };
+      if (calls === null) return { ok: true, run: null, bound: emitted };
     }
   }
-  /** The recorder of an authorized execution, or null. */
-  const calls: CallHook | null = root !== null && root.calls !== undefined ? root.calls : null;
 
   /** The bound question of the binding just checked, in the orders of 13 §§1–2. */
   function boundRoot(): BoundRoot {
@@ -2493,7 +2489,7 @@ function execute(
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()),
       })
-      : root.calls === undefined
+      : calls === null
       ? Object.freeze({
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications,

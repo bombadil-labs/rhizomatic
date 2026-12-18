@@ -302,6 +302,8 @@ describe("§16: did Echo receive an empty argument?", () => {
         assert.ok(!r.outcome.ok);
         assert.deepEqual([r.outcome.reason, r.outcome.site], ["incomplete", site(0)]);
         assert.equal(traceEntries(t), 0);
+        // No call was entered, so even position zero is outside the trace.
+        assert.throws(() => traceInstance(t, 0), RangeError);
         assert.equal(hex(resultBytes(encodeObservation(r.outcome.observation))), RESULTS[0]![1]);
         continue;
       }

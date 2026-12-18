@@ -14,6 +14,7 @@ import { INVOCATION_LIMITS, compareRootBytes } from "./invocation.ts";
 import {
   bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramGraph, type ProgramLimits, type RootHook, type RootLevel, type Site,
 } from "./program.ts";
+import { requireCallsKey } from "./calls.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
 import { headSize, ordinalSize } from "./result.ts";
@@ -227,7 +228,7 @@ export function bindRootFor(
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
   requested: RootLimits, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): BindRootResult {
-  const begun = beginRoot(selection, batch, meter, requested);
+  const begun = startRoot(selection, batch, meter, requested);
   const r = bindRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, begun.hook,
     begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
   if (!r.ok) {
@@ -235,6 +236,12 @@ export function bindRootFor(
     return r;
   }
   return Object.freeze({ ok: true, binding: r.bound as RootBinding });
+}
+
+/** The emitter seals its input as a binding. Keep it private to the two trusted entry points. */
+export function beginRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits, key: unknown): BegunRoot {
+  requireCallsKey(key);
+  return startRoot(selection, batch, meter, requested);
 }
 
 /** The start one authorized binding shares between the 4.7 and 4.8 entries. */
@@ -257,7 +264,7 @@ export interface BegunRoot {
  * publication, and whose emitter builds the root from the binding walk's snapshot
  * (docs/alg2/4-7-root.md). Nothing is read from the selection beyond its sealed choices.
  */
-export function beginRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits): BegunRoot {
+function startRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits): BegunRoot {
   const c = countsOf(meter);
   const limits = requested === ROOT_LIMITS ? requested : loweredRoot(requested);
   const chosen = selectionChoices(selection);

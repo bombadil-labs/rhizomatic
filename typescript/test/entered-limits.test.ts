@@ -12,13 +12,14 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { decodeInvocation } from "../src/invocation.ts";
 import { makeValue, type Value } from "../src/value.ts";
-import { CALL_LIMITS, CallWork, traceBytes, traceEntries, type CallLimits } from "../src/calls.ts";
+import { CALL_LIMITS, CallWork, runCalls, traceBytes, traceDigest, traceEntries, traceRoot, type CallLimits } from "../src/calls.ts";
+import { rootBindingBytes } from "../src/root.ts";
 import { loweredCalls } from "../src/internal/calls.ts";
 import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import {
-  arm, bodyAt, catalogStore, clean, ctxColumn, derive, directSelection, ECHO16, exec, hex, KEYS, PAIR, SCAN, sha, T, unhex, type Logged, type State,
+  arm, bodyAt, catalogStore, clean, ctxColumn, derive, directSelection, ECHO16, exec, hex, KEYS, PAIR, PAIR_X, SCAN, sha, unhex, type Logged, type State,
 } from "./entered-fixture.ts";
-import { callHex, int, pair } from "./invocation-fixture.ts";
+import { callHex, int, pair, rootHex } from "./invocation-fixture.ts";
 import { ar, tx } from "./hand.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, I_, I_T, opd, program, X } from "./policy-fixture.ts";
@@ -169,7 +170,7 @@ describe("fractions, repeated Values and shared types", () => {
     assert.ok(one.outcome.ok);
     assert.equal(m.root.fractions, HEAVY_UNITS);
     assert.equal(m.fractions, HEAVY_UNITS + 1);
-    const want = clean(callHex(sha(hex(rootBytes(one))), 0, [pair(NUM, HEAVY), pair(NUM, LIGHT), pair(I_T, ar(ar("5820" + KEYS_X)))]));
+    const want = clean(callHex(sha(rootBindingBytes(traceRoot(one.diagnostic!))), 0, [pair(NUM, HEAVY), pair(NUM, LIGHT), PAIR_X]));
     assert.equal(hex(traceBytes(one.diagnostic!, 0)), want);
     assert.ok(decodeInvocation("call", traceBytes(one.diagnostic!, 0)).ok, "a fresh reader accepts it");
     // The same Value at two positions is charged twice and crosses the item's budget, though the root fits.
@@ -253,12 +254,30 @@ describe("fractions, repeated Values and shared types", () => {
   });
 });
 
-function rootBytes(r: ReturnType<typeof exec>): Uint8Array {
-  return unhexRoot(r);
-}
-import { rootBindingBytes } from "../src/root.ts";
-import { traceRoot } from "../src/calls.ts";
-const unhexRoot = (r: ReturnType<typeof exec>) => rootBindingBytes(traceRoot(r.diagnostic!));
-import { x as X_REF } from "./entered-fixture.ts";
-const KEYS_X = X_REF;
-void [KEYS, T, unhex, pairValue];
+// Cross both single-octet CBOR boundaries in the same call. Only the final site is demanded.
+test("runCalls at sites 23 and 24 with 23, 24 and 64 arguments", () => {
+  for (const n of [23, 24, 64]) {
+    const params = Array.from({ length: n }, (_, i) => decl.param(`p${i}`, "relation", I_T));
+    const child = clean(program({ params, outputs: [decl.out("out", I_T, opd(`p${n - 1}`))] }));
+    const args = params.map((_, i) => arg(`p${i}`, "relation", opd("keys")));
+    for (const pos of [23, 24]) {
+      const parent = clean(program({
+        params: [decl.param("keys", "relation", I_T)],
+        imports: [imp("child", sha(child), iface(params, [], [port("out", I_T)]))],
+        instructions: Array.from({ length: pos + 1 }, (_, i) => decl.ins(`c${i}`, call("child", args, [], ["out"]))),
+        outputs: [decl.out("answer", I_T, opd(`c${pos}`, "out"))],
+      }));
+      const root = rootHex({ pin: sha(parent), publications: [], args: [PAIR_X], outputs: [0], candidates: [],
+        level: "replay", at: null, batch: true, slots: [], restrictions: [] });
+      const item = callHex(sha(root), pos, params.map(() => PAIR_X));
+      const m = new CallWork();
+      const r = runCalls(selectionOf(parent, [child]), [["keys", KEYS()]], ["answer"], [], "replay", true, null, [], [], [], () => true, m);
+      assert.ok(r.outcome.ok && r.diagnostic);
+      assert.deepEqual([traceEntries(r.diagnostic), m.arguments, m.writtenOctets], [1, n, 64 + 48 * n + Number(pos >= 24) + Number(n >= 24)]);
+      assert.equal(hex(rootBindingBytes(traceRoot(r.diagnostic))), clean(root));
+      const bytes = traceBytes(r.diagnostic, 0);
+      assert.equal(hex(bytes), clean(item));
+      assert.ok(decodeInvocation("call", bytes, traceDigest(r.diagnostic, 0)).ok);
+    }
+  }
+});

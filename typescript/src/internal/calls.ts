@@ -13,8 +13,15 @@ import { ExecutionLimit } from "../restricted.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
 import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
 import { lowered, PROGRAM_LIMITS, runInstances, runRootWith, type CallHook, type ObservedResult, type ProgramLimits } from "./program.ts";
-import { beginRoot, loweredRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
+import { beginRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
 import { headSize } from "./result.ts";
+
+// Only this recorder can obtain the root writer and continue into a child. As with
+// programKey, the two helpers check this key only at run time.
+const callsKey = Symbol("calls");
+export function requireCallsKey(key: unknown): void {
+  if (key !== callsKey) throw new TypeError("only the call recorder can continue an authorized root");
+}
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -213,8 +220,9 @@ function successOf(t: unknown): { s: TraceState; by: Int32Array } {
 }
 /** On success: the run instance entered at entry i. Follow its arguments with runCall on the caller. */
 export function traceInstance(t: CallTrace, i: number): number {
+  const entry = entryOf(t, i);
   successOf(t);
-  return entryOf(t, i).instance;
+  return entry.instance;
 }
 /** On success: the entry position of a run instance, or null for the root instance. */
 export function instanceEntry(t: CallTrace, instance: number): number | null {
@@ -270,7 +278,7 @@ export function runCallsFor(
   const c = countsOf(meter);
   const limits = requested === CALL_LIMITS ? requested : loweredCalls(requested);
   const work = meter as CallWork;
-  const begun = beginRoot(selection, batch, rootOfMeter(work), rootLimits === ROOT_LIMITS ? rootLimits : loweredRoot(rootLimits));
+  const begun = beginRoot(selection, batch, rootOfMeter(work), rootLimits, callsKey);
   c.executions++;
   const vm = valueOfMeter(work);
   const entries: EntryState[] = [];
@@ -332,7 +340,7 @@ export function runCallsFor(
   const hook: CallHook = Object.freeze({ enter });
 
   const outcome = runRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide,
-    Object.freeze({ ...begun.hook, calls: hook }), begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
+    Object.freeze({ ...begun.hook, calls: hook }), begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey);
   const root = begun.binding();
   if (root === null) {
     // Only a binding refusal comes back without a root; it gives no diagnostic.

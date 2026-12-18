@@ -46,8 +46,10 @@
 // local instruction, the full call path of instruction ordinals, fresh copies of the exact item
 // and its SHA-256. On success traceInstance and instanceEntry link both ways with the run's
 // instances; follow the arguments and their producers with runCall and runInstanceInstruction of
-// ./program.ts on the caller. After a refusal both throw TypeError. Inspection asks no route,
-// decision, hash, execution or re-encoding and returns independent copies of mutable data.
+// ./program.ts on the caller. An out-of-range entry
+// always throws RangeError. After refusal, existing entries have no run link and accessing
+// one throws TypeError. Inspection copies mutable data and needs no route, decision, hash,
+// execution or re-encoding.
 //
 // compareCall compares entry i with a received call identity of ./invocation.ts by byte equality:
 // lengths first, then octets up to and including the first difference, or to the end. No search,
