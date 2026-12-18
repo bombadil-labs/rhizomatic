@@ -558,3 +558,112 @@ successes. In enumeration order concatenate just the
 encoded publications sequences of the successful roots,
 including the empty sequence. The 1,208 octets have SHA-256
 `b11fac86c08e1cb6003f57ca1532f1aaa361b2a088503a8b679279e51f3b7f58`.
+
+## 14. Which parent authorized the same scope?
+
+Use the 121-octet child of §2. Call it Filter. Its simple
+publication by K under §11 occupies 234 octets with Ref
+`d1edd8c8fc87ab9311200c7a43e0f9f93f83abf81f7fdbd218e3ecb740128058`.
+
+Relay has the following body under [11 §1](../../spec/alg2/11-program-bytes.md).
+T is the Set of records with one Bool field ok from §1.
+Use Filter's pin and its exact interface, including s.
+
+    parameters    [["z","value",0],["r","relation",T]]
+    slots         [["s","indexed"]]
+    imports       [["p",pin(Filter),[[["r","relation",T]],[["s","indexed"]],[["keep",T]]]]]
+    instructions  [["f",["where",["r"],["field",["row"],"ok"]]],
+                   ["c",["call","p",[["r","relation",["f","rows"]]],[["s","s"]],["keep"]]]]
+    outputs       [["zulu",T,["r"]],["alpha",T,["r"]],
+                   ["late",T,["c","keep"]],["early",T,["c","keep"]]]
+
+Relay occupies 329 octets with pin
+`58d6263c4406c1cc5eb01b0cfaa455b779fcd4f93bcfc5cb1ab9f60cb6d16059`.
+Select K's publication only at import path [0]. Give z
+false and r both rows from §1. Select zulu and designate
+alpha. Request Answer at time 0, batch false.
+
+Give s the union (A,(B,A)). Either parent permits C.
+Use revision 11 in hex for all three names. Pass C from
+position 0 at the call. These are the last two fields.
+
+    slots          [[["A",h'53',h'01',[],[h'54',h'07']],
+                     ["B",h'53',h'02',[],[h'54',h'07']]]]
+    restrictions   [[[1],0,[[0,"C",h'03',[[1,-1,false]]]]]]
+
+The child would receive exactly the same C from position 1.
+Only octet 174 changes, from 00 to 01. Neither choice enters
+the child under this selection. The argument flow and the
+child slot still need permission. The unused value z and
+the designation of alpha still travel.
+
+| Start from the first row each time | Root octets | SHA-256 |
+|---|---:|---|
+| Relay as above | 184 | `895f9aec8391cf0da232419a9bc294f793fddff694debb736d01113bf8cfed3c` |
+| Permit C through B at 1 instead | 184 | `e78cdfda5e986789584847f170857f225e5bc6cf79634b44840a0e7ef76b7cbd` |
+| Allow batch | 184 | `d799de2286997b64828cce7899035121b5a36be82271a5acb98da9be4a402423` |
+| Give z true | 184 | `12a45dc099c069d56bbd6d33b796739af518dcae037a61901232632b819585a4` |
+| Ask in history | 184 | `98759da3a068fd0c20d5c99dfd9197a79833ee0e6ddc7323d27e9751eea635e5` |
+| Drop the designation | 183 | `7e378d8789510d274401c4fad8229609684377b944157bedd989310d7b8c3d54` |
+| Request Replay | 184 | `60ea568ce34beb0e213ee2aeceb337e0434b9237c49e2e60a1840272802897f7` |
+| Supply Filter directly without a publication | 147 | `83b1111f195b149366446cfb66a0df26ae2170bef8788ea23b2c0d37e6f277f1` |
+| Bind (B,A), still through A, now at 1 | 184 | `730226fd54b3af4fae93773f4183b6f469990a3287d0d5775eba9325156bddf0` |
+| Pass s unchanged, omit the restriction | 168 | `a735fcd7e50a54cac0b7e0333f6662b53f0f97c68ae877b78bc265a2a184ef54` |
+| Select early and alpha, designate late and zulu | 186 | `bad054b2d154de1eafc0787879a506d663ca3ed9236d75d3e051fcc371f41205` |
+
+In the last row the sequences are [1,3] and [0,2].
+Changing the order of supply within either selection or
+among arguments changes no octet. Giving s (A,B) or
+advancing all revisions to 12 also preserves the first row.
+Comparing that authorized root with a received second row
+leaves the latter unverified. Never take a parent position,
+publication or permission from the claim.
+
+Return to the first row for each fault. Require
+`invalid-binding` and no root.
+
+- Designate late instead of alpha. The fault is at the
+  root even if z is missing. With only z missing the
+  fault is at parameters[0].
+- Deny disclosure of the argument. The fault is at
+  instructions[1], even if the child slot is also denied.
+- Deny the derivation through A but allow it through B.
+  The fault is at instructions[1]/slots[0]. The caller
+  can explicitly choose the second row instead.
+- Change only C's revision to 12, or give C A's exact
+  scope under its new name. Each fails at that same slot.
+  So does an explicit restriction retaining both parents
+  unchanged. Giving the restriction path [0] instead
+  fails at the root. Instruction 0 is a filter.
+
+## 15. What may Relay designate?
+
+Keep §14's first row except for the following choices.
+In output declaration order give each label a digit 0
+(absent), 1 (answer) or 2 (candidate). Enumerate the
+four digits lexicographically, keeping assignments with
+at least one 1. For each assignment enumerate in order
+from slowest to fastest changing choice
+
+1. Answer, Candidates, Basis, Replay
+2. batch false, true
+3. z false, true
+4. C through position 0, 1.
+
+Every answer demands r, directly or through f. Only
+late or early as an answer demands the call. If either
+is designated without a call answer, refuse
+`invalid-binding` at the root. There are 3⁴ − 2⁴ = 65 assignments.
+Of the nine ways to mark zulu and alpha, five include
+an answer. Pair each of those five with any of the three
+ways to designate one or both of late and early without
+selecting either as an answer. These 15 assignments fail.
+
+Across 2,080 cases there are 480 refusals and 1,600
+distinct authorized roots. In enumeration order concatenate
+the successful root items with no envelope or separators.
+The 296,880 octets have SHA-256
+`b009493fe4c7874d024638092475d493cfdb073af012a6b97df7ae778e7cc6b2`.
+All 2,080 proposed items, including the 480 with impossible
+designations, pass the standalone check. The program gives
+the ordinals their meaning.

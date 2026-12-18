@@ -7057,3 +7057,41 @@ different evidence. Leave call identities for execution.
 Keep the root first because the exact handoff carries it
 and the [Basis](../../spec/alg2/14-basis.md) reuses its
 choices with a narrower rule for what travels.
+
+## 4.7 · Reconstruct the authorized root · proposed
+
+After `12dcf640`, [the next brief](4-7-root.md) asks which
+question the local reader can establish before a single
+request. The caller supplies its own [selected graph](4-6-publications.md)
+and authorizations. Compare the resulting root byte for byte
+with a received claim. Keep that comparison separate from
+both permission and execution.
+
+- Astra built [Relay](../../vectors/alg2/invocations.md#14-which-parent-authorized-the-same-scope)
+  with a separate Python encoder. The child reproduces the
+  121-octet pin of §2. Its publication takes 234 octets,
+  the parent 329. The publication follows import 0. The
+  restriction follows call 1. Even if the caller does
+  not enter the child, two ways of authorizing the same
+  C differ at octet 174 of the 184-octet root.
+- Of 65 ways to assign roles to four outputs with at least
+  one answer, 5 × 3 designate a call output without demanding
+  the call. The four levels and three binary choices give
+  50 × 32 = 1,600 distinct roots and 15 × 32 = 480 refusals.
+  The successful roots concatenate to 296,880 octets.
+  Four decisions per success and one per refusal give 6,880.
+- On Node 24.0.0 and 24.14.0 the landed selection resolved
+  Relay with its child publication. The 4.5 reader accepted
+  all 2,080 proposed items. At Answer and Candidates the
+  4.1 runner agreed on 800 successes, 240 root refusals
+  and 3,440 decisions per version. The probe also checked
+  the first fault on missing z, an undemanded designation,
+  a denied argument or child slot, an unchanged restriction,
+  the wrong path, revision drift and unchanged scope.
+- The runner reads route properties when preparing execution
+  even for Relay, which never calls a store. A throwing getter
+  exposed that boundary. Stop before it. Keep the same decisions
+  and checked bindings for construction. The probe used the
+  older runner with throwing route functions and externally
+  supplied bytes. It exercised neither a new writer nor the
+  higher levels or batch permission in a decision.
