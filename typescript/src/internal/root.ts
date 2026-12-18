@@ -11,7 +11,9 @@ import { prefixItems } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments } from "../value.ts";
 import { INVOCATION_LIMITS, compareRootBytes } from "./invocation.ts";
-import { bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits, type RootLevel, type Site } from "./program.ts";
+import {
+  bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramGraph, type ProgramLimits, type RootHook, type RootLevel, type Site,
+} from "./program.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
 import { headSize, ordinalSize } from "./result.ts";
@@ -225,6 +227,37 @@ export function bindRootFor(
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
   requested: RootLimits, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): BindRootResult {
+  const begun = beginRoot(selection, batch, meter, requested);
+  const r = bindRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, begun.hook,
+    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
+  if (!r.ok) {
+    begun.refused();
+    return r;
+  }
+  return Object.freeze({ ok: true, binding: r.bound as RootBinding });
+}
+
+/** The start one authorized binding shares between the 4.7 and 4.8 entries. */
+export interface BegunRoot {
+  /** The caller's selection's own checked graph. */
+  readonly graph: ProgramGraph;
+  /** The meter's ProgramWork, for the binding walk and any execution. */
+  readonly program: ProgramWork;
+  /** The batch flag, the publications in path order and the emitter of the root item. */
+  readonly hook: RootHook;
+  /** Count an invalid-binding refusal. */
+  readonly refused: () => void;
+  /** The root emitted by the hook, or null before emission. */
+  readonly binding: () => RootBinding | null;
+}
+
+/**
+ * Check the meter, the selection handle and the batch flag in that order (TypeError), count one
+ * binding and prepare the hook whose execution decision carries the batch flag and every selected
+ * publication, and whose emitter builds the root from the binding walk's snapshot
+ * (docs/alg2/4-7-root.md). Nothing is read from the selection beyond its sealed choices.
+ */
+export function beginRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits): BegunRoot {
   const c = countsOf(meter);
   const limits = requested === ROOT_LIMITS ? requested : loweredRoot(requested);
   const chosen = selectionChoices(selection);
@@ -233,15 +266,22 @@ export function bindRootFor(
   c.bindings++;
   const links = chosen.links;
   const publications = Object.freeze(links.map((l) => Object.freeze({ path: l.path, ref: hexOf(l.ref) })));
-  const r = bindRootWith(chosen.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, {
+  let emitted: RootBinding | null = null;
+  const hook: RootHook = Object.freeze({
     batch, publications,
-    emit: (bound) => emit(bound, selection as Selection, links, batch, limits, c, valueOfMeter(work)),
-  }, programOf(work), programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
-  if (!r.ok) {
-    c.refusals++;
-    return r;
-  }
-  return Object.freeze({ ok: true, binding: r.bound as RootBinding });
+    emit: (bound: BoundRoot) => {
+      if (emitted !== null) throw new Error("a binding emits one root");
+      emitted = emit(bound, selection as Selection, links, batch, limits, c, valueOfMeter(work));
+      return emitted;
+    },
+  });
+  return Object.freeze({
+    graph: chosen.graph, program: programOf(work), hook,
+    refused: () => {
+      c.refusals++;
+    },
+    binding: () => emitted,
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

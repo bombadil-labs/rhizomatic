@@ -1,0 +1,375 @@
+// One authorized execution that records the calls it entered (spec/alg2/13-invocations.md §§3–4 on
+// the authorized root of §§1–2, 09 §§4–5) under the local policy of docs/alg2/4-8-calls.md.
+// ../calls.ts holds the public exports. The sealed trace, its constructor, the owned call items
+// and the limits a test lowers never leave this module.
+//
+// A CallTrace is a local diagnostic for the trusted caller whose execution decision granted
+// recordCalls. It holds the genuine RootBinding of that very binding walk and, in entry order,
+// one complete 13 §3 item per entered call. It is never part of an observation or a portable
+// result and grants no permission to disclose it.
+
+import { sha256 } from "../assertion.ts";
+import { ExecutionLimit } from "../restricted.ts";
+import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
+import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
+import { lowered, PROGRAM_LIMITS, runInstances, runRootWith, type CallHook, type ObservedResult, type ProgramLimits } from "./program.ts";
+import { beginRoot, loweredRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
+import { headSize } from "./result.ts";
+
+// ---------------------------------------------------------------------------------------------
+// Limits
+
+/**
+ * The private ceilings of the call items of one execution, inclusive. The per-item ceilings are
+ * the defaults of the 4.5 reader; total caps the sum of all call items of one execution, the root
+ * excluded. They bound work here and add no wire rule.
+ */
+export interface CallLimits {
+  /** Octets of one call item, envelope included. */
+  readonly octets: number;
+  readonly arguments: number;
+  /** Type levels and expanded type plus payload nodes of one argument pair. */
+  readonly pairLevels: number;
+  readonly pairNodes: number;
+  /** Expanded nodes across the argument pairs of one item, each appearance counted. */
+  readonly argumentNodes: number;
+  /** Octets summed over every call item of one execution, the root excluded. */
+  readonly total: number;
+}
+
+export const CALL_LIMITS: CallLimits = Object.freeze({
+  octets: INVOCATION_LIMITS.octets,
+  arguments: INVOCATION_LIMITS.arguments,
+  pairLevels: MAX_TYPE_LEVELS,
+  pairNodes: MAX_NODES,
+  argumentNodes: INVOCATION_LIMITS.argumentNodes,
+  total: 16_777_216,
+});
+
+/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
+export function loweredCalls(limits: unknown): CallLimits {
+  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
+  const out: Record<string, number> = {};
+  for (const k of Object.keys(CALL_LIMITS) as (keyof CallLimits)[]) {
+    const n: unknown = (limits as Record<string, unknown>)[k];
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > CALL_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
+    out[k] = n;
+  }
+  return Object.freeze(out as unknown as CallLimits);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Work
+
+function counters() {
+  return {
+    executions: 0, diagnostics: 0,
+    attempts: 0, items: 0, pathOrdinals: 0,
+    arguments: 0, argumentNodes: 0, fractions: 0,
+    sizedOctets: 0, writtenOctets: 0, hashes: 0, hashedOctets: 0,
+    comparisons: 0, matches: 0, comparedOctets: 0,
+  };
+}
+type Counters = ReturnType<typeof counters>;
+let countsOf: (meter: unknown) => Counters;
+let rootOfMeter: (meter: CallWork) => RootWork;
+let valueOfMeter: (meter: CallWork) => ValueWork;
+
+/**
+ * Counts of authorized executions that record their calls, and of comparisons with call claims.
+ * It only accumulates; every allowance belongs to one execution. The root, its binding walk and
+ * the execution itself count on root (its program holds every execution count of ./program.ts),
+ * the typed work of sizing call arguments on value. Nothing a caller reads changes a check.
+ */
+export class CallWork {
+  readonly #counts = counters();
+  readonly #root = new RootWork();
+  readonly #value = new ValueWork();
+
+  static {
+    countsOf = (meter) => {
+      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a CallWork");
+      return (meter as CallWork).#counts;
+    };
+    rootOfMeter = (meter) => meter.#root;
+    valueOfMeter = (meter) => meter.#value;
+  }
+
+  /** The root binding (bindings, refusals, sizing of the root) and, on its program, the binding walk and execution. */
+  get root() { return this.#root; }
+  /** Typed work of sizing call arguments: nodes, comparisons of the Number guard, octets. */
+  get value() { return this.#value; }
+  /** Executions begun after the meter, selection and batch flag passed; diagnostics sealed. */
+  get executions() { return this.#counts.executions; }
+  get diagnostics() { return this.#counts.diagnostics; }
+  /** Entry attempts (a sizing stop included) and completed call items. */
+  get attempts() { return this.#counts.attempts; }
+  get items() { return this.#counts.items; }
+  /** Call path ordinals of the completed entries. */
+  get pathOrdinals() { return this.#counts.pathOrdinals; }
+  /** Argument pairs sized and their expanded nodes, each appearance; fraction units a fresh reader spends. */
+  get arguments() { return this.#counts.arguments; }
+  get argumentNodes() { return this.#counts.argumentNodes; }
+  get fractions() { return this.#counts.fractions; }
+  /** Octets measured (up to a crossing), written and hashed; SHA-256 calls. */
+  get sizedOctets() { return this.#counts.sizedOctets; }
+  get writtenOctets() { return this.#counts.writtenOctets; }
+  get hashes() { return this.#counts.hashes; }
+  get hashedOctets() { return this.#counts.hashedOctets; }
+  /** Comparisons with a call claim, those that were equal, and the exact octets compared. */
+  get comparisons() { return this.#counts.comparisons; }
+  get matches() { return this.#counts.matches; }
+  get comparedOctets() { return this.#counts.comparedOctets; }
+
+  /** An independent snapshot of this meter's own counts; root and value give theirs. */
+  toJSON() {
+    return { ...this.#counts };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The sealed trace
+
+interface EntryState {
+  /** The entry position of the immediate caller, or -1 for the root. */
+  readonly parent: number;
+  /** The call instruction's ordinal in the caller. */
+  readonly instruction: number;
+  /** The full call path from the root, frozen and shared with the run. */
+  readonly path: readonly number[];
+  /** The owned call item and its SHA-256, never handed out. */
+  readonly bytes: Uint8Array;
+  readonly digest: Uint8Array;
+  /** The child's instance number in the run. */
+  readonly instance: number;
+}
+
+interface TraceState {
+  readonly root: RootBinding;
+  readonly entries: readonly EntryState[];
+  /** On success, the entry position of each run instance, -1 for the root; null after a refusal. */
+  readonly byInstance: Int32Array | null;
+}
+
+const sealedTrace = Symbol("call trace");
+let constructTrace: (state: TraceState) => CallTrace;
+let openTrace: (x: unknown) => TraceState | null;
+
+/**
+ * The local diagnostic of one authorized execution (docs/alg2/4-8-calls.md): the genuine root
+ * binding and every entered call in entry order. Only an execution whose binding succeeded issues
+ * one, on success and on a semantic refusal alike. It proves no evaluation beyond what its own
+ * execution established and grants no right to disclose it. Immutable.
+ */
+export class CallTrace {
+  readonly #state: TraceState;
+  private constructor(token: typeof sealedTrace, state: TraceState) {
+    if (token !== sealedTrace) throw new TypeError("only an authorized execution produces a CallTrace");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructTrace = (state) => new CallTrace(sealedTrace, state);
+    openTrace = (x) => (typeof x === "object" && x !== null && #state in x ? (x as CallTrace).#state : null);
+  }
+}
+
+function traceOf(x: unknown): TraceState {
+  const s = openTrace(x);
+  if (s === null) throw new TypeError("expected a CallTrace");
+  return s;
+}
+function entryOf(x: unknown, i: unknown): EntryState {
+  const s = traceOf(x);
+  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= s.entries.length) throw new RangeError("an entry position is within the trace");
+  return s.entries[i]!;
+}
+
+/** Whether x is a genuine trace. Reads no caller-defined property. */
+export function isCallTrace(x: unknown): x is CallTrace { return openTrace(x) !== null; }
+/** The genuine authorized root of the execution, a shared sealed handle. Compare a root claim with ../root.ts. */
+export function traceRoot(t: CallTrace): RootBinding { return traceOf(t).root; }
+/** The number of entered calls. */
+export function traceEntries(t: CallTrace): number { return traceOf(t).entries.length; }
+/**
+ * Entry i, counting from zero in entry order: the immediate caller's entry position (null for the
+ * root), the call instruction's ordinal in that caller, a fresh copy of the full call path and the
+ * item's length.
+ */
+export function traceEntry(t: CallTrace, i: number): { readonly parent: number | null; readonly instruction: number; readonly path: number[]; readonly length: number } {
+  const e = entryOf(t, i);
+  return { parent: e.parent < 0 ? null : e.parent, instruction: e.instruction, path: e.path.slice(), length: e.bytes.length };
+}
+/** A fresh copy of the exact call item of entry i. */
+export function traceBytes(t: CallTrace, i: number): Uint8Array { return new Uint8Array(entryOf(t, i).bytes); }
+export function traceLength(t: CallTrace, i: number): number { return entryOf(t, i).bytes.length; }
+/** A fresh copy of the 32 raw SHA-256 octets of entry i's item. */
+export function traceDigest(t: CallTrace, i: number): Uint8Array { return new Uint8Array(entryOf(t, i).digest); }
+
+function successOf(t: unknown): { s: TraceState; by: Int32Array } {
+  const s = traceOf(t);
+  if (s.byInstance === null) throw new TypeError("a refused execution has no run to link");
+  return { s, by: s.byInstance };
+}
+/** On success: the run instance entered at entry i. Follow its arguments with runCall on the caller. */
+export function traceInstance(t: CallTrace, i: number): number {
+  successOf(t);
+  return entryOf(t, i).instance;
+}
+/** On success: the entry position of a run instance, or null for the root instance. */
+export function instanceEntry(t: CallTrace, instance: number): number | null {
+  const { by } = successOf(t);
+  if (typeof instance !== "number" || !Number.isInteger(instance) || instance < 0 || instance >= by.length) throw new RangeError("an instance is within the run");
+  const e = by[instance]!;
+  return e < 0 ? null : e;
+}
+
+// ---------------------------------------------------------------------------------------------
+// One authorized execution
+
+export interface RunCallsResult {
+  /** The 4.1 outcome: the local run with its Observation, or a semantic refusal alone. */
+  readonly outcome: ObservedResult;
+  /** The local diagnostic after a successful binding; null after a binding refusal. */
+  readonly diagnostic: CallTrace | null;
+}
+
+const utf8 = new TextEncoder();
+/** The array head of a 13 §3 item, the domain, the generation and the profile: 28 octets. */
+const ENVELOPE: Uint8Array = (() => {
+  const d = utf8.encode("rhizomatic.call");
+  const p = utf8.encode("preview.1");
+  return Uint8Array.of(0x86, 0x60 | d.length, ...d, 0x02, 0x60 | p.length, ...p);
+})();
+
+/** Writes a CBOR head into storage of the exact size measured. */
+function head(bytes: Uint8Array, at: number, major: number, argument: number): number {
+  const top = major << 5;
+  if (argument < 24) {
+    bytes[at] = top | argument;
+    return at + 1;
+  }
+  const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : 4;
+  bytes[at] = top | (24 + Math.log2(w));
+  let a = argument;
+  for (let i = w; i >= 1; i -= 1, a = Math.floor(a / 256)) bytes[at + i] = a & 0xff;
+  return at + 1 + w;
+}
+
+/**
+ * One authorized execution (docs/alg2/4-8-calls.md). The meter, the selection handle and the batch
+ * flag first (TypeError); then the 4.7 preflight and binding walk once, whose execution decision
+ * also carries recordCalls true; then the root from that snapshot; then the observed execution of
+ * 4.1 in the same invocation, recording each entered call before the child runs.
+ */
+export function runCallsFor(
+  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
+  requested: CallLimits = CALL_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
+): RunCallsResult {
+  const c = countsOf(meter);
+  const limits = requested === CALL_LIMITS ? requested : loweredCalls(requested);
+  const work = meter as CallWork;
+  const begun = beginRoot(selection, batch, rootOfMeter(work), rootLimits === ROOT_LIMITS ? rootLimits : loweredRoot(rootLimits));
+  c.executions++;
+  const vm = valueOfMeter(work);
+  const entries: EntryState[] = [];
+  /** The entry position of each entered instance; the root instance is absent. */
+  const entered = new Map<number, number>();
+  let used = 0;
+  let rootDigest: Uint8Array | null = null;
+
+  const enter = (caller: number, instruction: number, child: number, path: readonly number[], values: readonly Value[]): void => {
+    c.attempts++;
+    const parent = caller === 0 ? -1 : entered.get(caller);
+    if (parent === undefined) throw new Error("a caller is entered before its children");
+    if (parent < 0) rootDigest ??= rootBindingDigest(begun.binding()!);
+    const parentDigest = parent < 0 ? rootDigest! : entries[parent]!.digest;
+    if (values.length > limits.arguments) throw new ExecutionLimit(`a call item exceeds ${limits.arguments} arguments`);
+    // The item may use the smaller of its own ceiling and what remains of the execution's.
+    const cap = Math.min(limits.octets, limits.total - used);
+    const start = ENVELOPE.length + 34 + headSize(instruction) + headSize(values.length);
+    let total = start;
+    let sized: SizedArguments;
+    try {
+      if (start > cap) throw new ExecutionLimit(`a call item exceeds ${cap} octets`);
+      sized = sizeArgumentPairs(values, start, {
+        levels: limits.pairLevels, pairNodes: limits.pairNodes, nodes: limits.argumentNodes, octets: cap,
+      }, vm, {
+        pair: (nodes) => {
+          c.arguments++;
+          c.argumentNodes += nodes;
+        },
+        measured: (octets, units) => {
+          total = octets;
+          c.fractions += units;
+        },
+      });
+    } finally {
+      c.sizedOctets += total;
+    }
+    // Write once into storage of the exact size, then hash once.
+    const bytes = new Uint8Array(sized.total);
+    bytes.set(ENVELOPE, 0);
+    let at = ENVELOPE.length;
+    at = head(bytes, at, 2, 32);
+    bytes.set(parentDigest, at);
+    at += 32;
+    at = head(bytes, at, 0, instruction);
+    at = head(bytes, at, 4, values.length);
+    at = sized.write(bytes, at);
+    if (at !== bytes.length) throw new Error("a call item's size disagrees with its encoding");
+    c.writtenOctets += bytes.length;
+    c.hashes++;
+    c.hashedOctets += bytes.length;
+    const digest = sha256(bytes);
+    used += bytes.length;
+    entered.set(child, entries.length);
+    entries.push(Object.freeze({ parent, instruction, path, bytes, digest, instance: child }));
+    c.items++;
+    c.pathOrdinals += path.length;
+  };
+  const hook: CallHook = Object.freeze({ enter });
+
+  const outcome = runRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide,
+    Object.freeze({ ...begun.hook, calls: hook }), begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
+  const root = begun.binding();
+  if (root === null) {
+    // Only a binding refusal comes back without a root; it gives no diagnostic.
+    if (outcome.ok || outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
+    begun.refused();
+    return Object.freeze({ outcome, diagnostic: null });
+  }
+  let byInstance: Int32Array | null = null;
+  if (outcome.ok) {
+    // On success every demanded call was entered exactly once.
+    if (runInstances(outcome.run) !== entries.length + 1) throw new Error("a successful run enters each of its instances once");
+    byInstance = new Int32Array(entries.length + 1).fill(-1);
+    entries.forEach((e, i) => {
+      byInstance![e.instance] = i;
+    });
+  }
+  c.diagnostics++;
+  const diagnostic = constructTrace(Object.freeze({ root, entries: Object.freeze(entries), byInstance }));
+  return Object.freeze({ outcome, diagnostic });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comparing an entry with a claim (13 §4)
+
+/**
+ * Exact byte equality of entry i of a trace and a decoded call claim: lengths first, then octets
+ * up to and including the first difference, or to the end. No digest shortcut, search, lookup,
+ * decision, re-encoding or run. The meter, the trace, the identity (a call) and then the position.
+ */
+export function compareCallWith(trace: unknown, i: unknown, identity: unknown, meter: unknown): boolean {
+  const c = countsOf(meter);
+  traceOf(trace);
+  if (identityKind(identity as InvocationIdentity) !== "call") throw new TypeError("a root identity is not a call; compare it with the trace's root");
+  const mine = entryOf(trace, i).bytes;
+  const { equal, compared } = compareCallBytes(identity, mine);
+  c.comparisons++;
+  c.comparedOctets += compared;
+  if (equal) c.matches++;
+  return equal;
+}
