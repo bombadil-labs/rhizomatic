@@ -380,3 +380,173 @@ Separately, start with E's original slot. Keep A and rename
 B to U+FEFF followed by A. Then try U+00E9 and U+0065 U+0301
 as the two names. Both roots decode. In each pair the names
 are distinct sequences of scalars.
+
+## 11. What did the author sign?
+
+Use [K and J](proofs.md). A simple publication of X by K is
+[the assertion for P](program-bytes.md#3-publish-p) with X as
+the contents. Recompute the length. For J replace the author
+too. Each selection supplies the body's Ref and the expected
+pin of X independently. A signature is a separate item.
+
+Use P and Q from [§1](program-bytes.md#1-a-filter-and-its-fork).
+W replaces "where" in P with "WHERE". S drops the last octet
+of P. E0 is the empty byte string. For DP start with J's
+publication of P, set authored, lower and upper to −1, −2
+and 3, and give these three pointers in order.
+
+    ["example", [3,"application/cbor",Q], null]
+    ["rhizomatic.program", [3,"application/cbor",P], null]
+    ["topic", [5,h'52'], "lab"]
+
+Here P and Q in Bytes stand for their complete octets.
+[One and Two](handoff.md) are the original handoff programs.
+JOne is the committed publication. JTwo is a test body
+made by replacing its contents with Two.
+
+| Body | Octets | Ref |
+|---|---:|---|
+| KP · K publishes P | 223 | `fa632fb79094fad8c6436d994048c21dca35f08f304bba58a346f046072e8681` |
+| JP · J publishes P | 223 | `0ef8e884a4aef958ace726b3b66b7d88faff7b140edebdedb3ee973cfd8cd3c2` |
+| DP · J publishes P with two other pointers | 384 | `54ae4fddd961ee3eb10b59841bcd73b36ba3b5295d21b10b6771d362edf371b6` |
+| KQ · K publishes Q | 228 | `9e53645e79158816e5792a1e3f5cb736fe0fb1911b4057fca22a2770ba57aba7` |
+| KW · K publishes W | 223 | `accaacd47360a4c6eaf29eaac83857b183982c79d1709f5d706fd5915f6e458f` |
+| KS · K publishes S | 222 | `30ff5eb6d954e945b4f1e9f7e36ce07858a7be4df81781724b024efffc16aee7` |
+| KE0 · K publishes E0 | 112 | `226fe2eaa2cb383989ed49912aeb47c9122b5eb1722a5f242bd830d9359f329b` |
+| JOne | 4425 | `ff3e561dabd266a26127ab77636188c5c91cafee07be9186030f165b1ab16b7b` |
+| JTwo | 4425 | `8d7af7a54395b9b5928b41b36ad29e7b1404c4725b5118d40cea2599d1edc55e` |
+
+All nine admit at their own Refs and contents digests.
+DP selects pointer 1. Giving Q's pin for DP fails
+`invalid-publication`. S has digest
+`2be1ec29ad61e009aef7670d0e3872a867373ffe2c87e538c858e524750d3a93`.
+W has the [published digest](program-bytes.md#publication-or-program).
+Supply W, S or E0 separately as the root program under
+its own digest. W gives `invalid-program` at instructions[0].
+S and E0 each give `invalid-encoding` without a site.
+
+Use the [detached proofs](proofs.md) procedure, signing
+the message for the named signer and the assertion Ref.
+Each proof occupies 167 octets.
+
+| Signer | Body | SHA-256 of proof |
+|---|---|---|
+| K | KP | `803fede3acdc7fe17cabb67a090aa47e3c63b1b1e3a6dc44da4eae507fdb0175` |
+| J | KP | `27190f9fa5a9bd9206fc4c9a32db12c024232d2779aa0b184ab45ff769c99961` |
+| J | DP | `0bb747326b36c4ae472830b43d4b926d9c98af99b4c6b2d64ab1050a90fe2ec5` |
+| K | KW | `37f7ae33961d6b1a381b034f88c78c0f1a1df079a1966552ef266d3925cef431` |
+| J | JOne | `7b5c32a66748e3739ffab70be1ba1d93a0998ce0f915b604e0aa6feb70413c6a` |
+
+All five verify. J on KP is the only co-signature here.
+K's proof on KW supports authorship even though W fails.
+J's proof on JOne is the committed proof. The edit at
+program offset 3633 changes the publication Ref. Checking
+the old proof against JTwo gives `address-mismatch`.
+Selecting JOne with its Ref and Two's pin gives
+`invalid-publication`. Selecting JOne with One's pin at
+[] while resolving Two and its policy gives `invalid-binding`
+at the root. Supplying Two and its policy directly with
+no publication succeeds.
+
+Vary KP. Recompute the Ref unless stated. Keep P's pin.
+
+- Omit the designated role by changing it to "example",
+  or prepend U+FEFF to it. Replace the media with
+  "application/CBOR", the contents with P's raw pin, or
+  the target with [6,Ref(KP)] and context "lab". Each body
+  is ordinary data and gives `invalid-publication`.
+- Append a second pointer of the designated role, either
+  identical or with target [0,true] and context null. Try
+  both orders. Each gives `invalid-publication`. With the
+  original Ref each gives `address-mismatch` first.
+- Set context "lab" on the original Bytes pointer, or
+  empty its media. Each gives `invalid-body` even with the
+  old Ref. Change generation to 3 as well for `unsupported`.
+  Now remove the last octet for `invalid-encoding`.
+  No admission refusal has a site.
+
+## 12. Two paths to P
+
+Let H be [the parent of P](program-bytes.md#2-a-program-that-calls-the-filter).
+Make Branches from H by changing only its import list.
+Use H's pin twice and the same interface as before.
+
+    [["p",pin(H),interface], ["other",pin(H),interface]]
+
+The sole call still names p. Branches occupies 278 octets
+with pin `9ea56d0d81fab2f8eb9819c503967c360538b27c3eb08c3aaa057f80e32d566f`.
+Supply Branches, H and P under their pins. Start with the
+arguments, output and other choices of [A](#1-one-answer-three-bound-questions).
+Use Branches as root. Select these publications in import
+path order. KB and JH are simple publications as in §11.
+
+| Path | Pin | Publication | Body octets | Ref |
+|---|---|---|---:|---|
+| [] | Branches | KB | 392 | `2043f94f2747f340411e43855e409fff086eefcededbe14582e6943e993fddf4` |
+| [0] | H | JH | 308 | `d5060692e00b383ed1586e9b1a160f5311692ea62e0082c8b7e28f48e42a421e` |
+| [0,0] | P | KP | 223 | `fa632fb79094fad8c6436d994048c21dca35f08f304bba58a346f046072e8681` |
+| [1,0] | P | DP | 384 | `54ae4fddd961ee3eb10b59841bcd73b36ba3b5295d21b10b6771d362edf371b6` |
+
+Path [1] has no selected publication. The path through
+other still reaches P and its publication choice still
+travels. The four choices reach three programs. Reading
+one program once suffices for both paths to it.
+
+| Change | Root invocation octets | SHA-256 |
+|---|---:|---|
+| As above | 249 | `a2c0d8896a6da66784ae2563b2855550b5bb7bc7ee3f86db6cea4a6e5535d5d7` |
+| Exchange KP and DP | 249 | `98d2bef52d0a955b500c7ac097a85c1aced198e66e96a4fa7f324f4fc326c47c` |
+| Omit [1,0] | 211 | `f28511d62928a06eac3ea6fc02d047de6b3ed9f7e21a8b82fbb2ad15dc7dc866` |
+| Select KP at both leaves | 249 | `76d5ced45f6942fc55b98e5dd8495dfb284bc34333d4c8224cc9f191558de429` |
+
+All four bind. The first publications sequence alone
+occupies 150 octets with SHA-256
+`653e5375f1afa1e9a18b8f1b649dafa13f73f2339b01eb5817aaabf59872e074`.
+Vary the first case one way at a time.
+
+- Move DP to [1,1] or [1,0,0], or replace DP with KQ
+  and give Q's pin. Each publication admits. Each binding
+  fails at the root, even though no call uses other.
+- Withhold P from the program table, keeping both KP and
+  DP. Refuse `invalid-program` at imports[0]/imports[0].
+  The same holds if the caller also gave [1,1] in place
+  of [1,0]. Supplying P and Q together under P's pin fails
+  at that same site. Supplying two copies of P there works.
+- Keep P withheld. Give DP the right Ref and Q's pin.
+  Refuse `invalid-publication` before any program lookup.
+  Also give KB a wrong Ref. Now `address-mismatch` wins,
+  even when the caller lists KB last.
+- Start again with the full selection. Give KP a wrong
+  Ref at [0,0]. Also select JH at [1] with its correct
+  Ref but P's pin. The longer path [0,0] comes first.
+  Require `address-mismatch`. Restore KP's Ref and
+  require `invalid-publication` at admission.
+
+## 13. Which check decides first?
+
+Use the full table of §12. For each of the four paths in
+that order choose a digit independently, last varying
+fastest. Keep the three program items fixed throughout.
+For a changed body use its own digest as expected Ref
+unless the row says otherwise.
+
+| Digit | Choice at this path | Admission |
+|---:|---|---|
+| 0 | No selection | Skip |
+| 1 | Original selection | Pass |
+| 2 | KQ with Q's pin | Pass |
+| 3 | Original with 32 zero octets as expected Ref | address-mismatch |
+| 4 | Append a copy of the designated pointer | invalid-publication |
+| 5 | Set the assertion generation to 3 | unsupported |
+| 6 | Set the designated pointer's context to "lab" | invalid-body |
+| 7 | Drop the last octet of the assertion | invalid-encoding |
+
+The first digit from 3 through 7 decides, even after a 2.
+With none, resolve the graph. Any 2 then gives
+`invalid-binding` at the root. Otherwise keep exactly the
+selections marked 1. Of 4,096 cases each admission fault
+wins 803 times. There are 65 binding refusals and 16
+successes. In enumeration order concatenate just the
+encoded publications sequences of the successful roots,
+including the empty sequence. The 1,208 octets have SHA-256
+`b11fac86c08e1cb6003f57ca1532f1aaa361b2a088503a8b679279e51f3b7f58`.

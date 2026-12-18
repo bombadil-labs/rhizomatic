@@ -6938,3 +6938,52 @@ the root and entered calls from an authorized run later.
 The [exact export](../../spec/alg2/16-files.md#4-export-one-successful-replay)
 carries only the root identity. Separate call items are
 useful for checking a claim about a child.
+
+## 4.6 · Admit publications and check their import paths · proposed
+
+After `d0775d62`, the [proposed brief](4-6-publications.md)
+takes a caller's own choices. The question in [invocations
+§§11–13](../../vectors/alg2/invocations.md#11-what-did-the-author-sign)
+is how much they establish before anyone supplies the arguments
+or authorizes a run.
+
+- Astra wrote a separate Python encoder for the programs,
+  assertions, signing messages and invocation items. The
+  first three programs and K's publication of P match the
+  committed hex. Signing with the public Ed25519 test keys
+  reproduces the handoff's 4,425 publication octets and
+  167 proof octets for One. The edit at 3633 changes
+  the body Ref. A proof can support K's authorship of
+  the uppercase WHERE variant even though that program
+  fails at instruction 0.
+- Branches imports the same parent twice. Its three
+  distinct programs take 278 + 195 + 110 = 583 octets.
+  Four selections take 392 + 308 + 223 + 384 = 1,307
+  assertion octets with 693 designated contents octets.
+  The last selection adds two import ordinals, 38 octets
+  to the root item and no new program. The four choices
+  of publication list give four distinct invocation
+  digests, including a choice on the unused branch.
+- For a given admission fault in §13, its first appearance
+  after zero through three passing digits gives
+  512 + 192 + 72 + 27 = 803 stops. Seven digits require
+  trying a body and two reach a contents hash. That gives
+  5,621 admissions and 1,606 contents hashes. The 81 rows
+  that reach resolution need 243 lookups. The three
+  nonempty paths cost 36 + 48 + 32 = 116 steps over
+  those rows, stopping at the first wrong destination.
+  The 16 successful lists each carry one array header.
+  Each of the four entries occurs eight times. That gives
+  16 + 8 × 149 = 1,208 octets.
+- After deriving the tables, Astra used a private export
+  of `70836ac6` on Node 24.0.0 and 24.14.0. The assertion
+  reader accepted all eleven bodies. The proof checker
+  accepted all five proofs and refused the substitution.
+  The invocation reader accepted the four Branches items.
+  The resolver agreed on W, S, empty contents, the two
+  handoff closures, the shared graph and missing P.
+  A scratch driver using these landed pieces reproduced
+  the §13 counts in forward order on both versions.
+  This checks feasibility. The new entries, ownership,
+  work bounds, failure order across host permutations
+  and fault probes still need implementation and review.
