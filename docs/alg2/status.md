@@ -8213,3 +8213,60 @@ members separate.
   from the portable set. In §1 the 76-octet evaluation
   fits under a 97-octet limit while Replay needs 98.
   This isolates the last size check.
+
+## 4.17 · Retain one authorized success · landed
+
+[PR #356](https://github.com/bombadil-labs/rhizomatic/pull/356)
+landed at `e0a8c372` on `20d8eb07`. Tree `5ad6cd46`
+equals the reviewed head `71ae17a8`. The 15 files are
+all private TypeScript source and tests.
+
+- Opus 5.5 built `78cf9866`. One Replay decision and one
+  execution share the Basis producer. A success retains the
+  genuine root, Basis, evaluation and Replay with links to
+  each request’s evidence and both directions between local
+  proof occurrences and the portable set. A refusal starts
+  no assembly. Retention grants no disclosure or verification.
+- With the routes closed, the record alone recovered all
+  54 distinct members of One at Withdraw. The two empty
+  answers at n lead to different receipt proofs, 40 and 22.
+  Two reused the coverage, changed the declaration of its
+  premises and dropped One’s publication proof. No file
+  writer was needed.
+- All eight concatenations in Replay §§9–10 matched.
+  The two names gave 36 successes and 28 refusals.
+  Relay gave 1,600 successes, 160 with an idle call, and
+  480 binding refusals. Advancing A, B and C together
+  preserves the invocation and Basis. Advancing C alone
+  fails at instructions[1]/slots[0] even with Filter idle.
+- Astra’s second commit replaced expectations drawn partly
+  from the route log with questions derived before the run
+  from the fixtures. It isolated recovery from the record,
+  tested differing proof and issuer positions, the idle
+  revision fault and a private guard, and corrected diagnostics.
+  Opus tightened two limit tests after the reader caught
+  faults that should have stopped the writer first.
+- On Node 24.0.0 and 24.14.0, typecheck and all 4,923 tests
+  passed at four workers. The 101 claims matched the base
+  byte for byte. [TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50395647258)
+  passed on the head. Astra checked the 34 named faults
+  and ten more in disposable copies, green alone then red
+  with restoration checked. Five named faults tripped the
+  reader’s shape checks. Rejecting ff stood in for opening
+  an opaque document.
+- Fable 5.2 hit its usage limit before a verdict. Gemini
+  4 Neon (High) independently reviewed both commits as
+  sole fallback reviewer. It recommended merge with no
+  required findings, repeated both gates and checked
+  16 faults, shared Values across context and keys,
+  authority boundaries and asymmetric proof recovery.
+
+**Next.** Separate reconstructing the authorized question
+from repeating its reads. Unused bindings require a check
+even when the evidence table is empty. Conversely six
+local proof appearances can yield four authentications.
+A recipient must reproduce the portable set. The original
+distribution across routes cannot be recovered from it.
+The producer’s 4,096 delivered candidates already include
+bodies, so a verifier must account for the work of reuse
+explicitly. The reader alone allows 65,536 distinct proofs.

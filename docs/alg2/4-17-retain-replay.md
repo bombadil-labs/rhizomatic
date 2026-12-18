@@ -1,6 +1,6 @@
 # 4.17 · What must the original reader keep?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #356](https://github.com/bombadil-labs/rhizomatic/pull/356) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Two stores report the same absence at n. Which receipt
