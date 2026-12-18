@@ -74,6 +74,9 @@ export class ProgramWork {
   #comparisonOctets = 0;
   #parentLinks = 0;
   #resultNodes = 0;
+  #designations = 0;
+  #parameterMarks = 0;
+  #exposedFields = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
     if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a ProgramWork needs a ValueWork");
@@ -223,6 +226,14 @@ export class ProgramWork {
    */
   get resultNodes() { return this.#resultNodes; }
 
+  // Observed runs (docs/alg2/4-1-observed-outputs.md), distinct from execution.
+  /** Candidate designation entries read. */
+  get designations() { return this.#designations; }
+  /** Relation parameters marked by the root walk from the answer, each once. */
+  get parameterMarks() { return this.#parameterMarks; }
+  /** Fields placed in sealed observations: each answer and each designated candidate. */
+  get exposedFields() { return this.#exposedFields; }
+
   toJSON() {
     return {
       checks: this.#checks,
@@ -284,6 +295,9 @@ export class ProgramWork {
       comparisonOctets: this.#comparisonOctets,
       parentLinks: this.#parentLinks,
       resultNodes: this.#resultNodes,
+      designations: this.#designations,
+      parameterMarks: this.#parameterMarks,
+      exposedFields: this.#exposedFields,
       work: this.work.toJSON(),
       expressions: this.#expressions.toJSON(),
       rules: this.#rules.toJSON(),
@@ -353,4 +367,7 @@ export class ProgramWork {
   static comparisonOctets(m: ProgramWork, n: number): void { m.#comparisonOctets += n; }
   static parentLinks(m: ProgramWork, n: number): void { m.#parentLinks += n; }
   static resultNodes(m: ProgramWork, n: number): void { m.#resultNodes += n; }
+  static designation(m: ProgramWork): void { m.#designations++; }
+  static parameterMark(m: ProgramWork): void { m.#parameterMarks++; }
+  static exposedFields(m: ProgramWork, n: number): void { m.#exposedFields += n; }
 }
