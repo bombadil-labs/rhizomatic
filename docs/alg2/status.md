@@ -8064,3 +8064,35 @@ and proofs in the caller's context serve different roles.
 Later, test source pointers through a signed run such as
 discovery §18. A calculation over Split's supplied rows
 cannot establish their origin.
+
+## 4.16 · Which evidence does the report name? · proposed
+
+[Read the evaluation and Replay items](4-16-replay-reader.md)
+under [15 §5](../../spec/alg2/15-replay.md#5-standalone-checks-and-bounds).
+The four earlier sections of the [cases](../../vectors/alg2/replay.md)
+already separate decoding from checking a prior report.
+Use the signed handoff to ask how much of the evidence a
+colleague can identify before resolving anything.
+
+- Astra's separate Python codec reproduced the evaluation
+  and Replay pairs of §§1–2 and the identities of members
+  0, 51, 52 and 53 of the withdrawal file. The 21 request
+  triples agree with the Basis. Requests 4 and 12 have
+  the same key. In the authentication list their observer
+  and Ref pairs occur at 14 and 13. Compare the 42 proof
+  strings separately from the proofs in typed Bytes.
+- [§5](../../vectors/alg2/replay.md#5-which-proof-names-the-archive-observation)
+  edits the pins, proofs or premises while keeping the
+  Basis fixed, then changes the Basis under the same
+  evaluation. §6 exercises all seven indexes, crossing
+  key schemas and two different Text orders in common
+  runtimes. §7 gives 180 decodable evaluations among
+  3,888. Two proof strings can differ in the final
+  signature octet alone. A decoder must keep both.
+- Keep the authority and request bounds close to 4.9.
+  Make room for every component and narrowing in 4.5.
+  The reader needs a complete typed record for context
+  and a proof shape check without signature verification.
+  It needs neither program access nor evidence retrieval.
+  Carry the two-source inverse and question checks of
+  4.15 into its tests.

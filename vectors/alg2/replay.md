@@ -193,3 +193,129 @@ the stated octets. No expected digest is supplied except where stated.
 
 The last case cannot alter the evaluation digest. A comparison of the two
 Replay records points to the claimed explanation as the disagreement.
+
+## 5. Which proof names the archive observation?
+
+Sections 5–7 concern the [standalone checks](../../spec/alg2/15-replay.md#5-standalone-checks-and-bounds).
+Give each item its own digest unless stated otherwise.
+All positions count from zero.
+
+Take [One at Withdraw](handoff.md#4-what-must-travel).
+Member 0 of the [file](handoff/withdrawal.cbor) names
+the evaluation at 51 and Basis at 52. The evaluation
+names the invocation at 53. Use the four lengths and
+digests in the handoff. Check the items independently.
+
+The revision list reads A 01, E 01, M 02, R 01 in order,
+with each revision one hex octet. The context has the
+four Bytes fields given in the handoff. Recover the
+exact publication proof, roster body, roster proof and
+terms. The 21 strict requests have the same triples as
+[the Basis table](basis.md#6-which-empty-answer-would-be-missing).
+Each lists just K as issuer with J as observer. The first
+21 authentications name signer J and the next 21 name K.
+
+| Contents in received order | Octets | SHA-256 |
+|---|---:|---|
+| Context including the embedded pair head | 1114 | `3851b075ab647e2224adb8a07c1f682ae897ca7936e9abeaa626b219e84bdfa7` |
+| Requests including the outer list head | 3553 | `d02c2563082e9db4476ec616f951a9d82b667a1980c222f2132d575aa20df0f3` |
+| Concatenated proof contents without Bstr or list heads | 7014 | `234c553355e58e3e4350e23b5c589b98666ce53c5e8ab5c33fb8cc45a4d61749` |
+
+Requests 4 and 12 ask incoming negates at n in A and M.
+Their empty responses in the Basis agree. Their observation
+Refs differ. Look for the observer and Ref in the proof
+fields. The matches come in the opposite order.
+
+| Request | Observation Ref | Authentication |
+|---|---|---:|
+| 4 | `af3f0549e28d73d1d8e59f0837a2f53e964de880fcafce18e3269b3f1be5ced5` | 14 |
+| 12 | `accc5048fc480652ded3a200588e6dcb083f38e2765a03638575c46ec002f5a8` | 13 |
+
+Change the evaluation one way at a time. Adjust enclosing
+lengths. Use the new digest in Replay with the original
+Basis digest. All four evaluations and all four 98-octet
+Replay items decode. Each fails under the corresponding
+original digest with `address-mismatch`.
+
+| Change | Evaluation octets | Evaluation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| Remove authentication 14 | 11687 | `44f5a57f11b81b4f59b9b2839000fab066d4ffa66ba90609d77a63f5b9225c02` | `a13f95807fbab43f0414e784ed42daaef33d3867f7de0573cc5317f24ce72cbf` |
+| Give request 4 the observation Ref of 12 | 11856 | `1958dfc4052811c27850b46593e463ef9b326e71eea5cb36174a304d9754ae2b` | `a36b122478908e87a9155a95f9b34337564803a3a1b05e4b2d17252e57b1673a` |
+| Replace just the contents of publicationProof in context with h'ff' | 11689 | `001670ce63eb74b020ea50c768f6324146dd390ab852114d5787b4d8e40b1ac3` | `937e9788097f44e58a16f653a30bd915cab6b9525a2f58cd787c3932b0e8df58` |
+| Insert the original publication proof in order among the authentications as well | 12025 | `d0bfe3333112c11bd4362e8f2cd24dd1522dfa6414af6f8d1b8ec86ff35650f2` | `78cca6d0981ce63acd1d94802058e618976060811e541fc47881e5472a41c256` |
+
+Now keep the original evaluation. Flip the bit in R's
+indexed proof at entry 20 as in Basis §6. Give Replay
+the changed Basis digest. Its 98 octets first differ
+from member 0 at offset 66. Its digest is
+`e081c0c402d5ee446701c9861ea3a4fbfcdcfb036ab8bffdfc0e89d09a9c0b97`.
+It decodes. The two Basis items agree at both lower
+levels. None of these edits establishes a new run.
+
+## 6. What orders the requests?
+
+Start with the evaluation of §2. Call the authority
+[K,J,Ref(O)] G. Write H for [J,K,Ref(O)] in §§6–7.
+Both list the same pin deliberately. No resolution is
+attempted. Keep the invocation digest, context and
+authentications.
+
+Use five revisions in order. Name them the empty Text,
+"aa", "z", U+E000 and U+10000, each with revision h'01'.
+Take the thirteen triples of [Mixed](basis.md#7-three-different-orders)
+in order, beginning with all under "aa" and ending with
+body under "z". Use strict true at even positions, false
+at odd ones. Use [H,G] at every position. Compare issuer
+Keys first even though the observer Keys run the other way.
+
+This evaluation decodes in 3,727 octets at
+`5677bbca20e1ceaf06d3c0d833d6ba0a1ae97dbe2c516a33ad774cb581fe7e55`.
+Reverse the last two revisions or exchange any two
+adjacent requests to get `invalid-evaluation`. Repeat
+request 2 beside itself with strict false and authorities
+[G]. It still repeats one triple and fails. Change only
+the last request name to U+10000 and it decodes in
+3,730 octets at
+`beade1dc07c12523df5a96049f573ae71a68cc39d6d89b4732c3d8f09365c01f`.
+Remove that revision and it fails.
+
+## 7. Two proofs with the same signer and Ref
+
+Use §2 again. Call the proof Bstrs of O and C respectively
+Y and X. Y8 is Y with the last octet changed from 07 to
+08. Y3 changes only the generation of the proof inside Y
+to 3. Short removes Y's last octet. Give each Bstr its
+actual length. Y and Y8 share their first 166 proof octets.
+Both can appear together in that order under the standalone
+check. Whether either signature holds is a separate question.
+
+Vary the following in nested order with the last list
+changing fastest. Keep the one request's name, index
+and key. Use G and H of §6. In the revision list each
+name denotes [name,h'01']. In the last choice the sole
+revision has zero octets.
+
+1. Revisions [L], [L,M], ["",L], [], [L,L], [["L",h'']].
+2. Context as in §2, then each of these embedded pairs in order.
+
+       [[14,[["reviewed",0]]],[true]]
+       [[14,[["reviewed",3]]],[["application/cbor",h'ff']]]
+       [[15,[0]],[true]]
+
+3. Strict false, true, integer 1.
+4. Authorities [G], [H,G], [], [G,H], [G,G], [G,[K,K,Ref(O)]].
+5. Authentications [], [Y], [Y,X], [Y,Y8,X], [Y8], [X,Y], [Y,Y], [Y3], [Short].
+
+The first 3, 3, 2, 2 and 5 choices respectively pass.
+Every other combination gives `invalid-evaluation`.
+In particular the tuple has a valid type but lacks named
+fields. The bare reviewed flag decodes even though it
+cannot establish the premise of §3.
+
+Concatenate complete evaluations in enumeration order
+without separators.
+
+| Items | Count | Octets | SHA-256 |
+|---|---:|---:|---|
+| All | 3888 | 2127060 | `ba11595a06539810a21fef7fde0d84d753a7505e84afb7294d65ee5ed29feaae` |
+| Decoded | 180 | 97998 | `d0e7f8489f6b3fc436f5e5ec2d1831a07590a8d68e9574aff03e264446633a81` |
