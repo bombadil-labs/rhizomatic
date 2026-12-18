@@ -314,16 +314,23 @@ For a call use that root's digest, instruction B+3 and two
 embedded pairs, Number −1/3 and an empty named record,
 `[[1,[-1,3]],[[14,[]],[]]]`.
 
+For a second root change only the final two restriction
+paths. Replace [0,0] with [T] and [1] with [T+1]. The call
+above still uses the first root's digest.
+
 | Item | Octets | SHA-256 |
 |---|---:|---|
 | Sparse root | 708 | `8d1b93c8bf74c4bf79c03c2e5403534ccfea8fff1242b35132158f5de982a59e` |
 | Call | 84 | `53e3cbd6c25146fb791e2b29ea729af5ea801c392661ee6b6e179b5740d0da78` |
+| Root with large call ordinals in paths | 723 | `1b65cef92378ab42edccab4b5112c47d770dd1d69b07eca02c3be4d3062e4d2f` |
 
-Both decode. Preserve exact integers and Text, including
+All three decode. Preserve exact integers and Text, including
 the empty name. Compare paths lexicographically by mathematical
 ordinal, proper prefix first. A publication path and a restriction
 path may spell the same sequence. They name different things.
 
+- In the second root replace [T+1] with [T]. Both restrictions
+  now name slot 0 at the same path. Give `invalid-invocation`.
 - Exchange any two adjacent publications, outputs, candidates,
   restrictions, retained entries in the first restriction or
   cutoffs. Each change gives `invalid-invocation`. So does
@@ -368,3 +375,8 @@ in slot order, then m, then n, varying n fastest.
   without framing in the stated order. The 141,984 octets
   have SHA-256
   `408d2a116a32ad8c45bc94c4b73977eccf351c01e8a8fd000143afe56f4b06b1`.
+
+Separately, start with E's original slot. Keep A and rename
+B to U+FEFF followed by A. Then try U+00E9 and U+0065 U+0301
+as the two names. Both roots decode. In each pair the names
+are distinct sequences of scalars.

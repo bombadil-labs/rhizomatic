@@ -6819,9 +6819,9 @@ run. A standalone reader cannot decide whether an import
 exists or an ignored argument reached a call. Revisions and
 evidence still belong with evaluation and Replay.
 
-## 4.5 · Proposal to read root and call identities
+## 4.5 · Read root and call identities · agreed
 
-After `5c0d93da`, the [proposed brief](4-5-invocation-items.md)
+After `5c0d93da`, the [agreed brief](4-5-invocation-items.md)
 covers only the two standalone readers in chapter 13. It
 prepares the fields shared with [Basis](../../spec/alg2/14-basis.md).
 The root includes even unused arguments and restrictions.
@@ -6830,7 +6830,7 @@ on demanded calls. Do not discard the difference on receipt.
 
 - Astra wrote a separate Python encoder and reader for
   [invocations §§6–9](../../vectors/alg2/invocations.md#6-which-lab-question-survived-the-withdrawal).
-  All 26 lengths and SHA-256 digests match the tables. One's
+  All 26 original lengths and SHA-256 digests match the tables. One's
   461 octets match member 53 of the 54-member delivery.
   Its sole publication takes 37 octets including the list.
   Direct supply replaces that list with one octet. Both
@@ -6852,8 +6852,33 @@ on demanded calls. Do not discard the difference on receipt.
   choices gave the same 141,984 bytes.
 - Astra tried the landed framing and embedded pair reader in
   a disposable export of `7b15b4d3` on Node 24.0.0 and 24.14.0.
-  The 26 table items, A–E and three additional child variants
-  gave 69 argument pairs. Each re-encoded exactly. A List of
+  The 26 original items gave 58 argument pairs and A–E gave
+  five. The children of the last three roots in §6 each gave
+  two more, for 69. Each re-encoded exactly. A List of
   65,533 Bools fit and one more stopped. The invocation reader
   does not exist yet. These checks say nothing about admission,
   correct execution or peak memory.
+
+**Agreement.** Fable 5.2 reviewed `184ca63f` including
+`5c0d93da` against `7b15b4d3` in a fresh context. It agreed
+with the landing record and order, and with 4.5 on condition
+that the brief settle which fault wins inside the shape check.
+Its own encoder reproduced the original 26 rows and §10.
+It ran no TypeScript. Fable and Opus share a model family.
+
+- The brief now requires both counterexamples as tests. Read
+  fields in wire order. Check counts before entries. Finish
+  each argument before adding its nodes to the aggregate.
+  A bad level precedes excess restrictions. A malformed fifth
+  pair still fails as a pair when four Lists fill the allowance.
+  Astra checked framing of both examples and their controls
+  and the pair costs on both Node versions at `7b15b4d3`.
+- Added exact root name cases and a 27th row. Replacing the
+  last two call paths in §9 adds seven and eight octets.
+  Astra's encoder and a direct splice of the original bytes
+  agree on all 723 octets. The published call still uses the
+  original parent.
+- Revisit the split between publication admission and
+  reconstruction after this reader lands. The exact export
+  needs the root. Reconstructing each entered call separately
+  may have a different place in the sequence.

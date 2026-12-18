@@ -1,6 +1,6 @@
 # 4.5 · Which question did the reader ask?
 
-**Proposed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
 One private TypeScript PR by Opus 5.5. At Start, One and Two
 give identical Candidates. Which part of their calls to the
 lab policy differs? What can change between Start and Restore
@@ -37,8 +37,9 @@ require other inputs.
    and retain the same snapshot. Return fresh copies of exposed
    arrays, records and bytes. Checked Values can be shared.
    Inspection needs no decoding, hashing, lookup or callback.
-   Throw TypeError for misuse including wrong kind, bad meter,
-   forged or proxied handle, detached view or bad digest length.
+   Throw TypeError for misuse including the wrong kind of
+   handle or accessor, a bad meter, a forged or proxied handle,
+   a detached view or a bad digest length.
    Use RangeError for an invalid inspection position.
 3. In order check framing and expected literal domain
    (`invalid-encoding`), generation and profile (`unsupported`),
@@ -124,15 +125,19 @@ this witness. They add no wire constraint.
 - Exceeding a ceiling throws ExecutionLimit with no identity.
   Finish framing before checking generation and profile.
   Apply the structural ceilings only within shape checking.
-  Check each sequence count against the remainder before
-  allocating or iterating its entries. Do not expand sparse
-  paths or allocate by ordinal. For the aggregate argument
-  limit one complete bounded pair may be read before adding
-  its node counts. Stop at the crossing pair before retaining
-  it or reading the next. Keep the landed Number comparison
-  guard and one fraction budget across every argument of
-  one item. Give each new item fresh allowances, including
-  when accumulating counts on one invocation meter.
+  Within shape checking visit the fields in item order and
+  the entries of each sequence in order. On reaching a sequence,
+  check its count against the remaining allowance before
+  allocating for or reading any entry. The first fault or
+  crossing met in this order decides. Read and check a complete
+  argument pair before adding its nodes to the aggregate, so
+  a fault inside the crossing pair gives `invalid-invocation`.
+  Stop at the crossing pair before retaining it or reading
+  the next. Do not expand sparse paths or allocate by ordinal.
+  Keep the landed Number comparison guard and one fraction
+  budget across every argument of one item. Give each new
+  item fresh allowances, including when accumulating counts
+  on one invocation meter.
 - Use adjacent comparisons for strict order and an ordered
   pass for disjointness. Index names once per occurrence.
   Compare each repeated component against one representative.
@@ -169,10 +174,11 @@ the retained bytes alone would miss an incorrect field.
    Distinguish edition from store revision, an Answer request
    from a weaker disclosure, and the two orderings of tools.
    Inspect Window's three restrictions, both explicit D names,
-   both retained positions and the three calls. Identify the
-   single differing octet in the Compare items. Check the
-   alternative parent digest and the bad position that still
-   decode. Explain the three opening questions.
+   the three retained entries at positions 1, 1 and 0 and the
+   three calls. Identify the single differing octet in the
+   Compare items. Check the alternative parent digest and the
+   bad position that still decode. Explain the three opening
+   questions.
 3. Reproduce §9 and every change. Exercise neighbours at 2^53
    and across 2^64 in **each** ordinal role, negative ordinals,
    either sign of bignum time and exact cutoff order. Include
@@ -180,6 +186,7 @@ the retained bytes alone would miss an incorrect field.
    all 4,096 choices of §10, outcomes individually and the
    accepted concatenation. Also change only source, boundary,
    a cutoff flag or trust authority on a repeated root name.
+   Check both pairs of distinct root names at the end of §10.
    Repeat one publication Ref at two distinct paths.
 4. Check malformed arities and types throughout both domains,
    each required nonempty field, extra revision or trust fields,
@@ -201,6 +208,13 @@ the retained bytes alone would miss an incorrect field.
    in two arguments, then in separate items with one meter.
    A list of 65,533 Bools has 65,536 nodes including the type.
    Check the first excess. Use counters for scaling.
+   - Give a root level `"Replay"` and 1,025 restrictions.
+     Require `invalid-invocation`. With `"replay"` instead,
+     require ExecutionLimit before reading any restriction.
+   - Give a call four such Lists, filling 262,144 nodes.
+     Append `[1,[2,4]]` as the fifth argument. Require
+     `invalid-invocation`. Replace it with `[1,[1,2]]` and
+     require ExecutionLimit even with a malformed sixth pair.
 6. Run one named test alone green, then red for each disposable
    fault below. Confirm the cause, restore saved bytes and compare.
    - Accept the other domain. Check profile before framing.
@@ -214,8 +228,9 @@ the retained bytes alone would miss an incorrect field.
      overlap of the selections. Discard designations at Answer.
    - Sort a slot by name. Collapse equal coordinates under
      different names. Accept a repeated name in one slot.
-     Ignore trust choice on a repeated component. Ignore
-     its last cutoff. Compare time as unsigned. Accept
+     Normalize root names. Strip an initial U+FEFF from a
+     root name. Ignore trust choice on a repeated component.
+     Ignore its last cutoff. Compare time as unsigned. Accept
      repeated cutoffs. Drop the strict parent order. Share
      one narrowing-name index across lists. Admit duplicate
      narrowing names in one list.
