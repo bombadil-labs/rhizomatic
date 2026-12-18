@@ -1,6 +1,6 @@
 # 4.18 · Did the recipient authorize the same question?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Which revision does C inherit when Filter stays idle?
@@ -61,6 +61,9 @@ and [14 §§1–3](../../spec/alg2/14-basis.md).
 
 ## One local check, in this order
 
+This order is private TypeScript policy. In particular a
+context mismatch stops before the binding callbacks.
+
 1. Check the meter and private limits, the expected digest,
    the four handles in the order above and the context handle
    and named record constructor. Host misuse throws TypeError,
@@ -110,8 +113,10 @@ and [14 §§1–3](../../spec/alg2/14-basis.md).
    both have q. Do not consult the Basis table, infer
    strictness, test pins, open proofs, predict which
    entries the program will reach or reject extras here.
-   A schema failure after the earlier checks is a witness
-   defect. No caller-supplied prefix, pair bytes or q.
+   The 4.16 reader already checked the index and key
+   against the same schemas as 3.16. A schema failure here
+   is a witness defect. Throw an internal Error with no
+   result. No caller-supplied prefix, pair bytes or q.
 
 On a mismatch or a binding refusal return only a negative
 answer. No reason, site, partial links, refusal observation
@@ -137,13 +142,13 @@ that can capture a private key.
 
 ## Work and limits
 
-- Keep all earlier limits. Use one fresh inclusive allowance
-  of 16,777,216 octets across reconstructed questions, the
-  existing use-octet bound applied here once per entry. This
-  is private policy. The evaluation already bounds entries
-  to 1,024. Fit each whole q against the remainder before
-  allocating it or copying its prefix. Charge repeated q
-  in full. Stop at the first crossing with ExecutionLimit.
+- Keep all earlier limits. Use one fresh aggregate allowance
+  of 16,777,216 octets inclusive across all reconstructed
+  questions. Charge each entry’s q once in full, repeats
+  included. This is private policy. The evaluation already
+  bounds entries to 1,024. Fit each whole q against the
+  remainder before allocating it or copying its prefix.
+  Stop at the first crossing with ExecutionLimit.
   Permit private lowerings only. A crossing leaves earlier
   work counted and returns nothing.
 - Share the checked column prefixes and request writer.
@@ -179,13 +184,15 @@ logs and producer output as sources of expected values.
    changed on each side separately.
 2. Reproduce both §13 tables, every q and both concatenations.
    For the first case allow 271 and then 270 octets.
-   Also test 178 and 177,
-   counting the questions built before the stop. Compare
-   the two equal q of §9 under both slot orders. Fit both
-   together and cross by one. At Withdraw match the file’s
-   four items under the stipulated choices, the 21 q of §11,
+   Also test 178 and 177, counting the questions built
+   before the stop. Compare the two equal q of §9 under
+   both slot orders. Fit both together and cross by one.
+   At Withdraw match the file’s four items under the
+   stipulated choices, the 21 q of §11,
    both questions at n and every §5 edit with original and
-   new expected digests. Use Two’s own selections and
+   new expected digests. Build the recipient’s context
+   from the files in handoff §1 and the terms line in §4,
+   independently of member 51. Use Two’s own selections and
    premises and cross with One’s. Verify each link by
    position. Keep all routes closed throughout.
 3. Use §§1–3 and 8. Change each address separately, then

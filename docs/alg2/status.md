@@ -8271,7 +8271,7 @@ The producer’s 4,096 delivered candidates already include
 bodies, so a verifier must account for the work of reuse
 explicitly. The reader alone allows 65,536 distinct proofs.
 
-## 4.18 · Did the recipient authorize the same question? · proposed
+## 4.18 · Did the recipient authorize the same question? · agreed
 
 [Match the recipient’s question](4-18-replay-question.md)
 starts 15 §4 with the expected digest, all four decoded
@@ -8290,11 +8290,26 @@ permission for the idle sites.
   only the parent’s cutoff list brings that to 275.
 - In a private export of `e0a8c372` on Node 24.0.0 and
   24.14.0 the existing readers accepted all 98 invocation,
-  evaluation and Replay triples. Of 96 runs with C inheriting
-  from its chosen parent, 24 reproduced the evaluation and
-  Replay. The request constructor agreed on all three q
+  evaluation and Replay triples. For each of the 96 grid
+  claims Astra ran Relay with C inheriting the chosen
+  parent’s revision. Each group of four revision lists
+  gave exactly one match, 24 in total. The request
+  constructor agreed on all three q
   and the changed parent q. The changed root matched 4.7.
   This tested the components separately.
 - Myk chose Opus for routine reviews starting here and
   reserved Fable for particularly challenging work. Keep
   design, implementation and independent PR review separate.
+- Opus 5.5 independently reviewed `a0914d0e`, including
+  `2b1c5ae8` and `8dd99a37`, against `e0a8c372`. It agreed
+  to both the roadmap and the 4.18 proposal with no
+  required findings. Its separate encoder reproduced
+  both parent rows, the grid, both cutoff cases and the
+  21 questions at Withdraw. It located the two questions
+  at n in receipts 44 and 47. It ran no witness.
+- Astra clarified the private check order, aggregate
+  question allowance, internal schema failure and source
+  of the recipient’s premises. A stand-alone match grants
+  no right to execute later. Revisit how a verifier shares
+  the binding walk within one authorized execution after
+  this slice lands.
