@@ -1,6 +1,6 @@
 # 4.18 · Did the recipient authorize the same question?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #357](https://github.com/bombadil-labs/rhizomatic/pull/357) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Which revision does C inherit when Filter stays idle?

@@ -8271,7 +8271,7 @@ The producer’s 4,096 delivered candidates already include
 bodies, so a verifier must account for the work of reuse
 explicitly. The reader alone allows 65,536 distinct proofs.
 
-## 4.18 · Did the recipient authorize the same question? · agreed
+## 4.18 · Did the recipient authorize the same question? · landed
 
 [Match the recipient’s question](4-18-replay-question.md)
 starts 15 §4 with the expected digest, all four decoded
@@ -8313,3 +8313,47 @@ permission for the idle sites.
   no right to execute later. Revisit how a verifier shares
   the binding walk within one authorized execution after
   this slice lands.
+
+[PR #357](https://github.com/bombadil-labs/rhizomatic/pull/357)
+landed as `790041c1` on `21a010e3`. Its tree `c7a85afb` equals
+the reviewed head `7499ec87`. Twelve files changed in the
+private TypeScript source and tests.
+
+- Opus 5.5 built `c7dd986c`. One binding under the recipient’s
+  choices recovers every listed question. Of 2,304 comparisons,
+  1,536 first differed in context, 384 in the root and 360
+  in revisions. The other 24 matched. A context mismatch
+  precedes even checking the selection and batch flag.
+- Astra reviewed the diff and added tests for exact names,
+  request schemas, two private entry guards, digest offsets,
+  module load order and the indexed proof edit. A separate
+  Python encoder supplied 128 additional reports with 1,152
+  requests across levels, clock encodings, batch choices and
+  revision lengths. Both Node versions matched every q and
+  column, stopped one octet short and rejected a changed
+  revision before sizing any q. These cases used a fixed
+  Basis to isolate the address check.
+- Astra repeated the 33 named faults and tested five more.
+  Each test passed alone, failed on its fault and the saved
+  source was restored and compared. Removing all narrowings,
+  ignoring argument denials and using the entire parent prefix
+  stood in for three narrower faults. The extra encoder and
+  fault runs were local checks outside the committed suite.
+- A fresh Opus 5.5 reviewed both commits independently, in
+  the same model family as the builder. It recommended merge
+  without required findings and caught 21 faults. Astra and
+  the reviewer each ran typecheck, 4,988 tests at four workers
+  and all 101 claims against the base on Node 24.0.0 and
+  24.14.0. The tests passed and claim stdout matched byte
+  for byte. [TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50406352912)
+  passed on the reviewed head.
+
+**Next.** An address change can preserve every q while
+replacing the archive’s pin with the mapper’s. Check the
+independent pins and the signed coverage first. Sharing
+all proofs with every occurrence would multiply verification
+and charge more deliveries than the sender needed. Keep
+proofs by body and account for both appearances and distinct
+proofs. Later repetition must establish which entries were
+needed. Use a fresh authorization and share its binding
+within that invocation only.
