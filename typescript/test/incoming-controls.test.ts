@@ -12,7 +12,6 @@ import {
   isBasisCalculation, type BasisCalculation,
 } from "../src/calculation.ts";
 import { inputsComponent, inputsMember } from "../src/inputs.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { bindRule, checkRule, encodeValue, judgeRule, makeValue, RuleWork, setSize, type Value } from "../src/value.ts";
 import { ar, bs, hex, INCOMING_T, K, sha, tg, tx } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
@@ -310,7 +309,7 @@ describe("a correction in a child", () => {
     assert.deepEqual(ins.ports.map(enc), kx.ports.map(enc));
   });
 
-  test("the static stop in a child after an earlier read, even under a constant winning test; an endpoint rule now runs (4.14)", () => {
+  test("a child after an earlier read, under a constant winning test: an endpoint rule (4.14) and a pointer rule (4.15) both run", () => {
     const endpointRule = ruleOf([[RX.bool(true), "suppress"], [ar(tx("eq"), RX.field(RX.row, "sourceHeader"), RX.field(RX.row, "targetHeader")), "dispute"]], "ignore");
     const pointerRule = ruleOf([[RX.bool(true), "suppress"], [RX.pointer(RX.bool(true)), "dispute"]], "ignore");
     for (const rule of [endpointRule, pointerRule]) {
@@ -325,14 +324,9 @@ describe("a correction in a child", () => {
       });
       const inputs = inputsOf(claim, graph);
       const meter = new CalculationWork();
-      if (rule === endpointRule) {
-        // Positive control: the earlier read takes its one use, the child's correction has no seeds.
-        assert.ok(calculateBasis(inputs, meter).ok);
-        assert.deepEqual([meter.stops, meter.lookups, meter.corrections, meter.fieldUses], [0, 1, 1, 0]);
-        continue;
-      }
-      assert.throws(() => calculateBasis(inputs, meter), Unimplemented);
-      assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.corrections], [1, 0, 0, 0]);
+      // The earlier read takes its one use, the child's correction has no seeds: no pair, no field, no source read.
+      assert.ok(calculateBasis(inputs, meter).ok);
+      assert.deepEqual([meter.stops, meter.lookups, meter.corrections, meter.fieldUses, meter.sourcePairs], [0, 1, 1, 0, 0]);
     }
   });
 });

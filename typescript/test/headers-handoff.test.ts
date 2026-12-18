@@ -9,11 +9,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import {
-  calculateBasis, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead,
+  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead,
   calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair,
   calculationUse, calculationUseKind, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
-import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionVisit, inspectCorrection } from "../src/correct.ts";
+import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionStanding, correctionVisit, inspectCorrection } from "../src/correct.ts";
+import { inspectStanding, standingTarget } from "../src/standing.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { runCorrection, runShared } from "../src/program.ts";
 import { linkPosition } from "../src/produce.ts";
@@ -110,6 +111,15 @@ function compared(o: Inputs, octets: number, digest: string) {
     const fields = inspectCorrection(r.correction);
     assert.equal(mine.visits, fields.visits, "visits");
     for (let v = 0; v < mine.visits; v += 1) assert.equal(hex(calculationVertex(c, k, v).ref), hex(correctionVisit(r.correction, v)));
+    // Standing at every reached vertex (4.15): by causes row on both sides, then at the vertex itself.
+    const st = correctionStanding(r.correction);
+    assert.equal(inspectStanding(st).targets, mine.reached);
+    for (let row = 0; row < mine.reached; row += 1) {
+      const ours = calculationCause(c, k, row);
+      const theirs = standingTarget(st, row);
+      assert.deepEqual([hex(ours.target), ours.standing], [hex(theirs.target), theirs.standing], "standing");
+      assert.equal(calculationVertex(c, k, ours.vertex).standing, theirs.standing);
+    }
     assert.equal(mine.pairs, fields.pairs, "pairs");
     for (let p = 0; p < mine.pairs; p += 1) {
       const x = calculationPair(c, k, p);

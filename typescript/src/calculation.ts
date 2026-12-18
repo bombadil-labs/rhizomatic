@@ -1,8 +1,9 @@
 // The conditional calculation of a Basis: spec/alg2/14-basis.md §3 steps 2–4, under the local
-// policies of docs/alg2/4-12-calculation.md, docs/alg2/4-13-incoming.md and
-// docs/alg2/4-14-endpoints.md. A demanded correction is calculated when its rule needs the pair's
-// Refs, value parameters, matching incoming Pointers and any of the four endpoint fields; a rule
-// with a source pointer test stops locally.
+// policies of docs/alg2/4-12-calculation.md, docs/alg2/4-13-incoming.md,
+// docs/alg2/4-14-endpoints.md and docs/alg2/4-15-source-pointers.md. A demanded correction is
+// calculated whatever its rule needs among the pair's Refs, value parameters, matching incoming
+// Pointers, the four endpoint fields and the source's pointers. Exists and correlate stay outside
+// programs (11 §4): the program check stops on them before 4.11 runs.
 //
 // calculateBasis takes a sealed BasisInputs of ./inputs.ts (4.11) and an optional meter. There is
 // no ambient or caller-supplied response, hook, lookup, decision, previous run, proof check or
@@ -17,10 +18,7 @@
 // verification against a run.
 //
 // Order. Misuse first, TypeError: a forged or proxied meter or description, then a limit that is
-// not a lowering. Then, before execution, a local stop with Unimplemented when any marked
-// correction of any demanded instance has a rule that holds a source pointer test, in any test or
-// arm, even one that also selects endpoint fields, read from the checked plan, even one after an
-// earlier read and with no seeds or roles; an idle correction or an unused import does not stop it. Then the supplied entries are indexed once.
+// not a lowering. Then the supplied entries are indexed once.
 // Then the demanded instances run from the root, each marked instruction once in declaration
 // order, each call in place: every argument once in the imported parameter order (ignored ones
 // included), value arguments evaluated in the caller, relation arguments taken from their
@@ -59,8 +57,19 @@
 // a proof (the empty Set on a complete miss), every Proof row kept. A later field, a later pair or
 // a self-pair shares the read and its Value. No signature, proof decoding, body inference or
 // Header check: an impossible Header or opaque proof contents are calculated as supplied. The
-// resolved pair of the rule's exact type is then judged: every site runs on every member and every
-// test runs; the first true test, otherwise the fallback, decides. A dispute or suppression queues
+// resolved pair of the rule's exact type is assembled and sized. Then, for a rule with a pointer
+// site anywhere (hidden, losing and ignored ones included; docs/alg2/4-15-source-pointers.md), the
+// pair takes its one strict pointers(n) read in S: numbered on first need within the correction,
+// apart from ordinary and endpoint reads, the whole |S| reserved, then each component charged and
+// looked up in slot order with the {ref n} key (the first absent triple a negative at once, even
+// when another component answered or an earlier test already won), the keyed responses merged into
+// one typed union by whole row with every copy kept, in its row order, never indexed by position.
+// A later pair with the same source, at the same or a later visit, reuses the read and charges
+// nothing for it. The union is calculated as supplied: an empty answer alongside incoming rows of
+// n, a position no body could carry or a role outside the request stays. The pair is then judged:
+// every test runs, a matching site on every member of its own group and a pointer site on every
+// row of the source union, p its Pointer; the first true test, otherwise the fallback, decides.
+// Every hit is recomputed for each pair. A dispute or suppression queues
 // its source on first reach. Then standing over the
 // complete reached graph (./internal/standing.ts): an admitted cycle is a negative at that
 // instruction; otherwise survivors, causes and decisions. No evidence, revision, store or grant is
@@ -85,7 +94,8 @@
 // incoming use gives its correction, instance, instruction, local slot, visit, role row, slot
 // position, component, entry and response size; an endpoint use its correction, instance,
 // instruction, endpoint read, index, local slot (H or P), slot position, component, entry and
-// response size. All three kinds share one global numbering in execution order. Ordinary read ordinals count
+// response size; a source use (calculationSourceUse) the same with its source read and slot S.
+// All four kinds share one global numbering in execution order; each accessor refuses the others. Ordinary read ordinals count
 // ordinary reads only. From a correction (calculationCorrection): its operand links, slots and
 // components, actual D and roles, checked rule and the parameters actually bound, endpoint mask and
 // read count, reached Refs, visits, pairs and the range of all its component uses (incoming and
@@ -102,7 +112,13 @@
 // encounter then field order; calculationEndpointElement the union rows of an element (Some at 0,
 // a signer in Set order), ascending; calculationEndpointRow a union row's element and every
 // (global use, local row) contributor. calculationEndpointContributor follows that address back
-// to the correction, read, union row and element. Inspection copies requested lists from stored
+// to the correction, read, union row and element. For source pointers: calculationPair names the
+// pair's source read or null (no source question); calculationSourceRead gives a read's Ref, slot,
+// components, global use range, completed misses, keyed union and every pair using it in encounter
+// order; calculationSourceRow a union row's Pointer and every (global use, local row) contributor;
+// calculationSourceContributor follows each such address back to the correction, read and union
+// row; calculationSite gives each site's kind and hits, a matching hit a member of the pair's group
+// (in 4.13's typed Pointer order) and a pointer hit a union row of the pair's read. Inspection copies requested lists from stored
 // positions, without sorting, projecting or searching the table.
 //
 // Work and limits. CALCULATION_LIMITS, inclusive per calculation; tests may lower them. Program
@@ -121,15 +137,25 @@
 // (checked before insertion) and 65,536 expanded nodes per output (checked after the cycle check).
 // Endpoint reads add no step and no slot width: each new read reserves its width against the same
 // 1,024 uses before its first lookup and charges its 45-octet {ref Ref} key pair per component use;
-// a field using an existing read spends neither. Each one-key union is checked against 65,536
-// expanded nodes before its projection, each resolved pair (a shared field at each appearance)
+// a field using an existing read spends neither. Source reads add no step and no slot width either:
+// each fresh read reserves |S| against the same 1,024 uses before its first lookup and charges its
+// 45-octet {ref Ref} key pair per component use; a reuse spends neither. Each one-key endpoint or
+// source union is checked on its own against 65,536 expanded nodes before its use (never summed), each resolved pair (a shared field at each appearance)
 // before its judgment. The embedded key pair of every logical use is charged against 16,777,216
 // octets in total before its lookup; each key is sized within what is left before its octets are written once. A
 // crossing throws ExecutionLimit with no answer; an earlier missing triple decides before any
 // later read's limits. CalculationWork counts each step (see its getters) and accumulates across
 // calculations and failures; allowances are per calculation.
 //
-// Outside the counters, bounded by the item, the graph and the reached work. For endpoint fields:
+// Outside the counters, bounded by the item, the graph and the reached work. For source pointers: one
+// Map entry and a 32-octet copy per source read, its key Set of one element, its responses array
+// (one borrowed Value per component), the BuiltUnion arrays (counted in `strict`), the inverse
+// positions (one per component row), global miss numbers, one Pointer wrapper per union row (the
+// payloads borrowed, never copied per pair or site), one integer per pair for its read and one per
+// (read, pair) link, the flat positions of the pointer sites, and per judgment one temporary
+// environment per source row and the hit lists, each hit an integer. Every hit comes from one
+// predicate run charged to the shared rule allowance, so the retained hit lists of a calculation
+// hold at most 1,048,576 integers in all (one per rule step). For endpoint fields:
 // one Map entry and a 32-octet copy per endpoint read, its key Set of one element, its responses
 // array (one borrowed Value per component), the BuiltUnion arrays (counted in `strict`), the
 // inverse positions (one per component row) and global miss numbers, the
@@ -159,7 +185,9 @@ export {
   calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationHits, calculationIncomingRow,
   calculationIncomingUse, calculationMember, calculationPair, calculationUseKind, calculationVertex,
   calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationPairField,
+  calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse,
   type CalculationEndpointReadFields, type CalculationEndpointUseFields, type EndpointField,
+  type CalculationSourceReadFields, type CalculationSourceUseFields,
   type CalculateBasis, type CalculationInstructionFields, type CalculationLimits, type CalculationQuestionFields, type CalculationReadFields,
   type CalculationUseFields, type CalculationCauseFields, type CalculationCorrectionFields, type CalculationIncomingUseFields,
   type CalculationPairFields, type CalculationVertexFields,
