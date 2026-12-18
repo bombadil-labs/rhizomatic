@@ -7115,3 +7115,49 @@ the design. It did not run the witness or repeat CI.
 - Revisit the place of entered calls when 4.7 lands.
   The exact export carries the root. Basis can use that
   choice without a separate child digest.
+
+## 4.7 · The authorized root landed
+
+[PR #346](https://github.com/bombadil-labs/rhizomatic/pull/346)
+landed at `160d8f3e` on `a0a75140`. Its tree `f88243ea`
+matches reviewed head `8063b39e`. The fifteen changed files
+are private TypeScript source and tests. The [brief](4-7-root.md)
+is now historical.
+
+- Opus 5.5 built `f8f6e015`. One binding walk reconstructs
+  the root before route access. All 35 named faults failed
+  their tests. For three faults Opus used Relay's difference
+  of one between ordinals, its direct parent and an authority
+  in place of the trust choice.
+- Astra found that direct imports of helpers could expose
+  mutable bytes. In one probe a decoded root could be zeroed
+  without changing its digest. Four ownership tests failed
+  before the fix. Two strengthened size tests exposed missed
+  work on interrupted argument sizing. One stop showed 70
+  octets after measuring 49,204. All six pass at `8063b39e`.
+- On both Node 24.0.0 and 24.14.0 a separate Python encoder
+  and binding model agreed on 800 further cases using the
+  Relay and Filter programs. The 552 roots matched over
+  1,937,561 octets. The 123 bad designations and 125 denied
+  child slots matched on site and decision order. Typecheck,
+  all 4,232 tests and the unchanged 101 claims passed on
+  both versions. [CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50253730308)
+  passed on the reviewed head.
+- Fable 5.2 recommended merge in a fresh review of both
+  commits and repeated the gates. Fable and Opus share
+  a model family. Twelve of thirteen mutations failed.
+  Emitting restrictions in host order passed. Reversing
+  Window's three restrictions gave the right bytes on
+  the reviewed head. Keep that probe in the next suite.
+  Peak memory at the ceilings remains unmeasured.
+
+**Keep call entry next.** The [exact export](../../spec/alg2/16-files.md#4-export-one-successful-replay)
+omits separate call items. The reason to do this now is
+to exercise the transition from binding to execution once,
+before Basis relies on the same inputs. The current binder
+stops before even looking at routes. A second run could see
+a different argument or authority decision. One continuous
+run can establish what was actually passed and distinguish
+a failed argument producer from a failure inside its child.
+Only the latter has a child identity. Neither gives a
+partial Basis.

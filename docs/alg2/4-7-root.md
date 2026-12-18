@@ -1,6 +1,6 @@
 # 4.7 · Did we authorize the same question?
 
-**Agreed next slice** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #346](https://github.com/bombadil-labs/rhizomatic/pull/346) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 How can One ask the same question after a withdrawal?
