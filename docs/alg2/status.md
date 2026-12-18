@@ -6362,7 +6362,7 @@ distinctions, scoped evidence, empty versus incomplete results
 and the cost of checking a replay. Leave the old command
 encodings and incremental engine in the archive.
 
-## 4.1 · Proposed comparison of observed outputs
+## 4.1 · Design and agreement on observed outputs
 
 [Brief](4-1-observed-outputs.md) and [new cases](../../vectors/alg2/observations.md#8-same-answer-and-count-different-tool-records)
 after the roadmap update at `fb120687`. Astra checked whether
@@ -6381,8 +6381,9 @@ runner without new questions.
   3.47's signing fixtures plus coverage for I(b). All 32 runs
   succeeded. Where 39 ran, the counts and ship multiplicities
   agreed. The two cases with count 3 matched the independently
-  encoded relations in every order. Withholding either added answer in Loose
-  gave 32 more runs per version, all incomplete at 37.
+  encoded relations in every order. Withholding either added
+  answer in Loose gave 32 more runs per version, all incomplete
+  at 37.
 - A second model gave each of Twin's six labels three choices.
   Removing the 64 assignments without answers leaves 665. The
   answer operands alone decide which others qualify. Exactly
@@ -6394,3 +6395,31 @@ runner without new questions.
   recipient gets only Answer. A refused or interrupted run
   cannot donate any partial fields. Leave portable encoding and
   support changes to later slices.
+
+**Agreement.** Fable 5.2 reviewed `540c79b5`, including
+`fb120687`, against `3ebc4058` in fresh context. Fable agreed
+on the roadmap and landing record. Agreement on Unit 4 and
+the brief required the three changes below. Fable said adopting
+them sufficed without another round. Astra adopted all three.
+
+- Put the remaining forms back in the Unit 3 row. After the
+  support comparison, cover the exit examples first in Basis
+  and Replay. Bring each remaining form through all four levels
+  before the Unit 4 exit.
+- Give the offline fork a test. Connect on 01 exports 21
+  responses. Loose needs I(b) from both tools at 37. That
+  export alone gives `incomplete` there.
+- Put [the call cases](../../vectors/alg2/observations.md#10-which-results-of-a-call-can-be-named)
+  in the shared vectors. Inspect exposes an unused selected
+  port. Echo demands the producer of an unused argument.
+  A second call to the same pin needs its own demand.
+
+Fable independently reproduced the pins, typed values, Twin
+counts and question counts from the contract without running
+the witness. Astra checked the added Loose control digests
+with a separate encoder. Candidates shows which sources differ.
+The local trace through 33 explains why. The brief now fixes
+the order of comparisons and adds tests for disclosure and
+availability. Keep [support comparison](../../spec/alg2/12-result-bytes.md#3-one-comparison-in-a-specified-direction)
+separate later. There a side's status comes before insufficient
+observation. Only 4.1 is agreed for implementation.

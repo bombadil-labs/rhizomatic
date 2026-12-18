@@ -237,8 +237,14 @@ standalone values, with SHA-256 over each complete item.
   from the same run with no labels designated.
 - For a control change just one input at a time. Connect on 01
   has count 2. Loose on 05 admits b under **both** m and p and
-  has count 5. Supply both extra I(b) answers there too. The
-  equal count on the diagonal alone does not isolate either change.
+  has count 5. Supply both extra I(b) answers there too, for
+  27 questions in all. The equal count on the diagonal alone
+  does not isolate either change.
+
+| Loose on 05 | Octets | Digest |
+|---|---:|---|
+| answer | 110 | `bce9604245dbbe7c7500d21594f954f2f33c296b4a6b6ff5444f67328848fa05` |
+| contributors | 567 | `0f9465fb9be819307bd274cd38ed25757c48ab18f12cb384892711ac40b086e7` |
 
 ## 9. Which equal rows can be named?
 
@@ -274,3 +280,33 @@ cannot bring f into demand. For a direct parameter case, append a
 seventh label exposing r as well. It qualifies with input alone,
 while other still fails. Duplicate, overlapping and unknown
 designations fail before any instruction, even at Answer.
+
+## 10. Which results of a call can be named?
+
+Use the [parent of Inspect](programs.md#2-evidence-for-an-additional-output)
+whose call selects present and marked. Keep queue. Append flags,
+exporting the call's marked. Supply every response. Start each
+variation from this parent.
+
+- Select queue and designate flags. Valid. The parent runs 0
+  and the child runs 0–4, as with no designation. flags = {(x)}.
+- Withhold pointers(x). Refuse `incomplete` at
+  instructions[0]/instructions[2] with or without the designation.
+  No flags.
+- Let the call select present alone. Exporting flags is
+  `invalid-program` at outputs[1].
+- Append instruction 1, an identical second call with its own
+  name, and export its marked as twin. Select queue and designate
+  twin. Refuse `invalid-binding` at the root.
+
+Use the [parent of Echo](programs.md#3-the-cost-of-supplying-an-argument)
+with keys = {(x)} and a complete miss at x. Append looked,
+exporting 1.rows.
+
+- Select repeated. Designate looked, original or both. Valid.
+  looked is a designated empty relation. keys is an argument of
+  the demanded call.
+- Select original alone. Designating looked or repeated gives
+  `invalid-binding` at the root. No request.
+- Withhold the response at x and select repeated. Refuse
+  `incomplete` at instructions[0] with or without a designation.

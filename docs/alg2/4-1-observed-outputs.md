@@ -1,13 +1,14 @@
 # 4.1 · Which records produced this answer?
 
-**Proposed next build for [Unit 4](../../ALG2.md#unit-4).**
+**Agreed next build for [Unit 4](../../ALG2.md#unit-4).**
 One private TypeScript PR by Opus 5.5. Two readers agree on
-the values and the count. Can a colleague see that one of them
-credited the wrong build verdict? When can the colleague ask
+the values and the count. Can a colleague see that the records
+differ? Can the local reader trace the extra build verdict to
+the missing field check? When can the colleague ask
 for another relation without asking a store another question?
 What distinguishes zero contributors from missing evidence?
 
-Start with [observation cases §§1, 3, 7–9](../../vectors/alg2/observations.md).
+Start with [observation cases §§1, 3, 7–10](../../vectors/alg2/observations.md).
 Use [01 §1](../../spec/alg2/01-values.md),
 [09 §§4–5](../../spec/alg2/09-programs.md),
 [10 §§1–2](../../spec/alg2/10-observations.md),
@@ -34,6 +35,8 @@ program subset, its local stops and all older entry points.
 2. Snapshot the new fields with the answer selection. Use the
    existing host checks, including own entries only. A malformed
    list, non-string entry or unknown level throws TypeError.
+   The known levels `basis` and `replay` stop locally with
+   Unimplemented. Apply the same level checks on comparison.
    Keep the order of shape checks, unresolved imports, context
    preparation and binding. At the root ask execution first.
    Check designations with the other root faults, before parameter
@@ -87,6 +90,8 @@ program subset, its local stops and all older entry points.
    Propagate exceptions and local stops without an observation.
    A withheld observation supplies nothing to compare. Do not
    accept a caller's imitation of a result as a checked outcome.
+   Leave the earlier check and resolve results unchanged. This
+   entry starts with a checked plan or graph.
 4. Compare two observations at an explicit level. Distinguish
    **equal**, **different** and **unavailable**. Check availability
    on both sides first, including when one side refused. A
@@ -98,6 +103,10 @@ program subset, its local stops and all older entry points.
    observations different even on empty relations. Ignore caller
    order, declaration order, sharing, program identity and
    provenance. Use the [typed comparison](3-1-typed-keys.md).
+   After availability and refusals check the label sets of
+   all included records. Then take answers before candidates
+   and follow the left record's declaration order. Check each
+   field's type before its value. Stop at the first difference.
    No serialization or digest shortcut.
 
 ## Work and ownership
@@ -146,6 +155,8 @@ refusals and no later callbacks.
    e and the separate mappings m and p, including the proof
    match, receipt and observation. Use actual row links even
    where positions coincide. Show where b enters Loose.
+   The candidate rows identify the differing sources. Only
+   the local trace here explains the mismatch of roles.
 2. Run [One and Two](../../vectors/alg2/program-bytes.md#13-which-withdrawal-changed-the-alert)
    with verdicts selected and support designated at all three
    snapshots. One from Start to Withdraw agrees at Answer and
@@ -161,12 +172,10 @@ refusals and no later callbacks.
    independently at both levels, with shared and empty inputs.
    Check all labels, declaration order, valid operand links,
    marks and the refusal counts. Include the seventh label.
-   Run §7's Inspect, then the [parent and Echo](../../vectors/alg2/programs.md).
-   Extend the Inspect parent to export the other port selected
-   at its call. Extend the Echo parent to export the producer
-   of the unused second argument. Designate each in turn.
-   Show a second, undemanded call of the same pin cannot supply
-   a candidate. Test skipped denials and a missing import.
+   Run §7's Inspect and every [§10 call case](../../vectors/alg2/observations.md#10-which-results-of-a-call-can-be-named).
+   Trace the additional selected port, the unused argument's
+   producer and the undemanded call of the same pin. Test
+   skipped denials and a missing import.
 4. Compare the first two levels of observation §1 and the
    [filter cases](../../vectors/alg2/result-bytes.md#1-same-result-from-different-programs).
    Permute declarations and supplied names independently.
@@ -192,7 +201,9 @@ refusals and no later callbacks.
    - Skip validation at Answer. Check after a parameter fault.
      Omit candidates or level from the decision. Skip a denial
      in an idle child. Return candidates as selected answers.
-   - Leak a field after projection. Treat unavailable as empty.
+   - Expose a designated field at Answer. Leak a field after
+     projection. Treat unavailable as empty. Report different
+     for a refusal against a success below the requested level.
      Ignore a candidate, a label, a schema or the answer inside
      Candidates. Compare by position or pin. Compare refusals
      by reason alone or only by the last site.
