@@ -174,7 +174,8 @@ bytes as the root pin. Keep P and its publication intact unless stated.
 | Select K's publication at [1] | invalid-binding at root, no such import |
 | Select K's publication at [] with expected pin P | invalid-binding at root, path resolves to the parent |
 | Truncate parent and give a different expected Ref for K's publication | address-mismatch before program framing |
-| Truncate parent with admissible publication at [0] | invalid-encoding before evaluation |
+| Truncate parent with admissible publication at [0] | invalid-encoding after looking up the parent |
+| Truncate parent and also drop the last octet of the publication at [0] | invalid-encoding with no program lookup |
 | At [] give K's publication with a wrong expected Ref, at [0] give it with the right Ref but Q's expected pin | address-mismatch at admission, even if [0] is supplied first |
 
 ## 6. Which lab question survived the withdrawal?
@@ -442,6 +443,8 @@ K's proof on KW supports authorship even though W fails.
 J's proof on JOne is the committed proof. The edit at
 program offset 3633 changes the publication Ref. Checking
 the old proof against JTwo gives `address-mismatch`.
+J's test key is public. Anyone can make a new proof
+for JTwo with it. This check concerns the committed proof.
 Selecting JOne with its Ref and Two's pin gives
 `invalid-publication`. Selecting JOne with One's pin at
 [] while resolving Two and its policy gives `invalid-binding`
@@ -502,6 +505,11 @@ one program once suffices for both paths to it.
 All four bind. The first publications sequence alone
 occupies 150 octets with SHA-256
 `653e5375f1afa1e9a18b8f1b649dafa13f73f2339b01eb5817aaabf59872e074`.
+In the last case keep KP at both leaves but give [1,0]
+a wrong expected Ref. Require `address-mismatch` before
+any program lookup, even after admitting those exact
+bytes at [0,0].
+
 Vary the first case one way at a time.
 
 - Move DP to [1,1] or [1,0,0], or replace DP with KQ

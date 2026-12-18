@@ -1,8 +1,8 @@
 # 4.6 · Which program did the reader select?
 
-**Proposed next slice** for [Unit 4](../../ALG2.md#unit-4).
-One private TypeScript PR by Opus 5.5. Why does J's proof
-for One fail on the edit to Two? Can the author sign a
+**Agreed next slice** for [Unit 4](../../ALG2.md#unit-4).
+One private TypeScript PR by Opus 5.5. Why does J's committed
+proof for One fail on the edit to Two? Can the author sign a
 publication whose program cannot run? How can two paths
 reach one program and select different publications?
 
@@ -105,6 +105,8 @@ These bounds add no wire rule.
   extent before copying. A crossing throws ExecutionLimit.
   Check ordinal width before sorting. Compare against the
   actual import count before any conversion to Number.
+  The 4.5 reader can accept an ordinal wider than 256 bits.
+  Such a choice stops here before admission.
 - After snapshotting, sort the choices by path. Reject
   duplicate paths even for identical choices. Host misuse,
   including a duplicate path, a negative ordinal, a hole,
@@ -133,8 +135,9 @@ These bounds add no wire rule.
   assertion work including hashes and fraction work,
   pointers inspected for the role, contents hashes and
   their octets, resolver work, path steps attempted and
-  destination pins checked. Keep counts through refusals
-  and stops. Distinguish a zero-length hash from no hash.
+  destination pins checked. Count a missing edge as one
+  attempt and stop before checking that destination pin.
+  Keep counts through refusals and stops. Distinguish a zero-length hash from no hash.
   Expose counts by copy. Document any costs outside them.
   Inspection does no parsing, hashing, sorting or lookup.
 
@@ -169,16 +172,22 @@ the committed examples. Answer the three opening questions.
    throw. Also resolve One with its publication, Two with
    none, and each change of selection in §11. Test a
    missing root and a missing policy despite admission.
+   Check the wrong Ref on the second copy of KP. For
+   [1,1] and [1,0,0] in §12 require five and six attempted
+   steps respectively across the four paths. Both cases
+   reach three destination pin checks.
 3. Check all 4,096 cases of §13 in forward and reversed
    host order. Require the exact first outcome, lookup
-   log, admissions, contents hashes, path steps and the
-   successful concatenation in each order. Cross a bad
-   path with a truncated program, an unsupported import,
-   and a nested structural fault. Cross an unsupported
+   log, admissions, contents hashes, path steps, destination
+   pin checks and successful concatenation in each order.
+   Cross a bad path with a truncated program, an unsupported
+   import and a nested structural fault. Cross an unsupported
    assertion with an unsupported program. Distinguish
-   their sites. Check an explicit unused import that
-   fails validation and an unrequested table entry that
-   would throw. Test a shared graph with exponentially
+   their sites. Compare the two truncations in §5. Both
+   give `invalid-encoding` without a site. Require an empty
+   lookup log when the assertion is truncated. Check an
+   unused import that fails validation and an unrequested
+   table entry that would throw. Test a shared graph with exponentially
    many possible paths and only a few selections.
 4. Test numeric order at 2 versus 10, neighbours across
    2⁵³ and 2⁶⁴, late differences, proper prefixes and
@@ -188,11 +197,15 @@ the committed examples. Answer the three opening questions.
    paths ending with the same ordinal where only one
    reaches P, such as [0] and [0,0] in Branches. Show
    the work bound by counters on growing inputs with
-   long common prefixes. Fit and
-   cross each new limit, including a later path and a
-   repeated view. Use lowered private limits for large
-   cases. Fit a full fraction budget in each of two
-   assertions, then cross within one. Reuse the
+   long common prefixes. Fit and cross each new limit,
+   including a later path and a repeated view. Replace
+   the sole import ordinal in C of invocations §1 by
+   2²⁵⁶−1 and then 2²⁵⁶. Both decode exactly in 4.5.
+   Using the same choices here with KP, require a root
+   binding refusal and then ExecutionLimit. Use lowered
+   private limits for large cases. Fit a full fraction
+   budget in each of two assertions, then cross within
+   one. Reuse the
    [heavy fraction](../../vectors/alg2/result-bytes.md#15-the-work-behind-two-digests).
 5. Test offset, overlapping, shadowed, shared and detached
    inputs, changing getters, sparse and inherited entries,
@@ -216,6 +229,7 @@ the committed examples. Answer the three opening questions.
    - Follow host order. Order by path length first.
      Compare ordinals as strings. Round large ordinals.
      Merge identical paths. Admit only once per pin.
+     Reuse admission for equal bytes despite a changed Ref.
      Start program lookup after the first admission.
      Supply a missing program from an assertion.
      Ignore a nonunique lookup. Check paths before

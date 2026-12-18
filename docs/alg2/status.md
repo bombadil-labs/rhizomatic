@@ -6939,9 +6939,9 @@ The [exact export](../../spec/alg2/16-files.md#4-export-one-successful-replay)
 carries only the root identity. Separate call items are
 useful for checking a claim about a child.
 
-## 4.6 · Admit publications and check their import paths · proposed
+## 4.6 · Admit publications and check their import paths · agreed
 
-After `d0775d62`, the [proposed brief](4-6-publications.md)
+After `d0775d62`, the [agreed brief](4-6-publications.md)
 takes a caller's own choices. The question in [invocations
 §§11–13](../../vectors/alg2/invocations.md#11-what-did-the-author-sign)
 is how much they establish before anyone supplies the arguments
@@ -6987,3 +6987,26 @@ or authorizes a run.
   This checks feasibility. The new entries, ownership,
   work bounds, failure order across host permutations
   and fault probes still need implementation and review.
+
+**Agreement.** Fable 5.2 reviewed `7cf972da`, including
+`d0775d62`, against `70836ac6` in a fresh context. It agreed
+with the landing record, roadmap and Unit 4 order, and with
+4.6 as one PR. Its independent encoder and Ed25519 signer
+reproduced the examples, proofs and counts. This was a paper
+review. Fable and Opus share a model family.
+
+- The accepted clarifications distinguish two truncations
+  by the lookup log, check a new expected Ref on identical
+  publication bytes, and count the attempt at a missing
+  edge. J's test key is public. The substitution test asks
+  whether the committed proof still works.
+- Across the 81 rows reaching the graph, a pin check at
+  a path requires all earlier digits to be 0 or 1 and
+  this digit to be 1 or 2. Later digits can be 0, 1 or 2.
+  This gives 54 + 36 + 24 + 16 = 130 destination checks.
+- Astra replaced C's ordinal with 2²⁵⁶−1 and 2²⁵⁶.
+  The 171 and 172 octet items both decoded with exact
+  paths on `70836ac6` on both Node versions. The selection
+  entry limits each ordinal to 256 bits. Carry this local
+  limit into reconstruction. Revisit whether to separate
+  root and call reconstruction once selection lands.
