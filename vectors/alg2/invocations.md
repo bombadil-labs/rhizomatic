@@ -856,3 +856,22 @@ items. Of the 448 calls, 264 enter Scan and 184 enter Echo,
 |---|---:|---|
 | All roots | 34794 | `ca7b139316e05107f08492305da5ea8849d3ae25e9d0ed44062dc930d7a15604` |
 | All entered calls | 55788 | `b4e7259cdded2347e026d382ff065bd4ba03dc0a0ac5c96e463a181f79690be2` |
+
+Check these [portable results](../../spec/alg2/12-result-bytes.md#1-result-content)
+from §§16–18 separately. The two Candidates items each
+include an empty candidate record. Projecting a Basis or
+Replay request's successful observation to Candidates gives
+those same bytes for the same outputs. A refusal contains
+no root or call, even when the reader entered a child.
+
+| Result | Octets | SHA-256 |
+|---|---:|---|
+| Scan, incomplete at 0 | 65 | `622ab065d3d6812e5ab92ba9750be7767ffd27e9be85c57a1b1732da4c7c4e98` |
+| Pair, incomplete at 0/0 | 80 | `e0125122d57f436d0546ff10f152cca7fab58a443b93c984042f480c5f437d61` |
+| Pair, incomplete at 1/0 | 80 | `d67ccdfba224b2fd8bf79da55b0bc1b4b92289ab4e81b8444d23a7bc035eaac6` |
+| Queue, invalid-binding at 0/2 | 85 | `0883d658f775f732e0850d0c675cf06096849b27b85719af852285e39c8408c2` |
+| Pair, invalid-binding at 1/2 | 85 | `8fc2870370fbb8042b5c39167fa42b4f961329ced6aea719da0455e2ee3367a1` |
+| Execution denied, invalid-binding at root | 55 | `bf5a84e4a7d78a343af1c7cbe5c3fa7335c13374297d0c559dfd31070dc50251` |
+| Scan, repeated, Candidates | 108 | `d0812224486d0dc88feae5411f41394ff576b77b7bbaac9f86b7df6760b32990` |
+| Pair, both, Answer | 149 | `4c60c953c91e97a3d222a2ed2c74680b8027a41bac0d6680661fd43748c12778` |
+| Pair, both, Candidates | 158 | `ae04274bf31161f029ea22a7148525be4a6d3d57e6eebfcb34a39e1c2b5a3042` |

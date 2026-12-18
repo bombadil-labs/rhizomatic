@@ -1,6 +1,6 @@
 # 4.8 · What did the child actually receive?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 How can Echo return the same answer after receiving different
@@ -30,13 +30,13 @@ and [result bytes §2](../../vectors/alg2/result-bytes.md).
    execution. Require the caller's own sealed [selection](4-6-publications.md).
    No bare graph, previous binding, supplied identity or
    lookup of programs here. Keep all earlier entries intact.
-2. Follow 4.7 through preflight and binding once. Add
-   `recordCalls: true` to the frozen execution decision
-   for this entry only. Require explicit permission for
-   that request, including retention of the diagnostic on
-   refusal. Keep batch, publications, requested level and
-   both label lists. Preserve these fields on inspection
-   of the successful run. Keep other decisions unchanged,
+2. Follow 4.7 through preflight and binding once. The one
+   frozen execution decision carries `recordCalls: true`
+   for this entry only. A strict `true` reply grants the
+   request, including retention of the diagnostic on refusal.
+   Ask no extra decision. On inspection of a successful run
+   preserve recordCalls, batch, publications, requested level
+   and both label lists. Keep other decisions unchanged,
    including permissions at skipped sites. A denial of the
    execution request gives invalid-binding at the root.
 3. After the last permission, reconstruct the genuine 4.7
@@ -97,8 +97,8 @@ and [result bytes §2](../../vectors/alg2/result-bytes.md).
   Compare lengths first, then octets through the first
   difference. No search, hash shortcut or new evaluation.
   Use 4.7 for a root claim. A mismatch returns false and
-  leaves the run intact. Absent entries cannot verify
-  anything. A bad position throws RangeError. Wrong domains,
+  leaves the run intact. A bad position throws RangeError,
+  including every position when no child was entered. Wrong domains,
   forged or proxied handles and bad meters throw TypeError.
 - No public constructor from bytes, fields, a callback or
   an earlier trace. Keep owned views private through direct
@@ -153,9 +153,12 @@ inspected fields. Check the three opening questions.
    outcome and projected observation. Try reversed answer
    order. Run Queue with and without pointers and deny its
    key flow. Check the exact 80-octet refusal. Deny the
-   last flow in Pair under left alone. Check every entry
-   link both ways on success. Arm every route and decision
-   after the run, including after a refusal.
+   last flow in Pair under left alone. Deny execution on
+   recordCalls alone. Check all nine result items at the
+   end of §18, including the Scan variation requesting
+   Candidates. Check every entry link both ways on success.
+   Arm every route and decision after the run, including
+   after a refusal.
 2. Reproduce D, E's child and all child rows of §§6 and 8.
    Run One and Two at Start, Withdraw and Restore. Change
    just publication, then edition. Withhold 17 at Withdraw.
@@ -191,13 +194,15 @@ inspected fields. Check the three opening questions.
    Use repeated Values, shared types, fraction work across
    two arguments then across siblings and a filtered Set
    with newly adjacent Numbers. Use small lowered limits
-   for unreachable cases. Show growth with repetitions.
+   for unreachable or wasteful cases. Show growth with
+   repetitions.
 6. For each fault below run a named test green alone then
    red alone for the intended reason in a disposable copy.
    Restore from saved bytes and compare after each fault.
-   - Bind twice. Omit recordCalls. Drop publications on
-     inspection. Read a route before binding ends. Skip a
-     denial in an idle call. Emit restrictions in host order.
+   - Bind twice. Omit recordCalls. Drop publications, batch
+     or recordCalls on inspection, separately. Read a route
+     before binding ends. Skip a denial in an idle call.
+     Emit restrictions in host order.
    - Record at marking. Record only on success. Drop an
      earlier sibling on refusal. Continue after a refusal.
      Merge sites by import. Merge entries on an answer hit.
@@ -209,7 +214,9 @@ inspected fields. Check the three opening questions.
    - Compare by digest only. Skip the last octet. Search
      every position for a match. Expose an owned view.
      Lose a call prefix in a refusal. Expose designated
-     rows at Answer. Return a run after refusal.
+     rows at Answer. Seal a Basis request at Basis. Return
+     a run after refusal. Give a diagnostic on a binding
+     refusal. Attach the diagnostic to the observation.
    - Reset the aggregate at a child. Count a shared argument
      once. Reset fraction work per argument. Share it across
      siblings. Skip the neighbour check. Charge after the

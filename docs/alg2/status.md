@@ -7162,9 +7162,9 @@ a failed argument producer from a failure inside its child.
 Only the latter has a child identity. Neither gives a
 partial Basis.
 
-## 4.8 · What did the child actually receive? · proposed
+## 4.8 · What did the child actually receive? · agreed
 
-After `160d8f3e`, [the proposed brief](4-8-calls.md)
+After `160d8f3e`, [the agreed brief](4-8-calls.md)
 joins root binding and execution. Record the arguments at
 entry, including those a child ignores. Require the trusted
 caller's execution decision to cover this local diagnostic
@@ -7202,3 +7202,15 @@ levels land.
   bound root for the first parent digest. It did not check
   a single continuous authorization, emission under limits
   or inspection after failure. Those are build obligations.
+- Fable 5.2 independently reviewed `95597bea` including
+  `d9e07dc6` against `160d8f3e`. Fable agreed with the
+  roadmap, the landing record and the sole next brief.
+  The separate encoder matched every item and both
+  concatenations in §§16–18. This was a paper review.
+  Fable and the intended builder, Opus 5.5, share a model
+  family.
+- Adopted Fable's optional clarifications on the single
+  execution grant, inspection, lower projections, refusal
+  diagnostics, empty traces and small test limits. Astra
+  independently encoded the nine additional result cases
+  in §18 and matched Fable's lengths and digests.
