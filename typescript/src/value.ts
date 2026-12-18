@@ -1814,6 +1814,39 @@ export function readResultRecord(
 }
 
 /**
+ * Reads one embedded [type, payload] pair of any type at offset `at` (05 §§1–2,
+ * docs/alg2/4-5-invocation-items.md). It frames the pair again within `bytes` and charges that
+ * scan, so it never trusts a caller's framing. Returns null on any violation of the pair: the
+ * two-item head, the schema or a payload outside its type, an unsorted or repeated Set element or
+ * an unreduced Number. Otherwise the checked Value, the offset just after the pair and the
+ * expanded type plus payload nodes it used. One construction allowance covers the pair: 128 type
+ * levels and 65,536 nodes, each shared subtree per appearance, a crossing throwing ExecutionLimit
+ * at the point reached. The fraction budget and the Number comparison guard are the meter's Work,
+ * shared with any other pair read on the same Work. Shared storage is copied once, as for any
+ * reader here; an unshared view is read in place and never retained.
+ */
+export function readEmbeddedPair(bytes: Uint8Array, at: number, meter: ValueWork): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
+  if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid pair offset");
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  const input = snapshot(meter, bytes);
+  const end = itemEnd(input, at, ValueWork.budget(meter));
+  if (end === null) return null;
+  const c = new Cursor(input);
+  c.at = at;
+  const b = new Build(meter);
+  try {
+    if (c.array() !== 2) throw new Invalid();
+    const ty = readType(b, c, 1);
+    const value = construct(ty, readPayload(b, c, ty));
+    if (c.at !== end) throw new Invalid();
+    return Object.freeze({ value, end, nodes: MAX_NODES - b.remaining });
+  } catch (error) {
+    if (error instanceof Invalid) return null;
+    throw error;
+  }
+}
+
+/**
  * Writes a result item: `head` (the envelope up to and including the form), then one record pair
  * per entry of `records`, each a nonempty-label list of relations already in strict Text order.
  * Every bound is checked before any output is allocated: per record the type levels (the outer
