@@ -7859,7 +7859,7 @@ contributors. Check the full archive omission here.
 A separate source pointer test adds another group of
 occurrences and another kind of witness.
 
-## 4.14 · Which proof changed the withdrawal? · proposed
+## 4.14 · Which proof changed the withdrawal? · agreed
 
 The [brief](4-14-endpoints.md) extends the same recipient
 calculation to the four endpoint fields. The
@@ -7899,3 +7899,15 @@ changed judgment. No new authority comes with the rows.
   separated by endpoint questions. The brief carries
   forward the review lesson on offsets and requires both
   directions after earlier reads, including in a child.
+- Fable 5.2 reviewed `aa0fbddc` including `a67e7ea2`
+  against `77b1bbf1` in a fresh context as sole reviewer.
+  Fable agreed with the roadmap, split and landing record,
+  independently reproduced the lab edits, field links and
+  grid counts, and required one correction. Astra's encoder
+  had set C's Pointer at B to position 3, while the prose
+  borrowed position 5 from §21. Astra rebuilt both variants.
+  Position 3 matched all thirteen claim and concatenation
+  digests in §§26–27. Position 5 matched only the shortened
+  007 table, which omits that row. The new §26 states both
+  positions directly as Fable requested. This settles the
+  review. The digests and the separate §21 case stand.

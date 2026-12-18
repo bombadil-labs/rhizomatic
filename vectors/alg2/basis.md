@@ -1181,7 +1181,9 @@ program One also needs endpoint headers and proofs.
 Calculate [§11](#11-what-returned-with-the-second-mapping)
 on the supplied rows. Assume permission and the exact
 program closure. Keep [chapter 14 §3](../../spec/alg2/14-basis.md#3-recovering-the-graph)
-separate from verification throughout §§25–27.
+separate from verification throughout §§25–27. The use
+numbers below describe one traversal for tracing links.
+Traversal order does not enter Basis equality.
 
 At Withdraw, start from member 52. Number component uses
 from zero in execution order. After the first ten uses
@@ -1264,9 +1266,9 @@ Use the same direct supply, arguments, time, selections
 and issuer as §21, except give roles just s. Let aa be
 a second component with the same source, boundary and
 cutoffs as z. Use u = (z), h = (aa,z), p = (z,aa).
-Take the s Pointers of 2020. In z the response at A
-names B at position 1, the one at B names C at position
-5 and the one at C is empty.
+Use two s Pointers with denominator 1 and context None.
+In z the response at A names B at position 1, the one at
+B names C at position 3 and the one at C is empty.
 
 Give A, B and C one digit each, in that order. At each Ref supply body
 and proof answers from **both** components. A digit of

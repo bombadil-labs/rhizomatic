@@ -1,6 +1,6 @@
 # 4.14 · Which proof changed the withdrawal?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Why can the archive supply the only proof row for n even
