@@ -404,10 +404,10 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
     }));
     const m = new ReplayWork();
     assert.equal(run(two(), REPLAY_LIMITS, m), "decodes");
-    assert.equal(m.fractions, FRACTION_BUDGET);
     // One more unit in the context (1/2, widths 1 × 1): the last key crosses.
     const over = new ReplayWork();
     assert.equal(run(two([1, 1]), REPLAY_LIMITS, over), "limit");
+    assert.equal(m.fractions, FRACTION_BUDGET);
     assert.deepEqual([over.contexts, over.keys, over.fractions], [1, 1, FRACTION_BUDGET + 1 - 512 * 512]);
     // A fresh budget for each item on one meter: the same item decodes again.
     assert.equal(run(two(), REPLAY_LIMITS, m), "decodes");
@@ -432,6 +432,22 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
       requests: [{ ...TWO_REQUEST, name: "M" }, { ...TWO_REQUEST, name: "L", index: "incoming", key: pair(INCOMING_T.t, incomingKey({ target: tg.num(1, 2) })) }],
     }));
     assert.equal(run(roomy), "invalid-evaluation");
+  });
+
+  test("an earlier request name can lie on either side of the revision search midpoint", () => {
+    const prefix = "é".repeat(128);
+    const names = ["a", "ab", "ac", "d", "e", "j", "k", "z"].map((s) => prefix + s);
+    for (const name of [...names.slice(0, -1), prefix, prefix + "aa", prefix + "b", prefix + "y"]) {
+      const h = evaluationHex(spec({
+        revisions: names.map((n) => [n, "01"]),
+        context: numberContext([512, 512], [512, 512], [512, 512], [512, 512]),
+        requests: [{ ...TWO_REQUEST, name: prefix + "z" }, { ...TWO_REQUEST, name, index: "incoming", key: targetKey(1n, 2n) }],
+      }));
+      const meter = new ReplayWork();
+      const present = names.includes(name);
+      assert.equal(run(h, REPLAY_LIMITS, meter), present ? "limit" : "invalid-evaluation");
+      assert.deepEqual([meter.nameSearches, meter.pairScans], [1, present ? 3 : 2]);
+    }
   });
 
   test("the Number comparison guard in a context Set: 1,024 × 1,024 width units fit, 1,025 × 1,025 stop", () => {

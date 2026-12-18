@@ -17,6 +17,7 @@
 //   project to the same Candidates and Answer (./replay-handoff.test.ts).
 
 import assert from "node:assert/strict";
+import { createPublicKey, verify } from "node:crypto";
 import { describe, test } from "node:test";
 import {
   decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationInvocation, evaluationRequest,
@@ -29,6 +30,7 @@ import {
   O_REF, ONE, ONE_EVALUATION_PUBLISHED, ONE_REPLAY_PUBLISHED, ONE_SPEC, outcome, pair, rebuild, replayHex, sha, TWO,
   TWO_EVALUATION_PUBLISHED, TWO_REPLAY_PUBLISHED, TWO_REQUEST, TWO_SPEC, tx, unhex, X, Y,
 } from "./replay-fixture.ts";
+import { message, proofOf } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 
 const measure = (h: string) => [unhex(h).length, sha(h)] as const;
@@ -164,6 +166,38 @@ describe("§4: standalone versus checked", () => {
 });
 
 describe("§3: which decisions need evidence beyond this reader", () => {
+  test("two valid K proofs of C change the evaluation while the Basis stays fixed", () => {
+    // The alternate signature comes from the coverage.test.ts fixture altSignK(C, 0x1234567n).
+    // Check the fixture independently. The reader only inspects the two proof items.
+    const alt = proofOf(K, C_REF, "93c9449be4e3975f799a691f11d3bdab8ac6348ba2afbdfb9310fdb6b32ebdd7" +
+      "14741be5b3a1b60c5b676a70cb3baffed12727495c5836b631ff027e5dcaf606");
+    const key = createPublicKey({ key: Buffer.from("302a300506032b6570032100" + K, "hex"), format: "der", type: "spki" });
+    for (const proof of [alt, X]) assert.ok(verify(null, message(K, C_REF), key, unhex(proof.slice(-128))));
+    assert.ok(Y < alt && alt < X);
+
+    const both = "753f031b70d3de7bd11d47209624a5045b2e26c2d5efccafd192aec04dd8be5c";
+    const original = "f4d5477111dfd67858458429bde4f70cb58510b8f27f8cf3b95077d4d4d16564";
+    for (const [authentications, octets, evaluation, replay] of [
+      [[Y, alt, X], 746, both, original],
+      [[Y, alt], 577, "6ef91b0e583f3055b103592bab4a15f26229c79fbdea5a2c5fbe925bf65d2268",
+        "9accc06d7aa1725dcfc41aceead59b7affb62262d23d99732f4da29f76b3ac0f"],
+      [[Y, X], 577, TWO.evaluation.digest, TWO.replay.digest],
+    ] as const) {
+      const h = evaluationHex({ ...TWO_SPEC, authentications });
+      const r = replayHex(evaluation, TWO.basis);
+      assert.deepEqual(measure(h), [octets, evaluation]);
+      assert.deepEqual(measure(r), [98, replay]);
+      const item = decoded("evaluation", h, evaluation);
+      assert.deepEqual(inspectedSpec(item).authentications, authentications);
+      const claim = decoded("replay", r, replay);
+      assert.deepEqual([hex(replayEvaluation(claim)), hex(replayBasis(claim))], [evaluation, TWO.basis]);
+      if (authentications.length === 2) {
+        assert.equal(outcome("evaluation", h, both), "address-mismatch");
+        assert.equal(outcome("replay", r, original), "address-mismatch");
+      }
+    }
+  });
+
   test("delivery, carriers and unrelated objects never reach the two items", () => {
     // The members of read.cbor in any order give the same two items; a carrier is not read here.
     const ms = fileMembers(filesFile("read.cbor")).map((m) => m.member).reverse();

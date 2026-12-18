@@ -649,7 +649,7 @@ class ShapeReader {
           if (s >= 0) break;
         }
       } else {
-        // Every revision at or after the cursor sorts after the previous name, hence after this one.
+        // The cursor names the previous request’s revision. Only earlier revisions can match.
         this.#c.nameSearches++;
         let lo = 0;
         let hi = cursor;

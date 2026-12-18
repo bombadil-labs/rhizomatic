@@ -9,12 +9,11 @@ import { describe, test } from "node:test";
 import {
   calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointUse, calculationEntryUses,
   calculationIncomingRow, calculationIncomingUse, calculationPair, calculationSite, calculationSourceContributor,
-  calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
+  calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
   calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
 import { calculationEvaluator, encodeValue, ExpressionWork, projectCalculationSource, ValueWork, type Value } from "../src/value.ts";
 import { ar, bs, hex, REF_KEY_T, sha, tx, unhex } from "./hand.ts";
-import { basisRequest, decodeBasis } from "../src/basis.ts";
 import { valuePairHex } from "./invocation-fixture.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -107,11 +106,20 @@ describe("several sources in one visit, unequal slots, a self-pair, a dispute cy
     assert.deepEqual([entry.name, entry.index, entry.key], ["z", "pointers", pair(REF_KEY_T, ar(bs(C)))]);
     assert.deepEqual([use.correction, use.read, use.member, use.entry, use.rows], [0, 1, 0, pPositions(table, m.questions)[8], 1]);
     assert.deepEqual(calculationSourceRead(c, 0, 1).components[use.member], use.component);
-    // The same question as the received claim states it at that entry.
-    const claim = decodeBasis(unhex(pClaim(w, SPLIT, { act: true })));
-    assert.ok(claim.ok);
-    const q = basisRequest(claim.basis, use.entry);
-    assert.deepEqual([q.name, q.index, valuePairHex(q.key)], ["z", "pointers", entry.key]);
+    const { key, ...question } = calculationQuestion(c, use.entry);
+    assert.equal(valuePairHex(key), entry.key);
+    const text = { kind: "text" };
+    assert.deepEqual(question, {
+      component: 0, name: "z", source: Uint8Array.of(0x4d), boundary: Uint8Array.of(1), cutoffs: [],
+      at: 5n, profile: "preview.1", index: "pointers", issuers: [{ key: unhex(K), spoke: true }], qualification: 1,
+      schema: { kind: "set", of: { kind: "record", fields: [
+        ["key", { kind: "record", fields: [["ref", { kind: "ref" }]] }],
+        ["value", { kind: "record", fields: [
+          ["context", { kind: "option", of: text }], ["position", { kind: "number" }],
+          ["ref", { kind: "ref" }], ["role", text], ["target", { kind: "target" }],
+        ] }],
+      ] } },
+    });
   });
 
   test("a self-pair reads pointers of its own target once; an ignored self-pair passes and an admitted one is a cycle", () => {
