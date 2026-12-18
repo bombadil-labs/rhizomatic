@@ -6709,3 +6709,43 @@ of widths 1,024 and 1,025. A report with one row in each of two
 sets reads without that comparison. Recomputing can stop locally
 even when every required item is present. Preserve that stop
 separately from missing evidence and a false report.
+
+## 4.4 · Proposed check against the intended results
+
+After `f7d2aee6`, the [brief](4-4-verify-support.md) keeps
+the recipient's expectations separate from the reported sides.
+The handoff tests a false statement with a real consequence.
+Substitute a for b in loss. The verdict and the number of
+missing witnesses still look right.
+
+- Check the two sides before any lookup. A recipient can
+  reject a substituted side even without Start. With both
+  sides as intended, first resolve every referenced success,
+  even for status. Treat a gap as unverified before trying
+  to refute the outcome. This gives one reproducible whole
+  comparison check. A different exercise could ask what
+  contradictions follow from a report alone.
+- Astra used a separate Python encoder and a table of choices
+  from [result bytes §§3 and 12](../../vectors/alg2/result-bytes.md#12-what-can-the-recipient-reject-before-recomputing).
+  Of the 152 reports, 64 request nothing, 70 need one distinct
+  item and 18 need two. The one-item cases include six reports
+  naming the same Answer twice. Over eight subsets of the
+  three results there are 848 requests. Every item is present
+  in half the subsets. Only 70 × 4 + 18 × 2 = 316 checks have
+  at least one success and all requested results available.
+  They decode 70 × 4 + 18 × 2 × 2 = 352 items. Add the 512
+  checks with no success for 828 recomputations. Of these,
+  808 agree and 20 fail. The other 388 lack a result.
+- In a disposable export of `80b6ce50`, Astra combined the
+  landed readers and calculation with those choices on Node
+  24.0.0 and 24.14.0. The lookup counts, exact bytes and
+  outcomes agreed. This checked composition given matching
+  sides. It did not exercise independent side validation,
+  hostile replies or collisions.
+- Astra encoded both [numeric examples](../../vectors/alg2/result-bytes.md#15-the-work-behind-two-digests)
+  separately. On both versions the 2,364-octet report reads
+  but its calculation stops. Two distinct results of 2,186
+  octets use 1,048,576 fraction units apiece and yield the
+  exact 307-octet report. Give each distinct item a fresh
+  reader and count every decode. No change to the portable
+  number domain or to a reused 4.2 reader's allowance.

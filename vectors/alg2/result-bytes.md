@@ -435,3 +435,180 @@ Of 576 reports, 152 decode. The other 424 give
 `invalid-comparison`. For instance two Answer sides with pins
 and a claim that J was removed decode. Computing on those inputs
 instead gives `insufficient-observation`. Neither Answer carries s.
+
+## 13. Did the colleague check the right report?
+
+Use [chapter 12 §4](../../spec/alg2/12-result-bytes.md#4-decode-and-check).
+Keep three things separate. The recipient decides which comparison
+to check. A sender supplies a report. Someone supplies result items
+that might establish its two successes. The sender cannot decide
+the first question just by writing two side records.
+
+### Which mapping disappeared?
+
+Take the pins, labels and direction of [handoff §3](handoff.md#3-what-changed)
+from that exercise. Supply Start and the corresponding Withdraw
+Candidates items by their stated digests. Both loss and stop verify.
+Try each change separately.
+
+- Remove Start. Each report remains unverified, even if both
+  after items are present. The 248-octet Answer with x cannot
+  fill the gap. Restore's exact Candidates bytes can. This
+  establishes the same comparison of results. It establishes
+  nothing about when the earlier run took place.
+- Keep loss and expect Two's comparison. The substitution
+  fails even without Start. The same Start digest under the
+  two rules does not make their pins interchangeable.
+- In loss replace just the last Ref, b, with a. Leave both
+  side records intact. The 540 octets now have SHA-256
+  `b023f27d6d16021fef63b2e1c181f6ab2f5b917cc93e662ad911f2b32840949e`.
+  This item decodes. With both successes it fails verification.
+  With only Start it remains unverified. A count of one loss
+  cannot settle which mapping remains.
+- Expect One at Start against One at Restore. Supply just one
+  copy of the 647 octets. The report with the same digest on
+  both sides and all six sets empty verifies. Compare also
+  [X against X](#9-where-did-the-witness-go). One copy of X
+  suffices, but claiming six empty sets there fails.
+
+### Whose choice of direction and unit?
+
+Use §3. Call the 137-octet Candidates item JK, the 131-octet
+item K and the common 76-octet Answer V. Unless specified,
+expect the original six fields on each side, JK before and
+K after. Give the recipient both items. Every report in this
+table decodes. Each change starts from the original report.
+
+| Report | Octets | SHA-256 |
+|---|---:|---|
+| Claim that K left instead of J | 305 | `923ffe58bbad42ec2cc8f280e4bf532760c1049c273c6368da321179deba03b0` |
+| Exchange the two result digests alone | 305 | `1895002d95a3984bab5d622840283f93a8ce22750ddbcda18922034806045360` |
+| Reverse both sides and move J to addedSupport | 305 | `b4ace1cb87cbcf74f8ce84e3fce2b3d2bd08116ad43a18fcaf50fcefd1661e72` |
+| Change both units to "person" | 307 | `7a12217494e52c7aa46659a5594818af51e9191b71e5ffe1373a3159598bce5e` |
+
+- The original verifies. All four alternatives fail under
+  the original expectation. Only the first needs the results
+  to show the error.
+- Expect the reverse. The second still fails, this time on
+  the calculation. The third verifies.
+- Independently choose "person" on both sides. The fourth
+  verifies under that choice. This says nothing about whether
+  J and K stand for distinct people.
+- Omit K. The original and the first alternative remain
+  unverified. Try V, the zero-witness item of §4 and a second
+  copy of JK in its place. None can supply K. Repeated equal
+  copies of K in either delivery order suffice.
+- Keep JK and K but **claim Answer at K's Candidates digest**
+  on the after side. Use insufficient-observation. The 304
+  octets hash to `6ed329f5a68e959a0d6e8e8f4a96887781f74bcbd35c0e2ef6acaa7a0c899f81`.
+  Even if the intended records repeat this mistake, the exact
+  item contradicts its declared level. Verification fails.
+  Without that item the mistake remains unverified.
+
+### A status still names a success
+
+Use the artificial pins and labels of §12. Start with JK before.
+Give the after side the full refusal of §2, retaining both
+`instructions` steps. Use status. The 294 octets hash to
+`5c2815584920d9e07ec1610656620ecc25c7b8d1c078ad50831ebf11812fe44d`.
+One supplied JK suffices. The refusal is already present. Without
+JK the report remains unverified. Changing just the first call
+ordinal in the recipient's expectation makes verification fail.
+
+Replace the refusal in both the expectation and report with
+missing. The 252 octets hash to
+`590269e1328b41e8fcf611d6f9a2d6b171db398ef0199f690a357d7da2529f48`.
+Again JK is required. The claim that the second evaluation
+was missing differs from being unable to obtain the first result.
+
+### Checking a digest
+
+- Take the exact SHA-256 of the §2 refusal, the §3 report itself
+  or the first 130 octets of K. In turn put each digest in
+  place of K's in the intended and reported Candidates sides.
+  Supply JK and those exact bytes. All three fail. A refusal,
+  another domain and a truncated item cannot supply a success.
+- Omit the exact bytes in each case. A wrong digest alone
+  cannot establish what the missing item would have said.
+  Leave the claim unverified.
+- Simulate an identity conflict at JK's address. Assume two
+  unequal strings both match it. Try V and JK, then JK and
+  a truncated copy of JK, in either order. The conflict must
+  be reported even if K's own address is unavailable. Equal
+  copies alone never have this effect. Use symbolic addresses
+  only for this test. Ordinary SHA-256 gives different addresses
+  to all three strings.
+
+## 14. Which of the reports can be verified?
+
+Use the 152 decodable reports of §12. Generate the intended
+records from that exercise independently, before changing the
+outcome. Supply each subset of JK, K and V from §13. A success
+at a named level requires its exact item. Do not derive V from
+another disclosure in this exercise.
+
+| Available | Verified | Failed | Unverified |
+|---|---:|---:|---:|
+| None | 64 | 0 | 88 |
+| JK alone | 80 | 0 | 72 |
+| K alone | 80 | 0 | 72 |
+| V alone | 100 | 2 | 50 |
+| JK and K | 100 | 2 | 50 |
+| JK and V | 120 | 4 | 28 |
+| K and V | 120 | 4 | 28 |
+| All three | 144 | 8 | 0 |
+
+There are 64 pairs with no success. All verify from the
+independent status or refusal choices alone. Another 64 name
+one success. For each of the four pairs of success levels
+there are six reports. Three have an absent pin. With both
+pins present three outcomes decode and exactly one verifies.
+
+For example, with V on both sides and both pins, claim J
+left as in §3. The 297 octets hash to
+`da694af5d3cfaf0dede6c068a11ef727ce86e89495f1360c6442dd1cb56f5acc`.
+One V suffices to establish the calculation is false. No V
+leaves it unverified. Knowing a digest from another example
+does not supply the missing record.
+
+For a byte check, enumerate before choices, then after choices
+within each. On each side use the order Candidates, Answer,
+refusal, missing, withheld, interrupted, trying the actual pin
+then null within each choice. Within each pair try status,
+insufficient-observation, incompatible-comparison and changes,
+keeping only the items that decode. Concatenate the 152 items
+once in that order. The 34,540 octets hash to
+`5c963ab0a1b975b16103979cb4f277eb9a1005d3b03de58f917063c1a6b7c57e`.
+
+## 15. The work behind two digests
+
+Use the symbolic pins, labels, unit and Candidates placement of
+§3 on each side. In each example the verdict value is true,
+one verdict leaves and one enters. The support differences and
+both unmatched sets are empty.
+
+**A new comparison.** Use Number questions and Text witnesses.
+Before, the question is 1/2^8184. After, it is 2^8192.
+Both support relations are empty. No input or output set
+contains two rows. To establish the differences, the comparison
+still has to distinguish the two questions.
+
+**Two expensive inputs.** Use Text questions and Number
+witnesses. Before, the question is "a". After, it is "b".
+Give each verdict one witness, 2^8184 / (2^8184 + 1).
+Each result contains one fraction with a numerator and
+denominator of 1,024 octets each. Neither fraction travels
+in the comparison.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Number questions, before | 1,153 | `f0dda4ea9adc95f7ae4cc9291e184d357618e2ee4a05582d2993e562948865ea` |
+| Number questions, after | 1,154 | `9f68d480c9101bbf7f0b5d3dab496913cc4bc92704800c42a33cd505003ac137` |
+| Number questions, report | 2,364 | `9ba7958483035c63c7b3ba61a1d5a00156af5a0c513250bb8aa5f99295312856` |
+| Number witnesses, before | 2,186 | `edcbd0be7ca6f85bb088f461aac8b16fc6cd2b13c8ee6ec67f57fdfd6071c836` |
+| Number witnesses, after | 2,186 | `f3d54bf1712a5aa2af5ec0f419805632ea65be3bd8d5a9fe4fa9a38bcf5d1d51` |
+| Number witnesses, report | 307 | `9d6fc7645ef262c3a1bfbed7ee69c13d79885d570d75103593b83e08de781719` |
+
+Both calculations are exact. A reader that stops at a local
+arithmetic limit gives no decision about the claim. The limit
+does not change the contents of a set or of either report.
