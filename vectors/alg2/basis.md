@@ -560,3 +560,198 @@ and require `incomplete` at instructions[37] for Loose.
 Connect at 05 instead adds four questions about p and
 changes the destination response. Its Answer equals Loose's
 at 01. Its contributors and its Basis differ.
+
+## 13. Can these arguments belong to this selection?
+
+For §§13–16 assume permission to examine the item and the exact
+program closure. Start from a received Basis at its own digest.
+Check the prerequisites of [14 §3](../../spec/alg2/14-basis.md#3-recovering-the-graph)
+before evaluating expressions or deriving any keys.
+
+- Match the pin, follow each publication path and recover both
+  selections and their types. Mark demands from the answers.
+  Check the candidate operands, sparse arguments, root slots
+  and restrictions. Recover each demanded instance's slots.
+- Resolve each table name against the projected components.
+  The programs here have only strict reads, so require rows
+  for every supplied entry. Check each row's attached key,
+  the constraints of its index and global Header agreement.
+- A failure already defeats the calculation. Passing these
+  tests leaves the actual use of entries, missing requests,
+  computed rows and results to be checked. For the counts below
+  apply only the tests above, even where another error is obvious.
+  These are intermediate facts about the examples. They give
+  no new wire result, permission or evidence of a prior run.
+
+Use [Gate and Relay](#9-which-arguments-belong-to-the-explanation).
+Every Gate row passes. From row 1 or 3 remove argument 2.
+The missing limit defeats the check even though no comparison
+runs. From row 5 remove argument 1 or add the correct argument 0.
+Both fail. Instead keep row 5 unchanged except for an empty
+`input` result of its declared type. This passes the prerequisites
+and fails when the recipient compares the actual result.
+
+For Relay use [the four digits](invocations.md#15-what-may-relay-designate).
+Build claims directly, including impossible designations.
+Take the 65 assignments in the same order. Give zulu and alpha
+both rows and late and early just the true row, whenever present.
+Keep the projected slot (A,B), time 0 and empty table. For each
+assignment vary, from slowest to fastest
+
+1. no arguments, z alone, r alone, both. Keep their original
+   ordinals 0 and 1. Use false and both rows.
+2. no restriction, C through 0, C through 1, explicit retention
+   of both parents as `[[0],[1]]`. Use call path [1], slot 0,
+   and [C's complete scope](invocations.md#14-which-parent-authorized-the-same-scope).
+3. K's Filter publication at import path [0], then the same
+   Ref at [1].
+
+All 2,080 decode. Only r alone and import path [0] can pass.
+Of 65 assignments, 15 designate a call result without demanding
+the call. Five leave it idle and allow only the absent restriction.
+The other 45 each allow all but the explicit unchanged binding.
+In those 135 items follow instruction 1 to Filter and its
+instruction 0. The argument comes from Relay's instruction 0.
+A missing restriction passes A and B unchanged. Either derivation
+of C gives the same child scope but preserves its own parent link.
+
+Concatenate whole items without separators in enumeration
+order, first for all claims and separately for those passing
+the prerequisites. Use the same convention for §§14–15.
+
+| Relay claims | Octets | SHA-256 |
+|---|---:|---|
+| All 2,080 | 442584 | `b5c13a88a53197fba2cefa0635354802a13e687e802aba483e2f3066b25f1a2c` |
+| Passing 140 | 30834 | `db0d00a7a29b652cb83e83e7533117308d597d0410a514571a5457cc8e8e62a4` |
+
+## 14. Where did D come from?
+
+Use the three [Window items](#9-which-arguments-belong-to-the-explanation)
+in table order. Keep the answers, arguments, slots and request
+entries of each. Replace just the restrictions. Take the following
+choices from slowest to fastest. An absent choice contributes no
+restriction. Use an empty cutoff list in every narrowing.
+
+1. At [2] slot 2, omit, retain just 0, retain just 1.
+2. At [2] slot 3, omit, narrow 0 to D, narrow 1 to D.
+   Always use boundary 03 in hex.
+3. At [2,1] slot 1, omit, then narrow to D from position
+   0 with boundaries 03, 04, 01 in turn, then from position
+   1 with the same three boundaries in that order.
+
+All 189 decode. With original alone only the choice
+omitting all three restrictions passes. With either selection
+that needs limited, recover Parent at 2
+and Compare at 2/0 and 2/1. Both child slots at 2/1 are
+mapped before applying its own restriction. The available
+positions in maps are (A,M), (A) or (M). In particular,
+0 need not mean A. Boundary 01 changes no scope. D must
+exist for its table entries. If both narrowings appear,
+D must inherit the same source and have the same boundary.
+There are six ways with only the second restriction, eight
+with only the third and four with both, per active selection.
+Here “only” counts the two narrowings. Slot 2 may still
+have a retained subsequence.
+
+| Window claims | Octets | SHA-256 |
+|---|---:|---|
+| All 189 | 371223 | `2e92cdd4cebe1036803280a8b0bca8c2331a5c96059c52035544048d6b910f3c` |
+| Passing 37 | 78848 | `3079b1f3e2d4ed1c7f7e465bb2108c39ce9b81121b34f06d9dd0210095dc7c86` |
+
+In the unedited item for both outputs, trace D at 2/1 in
+look through changes to catalog position 1. Trace D in
+check through maps position 0 to catalog position 1.
+Remove just the maps restriction. The last narrowing now
+inherits A's source. Change its parent to 1 to restore
+agreement. These checks establish no right to narrow a slot.
+
+## 15. Does each row answer its own question?
+
+Start with [S](#2-a-strict-read-and-a-probe). Add M after L in
+its one slot, copying L's coordinates. Give both names a copy
+of the request under their own name. Set o to the empty set
+if both miss and to {()} otherwise. Vary L then M, M faster,
+using these five responses in order.
+
+1. E, the miss.
+2. [H](typed-bytes.md#3-the-body-index), the hit.
+3. H with only the Header's author changed from K to J of §2.
+4. H with only the row's attached key Ref replaced by 32 zero octets.
+5. H with only the Header's ref replaced by 32 zero octets.
+
+All 25 decode. The last two choices each fail on one row.
+Of the other nine pairs, the two mixing different Headers
+fail. The same altered Header on both sides passes this
+check. A recipient cannot infer the actual author from this
+agreement. A miss under one name and a hit under the other
+also pass here. Leave implied rows and coverage consistency
+to verification against a run.
+
+| Header claims | Octets | SHA-256 |
+|---|---:|---|
+| All 25 | 20189 | `932ba2efe63e17a6e704421ad507a18cd813ffe88d5208bfe935185cc2576d20` |
+| Passing 7 | 5265 | `08da704c2936282e61385a4f03ce7f38e813d050ba2c1d5d8002b833ab7b920a` |
+
+Return to S with L alone. Replace the entry's index by
+incoming and supply a new key and the exact response type
+for that key. Give one row with that same attached key.
+Use a Pointer with ref of 32 zero octets and position 0
+over 1. Both targets are External with scheme "s" and
+locator "l". Vary from slowest to fastest
+
+1. key context omitted, None, Some(""), Some("c")
+2. key role omitted, "r", "R"
+3. key target version "0", "1"
+4. Pointer context None, Some(""), Some("c")
+5. Pointer role "r", "R"
+6. Pointer target version "0", "1".
+
+All 288 decode. Exactly 6 context pairs, 4 role pairs and
+2 version pairs match. All 48 passing items still fail the
+full calculation. R asks for body, never incoming.
+
+| Incoming claims | Octets | SHA-256 |
+|---|---:|---|
+| All 288 | 122976 | `ff103dc420dda1546c7d24bab7eae18d57dbb4a5441995052ddad6a58053aec9` |
+| Passing 48 | 20016 | `b7b723beb8ef6b423b5326b3ee2dfbe4dcaf8a9c431d5a429f51aed839a3d71d` |
+
+As controls on this row check use location instead, with
+scheme "s" and locator "l". Both versions match. Changing
+either string on one side or replacing the Pointer target
+by Text fails. For pointers require the containing Ref,
+for proof the row's Ref and for author the Header's author.
+For all use the empty key. Require one Header per Ref where
+present across body, author and all together. No batch
+program or permission follows from a row check.
+
+## 16. Which change needs the calculation?
+
+Use [member 52 and the three changes](#6-which-empty-answer-would-be-missing)
+with One and its pinned import. The same root arguments,
+output declarations, projected slots and demanded policy
+call at 1 survive each change.
+
+| Claim | Prerequisites | What remains |
+|---|---|---|
+| Original | Pass | Reconstruct the demands and results |
+| Remove entry 4 | Pass | The correction at 24 needs A's answer at n |
+| Use its digest alone | Fail | Every request in this closure is strict |
+| Flip the proof bit | Pass | The signature is evidence beyond row matching |
+| Use one octet ff for the Bytes contents in entry 20 | Pass | Typed Bytes suffice here too |
+
+Make each additional edit below separately to the original.
+Keep the attached keys. All decode with unchanged projections.
+The incoming key at 10 constrains role and target, leaving
+context open. Even an empty Text inside Some differs from None.
+
+| Edit | Prerequisites | Octets | SHA-256 |
+|---|---|---:|---|
+| The ff case above | Pass | 7313 | `4f67efee0144b812ac00553df2a8e76b0fe1af30dad053e9143fc60de88c5170` |
+| Entry 20, set the Proof row's ref to 32 zero octets | Fail | 7480 | `46283a8d48ea67fe126e6d54f89a9bfac6f10679fefbe093ea7ae2f76bfee38b` |
+| Entry 10, change the Pointer's role to "Negates" | Fail | 7480 | `f229ce1af0b20b86a5f2aa791351fdea2d2b0b438d20631b94e2893d2eb9a9ca` |
+| Entry 10, change the Pointer's context to Some("") | Pass | 7481 | `cb085c67905f9cf19938d34e92eb1dab95efca43ed6ce6d67a304cb58b9456e2` |
+
+In [Loose at 01](#12-which-two-empty-answers-did-loose-need)
+drop either I(b). Both omissions pass these prerequisites.
+Following the requests of instruction 37 is what exposes
+the missing question.

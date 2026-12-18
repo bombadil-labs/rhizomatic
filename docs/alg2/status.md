@@ -7495,8 +7495,45 @@ at its first step. The producer had full arguments, permissions
 and signed evidence. The recipient has sparse arguments and
 projected bindings. Recover the demanded sites and check those
 inputs, including row keys and Header agreement, before using
-any responses. This already distinguishes two impossible
-derivations of D from two valid uses of one component. Finding
+any responses. This already distinguishes conflicting
+derivations of D from two valid paths to one component. Finding
 a missing question at n requires following the correction.
 Keep that calculation separate from both the preliminary
 checks and later verification of the evidence.
+
+## 4.11 · Which inputs fit the pinned program? · proposed
+
+The [brief](4-11-basis-inputs.md) takes a received Basis and
+a separately resolved program graph. Recover the declarations,
+static demands and effective components. Check supplied rows
+against their own questions before any calculation. Within
+the supported programs every supplied response must carry
+rows. A complete check still needs the actual keys reached,
+the exact demand set and both results. Evidence comes later.
+
+- Astra built [four grids](../../vectors/alg2/basis.md#13-can-these-arguments-belong-to-this-selection)
+  with a separate Python encoder. For Relay use the pin and
+  two Boolean rows. Five idle selections and 45 active ones
+  with three choices of binding give 140 of 2,080. Window
+  uses the committed bodies of b and n. Each active selection
+  allows 18 of 63 choices. Original alone allows one.
+- Starting with S and the standalone H, seven of 25 pairs
+  supply matching keys and compatible Headers. For incoming,
+  six matching context combinations, four role combinations
+  and two versions give 48 of 288. R only reads body. The
+  matching pointers illustrate why checking each supplied
+  row cannot establish use.
+- In a private export of `039e8799`, on both Node 24.0.0 and
+  24.14.0, the 4.9 reader accepted all 2,582 at their own
+  digests, returned the same bytes and produced both
+  projections. A separate scratch walk of the inspected
+  Relay and Window graphs and checks of the two grids of
+  rows agreed on each decision. This exercise checked the
+  varied conditions, not a general recovery algorithm.
+- Astra separately edited member 52. All eight items in
+  [§16](../../vectors/alg2/basis.md#16-which-change-needs-the-calculation),
+  counting the original once, gave the same 248 and 506
+  octets on both versions. Checking the attached keys and
+  row fields caught the changed Ref and role. A commitment
+  by itself lacks rows. Removing entry 4 escapes all three
+  tests. No signature, correction or prior run was checked.
